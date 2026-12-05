@@ -116,17 +116,33 @@ async def reorder_series_episodes(db: AsyncSession, series: models.Series, post_
     """
     if len(post_ids) != len(set(post_ids)):
         raise ValueError("Duplicate post ids in reorder")
+    # One lookup for the whole batch instead of db.get() per id (N
+    # round-trips for an N-episode reorder).
+    posts_by_id = (
+        {
+            post.id: post
+            for post in (await db.execute(select(models.Post).where(models.Post.id.in_(post_ids)))).scalars()
+        }
+        if post_ids
+        else {}
+    )
     posts = []
     for pid in post_ids:
-        post = await db.get(models.Post, pid)
+        post = posts_by_id.get(pid)
         if post is None or post.series_id != series.id:
             raise ValueError(f"Post {pid} is not part of this series")
         posts.append(post)
     for index, post in enumerate(posts):
         post.series_order = index + 1
     await db.commit()
-    for post in posts:
-        await db.refresh(post)
+    # Commit expires every instance; re-select them in ONE query instead of
+    # db.refresh() per episode (which was one round-trip each).
+    if post_ids:
+        refreshed = {
+            post.id: post
+            for post in (await db.execute(select(models.Post).where(models.Post.id.in_(post_ids)))).scalars()
+        }
+        posts = [refreshed[pid] for pid in post_ids]
     return posts
 
 

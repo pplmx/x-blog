@@ -287,13 +287,25 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         if not series:
             raise ValueError(f"Series with id {post.series_id} not found")
 
+    # Resolve every tag in one query: the old per-tag SELECT issued N
+    # round-trips for an N-tag post, and a per-new-tag flush meant another
+    # write per novel tag. Missing tags join the session and are flushed once
+    # with the post below (SQLAlchemy orders the tag INSERTs before the
+    # association rows).
+    tag_names = list(dict.fromkeys(post.tags))
+    existing_tags = (
+        (await db.execute(select(models.Tag).where(models.Tag.name.in_(tag_names)))).scalars().all()
+        if tag_names
+        else []
+    )
+    tags_by_name = {tag.name: tag for tag in existing_tags}
     tags = []
-    for tag_name in post.tags:
-        tag = (await db.execute(select(models.Tag).where(models.Tag.name == tag_name))).scalars().first()
-        if not tag:
+    for tag_name in tag_names:
+        tag = tags_by_name.get(tag_name)
+        if tag is None:
             tag = models.Tag(name=tag_name)
             db.add(tag)
-            await db.flush()
+            tags_by_name[tag_name] = tag
         tags.append(tag)
 
     db_post = models.Post(
@@ -555,29 +567,27 @@ async def _snapshot_revision(db: AsyncSession, db_post: models.Post) -> None:
 
 
 async def _prune_revisions(db: AsyncSession, post_id: int) -> None:
-    """Keep only the most recent MAX_REVISIONS_PER_POST revisions for a post."""
-    total = (
-        await db.execute(
-            select(func.count()).select_from(
-                select(models.PostRevision).where(models.PostRevision.post_id == post_id).subquery()
-            )
-        )
-    ).scalar() or 0
-    overflow = total - MAX_REVISIONS_PER_POST
-    if overflow <= 0:
-        return
-    oldest = list(
+    """Keep only the most recent MAX_REVISIONS_PER_POST revisions for a post.
+
+    Everything older than the newest MAX revisions is selected with one
+    DESC/OFFSET query and removed with one bulk DELETE. The previous shape
+    counted, selected, then issued a DELETE per row; the cap runs on every
+    save, so a long editing session paid that repeatedly.
+    """
+    overflow_ids = (
         (
             await db.execute(
-                select(models.PostRevision)
+                select(models.PostRevision.id)
                 .where(models.PostRevision.post_id == post_id)
-                .order_by(models.PostRevision.id.asc())
-                .limit(overflow)
+                .order_by(models.PostRevision.id.desc())
+                .offset(MAX_REVISIONS_PER_POST)
             )
-        ).scalars()
+        )
+        .scalars()
+        .all()
     )
-    for rev in oldest:
-        await db.delete(rev)
+    if overflow_ids:
+        await db.execute(delete(models.PostRevision).where(models.PostRevision.id.in_(overflow_ids)))
 
 
 async def get_post_revisions(
