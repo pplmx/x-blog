@@ -1,35 +1,10 @@
 import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
-export interface ReaderProfile {
-	id: number;
-	email: string;
-	display_name: string | null;
-	/** Short "about me"; null until the reader writes one. */
-	bio: string | null;
-	avatar_url: string | null;
-	/** Opt-in public "Liked posts" profile tab — false by
-	 *  default; the reader's likes stay private unless they choose to publish. */
-	public_likes: boolean;
-	/** Opt-in public "Saved posts" profile tab — false by
-	 *  default; the reader's curated bookmarks stay private unless published. */
-	public_bookmarks: boolean;
-	/** TOTP 2FA flag: true when login demands a second
-	 *  step. Present on the authenticated /me envelope only — the secret itself
-	 *  is never exposed by any endpoint. */
-	two_factor_enabled: boolean;
-	created_at: string | null;
-}
+export type ReaderProfile = Schema<"ReaderProfile">;
 
-export interface ReaderLoginResponse {
-	/** Null when the reader has 2FA enabled — login then
-	 *  carries only `two_factor_required` + `mfa_token` for the second step. */
-	access_token: string | null;
-	token_type: string | null;
-	reader: ReaderProfile | null;
-	two_factor_required?: boolean;
-	mfa_token?: string | null;
-}
+export type ReaderLoginResponse = Schema<"ReaderLoginResponse">;
 
 /**
  * Reader self-registration (auto-login on the backend).

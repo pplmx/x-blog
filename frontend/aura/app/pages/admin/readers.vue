@@ -62,7 +62,7 @@ function goToPage(page: number) {
 const busyIds = ref<Set<number>>(new Set());
 const actionError = ref<string | null>(null);
 
-function formatDate(value: string | null): string {
+function formatDate(value: string | null | undefined): string {
 	if (!value) return "—";
 	const d = parseApiDate(value);
 	if (!d) return "—";

@@ -3,29 +3,12 @@ import { computed, ref } from "vue";
 
 import { adminAuthHeaders } from "../auth";
 import { command, query, withQuery } from "../transport";
+import type { Schema } from "../generated";
 
 /** One newsletter subscriber as the admin list serializes it. */
-export interface AdminNewsletterSubscriber {
-	id: number;
-	email: string;
-	is_confirmed: boolean;
-	// True when the address chose the weekly digest instead of per-post mail
-	// — shown so an operator sees why a confirmed address is not in
-	// the per-post fan-out.
-	digest_weekly: boolean;
-	created_at: string | null;
-	confirmed_at: string | null;
-}
+export type AdminNewsletterSubscriber = Schema<"AdminSubscriberItem">;
 
-export interface AdminNewsletterSubscriberListResponse {
-	items: AdminNewsletterSubscriber[];
-	pagination: {
-		page: number;
-		limit: number;
-		total: number;
-		total_pages: number;
-	};
-}
+export type AdminNewsletterSubscriberListResponse = Schema<"AdminSubscriberListResponse">;
 
 export type AdminNewsletterStatus = "all" | "confirmed" | "pending";
 
@@ -67,29 +50,10 @@ export function deleteNewsletterSubscriber(id: number): Promise<void> {
 }
 
 /** Weekly-digest operator reading surface. */
-export interface AdminDigestOverview {
-	// Active readers who opted into email_weekly_digest.
-	reader_digest_subscribers: number;
-	// Confirmed newsletter addresses on the digest_weekly cadence.
-	guest_digest_subscribers: number;
-	// Max digest_sent_at across reader prefs and newsletter rows; null when
-	// nothing has ever gone out.
-	last_sent_at: string | null;
-	// Public posts in the rolling digest window — what the next send carries.
-	window_posts: number;
-}
+export type AdminDigestOverview = Schema<"AdminDigestOverviewResponse">;
 
 /** Digest job summary returned by the send-weekly endpoint (send or preview). */
-export interface AdminDigestSendSummary {
-	locked: boolean;
-	dry_run?: boolean;
-	readers: number;
-	subscribers: number;
-	emails_sent: number;
-	posts: number;
-	skipped: number;
-	reason?: string;
-}
+export type AdminDigestSendSummary = Schema<"AdminDigestSendResponse">;
 
 /**
  * GET /api/admin/newsletter/digest/overview — the digest's live state.

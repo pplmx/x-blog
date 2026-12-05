@@ -1,20 +1,6 @@
-import type { PaginationInfo } from "./shared";
+/** Admin media-library payloads, derived from the backend OpenAPI schema. */
+import type { Schema } from "../generated";
 
-/** One uploaded image in the admin media library. */
-export interface UploadFileInfo {
-	url: string;
-	year: number;
-	month: number;
-	filename: string;
-	size: number;
-	width: number | null;
-	height: number | null;
-	uploaded_at: string;
-	referenced: boolean;
-	referencing_posts: { id: number; title: string }[];
-}
+export type UploadFileInfo = Schema<"UploadFileInfo">;
 
-export interface UploadListResponse {
-	items: UploadFileInfo[];
-	pagination: PaginationInfo;
-}
+export type UploadListResponse = Schema<"UploadListResponse">;

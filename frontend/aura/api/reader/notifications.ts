@@ -1,24 +1,10 @@
 import { readerAuthHeaders } from "../auth";
 import { command } from "../transport";
+import type { Schema } from "../generated";
 
-export interface ReaderNotification {
-	id: number;
-	kind: string;
-	title: string;
-	body?: string | null;
-	url?: string | null;
-	read: boolean;
-	created_at?: string | null;
-}
+export type ReaderNotification = Schema<"NotificationItem">;
 
-export interface ReaderNotificationListResponse {
-	items: ReaderNotification[];
-	total: number;
-	unread: number;
-	page: number;
-	limit: number;
-	total_pages: number;
-}
+export type ReaderNotificationListResponse = Schema<"NotificationListResponse">;
 
 /** The signed-in reader's durable notification inbox, newest first. */
 export function getReaderNotifications(
@@ -57,24 +43,7 @@ export function deleteReaderNotification(notificationId: number): Promise<void> 
 }
 
 /** A reader's per-kind notification opt-outs. Every true = all kinds on. */
-export interface ReaderNotificationPrefs {
-	new_post: boolean;
-	reply: boolean;
-	thread_comment: boolean;
-	/** In-app at-mention fan-out: opt-out per-kind, on by default. */
-	mention: boolean;
-	/** In-app reader-follow fan-out: an inbox row when a
-	 *  reader you follow gets a comment approved; opt-out per-kind, on by default. */
-	reader_comment: boolean;
-	/** Email channel: per-kind opt-in SMTP copy of the fan-out. */
-	email_new_post: boolean;
-	email_reply: boolean;
-	email_thread_comment: boolean;
-	/** Email copy of @-mentions: opt-in like the other email_* kinds. */
-	email_mention: boolean;
-	/** Recurring weekly-digest email opt-in. */
-	email_weekly_digest: boolean;
-}
+export type ReaderNotificationPrefs = Schema<"NotificationPrefs">;
 
 /** The signed-in reader's per-kind notification preferences (all-on default). */
 export function getReaderNotificationPrefs(): Promise<ReaderNotificationPrefs> {
@@ -97,18 +66,9 @@ export function updateReaderNotificationPref(
 
 /** One push subscription bound to the reader account (device-management view;
  * encryption keys are never returned). */
-export interface ReaderPushSubscription {
-	id: number;
-	endpoint: string;
-	created_at: string | null;
-	want_new_posts: boolean;
-	new_post_category_id: number | null;
-}
+export type ReaderPushSubscription = Schema<"ReaderPushSubscriptionItem">;
 
-export interface ReaderPushSubscriptionListResponse {
-	items: ReaderPushSubscription[];
-	total: number;
-}
+export type ReaderPushSubscriptionListResponse = Schema<"ReaderPushSubscriptionListResponse">;
 
 /** The reader's push subscriptions (devices registered for notifications). */
 export function getMyPushSubscriptions(): Promise<ReaderPushSubscriptionListResponse> {

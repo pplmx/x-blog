@@ -1,55 +1,20 @@
 import { readerAuthHeaders } from "../auth";
 import type { PostList } from "../contracts/shared";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** One history item — a viewed post summary plus when it was last read. */
-export interface ReaderHistoryItem {
-	id: number;
-	title: string;
-	slug: string;
-	excerpt?: string | null;
-	viewed_at?: string | null;
-}
+export type ReaderHistoryItem = Schema<"ReadingHistoryItem">;
 
-export interface ReaderHistoryListResponse {
-	items: ReaderHistoryItem[];
-	total: number;
-	page: number;
-	limit: number;
-	total_pages: number;
-}
+export type ReaderHistoryListResponse = Schema<"ReadingHistoryListResponse">;
 
-export interface ReaderHistoryStats {
-	total_posts: number;
-	total_reading_minutes: number;
-	last_viewed_at?: string | null;
-	recent: ReaderHistoryItem[];
-	/**
-	 * Consecutive active days ending today (or yesterday). Counted in
-	 * the reader's local calendar when a timezone was sent, UTC otherwise
-	 *.
-	 */
-	current_streak?: number;
-	/** Longest run of consecutive active days anywhere. */
-	longest_streak?: number;
-	/**
-	 * Last 52 weeks of per-day read counts (ascending, zeros included) — the
-	 * dates are the reader's LOCAL calendar days when a timezone was sent, UTC
-	 * otherwise.
-	 */
-	activity?: { date: string; count: number }[];
-}
+export type ReaderHistoryStats = Schema<"ReadingStatsResponse">;
 
 /** A signed-in reader's progress through a series (from their history). */
-export interface SeriesProgress {
-	series_slug: string;
-	series_title: string;
-	total: number;
-	read_count: number;
-	completed: boolean;
-	read_post_ids: number[];
-	next_slug: string | null;
-}
+export type SeriesProgress = Schema<"SeriesProgressResponse">;
+
+/** Result of recording one post view / resume position. */
+export type RecordHistoryResult = Schema<"RecordHistoryResponse">;
 
 /** Server-backed reading history list, newest-first (requires reader token). */
 export function getReaderHistory(
@@ -82,7 +47,7 @@ export function recordReaderHistory(
 	postId: number,
 	scrollPosition?: number,
 	scrollFraction?: number,
-): Promise<{ post_id: number; already_existed: boolean }> {
+): Promise<RecordHistoryResult> {
 	const body =
 		scrollPosition !== undefined
 			? {
@@ -90,18 +55,15 @@ export function recordReaderHistory(
 					...(scrollFraction !== undefined ? { scroll_fraction: scrollFraction } : {}),
 				}
 			: undefined;
-	return command<{ post_id: number; already_existed: boolean }>(
-		`/api/reader/me/history/${postId}`,
-		{
-			method: "POST",
-			headers: readerAuthHeaders(),
-			body,
-			// Fire-and-forget: the reader often leaves a post page immediately,
-			// so keep the request alive across navigation instead of letting the
-			// browser cancel it (a reload/back wipes an un-flushed record).
-			keepalive: true,
-		},
-	);
+	return command<RecordHistoryResult>(`/api/reader/me/history/${postId}`, {
+		method: "POST",
+		headers: readerAuthHeaders(),
+		body,
+		// Fire-and-forget: the reader often leaves a post page immediately,
+		// so keep the request alive across navigation instead of letting the
+		// browser cancel it (a reload/back wipes an un-flushed record).
+		keepalive: true,
+	});
 }
 
 /** The reader's saved resume offset for a post, if any;
@@ -148,19 +110,9 @@ export function getReaderHistoryStats(tz?: string): Promise<ReaderHistoryStats> 
 
 /** A category name plus how many distinct posts of it the reader has read
  *. */
-export interface CategoryReadCount {
-	name: string;
-	count: number;
-}
+export type CategoryReadCount = Schema<"CategoryReadCount">;
 
-export interface ReaderHistoryInsights {
-	/** Distinct publicly-visible posts the reader has read, all-time. */
-	grand_total: number;
-	/** Distinct publicly-visible posts read in the trailing 30 days. */
-	last_30_days: number;
-	/** Most-read categories by distinct post count (top 5). */
-	top_categories: CategoryReadCount[];
-}
+export type ReaderHistoryInsights = Schema<"ReadingInsightsResponse">;
 
 /** Aggregated reading insights — what and how much the reader has read
  * distinct publicly-visible posts all-time and in the
@@ -181,16 +133,9 @@ export function clearReaderHistory(): Promise<null> {
 }
 
 /** One device-local read to merge into the server history. */
-export interface HistoryImportItem {
-	slug: string;
-	/** The guest's original read instant as naive-UTC ISO; legacy rows omit it. */
-	viewed_at?: string;
-}
+export type HistoryImportItem = Schema<"HistoryImportItem">;
 
-export interface HistoryImportResult {
-	imported: number;
-	skipped: number;
-}
+export type HistoryImportResult = Schema<"HistoryImportResponse">;
 
 /**
  * Merge the on-device reading trail into the server history.

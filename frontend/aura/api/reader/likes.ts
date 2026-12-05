@@ -1,6 +1,7 @@
 import { readerAuthHeaders } from "../auth";
 import type { PostList, PostListResponse } from "../contracts/shared";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** A signed-in reader's liked-posts list: a paginated, publicly-
  *  visible, newest-like-first PostListResponse — the reader-owned surface
@@ -27,10 +28,7 @@ export function getReaderLikes(
 	});
 }
 
-export interface AddLikeResponse {
-	post_id: number;
-	already_existed: boolean;
-}
+export type AddLikeResponse = Schema<"AddBookmarkResponse">;
 
 /** Like a post as a signed-in reader. Idempotent server-side: the
  *  public counter is bumped exactly once per NEW like. */

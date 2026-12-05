@@ -1,21 +1,12 @@
 import { readerAuthHeaders } from "../auth";
 import type { PostListResponse } from "../contracts/shared";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** The series the signed-in reader follows for new-part push. */
-export interface FollowedSeriesItem {
-	id: number;
-	title: string;
-	slug: string;
-	description?: string | null;
-	/** Whether new-part push is enabled for this follow. */
-	notify: boolean;
-}
+export type FollowedSeriesItem = Schema<"FollowedSeriesItem">;
 
-export interface FollowedSeriesListResponse {
-	items: FollowedSeriesItem[];
-	total: number;
-}
+export type FollowedSeriesListResponse = Schema<"FollowedSeriesListResponse">;
 
 export interface SeriesFollowState {
 	series_id: number;
@@ -25,17 +16,9 @@ export interface SeriesFollowState {
 }
 
 /** The categories the signed-in reader follows (durable reader-level intent). */
-export interface FollowedCategoryItem {
-	id: number;
-	name: string;
-	/** Whether new-post push is enabled for this follow. */
-	notify: boolean;
-}
+export type FollowedCategoryItem = Schema<"FollowedCategoryItem">;
 
-export interface FollowedCategoryListResponse {
-	items: FollowedCategoryItem[];
-	total: number;
-}
+export type FollowedCategoryListResponse = Schema<"FollowedCategoryListResponse">;
 
 export interface CategoryFollowState {
 	category_id: number;
@@ -45,17 +28,9 @@ export interface CategoryFollowState {
 }
 
 /** The tags the signed-in reader follows (durable reader-level intent). */
-export interface FollowedTagItem {
-	id: number;
-	name: string;
-	/** Whether new-post push is enabled for this follow. */
-	notify: boolean;
-}
+export type FollowedTagItem = Schema<"FollowedTagItem">;
 
-export interface FollowedTagListResponse {
-	items: FollowedTagItem[];
-	total: number;
-}
+export type FollowedTagListResponse = Schema<"FollowedTagListResponse">;
 
 export interface TagFollowState {
 	tag_id: number;
@@ -224,17 +199,9 @@ export function unfollowReaderTag(tagId: number): Promise<null> {
 }
 
 /** The writers the signed-in reader follows — pen name only. */
-export interface FollowedAuthorItem {
-	author_id: number;
-	display_name: string;
-	/** Whether new-post notifications are enabled for this follow. */
-	notify: boolean;
-}
+export type FollowedAuthorItem = Schema<"FollowedAuthorItem">;
 
-export interface FollowedAuthorListResponse {
-	items: FollowedAuthorItem[];
-	total: number;
-}
+export type FollowedAuthorListResponse = Schema<"FollowedAuthorListResponse">;
 
 export interface AuthorFollowState {
 	author_id: number;
@@ -287,19 +254,9 @@ export function unfollowReaderAuthor(authorId: number): Promise<null> {
 // who never set one) — the UI falls back to the anonymous label the profile
 // shows.
 /** A reader the signed-in reader follows (public identity only). */
-export interface FollowedReaderItem {
-	reader_id: number;
-	display_name: string | null;
-	// Profile picture — a public image URL, never PII.
-	avatar_url: string | null;
-	/** Whether comment fan-out is enabled for this follow (always true today). */
-	notify: boolean;
-}
+export type FollowedReaderItem = Schema<"FollowedReaderItem">;
 
-export interface FollowedReaderListResponse {
-	items: FollowedReaderItem[];
-	total: number;
-}
+export type FollowedReaderListResponse = Schema<"FollowedReaderListResponse">;
 
 export interface ReaderFollowState {
 	reader_id: number;

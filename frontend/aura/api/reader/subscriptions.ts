@@ -1,28 +1,15 @@
 import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** Whether the signed-in reader follows a post's comment thread. */
-export interface PostSubscriptionStatus {
-	post_id: number;
-	subscribed: boolean;
-}
+export type PostSubscriptionStatus = Schema<"PostSubscriptionStatus">;
 
 /** The reader's followed threads — same navigation-list shape as the bookmark
  * list (title/slug/cover/taxonomy, no content dump). */
-export interface SubscribedThreadItem {
-	id: number;
-	title: string;
-	slug: string;
-	excerpt: string | null;
-	cover_image: string | null;
-	category: { id: number; name: string } | null;
-	tags: { id: number; name: string }[];
-}
+export type SubscribedThreadItem = Schema<"SubscribedThreadItem">;
 
-export interface SubscribedThreadListResponse {
-	items: SubscribedThreadItem[];
-	total: number;
-}
+export type SubscribedThreadListResponse = Schema<"SubscribedThreadListResponse">;
 
 /** Reactive follow status for one post (anonymous readers get subscribed: false). */
 export function usePostSubscription(postId: number) {

@@ -89,10 +89,30 @@ frontend-typecheck:
 frontend-build:
     cd frontend/aura && pnpm build
 
+# Export the backend's OpenAPI schema to the frontend (deterministic JSON).
+openapi:
+    cd backend/nova && uv run python scripts/export_openapi.py
+
+# Regenerate the frontend's TypeScript API contract from the exported schema.
+gen-api: openapi
+    cd frontend/aura && pnpm gen:api
+
+# Fail when the committed OpenAPI schema or generated types drift from the app.
+api-check:
+    #!/bin/sh
+    set -eu
+    cd "$(git rev-parse --show-toplevel)"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    (cd backend/nova && uv run python scripts/export_openapi.py "$tmp/openapi.json" >/dev/null)
+    diff -u frontend/aura/api/openapi.json "$tmp/openapi.json"
+    (cd frontend/aura && sh api/gen-api.sh "$tmp/openapi.json" "$tmp/schema.d.ts" >/dev/null)
+    diff -u frontend/aura/api/generated/schema.d.ts "$tmp/schema.d.ts"
+
 # CI: run all checks (local mirror of CI's runnable gate). caddy-check needs the
 # global `caddy` binary (mise u -g caddy); the server-side proxy config is worth
 # validating before it ships.
-ci: fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build
+ci: fmt-check typecheck frontend-typecheck api-check audit migrate-check rumdl-check caddy-check test frontend-build
 
 # Run all tests
 test: test-backend test-nuxt
@@ -119,7 +139,7 @@ test-backend-seq:
 # the server's max_connections on many-core boxes, e.g. 128 workers × 8 pooled
 # connections vs a 100-connection PostgreSQL. Override: just test-backend-postgres 16
 test-backend-postgres WORKERS='8':
-    cd backend/nova && TEST_DATABASE_URL="$${TEST_DATABASE_URL:-$$DATABASE_URL}" uv run pytest -n {{WORKERS}}
+    cd backend/nova && TEST_DATABASE_URL="${TEST_DATABASE_URL:-$DATABASE_URL}" uv run pytest -n {{WORKERS}}
 
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
@@ -189,7 +209,7 @@ migrate:
 # exactly-once `trap ... EXIT` guarantee (EXIT fires even on command failure,
 # unlike a trailing `rm`) means no scratch DB is ever left behind.
 migrate-check:
-    cd backend/nova && db="$$(mktemp ._xblog_mig_check.XXXXXX.db)" && trap 'rm -f "$$db"' EXIT && DATABASE_URL="sqlite:///$$db" JWT_SECRET_KEY=ci uv run alembic upgrade head && DATABASE_URL="sqlite:///$$db" JWT_SECRET_KEY=ci uv run alembic check
+    cd backend/nova && db="$(mktemp ._xblog_mig_check.XXXXXX.db)" && trap 'rm -f "$db"' EXIT && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=ci uv run alembic upgrade head && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=ci uv run alembic check
 
 # Show migration history
 migration-history:

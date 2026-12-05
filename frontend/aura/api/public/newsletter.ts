@@ -1,3 +1,4 @@
+import type { Schema } from "../generated";
 import { command } from "../transport";
 
 /**
@@ -12,10 +13,13 @@ import { command } from "../transport";
  * setup `useFetch` (see transport.ts notes).
  */
 
-export interface NewsletterSubscribeResult {
-	subscribed: boolean;
-	message: string;
-}
+export type NewsletterSubscribeResult = Schema<"NewsletterSubscribeResponse">;
+
+export type NewsletterDigestResult = Schema<"NewsletterDigestResponse">;
+
+export type NewsletterConfirmResult = Schema<"NewsletterConfirmResponse">;
+
+export type NewsletterUnsubscribeResult = Schema<"NewsletterUnsubscribeResponse">;
 
 /** POST /api/newsletter/subscribe — record the address and (best effort) mail
  *  its double opt-in link. 202 regardless of prior state (no oracle).
@@ -38,8 +42,8 @@ export function subscribeNewsletter(
 export function setNewsletterDigest(
 	token: string,
 	enabled: boolean,
-): Promise<{ digest_weekly: boolean }> {
-	return command<{ digest_weekly: boolean }>("/api/newsletter/digest", {
+): Promise<NewsletterDigestResult> {
+	return command<NewsletterDigestResult>("/api/newsletter/digest", {
 		method: "POST",
 		body: { token, enabled },
 	});
@@ -49,10 +53,8 @@ export function setNewsletterDigest(
  *  200 idempotent; 404 for an unknown token (indistinguishable from a spam
  *  guess, mirroring reply-notify unsubscribe). `digest_weekly` reflects the
  * address's real cadence so the confirm page can show it. */
-export function confirmNewsletter(
-	token: string,
-): Promise<{ confirmed: boolean; digest_weekly: boolean }> {
-	return command<{ confirmed: boolean; digest_weekly: boolean }>("/api/newsletter/confirm", {
+export function confirmNewsletter(token: string): Promise<NewsletterConfirmResult> {
+	return command<NewsletterConfirmResult>("/api/newsletter/confirm", {
 		method: "POST",
 		body: { token },
 	});
@@ -60,8 +62,8 @@ export function confirmNewsletter(
 
 /** POST /api/newsletter/unsubscribe — flip an address's consent off via its
  *  emailed token. 200 idempotent; 404 for an unknown token. */
-export function unsubscribeNewsletter(token: string): Promise<{ unsubscribed: boolean }> {
-	return command<{ unsubscribed: boolean }>("/api/newsletter/unsubscribe", {
+export function unsubscribeNewsletter(token: string): Promise<NewsletterUnsubscribeResult> {
+	return command<NewsletterUnsubscribeResult>("/api/newsletter/unsubscribe", {
 		method: "POST",
 		body: { token },
 	});

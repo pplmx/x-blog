@@ -1,26 +1,13 @@
-import type { PaginationInfo } from "./shared";
+/**
+ * Admin reader payloads, derived from the backend OpenAPI schema. The list
+ * response model was added to the admin route so the generated contract
+ * describes what the endpoint actually returns.
+ */
 
-/** One registered reader as surfaced on the admin readers list. */
-export interface AdminReader {
-	id: number;
-	email: string;
-	display_name: string | null;
-	is_active: boolean;
-	created_at: string | null;
-	last_login_at: string | null;
-	comment_count: number;
-	bookmark_count: number;
-}
+import type { Schema } from "../generated";
 
-export interface AdminReadersResponse {
-	items: AdminReader[];
-	pagination: PaginationInfo;
-}
+export type AdminReader = Schema<"AdminReaderSummary">;
 
-/** is_active state returned by deactivate/activate so the list patches in place. */
-export interface AdminReaderStatus {
-	id: number;
-	email: string;
-	is_active: boolean;
-	last_login_at: string | null;
-}
+export type AdminReadersResponse = Schema<"AdminReaderListResponse">;
+
+export type AdminReaderStatus = Schema<"AdminReaderStatusResponse">;

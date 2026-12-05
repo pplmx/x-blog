@@ -1,27 +1,14 @@
 import { adminAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** One static page as the admin manager lists it. */
-export interface AdminPageRow {
-	id: number;
-	slug: string;
-	title: string;
-	published: boolean;
-	created_at: string | null;
-	updated_at: string | null;
-}
+export type AdminPageRow = Schema<"AdminPageDetail">;
 
 /** Admin page detail: the row plus the full markdown body for editing. */
-export interface AdminPageDetail extends AdminPageRow {
-	content: string;
-}
+export type AdminPageDetail = Schema<"AdminPageDetail">;
 
-export interface AdminPageInput {
-	slug: string;
-	title: string;
-	content: string;
-	published: boolean;
-}
+export type AdminPageInput = Schema<"PageCreate">;
 
 /** Every page (drafts included, with bodies), newest-touched first — the
  *  manager list. The admin list includes content so the inline editor can

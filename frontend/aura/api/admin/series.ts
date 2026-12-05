@@ -1,25 +1,12 @@
 import { adminAuthHeaders } from "../auth";
-import type { SeriesPublic } from "../public/series";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
-export interface AdminSeries extends SeriesPublic {
-	description: string | null;
-	post_count: number;
-}
+export type AdminSeries = Schema<"SeriesPublic">;
 
-export interface AdminSeriesInput {
-	title: string;
-	slug: string;
-	description: string | null;
-}
+export type AdminSeriesInput = Schema<"SeriesCreate">;
 
-export interface SeriesEpisode {
-	id: number;
-	title: string;
-	slug: string;
-	series_order: number;
-	published: boolean;
-}
+export type SeriesEpisode = Schema<"SeriesEpisodeItem">;
 
 /** All series for the admin (same payload as the public list; reactive). */
 export function useAdminSeries() {

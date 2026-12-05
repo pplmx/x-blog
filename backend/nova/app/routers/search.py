@@ -3,9 +3,10 @@ from __future__ import annotations
 import html
 import re
 from contextlib import suppress
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +19,7 @@ from ..dates import inclusive_end_of_day, parse_bound
 from ..limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
 from ..repositories._base import _populate_post_metrics
-from ..schemas import CommentPostBrief, CommentPublic, NonNulStr, PageInt, PostList
+from ..schemas import CommentPostBrief, CommentPublic, NonNulStr, PageInt, PaginationMeta, PostList
 from ..suggest import SUGGEST_LIMIT, suggest_terms
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -29,6 +30,66 @@ MAX_QUERY_LENGTH = 200
 # Snippet output budget (chars) and the context window around the first match.
 SNIPPET_MAX = 500
 SNIPPET_CONTEXT = 120
+
+
+class SearchPostItem(PostList):
+    """One post search hit: the list payload plus a mark-safe snippet."""
+
+    snippet: str | None = None
+
+
+class SearchPostResponse(BaseModel):
+    """Paginated post search envelope."""
+
+    items: list[SearchPostItem]
+    pagination: PaginationMeta
+
+
+class SearchAllItem(BaseModel):
+    """One merged-search hit, deep-linkable across content types."""
+
+    type: Literal["post", "series", "page", "author"]
+    id: int
+    title: str
+    slug: str | None
+    path: str
+    snippet: str | None = None
+
+
+class SearchAllResponse(BaseModel):
+    """Paginated combined-search envelope."""
+
+    items: list[SearchAllItem]
+    pagination: PaginationMeta
+
+
+class CommentSearchItem(CommentPublic):
+    """One comment search hit: the public comment plus its post brief."""
+
+    snippet: str | None = None
+    post: CommentPostBrief | None = None
+
+
+class CommentSearchResponse(BaseModel):
+    """Paginated comment search envelope."""
+
+    items: list[CommentSearchItem]
+    pagination: PaginationMeta
+
+
+class SearchSuggestion(BaseModel):
+    """One "did you mean" candidate with its live public hit count."""
+
+    text: str
+    kind: Literal["tag", "category", "post"]
+    hits: int
+
+
+class SearchSuggestResponse(BaseModel):
+    """Zero-hit recovery suggestions for a query."""
+
+    query: str
+    suggestions: list[SearchSuggestion]
 
 
 def _highlight_sqlite(content: str, query: str) -> str:
@@ -145,7 +206,7 @@ async def _build_postgres_snippets(db: AsyncSession, posts: list[Post], query: s
 VALID_SORTS = ("relevance", "newest", "oldest", "views")
 
 
-@router.get("")
+@router.get("", response_model=SearchPostResponse)
 @limiter.limit(f"{RATE_LIMIT_SEARCH}/minute")
 async def search(
     request: Request,  # noqa: ARG001
@@ -306,7 +367,7 @@ def _all_author_item(author, query: str) -> dict:
 _TYPE_RANK = {"post": 0, "series": 1, "page": 2, "author": 3}
 
 
-@router.get("/all")
+@router.get("/all", response_model=SearchAllResponse)
 @limiter.limit(f"{RATE_LIMIT_SEARCH}/minute")
 async def search_all(
     request: Request,  # noqa: ARG001
@@ -391,7 +452,7 @@ async def search_all(
     }
 
 
-@router.get("/comments")
+@router.get("/comments", response_model=CommentSearchResponse)
 @limiter.limit(f"{RATE_LIMIT_SEARCH}/minute")
 async def search_comments(
     request: Request,  # noqa: ARG001
@@ -447,7 +508,7 @@ async def search_comments(
     }
 
 
-@router.get("/suggest")
+@router.get("/suggest", response_model=SearchSuggestResponse)
 @limiter.limit(f"{RATE_LIMIT_SEARCH}/minute")
 async def search_suggest(
     request: Request,  # noqa: ARG001

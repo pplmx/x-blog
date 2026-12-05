@@ -32,7 +32,9 @@ All canonical commands go through `just` (see the root `justfile`):
 | `just test-nuxt`                  | `pnpm test:coverage` (`vp test --coverage`) — coverage is always on: the provider must match the vitest vite-plus bundles, and a plain `pnpm test` would never check that                                                                                                                                                                                   |
 | `just lint` / `just fmt-check`    | `ruff check .` (strict, no `--fix`) + `vp lint` + `rumdl check .` / `ruff format --check .` + `vp check` (Oxfmt **and** Oxlint in one pass) + `rumdl check .` — use `just fix` (`ruff --fix`, `vp check --fix`) for auto-fix. Because the frontend half is `vp check`, `just fmt-check` lints too, which is why `just ci` no longer runs `lint` separately. |
 | `just typecheck`                  | `ty` (Astral type checker, global `uv tool`; config in `backend/nova/ty.toml`, runs on `app/` only)                                                                                                                                                                                                                                                         |
-| `just ci`                         | **`ci: fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`** — the full local CI mirror (format+lint, backend `ty` + frontend `tsc`/content-mapper type checks, audit, alembic drift check, rumdl, Caddyfile validation, backend+frontend tests, Nuxt build)                                            |
+| `just ci`                         | **`ci: fmt-check typecheck frontend-typecheck api-check audit migrate-check rumdl-check caddy-check test frontend-build`** — the full local CI mirror (format+lint, backend `ty` + frontend `tsc`/content-mapper type checks, OpenAPI drift, audit, alembic drift check, rumdl, Caddyfile validation, backend+frontend tests, Nuxt build)                   |
+| `just openapi` / `just gen-api`   | export the backend OpenAPI JSON / regenerate `frontend/aura/api/generated/schema.d.ts`; run after any route, request model, or response model change                                                                                                                                                                                                        |
+| `just api-check`                  | part of `just ci`: re-exports and regenerates in a temp dir, then diffs both artifacts; a stale schema or generated type fails the gate                                                                                                                                                                                                                     |
 | `just e2e`                        | Playwright against a live Nuxt dev server (auto-starts backend + Nuxt via `playwright.config.ts` webServer). Do NOT start a second Nuxt — it poisons the module cache and causes `nuxt.lock` conflicts                                                                                                                                                      |
 | `just migration` / `just migrate` | `alembic revision --autogenerate` / `alembic upgrade head`                                                                                                                                                                                                                                                                                                  |
 
@@ -96,6 +98,16 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `frontend/aura/composables/useOfflineBookmarks.ts`
   (`OFFLINE_BOOKMARKS_CACHE`). **Keep the two in sync** — the page JS opens the
   exact cache the SW writes.
+- **API payload types are generated, not hand-written.** `backend/nova/scripts/export_openapi.py`
+  writes `frontend/aura/api/openapi.json`; `just gen-api` runs openapi-typescript
+  into `api/generated/schema.d.ts`. `frontend/aura/api/contracts/shared.ts`
+  exposes the shared aliases (`PostList`, `Comment`, `PaginationInfo`, …) and
+  feature modules alias their payloads with `Schema<"…">`. The generator builds
+  TypeScript ASTs through the JS compiler API, so it runs in a scoped
+  `pnpm dlx` with TypeScript 6; the app itself stays on native TypeScript 7.
+  Regenerate after changing a route or Pydantic model, then run `just api-check`.
+  A route that returns a raw dict still produces an empty OpenAPI response; add
+  a `response_model` there before aliasing that payload in the frontend.
 - **Empty paginated sets return `total_pages = 0`** (`(total + limit - 1) // limit`
   with total 0 → 0). This is accepted convention; the frontend guards against
   it. Don't change it to 1.

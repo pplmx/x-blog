@@ -13,7 +13,7 @@
  * reply-composer header, not just the thread.
  */
 export function commentAuthorName(
-	comment: { reader: { display_name: string | null } | null; nickname: string },
+	comment: { reader?: { display_name?: string | null } | null; nickname: string },
 	readerNoNameLabel: string,
 ): string {
 	if (comment.reader?.display_name) return comment.reader.display_name;

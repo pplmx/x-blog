@@ -1,43 +1,18 @@
 import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** A bookmarked post as serialized by GET /api/reader/me/bookmarks.
  * Mirrors the localStorage `Bookmark` shape (useBookmarks.ts) so both
  * serializations merge transparently on the client. */
-export interface ReaderBookmarkItem {
-	id: number;
-	title: string;
-	slug: string;
-	excerpt: string | null;
-	cover_image: string | null;
-	created_at: string | null;
-	folder_id?: number | null;
-	folder_name?: string | null;
-	/** Queue state: false = To-read, true = Done. */
-	done?: boolean;
-	category: { id: number; name: string } | null;
-	tags: { id: number; name: string }[];
-}
+export type ReaderBookmarkItem = Schema<"BookmarkItem">;
 
-export interface ReaderBookmarkListResponse {
-	items: ReaderBookmarkItem[];
-	total: number;
-	page?: number;
-	limit?: number;
-	total_pages?: number;
-}
+export type ReaderBookmarkListResponse = Schema<"BookmarkListResponse">;
 
 /** A reader's bookmark folder/collection. */
-export interface BookmarkFolder {
-	id: number;
-	name: string;
-	count: number;
-}
+export type BookmarkFolder = Schema<"BookmarkFolderItem">;
 
-export interface BookmarkFolderListResponse {
-	items: BookmarkFolder[];
-	total: number;
-}
+export type BookmarkFolderListResponse = Schema<"BookmarkFolderListResponse">;
 
 /** Reactive cloud-synced bookmarks list for setup usage (requires reader token);
  *  optional folder + done (queue-state) filter. */

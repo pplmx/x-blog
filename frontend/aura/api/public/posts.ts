@@ -1,5 +1,6 @@
 import { type Ref, computed, unref } from "vue";
 import type { PostList, PostListResponse } from "../contracts/shared";
+import type { Schema } from "../generated";
 import {
 	type ApiQueryOptions,
 	type ApiQueryPath,
@@ -12,27 +13,11 @@ import {
 type Getter<T> = () => T;
 type MaybeGetter<T> = T | Getter<T> | Ref<T>;
 
-export interface ArchiveEntry {
-	year: number;
-	month: number;
-	count: number;
-}
+export type ArchiveEntry = Schema<"ArchiveEntry">;
 
-export interface Post extends PostList {
-	content: string;
-	likes: number;
-	/** Round 351: false means the post's comments are closed (form hidden).
-	 *  Absent on list cards — only the public detail serializes it. */
-	comments_enabled?: boolean;
-	updated_at: string;
-	/** Scheduled publication time (the backend detail Post serializes it); null/absent for immediately-published posts. */
-	publish_at?: string | null;
-}
+export type Post = Schema<"Post">;
 
-export interface AdjacentPosts {
-	previous: PostList | null;
-	next: PostList | null;
-}
+export type AdjacentPosts = Schema<"AdjacentPosts">;
 
 export interface PostFilters {
 	category_id?: number;
@@ -137,9 +122,7 @@ export function usePopularPosts(limit = 5) {
  *  the sum of views within the trending window (default: last 7 days) from the
  *  backend's post_views_daily table, so the home page can say "N reads this
  *  week" instead of the all-time counter. */
-export interface TrendingPost extends PostList {
-	views_window: number;
-}
+export type TrendingPost = Schema<"TrendingPost">;
 
 /** GET /api/posts/trending/list — time-windowed top posts (fresh-content
  *  discovery). Returns [] when the window is empty (fresh installs track the

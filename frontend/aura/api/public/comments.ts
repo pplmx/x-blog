@@ -1,25 +1,16 @@
 import { type MaybeRefOrGetter, toValue } from "vue";
 import { readerAuthHeaders } from "../auth";
 import type { Comment, PaginationInfo } from "../contracts/shared";
+import type { Schema } from "../generated";
 import { command, query } from "../transport";
 
 export type CommentSort = "newest" | "oldest" | "likes";
 
 /** Paginated comment thread for a post (GET /api/comments/post/{post_id}). */
-export interface CommentListResponse {
-	items: Comment[];
-	total: number;
-	page: number;
-	limit: number;
-	total_pages: number;
-}
+export type CommentListResponse = Schema<"CommentListResponse">;
 
 /** Label for a comment flag. */
-export interface CommentFlagResult {
-	comment_id: number;
-	flags: number;
-	is_new: boolean;
-}
+export type CommentFlagResult = Schema<"CommentFlagResponse">;
 
 /**
  * Reactive comment thread for setup usage.

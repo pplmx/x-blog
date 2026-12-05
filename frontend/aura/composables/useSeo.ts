@@ -39,15 +39,15 @@ export interface SeoPostData {
 	id: number;
 	title: string;
 	slug: string;
-	excerpt: string | null;
+	excerpt?: string | null;
 	created_at: string;
 	updated_at: string;
 	/** Scheduled publication time (null for immediate posts). When set, it is
 	 *  the TRUE publish time — JSON-LD/og datePublished must report it, never
 	 * the draft's created_at. */
 	publish_at?: string | null;
-	cover_image: string | null;
-	category: { id: number; name: string } | null;
+	cover_image?: string | null;
+	category?: { id: number; name: string } | null;
 	tags: { id: number; name: string }[];
 }
 

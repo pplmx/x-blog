@@ -1,27 +1,9 @@
 import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { ReaderLoginResponse } from "./auth";
+import type { Schema } from "../generated";
 
-export interface ReaderProfile {
-	id: number;
-	email: string;
-	display_name: string | null;
-	/** Short "about me": reader-written plain text on the public
-	 *  profile page; null until the reader writes one. */
-	bio: string | null;
-	avatar_url: string | null;
-	/** Opt-in public "Liked posts" profile tab — false by
-	 *  default; the reader's likes stay private unless they choose to publish. */
-	public_likes: boolean;
-	/** Opt-in public "Saved posts" profile tab — false by
-	 *  default; the reader's curated bookmarks stay private unless published. */
-	public_bookmarks: boolean;
-	/** TOTP 2FA flag: true when login demands a second
-	 *  step. Present on the authenticated /me envelope only — the secret itself
-	 *  is never exposed by any endpoint. */
-	two_factor_enabled: boolean;
-	created_at: string | null;
-}
+export type ReaderProfile = Schema<"ReaderProfile">;
 
 /** Current reader profile for setup usage (requires reader token). */
 export function useCurrentReader() {
@@ -81,10 +63,7 @@ export function updateReaderProfile(body: {
  * valid code. The flag rides the returned ReaderProfile so /account can adopt
  * the fresh state; the secret itself is never returned after setup.
  */
-export interface TwoFactorSetup {
-	secret: string;
-	otpauth_uri: string;
-}
+export type TwoFactorSetup = Schema<"TwoFactorSetupResponse">;
 
 export function setupReader2FA(): Promise<TwoFactorSetup> {
 	return command<TwoFactorSetup>("/api/reader/me/2fa/setup", {

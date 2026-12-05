@@ -1,5 +1,5 @@
 import { type Ref, unref } from "vue";
-import type { Comment } from "../contracts/shared";
+import type { Schema } from "../generated";
 import { type ApiQueryOptions, type QueryParams, query, withQuery } from "../transport";
 
 type Getter<T> = () => T;
@@ -11,22 +11,9 @@ type MaybeGetter<T> = T | Getter<T> | Ref<T>;
  * the comment (#comment-{id}) instead of just the post headline.
  * Never carries the email or IP (the Comment contract omits both).
  */
-export interface CommentSearchItem extends Comment {
-	/** Backend-built highlighted excerpt (escaped before <mark>, safe). */
-	snippet?: string | null;
-	/** The post the comment lives on (null only for a broken/removed post). */
-	post: { id: number; title: string; slug: string } | null;
-}
+export type CommentSearchItem = Schema<"CommentSearchItem">;
 
-export interface CommentSearchResponse {
-	items: CommentSearchItem[];
-	pagination: {
-		page: number;
-		limit: number;
-		total: number;
-		total_pages: number;
-	};
-}
+export type CommentSearchResponse = Schema<"CommentSearchResponse">;
 
 export interface CommentSearchParams {
 	q?: string;
@@ -40,24 +27,9 @@ export interface CommentSearchParams {
  * /search UI renders as a labelled card. `slug` is null for author hits (their
  * deep link is /authors/{id}), present for post/series/page.
  */
-export interface AllSearchItem {
-	type: "post" | "series" | "page" | "author";
-	id: number;
-	title: string;
-	slug: string | null;
-	path: string;
-	snippet: string | null;
-}
+export type AllSearchItem = Schema<"SearchAllItem">;
 
-export interface AllSearchResponse {
-	items: AllSearchItem[];
-	pagination: {
-		page: number;
-		limit: number;
-		total: number;
-		total_pages: number;
-	};
-}
+export type AllSearchResponse = Schema<"SearchAllResponse">;
 
 export interface AllSearchParams {
 	q?: string;
@@ -72,16 +44,9 @@ export interface AllSearchParams {
  * `hits` is the count of PUBLIC posts the suggestion actually matches, so a
  * suggested tag/category is never a dead end.
  */
-export interface SearchSuggestion {
-	text: string;
-	kind: "tag" | "category" | "post";
-	hits: number;
-}
+export type SearchSuggestion = Schema<"SearchSuggestion">;
 
-export interface SearchSuggestResponse {
-	query: string;
-	suggestions: SearchSuggestion[];
-}
+export type SearchSuggestResponse = Schema<"SearchSuggestResponse">;
 
 function queryPath(path: string, params: MaybeGetter<QueryParams>): string | Getter<string> {
 	if (typeof params === "function") return () => withQuery(path, params());

@@ -566,7 +566,7 @@ async function setDeviceNewPosts(device: ReaderPushSubscription, want: boolean) 
 	try {
 		await updateMyPushSubscriptionPrefs(device.id, {
 			want_new_posts: want,
-			new_post_category_id: want ? device.new_post_category_id : null,
+			new_post_category_id: want ? (device.new_post_category_id ?? null) : null,
 		});
 	} catch (err) {
 		device.want_new_posts = prevWant;
@@ -1070,7 +1070,7 @@ onMounted(() => {
 	bio.value = reader.value?.bio ?? bio.value;
 });
 
-function formatDate(dateStr: string | null): string {
+function formatDate(dateStr: string | null | undefined): string {
 	if (!dateStr) return "—";
 	return (
 		parseApiDate(dateStr)?.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {

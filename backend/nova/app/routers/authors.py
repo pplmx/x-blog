@@ -57,7 +57,7 @@ async def list_authors(db: AsyncSession = Depends(get_db)):
     return items
 
 
-@router.get("/{author_id}/posts", response_model=schemas.PostListResponse)
+@router.get("/{author_id}/posts", response_model=schemas.AuthorPostsResponse)
 async def get_author_posts(
     request: Request,
     author_id: IdInt,

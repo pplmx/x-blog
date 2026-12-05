@@ -1,26 +1,16 @@
 import { readerAuthHeaders } from "../auth";
 import type { Comment } from "../contracts/shared";
 import { command } from "../transport";
+import type { Schema } from "../generated";
 
 /** Moderation status of a reader's own comment. */
 export type MyCommentStatus = "pending" | "approved" | "rejected";
 
 /** One of the caller's own comments, its moderation status, and the post it
  * was left on (for navigation back to the thread). */
-export interface MyComment extends Comment {
-	status: MyCommentStatus;
-	post: { id: number; title: string; slug: string } | null;
-}
+export type MyComment = Schema<"ReaderCommentItem">;
 
-export interface MyCommentListResponse {
-	items: MyComment[];
-	total: number;
-	/** Pagination metadata. Optional for readers of older
-	 *  responses; the page defaults missing values. */
-	page?: number;
-	limit?: number;
-	total_pages?: number;
-}
+export type MyCommentListResponse = Schema<"ReaderCommentListResponse">;
 
 /** Valid status filters for a reader's own comment history. */
 export type MyCommentStatusFilter = "all" | MyCommentStatus;

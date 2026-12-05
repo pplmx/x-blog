@@ -1,33 +1,11 @@
 import { adminAuthHeaders } from "../auth";
 import type { AuthorBrief } from "../contracts/shared";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
-export interface AdminUser {
-	id: number;
-	username: string;
-	role: "superuser" | "editor";
-	is_superuser: boolean;
-	/** Public pen name: the byline shown on published posts;
-	 *  null means no public identity — the login username stays fully private
-	 *  (admin login is no-oracle) but the author gets no byline/archive. */
-	display_name?: string | null;
-	/** Public "about this writer" bio: plain text rendered on the
-	 *  author's /authors/{id} archive header; null until a superuser writes
-	 *  one (whitespace-only folds to null, same as display_name). */
-	bio?: string | null;
-	/** Public profile picture: a /static URL after a superuser
-	 *  uploads one (admin avatar endpoint), else absent. */
-	avatar_url?: string | null;
-}
+export type AdminUser = Schema<"UserResponse">;
 
-export interface CreateAdminUserInput {
-	username: string;
-	password: string;
-	/** Optional public pen name for the new account (whitespace-only -> none). */
-	display_name?: string | null;
-	/** Optional public "about this writer" bio (whitespace-only -> none). */
-	bio?: string | null;
-}
+export type CreateAdminUserInput = Schema<"UserCreate">;
 
 /** The signed-in admin's profile (id, username, role) — drives role-aware UI. */
 export function useCurrentAdmin() {

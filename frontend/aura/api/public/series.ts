@@ -1,20 +1,12 @@
 import { computed } from "vue";
-import type { PostList } from "../contracts/shared";
+import type { Schema } from "../generated";
 import { query } from "../transport";
 
 type Getter<T> = () => T;
 
-export interface SeriesPublic {
-	id: number;
-	title: string;
-	slug: string;
-	description: string | null;
-	post_count: number;
-}
+export type SeriesPublic = Schema<"SeriesPublic">;
 
-export interface SeriesDetail extends SeriesPublic {
-	posts: PostList[];
-}
+export type SeriesDetail = Schema<"SeriesDetail">;
 
 export function useSeries() {
 	return query<SeriesPublic[]>("/api/series");

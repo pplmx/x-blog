@@ -1,19 +1,14 @@
 import { computed } from "vue";
+import type { Schema } from "../generated";
 import { query } from "../transport";
 
 type Getter<T> = () => T;
 
 /** Public page list row (footer links): identity only, no body. */
-export interface PageLink {
-	slug: string;
-	title: string;
-}
+export type PageLink = Schema<"PageLink">;
 
 /** Public page detail: full markdown body, rendered like a post. */
-export interface PagePublic extends PageLink {
-	content: string;
-	updated_at: string | null;
-}
+export type PagePublic = Schema<"PagePublic">;
 
 /** Published pages, identity only — the footer/discovery link list. */
 export function usePages() {

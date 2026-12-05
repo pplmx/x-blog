@@ -1,30 +1,14 @@
 import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** The post a highlight belongs to (title/slug for deep-linking). */
-export interface ReaderHighlightPost {
-	id: number;
-	slug: string;
-	title: string;
-}
+export type ReaderHighlightPost = Schema<"ReaderHighlightPost">;
 
 /** A reader's saved passage. */
-export interface ReaderHighlight {
-	id: number;
-	post_id: number;
-	text: string;
-	note: string | null;
-	created_at: string | null;
-	post: ReaderHighlightPost | null;
-}
+export type ReaderHighlight = Schema<"ReaderHighlightItem">;
 
-export interface ReaderHighlightListResponse {
-	items: ReaderHighlight[];
-	total: number;
-	page?: number;
-	limit?: number;
-	total_pages?: number;
-}
+export type ReaderHighlightListResponse = Schema<"ReaderHighlightListResponse">;
 
 /** Reactive list of the signed-in reader's highlights (newest first). */
 export function useReaderHighlights(page = 1, limit = 50, postId?: number) {

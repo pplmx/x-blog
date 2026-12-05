@@ -4,14 +4,14 @@ export interface Bookmark {
 	id: number;
 	title: string;
 	slug: string;
-	excerpt: string | null;
-	cover_image: string | null;
+	excerpt?: string | null;
+	cover_image?: string | null;
 	created_at: string;
 	folder_id?: number | null;
 	folder_name?: string | null;
 	/** Queue state: true = Done, false/absent = To-read. */
 	done?: boolean;
-	category: { id: number; name: string } | null;
+	category?: { id: number; name: string } | null;
 	tags: { id: number; name: string }[];
 }
 

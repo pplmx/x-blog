@@ -25,6 +25,7 @@ from app.schemas import (
     IdInt,
     NonNulStr,
     PageInt,
+    PaginationMeta,
     Post,
     PostCreate,
     PostRevisionDetail,
@@ -912,7 +913,29 @@ class AdminReaderStatusResponse(BaseModel):
     last_login_at: datetime | None = None
 
 
-@router.get("/readers")
+class AdminReaderListResponse(BaseModel):
+    """Paginated operator-facing reader list."""
+
+    items: list[AdminReaderSummary]
+    pagination: PaginationMeta
+
+
+class AdminDigestSendResponse(BaseModel):
+    """Operator summary returned by the weekly-digest trigger (send or preview)."""
+
+    locked: bool = False
+    dry_run: bool | None = None
+    readers: int = 0
+    subscribers: int = 0
+    thread_subscribers: int = 0
+    thread_comments: int | None = None
+    emails_sent: int = 0
+    posts: int = 0
+    skipped: int = 0
+    reason: str | None = None
+
+
+@router.get("/readers", response_model=AdminReaderListResponse)
 async def admin_list_readers(
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
@@ -987,7 +1010,7 @@ async def admin_activate_reader(
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.post("/digests/send-weekly", response_model=dict)
+@router.post("/digests/send-weekly", response_model=AdminDigestSendResponse)
 async def admin_send_weekly_digest(
     request: Request,  # noqa: ARG001
     dry_run: bool = Query(False, description="Build + report without sending mail or stamping digest_sent_at"),

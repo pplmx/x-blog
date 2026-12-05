@@ -160,7 +160,7 @@ async function handleCreate() {
 	}
 }
 
-function startEdit(s: { id: number; title: string; slug: string; description: string | null }) {
+function startEdit(s: { id: number; title: string; slug: string; description?: string | null }) {
 	editingId.value = s.id;
 	editingForm.value = {
 		title: s.title,

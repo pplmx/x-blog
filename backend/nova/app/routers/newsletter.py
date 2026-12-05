@@ -75,7 +75,33 @@ class NewsletterDigestBody(BaseModel):
     enabled: bool
 
 
-@router.post("/subscribe", status_code=202)
+class NewsletterSubscribeResponse(BaseModel):
+    """Uniform double-opt-in acknowledgement (never an email oracle)."""
+
+    subscribed: bool
+    message: str
+
+
+class NewsletterConfirmResponse(BaseModel):
+    """Confirmation result with the address's real cadence."""
+
+    confirmed: bool
+    digest_weekly: bool
+
+
+class NewsletterUnsubscribeResponse(BaseModel):
+    """Idempotent unsubscribe acknowledgement."""
+
+    unsubscribed: bool
+
+
+class NewsletterDigestResponse(BaseModel):
+    """The cadence now stored for the token's address."""
+
+    digest_weekly: bool
+
+
+@router.post("/subscribe", response_model=NewsletterSubscribeResponse, status_code=202)
 @limiter.limit(f"{RATE_LIMIT_NEWSLETTER}/minute")
 async def newsletter_subscribe(
     request: Request,  # noqa: ARG001 — slowapi injects for the rate-limit key
@@ -156,7 +182,7 @@ async def newsletter_subscribe(
     return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}
 
 
-@router.post("/confirm", status_code=200)
+@router.post("/confirm", response_model=NewsletterConfirmResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def newsletter_confirm(
     request: Request,  # noqa: ARG001
@@ -195,7 +221,7 @@ async def newsletter_confirm(
     return {"confirmed": True, "digest_weekly": row.digest_weekly}
 
 
-@router.post("/unsubscribe", status_code=200)
+@router.post("/unsubscribe", response_model=NewsletterUnsubscribeResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def newsletter_unsubscribe(
     request: Request,  # noqa: ARG001
@@ -228,7 +254,7 @@ async def newsletter_unsubscribe(
     return {"unsubscribed": True}
 
 
-@router.post("/digest", status_code=200)
+@router.post("/digest", response_model=NewsletterDigestResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def newsletter_digest(
     request: Request,  # noqa: ARG001

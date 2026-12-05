@@ -346,6 +346,14 @@ class CommentFlagBody(BaseModel):
     reason: str | None = Field(default=None, max_length=200)
 
 
+class CommentFlagResponse(BaseModel):
+    """What a flag write returns to the calling page."""
+
+    comment_id: int
+    flags: int
+    is_new: bool
+
+
 class GuestCommentManageBody(BaseModel):
     """Manage-body for a guest's own comment.
 
@@ -449,7 +457,7 @@ async def delete_guest_comment_manage(
     return Response(status_code=204)
 
 
-@router.post("/{comment_id}/flag")
+@router.post("/{comment_id}/flag", response_model=CommentFlagResponse)
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def flag_comment(
     request: Request,  # noqa: ARG001

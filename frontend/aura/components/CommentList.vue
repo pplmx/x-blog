@@ -1155,7 +1155,7 @@ const byId = computed(() => {
 const childrenByParent = computed(() => {
 	const m = new Map<number, Comment[]>();
 	for (const c of visibleComments.value) {
-		if (c.parent_id !== null) {
+		if (c.parent_id != null) {
 			const list = m.get(c.parent_id) ?? [];
 			list.push(c);
 			m.set(c.parent_id, list);
@@ -1167,7 +1167,7 @@ const childrenByParent = computed(() => {
 // Top-level = no parent, or the parent isn't present on this page (it would
 // otherwise nest under a comment we can't render above it).
 const topLevelComments = computed(() =>
-	visibleComments.value.filter((c) => c.parent_id === null || !byId.value.has(c.parent_id ?? -1)),
+	visibleComments.value.filter((c) => c.parent_id == null || !byId.value.has(c.parent_id ?? -1)),
 );
 
 function descendantsOf(commentId: number): Comment[] {

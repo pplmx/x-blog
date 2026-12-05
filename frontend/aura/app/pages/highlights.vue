@@ -141,7 +141,7 @@ async function remove(hl: ReaderHighlight) {
 	}
 }
 
-function formatDate(value: string | null): string {
+function formatDate(value: string | null | undefined): string {
 	const d = parseApiDate(value);
 	if (!d) return "";
 	return d.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {

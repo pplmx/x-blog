@@ -1,12 +1,10 @@
 import { adminAuthHeaders } from "../auth";
 import { command, query } from "../transport";
+import type { Schema } from "../generated";
 
 /** A runtime site setting. `value` is a canonical string
  *  ("true"/"false" for boolean settings). */
-export interface SiteSetting {
-	key: string;
-	value: string;
-}
+export type SiteSetting = Schema<"SettingRead">;
 
 /** Read a runtime site setting (reactive; meant for setup reads). */
 export function useSiteSetting(key: string) {

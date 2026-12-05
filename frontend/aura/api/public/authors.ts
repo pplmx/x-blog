@@ -1,5 +1,5 @@
 import { type Ref, unref } from "vue";
-import type { AuthorArchive, PostListResponse } from "../contracts/shared";
+import type { Schema } from "../generated";
 import {
 	type ApiQueryOptions,
 	type ApiQueryPath,
@@ -16,20 +16,9 @@ type MaybeGetter<T> = T | Getter<T> | Ref<T>;
  *  even before the writer has published anything. The envelope carries the
  * archive-shaped author — AuthorArchive — with the "about this
  *  writer" bio; per-post lists keep the slim AuthorBrief. */
-export interface AuthorPostsResponse extends PostListResponse {
-	author?: AuthorArchive | null;
-}
+export type AuthorPostsResponse = Schema<"AuthorPostsResponse">;
 
-/** A writers-index row (rounds 346/357/358): pen name + published-post count +
- *  the public "about this writer" bio (null until a superuser writes one) and
- *  the writer's public avatar (null until a superuser uploads one). */
-export interface AuthorIndex {
-	id: number;
-	display_name: string;
-	post_count: number;
-	bio?: string | null;
-	avatar_url?: string | null;
-}
+export type AuthorIndex = Schema<"AuthorIndex">;
 
 /** Every public writer, pen name + published-post count — powers
  *  the /authors index page. Anonymous + caching-friendly. */

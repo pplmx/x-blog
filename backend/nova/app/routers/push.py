@@ -87,6 +87,16 @@ class NotifyRequest(BaseModel):
         return value
 
 
+class PushNotifyResponse(BaseModel):
+    """Broadcast dispatch totals; dead endpoints are retired, not errors."""
+
+    total: int
+    sent: int
+    failed: int
+    removed: int
+    skipped: int = 0
+
+
 # ---------------------------------------------------------------------------
 # Public key — the browser's pushManager.subscribe applicationServerKey.
 # ---------------------------------------------------------------------------
@@ -282,7 +292,7 @@ async def unsubscribe(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/notify")
+@router.post("/notify", response_model=PushNotifyResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def notify_subscribers(
     request: Request,  # noqa: ARG001

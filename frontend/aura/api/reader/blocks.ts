@@ -1,20 +1,11 @@
 import { readerAuthHeaders } from "../auth";
 import { command } from "../transport";
+import type { Schema } from "../generated";
 
 /** One reader the signed-in reader has blocked. */
-export interface BlockedReaderItem {
-	reader_id: number;
-	/** Public identity only — never the email; may be null when unset. */
-	display_name: string | null;
-	avatar_url: string | null;
-	/** When the block was placed (management list ordering). */
-	blocked_at: string | null;
-}
+export type BlockedReaderItem = Schema<"BlockedReaderItem">;
 
-export interface BlockedReaderListResponse {
-	items: BlockedReaderItem[];
-	total: number;
-}
+export type BlockedReaderListResponse = Schema<"BlockedReaderListResponse">;
 
 /**
  * GET /api/reader/me/blocks — the reader's own block list, newest first.
