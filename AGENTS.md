@@ -86,11 +86,13 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `just test-backend-postgres`.
 - **Shared state is Valkey-backed, with an in-process fallback.** Setting
   `VALKEY_URL` connects the async client (`app/valkey.py`), publishes cache
-  invalidation messages on `xblog:cache:invalidate`, and gives slowapi a
-  shared `limits` Redis store wrapped in `FallbackStorage`. The wrapper trips
-  a 30-second circuit breaker to per-worker `MemoryStorage` on a transport
-  error, so a Valkey outage degrades rate limits but never 500s or disables
-  them. Unset/unreachable Valkey keeps the local caches and per-worker buckets
+  invalidation messages on `xblog:cache:invalidate`, and enforces per-route
+  limits through the async `app/rate_limit.py` dependency. Slowapi stays on
+  `MemoryStorage` as the per-worker backstop, so no synchronous Redis call
+  runs on the event loop. Both the limiter and the pub/sub supervisor trip a
+  30-second circuit breaker on transport errors; `VALKEY_RECONNECT_SECONDS`
+  (default 5) controls how soon a Valkey that was down at startup is picked up
+  again. Unset/unreachable Valkey keeps the local caches and per-worker buckets
   (limits multiplied per IP); cache invalidation messages name the smallest
   set to evict (`posts`, `counters`, `feeds`, `series`, `categories`, `tags`,
   `upload_refs`). Add new cache clear paths to that mapping rather than
@@ -106,7 +108,9 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   in-process timer to uvicorn: multiple workers would each fire it. The
   scheduled-post sweep keeps the public-read fire-on-read fallback for
   deployments without a worker; the digest's Postgres advisory lock makes a
-  periodic run and a manual `send-weekly` safe to overlap.
+  periodic run and a manual `send-weekly` safe to overlap. The worker deletes
+  successful jobs (`delete_jobs="successful"`) so the one-minute tick cannot
+  grow the job table indefinitely; failed jobs stay for inspection.
 - **Service-worker cache-name sync (offline features).** The cache name lives
   in `public/sw.js` (`BOOKMARKS_CACHE_NAME = "xblog-bookmarks-v1"`) AND in
   `frontend/aura/composables/useOfflineBookmarks.ts`
@@ -126,10 +130,12 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   groups GitHub Actions, Python, Nuxt, frontend runtime/tooling, and Docker
   updates; majors wait for dashboard approval, and the TypeScript 7.1 /
   `@vue/content-mapper` preview pair is deliberately frozen (move them
-  together by hand). CI's `security` job runs Trivy over the lockfiles
-  (HIGH/CRITICAL, fixed-only) and uploads a CycloneDX SBOM; `just audit` runs
-  `uv audit` plus `pnpm audit` against the public registry (the local mirror
-  has no audit endpoint).
+  together by hand). CI's `security` job lints the workflows with actionlint,
+  validates the Renovate config, runs Trivy over the lockfiles
+  (HIGH/CRITICAL, fixed-only), and uploads a CycloneDX SBOM; the Docker-build
+  job also scans both built images' OS packages. `just audit` runs `uv audit`
+  plus `pnpm audit` against the public registry (the local mirror has no audit
+  endpoint).
 - **Empty paginated sets return `total_pages = 0`** (`(total + limit - 1) // limit`
   with total 0 → 0). This is accepted convention; the frontend guards against
   it. Don't change it to 1.

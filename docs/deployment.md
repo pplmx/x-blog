@@ -260,17 +260,20 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 `docker-compose.yml` 自带一个不持久化的 `valkey:8-alpine` 服务，后端默认通过
 `VALKEY_URL=redis://valkey:6379/0` 连接。它承担两件事：
 
-- **限流桶共享**：slowapi 的 per-route 限流计数写入 Valkey，多个 uvicorn
-  worker 不再各自放大同一 IP 的配额。Valkey 连接/命令失败时，`FallbackStorage`
-  在 30 秒内自动降级为每个 worker 自己的内存桶，服务不中断，但限流会暂时按
-  worker 放大。
+- **限流桶共享**：per-route 限流由异步依赖（`app/rate_limit.py`）通过 Valkey
+  原子计数执行，多个 uvicorn worker 不再各自放大同一 IP 的配额；slowapi 的
+  进程内 `MemoryStorage` 只做每 worker 的兜底，不再走同步 Redis。Valkey
+  连接/命令失败时，异步限流器在 30 秒内自动降级为每个 worker 自己的内存桶，
+  服务不中断，但限流会暂时按 worker 放大。连接 supervisor 会按
+  `VALKEY_RECONNECT_SECONDS`（默认 5 秒）重试，启动时 Valkey 不可用也能恢复。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
   `xblog:cache:invalidate` 发布消息，其他 worker 立即丢弃本地副本，而不是等
   TTL 过期。
 
 `VALKEY_URL` 留空（或不启动 valkey 服务）时，应用仍可单 worker 运行：所有缓存
 和限流退回进程内实现，语义正确，但多 worker 下会各自持有副本。Valkey 只存运行时
-状态，不持久化；重启后限流窗口和缓存自然重建。
+状态，不持久化；重启后限流窗口和缓存自然重建。worker 只删除成功的 Procrastinate
+job，失败 job 保留用于排查。
 
 ### 为什么需要 TRUSTED_PROXIES
 
