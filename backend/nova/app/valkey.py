@@ -2,10 +2,13 @@
 
 Valkey is Redis-compatible, so the async client speaks the Redis protocol.
 The connection is optional: if ``VALKEY_URL`` is unset or the server is
-unreachable, the app keeps its in-process caches and logs a warning. When it
-is connected, cache-clearing writes are published on a pub/sub channel so the
-other uvicorn workers drop their local copies immediately instead of waiting
-for their TTLs.
+unreachable, the app keeps its in-process caches and logs a warning. A
+supervisor keeps retrying the configured URL, so a Valkey that is down at
+startup (or restarts later) recovers without restarting the app.
+
+When connected, cache-clearing writes are published on a pub/sub channel so
+the other uvicorn workers drop their local copies immediately instead of
+waiting for their TTLs.
 """
 
 from __future__ import annotations
@@ -26,6 +29,9 @@ INVALIDATION_CHANNEL = "xblog:cache:invalidate"
 _CACHE_TASK_SET: set[asyncio.Task[Any]] = set()
 _client: redis.Redis | None = None
 _listener: asyncio.Task[None] | None = None
+_supervisor: asyncio.Task[None] | None = None
+_on_invalidate: Callable[[str], None] | None = None
+_uri: str | None = None
 
 
 def _normalize_url(uri: str) -> str:
@@ -35,21 +41,23 @@ def _normalize_url(uri: str) -> str:
     return uri
 
 
+def _timeout() -> float:
+    return float(os.getenv("VALKEY_TIMEOUT", "0.5"))
+
+
+def _reconnect_seconds() -> float:
+    """Delay between reconnect attempts (tests lower it to milliseconds)."""
+    return max(0.05, float(os.getenv("VALKEY_RECONNECT_SECONDS", "5")))
+
+
 def get_client() -> redis.Redis | None:
     """The live Valkey client, or None when shared state is disabled/unavailable."""
     return _client
 
 
-async def init_valkey() -> None:
-    """Connect and ping once; leave the app on local fallbacks if that fails."""
-    global _client
-    uri = os.getenv("VALKEY_URL", "").strip()
-    if not uri:
-        logger.info("valkey_disabled")
-        return
-    timeout = float(os.getenv("VALKEY_TIMEOUT", "0.5"))
+async def _connect(uri: str, timeout: float) -> redis.Redis | None:
     client = redis.from_url(
-        _normalize_url(uri),
+        uri,
         decode_responses=True,
         socket_connect_timeout=timeout,
         socket_timeout=timeout,
@@ -57,12 +65,63 @@ async def init_valkey() -> None:
     )
     try:
         await client.ping()
+    except asyncio.CancelledError:
+        with suppress(Exception):
+            await client.aclose()
+        raise
     except Exception as exc:  # noqa: BLE001 — an optional dependency must not stop startup
         logger.warning("valkey_unavailable: %s", exc)
-        await client.aclose()
+        with suppress(Exception):
+            await client.aclose()
+        return None
+    return client
+
+
+def _ensure_listener() -> None:
+    global _listener
+    if _client is None or _on_invalidate is None:
         return
+    if _listener is None or _listener.done():
+        _listener = asyncio.create_task(_listen(_on_invalidate))
+        logger.info("valkey_invalidation_listener_started")
+
+
+async def _supervise() -> None:
+    """Reconnect and restart the listener until the app shuts down."""
+    while True:
+        try:
+            if _client is None and _uri is not None:
+                client = await _connect(_uri, _timeout())
+                if client is not None:
+                    _set_client(client)
+            _ensure_listener()
+            await asyncio.sleep(_reconnect_seconds())
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — keep the supervisor alive
+            logger.warning("valkey_supervisor_failed: %s", exc)
+            await asyncio.sleep(_reconnect_seconds())
+
+
+def _set_client(client: redis.Redis) -> None:
+    global _client
     _client = client
     logger.info("valkey_connected")
+
+
+async def init_valkey() -> None:
+    """Connect once, then leave a supervisor retrying while Valkey is down."""
+    global _supervisor, _uri
+    uri = os.getenv("VALKEY_URL", "").strip()
+    if not uri:
+        logger.info("valkey_disabled")
+        return
+    _uri = _normalize_url(uri)
+    client = await _connect(_uri, _timeout())
+    if client is not None:
+        _set_client(client)
+    if _supervisor is None or _supervisor.done():
+        _supervisor = asyncio.create_task(_supervise())
 
 
 async def _publish(message: str) -> None:
@@ -110,24 +169,27 @@ async def _listen(on_invalidate: Callable[[str], None]) -> None:
             raise
         except Exception as exc:  # noqa: BLE001 — retry after a transient outage
             logger.warning("valkey_invalidation_listener_failed: %s", exc)
-            await asyncio.sleep(5)
+            await asyncio.sleep(_reconnect_seconds())
         finally:
             with suppress(Exception):
                 await pubsub.aclose()
 
 
 async def start_invalidation_listener(on_invalidate: Callable[[str], None]) -> None:
-    """Start the pub/sub listener once Valkey is known to be reachable."""
-    global _listener
-    if _client is None or _listener is not None:
-        return
-    _listener = asyncio.create_task(_listen(on_invalidate))
-    logger.info("valkey_invalidation_listener_started")
+    """Register the callback and start the listener now or after reconnect."""
+    global _on_invalidate
+    _on_invalidate = on_invalidate
+    _ensure_listener()
 
 
 async def close_valkey() -> None:
-    """Cancel the listener and close the client during application shutdown."""
-    global _client, _listener
+    """Cancel the supervisor/listener and close the client during shutdown."""
+    global _client, _listener, _supervisor, _on_invalidate, _uri
+    if _supervisor is not None:
+        _supervisor.cancel()
+        with suppress(asyncio.CancelledError):
+            await _supervisor
+        _supervisor = None
     if _listener is not None:
         _listener.cancel()
         with suppress(asyncio.CancelledError):
@@ -136,7 +198,10 @@ async def close_valkey() -> None:
     for task in list(_CACHE_TASK_SET):
         task.cancel()
     _CACHE_TASK_SET.clear()
-    if _client is not None:
-        await _client.aclose()
-        _client = None
+    client = _client
+    _client = None
+    _on_invalidate = None
+    _uri = None
+    if client is not None:
+        await client.aclose()
         logger.info("valkey_closed")
