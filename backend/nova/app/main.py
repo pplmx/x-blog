@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -23,6 +23,7 @@ from app.middleware import RequestLoggingMiddleware, get_logger, setup_logging
 from app.middleware.cache import add_cache_policy
 from app.middleware.security import add_security_headers
 from app.migrations import run_migrations
+from app.rate_limit import enforce_shared_rate_limit
 from app.routers import (
     admin,
     admin_push,
@@ -113,6 +114,9 @@ app = FastAPI(
     title="X-Blog Blog API",
     version="0.1.0",
     lifespan=lifespan,
+    # Async shared enforcement of every @limiter.limit route (Valkey-backed,
+    # local fallback); slowapi's memory limiter remains the per-worker backstop.
+    dependencies=[Depends(enforce_shared_rate_limit)],
     docs_url="/docs",
     redoc_url="/redoc",
 )

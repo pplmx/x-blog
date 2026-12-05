@@ -17,6 +17,7 @@ from app.cache import (
     clear_tags_cache,
     feed_cache,
     get_cache_info,
+    invalidate_from_peer,
     posts_list_cache,
     series_cache,
     tags_cache,
@@ -123,3 +124,19 @@ async def test_get_db_yields_session_and_closes():
     # the finally block (db.close()) has executed.
     with pytest.raises(StopAsyncIteration):
         await anext(db_generator)
+
+
+def test_peer_invalidation_clears_every_local_cache():
+    categories_cache["k"] = [{"id": 1, "name": "x"}]
+    posts_list_cache[("p",)] = {"items": []}
+    invalidate_from_peer("*")
+    assert not categories_cache
+    assert not posts_list_cache
+
+
+def test_counter_invalidation_keeps_taxonomy_caches_warm():
+    categories_cache["k"] = [{"id": 1, "name": "x"}]
+    posts_list_cache[("p",)] = {"items": []}
+    invalidate_from_peer("counters")
+    assert categories_cache
+    assert not posts_list_cache

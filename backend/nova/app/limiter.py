@@ -4,15 +4,9 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import time
 
-from limits.storage import SCHEMES, MemoryStorage, Storage, storage_from_string
 from slowapi import Limiter
 from starlette.requests import Request
-
-from app.middleware.logging import get_logger
-
-logger = get_logger(__name__)
 
 # Rate limit per minute, configurable via environment
 RATE_LIMIT_READ = os.getenv("RATE_LIMIT_READ_PER_MINUTE", "120")
@@ -108,96 +102,7 @@ def client_rate_key(request: Request) -> str:
     return peer
 
 
-class FallbackStorage(Storage):
-    """Shared Redis/Valkey limiter storage with a per-process safety net.
-
-    Every limits operation tries Valkey first. A connection/command failure
-    trips a 30-second circuit breaker and serves the same call from an
-    in-process ``MemoryStorage`` instead, so an outage degrades to per-worker
-    buckets rather than 500s or a disabled limiter. ``check()`` always reports
-    healthy: slowapi's own fallback would bypass the per-route limits this
-    wrapper is here to preserve.
-    """
-
-    def __init__(self, uri: str, **options: float | str | bool) -> None:
-        # uri is "fallback+redis://host:6379/0"; the limits storage factory
-        # needs the inner scheme.
-        inner = uri.split("+", 1)[1]
-        self._primary = storage_from_string(inner, **options)
-        self._fallback = MemoryStorage()
-        self._dead_until = 0.0
-        self._reported = False
-
-    def _call(self, method: str, *args: object, **kwargs: object):
-        if time.monotonic() < self._dead_until:
-            return getattr(self._fallback, method)(*args, **kwargs)
-        try:
-            result = getattr(self._primary, method)(*args, **kwargs)
-        except Exception as exc:  # noqa: BLE001 — any transport error trips the breaker
-            self._dead_until = time.monotonic() + 30
-            if not self._reported:
-                logger.warning("rate-limit storage unavailable; using in-memory fallback: %s", exc)
-                self._reported = True
-            return getattr(self._fallback, method)(*args, **kwargs)
-        self._reported = False
-        return result
-
-    def __getattr__(self, name: str):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        return lambda *args, **kwargs: self._call(name, *args, **kwargs)
-
-    @property
-    def base_exceptions(self):
-        return self._primary.base_exceptions
-
-    def incr(self, *args: object, **kwargs: object):
-        return self._call("incr", *args, **kwargs)
-
-    def get(self, *args: object, **kwargs: object):
-        return self._call("get", *args, **kwargs)
-
-    def get_expiry(self, *args: object, **kwargs: object):
-        return self._call("get_expiry", *args, **kwargs)
-
-    def clear(self, *args: object, **kwargs: object):
-        return self._call("clear", *args, **kwargs)
-
-    def check(self) -> bool:
-        """The wrapper itself is always available (primary or fallback)."""
-        return True
-
-    def reset(self) -> None:
-        self._call("reset")
-        self._fallback.reset()
-
-
-SCHEMES["fallback+redis"] = FallbackStorage
-SCHEMES["fallback+rediss"] = FallbackStorage
-
-
-def _shared_limiter() -> Limiter:
-    """Build the limiter, sharing counters through Valkey when configured."""
-    uri = os.getenv("VALKEY_URL", "").strip()
-    if not uri:
-        return Limiter(key_func=client_rate_key)
-    if uri.startswith("valkey://"):
-        inner = "redis://" + uri[len("valkey://") :]
-    elif uri.startswith(("redis://", "rediss://")):
-        inner = uri
-    else:
-        logger.warning("VALKEY_URL must use redis://, rediss://, or valkey://; rate limits stay per-process")
-        return Limiter(key_func=client_rate_key)
-    timeout = float(os.getenv("VALKEY_TIMEOUT", "0.5"))
-    return Limiter(
-        key_func=client_rate_key,
-        storage_uri=f"fallback+{inner}",
-        storage_options={
-            "socket_connect_timeout": str(timeout),
-            "socket_timeout": str(timeout),
-        },
-    )
-
-
-# Shared limiter instance — import this in routers and main.py
-limiter = _shared_limiter()
+# Slowapi's in-process limiter is a fast per-worker backstop. The shared
+# Valkey limiter is an async FastAPI dependency (app/rate_limit.py); keeping
+# this one on MemoryStorage avoids a synchronous Redis call in the event loop.
+limiter = Limiter(key_func=client_rate_key)
