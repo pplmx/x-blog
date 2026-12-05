@@ -22,6 +22,7 @@ post titles) is HTML-escaped in the HTML part.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import os
@@ -153,7 +154,7 @@ async def dispatch_notification_emails(db: AsyncSession, items: Iterable[EmailIt
                     recipients.append((addr, item))
         if not recipients:
             return 0
-        return _send_via_smtp(recipients)
+        return await asyncio.to_thread(_send_via_smtp, recipients)
     except Exception:  # noqa: BLE001 — best effort, never fail the caller
         logger.exception("notification email dispatch failed")
         return 0
@@ -755,7 +756,7 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
             messages.append(msg)
         if not messages:
             return 0
-        return sum(send_messages_flags(messages))
+        return sum(await asyncio.to_thread(send_messages_flags, messages))
     except Exception:  # noqa: BLE001 — best effort, never fail the caller
         logger.exception("newsletter new-post dispatch failed")
         return 0

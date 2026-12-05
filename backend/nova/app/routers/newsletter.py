@@ -23,6 +23,7 @@ Security posture (mirroring existing no-oracle patterns):
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from secrets import token_urlsafe
 from typing import Annotated
@@ -159,7 +160,7 @@ async def newsletter_subscribe(
             # subscriber); SMTP unconfigured -> the address just stays pending.
             await db.refresh(row)
             try:
-                send_newsletter_confirm_email(email, row.token)
+                await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
             except Exception:  # noqa: BLE001
                 logger.exception("newsletter confirmation email failed for %s", email)
     elif row.unsubscribed_at is not None:
@@ -176,7 +177,7 @@ async def newsletter_subscribe(
         await db.commit()
         await db.refresh(row)
         try:
-            send_newsletter_confirm_email(email, row.token)
+            await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
         except Exception:  # noqa: BLE001
             logger.exception("newsletter confirmation email failed for %s", email)
     return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}

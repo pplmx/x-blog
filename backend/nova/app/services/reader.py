@@ -4,6 +4,7 @@ Reader service: reader account, bookmarks, follows, history, notifications, comm
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -428,7 +429,7 @@ async def request_email_change(
         await db.commit()
 
     try:
-        accepted = emailer.send_email_change_email(new_email, token)
+        accepted = await asyncio.to_thread(emailer.send_email_change_email, new_email, token)
         if not accepted:
             # RFC-level refusal (e.g. the address provably bounces): nothing
             # staged, exactly as before the reorder.
@@ -610,7 +611,7 @@ async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]
     if reader is not None:
         token = auth.create_password_reset_token(reader.id, token_version=reader.token_version or 0)
         try:
-            accepted = emailer.send_password_reset_email(reader.email, token)
+            accepted = await asyncio.to_thread(emailer.send_password_reset_email, reader.email, token)
         except Exception:
             # Connection-level SMTP failure → infrastructure 503 (no account info).
             logger.exception("password-reset email send raised")

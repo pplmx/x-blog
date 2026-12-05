@@ -37,6 +37,7 @@ job and a manual trigger.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import os
 from collections.abc import Iterable
@@ -693,7 +694,7 @@ async def send_weekly_digest(
             # must not stall the rest — and only messages the server accepted
             # stamp digest_sent_at, so a partial delivery never re-mails anyone
             # who already got theirs on the next run.
-            delivered = send_messages_flags(built)
+            delivered = await asyncio.to_thread(send_messages_flags, built)
         except Exception:  # noqa: BLE001 — best effort, retryable
             log.exception("weekly digest SMTP delivery failed")
             return {

@@ -4,6 +4,8 @@ Comments service: comment read/write orchestration plus the notification fan-out
 
 from __future__ import annotations
 
+import asyncio
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -250,7 +252,8 @@ async def _notify_guest_thread_subscribers(
         if not (commenter_email and sub.email.strip().casefold() == commenter_email)
     ]
     try:
-        send_guest_thread_emails(
+        await asyncio.to_thread(
+            send_guest_thread_emails,
             recipients,
             post_title=post.title or "",
             comment_url=url,
@@ -372,7 +375,8 @@ async def _maybe_notify_guest_replied_to(
     if not is_email_configured() or parent.reply_notify_token is None:
         return
     try:
-        send_guest_reply_email(
+        await asyncio.to_thread(
+            send_guest_reply_email,
             parent.email,
             post_title=post.title or "",
             reply_url=f"/posts/{post.slug}#comment-{comment.id}",
@@ -488,7 +492,8 @@ async def _maybe_email_guest_manage_link(comment: models.Comment, post: models.P
     if not is_email_configured():
         return
     try:
-        send_guest_comment_manage_email(
+        await asyncio.to_thread(
+            send_guest_comment_manage_email,
             comment.email,
             post_title=post.title or "",
             post_url=f"/posts/{post.slug}#comment-{comment.id}",

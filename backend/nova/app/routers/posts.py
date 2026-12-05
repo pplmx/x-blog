@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -417,7 +418,7 @@ async def guest_subscribe_to_post_thread(
         # A pending/confirmed resubscribe is never re-emailed. Best-effort: a
         # failure is swallowed; SMTP unconfigured -> pending.
         try:
-            send_guest_thread_confirm_email(email, row.token, post.title or "")
+            await asyncio.to_thread(send_guest_thread_confirm_email, email, row.token, post.title or "")
         except Exception:  # noqa: BLE001
             logger.exception("guest thread confirm email failed for %s", email)
     return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}
