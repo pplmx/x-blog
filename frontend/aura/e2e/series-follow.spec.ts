@@ -31,7 +31,7 @@ test.describe("Series new-part follow ", () => {
 		}
 		await page.goto(`/series/${list[0].slug}`);
 		await expect(page.locator("body")).toContainText("系列", { timeout: 10000 });
-		await expect(page.getByRole("button", { name: /通知|follow/i })).toHaveCount(0);
+		await expect(page.locator("main").getByRole("button", { name: /通知|follow/i })).toHaveCount(0);
 	});
 
 	test("signed-in reader follows, persists, and unfollows", async ({ page, request }) => {

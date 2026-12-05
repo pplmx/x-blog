@@ -10,6 +10,12 @@ test("mermaid and math render on post page", async ({ page }) => {
 	const mermaidDivs = page.locator("div[data-mermaid-key]");
 	const mermaidCount = await mermaidDivs.count();
 	console.log(`Mermaid div count: ${mermaidCount}`);
+	// Rendering is deferred until the diagram approaches the viewport (the
+	// mermaid bundle is intentionally lazy); bring the first one into view.
+	if (mermaidCount > 0) {
+		await mermaidDivs.first().scrollIntoViewIfNeeded();
+		await page.waitForTimeout(1500);
+	}
 
 	let mermaidRendered = false;
 	for (let i = 0; i < mermaidCount; i++) {

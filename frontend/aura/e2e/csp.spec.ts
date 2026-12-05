@@ -89,6 +89,8 @@ test("pages hydrate under the strict policy with zero CSP violations (incl. KaTe
 	// give them time, then confirm they actually rendered — not just that no
 	// violation fired (a blocked script fails silently).
 	await expect(page.locator(".katex").first()).toBeVisible({ timeout: 10_000 });
+	// Mermaid is lazy-loaded when the diagram approaches the viewport.
+	await page.locator("div[data-mermaid-key]").first().scrollIntoViewIfNeeded();
 	await expect(page.locator("div[data-mermaid-key] svg").first()).toBeVisible({
 		timeout: 10_000,
 	});

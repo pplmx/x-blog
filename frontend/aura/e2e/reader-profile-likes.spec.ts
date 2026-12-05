@@ -85,7 +85,7 @@ test.describe("Public liked-posts profile tab ", () => {
 			.filter({ hasText: "我的公开主页" })
 			.getByRole("button", { name: "保存" })
 			.click();
-		await expect(page.getByText("已保存")).toBeVisible({ timeout: 5000 });
+		await expect(page.getByText("已保存", { exact: true })).toBeVisible({ timeout: 5000 });
 
 		// Server agrees: the flag is on and the public likes endpoint lists it.
 		const profile = await request.get(`/api/readers/${reader_id}`);

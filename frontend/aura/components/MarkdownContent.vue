@@ -74,6 +74,8 @@ watch(
 	() => props.content,
 	() => {
 		contentEpoch += 1;
+		mermaidObserver?.disconnect();
+		pendingMermaid.clear();
 		renderingKeys.value.clear();
 		renderedMermaidKeys.value.clear();
 		renderedMathKeys.value.clear();
@@ -96,6 +98,47 @@ async function applyHighlighting() {
 }
 const renderingKeys = ref<Set<string>>(new Set());
 
+// Mermaid's bundle is ~460 KB gzipped, so don't fetch it for diagrams far
+// below the fold: observe containers and render when they approach the
+// viewport. Environments without IntersectionObserver keep the eager path.
+let mermaidObserver: IntersectionObserver | null = null;
+const pendingMermaid = new Map<string, { el: HTMLElement; code: string }>();
+
+function observeMermaid(el: HTMLElement, key: string, code: string): void {
+	pendingMermaid.set(key, { el, code });
+	// No layout box means this environment cannot deliver a meaningful
+	// intersection (SSR hydration edge, display:none, or happy-dom's
+	// unimplemented observer). Render eagerly rather than leaving a blank block.
+	if (mermaidObserver && el.getBoundingClientRect().height > 0) {
+		mermaidObserver.observe(el);
+	} else {
+		void renderMermaid(code, el, key);
+	}
+}
+
+function handleMermaidIntersection(entries: IntersectionObserverEntry[]): void {
+	for (const entry of entries) {
+		if (!entry.isIntersecting) continue;
+		const el = entry.target as HTMLElement;
+		const key = el.dataset.mermaidKey;
+		if (!key) continue;
+		const pending = pendingMermaid.get(key);
+		mermaidObserver?.unobserve(el);
+		if (!pending || !el.isConnected) continue;
+		pendingMermaid.delete(key);
+		void renderMermaid(pending.code, pending.el, key);
+	}
+}
+
+// Build the observer during setup, before template refs fire. Creating it in
+// onMounted would be too late: every ref callback would already have fallen
+// through to the eager render path.
+if (typeof window !== "undefined" && typeof IntersectionObserver !== "undefined") {
+	mermaidObserver = new IntersectionObserver(handleMermaidIntersection, {
+		rootMargin: "200px 0px",
+	});
+}
+
 // Track which math blocks we've already rendered to avoid double-render on re-render.
 const renderedMathKeys = ref<Set<string>>(new Set());
 
@@ -111,6 +154,9 @@ const copyTimers = new Set<ReturnType<typeof setTimeout>>();
 onBeforeUnmount(() => {
 	for (const timer of copyTimers) clearTimeout(timer);
 	copyTimers.clear();
+	mermaidObserver?.disconnect();
+	mermaidObserver = null;
+	pendingMermaid.clear();
 });
 
 // Content-generation counter: bumped every time props.content changes. Async
@@ -318,9 +364,7 @@ async function renderMermaid(code: string, el: HTMLElement | null, segKey: strin
  * context where the DOM lib types are in scope.
  */
 function handleMermaidRef(el: Element | ComponentPublicInstance | null, code: string, key: string) {
-	if (el instanceof HTMLElement) {
-		void renderMermaid(code, el, key);
-	}
+	if (el instanceof HTMLElement) observeMermaid(el, key, code);
 }
 
 // --- KaTeX rendering ---
