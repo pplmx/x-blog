@@ -22,12 +22,37 @@ def setup_sentry() -> None:
         environment="production",
         traces_sample_rate=0.1,
         integrations=[
-            FastApiIntegration(transaction_style="url"),
+            # sentry-sdk 3.x removed transaction_style: server spans are always
+            # named after the route pattern (e.g. /api/posts/{post_id}).
+            FastApiIntegration(),
             SqlalchemyIntegration(),
         ],
-        send_default_pii=False,
-        # NOTE: sentry-sdk 2.x removed the max_request_body_size /
-        # max_response_body_size init kwargs; passing them crashed startup with
-        # TypeError whenever SENTRY_DSN was configured. Body-size capture now
-        # uses the client defaults. See.
+        # sentry-sdk 3.x removed send_default_pii; its defaults collect MORE
+        # than 2.x's send_default_pii=False did (user identity, HTTP bodies,
+        # file paths, more headers/cookies). This is the migration guide's
+        # drop-in recipe that restores the old no-PII behavior. Reader emails
+        # and comment bodies must never leave the deployment via Sentry.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "http_headers": {
+                "request": {
+                    "mode": "denylist",
+                    "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+                },
+            },
+            "cookies": {
+                "mode": "denylist",
+                "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+            },
+            "url_query_params": {
+                "mode": "denylist",
+                "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+            },
+        },
     )

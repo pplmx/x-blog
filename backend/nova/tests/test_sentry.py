@@ -31,7 +31,13 @@ class TestSetupSentry:
         assert call_kwargs[1]["dsn"] == "https://test@example.com/123"
         assert call_kwargs[1]["environment"] == "production"
         assert call_kwargs[1]["traces_sample_rate"] == 0.1
-        assert call_kwargs[1]["send_default_pii"] is False
+        # sentry-sdk 3.x replaced send_default_pii with data_collection; the
+        # no-PII recipe must stay applied so reader emails/comment bodies never
+        # reach Sentry.
+        data_collection = call_kwargs[1]["data_collection"]
+        assert data_collection["user_info"] is False
+        assert data_collection["http_bodies"] == []
+        assert data_collection["gen_ai"] == {"inputs": False, "outputs": False}
 
     def test_setup_sentry_integrations(self):
         """Test setup_sentry configures FastAPI and SQLAlchemy integrations."""

@@ -5,7 +5,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1: Builder - Install dependencies
 # -----------------------------------------------------------------------------
-FROM python:3.14.1-slim-bookworm AS builder
+FROM python:3.14.3-slim-bookworm AS builder
 
 WORKDIR /app
 
@@ -21,20 +21,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv for fast package management
-RUN pip install --no-cache-dir uv
+# Install the exact uv release used to produce uv.lock (an unpinned
+# `pip install uv` can resolve a different resolver mid-release).
+RUN pip install --no-cache-dir uv==0.13.13
 
 # Copy only dependency files first for better caching
 # uv sync --frozen requires uv.lock in the context.
 COPY pyproject.toml uv.lock ./
 
-# Install all dependencies (including dev for now)
-RUN uv sync --frozen
+# Runtime dependencies only: pytest/coverage/xdist are dev-only and must
+# not ship in the production image. Compile bytecode so container start does
+# not pay the .pyc compilation cost.
+ENV UV_COMPILE_BYTECODE=1
+RUN uv sync --frozen --no-dev
 
 # -----------------------------------------------------------------------------
 # Stage 2: Production - Minimal runtime image
 # -----------------------------------------------------------------------------
-FROM python:3.14.1-slim-bookworm AS production
+FROM python:3.14.3-slim-bookworm AS production
 
 WORKDIR /app
 

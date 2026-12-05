@@ -4,27 +4,29 @@ version = "0.1.0"
 description = "X-Blog Backend"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.165.0",
-    "uvicorn[standard]>=0.54.0",
-    "sqlalchemy[asyncio]>=2.1.9",
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.55.0",
+    "sqlalchemy[asyncio]>=2.1.10",
     "pydantic>=2.14.4",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
-    "bcrypt>=5.0.0",
+    "bcrypt>=5.1.0",
     "python-multipart>=0.0.34",
-    "psycopg[binary]>=3.2.3",
+    "psycopg[binary]>=3.3.9",
     "slowapi>=0.1.10",
     "python-dotenv>=1.2.4",
-    "cachetools>=8.0.2",
-    "sentry-sdk>=2.75.0",
+    "cachetools>=8.0.5",
+    "sentry-sdk>=3.0.2",
     "alembic>=1.20.1",
-    "httpx2>=2.16.2",
     "pillow>=13.0.0",
-    "markdown>=3.11.3",
+    "markdown>=3.11.4",
     "pywebpush>=2.5.0",
-    "pyotp>=2.12.1",
+    "pyotp>=2.12.4",
     "urllib3>=2.8.0",
-    "multidict>=6.9.1,<7.0",
+    # aiohttp 3.14 allows multidict <8; keep the patched major (6.9.1 fixed
+    # an items-view memory leak) but no longer pin below 7 — aiohttp's current
+    # metadata accepts it.
+    "multidict>=7.2.1",
     "asyncpg>=0.32.0",
     "aiosqlite>=0.22.1",
 ]
@@ -35,7 +37,11 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
+    # Starlette's TestClient prefers httpx2 (the httpx fallback emits a
+    # deprecation warning); only tests construct it, so keep both test clients
+    # out of the production image.
+    "httpx2>=2.18.0",
 ]
 
 # Tool configuration lives in dedicated files, not here:

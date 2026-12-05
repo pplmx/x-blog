@@ -137,11 +137,16 @@ class TestUnlike:
         """A full round-trip: count 1 → 0 → 1, no drift."""
         token = await _token(client)
         post = await _create_post(db_session)
-        await client.post(f"{LIKES}/{post.id}", headers=_auth(token))
-        await client.delete(f"{LIKES}/{post.id}", headers=_auth(token))
-        resp = await client.post(f"{LIKES}/{post.id}", headers=_auth(token))
+        # Snapshot the id: the client shares this fixture session, and the
+        # unlike's ORM UPDATE expires the loaded Post row. A later post.id
+        # access would then lazy-load outside the async greenlet
+        # (MissingGreenlet) — the id itself is immutable and needs no reload.
+        post_id = post.id
+        await client.post(f"{LIKES}/{post_id}", headers=_auth(token))
+        await client.delete(f"{LIKES}/{post_id}", headers=_auth(token))
+        resp = await client.post(f"{LIKES}/{post_id}", headers=_auth(token))
         assert resp.status_code == 201
-        assert (await client.get(f"/api/posts/{post.id}")).json()["likes"] == 1
+        assert (await client.get(f"/api/posts/{post_id}")).json()["likes"] == 1
 
 
 class TestPagination:

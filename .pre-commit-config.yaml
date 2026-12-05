@@ -25,14 +25,14 @@ repos:
             args: ["--fix=lf"]
 
     - repo: https://github.com/commitizen-tools/commitizen
-      rev: v4.16.5
+      rev: v4.20.1
       hooks:
           - id: commitizen
           - id: commitizen-branch
             stages: [pre-push]
 
     - repo: https://github.com/rvben/rumdl-pre-commit
-      rev: v0.2.43
+      rev: v0.3.11
       hooks:
           - id: rumdl
             args: [--fix]
@@ -40,7 +40,7 @@ repos:
 
     # Astral type checker (global `uv tool ty`; runs the whole backend project).
     - repo: https://github.com/astral-sh/ty-pre-commit
-      rev: ded8634232ffc633dc66d44f1b0dfe2bdf766542
+      rev: v1.2.0
       hooks:
           - id: ty
             # Same invocation as `just typecheck`/CI (`ty check --python .venv`).
@@ -52,7 +52,7 @@ repos:
     # Ruff lint — strict, fails on violations (I001/F401 etc.), NO --fix — plus
     # a format *check*. Each runs the bundled ruff on the changed Python files.
     - repo: https://github.com/astral-sh/ruff-pre-commit
-      rev: 44b5042edab9382aba712eed4f9c7bab7a3d6a3e
+      rev: v0.17.6
       hooks:
           - id: ruff
           - id: ruff-format
@@ -60,7 +60,7 @@ repos:
 
     # Keep uv.lock in sync with pyproject.toml.
     - repo: https://github.com/astral-sh/uv-pre-commit
-      rev: 2e145a365871c9fef3715d38b9b7393ce4174c85
+      rev: 0.13.13
       hooks:
           - id: uv-lock
             # Monorepo: the Python project lives in backend/nova — the stock
