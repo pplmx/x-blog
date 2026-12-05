@@ -15,7 +15,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import ClientDisconnect
 
-from app.cache import cache_clear
+from app.cache import cache_clear, invalidate_from_peer
 from app.config import is_dev_default_site_url, is_development, settings
 from app.database import engine
 from app.limiter import limiter
@@ -47,6 +47,7 @@ from app.routers.health import router as health_router
 from app.routers.rss import rss_router, seo_router
 from app.routers.stats import router as stats_router
 from app.sentry import setup_sentry
+from app.valkey import close_valkey, init_valkey, start_invalidation_listener
 
 logger = get_logger(__name__)
 
@@ -76,6 +77,12 @@ async def lifespan(_app: FastAPI):
             settings.site_url,
         )
 
+    # Optional shared state: connect to Valkey, then listen for peer cache
+    # invalidations. Failure leaves the in-process caches and per-worker rate
+    # limit fallback in place.
+    await init_valkey()
+    await start_invalidation_listener(invalidate_from_peer)
+
     # Bring the schema to head via Alembic — the single authoritative schema
     # path for both dev and prod (completes). The baseline migration is
     # idempotent/self-adopting, so it upgrades a stale dev SQLite DB in place
@@ -88,6 +95,7 @@ async def lifespan(_app: FastAPI):
     # Register graceful shutdown handler
     async def shutdown_handler():
         logger.info("app_shutdown_started")
+        await close_valkey()
         cache_clear()
         await engine.dispose()
         logger.info("app_shutdown_complete")

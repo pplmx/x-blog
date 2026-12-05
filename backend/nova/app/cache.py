@@ -16,6 +16,7 @@ from __future__ import annotations
 from cachetools import TTLCache
 
 from app.middleware.logging import get_logger
+from app.valkey import publish_invalidation
 
 logger = get_logger(__name__)
 
@@ -76,14 +77,54 @@ upload_refs_cache: TTLCache[str, dict[str, list[tuple[int, str]]], float] = TTLC
 )
 
 
-def cache_clear():
-    """Clear all caches."""
+def clear_all_local():
+    """Drop every in-process cache without publishing an invalidation.
+
+    Used by the pub/sub listener and by ``cache_clear``; keeping this separate
+    prevents a peer's invalidation message from being re-broadcast.
+    """
     categories_cache.clear()
     tags_cache.clear()
     posts_list_cache.clear()
     feed_cache.clear()
     series_cache.clear()
     upload_refs_cache.clear()
+
+
+def invalidate_from_peer(message: str) -> None:
+    """Pub/sub callback: another worker wrote, so drop this worker's copies.
+
+    Messages name the smallest cache set the write can affect: a pageview
+    counter burst must not evict the 30-minute category/tag enumerations on
+    every other worker.
+    """
+    if message in {"*", "all"}:
+        clear_all_local()
+    elif message == "posts":
+        posts_list_cache.clear()
+        feed_cache.clear()
+        series_cache.clear()
+        upload_refs_cache.clear()
+    elif message == "counters":
+        posts_list_cache.clear()
+        series_cache.clear()
+    elif message == "feeds":
+        feed_cache.clear()
+    elif message == "series":
+        series_cache.clear()
+    elif message == "upload_refs":
+        upload_refs_cache.clear()
+    elif message == "categories":
+        categories_cache.clear()
+    elif message == "tags":
+        tags_cache.clear()
+    logger.info("cache_invalidated_by_peer", extra={"scope": message})
+
+
+def cache_clear():
+    """Clear all caches."""
+    clear_all_local()
+    publish_invalidation("*")
     logger.info("cache_cleared")
 
 
@@ -98,18 +139,21 @@ def clear_feeds_cache():
     TTL expiry.
     """
     feed_cache.clear()
+    publish_invalidation("feeds")
     logger.info("feeds_cache_cleared")
 
 
 def clear_categories_cache():
     """Clear categories cache."""
     categories_cache.clear()
+    publish_invalidation("categories")
     logger.info("categories_cache_cleared")
 
 
 def clear_tags_cache():
     """Clear tags cache."""
     tags_cache.clear()
+    publish_invalidation("tags")
     logger.info("tags_cache_cleared")
 
 
@@ -128,6 +172,7 @@ def clear_posts_list_cache():
     feed_cache.clear()
     series_cache.clear()
     upload_refs_cache.clear()
+    publish_invalidation("posts")
     logger.info("posts_list_cache_cleared")
 
 
@@ -146,12 +191,14 @@ def clear_counter_caches():
     """
     posts_list_cache.clear()
     series_cache.clear()
+    publish_invalidation("counters")
     logger.info("posts_list_cache_cleared")
 
 
 def clear_series_cache():
     """Clear the series cache (invalidated on any series write)."""
     series_cache.clear()
+    publish_invalidation("series")
     logger.info("series_cache_cleared")
 
 
@@ -162,6 +209,7 @@ def clear_upload_refs_cache():
     fixture so cross-test DB rollbacks never leak a stale reference map.
     """
     upload_refs_cache.clear()
+    publish_invalidation("upload_refs")
     logger.info("upload_refs_cache_cleared")
 
 

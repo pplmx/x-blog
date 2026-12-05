@@ -14,6 +14,19 @@ services:
       retries: 5
     restart: unless-stopped
 
+  valkey:
+    image: valkey/valkey:8-alpine
+    # Runtime shared state only: rate-limit buckets and cache-invalidation
+    # pub/sub rebuild from the DB after a restart, so persistence would only
+    # add disk I/O and stale keys.
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     image: ${BACKEND_IMAGE:-x-blog-backend:local}
     build:
@@ -55,6 +68,10 @@ services:
       # TRUSTED_PROXIES to the proxy's IP (or "*" if backend:18888 is firewalled
       # from the internet) to restore per-client buckets for reader auth.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Shared cache-invalidation pub/sub and cross-worker rate-limit buckets.
+      # Unset/empty keeps the app fully functional on in-process state.
+      VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
+      VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
       GZIP_MINIMUM_SIZE: "500"
       # Public site URL the BACKEND must publish in absolute links — RSS/Atom
       # item <link>s, sitemap <loc>s and email links are all built from this
@@ -70,6 +87,8 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:18888/health')"]

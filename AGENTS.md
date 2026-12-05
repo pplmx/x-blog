@@ -83,12 +83,17 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   tests that rely on FK enforcement under this pragma; the real deployment
   dialect is PostgreSQL and CI/dialect parity is checked via
   `just test-backend-postgres`.
-- **Multi-worker deployments make in-process caches / rate-limit buckets
-  per-process.** `posts_list_cache` and the rate limiter are in-process, so
-  behind multiple workers you get stale posts across workers and rate limits
-  effectively multiplied per IP. This is a **known, documented, deferred
-  trade-off** — don't silently "fix" it by bolting on a distributed store
-  without a decision; read the relevant `supersedes` decision chain first.
+- **Shared state is Valkey-backed, with an in-process fallback.** Setting
+  `VALKEY_URL` connects the async client (`app/valkey.py`), publishes cache
+  invalidation messages on `xblog:cache:invalidate`, and gives slowapi a
+  shared `limits` Redis store wrapped in `FallbackStorage`. The wrapper trips
+  a 30-second circuit breaker to per-worker `MemoryStorage` on a transport
+  error, so a Valkey outage degrades rate limits but never 500s or disables
+  them. Unset/unreachable Valkey keeps the local caches and per-worker buckets
+  (limits multiplied per IP); cache invalidation messages name the smallest
+  set to evict (`posts`, `counters`, `feeds`, `series`, `categories`, `tags`,
+  `upload_refs`). Add new cache clear paths to that mapping rather than
+  clearing everything.
 - **`X-Forwarded-For` trust must be configured per deployment.** The rate
   limiter's `get_remote_address` reads the leftmost XFF entry (per RFC 7239)
   only when a trusted proxy is present; it falls back to the peer when there is

@@ -29,6 +29,7 @@ dependencies = [
     "multidict>=7.2.1",
     "asyncpg>=0.32.0",
     "aiosqlite>=0.22.1",
+    "redis[hiredis]>=8.2.0",
 ]
 
 [dependency-groups]
@@ -42,6 +43,7 @@ dev = [
     # deprecation warning); only tests construct it, so keep both test clients
     # out of the production image.
     "httpx2>=2.18.0",
+    "fakeredis>=2.41.0",
 ]
 
 # Tool configuration lives in dedicated files, not here:

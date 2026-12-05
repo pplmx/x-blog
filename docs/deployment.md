@@ -249,6 +249,23 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 > **注意**：`RATE_LIMIT_PER_MINUTE` 是历史遗留的无效变量，代码不读取它，请使用上面按端点的变量名。
 
+### Valkey（多 worker 共享状态）
+
+`docker-compose.yml` 自带一个不持久化的 `valkey:8-alpine` 服务，后端默认通过
+`VALKEY_URL=redis://valkey:6379/0` 连接。它承担两件事：
+
+- **限流桶共享**：slowapi 的 per-route 限流计数写入 Valkey，多个 uvicorn
+  worker 不再各自放大同一 IP 的配额。Valkey 连接/命令失败时，`FallbackStorage`
+  在 30 秒内自动降级为每个 worker 自己的内存桶，服务不中断，但限流会暂时按
+  worker 放大。
+- **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
+  `xblog:cache:invalidate` 发布消息，其他 worker 立即丢弃本地副本，而不是等
+  TTL 过期。
+
+`VALKEY_URL` 留空（或不启动 valkey 服务）时，应用仍可单 worker 运行：所有缓存
+和限流退回进程内实现，语义正确，但多 worker 下会各自持有副本。Valkey 只存运行时
+状态，不持久化；重启后限流窗口和缓存自然重建。
+
 ### 为什么需要 TRUSTED_PROXIES
 
 后端通过 `request.client.host`（TCP 对端）识别客户端。当请求经由代理转发（本仓库的 docker-compose 前端 Nuxt 代理，或 nginx），后端看到的对端是**代理容器/节点的 IP**，而不是真实访客 IP —— 所有访客会共享同一个限流桶，按 IP 的限流保护失效。
