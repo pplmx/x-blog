@@ -12,12 +12,12 @@
 # official-images manifest: node:24.8.1-alpine3.20 was pruned from Docker Hub
 # once and buildx failed "node:24.8.1-alpine3.20: not found" (Sept-09-2026
 # deploy fix).
-FROM node:26.13.1-alpine3.24 AS base
+FROM node:26.14.0-alpine3.24 AS base
 
 # Install pnpm. node:26 no longer ships corepack — it left the Node
 # distribution in v25 — so `corepack enable` exits 127 here. Install the exact
 # version frontend/aura/package.json pins in `packageManager`.
-RUN npm install -g pnpm@12.21.0
+RUN npm install -g pnpm@12.26.0
 
 # -----------------------------------------------------------------------------
 # Stage 2: Dependencies - Install node_modules
@@ -56,7 +56,10 @@ RUN pnpm build
 # -----------------------------------------------------------------------------
 # Stage 4: Production - Minimal runtime image
 # -----------------------------------------------------------------------------
-FROM base AS runner
+# Fresh node base, not `base`: pnpm is a build-time tool only. Nitro's
+# .output is self-contained (it carries server/node_modules and public/), so
+# the runner installs nothing and needs neither pnpm nor a package manager.
+FROM node:26.14.0-alpine3.24 AS runner
 WORKDIR /app
 
 # Set production environment
@@ -65,26 +68,18 @@ ENV NODE_ENV=production \
 
 # Create non-root user for security
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+    adduser --system --uid 1001 nuxtjs
 
-# Copy built artifacts from builder
-COPY --from=builder --chown=nextjs:nodejs /app/.output ./
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# .output/public already contains every public asset (sw.js, manifest, icons,
+# logo, favicon); copying /app/public separately duplicated ~8 MB.
+COPY --from=builder --chown=nuxtjs:nodejs /app/.output ./
 
-# Copy font assets needed by the OG image generator
-COPY --from=builder --chown=nextjs:nodejs /app/assets/fonts ./assets/fonts
-
-# Also copy package.json + pnpm files for any runtime-only deps
-# (--frozen-lockfile needs the lockfile and workspace config)
-COPY --from=builder --chown=nextjs:nodejs /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
-
-# Install production dependencies for the Nitro server. --ignore-scripts:
-# the postinstall would run `nuxt prepare`, which needs the app source
-# (nuxt.config.ts) that the runner stage deliberately doesn't have.
-RUN pnpm install --prod --frozen-lockfile --ignore-scripts
+# Runtime-only font file: the OG/cover image routes read it from
+# process.cwd()/assets/fonts (it is not bundled into .output).
+COPY --from=builder --chown=nuxtjs:nodejs /app/assets/fonts ./assets/fonts
 
 # Switch to non-root user
-USER nextjs
+USER nuxtjs
 
 EXPOSE 3000
 
