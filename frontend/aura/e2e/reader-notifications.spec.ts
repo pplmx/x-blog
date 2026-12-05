@@ -320,12 +320,12 @@ test.describe("Reader notification inbox ", () => {
 		const postId = ((await postRes.json()) as { id: number; slug: string }).id;
 		const postSlug = `pick-post-${uid}`;
 
-		// Type "@pick" in the bottom comment box -> the picker suggests the
-		// reader (substring/prefix match on the display name).
+		// Type the full unique name in the comment box -> the picker is not
+		// limited to the first page of every "pick" reader in a long-lived DB.
 		await page.goto(`/posts/${postSlug}`);
 		const box = page.locator("[id^='comment-content']").first();
 		await box.click();
-		await box.type("@pick");
+		await box.type(`@${targetName}`);
 		const option = page.locator('[data-testid="mention-option"]').filter({ hasText: targetName });
 		await expect(option.first()).toBeVisible({ timeout: 10000 });
 
