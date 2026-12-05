@@ -61,7 +61,20 @@ watch([categoryId, tagId], () => {
 	if (page.value !== 1) page.value = 1;
 });
 
-const { data: posts, pending, error, refresh: refreshPosts } = await usePosts(postsFilters);
+// Start every independent SSR read before awaiting the first one. Top-level
+// awaits run sequentially, so the home page previously paid the SUM of six
+// backend round-trips (feed, popular, trending, categories, tags, stats)
+// before rendering; useFetch starts its request when called, so starting them
+// together and awaiting at their original spots overlaps those reads without
+// changing any downstream ordering.
+const postsQuery = usePosts(postsFilters);
+const popularPostsQuery = usePopularPosts();
+const trendingPostsQuery = useTrendingPosts();
+const categoriesQuery = useCategories();
+const tagsQuery = useTags();
+const statsQuery = useBlogStats();
+
+const { data: posts, pending, error, refresh: refreshPosts } = await postsQuery;
 
 // A failed home fetch shows the error branch — let the reader retry in place
 // rather than forcing a full reload.
@@ -96,13 +109,13 @@ const pageAnnouncement = computed(() =>
 	t("common.state.pageAnnounce", { page: posts.value?.pagination?.page ?? page.value }),
 );
 
-const { data: popularPosts } = await usePopularPosts();
+const { data: popularPosts } = await popularPostsQuery;
 
 // Time-windowed fresh-content discovery: "what's being
 // read this week", distinct from the all-time Popular row below. Server-renders
 // on the same SSR pass; hides entirely when the window is empty (a fresh
 // install tracks post_views_daily forward only, so there is nothing to rank).
-const { data: trendingPosts } = await useTrendingPosts();
+const { data: trendingPosts } = await trendingPostsQuery;
 
 // Personalized "Recommended for you": shown only to
 // signed-in readers, sourced from their history/bookmark category+tag affinity.
@@ -206,9 +219,9 @@ const {
 	data: categories,
 	error: categoriesError,
 	refresh: refreshCategories,
-} = await useCategories();
-const { data: tags, error: tagsError, refresh: refreshTags } = await useTags();
-const { data: statsData, error: statsError, refresh: refreshStats } = await useBlogStats();
+} = await categoriesQuery;
+const { data: tags, error: tagsError, refresh: refreshTags } = await tagsQuery;
+const { data: statsData, error: statsError, refresh: refreshStats } = await statsQuery;
 // A failed taxonomy/stats fetch must not masquerade as "no categories/tags"
 // or "0 posts" — the browse card and hero totals silently collapsed to empty
 // on a transient failure (search.vue already distinguishes the two; index
