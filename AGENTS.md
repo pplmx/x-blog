@@ -150,8 +150,11 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   by the mapper. The v3 `vue-router/volar/sfc-route-blocks` plugin is
   incompatible with the v4 IR plugin API and is omitted (no `<route>` blocks in
   this repo). Do not add `vue-tsc` back — it requires TS 6 and conflicts with
-  the top-level TS 7.1 the mapper resolves. Stable VS Code support for content
-  mappers needs the TypeScript Native Preview extension; the CLI gate does not.
+  the top-level TS 7.1 the mapper resolves. Editor support needs the TypeScript
+  Native Preview extension (`js/ts.experimental.useTsgo`); the workspace
+  `.vscode/settings.json` points `js/ts.customConfigFileName` at
+  `tsconfig.typecheck.json` so the editor reads the mapper config instead of
+  the default `tsconfig.json`. The CLI gate does not need the extension.
 - **No `typeAware`/`typeCheck` in `vp check`, measured, not assumed.** Oxlint's
   TypeScript 7 backend (`tsrs` 7.1.0-beta in Vite+ 1.7.0, `tsgolint` before it)
   is fast but blind to this project: on `vp check` with both flags on it

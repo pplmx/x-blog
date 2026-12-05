@@ -89,6 +89,15 @@
     // ==================== Icons Configuration ====================
     "workbench.iconTheme": "vscode-icons",
 
+    // ==================== TypeScript 7 / Vue content mapper ====================
+    // Install the "TypeScript 7" (Native Preview) extension. Its language
+    // server normally looks for tsconfig.json; the content-mapper options live
+    // in tsconfig.typecheck.json, so point the custom config name at it.
+    // contentMappers defaults to true, but set it explicitly for clarity.
+    "js/ts.experimental.useTsgo": true,
+    "js/ts.contentMappers.enabled": true,
+    "js/ts.customConfigFileName": "tsconfig.typecheck.json",
+
     // ==================== JSON ====================
     "json.format.keepLines": true,
 }

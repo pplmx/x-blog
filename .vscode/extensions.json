@@ -27,6 +27,7 @@
         "kevinrose.vsc-python-indent", // Python indent enhancement
         "davidanson.vscode-markdownlint", // Markdown linter
         "vscode-icons-team.vscode-icons", // File icons
+        "TypeScriptTeam.native-preview", // TypeScript 7 native server + content mappers
         "k--kato.intellij-idea-keybindings" // IntelliJ keybindings
     ],
     "unwantedRecommendations": [

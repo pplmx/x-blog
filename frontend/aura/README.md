@@ -15,7 +15,10 @@ package manager and owns the toolchain:
   `nuxt build` / `nuxt dev` (Nitro/SSR build stays Nuxt's — the `vp` built-in
   `dev`/`build` are for plain Vite apps only)
 - `pnpm typecheck` → `tsc --runExternalCode --noEmit -p tsconfig.typecheck.json`
-  (TypeScript 7.1 native compiler + `@vue/content-mapper` for `.vue` files)
+  (TypeScript 7.1 native compiler + `@vue/content-mapper` for `.vue` files).
+  For editor support install the **TypeScript 7 (Native Preview)** extension;
+  `.vscode/settings.json` enables `js/ts.experimental.useTsgo` and points
+  `js/ts.customConfigFileName` at `tsconfig.typecheck.json`.
 
 Oxlint lints `.vue` `<script>` only, not the template (accepted tradeoff of the
 Biome→Oxlint switch).
