@@ -79,6 +79,9 @@ typecheck:
 # Audit Python dependencies for known vulnerabilities (mirrors CI's `uv audit`)
 audit:
     cd backend/nova && uv audit
+    # The local npm mirror does not implement the audit endpoint; query the
+    # public registry for advisories while installs keep using the mirror.
+    cd frontend/aura && pnpm audit --audit-level high --registry https://registry.npmjs.org
 
 # Type-check the Nuxt app (TypeScript 7.1 native tsc + @vue/content-mapper;
 # mirrors CI's `pnpm typecheck`)

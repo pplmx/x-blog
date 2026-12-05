@@ -108,6 +108,14 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   Regenerate after changing a route or Pydantic model, then run `just api-check`.
   A route that returns a raw dict still produces an empty OpenAPI response; add
   a `response_model` there before aliasing that payload in the frontend.
+- **Supply chain is automated, not remembered.** `.github/renovate.json5`
+  groups GitHub Actions, Python, Nuxt, frontend runtime/tooling, and Docker
+  updates; majors wait for dashboard approval, and the TypeScript 7.1 /
+  `@vue/content-mapper` preview pair is deliberately frozen (move them
+  together by hand). CI's `security` job runs Trivy over the lockfiles
+  (HIGH/CRITICAL, fixed-only) and uploads a CycloneDX SBOM; `just audit` runs
+  `uv audit` plus `pnpm audit` against the public registry (the local mirror
+  has no audit endpoint).
 - **Empty paginated sets return `total_pages = 0`** (`(total + limit - 1) // limit`
   with total 0 → 0). This is accepted convention; the frontend guards against
   it. Don't change it to 1.

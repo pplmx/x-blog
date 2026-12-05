@@ -136,6 +136,13 @@ jobs:
           pnpm typecheck
           pnpm build
 
+      - name: Frontend dependency vulnerability audit
+        run: |
+          cd frontend/aura
+          # The local mirror does not implement npm's audit endpoint; query the
+          # public registry for advisories while installing from the mirror.
+          pnpm audit --audit-level high --registry https://registry.npmjs.org
+
       - name: Frontend tests with coverage
         run: |
           cd frontend/aura
@@ -294,3 +301,41 @@ jobs:
           push: false
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
+
+  # Dependency and manifest supply-chain gate: Trivy's vulnerability DB over
+  # the lockfiles, plus a CycloneDX SBOM kept for downstream consumers.
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Trivy filesystem vulnerability scan
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+          skip-dirs: node_modules,.venv,.git,frontend/aura/.nuxt,frontend/aura/coverage,frontend/aura/test-results
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: cyclonedx
+          output: sbom.cdx.json
+          skip-dirs: node_modules,.venv,.git,frontend/aura/.nuxt,frontend/aura/coverage,frontend/aura/test-results
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          if-no-files-found: error

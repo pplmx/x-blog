@@ -1,6 +1,73 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    // Keep every action SHA-pinned and let Renovate refresh the digest when
+    // the tag moves.
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "Asia/Shanghai",
+  "schedule": ["before 6am on monday"],
+  "dependencyDashboard": true,
+  "prHourlyLimit": 2,
+  "prConcurrentLimit": 5,
+  "rebaseWhen": "behind-base-branch",
+  // Wait out the same kind of fresh-release window pnpm's
+  // minimumReleaseAgeExclude list is built around, so a compromised or
+  // immediately-yanked release does not land in a PR hours after publication.
+  "minimumReleaseAge": "3 days",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security"]
+  },
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "One PR for all GitHub Actions; digests are pinned by the preset.",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions",
+      "pinDigests": true
+    },
+    {
+      "description": "Backend runtime and dev dependencies share one Python PR.",
+      "matchManagers": ["pep621", "uv"],
+      "groupName": "python dependencies"
+    },
+    {
+      "description": "Nuxt and its official packages move as one unit.",
+      "matchPackageNames": ["nuxt", "@nuxt/**"],
+      "groupName": "nuxt"
+    },
+    {
+      "description": "Frontend build/test tooling is grouped separately from runtime deps.",
+      "matchManagers": ["npm", "pnpm"],
+      "matchDepTypes": ["devDependencies", "peerDependencies"],
+      "groupName": "frontend tooling"
+    },
+    {
+      "description": "Runtime frontend deps (Vue, Tailwind, renderers) share one PR.",
+      "matchManagers": ["npm", "pnpm"],
+      "matchDepTypes": ["dependencies"],
+      "groupName": "frontend runtime"
+    },
+    {
+      "description": "Docker base images (Postgres, Python, Node) share one PR.",
+      "matchDatasources": ["docker"],
+      "groupName": "docker images"
+    },
+    {
+      "description": "Majors are reviewed from the dependency dashboard, never opened silently.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "TypeScript 7.1 is a native preview paired with the alpha Vue content mapper; the exact pair is pinned by AGENTS.md and must move together manually.",
+      "matchPackageNames": ["typescript", "@vue/content-mapper"],
+      "enabled": false
+    }
   ]
 }
