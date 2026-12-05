@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Nuxt](https://img.shields.io/badge/Nuxt-4-0F172A?style=for-the-badge&logo=nuxt)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.135-009989?style=for-the-badge&logo=fastapi)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009989?style=for-the-badge&logo=fastapi)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python)
 
@@ -52,8 +52,8 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 | Tool    | Version | Install                               |
 | ------- | ------- | ------------------------------------- |
 | Python  | 3.14+   | [uv](https://github.com/astral-sh/uv) |
-| Node.js | 24+     | [Node.js](https://nodejs.org/)        |
-| pnpm    | 10+     | `npm install -g pnpm`                 |
+| Node.js | 26+     | [Node.js](https://nodejs.org/)        |
+| pnpm    | 12+     | `npm install -g pnpm`                 |
 | just    | 1.0+    | [just](https://github.com/casey/just) |
 
 ```bash
