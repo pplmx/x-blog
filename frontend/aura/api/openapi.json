@@ -46,6 +46,269 @@
         "title": "AdjacentPosts",
         "type": "object"
       },
+      "AdminCalendarItem": {
+        "description": "One post on the editorial calendar (grid or unscheduled plan list).",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "published",
+              "scheduled",
+              "draft"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "type",
+          "published"
+        ],
+        "title": "AdminCalendarItem",
+        "type": "object"
+      },
+      "AdminCalendarResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCalendarItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "unscheduled": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCalendarItem"
+            },
+            "title": "Unscheduled",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "items",
+          "unscheduled"
+        ],
+        "title": "AdminCalendarResponse",
+        "type": "object"
+      },
+      "AdminCommentBatchApproveResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "AdminCommentBatchApproveResponse",
+        "type": "object"
+      },
+      "AdminCommentBatchDeleteResponse": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "AdminCommentBatchDeleteResponse",
+        "type": "object"
+      },
+      "AdminCommentFlagsDismissResponse": {
+        "properties": {
+          "comment_id": {
+            "title": "Comment Id",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comment_id",
+          "removed"
+        ],
+        "title": "AdminCommentFlagsDismissResponse",
+        "type": "object"
+      },
+      "AdminCommentItem": {
+        "description": "One row in the moderation queue (includes admin-only identity fields).",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "flag_count": {
+            "default": 0,
+            "title": "Flag Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "is_approved": {
+            "title": "Is Approved",
+            "type": "boolean"
+          },
+          "is_author_reply": {
+            "default": false,
+            "title": "Is Author Reply",
+            "type": "boolean"
+          },
+          "nickname": {
+            "title": "Nickname",
+            "type": "string"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "post_title": {
+            "title": "Post Title",
+            "type": "string"
+          },
+          "reader_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Email"
+          }
+        },
+        "required": [
+          "id",
+          "post_id",
+          "post_title",
+          "nickname",
+          "content",
+          "is_approved"
+        ],
+        "title": "AdminCommentItem",
+        "type": "object"
+      },
+      "AdminCommentListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCommentItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "pending_count": {
+            "default": 0,
+            "title": "Pending Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "AdminCommentListResponse",
+        "type": "object"
+      },
       "AdminDigestOverviewResponse": {
         "description": "The operator-facing reading surface for the weekly digest.\n\nComplements the ``send-weekly`` trigger with the numbers that say whether\nthe digest is alive: how many readers and guests opted into the weekly\ncadence, when a digest last actually went out, and how many posts the\nrolling window would contain right now.",
         "properties": {
@@ -214,6 +477,386 @@
           "published"
         ],
         "title": "AdminPageDetail",
+        "type": "object"
+      },
+      "AdminPostDetail": {
+        "description": "The editor's full post payload.",
+        "properties": {
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "comments_enabled": {
+            "title": "Comments Enabled",
+            "type": "boolean"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "series_order": {
+            "default": 0,
+            "title": "Series Order",
+            "type": "integer"
+          },
+          "series_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Slug"
+          },
+          "series_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Title"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Tag Ids",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "content",
+          "published",
+          "pinned",
+          "comments_enabled",
+          "tag_ids"
+        ],
+        "title": "AdminPostDetail",
+        "type": "object"
+      },
+      "AdminPostIdResponse": {
+        "description": "The id-only result of create/clone/update.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AdminPostIdResponse",
+        "type": "object"
+      },
+      "AdminPostListItem": {
+        "description": "One row in the admin post list (includes draft/scheduled metadata).",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "comment_count": {
+            "default": 0,
+            "title": "Comment Count",
+            "type": "integer"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "series_order": {
+            "default": 0,
+            "title": "Series Order",
+            "type": "integer"
+          },
+          "series_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Slug"
+          },
+          "series_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Title"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "views": {
+            "default": 0,
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "published",
+          "pinned",
+          "tags"
+        ],
+        "title": "AdminPostListItem",
+        "type": "object"
+      },
+      "AdminPostListPagination": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "skip",
+          "limit"
+        ],
+        "title": "AdminPostListPagination",
+        "type": "object"
+      },
+      "AdminPostListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPostListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/AdminPostListPagination"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "AdminPostListResponse",
         "type": "object"
       },
       "AdminPushSubscriptionCreate": {
@@ -4129,6 +4772,56 @@
         "title": "PostUpdate",
         "type": "object"
       },
+      "PostViewDay": {
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "views"
+        ],
+        "title": "PostViewDay",
+        "type": "object"
+      },
+      "PostViewsTrendResponse": {
+        "description": "Per-post daily reading series for the editor sparkline.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/PostViewDay"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "post_id",
+          "days",
+          "total",
+          "series"
+        ],
+        "title": "PostViewsTrendResponse",
+        "type": "object"
+      },
       "ProfileCommentItem": {
         "description": "A comment on the profile page plus the post it was left on, for\nnavigation back (mirrors ReaderCommentItem in reader.py — the comment list\nis a comment history, and a post-less item is a dead-end).",
         "properties": {
@@ -7220,9 +7913,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Calendar Api Admin Calendar Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminCalendarResponse"
                 }
               }
             },
@@ -7572,7 +8263,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommentListResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -7616,7 +8309,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommentBatchApproveResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -7661,7 +8356,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommentBatchDeleteResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -7751,7 +8448,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommentFlagsDismissResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -8416,7 +9115,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostListResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -8459,9 +9160,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Create Post Api Admin Posts Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
                 }
               }
             },
@@ -8550,9 +9249,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Get Post Api Admin Posts  Post Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPostDetail"
                 }
               }
             },
@@ -8609,9 +9306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Update Post Api Admin Posts  Post Id  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
                 }
               }
             },
@@ -8661,9 +9356,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Clone Post Api Admin Posts  Post Id  Clone Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
                 }
               }
             },
@@ -9502,7 +10195,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PostViewsTrendResponse"
+                }
               }
             },
             "description": "Successful Response"

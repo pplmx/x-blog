@@ -29,9 +29,9 @@ export function parseApiDate(value: string | number | null | undefined): Date | 
  *  the month it was drafted. */
 export function effectivePublishTs(post: {
 	publish_at?: string | null;
-	created_at: string;
+	created_at?: string | null;
 }): string {
-	return post.publish_at ?? post.created_at;
+	return post.publish_at ?? post.created_at ?? "";
 }
 
 /**

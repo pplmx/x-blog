@@ -1,65 +1,14 @@
 import { type Ref, unref } from "vue";
 import { adminAuthHeaders } from "../auth";
+import type { Schema } from "../generated";
 import type { QueryParams } from "../transport";
 import { command, query, withQuery } from "../transport";
 
-export interface AdminPost {
-	id: number;
-	title: string;
-	slug: string;
-	published: boolean;
-	pinned: boolean;
-	publish_at: string | null;
-	views: number;
-	cover_image: string | null;
-	category: string | null;
-	category_id: number | null;
-	comment_count: number;
-	tags: string[];
-	/** Series membership — null when the post is standalone. */
-	series_id: number | null;
-	series_order: number;
-	series_title: string | null;
-	series_slug: string | null;
-	created_at: string;
-	updated_at: string;
-}
+export type AdminPost = Schema<"AdminPostListItem">;
 
-export interface AdminPostListResponse {
-	items: AdminPost[];
-	pagination: {
-		total: number;
-		skip: number;
-		limit: number;
-	};
-}
+export type AdminPostListResponse = Schema<"AdminPostListResponse">;
 
-export interface AdminPostDetail {
-	id: number;
-	title: string;
-	slug: string;
-	content: string;
-	excerpt: string;
-	published: boolean;
-	pinned: boolean;
-	/** Per-post comments toggle: false closes a post's comments
-	 *  without removing existing ones or disabling comments site-wide. */
-	comments_enabled: boolean;
-	publish_at: string | null;
-	cover_image: string | null;
-	category_id: number | null;
-	/** Series membership — null when the post is standalone. */
-	series_id: number | null;
-	series_order: number;
-	series_title: string | null;
-	series_slug: string | null;
-	/** Author attribution: current author for the picker's
-	 *  pre-selection; null on pre-attribution posts. */
-	author_id?: number | null;
-	tag_ids: number[];
-	created_at: string;
-	updated_at: string;
-}
+export type AdminPostDetail = Schema<"AdminPostDetail">;
 
 export interface PostRevisionSummary {
 	id: number;
@@ -180,12 +129,7 @@ export function getPostRevisions(id: number): Promise<PostRevisionSummary[]> {
 }
 
 /** Per-post daily reading series for the editor sparkline. */
-export interface PostViewsTrend {
-	post_id: number;
-	days: number;
-	total: number;
-	series: Array<{ day: string; views: number }>;
-}
+export type PostViewsTrend = Schema<"PostViewsTrendResponse">;
 
 /** The last `days` days of views for one post (admin only). */
 export function getAdminPostViewsTrend(postId: number, days: number = 30): Promise<PostViewsTrend> {
@@ -195,16 +139,18 @@ export function getAdminPostViewsTrend(postId: number, days: number = 30): Promi
 }
 
 /** Restore a stored revision as the live post (auth required). */
-export function restorePostRevision(id: number, revisionId: number): Promise<AdminPostDetail> {
-	return command<AdminPostDetail>(`/api/admin/posts/${id}/revisions/${revisionId}/restore`, {
+export function restorePostRevision(id: number, revisionId: number): Promise<Schema<"Post">> {
+	return command<Schema<"Post">>(`/api/admin/posts/${id}/revisions/${revisionId}/restore`, {
 		method: "POST",
 		headers: adminAuthHeaders(),
 	});
 }
 
 /** Create a new post (auth required). */
-export function createAdminPost(data: PostCreate): Promise<{ id: number }> {
-	return command<{ id: number }>("/api/admin/posts", {
+export type AdminPostIdResponse = Schema<"AdminPostIdResponse">;
+
+export function createAdminPost(data: PostCreate): Promise<AdminPostIdResponse> {
+	return command<AdminPostIdResponse>("/api/admin/posts", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: data,
@@ -212,8 +158,11 @@ export function createAdminPost(data: PostCreate): Promise<{ id: number }> {
 }
 
 /** Update an existing post (auth required). */
-export function updateAdminPost(id: number, data: Partial<PostCreate>): Promise<{ id: number }> {
-	return command<{ id: number }>(`/api/admin/posts/${id}`, {
+export function updateAdminPost(
+	id: number,
+	data: Partial<PostCreate>,
+): Promise<AdminPostIdResponse> {
+	return command<AdminPostIdResponse>(`/api/admin/posts/${id}`, {
 		method: "PUT",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: data,
@@ -231,8 +180,8 @@ export function deleteAdminPost(id: number): Promise<void> {
 /** Duplicate a post into a fresh draft: same content + taxonomy,
  *  a new unique slug, publication metadata cleared. Returns the new draft's
  *  id so the list can jump straight into the editor. */
-export function cloneAdminPost(id: number): Promise<{ id: number }> {
-	return command<{ id: number }>(`/api/admin/posts/${id}/clone`, {
+export function cloneAdminPost(id: number): Promise<AdminPostIdResponse> {
+	return command<AdminPostIdResponse>(`/api/admin/posts/${id}/clone`, {
 		method: "POST",
 		headers: adminAuthHeaders(),
 	});

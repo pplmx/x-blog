@@ -4213,6 +4213,104 @@ export interface components {
             previous?: components["schemas"]["PostList"] | null;
         };
         /**
+         * AdminCalendarItem
+         * @description One post on the editorial calendar (grid or unscheduled plan list).
+         */
+        AdminCalendarItem: {
+            /** Category */
+            category?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Id */
+            id: number;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Published */
+            published: boolean;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "published" | "scheduled" | "draft";
+        };
+        /** AdminCalendarResponse */
+        AdminCalendarResponse: {
+            /** Items */
+            items: components["schemas"]["AdminCalendarItem"][];
+            /** Month */
+            month: string;
+            /** Unscheduled */
+            unscheduled: components["schemas"]["AdminCalendarItem"][];
+        };
+        /** AdminCommentBatchApproveResponse */
+        AdminCommentBatchApproveResponse: {
+            /** Message */
+            message: string;
+        };
+        /** AdminCommentBatchDeleteResponse */
+        AdminCommentBatchDeleteResponse: {
+            /** Deleted */
+            deleted: number;
+        };
+        /** AdminCommentFlagsDismissResponse */
+        AdminCommentFlagsDismissResponse: {
+            /** Comment Id */
+            comment_id: number;
+            /** Removed */
+            removed: number;
+        };
+        /**
+         * AdminCommentItem
+         * @description One row in the moderation queue (includes admin-only identity fields).
+         */
+        AdminCommentItem: {
+            /** Content */
+            content: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Email */
+            email?: string | null;
+            /**
+             * Flag Count
+             * @default 0
+             */
+            flag_count: number;
+            /** Id */
+            id: number;
+            /** Ip Address */
+            ip_address?: string | null;
+            /** Is Approved */
+            is_approved: boolean;
+            /**
+             * Is Author Reply
+             * @default false
+             */
+            is_author_reply: boolean;
+            /** Nickname */
+            nickname: string;
+            /** Post Id */
+            post_id: number;
+            /** Post Title */
+            post_title: string;
+            /** Reader Email */
+            reader_email?: string | null;
+        };
+        /** AdminCommentListResponse */
+        AdminCommentListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminCommentItem"][];
+            pagination: components["schemas"]["PaginationMeta"];
+            /**
+             * Pending Count
+             * @default 0
+             */
+            pending_count: number;
+        };
+        /**
          * AdminDigestOverviewResponse
          * @description The operator-facing reading surface for the weekly digest.
          *
@@ -4300,6 +4398,127 @@ export interface components {
             title: string;
             /** Updated At */
             updated_at?: string | null;
+        };
+        /**
+         * AdminPostDetail
+         * @description The editor's full post payload.
+         */
+        AdminPostDetail: {
+            /** Author Id */
+            author_id?: number | null;
+            /** Category Id */
+            category_id?: number | null;
+            /** Comments Enabled */
+            comments_enabled: boolean;
+            /** Content */
+            content: string;
+            /** Cover Image */
+            cover_image?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Id */
+            id: number;
+            /** Pinned */
+            pinned: boolean;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Published */
+            published: boolean;
+            /** Series Id */
+            series_id?: number | null;
+            /**
+             * Series Order
+             * @default 0
+             */
+            series_order: number;
+            /** Series Slug */
+            series_slug?: string | null;
+            /** Series Title */
+            series_title?: string | null;
+            /** Slug */
+            slug: string;
+            /** Tag Ids */
+            tag_ids: number[];
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * AdminPostIdResponse
+         * @description The id-only result of create/clone/update.
+         */
+        AdminPostIdResponse: {
+            /** Id */
+            id: number;
+        };
+        /**
+         * AdminPostListItem
+         * @description One row in the admin post list (includes draft/scheduled metadata).
+         */
+        AdminPostListItem: {
+            /** Category */
+            category?: string | null;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Comment Count
+             * @default 0
+             */
+            comment_count: number;
+            /** Cover Image */
+            cover_image?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            /** Pinned */
+            pinned: boolean;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Published */
+            published: boolean;
+            /** Series Id */
+            series_id?: number | null;
+            /**
+             * Series Order
+             * @default 0
+             */
+            series_order: number;
+            /** Series Slug */
+            series_slug?: string | null;
+            /** Series Title */
+            series_title?: string | null;
+            /** Slug */
+            slug: string;
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /**
+             * Views
+             * @default 0
+             */
+            views: number;
+        };
+        /** AdminPostListPagination */
+        AdminPostListPagination: {
+            /** Limit */
+            limit: number;
+            /** Skip */
+            skip: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminPostListResponse */
+        AdminPostListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminPostListItem"][];
+            pagination: components["schemas"]["AdminPostListPagination"];
         };
         /** AdminPushSubscriptionCreate */
         AdminPushSubscriptionCreate: {
@@ -6015,6 +6234,27 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** PostViewDay */
+        PostViewDay: {
+            /** Day */
+            day: string;
+            /** Views */
+            views: number;
+        };
+        /**
+         * PostViewsTrendResponse
+         * @description Per-post daily reading series for the editor sparkline.
+         */
+        PostViewsTrendResponse: {
+            /** Days */
+            days: number;
+            /** Post Id */
+            post_id: number;
+            /** Series */
+            series: components["schemas"]["PostViewDay"][];
+            /** Total */
+            total: number;
+        };
         /**
          * ProfileCommentItem
          * @description A comment on the profile page plus the post it was left on, for
@@ -7464,9 +7704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminCalendarResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7632,7 +7870,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminCommentListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7665,7 +7903,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminCommentBatchApproveResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7698,7 +7936,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminCommentBatchDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7758,7 +7996,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminCommentFlagsDismissResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8149,7 +8387,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AdminPostListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8182,9 +8420,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8215,9 +8451,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminPostDetail"];
                 };
             };
             /** @description Validation Error */
@@ -8252,9 +8486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8314,9 +8546,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8819,7 +9049,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PostViewsTrendResponse"];
                 };
             };
             /** @description Validation Error */

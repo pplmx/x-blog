@@ -319,7 +319,126 @@ async def delete_user(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/posts")
+class AdminPostIdResponse(BaseModel):
+    """The id-only result of create/clone/update."""
+
+    id: int
+
+
+class AdminPostListItem(BaseModel):
+    """One row in the admin post list (includes draft/scheduled metadata)."""
+
+    id: int
+    title: str
+    slug: str
+    published: bool
+    pinned: bool
+    publish_at: str | None = None
+    views: int = 0
+    cover_image: str | None = None
+    category: str | None = None
+    category_id: int | None = None
+    comment_count: int = 0
+    tags: list[str]
+    series_id: int | None = None
+    series_order: int = 0
+    series_title: str | None = None
+    series_slug: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class AdminPostListPagination(BaseModel):
+    total: int
+    skip: int
+    limit: int
+
+
+class AdminPostListResponse(BaseModel):
+    items: list[AdminPostListItem]
+    pagination: AdminPostListPagination
+
+
+class AdminPostDetail(BaseModel):
+    """The editor's full post payload."""
+
+    id: int
+    title: str
+    slug: str
+    content: str
+    excerpt: str | None = None
+    published: bool
+    pinned: bool
+    comments_enabled: bool
+    publish_at: str | None = None
+    cover_image: str | None = None
+    category_id: int | None = None
+    series_id: int | None = None
+    series_order: int = 0
+    series_title: str | None = None
+    series_slug: str | None = None
+    author_id: int | None = None
+    tag_ids: list[int]
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class AdminCalendarItem(BaseModel):
+    """One post on the editorial calendar (grid or unscheduled plan list)."""
+
+    id: int
+    title: str
+    slug: str
+    type: Literal["published", "scheduled", "draft"]
+    date: str | None = None
+    published: bool
+    publish_at: str | None = None
+    category: str | None = None
+
+
+class AdminCalendarResponse(BaseModel):
+    month: str
+    items: list[AdminCalendarItem]
+    unscheduled: list[AdminCalendarItem]
+
+
+class AdminCommentItem(BaseModel):
+    """One row in the moderation queue (includes admin-only identity fields)."""
+
+    id: int
+    post_id: int
+    post_title: str
+    nickname: str
+    email: str | None = None
+    reader_email: str | None = None
+    content: str
+    ip_address: str | None = None
+    is_approved: bool
+    is_author_reply: bool = False
+    created_at: str | None = None
+    flag_count: int = 0
+
+
+class AdminCommentListResponse(BaseModel):
+    items: list[AdminCommentItem]
+    pagination: PaginationMeta
+    pending_count: int = 0
+
+
+class AdminCommentBatchApproveResponse(BaseModel):
+    message: str
+
+
+class AdminCommentBatchDeleteResponse(BaseModel):
+    deleted: int
+
+
+class AdminCommentFlagsDismissResponse(BaseModel):
+    comment_id: int
+    removed: int
+
+
+@router.get("/posts", response_model=AdminPostListResponse)
 async def admin_list_posts(
     db: AsyncSession = Depends(get_db),
     _current_user: auth.User = Depends(get_current_admin),
@@ -334,7 +453,7 @@ async def admin_list_posts(
     return await admin_service.list_posts(db, skip, limit, q, status)
 
 
-@router.get("/calendar", response_model=dict)
+@router.get("/calendar", response_model=AdminCalendarResponse)
 async def admin_calendar(
     month: str = Query(..., pattern=r"^\d{4}-\d{2}$", description="Month to view, YYYY-MM"),
     db: AsyncSession = Depends(get_db),
@@ -351,7 +470,7 @@ async def admin_calendar(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/posts/{post_id}", response_model=dict)
+@router.get("/posts/{post_id}", response_model=AdminPostDetail)
 async def admin_get_post(
     post_id: IdInt,
     db: AsyncSession = Depends(get_db),
@@ -404,7 +523,7 @@ async def admin_get_post(
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.post("/posts", response_model=dict, status_code=status.HTTP_201_CREATED)
+@router.post("/posts", response_model=AdminPostIdResponse, status_code=status.HTTP_201_CREATED)
 async def admin_create_post(
     request: Request,  # noqa: ARG001
     post_data: PostCreate,
@@ -421,7 +540,7 @@ async def admin_create_post(
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.post("/posts/{post_id}/clone", response_model=dict)
+@router.post("/posts/{post_id}/clone", response_model=AdminPostIdResponse)
 async def admin_clone_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -461,7 +580,7 @@ async def admin_clone_post(
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.put("/posts/{post_id}", response_model=dict)
+@router.put("/posts/{post_id}", response_model=AdminPostIdResponse)
 async def admin_update_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -669,7 +788,7 @@ async def admin_delete_tag(
 
 
 # Comments management
-@router.get("/comments")
+@router.get("/comments", response_model=AdminCommentListResponse)
 async def admin_list_comments(
     post_id: IdInt | None = None,
     is_approved: bool | None = Query(None, description="Filter by moderation status"),
@@ -695,7 +814,7 @@ class BatchApproveRequest(BaseModel):
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.post("/comments/batch-approve")
+@router.post("/comments/batch-approve", response_model=AdminCommentBatchApproveResponse)
 async def admin_batch_approve_comments(
     request: Request,  # noqa: ARG001
     body: BatchApproveRequest,
@@ -714,7 +833,7 @@ class BatchDeleteRequest(BaseModel):
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.post("/comments/batch-delete")
+@router.post("/comments/batch-delete", response_model=AdminCommentBatchDeleteResponse)
 async def admin_batch_delete_comments(
     request: Request,  # noqa: ARG001
     body: BatchDeleteRequest,
@@ -740,7 +859,7 @@ class PasswordChangeRequest(BaseModel):
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-@router.delete("/comments/{comment_id}/flags")
+@router.delete("/comments/{comment_id}/flags", response_model=AdminCommentFlagsDismissResponse)
 async def dismiss_comment_flags(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,

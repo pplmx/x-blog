@@ -1,47 +1,12 @@
 import { adminAuthHeaders } from "../auth";
+import type { Comment } from "../contracts/shared";
+import type { Schema } from "../generated";
 import type { QueryParams } from "../transport";
 import { command, withQuery } from "../transport";
 
-export interface AdminComment {
-	id: number;
-	post_id: number;
-	post_title: string;
-	nickname: string;
-	email: string;
-	content: string;
-	ip_address: string;
-	is_approved: boolean;
-	/** Author reply from the moderation queue — badges the badge. */
-	is_author_reply?: boolean;
-	created_at: string;
-	/** Distinct reader flags. */
-	flag_count?: number;
-	/**
-	 * Admin-only moderation identity: the comment author's
-	 * READER ACCOUNT email when the comment is reader-attributed. The public
-	 * nickname for a nameless reader is a non-PII handle (never the email), but
-	 * the trusted admin queue still surfaces the account email explicitly.
-	 * null / absent for anonymous commenters (comment.email stays the guest's).
-	 */
-	reader_email?: string | null;
-}
+export type AdminComment = Schema<"AdminCommentItem">;
 
-export interface AdminCommentListResponse {
-	items: AdminComment[];
-	pagination: {
-		total: number;
-		page: number;
-		limit: number;
-		total_pages: number;
-	};
-	/**
-	 * Global moderation backlog (unapproved comment count, filter-independent).
-	 * The header's "N pending" must be this, never the current page's pending
-	 * rows — the page-local count read 0 on an approved-heavy page (survey
-	 * finding). Same authoritative number as the dashboard's activity stats.
-	 */
-	pending_count?: number;
-}
+export type AdminCommentListResponse = Schema<"AdminCommentListResponse">;
 
 export interface AdminCommentFilters {
 	postId?: number;
@@ -78,23 +43,25 @@ export function getAdminComments(
 	});
 }
 
+export type AdminCommentFlagsDismissResponse = Schema<"AdminCommentFlagsDismissResponse">;
+
+export type AdminCommentBatchDeleteResponse = Schema<"AdminCommentBatchDeleteResponse">;
+
+export type AdminCommentBatchApproveResponse = Schema<"AdminCommentBatchApproveResponse">;
+
 /** Dismiss all reader flags on a comment (auth required). */
-export function dismissAdminCommentFlags(commentId: number): Promise<{
-	comment_id: number;
-	removed: number;
-}> {
-	return command<{ comment_id: number; removed: number }>(
-		`/api/admin/comments/${commentId}/flags`,
-		{
-			method: "DELETE",
-			headers: adminAuthHeaders(),
-		},
-	);
+export function dismissAdminCommentFlags(
+	commentId: number,
+): Promise<AdminCommentFlagsDismissResponse> {
+	return command<AdminCommentFlagsDismissResponse>(`/api/admin/comments/${commentId}/flags`, {
+		method: "DELETE",
+		headers: adminAuthHeaders(),
+	});
 }
 
 /** Bulk-delete selected comments (auth required). Returns the deleted count. */
-export function batchDeleteAdminComments(ids: number[]): Promise<{ deleted: number }> {
-	return command<{ deleted: number }>("/api/admin/comments/batch-delete", {
+export function batchDeleteAdminComments(ids: number[]): Promise<AdminCommentBatchDeleteResponse> {
+	return command<AdminCommentBatchDeleteResponse>("/api/admin/comments/batch-delete", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { ids },
@@ -102,8 +69,11 @@ export function batchDeleteAdminComments(ids: number[]): Promise<{ deleted: numb
 }
 
 /** Batch approve or reject comments (auth required). */
-export function batchApproveAdminComments(ids: number[], approved: boolean): Promise<void> {
-	return command<void>("/api/admin/comments/batch-approve", {
+export function batchApproveAdminComments(
+	ids: number[],
+	approved: boolean,
+): Promise<AdminCommentBatchApproveResponse> {
+	return command<AdminCommentBatchApproveResponse>("/api/admin/comments/batch-approve", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { ids, approved },
@@ -119,8 +89,8 @@ export function deleteAdminComment(commentId: number): Promise<void> {
 }
 
 /** Approve or reject a comment (auth required). */
-export function approveAdminComment(commentId: number, approved: boolean): Promise<AdminComment> {
-	return command<AdminComment>(`/api/comments/${commentId}/approve`, {
+export function approveAdminComment(commentId: number, approved: boolean): Promise<Comment> {
+	return command<Comment>(`/api/comments/${commentId}/approve`, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { approved },
@@ -132,8 +102,8 @@ export function approveAdminComment(commentId: number, approved: boolean): Promi
  * immediately-approved, author-flagged comment that notifies the replied-to
  * reader + thread followers; returns the created comment.
  */
-export function replyAdminComment(commentId: number, content: string): Promise<AdminComment> {
-	return command<AdminComment>(`/api/admin/comments/${commentId}/reply`, {
+export function replyAdminComment(commentId: number, content: string): Promise<Comment> {
+	return command<Comment>(`/api/admin/comments/${commentId}/reply`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { content },

@@ -11,6 +11,7 @@ The series advances on the write-on-read ``post_views_daily`` table from
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +31,20 @@ searches_router = APIRouter(prefix="/api/admin/stats/searches", tags=["stats"])
 comments_router = APIRouter(prefix="/api/admin/stats/comments", tags=["stats"])
 
 
+class PostViewDay(BaseModel):
+    day: str
+    views: int
+
+
+class PostViewsTrendResponse(BaseModel):
+    """Per-post daily reading series for the editor sparkline."""
+
+    post_id: int
+    days: int
+    total: int
+    series: list[PostViewDay]
+
+
 @router.get("")
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def views_trend(
@@ -42,7 +57,7 @@ async def views_trend(
     return await analytics_service.get_daily_views_stats(db, days=days)
 
 
-@router.get("/posts/{post_id}")
+@router.get("/posts/{post_id}", response_model=PostViewsTrendResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def post_views_trend(
     request: Request,  # noqa: ARG001
