@@ -42,8 +42,9 @@ app = procrastinate.App(
     periodic_id="scheduled-posts",
 )
 @app.task(name="xblog.scheduled_posts_fanout")
-async def scheduled_posts_fanout(_timestamp: int) -> int:
+async def scheduled_posts_fanout(timestamp: int) -> int:
     """Every minute: announce scheduled posts whose publish_at has crossed."""
+    del timestamp  # Procrastinate's periodic protocol injects the tick time.
     return await notify_due_scheduled_posts()
 
 
@@ -53,6 +54,7 @@ async def scheduled_posts_fanout(_timestamp: int) -> int:
     tzinfo=os.getenv("WEEKLY_DIGEST_TIMEZONE", "Asia/Shanghai"),
 )
 @app.task(name="xblog.weekly_digest")
-async def weekly_digest(_timestamp: int) -> dict[str, object]:
+async def weekly_digest(timestamp: int) -> dict[str, object]:
     """Monday morning digest; the digest's advisory lock makes overlap safe."""
+    del timestamp  # Procrastinate's periodic protocol injects the tick time.
     return await send_weekly_digest()

@@ -15,7 +15,7 @@ async def test_scheduled_posts_task_runs_the_sweep(monkeypatch):
         return 2
 
     monkeypatch.setattr(tasks, "notify_due_scheduled_posts", fake_sweep)
-    assert await tasks.scheduled_posts_fanout(0) == 2
+    assert await tasks.scheduled_posts_fanout(timestamp=0) == 2
     assert len(calls) == 1
 
 
@@ -24,7 +24,7 @@ async def test_weekly_digest_task_runs_the_digest(monkeypatch):
         return {"emails_sent": 1}
 
     monkeypatch.setattr(tasks, "send_weekly_digest", fake_digest)
-    assert await tasks.weekly_digest(0) == {"emails_sent": 1}
+    assert await tasks.weekly_digest(timestamp=0) == {"emails_sent": 1}
 
 
 def test_periodic_registry_registers_both_jobs():
