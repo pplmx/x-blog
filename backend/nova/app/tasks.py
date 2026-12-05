@@ -1,0 +1,58 @@
+"""Procrastinate task definitions for the periodic worker.
+
+The app stays importable under SQLite (tests import the task bodies), but the
+worker refuses to start without PostgreSQL — Procrastinate stores its jobs and
+periodic schedule in Postgres.
+"""
+
+from __future__ import annotations
+
+import os
+
+import procrastinate
+
+from app.config import settings
+from app.middleware.logging import get_logger
+from app.periodic import notify_due_scheduled_posts, send_weekly_digest
+
+logger = get_logger(__name__)
+
+
+def _conninfo() -> str:
+    """Normalize the app's SQLAlchemy URL to a libpq conninfo string."""
+    url = settings.database_url
+    for prefix in (
+        "postgresql+asyncpg://",
+        "postgresql+psycopg2://",
+        "postgresql+psycopg://",
+    ):
+        if url.startswith(prefix):
+            return "postgresql://" + url.split("://", 1)[1]
+    return url
+
+
+app = procrastinate.App(
+    connector=procrastinate.PsycopgConnector(conninfo=_conninfo()),
+    import_paths=["app.tasks"],
+)
+
+
+@app.periodic(
+    cron=os.getenv("SCHEDULED_POSTS_CRON", "* * * * *"),
+    periodic_id="scheduled-posts",
+)
+@app.task(name="xblog.scheduled_posts_fanout")
+async def scheduled_posts_fanout(_timestamp: int) -> int:
+    """Every minute: announce scheduled posts whose publish_at has crossed."""
+    return await notify_due_scheduled_posts()
+
+
+@app.periodic(
+    cron=os.getenv("WEEKLY_DIGEST_CRON", "0 8 * * 1"),
+    periodic_id="weekly-digest",
+    tzinfo=os.getenv("WEEKLY_DIGEST_TIMEZONE", "Asia/Shanghai"),
+)
+@app.task(name="xblog.weekly_digest")
+async def weekly_digest(_timestamp: int) -> dict[str, object]:
+    """Monday morning digest; the digest's advisory lock makes overlap safe."""
+    return await send_weekly_digest()

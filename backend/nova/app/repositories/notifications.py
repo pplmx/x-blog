@@ -212,8 +212,9 @@ async def maybe_notify_due_scheduled_posts(db: AsyncSession) -> int:
     visible the moment the clock crosses it, but both write-time fan-outs are
     gated on visibility AT WRITE TIME: create_post skips a still-future
     publish_at and update_post only fires on a draft->visible transition, so
-    the crossing itself has no trigger — there is no background scheduler
-    . This helper is the fire-on-read sweep: called from the public
+    the crossing itself has no write-time trigger. The Procrastinate worker's
+    periodic sweep is the primary trigger; this helper remains the fire-on-read
+    fallback for deployments without a worker, called from the public
     read paths that surface a post after its crossing (post list, post detail,
     RSS/Atom feeds), it claims every crossed-but-unannounced post atomically
     and runs the same batched fan-out as an immediate publish.

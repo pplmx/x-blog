@@ -1,0 +1,41 @@
+"""Procrastinate periodic-task wiring tests (no worker or Postgres needed)."""
+
+from __future__ import annotations
+
+import pytest
+
+from app import tasks, worker
+
+
+async def test_scheduled_posts_task_runs_the_sweep(monkeypatch):
+    calls: list[object] = []
+
+    async def fake_sweep() -> int:
+        calls.append(object())
+        return 2
+
+    monkeypatch.setattr(tasks, "notify_due_scheduled_posts", fake_sweep)
+    assert await tasks.scheduled_posts_fanout(0) == 2
+    assert len(calls) == 1
+
+
+async def test_weekly_digest_task_runs_the_digest(monkeypatch):
+    async def fake_digest() -> dict[str, object]:
+        return {"emails_sent": 1}
+
+    monkeypatch.setattr(tasks, "send_weekly_digest", fake_digest)
+    assert await tasks.weekly_digest(0) == {"emails_sent": 1}
+
+
+def test_periodic_registry_registers_both_jobs():
+    jobs = {entry.task.name: entry.cron for entry in tasks.app.periodic_registry.periodic_tasks.values()}
+    assert jobs == {
+        "xblog.scheduled_posts_fanout": "* * * * *",
+        "xblog.weekly_digest": "0 8 * * 1",
+    }
+
+
+async def test_worker_refuses_sqlite():
+    """Procrastinate's job tables are Postgres-only; fail before opening a pool."""
+    with pytest.raises(SystemExit, match="PostgreSQL"):
+        await worker.main()

@@ -26,11 +26,13 @@ Design contract (recorded):
 - Every reader-controlled value (titles, display names) is HTML-escaped in the
   HTML part; the unsubscribe button points at the prefs page.
 
-Trigger surfaces: the admin ``POST /api/admin/digests/send-weekly`` endpoint
-(operator "send now", also the e2e/verification lever) and the CLI
-``python -m app.digest_cli send-weekly`` for a cron. No in-process timer — the
-deploy has no worker and a multi-process timer is exactly the double-send risk
-the advisory lock guards against.
+Trigger surfaces: the Procrastinate periodic worker (Monday 08:00,
+``app.tasks.weekly_digest``), the admin
+``POST /api/admin/digests/send-weekly`` endpoint (operator "send now", also the
+e2e/verification lever), and the CLI ``python -m app.digest_cli send-weekly``
+for a manual run. The worker is a separate process, so there is no per-uvicorn
+in-process timer; the advisory lock guards any overlap between the periodic
+job and a manual trigger.
 """
 
 from __future__ import annotations

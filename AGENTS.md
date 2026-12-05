@@ -24,6 +24,7 @@ All canonical commands go through `just` (see the root `justfile`):
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `just install`                    | `cd backend/nova && uv sync`; also installs git hooks                                                                                                                                                                                                                                                                                                       |
 | `just backend`                    | uvicorn dev server on :18888 (`APP_ENV=development`)                                                                                                                                                                                                                                                                                                        |
+| `just worker`                     | Procrastinate periodic worker (`python -m app.worker`); PostgreSQL-only, applies its own job schema on first start                                                                                                                                                                                                                                          |
 | `just nuxt`                       | Nuxt dev server on :34567 (Windows: run the two in separate terminals)                                                                                                                                                                                                                                                                                      |
 | `just init-db`                    | seeds dev DB with sample data (admin/admin123)                                                                                                                                                                                                                                                                                                              |
 | `just test-backend`               | `uv run pytest -n auto --cov-fail-under=80` — **enforces the 80% app-coverage gate; the suite fails if coverage drops below it**                                                                                                                                                                                                                            |
@@ -98,6 +99,14 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   limiter's `get_remote_address` reads the leftmost XFF entry (per RFC 7239)
   only when a trusted proxy is present; it falls back to the peer when there is
   no such header. Trusting XFF is a deployment concern — don't assume it.
+- **Periodic work runs in a separate Procrastinate worker.** `app/tasks.py`
+  registers a one-minute scheduled-post fan-out sweep and the Monday 08:00
+  weekly digest (`WEEKLY_DIGEST_TIMEZONE`, default `Asia/Shanghai`); the
+  `worker` compose service runs `python -m app.worker`. Do not add an
+  in-process timer to uvicorn: multiple workers would each fire it. The
+  scheduled-post sweep keeps the public-read fire-on-read fallback for
+  deployments without a worker; the digest's Postgres advisory lock makes a
+  periodic run and a manual `send-weekly` safe to overlap.
 - **Service-worker cache-name sync (offline features).** The cache name lives
   in `public/sw.js` (`BOOKMARKS_CACHE_NAME = "xblog-bookmarks-v1"`) AND in
   `frontend/aura/composables/useOfflineBookmarks.ts`

@@ -96,6 +96,40 @@ services:
       timeout: 5s
       retries: 3
 
+  worker:
+    image: ${BACKEND_IMAGE:-x-blog-backend:local}
+    build:
+      context: ./backend/nova
+      target: production
+    # Procrastinate owns the periodic fan-out + weekly digest. It applies its
+    # own Postgres schema on start; this service is Postgres-only.
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD:-xblog}@postgres:5432/xblog
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
+      VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
+      VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
+      SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
+      SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
+      SITE_TITLE: ${SITE_TITLE:-X-Blog}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      # Cron/zone knobs for the two periodic jobs (defaults: every minute for
+      # crossed scheduled posts, Monday 08:00 Asia/Shanghai for the digest).
+      SCHEDULED_POSTS_CRON: ${SCHEDULED_POSTS_CRON:-* * * * *}
+      WEEKLY_DIGEST_CRON: ${WEEKLY_DIGEST_CRON:-0 8 * * 1}
+      WEEKLY_DIGEST_TIMEZONE: ${WEEKLY_DIGEST_TIMEZONE:-Asia/Shanghai}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
   frontend:
     image: ${FRONTEND_IMAGE:-x-blog-frontend:local}
     build:

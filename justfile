@@ -34,6 +34,11 @@ dev:
 # Run backend + Nuxt dev server (alias for `dev`)
 dev-nuxt: dev
 
+# Run the Procrastinate periodic worker (requires a PostgreSQL DATABASE_URL;
+# it applies Procrastinate's own schema on first start).
+worker:
+    cd backend/nova && uv run python -m app.worker
+
 # Run backend only
 backend:
     cd backend/nova && APP_ENV=development uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 18888

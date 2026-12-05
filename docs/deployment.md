@@ -183,15 +183,21 @@ SMTP_FROM="X-Blog <noreply@example.com>"
 SITE_URL=https://your.blog.example
 ```
 
-未配置 `SMTP_HOST` 时邮件 fail-closed（不发送）。「每周精选」由 cron 触发（无内置定时器，避免多进程重复发送）：
+未配置 `SMTP_HOST` 时邮件 fail-closed（不发送）。定时任务由 `docker-compose.yml` 的 `worker` 服务执行：它运行 Procrastinate（Postgres-only），每 1 分钟扫描一次跨过 `publish_at` 的定时文章并触发 fan-out，每周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选。`SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` 可覆盖 cron 表达式。
+
+手动/迁移期仍可运行同一套任务：
 
 ```bash
+# 本地前台跑 worker（需要 PostgreSQL DATABASE_URL；首次启动会建 Procrastinate 表）
+just worker
+
+# 立即发送或预览本周精选（不依赖 worker 常驻）
 cd backend/nova
-uv run python -m app.digest_cli send-weekly           # 立即发送本周精选
-uv run python -m app.digest_cli send-weekly --dry-run # 仅预览，不发信
+uv run python -m app.digest_cli send-weekly
+uv run python -m app.digest_cli send-weekly --dry-run
 ```
 
-管理员也可用 `POST /api/admin/digests/send-weekly`（加 `?dry_run=true` 预览）手动触发。每个读者的 `digest_sent_at` 记录上次发送时间保证幂等；Postgres 下用 advisory lock 防止并发 job 重复发送。
+管理员也可用 `POST /api/admin/digests/send-weekly`（加 `?dry_run=true` 预览）手动触发。每个读者的 `digest_sent_at` 记录上次发送时间保证幂等；Postgres 下用 advisory lock 防止周期性 job 与手动触发重叠时重复发送。没有 worker 服务时，定时文章的 fan-out 仍由公开读路径的 fire-on-read sweep 兜底，但通知会延迟到下一次访问。
 
 ### 3. 访问服务
 
