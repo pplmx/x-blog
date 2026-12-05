@@ -4,7 +4,7 @@
 
 ![Nuxt](https://img.shields.io/badge/Nuxt-4-0F172A?style=for-the-badge&logo=nuxt)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009989?style=for-the-badge&logo=fastapi)
-![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?style=for-the-badge&logo=typescript)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python)
 
 现代化的全栈博客引擎：**FastAPI + SQLAlchemy 2** 后端 + **Nuxt 4 + Vue** 前端，全程由 `just` 驱动。亮点：可安装的 PWA（支持离线阅读已收藏文章）、云端同步的读者数据、完整的通知体系，以及一套与 CI 完全一致的本地质量门槛。

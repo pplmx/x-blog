@@ -1,0 +1,25 @@
+{
+	// Type gate: TypeScript 7.1's native compiler + the Vue content-mapper.
+	// `extends` points at the tsconfig Nuxt generates in `nuxt prepare`; the
+	// content mapper turns each .vue file into the TypeScript that `tsc` checks.
+	// Run through `pnpm typecheck` (tsc --runExternalCode --noEmit -p this).
+	"extends": "./.nuxt/tsconfig.json",
+	"contentMappers": [
+		{
+			"package": "@vue/content-mapper",
+			"extensions": [".vue"],
+			"options": {
+				// Match the attribute surface vue-tsc accepted: arbitrary data-*
+				// attributes, fallthrough attributes on components, and `role`
+				// (an HTML attribute on components, not only an aria-* one).
+				"dataAttributes": ["data-*"],
+				"fallthroughAttributes": true,
+				"htmlAttributes": ["aria-*", "role"]
+				// Nuxt injects `vue-router/volar/sfc-route-blocks` into the
+				// generated tsconfig, but that v3 language plugin uses the old
+				// API and content-mapper rejects it. This repo has no <route>
+				// blocks; revisit if one is added.
+			}
+		}
+	]
+}

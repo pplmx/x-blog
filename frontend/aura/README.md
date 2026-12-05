@@ -11,9 +11,11 @@ package manager and owns the toolchain:
 - `pnpm install` → `vp install` (delegates to the resolved package manager)
 - `pnpm test` → `vp test` (Vitest 5, bundled)
 - `pnpm lint` / `pnpm check` / `pnpm format` → `vp lint` / `vp check` / `vp fmt` (Oxlint/Oxfmt)
-- `pnpm build` / `pnpm dev` / `pnpm typecheck` → `vp run nuxt:*` → Nuxt's own
-  `nuxt build` / `nuxt dev` / `nuxt typecheck` (Nitro/SSR build stays Nuxt's — the
-  `vp` built-in `dev`/`build` are for plain Vite apps only)
+- `pnpm build` / `pnpm dev` → `vp run nuxt:*` → Nuxt's own
+  `nuxt build` / `nuxt dev` (Nitro/SSR build stays Nuxt's — the `vp` built-in
+  `dev`/`build` are for plain Vite apps only)
+- `pnpm typecheck` → `tsc --runExternalCode --noEmit -p tsconfig.typecheck.json`
+  (TypeScript 7.1 native compiler + `@vue/content-mapper` for `.vue` files)
 
 Oxlint lints `.vue` `<script>` only, not the template (accepted tradeoff of the
 Biome→Oxlint switch).

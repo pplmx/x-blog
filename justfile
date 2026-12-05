@@ -80,7 +80,8 @@ typecheck:
 audit:
     cd backend/nova && uv audit
 
-# Type-check the Nuxt app (vue-tsc over the .nuxt tsconfigs; mirrors CI's `pnpm typecheck`)
+# Type-check the Nuxt app (TypeScript 7.1 native tsc + @vue/content-mapper;
+# mirrors CI's `pnpm typecheck`)
 frontend-typecheck:
     cd frontend/aura && pnpm typecheck
 

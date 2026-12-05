@@ -32,7 +32,7 @@ All canonical commands go through `just` (see the root `justfile`):
 | `just test-nuxt`                  | `pnpm test:coverage` (`vp test --coverage`) — coverage is always on: the provider must match the vitest vite-plus bundles, and a plain `pnpm test` would never check that                                                                                                                                                                                   |
 | `just lint` / `just fmt-check`    | `ruff check .` (strict, no `--fix`) + `vp lint` + `rumdl check .` / `ruff format --check .` + `vp check` (Oxfmt **and** Oxlint in one pass) + `rumdl check .` — use `just fix` (`ruff --fix`, `vp check --fix`) for auto-fix. Because the frontend half is `vp check`, `just fmt-check` lints too, which is why `just ci` no longer runs `lint` separately. |
 | `just typecheck`                  | `ty` (Astral type checker, global `uv tool`; config in `backend/nova/ty.toml`, runs on `app/` only)                                                                                                                                                                                                                                                         |
-| `just ci`                         | **`ci: fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`** — the full local CI mirror (format+lint, backend `ty` + frontend `vue-tsc` type checks, audit, alembic drift check, rumdl, Caddyfile validation, backend+frontend tests, Nuxt build)                                                       |
+| `just ci`                         | **`ci: fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`** — the full local CI mirror (format+lint, backend `ty` + frontend `tsc`/content-mapper type checks, audit, alembic drift check, rumdl, Caddyfile validation, backend+frontend tests, Nuxt build)                                            |
 | `just e2e`                        | Playwright against a live Nuxt dev server (auto-starts backend + Nuxt via `playwright.config.ts` webServer). Do NOT start a second Nuxt — it poisons the module cache and causes `nuxt.lock` conflicts                                                                                                                                                      |
 | `just migration` / `just migrate` | `alembic revision --autogenerate` / `alembic upgrade head`                                                                                                                                                                                                                                                                                                  |
 
@@ -109,13 +109,14 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   --coverage`, Vitest 5 bundled with Vite+). Coverage is on in the gate on
   purpose: `vite-plus` asserts that `@vitest/coverage-v8` matches the vitest it
   bundles. Run `pnpm check` (`vp check`: Oxfmt format + Oxlint lint in one
-  pass) and `pnpm typecheck` (`nuxt typecheck`, vue-tsc) as part of the
+  pass) and `pnpm typecheck` (native `tsc` + `@vue/content-mapper`) as part of the
   gate. The frontend toolchain is **Vite+** (`vite-plus`, the unified `vp` CLI) as the
   outer command: `vp` manages the package manager (`vp install`) and owns
   `test`/`lint`/`check`/`fmt`. Nuxt-owned commands (`build`, `dev`, `generate`,
-  `preview`, `typecheck`, `prepare`) are exposed as leaf scripts (`nuxt:*`) and reached
+  `preview`, `prepare`) are exposed as leaf scripts (`nuxt:*`) and reached
   through `vp run` (`pnpm build` → `vp run nuxt:build` → `nuxt build`); the Nitro/SSR
-  build stays Nuxt's. Config lives in one standalone `vite.config.ts` (Nuxt's build stays
+  build stays Nuxt's. `typecheck` is the exception: it is a direct
+  `tsc --runExternalCode` command, not a `nuxt` subcommand. Config lives in one standalone `vite.config.ts` (Nuxt's build stays
   in `nuxt.config.ts`). Oxlint lints `.vue` `<script>` only — it does **not** lint Vue
   templates (accepted tradeoff of the Biome→Oxlint switch). Dev/build/test scripts live
   in `package.json`; CI runs `pnpm check`, `pnpm typecheck`, `pnpm build`,
@@ -137,13 +138,20 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   code as `~/pages/…`, `~~/api/…`, `~~/composables/…`, never as `../../app/…`:
   depth-coded paths break as soon as a spec moves, and a `../../../` climb hides
   which layer is under test. Sibling imports inside one directory stay relative.
-- **TypeScript stays on 6.x until Vue Language Tools v4.** `vue-tsc` resolves
-  `typescript/lib/tsc` and patches the compiler's internals; TypeScript 7 ships
-  only a launcher for the native (Go) compiler plus `./unstable/*` APIs, so
-  `pnpm typecheck` dies with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Support is landing
-  in language-tools v4 (`@vue/content-mapper`, which hands `.vue` files to
-  TS 7's own `tsc`). Keep the exact `6.0.3` pin — `pnpm up --latest` will
-  otherwise move it to 7 and break the typecheck gate.
+- **TypeScript is 7.1 + the Vue content mapper, not `vue-tsc`.** The type gate
+  is `tsc --runExternalCode --noEmit -p tsconfig.typecheck.json`: the native TS
+  compiler checks `.vue` files through `@vue/content-mapper`, which turns each
+  SFC into the TypeScript it consumes. Script and template errors are both
+  caught without `vue-tsc` patching compiler internals. Pin TypeScript exactly
+  (`7.1.1-rc` until 7.1 ships stable) and the mapper exactly
+  (`4.0.0-alpha.8`): both are pre-release, so `pnpm up --latest` must not move
+  them. `tsconfig.typecheck.json` extends the generated `.nuxt/tsconfig.json` and
+  carries the mapper options; Nuxt's top-level `vueCompilerOptions` is not read
+  by the mapper. The v3 `vue-router/volar/sfc-route-blocks` plugin is
+  incompatible with the v4 IR plugin API and is omitted (no `<route>` blocks in
+  this repo). Do not add `vue-tsc` back — it requires TS 6 and conflicts with
+  the top-level TS 7.1 the mapper resolves. Stable VS Code support for content
+  mappers needs the TypeScript Native Preview extension; the CLI gate does not.
 - **No `typeAware`/`typeCheck` in `vp check`, measured, not assumed.** Oxlint's
   TypeScript 7 backend (`tsrs` 7.1.0-beta in Vite+ 1.7.0, `tsgolint` before it)
   is fast but blind to this project: on `vp check` with both flags on it
@@ -154,9 +162,9 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   tsconfig whose `paths` plain `tsc` resolves) changes nothing, so it is not a
   config mistake we can fix. Worse, it never type-checks `.vue` at all: the
   same `const bad: number = "…"` yields `TS2322` in a `.ts` file and silence in
-  an SFC, and 31.5 k of the ~42 k app-side lines live in `.vue`. `vue-tsc`
-  (`pnpm typecheck`, 13 s) stays the type gate; revisit when Vue Language Tools
-  v4 (`@vue/content-mapper`) gives the type-aware backends SFC types.
+  an SFC, and 31.5 k of the ~42 k app-side lines live in `.vue`. The content
+  mapper (`pnpm typecheck`, ~4–7 s) covers those files; Oxlint's type-aware
+  backend stays disabled.
 - **Service-worker behaviour** is tested by loading `public/sw.js` in a **fake
   `self` scope** inside vitest (`frontend/aura/tests/sw.spec.ts`), exercising
   its pure helpers with a stubbed CacheStorage. When you change `sw.js`, extend
