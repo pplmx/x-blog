@@ -46,8 +46,8 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 18888
 # 运行后端测试 (PostgreSQL)
 TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" just test-backend-postgres
 
-# 运行完整测试套件 (PostgreSQL)
-TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" uv run pytest -n auto
+# 运行完整测试套件 (PostgreSQL)；worker 默认 8，避免 -n auto 打爆 max_connections
+TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" uv run pytest -n 8
 ```
 
 ---
@@ -338,6 +338,17 @@ scrape_configs:
     static_configs:
       - targets: ["backend:18888"]
 ```
+
+Prometheus 与后端同处 compose 网络时可直接抓 `backend:18888`。若从宿主机经
+Caddy 抓取，`infra/caddy/Caddyfile` 的 `/metrics` 默认只允许回环地址；把
+Prometheus 的来源 IP 加入 `@internal remote_ip` 才能经边缘访问。告警规则模板在
+`infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖队列
+积压、失败 job、无 worker 和心跳过期。
+
+请求延迟、5xx 比例和 L2 命中率暂未暴露：后端默认跑两个 uvicorn worker，进程内
+Prometheus 计数器会各自只看到一部分流量（同一次抓取拿不到完整值）。在引入
+multiprocess 收集器或共享计数器之前，不发布半正确的应用指标；现有队列/worker
+gauge 已覆盖最关键的可告警状态。
 
 ### 为什么需要 TRUSTED_PROXIES
 

@@ -74,7 +74,7 @@ just init-db   # seed the dev DB with sample data (admin/admin123)
 just backend   # FastAPI (uvicorn) on :18888
 just nuxt      # Nuxt dev server on :34567   (alias: just frontend)
 just dev       # both — on Windows run the two in separate terminals
-just e2e       # Playwright e2e against a live Nuxt server (auto-starts backend + Nuxt)
+just e2e       # Playwright e2e against a production Nuxt preview (backend + preview)
 ```
 
 ## 🔒 Development & Quality Gates
@@ -82,7 +82,7 @@ just e2e       # Playwright e2e against a live Nuxt server (auto-starts backend 
 - **`just ci`** is the local mirror of CI's runnable gate:
   `fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`.
 - The backend suite is gated at **80% app coverage** (`just test-backend` →
-  `pytest -n auto --cov-fail-under=80`); don't weaken it.
+  `pytest -n <min(cpu,8)> --cov-fail-under=80`); don't weaken it.
 - Git hooks (`just hooks`): **pre-commit** runs ruff / ty / rumdl / uv-lock /
   frontend-lint; **pre-push** runs the full `just ci`.
 - `ty` (type-checking), `ruff`, and `rumdl` are **global `uv tool` installs**, not
@@ -103,12 +103,14 @@ just e2e       # Playwright e2e against a live Nuxt server (auto-starts backend 
 | `just typecheck`                                         | `ty` type checking                                           |
 | `just audit`                                             | `uv audit` — dependency vulnerabilities                      |
 | `just migration` / `just migrate` / `just migrate-check` | Alembic autogenerate / upgrade / drift check                 |
+| `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries  |
 | `just rumdl` / `just rumdl-check`                        | Format / check markdown                                      |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                            |
 | `just ci`                                                | Full local CI gate                                           |
 
 Also available: `just test-backend-postgres [N]`,
-`just test-backend-seq`, `just clean`, `just migration-history`. Run `just --list`
+`just test-backend-seq`, `just perf-seed`, `just bench`, `just clean`,
+`just migration-history`. Run `just --list`
 for everything.
 
 ## 📡 API Reference
@@ -171,8 +173,9 @@ Web push is opt-in and off until `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are se
 ![Architecture Diagram](./docs/x-blog-architecture.png)
 
 > 📁 [Interactive HTML version](./docs/x-blog-architecture.html) — open locally in a
-> browser for zoom/pan. Covers the Nuxt frontend, FastAPI backend, SQLite DB, JWT auth,
-> admin zone, and DevOps tooling.
+> browser for zoom/pan. Covers the Nuxt 4/Vue frontend, FastAPI backend, PostgreSQL
+> (SQLite for dev/tests), Valkey shared state, the Procrastinate worker, auth, admin,
+> and DevOps tooling.
 
 ## 🗂️ Project Structure
 

@@ -74,7 +74,7 @@ just init-db   # 用示例数据初始化开发库（admin/admin123）
 just backend   # FastAPI（uvicorn）监听 :18888
 just nuxt      # Nuxt 开发服务器监听 :34567   （别名：just frontend）
 just dev       # 两者一起 — Windows 请在两个终端分别运行
-just e2e       # 针对实时 Nuxt 服务器运行 Playwright e2e（自动启动后端 + Nuxt）
+just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后端 + 预览）
 ```
 
 ## 🔒 开发与质量门槛
@@ -82,7 +82,7 @@ just e2e       # 针对实时 Nuxt 服务器运行 Playwright e2e（自动启动
 - **`just ci`** 是 CI 可运行门槛的本地镜像：
   `fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`。
 - 后端测试套件强制 **80% 应用覆盖率**（`just test-backend` →
-  `pytest -n auto --cov-fail-under=80`），请勿削弱。
+  `pytest -n <min(cpu,8)> --cov-fail-under=80`），请勿削弱。
 - Git hooks（`just hooks`）：**pre-commit** 运行 ruff / ty / rumdl / uv-lock /
   frontend-lint；**pre-push** 运行完整的 `just ci`。
 - `ty`（类型检查）、`ruff` 与 `rumdl` 都是**全局 `uv tool` 安装**，并非项目依赖。
@@ -101,12 +101,14 @@ just e2e       # 针对实时 Nuxt 服务器运行 Playwright e2e（自动启动
 | `just typecheck`                                         | `ty` 类型检查                                        |
 | `just audit`                                             | `uv audit` — 依赖漏洞扫描                            |
 | `just migration` / `just migrate` / `just migrate-check` | Alembic 自动生成 / 升级 / 漂移检查                   |
+| `just perf-seed` / `just bench`                          | 填充性能测试库 / 基准测试热点查询                    |
 | `just rumdl` / `just rumdl-check`                        | 格式化 / 检查 Markdown                               |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                    |
 | `just ci`                                                | 完整的本地 CI 门槛                                   |
 
 另有 `just test-backend-postgres [N]`、
-`just test-backend-seq`、`just clean`、`just migration-history`。运行 `just --list`
+`just test-backend-seq`、`just perf-seed`、`just bench`、`just clean`、
+`just migration-history`。运行 `just --list`
 查看全部命令。
 
 ## 📡 API 参考
@@ -165,7 +167,7 @@ Web Push 默认关闭，直到设置 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`（
 
 ![架构图](./docs/x-blog-architecture.png)
 
-> 📁 [交互式 HTML 版本](./docs/x-blog-architecture.html) — 本地浏览器打开可缩放查看。涵盖：Nuxt 前端、FastAPI 后端、SQLite 数据库、JWT 认证、管理后台与 DevOps 工具链。
+> 📁 [交互式 HTML 版本](./docs/x-blog-architecture.html) — 本地浏览器打开可缩放查看。涵盖：Nuxt 4/Vue 前端、FastAPI 后端、PostgreSQL（开发/测试用 SQLite）、Valkey 共享状态、Procrastinate worker、认证、管理后台与 DevOps 工具链。
 
 ## 🗂️ 项目结构
 
