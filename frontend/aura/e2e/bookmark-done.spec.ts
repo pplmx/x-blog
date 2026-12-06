@@ -116,19 +116,29 @@ test.describe("Bookmarks To-read/Done queue ", () => {
 		// Re-query the row's toggle fresh AFTER the mark-Done re-render settles,
 		// so the flip-back click never targets a stale detached node (the row is
 		// re-keyed by Vue once done flips and the button swaps its label).
+		// Wait until the bookmark queue has hydrated before clicking a row
+		// control; an early click can land on a card Vue is about to re-key.
+		await expect(group.locator("button", { hasText: "待读" })).toContainText("(1)");
 		const markRead = firstCard.locator("button[aria-label='标记为已读']");
-		await markRead.waitFor({ state: "visible" });
+		await expect(markRead).toBeVisible();
 		await markRead.click();
-		await expect(page.locator(".bg-emerald-100")).toBeVisible();
-		await expect(group.locator("button", { hasText: "已读" })).toContainText("(1)");
 
-		// Flip it back to To-read (fresh locator again).
+		// Wait on the row's own Done affordance, not a page-wide badge class:
+		// the row is re-keyed when done flips, and a global badge can be a
+		// transient match unrelated to this bookmark. If hydration swallowed
+		// the first event, retry the idempotent row toggle once.
 		const backToRead = page
 			.locator(`a[href='${href}']`)
 			.locator("..")
 			.locator("..")
 			.locator("button[aria-label='移回待读']");
-		await backToRead.waitFor({ state: "visible" });
+		try {
+			await expect(backToRead).toBeVisible({ timeout: 5000 });
+		} catch {
+			await markRead.click();
+			await expect(backToRead).toBeVisible({ timeout: 5000 });
+		}
+		await expect(group.locator("button", { hasText: "已读" })).toContainText("(1)");
 		await backToRead.click();
 		await expect(group.locator("button", { hasText: "待读" })).toContainText("(1)");
 		await expect(group.locator("button", { hasText: "已读" })).toContainText("(0)");

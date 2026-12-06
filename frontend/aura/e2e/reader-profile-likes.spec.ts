@@ -76,25 +76,54 @@ test.describe("Public liked-posts profile tab ", () => {
 		// Flip the opt-in on /account (default is off, so the tab must appear
 		// only after this — not before).
 		await page.goto("/account");
-		const toggle = page.getByText("在我的公开主页展示我喜欢的文章");
-		await toggle.waitFor({ state: "visible", timeout: 5000 });
-		// The label wraps the checkbox — clicking the label toggles it.
-		await toggle.click();
-		await page
+		const toggle = page.getByRole("checkbox", {
+			name: /在我的公开主页展示我喜欢的文章/,
+		});
+		await expect(toggle).toBeVisible({ timeout: 5000 });
+		await toggle.check();
+		await expect(toggle).toBeChecked();
+		const save = page
 			.locator("form")
 			.filter({ hasText: "我的公开主页" })
-			.getByRole("button", { name: "保存" })
-			.click();
+			.getByRole("button", { name: "保存" });
+		const patchResponse = page.waitForResponse(
+			(response) =>
+				response.request().method() === "PATCH" &&
+				new URL(response.url()).pathname === "/api/reader/me",
+		);
+		await save.click();
+		const patch = await patchResponse;
+		const sent = JSON.parse(patch.request().postData() ?? "{}") as { public_likes?: boolean };
+		expect(sent.public_likes).toBe(true);
+		expect(((await patch.json()) as { public_likes: boolean }).public_likes).toBe(true);
 		await expect(page.getByText("已保存", { exact: true })).toBeVisible({ timeout: 5000 });
 
 		// Server agrees: the flag is on and the public likes endpoint lists it.
-		const profile = await request.get(`/api/readers/${reader_id}`);
-		expect(profile.status()).toBe(200);
-		expect((await profile.json()).profile.public_likes).toBe(true);
-		const publicLikes = await request.get(`/api/readers/${reader_id}/likes`);
-		expect(publicLikes.status()).toBe(200);
-		const listBody = (await publicLikes.json()) as { items: { slug: string }[] };
-		expect(listBody.items.some((p) => p.slug === href.replace("/posts/", ""))).toBe(true);
+		// The UI save returns after the PATCH commits; poll the public read
+		// surface so a slow proxy/worker handoff cannot turn a real opt-in into
+		// a one-shot flake.
+		await expect
+			.poll(
+				async () => {
+					const profile = await request.get(`/api/readers/${reader_id}`);
+					if (profile.status() !== 200) return false;
+					return ((await profile.json()) as { profile: { public_likes: boolean } }).profile
+						.public_likes;
+				},
+				{ timeout: 10000 },
+			)
+			.toBe(true);
+		await expect
+			.poll(
+				async () => {
+					const publicLikes = await request.get(`/api/readers/${reader_id}/likes`);
+					if (publicLikes.status() !== 200) return false;
+					const listBody = (await publicLikes.json()) as { items: { slug: string }[] };
+					return listBody.items.some((p) => p.slug === href.replace("/posts/", ""));
+				},
+				{ timeout: 10000 },
+			)
+			.toBe(true);
 
 		// Signed-in view: the profile gained a "Liked posts" tab.
 		await page.goto(`/readers/${reader_id}`);

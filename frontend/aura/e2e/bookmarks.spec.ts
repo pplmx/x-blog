@@ -26,6 +26,11 @@ test.describe("Bookmarks page", () => {
 		const bookmarkButton = page.locator("button[title='收藏文章']").first();
 		if (await bookmarkButton.isVisible()) {
 			await bookmarkButton.click();
+			// The bookmark write is optimistic; wait for the button flip so the
+			// navigation cannot race the local/cloud persistence.
+			await expect(page.locator("button[title='取消收藏']").first()).toBeVisible({
+				timeout: 5000,
+			});
 
 			// Navigate to bookmarks page
 			await page.goto("/bookmarks");

@@ -64,6 +64,23 @@ test.describe("Reader cloud-synced likes", () => {
 		await page.locator("main form").press("Enter");
 		await page.waitForURL("**/bookmarks");
 
+		// The login merge is asynchronous: wait until the server has the
+		// promoted row before the client list reads it back.
+		const readerToken = (await page.evaluate(() => localStorage.getItem("reader_token"))) ?? "";
+		await expect
+			.poll(
+				async () => {
+					const liked = await request.get("/api/reader/me/likes?limit=50", {
+						headers: { Authorization: `Bearer ${readerToken}` },
+					});
+					if (!liked.ok()) return false;
+					const body = (await liked.json()) as { items: { slug: string }[] };
+					return body.items.some((p) => p.slug === href.replace("/posts/", ""));
+				},
+				{ timeout: 10000 },
+			)
+			.toBe(true);
+
 		// The promoted like shows on /liked for this reader.
 		await page.goto("/liked");
 		await expect(page.locator("h1")).toContainText("喜欢的文章");

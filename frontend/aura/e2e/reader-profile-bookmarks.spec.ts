@@ -76,16 +76,29 @@ test.describe("Public saved-posts profile tab ", () => {
 		// Flip the opt-in on /account (default is off, so the tab must appear
 		// only after this — not before).
 		await page.goto("/account");
-		const toggle = page.getByText("在我的公开主页展示我收藏的文章");
-		await toggle.waitFor({ state: "visible", timeout: 5000 });
-		// The label wraps the checkbox — clicking the label toggles it.
-		await toggle.click();
-		await page
+		const toggle = page.getByRole("checkbox", {
+			name: /在我的公开主页展示我收藏的文章/,
+		});
+		await expect(toggle).toBeVisible({ timeout: 5000 });
+		await toggle.check();
+		await expect(toggle).toBeChecked();
+		const save = page
 			.locator("form")
 			.filter({ hasText: "我的公开主页" })
-			.getByRole("button", { name: "保存" })
-			.click();
-		await expect(page.getByText("已保存")).toBeVisible({ timeout: 5000 });
+			.getByRole("button", { name: "保存" });
+		const patchResponse = page.waitForResponse(
+			(response) =>
+				response.request().method() === "PATCH" &&
+				new URL(response.url()).pathname === "/api/reader/me",
+		);
+		await save.click();
+		const patch = await patchResponse;
+		const sent = JSON.parse(patch.request().postData() ?? "{}") as {
+			public_bookmarks?: boolean;
+		};
+		expect(sent.public_bookmarks).toBe(true);
+		expect(((await patch.json()) as { public_bookmarks: boolean }).public_bookmarks).toBe(true);
+		await expect(page.getByText("已保存", { exact: true })).toBeVisible({ timeout: 5000 });
 
 		// Server agrees: the flag is on and the public bookmarks endpoint lists it.
 		// Poll rather than a one-shot GET: under the full serial suite the PATCH
@@ -98,13 +111,20 @@ test.describe("Public saved-posts profile tab ", () => {
 					if (profile.status() !== 200) return null;
 					return (await profile.json()).profile.public_bookmarks;
 				},
-				{ timeout: 5000 },
+				{ timeout: 10000 },
 			)
 			.toBe(true);
-		const publicBookmarks = await request.get(`/api/readers/${reader_id}/bookmarks`);
-		expect(publicBookmarks.status()).toBe(200);
-		const listBody = (await publicBookmarks.json()) as { items: { slug: string }[] };
-		expect(listBody.items.some((p) => p.slug === href.replace("/posts/", ""))).toBe(true);
+		await expect
+			.poll(
+				async () => {
+					const publicBookmarks = await request.get(`/api/readers/${reader_id}/bookmarks`);
+					if (publicBookmarks.status() !== 200) return false;
+					const listBody = (await publicBookmarks.json()) as { items: { slug: string }[] };
+					return listBody.items.some((p) => p.slug === href.replace("/posts/", ""));
+				},
+				{ timeout: 10000 },
+			)
+			.toBe(true);
 
 		// Signed-in view: the profile gained a "Saved posts" tab.
 		await page.goto(`/readers/${reader_id}`);

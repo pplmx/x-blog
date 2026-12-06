@@ -26,11 +26,12 @@ async function openFirstPost(page: import("@playwright/test").Page): Promise<str
 	return href;
 }
 
-function bodyFontSize(page: import("@playwright/test").Page) {
-	return page
+async function bodyFontSize(page: import("@playwright/test").Page): Promise<number> {
+	const size = await page
 		.locator(".prose-config p")
 		.first()
 		.evaluate((el) => Number.parseFloat(getComputedStyle(el as HTMLElement).fontSize));
+	return Number.isFinite(size) ? size : 0;
 }
 
 /** Clear a stored preference exactly once per test (survives reloads). */
@@ -49,6 +50,10 @@ test.describe("Reading density ", () => {
 		const href = await openFirstPost(page);
 		const body = page.locator(".prose-config p").first();
 		await expect(body).toBeVisible();
+		// Hydration can briefly leave the SSR paragraph detached, making
+		// getComputedStyle return "" on the first evaluate. Wait for a finite
+		// computed size before taking the baseline.
+		await expect.poll(() => bodyFontSize(page), { timeout: 10_000 }).toBeGreaterThan(0);
 		const before = await bodyFontSize(page);
 
 		// A+ pushes the root var and grows the rendered body text.

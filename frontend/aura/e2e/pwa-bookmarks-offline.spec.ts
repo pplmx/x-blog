@@ -43,11 +43,21 @@ async function registerReader(request: APIRequestContext, email: string): Promis
 async function swControls(page: Page) {
 	await page.goto("/");
 	await page.waitForFunction(() => "serviceWorker" in navigator);
+	if (await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) return;
+	// Wait for the registration to activate before reloading: reloading while
+	// install is still in flight restarts the page without a controller and
+	// turns a cold SW start into a 15-second timeout under full-suite load.
+	await page.evaluate(async () => {
+		await Promise.race([
+			navigator.serviceWorker.ready,
+			new Promise((resolve) => setTimeout(resolve, 20000)),
+		]);
+	});
 	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
 		await page.reload();
 	}
 	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-		timeout: 15000,
+		timeout: 30000,
 	});
 }
 
@@ -82,6 +92,9 @@ test("a signed-in reader can read a bookmarked post offline", async ({
 	context,
 	request,
 }) => {
+	// Cold SW install + offline navigation can exceed the 30s default when the
+	// full suite is running; this journey needs more headroom than a page test.
+	test.setTimeout(90_000);
 	const email = `pwa-${Date.now()}@example.com`;
 	const token = await registerReader(request, email);
 
