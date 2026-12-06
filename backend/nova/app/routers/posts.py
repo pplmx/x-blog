@@ -94,6 +94,7 @@ async def list_posts(
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_post(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
+    response: Response,
     post_id: str,
     db: AsyncSession = Depends(get_db),
 ):
@@ -111,6 +112,7 @@ async def get_post(
         if is_numeric_id
         else await posts_service.get_post_by_slug(db, post_id)
     )
+    legacy_numeric_id = is_numeric_id and post is not None
     if is_numeric_id and post is None:
         post = await posts_service.get_post_by_slug(db, post_id)
     # Drafts and not-yet-published scheduled posts are invisible to the public.
@@ -132,6 +134,13 @@ async def get_post(
     # its first public read to fire the new-post fan-out (no background scheduler). Sweep the whole late set: cheap
     # indexed no-op when nothing crossed, exactly-once per post by stamp.
     await posts_service.maybe_notify_due_scheduled_posts(db)
+    response.headers["X-API-Version"] = "1"
+    if legacy_numeric_id and post:
+        # Numeric ids remain a permanent read alias, but slugs are the
+        # canonical, stable resource identifier. Surface the preference
+        # without breaking old links.
+        response.headers["Deprecation"] = "true"
+        response.headers["Link"] = f'</api/posts/{post.slug}>; rel="canonical"'
     return post
 
 
