@@ -49,6 +49,21 @@ x-blog.example.com {
 		}
 	}
 
+	# Metrics are token-gated by the backend (METRICS_TOKEN). Prometheus on the
+	# host can scrape through Caddy; remote scrapers must be added to the
+	# allowlist below (e.g. the container bridge IP).
+	handle /metrics {
+		@internal remote_ip 127.0.0.1 ::1
+		handle @internal {
+			reverse_proxy 127.0.0.1:18888 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
+
 	# Backend health, feeds and crawler files.
 	handle /health {
 		reverse_proxy 127.0.0.1:18888 {

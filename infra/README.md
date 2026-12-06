@@ -8,7 +8,11 @@ a tool finds implicitly stays where it is (see "What is deliberately not here").
 
 - `caddy/Caddyfile` — the host reverse proxy in front of the composed stack.
   Not part of `docker-compose.yml`; terminates TLS with ACME and proxies to the
-  backend and frontend containers.
+  backend and frontend containers. `/metrics` is restricted to loopback by
+  default; add the Prometheus source IP there for a remote scrape.
+- `prometheus/xblog-alerts.yml` — alert rules for the queue and worker gauges
+  exposed by the backend. Load it with `rule_files` in the operator's
+  Prometheus configuration.
 
 The remote half of the deploy (the shell script `.github/workflows/deploy.yml`
 pipes into `sh -s`) deliberately stays inline in that workflow: it has exactly

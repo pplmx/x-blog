@@ -1,0 +1,38 @@
+groups:
+  - name: xblog
+    rules:
+      - alert: XBlogQueueBacklog
+        expr: sum(xblog_queue_jobs{status="todo"}) > 100
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog job backlog is growing"
+          description: "More than 100 Procrastinate jobs are queued for 15 minutes; the worker is behind or stopped."
+
+      - alert: XBlogQueueFailedJobs
+        expr: sum(xblog_queue_jobs{status="failed"}) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog has failed background jobs"
+          description: "At least one Procrastinate job has remained failed for 10 minutes; inspect the worker logs and job table."
+
+      - alert: XBlogNoWorkers
+        expr: xblog_workers == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "X-Blog has no registered workers"
+          description: "No Procrastinate worker heartbeat is registered; scheduled posts and the weekly digest will not run."
+
+      - alert: XBlogWorkerHeartbeatStale
+        expr: xblog_worker_heartbeat_age_seconds > 120
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "X-Blog worker heartbeat is stale"
+          description: "The newest worker heartbeat is older than the 120-second healthcheck window."
