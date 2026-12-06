@@ -144,6 +144,36 @@ docker compose down -v
 
 **注意**: 首次启动时，PostgreSQL 自动创建数据库和用户。FastAPI 在启动时通过 Alembic 将 schema 升级到最新版本 (base `alembic upgrade head`)，无需手动初始化。
 
+### PostgreSQL 19 数据卷路径
+
+官方 `postgres:18+` 镜像把 `PGDATA` 改成了版本目录，19 的实际数据目录是
+`/var/lib/postgresql/19/docker`，镜像声明的卷是它的父目录
+`/var/lib/postgresql`。因此 compose 必须挂载：
+
+```yaml
+volumes:
+  - pgdata:/var/lib/postgresql
+```
+
+挂到 `/var/lib/postgresql/data` 不会覆盖真正的 `PGDATA`，数据库会写进容器可写层，
+容器重建即丢失；旧 17 卷还会让 19 entrypoint 报数据目录版本不兼容。
+
+从 17 升级到 19 不能只改镜像 tag。推荐用旧镜像导出、换新卷、再用新镜像导入：
+
+```bash
+# 1) 旧 17 容器仍在时导出
+docker compose exec -T postgres pg_dump -U xblog xblog > xblog-17.sql
+
+# 2) 停服务并移除旧卷（确认备份成功后再执行）
+docker compose down -v
+
+# 3) 用 19 启动（首次会 initdb + alembic 建 schema），再导入业务数据
+docker compose up -d postgres
+docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql
+```
+
+若保留旧卷名 `pgdata`，19 会明确报错而不是静默初始化空库——这是有意的安全行为。
+
 ### GitHub Actions 自动部署
 
 `Test` 工作流在 `main` 的 push 上全部通过后，`Deploy` 工作流会构建并推送后端、前端镜像，再按镜像 digest 部署该次测试对应的 commit。两个镜像同时由 `Test` 的 `docker-build` job 构建（`push: false`），所以 Dockerfile 出问题会在测试阶段就失败，而不是等到部署。服务器需要：
