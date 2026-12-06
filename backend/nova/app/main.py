@@ -45,6 +45,7 @@ from app.routers import (
 )
 from app.routers.export import router as export_router
 from app.routers.health import router as health_router
+from app.routers.metrics import router as metrics_router
 from app.routers.rss import rss_router, seo_router
 from app.routers.stats import router as stats_router
 from app.sentry import setup_sentry
@@ -283,6 +284,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(health_router)
+app.include_router(metrics_router)
 app.include_router(stats_router)
 app.include_router(posts.router)
 app.include_router(authors.router)

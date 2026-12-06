@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     # long-standing default; an English-configured site can set SITE_LANGUAGE.
     site_language: str = "zh-CN"
     sentry_dsn: str | None = None
+    # When set, /metrics serves Procrastinate queue gauges to a scraper that
+    # presents "Authorization: Bearer <token>". Unset keeps the endpoint off.
+    metrics_token: str | None = None
     # extra="ignore": BaseSettings otherwise defaults to
     # extra="forbid", so ANY undeclared key in .env (SMTP_HOST, APP_ENV,
     # JWT_SECRET_KEY, SITE_URL, ...) made Settings() itself raise at import —

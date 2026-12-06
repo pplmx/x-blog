@@ -1,0 +1,79 @@
+"""Queue metrics endpoint and Prometheus rendering."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import metrics
+from app.config import settings
+
+
+async def test_metrics_is_disabled_without_a_token(client, monkeypatch):
+    monkeypatch.setattr(settings, "metrics_token", None)
+    response = await client.get("/metrics")
+    assert response.status_code == 404
+
+
+async def test_metrics_requires_the_bearer_token(client, monkeypatch):
+    monkeypatch.setattr(settings, "metrics_token", "scrape-secret")
+    response = await client.get("/metrics")
+    assert response.status_code == 401
+    response = await client.get("/metrics", headers={"Authorization": "Bearer wrong"})
+    assert response.status_code == 401
+
+
+async def test_metrics_is_unavailable_on_sqlite(client, monkeypatch):
+    monkeypatch.setattr(settings, "metrics_token", "scrape-secret")
+    response = await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})
+    assert response.status_code == 503
+
+
+async def test_render_emits_every_status_and_worker_heartbeat(monkeypatch):
+    class Result:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def all(self):
+            return self._rows
+
+        def one(self):
+            return self._rows[0]
+
+    class FakeSession:
+        async def execute(self, statement):
+            if "procrastinate_jobs" in str(statement):
+                return Result([("default", "todo", 3), ("default", "failed", 2)])
+            return Result([(2, 7.5)])
+
+    monkeypatch.setattr(metrics, "is_sqlite", False)
+    body = await metrics.render(FakeSession())  # type: ignore[arg-type]
+    assert 'xblog_queue_jobs{queue="default",status="todo"} 3' in body
+    assert 'xblog_queue_jobs{queue="default",status="failed"} 2' in body
+    assert 'xblog_queue_jobs{queue="default",status="cancelled"} 0' in body
+    assert 'xblog_queue_jobs{queue="default",status="aborted"} 0' in body
+    assert "xblog_workers 2" in body
+    assert "xblog_worker_heartbeat_age_seconds 7.500" in body
+
+
+async def test_render_reads_real_postgres_queue_tables(pg_scratch_engine, monkeypatch):
+    if pg_scratch_engine is None:
+        pytest.skip("needs TEST_DATABASE_URL pointing at PostgreSQL")
+    monkeypatch.setattr(metrics, "is_sqlite", False)
+    async with pg_scratch_engine.begin() as conn:
+        await conn.execute(text("DROP TABLE IF EXISTS procrastinate_jobs, procrastinate_workers"))
+        await conn.execute(text("CREATE TABLE procrastinate_jobs (queue_name text, status text)"))
+        await conn.execute(text("CREATE TABLE procrastinate_workers (id bigint, last_heartbeat timestamptz)"))
+        await conn.execute(
+            text(
+                "INSERT INTO procrastinate_jobs VALUES ('default', 'todo'), ('default', 'todo'), ('default', 'failed')"
+            )
+        )
+        await conn.execute(text("INSERT INTO procrastinate_workers VALUES (1, now() - interval '2 seconds')"))
+    async with AsyncSession(pg_scratch_engine) as session:
+        body = await metrics.render(session)
+    assert 'xblog_queue_jobs{queue="default",status="todo"} 2' in body
+    assert 'xblog_queue_jobs{queue="default",status="failed"} 1' in body
+    assert "xblog_workers 1" in body
+    assert "xblog_worker_heartbeat_age_seconds" in body

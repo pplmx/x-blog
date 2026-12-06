@@ -76,6 +76,8 @@ services:
       # Unset/empty keeps the app fully functional on in-process state.
       VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
       VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
+      # Enables GET /metrics for a Prometheus scraper; unset keeps it disabled.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       GZIP_MINIMUM_SIZE: "500"
       # Public site URL the BACKEND must publish in absolute links — RSS/Atom
       # item <link>s, sitemap <loc>s and email links are all built from this
