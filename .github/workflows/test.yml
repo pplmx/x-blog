@@ -110,6 +110,40 @@ jobs:
           TEST_DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
           uv run pytest -n 8 --cov=app --cov-report=term-missing --cov-fail-under=80
 
+  valkey-integration:
+    runs-on: ubuntu-latest
+    services:
+      valkey:
+        image: valkey/valkey:8-alpine
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          enable-cache: true
+          cache-dependency-glob: backend/nova/uv.lock
+
+      - name: Live Valkey integration tests
+        run: |
+          cd backend/nova
+          uv sync
+          VALKEY_URL=redis://localhost:6379/0 \
+            uv run pytest -o addopts="" tests/test_valkey_integration.py
+
   frontend-test:
     runs-on: ubuntu-latest
     steps:
