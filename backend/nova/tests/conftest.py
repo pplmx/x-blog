@@ -12,6 +12,14 @@ os.environ.setdefault("RATE_LIMIT_COMMENT_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_EXPORT_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_NEWSLETTER_PER_MINUTE", "9999")
 
+# Tests select their engine with TEST_DATABASE_URL. The app also builds its
+# runtime engine from DATABASE_URL at import time, so an ambient URL from the
+# developer shell (Postgres/MySQL) must not leak into app.database. Pin it to
+# in-memory SQLite before importing app modules: tests never touch a real
+# database through the global engine, and missing drivers cannot break
+# collection.
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+
 # Web Push VAPID keypair for tests — a real ES256 (P-256) pair so the public
 # key is a valid 65-byte EC point and pywebpush can build an authenticated
 # VAPID token. Env is read lazily in app.webpush so tests can also exercise
@@ -57,9 +65,12 @@ from app.cache import (
 from app.database import Base, get_db
 from app.main import app
 
-# When set to a PostgreSQL URL, the whole suite runs against it (one schema
-# per xdist worker) instead of per-worker SQLite files — see test_engine.
+# When set, TEST_DATABASE_URL makes the whole suite run against PostgreSQL
+# (one schema per xdist worker) instead of per-worker SQLite files — see
+# test_engine.
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+if TEST_DATABASE_URL and "postgresql" not in TEST_DATABASE_URL:
+    raise RuntimeError("TEST_DATABASE_URL must be a PostgreSQL URL; leave it unset for SQLite")
 
 # ---------------------------------------------------------------------------
 # The in-memory TTL caches survive DB-transaction rollbacks, so without

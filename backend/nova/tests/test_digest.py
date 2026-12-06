@@ -561,7 +561,9 @@ class TestAdminEndpoint:
 # Skipped unless TEST_DATABASE_URL points at a scratch PostgreSQL database.
 # ---------------------------------------------------------------------------
 
-_postgres_url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+# Only TEST_DATABASE_URL enables this PG-only test: pg_scratch_engine keys off
+# that variable, and conftest pins DATABASE_URL to in-memory SQLite.
+_postgres_url = os.environ.get("TEST_DATABASE_URL")
 skip_pg = pytest.mark.skipif(
     not _postgres_url or "postgresql" not in _postgres_url,
     reason="PostgreSQL not configured for testing (set TEST_DATABASE_URL to a postgresql:// URL)",

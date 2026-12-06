@@ -138,6 +138,7 @@ ci: fmt-check typecheck frontend-typecheck api-check audit migrate-check rumdl-c
 test: test-backend test-nuxt
 
 # Run backend tests (enforces the 80% app-coverage gate on the full suite).
+# Always SQLite: use `just test-backend-postgres` for PostgreSQL.
 # Cap xdist workers to 8 (same rationale as test-backend-postgres): -n auto
 # spawns one process per core, and on many-core boxes that means forking
 # hundreds of workers at once — a resource spike that can abort in constrained
@@ -145,21 +146,22 @@ test: test-backend test-nuxt
 # more than a handful rarely helps. Defaults to min(cpu_count, 8); override:
 # just test-backend 16
 test-backend WORKERS=`python3 -c 'import os; print(min(os.cpu_count() or 1, 8))'`:
-    cd backend/nova && uv run pytest -n "{{WORKERS}}" --cov-fail-under=80
+    cd backend/nova && env -u TEST_DATABASE_URL uv run pytest -n "{{WORKERS}}" --cov-fail-under=80
 
 # Run backend tests sequentially (debug)
 test-backend-seq:
-    cd backend/nova && uv run pytest
+    cd backend/nova && env -u TEST_DATABASE_URL uv run pytest
 
 # Run backend tests against a PostgreSQL database (the real deployment dialect —
 # conftest gives each xdist worker its own schema on the shared server).
-# Set TEST_DATABASE_URL to your PostgreSQL connection string.
+# Set TEST_DATABASE_URL to your PostgreSQL connection string; it is required
+# here because the SQLite entry is `just test-backend`.
 # Example: TEST_DATABASE_URL=postgresql://user:pass@host:port/dbname just test-backend-postgres
 # Workers default to 8 (not -n auto): auto spawns one per core and can exceed
 # the server's max_connections on many-core boxes, e.g. 128 workers × 8 pooled
 # connections vs a 100-connection PostgreSQL. Override: just test-backend-postgres 16
 test-backend-postgres WORKERS='8':
-    cd backend/nova && TEST_DATABASE_URL="${TEST_DATABASE_URL:-$DATABASE_URL}" uv run pytest -n {{WORKERS}}
+    cd backend/nova && TEST_DATABASE_URL="${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" uv run pytest -n {{WORKERS}}
 
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
