@@ -45,7 +45,72 @@ class PostViewsTrendResponse(BaseModel):
     series: list[PostViewDay]
 
 
-@router.get("")
+class TopPostViews(BaseModel):
+    id: int
+    title: str
+    slug: str
+    views: int
+
+
+class ViewsTrendResponse(BaseModel):
+    """Dashboard reading-trend series plus the period's top posts."""
+
+    days: int
+    total: int
+    series: list[PostViewDay]
+    top_posts: list[TopPostViews]
+
+
+class CommentActivityDay(BaseModel):
+    day: str
+    count: int
+
+
+class CommentActivityPost(BaseModel):
+    id: int
+    title: str
+    slug: str
+    count: int
+
+
+class CommentActivityResponse(BaseModel):
+    """Dashboard comment-activity series plus the period's busiest posts."""
+
+    days: int
+    total: int
+    series: list[CommentActivityDay]
+    top_posts: list[CommentActivityPost]
+    pending_count: int
+
+
+class SeriesFollowCount(BaseModel):
+    id: int
+    title: str
+    slug: str
+    count: int
+
+
+class CategoryFollowCount(BaseModel):
+    id: int
+    name: str
+    count: int
+
+
+class FollowStatsResponse(BaseModel):
+    """Dashboard follow totals and top followed series/categories."""
+
+    total_series_follows: int
+    total_category_follows: int
+    top_series: list[SeriesFollowCount]
+    top_categories: list[CategoryFollowCount]
+
+
+class SearchTermItem(BaseModel):
+    query: str
+    count: int
+
+
+@router.get("", response_model=ViewsTrendResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def views_trend(
     request: Request,  # noqa: ARG001
@@ -79,7 +144,7 @@ async def post_views_trend(
     return await analytics_service.get_post_views_trend(db, post_id, days=days)
 
 
-@follows_router.get("")
+@follows_router.get("", response_model=FollowStatsResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def follows_stats(
     request: Request,  # noqa: ARG001
@@ -91,7 +156,7 @@ async def follows_stats(
     return await analytics_service.get_follow_stats(db, limit=limit)
 
 
-@searches_router.get("")
+@searches_router.get("", response_model=list[SearchTermItem])
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def top_searches(
     request: Request,  # noqa: ARG001
@@ -103,7 +168,7 @@ async def top_searches(
     return await analytics_service.get_top_searches(db, limit=limit)
 
 
-@comments_router.get("")
+@comments_router.get("", response_model=CommentActivityResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def comments_stats(
     request: Request,  # noqa: ARG001

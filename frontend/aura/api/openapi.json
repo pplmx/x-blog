@@ -2069,6 +2069,29 @@
         "title": "CategoryCreate",
         "type": "object"
       },
+      "CategoryFollowCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "title": "CategoryFollowCount",
+        "type": "object"
+      },
       "CategoryFollowNotifyUpdate": {
         "description": "Body for toggling per-category new-post notifications.",
         "properties": {
@@ -2230,6 +2253,92 @@
           "created_at"
         ],
         "title": "Comment",
+        "type": "object"
+      },
+      "CommentActivityDay": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "CommentActivityDay",
+        "type": "object"
+      },
+      "CommentActivityPost": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "count"
+        ],
+        "title": "CommentActivityPost",
+        "type": "object"
+      },
+      "CommentActivityResponse": {
+        "description": "Dashboard comment-activity series plus the period's busiest posts.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/CommentActivityDay"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "top_posts": {
+            "items": {
+              "$ref": "#/components/schemas/CommentActivityPost"
+            },
+            "title": "Top Posts",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "total",
+          "series",
+          "top_posts",
+          "pending_count"
+        ],
+        "title": "CommentActivityResponse",
         "type": "object"
       },
       "CommentApproval": {
@@ -2960,6 +3069,41 @@
           "name"
         ],
         "title": "FolderRename",
+        "type": "object"
+      },
+      "FollowStatsResponse": {
+        "description": "Dashboard follow totals and top followed series/categories.",
+        "properties": {
+          "top_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryFollowCount"
+            },
+            "title": "Top Categories",
+            "type": "array"
+          },
+          "top_series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesFollowCount"
+            },
+            "title": "Top Series",
+            "type": "array"
+          },
+          "total_category_follows": {
+            "title": "Total Category Follows",
+            "type": "integer"
+          },
+          "total_series_follows": {
+            "title": "Total Series Follows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_series_follows",
+          "total_category_follows",
+          "top_series",
+          "top_categories"
+        ],
+        "title": "FollowStatsResponse",
         "type": "object"
       },
       "FollowedAuthorItem": {
@@ -6660,6 +6804,24 @@
         "title": "SearchSuggestion",
         "type": "object"
       },
+      "SearchTermItem": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "count"
+        ],
+        "title": "SearchTermItem",
+        "type": "object"
+      },
       "SeriesBrief": {
         "description": "Lightweight series reference embedded in post payloads (id + identity).\n\nStandalone (not a Series serialization) so a Post payload doesn't drag in\nthe full series/post-list recursion.",
         "properties": {
@@ -6797,6 +6959,34 @@
           "published"
         ],
         "title": "SeriesEpisodeItem",
+        "type": "object"
+      },
+      "SeriesFollowCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "count"
+        ],
+        "title": "SeriesFollowCount",
         "type": "object"
       },
       "SeriesFollowNotifyUpdate": {
@@ -7222,6 +7412,34 @@
           "notify"
         ],
         "title": "TagFollowResponse",
+        "type": "object"
+      },
+      "TopPostViews": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "views"
+        ],
+        "title": "TopPostViews",
         "type": "object"
       },
       "TrendingPost": {
@@ -7752,6 +7970,41 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ViewsTrendResponse": {
+        "description": "Dashboard reading-trend series plus the period's top posts.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/PostViewDay"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "top_posts": {
+            "items": {
+              "$ref": "#/components/schemas/TopPostViews"
+            },
+            "title": "Top Posts",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "total",
+          "series",
+          "top_posts"
+        ],
+        "title": "ViewsTrendResponse",
         "type": "object"
       }
     },
@@ -9980,7 +10233,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CommentActivityResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -10031,7 +10286,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/FollowStatsResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -10082,7 +10339,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SearchTermItem"
+                  },
+                  "title": "Response Top Searches Api Admin Stats Searches Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -10133,7 +10396,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ViewsTrendResponse"
+                }
               }
             },
             "description": "Successful Response"

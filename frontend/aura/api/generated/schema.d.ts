@@ -5043,6 +5043,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CategoryFollowCount */
+        CategoryFollowCount: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /**
          * CategoryFollowNotifyUpdate
          * @description Body for toggling per-category new-post notifications.
@@ -5112,6 +5121,40 @@ export interface components {
             /** Post Id */
             post_id: number;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
+        };
+        /** CommentActivityDay */
+        CommentActivityDay: {
+            /** Count */
+            count: number;
+            /** Day */
+            day: string;
+        };
+        /** CommentActivityPost */
+        CommentActivityPost: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CommentActivityResponse
+         * @description Dashboard comment-activity series plus the period's busiest posts.
+         */
+        CommentActivityResponse: {
+            /** Days */
+            days: number;
+            /** Pending Count */
+            pending_count: number;
+            /** Series */
+            series: components["schemas"]["CommentActivityDay"][];
+            /** Top Posts */
+            top_posts: components["schemas"]["CommentActivityPost"][];
+            /** Total */
+            total: number;
         };
         /**
          * CommentApproval
@@ -5468,6 +5511,20 @@ export interface components {
         FolderRename: {
             /** Name */
             name: string;
+        };
+        /**
+         * FollowStatsResponse
+         * @description Dashboard follow totals and top followed series/categories.
+         */
+        FollowStatsResponse: {
+            /** Top Categories */
+            top_categories: components["schemas"]["CategoryFollowCount"][];
+            /** Top Series */
+            top_series: components["schemas"]["SeriesFollowCount"][];
+            /** Total Category Follows */
+            total_category_follows: number;
+            /** Total Series Follows */
+            total_series_follows: number;
         };
         /**
          * FollowedAuthorItem
@@ -7095,6 +7152,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** SearchTermItem */
+        SearchTermItem: {
+            /** Count */
+            count: number;
+            /** Query */
+            query: string;
+        };
         /**
          * SeriesBrief
          * @description Lightweight series reference embedded in post payloads (id + identity).
@@ -7154,6 +7218,17 @@ export interface components {
             published: boolean;
             /** Series Order */
             series_order: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /** SeriesFollowCount */
+        SeriesFollowCount: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: number;
             /** Slug */
             slug: string;
             /** Title */
@@ -7350,6 +7425,17 @@ export interface components {
             tag_id: number;
             /** Tag Name */
             tag_name: string;
+        };
+        /** TopPostViews */
+        TopPostViews: {
+            /** Id */
+            id: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Views */
+            views: number;
         };
         /**
          * TrendingPost
@@ -7583,6 +7669,20 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * ViewsTrendResponse
+         * @description Dashboard reading-trend series plus the period's top posts.
+         */
+        ViewsTrendResponse: {
+            /** Days */
+            days: number;
+            /** Series */
+            series: components["schemas"]["PostViewDay"][];
+            /** Top Posts */
+            top_posts: components["schemas"]["TopPostViews"][];
+            /** Total */
+            total: number;
         };
     };
     responses: never;
@@ -8919,7 +9019,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CommentActivityResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8951,7 +9051,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FollowStatsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8983,7 +9083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SearchTermItem"][];
                 };
             };
             /** @description Validation Error */
@@ -9015,7 +9115,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ViewsTrendResponse"];
                 };
             };
             /** @description Validation Error */

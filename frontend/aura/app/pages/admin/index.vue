@@ -10,6 +10,7 @@ import { approveAdminComment } from "~~/api/admin/comments";
 import type { AdminPost, AdminPostListResponse } from "~~/api/admin/posts";
 import type { Category, Tag } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
+import type { Schema } from "~~/api/generated";
 import type { BlogStats } from "~~/api/public/stats";
 import { effectivePublishTs, formatPostDate, parseApiDate } from "~~/composables/apiDate";
 
@@ -44,21 +45,11 @@ const loadError = ref(false);
 
 // Reading-trend analytics: per-day view totals + top posts by
 // in-period views. Null when the endpoint failed — the card then hides.
-interface ViewsTrend {
-	days: number;
-	total: number;
-	series: Array<{ day: string; views: number }>;
-	top_posts: Array<{ id: number; title: string; slug: string; views: number }>;
-}
+type ViewsTrend = Schema<"ViewsTrendResponse">;
 const viewsTrend = ref<ViewsTrend | null>(null);
 // Follow analytics: per-series/category reader follow
 // counts + totals (tracking-based, notify-independent). Null on failure.
-interface FollowStats {
-	total_series_follows: number;
-	total_category_follows: number;
-	top_series: Array<{ id: number; title: string; slug: string; count: number }>;
-	top_categories: Array<{ id: number; name: string; count: number }>;
-}
+type FollowStats = Schema<"FollowStatsResponse">;
 const followStats = ref<FollowStats | null>(null);
 const followMax = computed(() =>
 	Math.max(
@@ -71,10 +62,7 @@ function followPct(count: number): number {
 	return Math.round((count / followMax.value) * 100);
 }
 // Search-term analytics: top public search counts.
-interface SearchTerm {
-	query: string;
-	count: number;
-}
+type SearchTerm = Schema<"SearchTermItem">;
 const topSearches = ref<SearchTerm[] | null>(null);
 const searchMax = computed(() => Math.max(1, ...(topSearches.value?.map((s) => s.count) ?? [])));
 function searchPct(count: number): number {
@@ -85,13 +73,7 @@ function searchPct(count: number): number {
 // moved from the public /api/stats (a moderation-state oracle any visitor
 // could poll) onto this admin-scoped endpoint, so the dashboard's pending
 // stat reads it here instead of blogStats.pending_comments.
-interface CommentActivity {
-	days: number;
-	total: number;
-	series: Array<{ day: string; count: number }>;
-	top_posts: Array<{ id: number; title: string; slug: string; count: number }>;
-	pending_count: number;
-}
+type CommentActivity = Schema<"CommentActivityResponse">;
 const commentActivity = ref<CommentActivity | null>(null);
 const commentMax = computed(() =>
 	Math.max(1, ...(commentActivity.value?.series.map((d) => d.count) ?? [])),
