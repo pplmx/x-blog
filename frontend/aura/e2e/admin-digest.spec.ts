@@ -14,7 +14,7 @@
  * a real double-opt-in subscriber. Skipped when the sink is down.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
@@ -22,6 +22,7 @@ const SINK_FILE = "/tmp/x-blog-smtp-sink.jsonl";
 
 /** All SMTP-sink records addressed to ``email``, oldest first. */
 function messagesFromSink(email: string): { to: string; subject: string; text: string }[] {
+	if (!existsSync(SINK_FILE)) return [];
 	const out: { to: string; subject: string; text: string }[] = [];
 	for (const line of readFileSync(SINK_FILE, "utf8").split("\n")) {
 		if (!line.trim()) continue;
@@ -41,6 +42,19 @@ async function loginAdmin(page: import("@playwright/test").Page) {
 
 /** True when the backend under test can actually send email (the e2e SMTP sink
  *  from `just e2e` sets SMTP), same probe as the reply-email journey. */
+async function waitForSinkMessage(
+	email: string,
+	timeoutMs = 5000,
+): Promise<{ to: string; subject: string; text: string } | undefined> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		const [message] = messagesFromSink(email);
+		if (message) return message;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	return undefined;
+}
+
 async function smtpIsUp(request: APIRequestContext): Promise<boolean> {
 	const resp = await request.post("/api/reader/password-reset/request", {
 		data: { email: "digest-sink-probe@example.com" },
@@ -69,7 +83,7 @@ test.describe("Admin weekly-digest panel ", () => {
 		});
 		expect(sub.status()).toBe(202);
 
-		const [confirmMail] = messagesFromSink(email);
+		const confirmMail = await waitForSinkMessage(email);
 		expect(confirmMail).toBeDefined();
 		const confirmToken = /newsletter\/confirm\?token=([A-Za-z0-9_-]+)/.exec(
 			confirmMail?.text ?? "",
@@ -107,8 +121,9 @@ test.describe("Admin weekly-digest panel ", () => {
 		const panel = page.getByRole("region", { name: "每周摘要（周报）" });
 		await expect(panel).toBeVisible({ timeout: 10000 });
 		const guestDt = panel.locator("dl > div", { hasText: "游客订阅" }).locator("dd").first();
-		await expect(guestDt).toHaveText(/\d+/);
-		expect(Number((await guestDt.textContent())?.trim())).toBeGreaterThanOrEqual(1);
+		// Wait for the overview fetch to land with the confirmed guest, not the
+		// initial zero render (PostgreSQL is fast enough to make this a race).
+		await expect(guestDt).toHaveText(/[1-9]\d*/, { timeout: 10000 });
 
 		// The address itself shows the weekly-cadence chip in the table.
 		const row = page.locator("tbody tr", { hasText: email });
