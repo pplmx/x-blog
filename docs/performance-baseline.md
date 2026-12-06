@@ -1,0 +1,66 @@
+# PostgreSQL performance baseline
+
+A local baseline for the hot read paths, measured against the scratch
+`xblog_perf` database seeded with representative volume. This is a **point of
+comparison**, not an SLO: the numbers are single-host, single-process minima of
+five runs, and the seed is synthetic.
+
+## Reproduce
+
+```bash
+# The perf scripts require an explicit scratch database whose name ends _perf.
+PERF_DATABASE_URL='postgresql://user:password@host:5432/xblog_perf' just perf-seed
+PERF_DATABASE_URL='postgresql://user:password@host:5432/xblog_perf' just bench
+```
+
+`perf-seed` rebuilds the schema through the real Alembic migration chain
+(including the posts tsvector GIN index) before inserting data. It refuses a
+database whose name does not end in `_perf` because it drops and recreates the
+schema.
+
+## Dataset
+
+| Table            |    Rows |
+| ---------------- | ------: |
+| posts            |   5,000 |
+| post_tags        |  12,604 |
+| post revisions   |   3,200 |
+| comments         |  14,988 |
+| comment_likes    |  44,677 |
+| post_likes       | 376,096 |
+| post_views_daily |  75,249 |
+| reading_history  |   8,155 |
+| reader_accounts  |     400 |
+
+Seed time on the dev PostgreSQL 19 host: ~19 s.
+
+## Results (2026-12-06, PostgreSQL 19)
+
+| Path                                | Best of 5 |
+| ----------------------------------- | --------: |
+| Home feed, 10 posts                 |  14.64 ms |
+| Category feed, 10 posts             |   9.19 ms |
+| Tag feed, 10 posts                  |  17.11 ms |
+| Author feed, 10 posts               |   9.14 ms |
+| Deep page (`skip=3000`)             |  21.91 ms |
+| Year/month archive feed             |  12.99 ms |
+| `get_archive()` year/month buckets  |   4.04 ms |
+| Post detail by slug                 |   1.40 ms |
+| Search, ASCII `python`              |   2.23 ms |
+| Search, CJK `评论`                  | 380.63 ms |
+| Comments, post 2500, oldest page 50 |   1.05 ms |
+
+## Findings
+
+- The list count + page queries are dominated by the public-post `Seq Scan`
+  plus a small sort on this single-host dataset; 9–22 ms is a comfortable
+  baseline at 5k posts.
+- Post detail, archive grouping, and comment pages are already sub-5 ms with
+  the current indexes.
+- **CJK search is the outlier**: 380 ms versus 2 ms for ASCII. The ASCII path
+  uses the tsvector GIN index; the CJK path deliberately falls back to an
+  unindexed `ILIKE '%term%'` scan to preserve substring semantics. A trigram
+  GIN index (`pg_trgm`) or a real CJK tokenizer is the next candidate, but it
+  needs a production-safe migration and a separate before/after run.
+- The benchmark is a guardrail, not a load test. Re-run it after changing the
+  public-post filters, search SQL, eager-loading, or the relevant indexes.

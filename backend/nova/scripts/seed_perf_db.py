@@ -2,9 +2,9 @@
 data sized to make the query planner behave like production: thousands of
 posts spanning ~3 years, comment trees, reader activity, taxonomies, series.
 
-Pure scratch DB (created/dropped per benchmark run) — never pointed at
-production. Run:
-    DATABASE_URL=postgresql+psycopg2://postgres:postgres@10.112.9.49:13310/xblog_perf \
+Pure scratch DB (created/dropped per benchmark run) — never point this at a
+real database. Run:
+    PERF_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/xblog_perf \
         .venv/bin/python scripts/seed_perf_db.py
 """
 
@@ -12,14 +12,21 @@ import os
 import random
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 sys.path.insert(0, ".")
 
+# The seed imports auth/models; make the local-only run self-contained.
+os.environ.setdefault("APP_ENV", "development")
+os.environ.setdefault("JWT_SECRET_KEY", "perf-seed-secret")
+
 from app.auth import ReaderAccount, User  # noqa: E402
-from app.database import Base  # noqa: E402
 from app.models import (  # noqa: E402
     Category,
     Comment,
@@ -66,23 +73,27 @@ BODY = (
 ).strip()
 
 
-# Shared dev-PostgreSQL root (host/user/pass/db all 'postgres'), used to create
-# the scratch database when it is missing (with FORCE so a stale one from a
-# killed run can't wedge the CREATE).
-#
-# DATABASE_URL (the docstring's documented invocation) overrides the target:
-# before this, the URL was hardcoded here so a documented run on another host
-# was a silent no-op that benchmarked the dev database anyway.
-_PERF_DB_NAME = "xblog_perf"
-_MAINTENANCE_URL = "postgresql+psycopg2://postgres:postgres@10.112.9.49:13310/postgres"
-ENGINE_URL = f"postgresql+psycopg2://postgres:postgres@10.112.9.49:13310/{_PERF_DB_NAME}"
-if "DATABASE_URL" in os.environ:
-    ENGINE_URL = os.environ["DATABASE_URL"]
-    # Derive the database-creating maintenance connection from the same
-    # host/credentials, pointing at the server's maintenance DB ('postgres').
-    _url = ENGINE_URL.rsplit("/", 1)[0]
-    _MAINTENANCE_URL = f"{_url}/postgres"
-    _PERF_DB_NAME = ENGINE_URL.rsplit("/", 1)[-1]
+# The seed drops the target schema, so the target is explicit and named as a
+# scratch perf database. Never derive it from an ambient app DATABASE_URL.
+_RAW_PERF_URL = os.environ.get("PERF_DATABASE_URL", "").strip()
+if not _RAW_PERF_URL:
+    raise SystemExit("Set PERF_DATABASE_URL to the scratch perf database (name must end with _perf)")
+_url = make_url(_RAW_PERF_URL)
+_PERF_DB_NAME = _url.database or ""
+if not _PERF_DB_NAME.endswith("_perf"):
+    raise SystemExit(f"Refusing to seed {_PERF_DB_NAME!r}: the perf database name must end with _perf")
+
+
+def _sync_url(url):
+    """Use the installed psycopg 3 sync driver (psycopg2 is not a dependency)."""
+    name = url.drivername
+    if name in ("postgresql", "postgres", "postgresql+psycopg2", "postgresql+asyncpg"):
+        name = "postgresql+psycopg"
+    return url.set(drivername=name)
+
+
+ENGINE_URL = _sync_url(_url).render_as_string(hide_password=False)
+_MAINTENANCE_URL = _sync_url(_url.set(database="postgres")).render_as_string(hide_password=False)
 
 
 def _ensure_database_exists() -> None:
@@ -107,13 +118,25 @@ def _ensure_database_exists() -> None:
         adm.dispose()
 
 
+def _run_migrations() -> None:
+    """Build the perf schema through the real Alembic chain.
+
+    ``Base.metadata.create_all`` omits migration-only indexes (notably the
+    posts tsvector GIN index), which made the benchmark's search numbers look
+    pathologically slow against a database production would never use.
+    """
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", ENGINE_URL)
+    command.upgrade(config, "head")
+
+
 def main() -> None:
     _ensure_database_exists()
     engine = create_engine(ENGINE_URL, pool_size=5, max_overflow=5)
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
-    Base.metadata.create_all(engine)
+    _run_migrations()
     session = Session(engine)
     now = datetime.now(UTC)
 
