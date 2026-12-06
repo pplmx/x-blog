@@ -295,7 +295,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 ### Valkey（多 worker 共享状态）
 
 `docker-compose.yml` 自带一个不持久化的 `valkey:8-alpine` 服务，后端默认通过
-`VALKEY_URL=redis://valkey:6379/0` 连接。它承担两件事：
+`VALKEY_URL=redis://valkey:6379/0` 连接。它承担三件事：
 
 - **限流桶共享**：per-route 限流由异步依赖（`app/rate_limit.py`）通过 Valkey
   原子计数执行，多个 uvicorn worker 不再各自放大同一 IP 的配额；slowapi 的
@@ -303,14 +303,41 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   连接/命令失败时，异步限流器在 30 秒内自动降级为每个 worker 自己的内存桶，
   服务不中断，但限流会暂时按 worker 放大。连接 supervisor 会按
   `VALKEY_RECONNECT_SECONDS`（默认 5 秒）重试，启动时 Valkey 不可用也能恢复。
+- **二级缓存（L2）**：文章列表、RSS/Atom/sitemap 和系列详情在进程内 L1 之外，
+  再以序列化 JSON 存一份到 Valkey。L1 未命中时从 L2 回填，多个 worker/重启后
+  不必立刻回数据库。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
-  `xblog:cache:invalidate` 发布消息，其他 worker 立即丢弃本地副本，而不是等
-  TTL 过期。
+  `xblog:cache:invalidate` 发布带版本号的消息。每个 L2 键包含其 namespace 的
+  版本号；清缓存只提升版本，不逐键删除，其他 worker 收到消息后立即切换版本并
+  丢弃 L1，旧键等 TTL 自然过期。
 
 `VALKEY_URL` 留空（或不启动 valkey 服务）时，应用仍可单 worker 运行：所有缓存
 和限流退回进程内实现，语义正确，但多 worker 下会各自持有副本。Valkey 只存运行时
 状态，不持久化；重启后限流窗口和缓存自然重建。worker 只删除成功的 Procrastinate
 job，失败 job 保留用于排查。
+
+### 队列与 worker 指标
+
+设置 `METRICS_TOKEN` 后，后端暴露 `GET /metrics`（Prometheus 文本格式），抓取时
+必须带 `Authorization: Bearer <METRICS_TOKEN>`；未设置时该路径返回 404，避免
+意外公开运行状态。指标来自 Procrastinate 的表，因此只在 PostgreSQL 部署可用：
+
+- `xblog_queue_jobs{queue,status}`：按队列和状态（`todo`/`doing`/`succeeded`/
+  `failed`/`cancelled`）统计 job 数。`todo` 持续增长表示 worker 落后，
+  `failed` 非零表示需要排查。
+- `xblog_workers`：注册过心跳的 worker 数。
+- `xblog_worker_heartbeat_age_seconds`：最新心跳距今秒数；持续变大说明 worker
+  已停止。
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: xblog
+    authorization:
+      credentials: <METRICS_TOKEN>
+    static_configs:
+      - targets: ["backend:18888"]
+```
 
 ### 为什么需要 TRUSTED_PROXIES
 

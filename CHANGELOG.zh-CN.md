@@ -9,6 +9,19 @@
 
 ## [Unreleased]
 
+- ⚡ **缓存跨 worker 共享**——文章列表、系列详情和渲染后的 feed 现在会回源到
+  Valkey L2；失效不再逐键删除，而是提升 namespace 版本号，所有 worker 立即切换，
+  旧键按 TTL 自然过期。Valkey 故障时短路回 L1，服务不中断。
+- 📈 **队列健康可抓取**——设置 `METRICS_TOKEN` 后，`GET /metrics` 以 Prometheus
+  文本格式暴露 Procrastinate 按队列/状态的积压量和 worker 心跳年龄；默认不设置时
+  路径返回 404，compose 已透传该变量。
+- 🧩 **数字 ID 读取会标注别名**——`/api/posts/{id}` 仍返回与 slug URL 相同的
+  内容，但新增 `X-API-Version`、`Deprecation: true` 和指向 slug 的 canonical
+  `Link`；旧客户端不受影响。
+- 🛡 **PR 也构建并扫描镜像**——Docker 构建任务现在在 pull request 上运行，
+  CI 还会用 `docker compose config` 校验 compose 文件。
+- 🧪 **e2e 可从空库启动**——`just e2e-fresh` 用一次性 SQLite 数据库跑完整
+  套件，长期使用的开发库不会再让测试依赖执行顺序。
 - 🔗 **改过 slug 的链接仍会跳转**——详情页的软 404 守卫抢在 slug 重定向前
   作答，把刚设好的 301 + Location 覆盖成 404，导致改过 slug 的文章、独立页面
   和系列都回不到规范地址；现在重定向生效时不再走 404 守卫。

@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ⚡ **shared caches survive a worker** — posts lists, series detail and rendered
+  feeds now read through to Valkey L2; invalidation bumps a per-namespace
+  version instead of deleting keys, so every worker switches immediately and
+  old entries age out by TTL. A short circuit breaker keeps L1-only behavior
+  when Valkey is down.
+- 📈 **queue health is scrapeable** — with `METRICS_TOKEN` set, `GET /metrics`
+  exposes Procrastinate backlog by queue/status plus worker heartbeat age in
+  Prometheus text format; the endpoint is off (404) by default and the compose
+  file passes the token through.
+- 🧩 **legacy numeric-id reads announce their alias** — `/api/posts/{id}` still
+  serves the same payload as the slug URL, but now carries `X-API-Version`,
+  `Deprecation: true` and a canonical slug `Link`; no client breaks.
+- 🛡 **PRs build and scan the images** — the Docker build job now runs on pull
+  requests too, and CI validates `docker-compose.yml` with `docker compose
+  config` before merging.
+- 🧪 **e2e can start from zero** — `just e2e-fresh` runs the full suite against
+  a throwaway SQLite database, so a long-lived dev database cannot make tests
+  order-dependent.
 - 🔗 **a renamed slug keeps its redirect** — the soft-404 guard added for
   detail pages answered 404 before the slug redirect could set its 301, so
   posts, pages and series whose slug had changed stopped reaching their
