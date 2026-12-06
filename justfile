@@ -107,8 +107,11 @@ frontend-build:
     cd frontend/aura && pnpm build
 
 # Export the backend's OpenAPI schema to the frontend (deterministic JSON).
+# Importing the app constructs the DB engine, so pin an in-memory SQLite URL:
+# an ambient Postgres/MySQL DATABASE_URL must not make schema export depend on
+# that driver (the export itself never connects).
 openapi:
-    cd backend/nova && uv run python scripts/export_openapi.py
+    cd backend/nova && DATABASE_URL='sqlite:///:memory:' uv run python scripts/export_openapi.py
 
 # Regenerate the frontend's TypeScript API contract from the exported schema.
 gen-api: openapi
@@ -121,7 +124,7 @@ api-check:
     cd "$(git rev-parse --show-toplevel)"
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
-    (cd backend/nova && uv run python scripts/export_openapi.py "$tmp/openapi.json" >/dev/null)
+    (cd backend/nova && DATABASE_URL='sqlite:///:memory:' uv run python scripts/export_openapi.py "$tmp/openapi.json" >/dev/null)
     diff -u frontend/aura/api/openapi.json "$tmp/openapi.json"
     (cd frontend/aura && sh api/gen-api.sh "$tmp/openapi.json" "$tmp/schema.d.ts" >/dev/null)
     diff -u frontend/aura/api/generated/schema.d.ts "$tmp/schema.d.ts"
