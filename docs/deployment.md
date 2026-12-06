@@ -199,6 +199,13 @@ uv run python -m app.digest_cli send-weekly --dry-run
 
 管理员也可用 `POST /api/admin/digests/send-weekly`（加 `?dry_run=true` 预览）手动触发。每个读者的 `digest_sent_at` 记录上次发送时间保证幂等；Postgres 下用 advisory lock 防止周期性 job 与手动触发重叠时重复发送。没有 worker 服务时，定时文章的 fan-out 仍由公开读路径的 fire-on-read sweep 兜底，但通知会延迟到下一次访问。
 
+本地验证共享 Valkey 路径（无需 Docker）：
+
+```bash
+just valkey          # 终端 1：本地 :6380
+just test-valkey     # 终端 2：真实 EVAL + pub/sub 集成测试
+```
+
 ### 3. 访问服务
 
 | 服务     | 地址                        |
