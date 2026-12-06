@@ -8,16 +8,25 @@ from __future__ import annotations
 
 import asyncio
 
+import psycopg
+
 from app.config import settings
 from app.database import is_sqlite
 from app.middleware import setup_logging
 from app.middleware.logging import get_logger
-from app.tasks import app
+from app.tasks import app, conninfo
 
 # Periodic ticks succeed constantly (one per minute plus the weekly digest);
 # retaining every successful row would grow procrastinate_jobs by ~525k rows a
 # year. Failed jobs stay for inspection/retry.
 DELETE_JOBS = "successful"
+
+
+def _schema_present() -> bool:
+    """Whether Procrastinate's job tables already exist in the target DB."""
+    with psycopg.connect(conninfo(), connect_timeout=3) as conn:
+        row = conn.execute("SELECT to_regclass('procrastinate_jobs')").fetchone()
+    return bool(row and row[0])
 
 
 async def main() -> None:
@@ -26,7 +35,11 @@ async def main() -> None:
     if is_sqlite:
         raise SystemExit("Procrastinate requires PostgreSQL; set DATABASE_URL to a postgresql:// URL")
     async with app.open_async():
-        await app.schema_manager.apply_schema_async()
+        # Procrastinate's schema is not re-appliable (a second run raises
+        # DuplicateObject), so apply it only on a fresh database. Upgrades are
+        # an explicit `procrastinate schema --apply` step.
+        if not _schema_present():
+            await app.schema_manager.apply_schema_async()
         logger.info("worker_started", extra={"database": settings.database_url.split("@")[-1]})
         await app.run_worker_async(
             wait=True,

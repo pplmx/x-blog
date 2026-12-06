@@ -18,7 +18,7 @@ from app.periodic import notify_due_scheduled_posts, send_weekly_digest
 logger = get_logger(__name__)
 
 
-def _conninfo() -> str:
+def conninfo() -> str:
     """Normalize the app's SQLAlchemy URL to a libpq conninfo string."""
     url = settings.database_url
     for prefix in (
@@ -32,7 +32,7 @@ def _conninfo() -> str:
 
 
 app = procrastinate.App(
-    connector=procrastinate.PsycopgConnector(conninfo=_conninfo()),
+    connector=procrastinate.PsycopgConnector(conninfo=conninfo()),
     import_paths=["app.tasks"],
 )
 
