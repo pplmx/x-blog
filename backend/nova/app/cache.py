@@ -1,6 +1,8 @@
-"""In-memory cache implementation using cachetools.
+"""Application cache definitions: in-process L1 plus optional Valkey L2.
 
-Caches that are actually read by the application live here:
+Expensive caches that are actually read by the application live here; the
+posts/series/feeds namespaces are registered with ``shared_cache`` so an L1 miss
+can read through to Valkey and writes populate both layers.
 - categories_cache / tags_cache: long-lived (30 min) for enum-like data.
 - posts_list_cache: short-lived (5 min TTL) serialized PostListResponse
   payloads keyed by (page, limit, category_id, tag_id). Values are plain dicts
@@ -13,8 +15,11 @@ Caches that are actually read by the application live here:
 
 from __future__ import annotations
 
+import json
+
 from cachetools import TTLCache
 
+from app import shared_cache
 from app.middleware.logging import get_logger
 from app.valkey import publish_invalidation
 
@@ -77,6 +82,17 @@ upload_refs_cache: TTLCache[str, dict[str, list[tuple[int, str]]], float] = TTLC
 )
 
 
+# Route the expensive, cross-worker-shared caches through L1 + Valkey L2.
+# Categories/tags are tiny and long-lived; their local copies are enough.
+shared_cache.register("posts", posts_list_cache, 300)
+shared_cache.register("series", series_cache, 300)
+shared_cache.register("feeds", feed_cache, 300)
+
+
+def _publish(scope: str, versions: dict[str, str] | None = None) -> None:
+    publish_invalidation(json.dumps({"scope": scope, "versions": versions or {}}, sort_keys=True))
+
+
 def clear_all_local():
     """Drop every in-process cache without publishing an invalidation.
 
@@ -94,37 +110,59 @@ def clear_all_local():
 def invalidate_from_peer(message: str) -> None:
     """Pub/sub callback: another worker wrote, so drop this worker's copies.
 
-    Messages name the smallest cache set the write can affect: a pageview
-    counter burst must not evict the 30-minute category/tag enumerations on
-    every other worker.
+    New messages carry a version token per namespace; adopting the token makes
+    this worker's next L2 read use the new keys. Legacy scope-only messages
+    (rolling deploy) fall back to unseen local tokens, trading L2 hits for
+    safety until the TTL expires.
     """
-    if message in {"*", "all"}:
+    try:
+        payload = json.loads(message)
+        scope = str(payload["scope"])
+        versions = payload.get("versions") or {}
+        if isinstance(versions, dict):
+            shared_cache.set_versions({str(k): str(v) for k, v in versions.items()})
+    except ValueError, KeyError, TypeError:
+        scope = message
+        versions = {}
+        legacy_namespaces = {
+            "*": ["posts", "feeds", "series"],
+            "all": ["posts", "feeds", "series"],
+            "posts": ["posts", "feeds", "series"],
+            "counters": ["posts", "series"],
+            "feeds": ["feeds"],
+            "series": ["series"],
+        }.get(scope, [])
+        if legacy_namespaces:
+            shared_cache.reset_local_versions(legacy_namespaces)
+
+    if scope in {"*", "all"}:
         clear_all_local()
-    elif message == "posts":
+    elif scope == "posts":
         posts_list_cache.clear()
         feed_cache.clear()
         series_cache.clear()
         upload_refs_cache.clear()
-    elif message == "counters":
+    elif scope == "counters":
         posts_list_cache.clear()
         series_cache.clear()
-    elif message == "feeds":
+    elif scope == "feeds":
         feed_cache.clear()
-    elif message == "series":
+    elif scope == "series":
         series_cache.clear()
-    elif message == "upload_refs":
+    elif scope == "upload_refs":
         upload_refs_cache.clear()
-    elif message == "categories":
+    elif scope == "categories":
         categories_cache.clear()
-    elif message == "tags":
+    elif scope == "tags":
         tags_cache.clear()
-    logger.info("cache_invalidated_by_peer", extra={"scope": message})
+    logger.info("cache_invalidated_by_peer", extra={"scope": scope, "versions": sorted(versions)})
 
 
 def cache_clear():
     """Clear all caches."""
+    tokens = shared_cache.bump(["posts", "feeds", "series"])
     clear_all_local()
-    publish_invalidation("*")
+    _publish("*", tokens)
     logger.info("cache_cleared")
 
 
@@ -138,22 +176,23 @@ def clear_feeds_cache():
     sitemap so a newly published page reaches crawlers within a write, not a
     TTL expiry.
     """
+    tokens = shared_cache.bump(["feeds"])
     feed_cache.clear()
-    publish_invalidation("feeds")
+    _publish("feeds", tokens)
     logger.info("feeds_cache_cleared")
 
 
 def clear_categories_cache():
     """Clear categories cache."""
     categories_cache.clear()
-    publish_invalidation("categories")
+    _publish("categories")
     logger.info("categories_cache_cleared")
 
 
 def clear_tags_cache():
     """Clear tags cache."""
     tags_cache.clear()
-    publish_invalidation("tags")
+    _publish("tags")
     logger.info("tags_cache_cleared")
 
 
@@ -168,11 +207,12 @@ def clear_posts_list_cache():
     exactly the URL sources that map indexes, so any post write moves it
     .
     """
+    tokens = shared_cache.bump(["posts", "feeds", "series"])
     posts_list_cache.clear()
     feed_cache.clear()
     series_cache.clear()
     upload_refs_cache.clear()
-    publish_invalidation("posts")
+    _publish("posts", tokens)
     logger.info("posts_list_cache_cleared")
 
 
@@ -189,16 +229,18 @@ def clear_counter_caches():
     A post write (publish/content/series membership) busts feeds via
     clear_posts_list_cache.
     """
+    tokens = shared_cache.bump(["posts", "series"])
     posts_list_cache.clear()
     series_cache.clear()
-    publish_invalidation("counters")
+    _publish("counters", tokens)
     logger.info("posts_list_cache_cleared")
 
 
 def clear_series_cache():
     """Clear the series cache (invalidated on any series write)."""
+    tokens = shared_cache.bump(["series"])
     series_cache.clear()
-    publish_invalidation("series")
+    _publish("series", tokens)
     logger.info("series_cache_cleared")
 
 
@@ -209,7 +251,7 @@ def clear_upload_refs_cache():
     fixture so cross-test DB rollbacks never leak a stale reference map.
     """
     upload_refs_cache.clear()
-    publish_invalidation("upload_refs")
+    _publish("upload_refs")
     logger.info("upload_refs_cache_cleared")
 
 

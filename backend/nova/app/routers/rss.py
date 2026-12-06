@@ -11,8 +11,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models
-from app.cache import feed_cache
+from app import auth, models, shared_cache
 from app.conditional import PUBLIC_CACHE_CONTROL, conditional_response
 from app.config import settings
 from app.database import get_db
@@ -413,7 +412,7 @@ async def get_comments_rss_feed(
     Cached under a scoped key like the post feeds.
     """
     key = ("rss-comments",)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
@@ -430,7 +429,7 @@ async def get_comments_rss_feed(
         self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = rss
+    await shared_cache.set_value("feeds", key, rss)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -441,7 +440,7 @@ async def get_comments_atom_feed(
 ) -> Response:
     """Atom feed variant of the discussion feed."""
     key = ("atom-comments",)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/atom+xml", request)
 
@@ -458,7 +457,7 @@ async def get_comments_atom_feed(
         self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = atom
+    await shared_cache.set_value("feeds", key, atom)
     return _feed_response(atom, "application/atom+xml", request)
 
 
@@ -492,7 +491,7 @@ async def get_rss_feed(
     # crossed; exactly-once per post by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("feed", full, category_id, tag_id)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
@@ -515,7 +514,7 @@ async def get_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = rss_content
+    await shared_cache.set_value("feeds", key, rss_content)
 
     return _feed_response(rss_content, "application/rss+xml", request)
 
@@ -534,7 +533,7 @@ async def get_atom_feed(
     # is one of the surfaces that notice it. Exactly-once by durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("atom", category_id, tag_id)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/atom+xml", request)
 
@@ -577,7 +576,7 @@ async def get_atom_feed(
     {"".join(items)}
 </feed>"""
 
-    feed_cache[key] = atom
+    await shared_cache.set_value("feeds", key, atom)
     return _feed_response(atom, "application/atom+xml", request)
 
 
@@ -601,7 +600,7 @@ async def get_category_rss_feed(
     # sweep like the sitewide feeds. Cheap indexed no-op when nothing crossed.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-category", name, full)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
@@ -625,7 +624,7 @@ async def get_category_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = rss
+    await shared_cache.set_value("feeds", key, rss)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -648,7 +647,7 @@ async def get_series_rss_feed(
     # trigger. Exactly-once by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-series", slug, full)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
@@ -670,7 +669,7 @@ async def get_series_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = rss
+    await shared_cache.set_value("feeds", key, rss)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -696,7 +695,7 @@ async def get_author_rss_feed(
     # a polled surface — fire the exactly-once sweep like the other feeds.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-author", author_id, full)
-    cached = feed_cache.get(key)
+    cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
@@ -725,7 +724,7 @@ async def get_author_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    feed_cache[key] = rss
+    await shared_cache.set_value("feeds", key, rss)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -744,7 +743,7 @@ async def get_sitemap(request: Request = None, db: AsyncSession = Depends(get_db
     # Scheduled-post publish-time fan-out: the sitemap's
     # crawl hit surfaces a crossed post — fire the exactly-once sweep too.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    cached = feed_cache.get("sitemap")
+    cached = await shared_cache.get("feeds", "sitemap")
     if cached is not None:
         return _feed_response(cached, "application/xml", request)
 
@@ -931,7 +930,7 @@ async def get_sitemap(request: Request = None, db: AsyncSession = Depends(get_db
     {"".join(urls)}
 </urlset>"""
 
-    feed_cache["sitemap"] = sitemap
+    await shared_cache.set_value("feeds", "sitemap", sitemap)
     return _feed_response(sitemap, "application/xml", request)
 
 

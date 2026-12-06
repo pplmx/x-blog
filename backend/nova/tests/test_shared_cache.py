@@ -1,0 +1,92 @@
+"""Valkey L2 cache tests (in-process fake server)."""
+
+from __future__ import annotations
+
+import json
+
+import fakeredis.aioredis
+import pytest
+
+from app import shared_cache
+from app.cache import feed_cache, invalidate_from_peer, posts_list_cache, series_cache
+
+
+@pytest.fixture(autouse=True)
+def _reset_shared_state():
+    for cache in (posts_list_cache, series_cache, feed_cache):
+        cache.clear()
+    shared_cache._VERSIONS.clear()
+    shared_cache._DEAD_UNTIL = 0.0
+    shared_cache._REPORTED = False
+    yield
+    for cache in (posts_list_cache, series_cache, feed_cache):
+        cache.clear()
+    shared_cache._VERSIONS.clear()
+    shared_cache._DEAD_UNTIL = 0.0
+    shared_cache._REPORTED = False
+
+
+async def test_l2_fills_an_l1_miss(monkeypatch):
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    try:
+        await shared_cache.set_value("posts", ("p",), {"items": [1]})
+        posts_list_cache.clear()
+        assert await shared_cache.get("posts", ("p",)) == {"items": [1]}
+    finally:
+        await fake.aclose()
+
+
+async def test_a_new_version_misses_the_old_l2_key(monkeypatch):
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    try:
+        await shared_cache.set_value("series", "demo", {"title": "demo"})
+        series_cache.clear()
+        assert await shared_cache.get("series", "demo") == {"title": "demo"}
+
+        shared_cache.bump(["series"])
+        series_cache.clear()
+        assert await shared_cache.get("series", "demo") is None
+    finally:
+        await fake.aclose()
+
+
+def test_peer_json_message_clears_local_caches_and_adopts_versions():
+    posts_list_cache[("p",)] = {"items": []}
+    shared_cache._VERSIONS["posts"] = "old"
+    invalidate_from_peer(json.dumps({"scope": "posts", "versions": {"posts": "new", "feeds": "new-feed"}}))
+    assert ("p",) not in posts_list_cache
+    assert shared_cache._VERSIONS["posts"] == "new"
+    assert shared_cache._VERSIONS["feeds"] == "new-feed"
+
+
+async def test_l2_write_failure_falls_back_to_l1(monkeypatch):
+    class Broken:
+        async def get(self, *_args, **_kwargs):
+            raise RuntimeError("valkey down")
+
+        async def set(self, *_args, **_kwargs):
+            raise RuntimeError("valkey down")
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: Broken())
+    await shared_cache.set_value("posts", ("p",), {"items": []})
+    assert posts_list_cache[("p",)] == {"items": []}
+    assert await shared_cache.get("posts", ("p",)) == {"items": []}
+
+
+async def test_an_in_flight_l2_read_cannot_repopulate_after_a_bump(monkeypatch):
+    class Racing:
+        async def get(self, key):
+            if key.startswith("xblog:cache:version:"):
+                return "0"
+            shared_cache.bump(["posts"])
+            return '{"items": ["stale"]}'
+
+        async def set(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: Racing())
+    shared_cache._VERSIONS["posts"] = "0"
+    assert await shared_cache.get("posts", ("race",)) is None
+    assert ("race",) not in posts_list_cache

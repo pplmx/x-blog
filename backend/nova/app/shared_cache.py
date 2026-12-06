@@ -1,0 +1,180 @@
+"""Valkey-backed L2 cache behind the existing in-process L1 caches.
+
+Every worker keeps its TTLCache as L1. A miss may be filled from Valkey, and
+writes populate both layers. Invalidation does not delete L2 keys: it moves a
+per-namespace version token (and broadcasts that token) so old keys age out by
+their TTL while every worker reads the new namespace immediately. A Valkey
+outage trips a short circuit breaker and serves from L1 only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import time
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+from cachetools import TTLCache
+
+from app.middleware.logging import get_logger
+from app.valkey import get_client
+
+logger = get_logger(__name__)
+
+_L1: dict[str, tuple[TTLCache[Any, Any, float], int]] = {}
+_VERSIONS: dict[str, str] = {}
+_TASKS: set[asyncio.Task[Any]] = set()
+_DEAD_UNTIL = 0.0
+_REPORTED = False
+
+
+def register(namespace: str, cache: TTLCache[Any, Any, float], ttl: int) -> None:
+    """Bind a namespace to its L1 TTLCache and shared TTL."""
+    _L1[namespace] = (cache, ttl)
+
+
+def _version_key(namespace: str) -> str:
+    return f"xblog:cache:version:{namespace}"
+
+
+def _l2_key(namespace: str, token: str, key: Any) -> str:
+    digest = hashlib.sha256(repr(key).encode()).hexdigest()
+    return f"xblog:cache:{namespace}:{token}:{digest}"
+
+
+def _trip(exc: Exception) -> None:
+    global _DEAD_UNTIL, _REPORTED
+    _DEAD_UNTIL = time.monotonic() + 30
+    if not _REPORTED:
+        logger.warning("shared cache unavailable; using L1 only: %s", exc)
+        _REPORTED = True
+
+
+def _schedule(coro: Any) -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    task = loop.create_task(coro)
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+async def _write_versions(tokens: Mapping[str, str]) -> None:
+    client = get_client()
+    if client is None:
+        return
+    try:
+        for namespace, token in tokens.items():
+            await client.set(_version_key(namespace), token)
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)
+
+
+def bump(namespaces: list[str]) -> dict[str, str]:
+    """Move local namespaces to new tokens and publish them to Valkey.
+
+    Called from synchronous clear helpers; the remote SET is scheduled so the
+    request path never waits for it.
+    """
+    tokens = {namespace: uuid.uuid4().hex for namespace in namespaces}
+    _VERSIONS.update(tokens)
+    if get_client() is not None:
+        _schedule(_write_versions(tokens))
+    return tokens
+
+
+def set_versions(tokens: Mapping[str, str]) -> None:
+    """Adopt the versions carried by a peer's pub/sub message."""
+    _VERSIONS.update(tokens)
+
+
+def reset_local_versions(namespaces: list[str]) -> None:
+    """Legacy-message fallback: use unseen L2 keys rather than stale ones."""
+    _VERSIONS.update({namespace: uuid.uuid4().hex for namespace in namespaces})
+
+
+def clear_l1(namespaces: list[str]) -> None:
+    for namespace in namespaces:
+        entry = _L1.get(namespace)
+        if entry is not None:
+            entry[0].clear()
+
+
+async def _version(namespace: str) -> str:
+    if namespace in _VERSIONS:
+        return _VERSIONS[namespace]
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return "0"
+    try:
+        token = await client.get(_version_key(namespace))
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)
+        return "0"
+    version = str(token) if token else "0"
+    _VERSIONS[namespace] = version
+    return version
+
+
+async def get(namespace: str, key: Any) -> Any | None:
+    """L1 hit, else L2 read-through (populating L1), else None."""
+    entry = _L1.get(namespace)
+    if entry is None:
+        return None
+    cache, _ttl = entry
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return None
+    version = await _version(namespace)
+    try:
+        raw = await client.get(_l2_key(namespace, version, key))
+        if raw is None:
+            return None
+        value = json.loads(raw)
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)
+        return None
+    # A write may have bumped the namespace while this L2 read was in flight.
+    # Populating L1 with the now-old value would resurrect it past the clear.
+    if _VERSIONS.get(namespace) != version:
+        return None
+    cache[key] = value
+    return value
+
+
+async def set_value(namespace: str, key: Any, value: Any) -> None:
+    entry = _L1.get(namespace)
+    if entry is None:
+        return
+    cache, ttl = entry
+    cache[key] = value
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return
+    version = await _version(namespace)
+    try:
+        await client.set(_l2_key(namespace, version, key), json.dumps(value), ex=ttl)
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)
+
+
+async def delete(namespace: str, key: Any) -> None:
+    entry = _L1.get(namespace)
+    if entry is None:
+        return
+    entry[0].pop(key, None)
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return
+    version = await _version(namespace)
+    try:
+        await client.delete(_l2_key(namespace, version, key))
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)

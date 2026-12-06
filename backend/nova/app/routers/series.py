@@ -4,9 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models, schemas
+from app import models, schemas, shared_cache
 from app.auth import User, get_current_admin
-from app.cache import series_cache
 from app.conditional import conditional_json
 from app.database import get_db
 from app.limiter import RATE_LIMIT_WRITE, limiter
@@ -38,7 +37,7 @@ async def list_series(request: Request, db: AsyncSession = Depends(get_db)):
 
 @router.get("/{slug}", response_model=schemas.SeriesDetail)
 async def get_series(request: Request, slug: str, db: AsyncSession = Depends(get_db)):
-    cached = series_cache.get(slug)
+    cached = await shared_cache.get("series", slug)
     if cached is not None:
         return conditional_json(cached, request)
 
@@ -70,7 +69,7 @@ async def get_series(request: Request, slug: str, db: AsyncSession = Depends(get
         }
     )
     serialized = detail.model_dump(mode="json")
-    series_cache[slug] = serialized
+    await shared_cache.set_value("series", slug, serialized)
     return conditional_json(serialized, request)
 
 
@@ -181,7 +180,7 @@ async def reorder_series_episodes(
         episodes = await series_service.reorder_series_episodes(db, series, body.post_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    series_cache.pop(series.slug, None)
+    await shared_cache.delete("series", series.slug)
     return [
         SeriesEpisodeItem(
             id=p.id,

@@ -7,9 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas
+from app import auth, models, schemas, shared_cache
 from app.auth import User, get_current_admin
-from app.cache import posts_list_cache
 from app.conditional import conditional_json
 from app.database import get_db
 from app.emailer import send_guest_thread_confirm_email
@@ -55,7 +54,7 @@ async def list_posts(
     # nothing crossed; exactly-once per post by the durable stamp.
     await posts_service.maybe_notify_due_scheduled_posts(db)
     cache_key = (page, limit, category_id, tag_id, year, month)
-    cached = posts_list_cache.get(cache_key)
+    cached = await shared_cache.get("posts", cache_key)
     if cached is not None:
         return conditional_json(cached, request)
 
@@ -87,7 +86,7 @@ async def list_posts(
         }
     )
     serialized = response.model_dump(mode="json")
-    posts_list_cache[cache_key] = serialized
+    await shared_cache.set_value("posts", cache_key, serialized)
     return conditional_json(serialized, request)
 
 
