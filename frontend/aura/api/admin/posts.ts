@@ -10,60 +10,16 @@ export type AdminPostListResponse = Schema<"AdminPostListResponse">;
 
 export type AdminPostDetail = Schema<"AdminPostDetail">;
 
-export interface PostRevisionSummary {
-	id: number;
-	created_at: string;
-	title: string;
-	published: boolean;
-}
+export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
-export interface PostRevisionDetail {
-	id: number;
-	post_id: number;
-	created_at: string;
-	title: string;
-	slug: string;
-	content: string;
-	excerpt: string | null;
-	cover_image: string | null;
-	category_id: number | null;
-	series_id: number | null;
-	series_order: number;
-	publish_at: string | null;
-	pinned: boolean;
-	published: boolean;
-}
+export type PostRevisionDetail = Schema<"PostRevisionDetail">;
 
-export interface PostCreate {
-	title: string;
-	slug: string;
-	content: string;
-	excerpt?: string;
-	published: boolean;
-	pinned?: boolean;
-	/** Round 351: close a post's comments at create/update (default open). */
-	comments_enabled?: boolean;
-	publish_at?: string | null;
-	/** null (not just absent) clears the category on update — the backend's
-	 *  exclude_unset contract distinguishes "unchanged" from "cleared". */
-	category_id?: number | null;
-	/** Picker-selected tag ids; the backend UPDATE schema takes these
-	 *  (`tag_ids`, schemas.py PostUpdate). The CREATE schema instead takes tag
-	 *  NAMES (`tags`) — the editor translates ids→names before POSTing. */
-	tag_ids?: number[];
-	/** Create-path tag names (backend schemas.py PostCreate). */
-	tags?: string[];
-	cover_image?: string;
-	/** Series membership; explicit null (not just absent) removes the post
-	 *  from the series, same exclude_unset distinction as category_id. */
-	series_id?: number | null;
-	series_order?: number;
-	/** Author attribution: the admin the post is attributed
-	 *  to. Omitted/absent on update means "don't change"; the editor always
-	 *  sends an explicit id (the backend defaults create to the writing admin
-	 *  and never clears an author). */
-	author_id?: number | null;
-}
+export type PostCreate = Schema<"PostCreate">;
+
+export type PostUpdate = Schema<"PostUpdate">;
+
+/** Editor form model: update-capable fields plus create-only tag names. */
+export type PostForm = Partial<PostUpdate> & { tags?: string[] };
 
 export interface AdminPostsQuery {
 	q?: string;
@@ -158,10 +114,7 @@ export function createAdminPost(data: PostCreate): Promise<AdminPostIdResponse> 
 }
 
 /** Update an existing post (auth required). */
-export function updateAdminPost(
-	id: number,
-	data: Partial<PostCreate>,
-): Promise<AdminPostIdResponse> {
+export function updateAdminPost(id: number, data: PostUpdate): Promise<AdminPostIdResponse> {
 	return command<AdminPostIdResponse>(`/api/admin/posts/${id}`, {
 		method: "PUT",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },

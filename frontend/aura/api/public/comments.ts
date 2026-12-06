@@ -1,6 +1,6 @@
 import { type MaybeRefOrGetter, toValue } from "vue";
 import { readerAuthHeaders } from "../auth";
-import type { Comment, PaginationInfo } from "../contracts/shared";
+import type { Comment } from "../contracts/shared";
 import type { Schema } from "../generated";
 import { command, query } from "../transport";
 
@@ -139,21 +139,9 @@ export function unsubscribeGuestThreadSubscription(
 }
 
 /** One entry on the site-wide discussion feed. */
-export interface DiscussionFeedItem {
-	id: number;
-	nickname: string;
-	content: string;
-	likes: number;
-	created_at: string;
-	reader: Comment["reader"];
-	/** The post the comment lives on (for the deep link onto the comment). */
-	post: { id: number; title: string; slug: string } | null;
-}
+export type DiscussionFeedItem = Schema<"DiscussionFeedItem">;
 
-export interface DiscussionFeedResponse {
-	items: DiscussionFeedItem[];
-	pagination: PaginationInfo;
-}
+export type DiscussionFeedResponse = Schema<"DiscussionFeedResponse">;
 
 /**
  * Site-wide discussion feed (GET /api/comments/feed).
@@ -172,10 +160,7 @@ export function useDiscussionFeed(page: MaybeRefOrGetter<number> = 1, limit = 20
 /** Manage-page payload for a guest's own comment.
  *  ``comment`` is CommentPublic output; ``post`` carries the thread context so
  *  the page can deep-link back to it. */
-export interface GuestCommentManageResponse {
-	comment: Comment;
-	post: { id: number; title: string; slug: string } | null;
-}
+export type GuestCommentManageResponse = Schema<"GuestCommentManageResponse">;
 
 /**
  * Load a guest's own comment for the management page (GET

@@ -3,7 +3,9 @@ import { onBeforeRouteLeave } from "vue-router";
 import type {
 	AdminPostDetail,
 	PostCreate,
+	PostForm,
 	PostRevisionSummary,
+	PostUpdate,
 	PostViewsTrend,
 } from "~~/api/admin/posts";
 import {
@@ -67,7 +69,7 @@ const trendMax = computed(() =>
 	Math.max(1, ...(viewsTrend.value?.series.map((d) => d.views) ?? [])),
 );
 
-const formData = ref<Partial<PostCreate>>({
+const formData = ref<PostForm>({
 	title: "",
 	slug: "",
 	content: "",
@@ -176,7 +178,7 @@ function snapshot(): string {
  * silent no-op that looked saved but never landed. Explicit null is the only
  * form that actually clears. (deep-dive finding)
  */
-function serializePayload(): Partial<PostCreate> {
+function serializePayload(): PostUpdate {
 	// Spread of the Partial form needs no cast; the honest type keeps a future
 	// `payload.title.trim()` from compiling cleanly on a form that can be empty
 	// (review finding — the old `as PostCreate` over-claimed required fields).
@@ -195,7 +197,7 @@ function serializePayload(): Partial<PostCreate> {
  * The `as PostCreate` is the single boundary where the create contract asserts
  * completeness (title/slug/content guarded by the call sites).
  */
-function withCreateTags(payload: Partial<PostCreate>): PostCreate {
+function withCreateTags(payload: PostUpdate): PostCreate {
 	const tagIds = payload.tag_ids ?? [];
 	const { tag_ids: _tagIds, ...rest } = payload;
 	return {

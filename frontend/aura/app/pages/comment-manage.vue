@@ -71,7 +71,7 @@ async function load() {
 		const { getGuestCommentManage } = await import("~~/api/public/comments");
 		const data = await getGuestCommentManage(token.value);
 		comment.value = data.comment;
-		post.value = data.post;
+		post.value = data.post ?? null;
 		draft.value = data.comment.content;
 		state.value = "ready";
 		errorMsg.value = false; // a retry success clears the prior failure banner
