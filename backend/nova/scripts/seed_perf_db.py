@@ -43,8 +43,8 @@ from app.models import (  # noqa: E402
     post_tags,
 )
 
-N_POSTS = 5000
-N_COMMENTS = 15000
+N_POSTS = int(os.environ.get("PERF_POSTS", "5000"))
+N_COMMENTS = int(os.environ.get("PERF_COMMENTS", "15000"))
 N_READERS = 400
 N_USERS = 6
 N_SERIES = 20
@@ -220,10 +220,16 @@ def main() -> None:
     for i in range(N_POSTS):
         published = random.random() < 0.92
         published_at = (now - timedelta(days=random.randint(1, 365 * 3))).replace(microsecond=0)
+        content = BODY + "\n\n" + " ".join(random.choices(CJK_WORDS, k=20))
+        # A unique 4-char term (and one rare 2-char term) makes index
+        # selectivity measurable; the shared BODY only exercises common terms.
+        content += f"\n\n专属词{i}"
+        if i == 4242:
+            content += " 龘靐 龘靐龘靐"
         post = {
             "title": f"Seed Post #{i}: {random.choice(CJK_WORDS)}实践与踩坑",
             "slug": f"perf-post-{i}",
-            "content": BODY,
+            "content": content,
             "excerpt": "基准测试摘要 " + random.choice(CJK_WORDS) * 4,
             "published": published,
             "pinned": published and random.random() < 0.02,

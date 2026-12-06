@@ -163,15 +163,17 @@ test-backend-seq:
 test-backend-postgres WORKERS='8':
     cd backend/nova && TEST_DATABASE_URL="${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" uv run pytest -n {{WORKERS}}
 
-# Seed the scratch PostgreSQL perf database. PERF_DATABASE_URL is required and
-# its database name must end in `_perf` (the script drops/recreates the schema).
+# Seed the scratch PostgreSQL perf database (PERF_DATABASE_URL, name ends _perf).
 perf-seed:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/seed_perf_db.py
 
-# Benchmark the hot repository queries against the seeded perf database.
-# Example: PERF_DATABASE_URL=postgresql://user:pass@host:5432/xblog_perf just bench
+# Benchmark hot repository queries against the seeded perf database.
 bench:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/bench_perf_db.py
+
+# Compare CJK search index strategies on the seeded 50k perf database.
+cjk-prototype:
+    cd backend/nova && env -u DATABASE_URL uv run python scripts/prototype_cjk_search.py
 
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
