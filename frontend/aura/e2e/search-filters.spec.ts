@@ -23,7 +23,9 @@ test.describe("Search filters + sort", () => {
 		const category = await option.getAttribute("value");
 		expect(category).toBeTruthy();
 		await select.selectOption(category as string);
-		await expect(page).toHaveURL(new RegExp(`category=${encodeURIComponent(category as string)}`));
+		// URLSearchParams serializes spaces as "+", not %20; assert the decoded
+		// query value so either wire encoding stays valid.
+		await expect.poll(() => new URL(page.url()).searchParams.get("category")).toBe(category);
 	});
 
 	test("category filter narrows results to that category only", async ({ request }) => {

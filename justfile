@@ -164,6 +164,15 @@ test-backend-postgres WORKERS='8':
 test-nuxt:
     cd frontend/aura && pnpm test:coverage
 
+# Run e2e against a throwaway SQLite database, so a long-lived dev DB
+# cannot make tests order-dependent. The temp file is removed on exit.
+e2e-fresh:
+    #!/bin/sh
+    set -eu
+    db="$(mktemp /tmp/xblog-e2e.XXXXXX.db)"
+    trap 'rm -f "$db"' EXIT
+    DATABASE_URL="sqlite:///$db" just e2e
+
 # Run e2e tests against live Nuxt dev server (auto-starts backend + Nuxt).
 # Playwright's webServer (playwright.config.ts) starts the Nuxt dev server
 # itself on :34567 with the right env — do NOT start a second one here (it

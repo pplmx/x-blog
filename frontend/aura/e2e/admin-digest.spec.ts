@@ -142,7 +142,10 @@ test.describe("Admin weekly-digest panel ", () => {
 		// with eligible posts in their personal window — the rest land in
 		// "跳过" — so it can legitimately be smaller. And no mail was
 		// delivered (emails_sent stays 0 in a preview).
-		const summaryGuest = panel.locator("text=游客订阅:").first().locator("..");
+		// Match the list item itself, not its parent <ul>: the parent contains
+		// the reader count first, and an empty reader list would make a naive
+		// first-digit read report 0 even when the guest count is correct.
+		const summaryGuest = panel.locator("li", { hasText: "游客订阅" }).first();
 		await expect(summaryGuest).toContainText(/\d+/);
 		const summaryGuestNum = Number((await summaryGuest.textContent())?.match(/\d+/)?.[0] ?? 0);
 		expect(summaryGuestNum).toBeGreaterThanOrEqual(1);
