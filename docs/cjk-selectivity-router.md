@@ -95,4 +95,6 @@ whitespace-separated term:
 
 The 5k/1k/100 markers are synthetic. They are useful for locating the planner
 cliff, but the next measurement should use sampled real Chinese queries and
-their observed hit counts before selecting a permanent threshold.
+their observed hit counts before selecting a permanent threshold. The
+search-log sampler and its data-availability findings live in
+[`search-selectivity-sampling.md`](./search-selectivity-sampling.md).

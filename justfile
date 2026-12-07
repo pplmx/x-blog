@@ -179,6 +179,10 @@ cjk-prototype:
 cjk-router:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/prototype_selectivity_router.py
 
+# Sample real search_logs and sweep CJK router thresholds against the 50k corpus.
+search-selectivity:
+    cd backend/nova && env -u DATABASE_URL uv run python scripts/analyze_search_selectivity.py
+
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
 # path a plain `pnpm test` never touches).

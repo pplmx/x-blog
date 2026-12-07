@@ -106,6 +106,7 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 | `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries  |
 | `just cjk-prototype`                                     | Compare CJK search index strategies on the 50k perf DB       |
 | `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB     |
+| `just search-selectivity`                                | Sample real search logs and sweep CJK router thresholds      |
 | `just rumdl` / `just rumdl-check`                        | Format / check markdown                                      |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                            |
 | `just ci`                                                | Full local CI gate                                           |

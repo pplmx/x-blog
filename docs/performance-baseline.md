@@ -67,4 +67,6 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
 - The 50k-post CJK experiments (pg_trgm vs a bigram sidecar, then
   selectivity-aware routing) live in
   [`cjk-search-prototype.md`](./cjk-search-prototype.md) and
-  [`cjk-selectivity-router.md`](./cjk-selectivity-router.md).
+  [`cjk-selectivity-router.md`](./cjk-selectivity-router.md); the real-query
+  sampler and its data-availability findings live in
+  [`search-selectivity-sampling.md`](./search-selectivity-sampling.md).

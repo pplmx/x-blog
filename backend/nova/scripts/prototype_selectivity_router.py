@@ -137,9 +137,10 @@ def _candidate_count(conn: psycopg.Connection, term: str) -> tuple[int, str | No
     ).fetchall()
     counts = dict(rows)
     if len(counts) < len(bigrams):
-        # A missing bigram means no exact match can contain the term. Keeping
-        # the absent bigram in the gate returns zero candidates cheaply.
-        return 0, bigrams[0], len(bigrams)
+        # A missing bigram means no exact match can contain the term. Return
+        # no chosen bigram so the router can short-circuit instead of feeding
+        # an absent key to a join (where the planner may pick a seq scan).
+        return 0, None, len(bigrams)
     chosen = min(counts, key=counts.__getitem__)
     return counts[chosen], chosen, len(bigrams)
 
