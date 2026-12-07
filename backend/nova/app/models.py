@@ -273,6 +273,23 @@ class SearchLog(Base):
     )
 
 
+class PostSearchBigram(Base):
+    """Distinct CJK bigrams per post, for optional search-route narrowing.
+
+    This is an accelerator, not the source of truth: a post with no rows is
+    treated as unindexed and remains a candidate, so an empty or partially
+    backfilled table can only make routing less aggressive, never hide a
+    matching post. Rows are replaced transactionally on every post write.
+    """
+
+    __tablename__ = "post_search_bigrams"
+
+    post_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bigram: Mapped[str] = mapped_column(String(8), primary_key=True)
+
+    __table_args__ = (Index("ix_post_search_bigrams_bigram_post", "bigram", "post_id"),)
+
+
 class Tag(Base):
     __tablename__ = "tags"
 

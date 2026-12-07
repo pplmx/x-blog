@@ -75,6 +75,7 @@ from app.repositories.settings import (
     boolean_setting,
     upsert_site_setting,
 )
+from app.search_index import replace_post_search_bigrams
 from app.services.comments import (
     _notify_comment_approved,
 )
@@ -263,6 +264,7 @@ async def update_post(
         post.publish_at = data["publish_at"]
 
     try:
+        await replace_post_search_bigrams(db, post)
         await db.commit()
     except IntegrityError:
         await db.rollback()

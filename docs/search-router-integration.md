@@ -1,0 +1,72 @@
+# Conservative CJK search routing
+
+The router is now wired into `repositories/search.py` behind the optional
+`post_search_bigrams` sidecar. It narrows only a **single, pure-CJK** term and
+keeps the existing exact `ILIKE` clauses on every routed query.
+
+## Eligibility
+
+A query uses the accelerator only when all of these hold:
+
+- the query contains no ASCII characters;
+- it splits into exactly one whitespace term;
+- the term is at least two characters long and has at least one CJK bigram.
+
+Mixed CJK/ASCII terms, multi-term searches, one-character terms, and all
+non-CJK searches keep their existing path. This deliberately leaves
+`索引-2714`-style terms on the full scan until a full-term trigram/tokenizer
+path exists.
+
+## How safety is kept
+
+`post_search_bigrams` stores distinct bigrams per post. The planner treats
+every post with **no sidecar rows** as unindexed and includes it in the
+candidate set. Therefore:
+
+- an empty table routes nothing (the candidate count is the whole public
+  corpus, above the threshold);
+- a partially backfilled table can only make routing less aggressive;
+- a matching post can never be omitted merely because the sidecar was not
+  populated.
+
+A candidate set is used only when its public count is at most
+`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `5000`). The exact `ILIKE` clauses
+still run over that candidate set; if the rarest bigram is absent, the planner
+can prove an empty result without scanning. Rows are replaced with the post in
+the same transaction on create/update/clone/restore/backup-restore and removed
+on delete.
+
+## Apply and populate
+
+```bash
+cd backend/nova
+uv run alembic upgrade head
+just search-index-backfill
+```
+
+The migration creates the table empty. The backfill is a full refresh of every
+post and is safe while the app is serving; unindexed posts remain candidates.
+New and edited posts maintain their rows immediately after the migration.
+
+Configuration:
+
+```bash
+SEARCH_ROUTER_ENABLED=true             # default
+SEARCH_ROUTER_CANDIDATE_LIMIT=5000     # default
+```
+
+Set `SEARCH_ROUTER_ENABLED=false` to force the original path without a
+redeploy.
+
+## Verification and limits
+
+`tests/test_search_router.py` covers row maintenance, selective routing,
+threshold fallback, missing-bigram empty results, unindexed-post candidates,
+and mixed/one-character exclusions. The existing CJK search suite remains the
+semantic contract.
+
+The threshold is still provisional because the development database has no
+representative search-log sample; see
+[`search-selectivity-sampling.md`](./search-selectivity-sampling.md). The
+sidecar is a candidate accelerator, not a replacement for the exact
+`ILIKE` verifier or a substitute for a production tokenizer.

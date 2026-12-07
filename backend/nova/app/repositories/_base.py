@@ -44,6 +44,10 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     # post could inherit ghost subscriptions and re-fire email that the guest
     # never opted into for it (same class as reader likes — deep-dive finding).
     (models.GuestCommentSubscription, models.GuestCommentSubscription.post_id),
+    # Search bigrams are derived content; a deleted post must not leave stale
+    # accelerator rows behind (they would still be harmless candidates, but
+    # the table would grow forever).
+    (models.PostSearchBigram, models.PostSearchBigram.post_id),
 ]
 
 

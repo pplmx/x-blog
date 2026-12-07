@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models
+from app.config import settings
+from app.search_index import is_routeable_term, plan_term_route
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 
@@ -67,6 +69,23 @@ async def search_posts(
     use_tsvector = is_postgres and not _has_cjk(query) and _has_searchable_token(query)
 
     now = utc_now_naive()
+    terms = [t for t in query.split() if t] or [query]
+
+    # Conservative accelerator: only a single, pure-CJK term is eligible. The
+    # sidecar returns a candidate superset (including unindexed posts); the
+    # existing exact ILIKE clauses below remain the verifier. Empty means the
+    # index proved there cannot be a match; None means keep the full scan.
+    candidate_ids: list[int] | None = None
+    if not use_tsvector and settings.search_router_enabled and len(terms) == 1 and is_routeable_term(terms[0]):
+        candidate_ids = await plan_term_route(
+            db,
+            terms[0],
+            settings.search_router_candidate_limit,
+            now,
+        )
+        if candidate_ids == []:
+            return [], 0
+
     # Scheduled posts are not searchable before their publish_at (same rule as list)
     scheduled_filter = or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now)
 
@@ -145,7 +164,6 @@ async def search_posts(
         # OR over fields, AND over terms — mirrors plainto_tsquery AND semantics
         # so a query like "TypeScript 类型" matches TypeScript in the title and
         # 类型 in the content. excerpt is covered like the tsvector path.
-        terms = [t for t in query.split() if t] or [query]
         fields = (
             models.Post.title,
             models.Post.excerpt,
@@ -155,6 +173,8 @@ async def search_posts(
             and_(or_(*(field.ilike(f"%{escape_like_pattern(term)}%", escape="\\") for field in fields)))
             for term in terms
         ]
+        if candidate_ids is not None:
+            term_clauses.append(models.Post.id.in_(candidate_ids))
 
         stmt = (
             select(models.Post)

@@ -1,0 +1,120 @@
+"""Conservative CJK search routing and its write-time sidecar."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+
+from app import models
+from app.repositories import create_post, delete_post, search_posts, update_post
+from app.repositories._base import utc_now_naive
+from app.schemas import PostCreate, PostUpdate
+from app.search_index import is_routeable_term, plan_term_route
+
+
+async def _create(db_session, slug: str, content: str, title: str = "标题") -> models.Post:
+    return await create_post(
+        db_session,
+        PostCreate(title=title, slug=slug, content=content, published=True),
+    )
+
+
+class TestBigramMaintenance:
+    async def test_create_update_delete_replace_rows(self, db_session):
+        post = await _create(db_session, "router-maintenance", "旧词系统")
+        rows = (
+            (
+                await db_session.execute(
+                    select(models.PostSearchBigram.bigram).where(models.PostSearchBigram.post_id == post.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert "旧词" in rows
+
+        await update_post(db_session, post.id, PostUpdate(content="新词系统"))
+
+        rows = (
+            (
+                await db_session.execute(
+                    select(models.PostSearchBigram.bigram).where(models.PostSearchBigram.post_id == post.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert "新词" in rows
+        assert "旧词" not in rows
+
+        assert await delete_post(db_session, post.id) is True
+        remaining = (
+            (
+                await db_session.execute(
+                    select(models.PostSearchBigram).where(models.PostSearchBigram.post_id == post.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert remaining == []
+
+
+class TestRoutePlanner:
+    async def test_selective_term_returns_matching_indexed_post(self, db_session):
+        post = await _create(db_session, "router-selective", "评论系统支持回复")
+        other = await _create(db_session, "router-other", "缓存策略与索引")
+        assert is_routeable_term("评论系统") is True
+
+        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert ids == [post.id]
+        assert other.id not in ids
+
+    async def test_threshold_falls_back_to_full_scan(self, db_session):
+        first = await _create(db_session, "router-broad-1", "评论系统")
+        second = await _create(db_session, "router-broad-2", "评论系统")
+        assert await plan_term_route(db_session, "评论系统", threshold=1, now=utc_now_naive()) is None
+        found, total = await search_posts(db_session, "评论系统")
+        assert total == 2
+        assert {p.id for p in found} == {first.id, second.id}
+
+    async def test_missing_bigram_proves_empty_match(self, db_session):
+        await _create(db_session, "router-none", "缓存策略与索引")
+        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert ids == []
+        found, total = await search_posts(db_session, "评论系统")
+        assert found == []
+        assert total == 0
+
+    async def test_unindexed_post_remains_a_candidate(self, db_session):
+        indexed = await _create(db_session, "router-indexed", "评论系统")
+        unindexed = models.Post(
+            title="未索引标题",
+            slug="router-unindexed",
+            content="评论系统也应该被找到",
+            published=True,
+        )
+        db_session.add(unindexed)
+        await db_session.commit()
+
+        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert ids is not None
+        assert set(ids) == {indexed.id, unindexed.id}
+
+    async def test_empty_sidecar_falls_back(self, db_session):
+        post = models.Post(
+            title="未索引标题",
+            slug="router-empty-sidecar",
+            content="评论系统",
+            published=True,
+        )
+        db_session.add(post)
+        await db_session.commit()
+        assert await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive()) is None
+        found, total = await search_posts(db_session, "评论系统")
+        assert total == 1
+        assert found[0].id == post.id
+
+    def test_mixed_and_short_terms_are_not_routed(self):
+        assert is_routeable_term("TypeScript 类型") is False
+        assert is_routeable_term("索引-2714") is False
+        assert is_routeable_term("评") is False

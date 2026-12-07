@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     # When set, /metrics serves Procrastinate queue gauges to a scraper that
     # presents "Authorization: Bearer <token>". Unset keeps the endpoint off.
     metrics_token: str | None = None
+    # Conservative CJK search routing: only single, pure-CJK terms with at
+    # most this many candidate posts use the bigram sidecar. Unindexed posts
+    # are always candidates, and the exact ILIKE verifier remains in place.
+    search_router_enabled: bool = True
+    search_router_candidate_limit: int = 5000
     # extra="ignore": BaseSettings otherwise defaults to
     # extra="forbid", so ANY undeclared key in .env (SMTP_HOST, APP_ENV,
     # JWT_SECRET_KEY, SITE_URL, ...) made Settings() itself raise at import —

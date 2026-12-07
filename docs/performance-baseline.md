@@ -69,4 +69,6 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   [`cjk-search-prototype.md`](./cjk-search-prototype.md) and
   [`cjk-selectivity-router.md`](./cjk-selectivity-router.md); the real-query
   sampler and its data-availability findings live in
-  [`search-selectivity-sampling.md`](./search-selectivity-sampling.md).
+  [`search-selectivity-sampling.md`](./search-selectivity-sampling.md). The
+  conservative app integration and backfill steps live in
+  [`search-router-integration.md`](./search-router-integration.md).

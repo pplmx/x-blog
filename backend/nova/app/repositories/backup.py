@@ -14,6 +14,7 @@ from app.cache import (
     clear_posts_list_cache,
     clear_tags_cache,
 )
+from app.search_index import replace_post_search_bigrams
 
 from ._base import _from_iso, _iso, utc_now_naive
 
@@ -217,6 +218,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             post.series_order = int(item.get("series_order") or 0)
             post.tags = [tag_by_name[t] for t in (item.get("tags") or []) if t in tag_by_name]
             await db.flush()  # post.id (and ids it links) must exist for the comment pass
+            await replace_post_search_bigrams(db, post)
 
             new_by_ordinal: dict[int, models.Comment] = {}
             metas = item.get("comments") or []

@@ -21,6 +21,7 @@ from app.cache import (
 from app.emailer import (
     dispatch_newsletter_new_post,
 )
+from app.search_index import replace_post_search_bigrams
 from app.webpush import dispatch_new_post
 
 from ._base import (
@@ -331,6 +332,7 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         # single commit keeps the unit test that mocks commit/refresh valid
         # (clears the tags cache exactly once, no double-flush slug clash).
         await db.flush()
+        await replace_post_search_bigrams(db, db_post)
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
@@ -411,6 +413,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         # Same single-commit shape as create_post: flush for the id, snapshot
         # the initial revision in the same transaction, commit once.
         await db.flush()
+        await replace_post_search_bigrams(db, db_post)
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
@@ -493,8 +496,10 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
         setattr(db_post, field, value)
 
     try:
-        # Capture the updated state as a new revision in the same transaction
-        # as the field changes, then commit once (single-commit pattern).
+        # Capture the updated content-facing bigrams in the same transaction
+        # as the post row, then snapshot and commit once (single-commit
+        # pattern).
+        await replace_post_search_bigrams(db, db_post)
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
@@ -661,6 +666,7 @@ async def restore_post_revision(
     db_post.pinned = bool(target.pinned)
     db_post.published = bool(target.published)
     try:
+        await replace_post_search_bigrams(db, db_post)
         await db.commit()
         await db.refresh(db_post)
     except IntegrityError:

@@ -183,6 +183,10 @@ cjk-router:
 search-selectivity:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/analyze_search_selectivity.py
 
+# Rebuild the optional post-search bigram sidecar for the app database.
+search-index-backfill:
+    cd backend/nova && uv run python scripts/backfill_search_bigrams.py
+
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
 # path a plain `pnpm test` never touches).
