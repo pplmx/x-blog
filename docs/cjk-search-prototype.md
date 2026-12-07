@@ -49,7 +49,11 @@ the full repository serializer.
 
 ## Recommended next step
 
-Do **not** ship this sidecar as-is. Prototype a selectivity-aware route:
+Do **not** ship this sidecar as-is. A follow-up prototype now measures the
+selectivity-aware route described below:
+[`cjk-selectivity-router.md`](./cjk-selectivity-router.md).
+
+Prototype a selectivity-aware route:
 
 1. Keep the exact `ILIKE` path as the semantic fallback.
 2. For a selective term, query the bigram table first; use its candidate count

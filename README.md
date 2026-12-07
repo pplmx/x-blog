@@ -105,12 +105,13 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 | `just migration` / `just migrate` / `just migrate-check` | Alembic autogenerate / upgrade / drift check                 |
 | `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries  |
 | `just cjk-prototype`                                     | Compare CJK search index strategies on the 50k perf DB       |
+| `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB     |
 | `just rumdl` / `just rumdl-check`                        | Format / check markdown                                      |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                            |
 | `just ci`                                                | Full local CI gate                                           |
 
 Also available: `just test-backend-postgres [N]`,
-`just test-backend-seq`, `just perf-seed`, `just bench`, `just cjk-prototype`, `just clean`,
+`just test-backend-seq`, `just perf-seed`, `just bench`, `just cjk-prototype`, `just cjk-router`, `just clean`,
 `just migration-history`. Run `just --list`
 for everything.
 

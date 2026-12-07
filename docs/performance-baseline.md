@@ -64,5 +64,7 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   needs a production-safe migration and a separate before/after run.
 - The benchmark is a guardrail, not a load test. Re-run it after changing the
   public-post filters, search SQL, eager-loading, or the relevant indexes.
-- The 50k-post CJK experiment (pg_trgm vs a bigram sidecar) lives in
-  [`cjk-search-prototype.md`](./cjk-search-prototype.md).
+- The 50k-post CJK experiments (pg_trgm vs a bigram sidecar, then
+  selectivity-aware routing) live in
+  [`cjk-search-prototype.md`](./cjk-search-prototype.md) and
+  [`cjk-selectivity-router.md`](./cjk-selectivity-router.md).

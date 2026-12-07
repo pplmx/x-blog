@@ -103,6 +103,7 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 | `just migration` / `just migrate` / `just migrate-check` | Alembic 自动生成 / 升级 / 漂移检查                   |
 | `just perf-seed` / `just bench`                          | 填充性能测试库 / 基准测试热点查询                    |
 | `just cjk-prototype`                                     | 在 50k 性能库上对比 CJK 搜索索引策略                 |
+| `just cjk-router`                                        | 在 50k 性能库上测量 CJK 搜索选择性路由               |
 | `just rumdl` / `just rumdl-check`                        | 格式化 / 检查 Markdown                               |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                    |
 | `just ci`                                                | 完整的本地 CI 门槛                                   |

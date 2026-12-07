@@ -72,6 +72,18 @@ BODY = (
     "通知、搜索相关性排序、阅读历史等模块。" * 60
 ).strip()
 
+# Each selectivity bucket gets a marker whose bigrams are disjoint from the
+# others, so the router can be measured against known candidate counts. The
+# published subset is ~92% of the target bucket.
+SELECTIVITY_MARKERS = (
+    (100, "龖龗"),
+    (1_000, "龘龖"),
+    (5_000, "龗龘"),
+    (10_000, "靐龖"),
+    (20_000, "龘龗"),
+    (40_000, "龖靐"),
+)
+
 
 # The seed drops the target schema, so the target is explicit and named as a
 # scratch perf database. Never derive it from an ambient app DATABASE_URL.
@@ -224,6 +236,9 @@ def main() -> None:
         # A unique 4-char term (and one rare 2-char term) makes index
         # selectivity measurable; the shared BODY only exercises common terms.
         content += f"\n\n专属词{i}"
+        for limit, marker in SELECTIVITY_MARKERS:
+            if i < limit:
+                content += f" {marker}"
         if i == 4242:
             content += " 龘靐 龘靐龘靐"
         post = {
