@@ -40,10 +40,12 @@ excluded from the sample by default; the skipped search count is printed.
 | `xblog_perf` / `xblog_50k_perf`     |            3,000 |    ~2.9M | synthetic only    |
 
 The local database is mostly browser/e2e test traffic after filtering, and
-the perf databases contain the seed's generated `term-<id>` rows. **No
-production user-query log was available in this workspace.** The current
-100 / 5,000 router thresholds therefore remain provisional; this run did not
-produce the real query distribution needed to confirm them.
+the perf databases contain the seed's generated `term-<id>` rows. All
+environments here are development environments; **no representative
+development user-query log was available** (the development database had zero
+search rows). The current 100 / 5,000 router thresholds therefore remain
+provisional; this run did not produce the query distribution needed to confirm
+them.
 
 ## Available sample results
 
@@ -73,13 +75,14 @@ same route mix (`empty` / `fallback`). This does not validate the intermediate
 100–5,000 ranges; it only confirms the zero-result short-circuit and the broad
 fallback behavior.
 
-The synthetic sample (not a production distribution) also showed only
+The synthetic sample (not a user-query distribution) also showed only
 `0` and `40k+` buckets, so it cannot select a production threshold either.
 
 ## What to collect next
 
-Run the tool against a production/staging `search_logs` source, or export
-`query,count` rows into SQLite/PostgreSQL. A useful sample should include:
+Once the development environment has real developer/reader searches, run the
+tool against that `search_logs` source, or export `query,count` rows into
+SQLite/PostgreSQL. A useful sample should include:
 
 - at least a few hundred distinct CJK terms, ideally at least 10,000 logged
   searches;
