@@ -79,6 +79,12 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 
 ## 🔒 开发与质量门槛
 
+- **`just e2e`** 包含公开页/后台列表的双主题 axe 检查、390px 移动视口，以及密码
+  对话框和移动抽屉的焦点/键盘检查；同时覆盖桌面/移动端主题视觉快照。
+  可分别运行 `cd frontend/aura && pnpm test:e2e:a11y` /
+  `pnpm test:e2e:visual` / `pnpm test:e2e:budget`（需要 e2e 后端在线）。像素基线
+  仅在 Linux/CI 上执行，计算样式快照在所有平台执行；JS 预算只统计该路由实际请求的
+  脚本，懒加载的 Mermaid/KaTeX 不会算到无关页面。
 - **`just ci`** 是本地可离线运行的 CI 门槛：
   `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`。
   依赖漏洞审计需要访问外部服务，由 CI 强制执行；需要本地一并检查时运行 `just ci-full`。

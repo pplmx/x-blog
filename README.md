@@ -79,9 +79,14 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 
 ## 🔒 Development & Quality Gates
 
-- **`just e2e`** includes the axe accessibility gate over representative public
-  and admin pages in both themes; run a single scan with
-  `cd frontend/aura && pnpm test:e2e:a11y` while the e2e backend is up.
+- **`just e2e`** includes the axe accessibility gate over public pages, admin
+  lists, both themes, and a 390px mobile viewport (plus the password dialog and
+  mobile drawer). Theme visual snapshots cover desktop/mobile. Run a single scan with
+  `cd frontend/aura && pnpm test:e2e:a11y`, `pnpm test:e2e:visual`, or
+  `pnpm test:e2e:budget` while the e2e backend is up. The pixel baseline is
+  Linux/CI-only; the computed-style snapshots run on every platform. The JS
+  budget measures only scripts each route really requests, so lazy Mermaid/KaTeX
+  chunks do not count against unrelated pages.
 - **`just ci`** is the hermetic local CI gate:
   `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`.
   The network-bound dependency audit is enforced in CI; run `just ci-full` locally
