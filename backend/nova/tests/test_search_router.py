@@ -145,13 +145,26 @@ class TestRoutePlanner:
         assert decision.reason == "candidate"
         assert decision.candidate_count == 1
 
-    async def test_route_event_is_structured_and_contains_no_term(self, db_session, caplog):
-        caplog.set_level(logging.INFO, logger="xblog.search_route")
-        await _create(db_session, "router-log", "评论系统")
-        await search_posts(db_session, "评论系统", limit=5)
+    async def test_route_event_is_structured_and_contains_no_term(self, db_session):
+        # Capture on the route logger directly. setup_logging() (run by the app
+        # lifespan in other tests on the same xdist worker) replaces the root
+        # handlers, which can detach pytest's caplog handler.
+        records: list[logging.LogRecord] = []
+        handler = logging.Handler()
+        handler.emit = lambda record: records.append(record)
+        route_logger = logging.getLogger("xblog.search_route")
+        previous_level = route_logger.level
+        route_logger.setLevel(logging.INFO)
+        route_logger.addHandler(handler)
+        try:
+            await _create(db_session, "router-log", "评论系统")
+            await search_posts(db_session, "评论系统", limit=5)
+        finally:
+            route_logger.removeHandler(handler)
+            route_logger.setLevel(previous_level)
         messages = [
             record.getMessage()
-            for record in caplog.records
+            for record in records
             if record.name == "xblog.search_route" and record.getMessage().startswith("search_route ")
         ]
         assert messages
