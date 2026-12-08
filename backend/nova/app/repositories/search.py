@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import time
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -13,9 +16,33 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.config import settings
-from app.search_index import is_routeable_term, plan_term_route
+from app.search_index import decide_term_route, is_routeable_term
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
+
+# Keep this logger independent of the request logger's WARNING floor: route
+# decisions are intentionally INFO-level operational events.
+logger = logging.getLogger("xblog.search_route")
+logger.setLevel(logging.INFO)
+
+
+def _log_route(route: str, reason: str, candidate_count: int | None, term_count: int, plan_ms: float) -> None:
+    """Emit one stable, parseable route decision line (never the raw term)."""
+    logger.info(
+        "search_route %s",
+        json.dumps(
+            {
+                "route": route,
+                "reason": reason,
+                "candidate_count": candidate_count,
+                "term_count": term_count,
+                "limit": settings.search_router_candidate_limit,
+                "plan_ms": round(plan_ms, 2),
+            },
+            separators=(",", ":"),
+            sort_keys=True,
+        ),
+    )
 
 
 def _has_cjk(query: str) -> bool:
@@ -76,14 +103,33 @@ async def search_posts(
     # existing exact ILIKE clauses below remain the verifier. Empty means the
     # index proved there cannot be a match; None means keep the full scan.
     candidate_ids: list[int] | None = None
-    if not use_tsvector and settings.search_router_enabled and len(terms) == 1 and is_routeable_term(terms[0]):
-        candidate_ids = await plan_term_route(
-            db,
-            terms[0],
-            settings.search_router_candidate_limit,
-            now,
-        )
-        if candidate_ids == []:
+    if _has_cjk(query):
+        plan_started = time.perf_counter()
+        candidate_count: int | None = None
+        if not settings.search_router_enabled:
+            route, reason = "fallback", "disabled"
+        elif len(terms) != 1:
+            route, reason = "fallback", "multi_term"
+        elif not is_routeable_term(terms[0]):
+            route, reason = "fallback", "not_routeable"
+        else:
+            decision = await decide_term_route(
+                db,
+                terms[0],
+                settings.search_router_candidate_limit,
+                now,
+            )
+            candidate_count = decision.candidate_count
+            if decision.ids is None:
+                route, reason = "fallback", decision.reason
+            elif decision.ids == []:
+                route, reason = "empty", decision.reason
+            else:
+                route, reason = "candidate", decision.reason
+                candidate_ids = decision.ids
+        plan_ms = (time.perf_counter() - plan_started) * 1000
+        _log_route(route, reason, candidate_count, len(terms), plan_ms)
+        if route == "empty":
             return [], 0
 
     # Scheduled posts are not searchable before their publish_at (same rule as list)

@@ -10,6 +10,7 @@ still applies the exact ILIKE clauses to every candidate.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import delete, exists, false, func, insert, or_, select
@@ -18,6 +19,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models
 
 _CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+
+
+@dataclass(frozen=True)
+class RouteDecision:
+    """Outcome of one conservative route attempt."""
+
+    ids: list[int] | None
+    reason: str
+    candidate_count: int | None
 
 
 def cjk_bigrams(text: str | None) -> set[str]:
@@ -52,26 +62,26 @@ async def replace_post_search_bigrams(db: AsyncSession, post: models.Post) -> No
         await db.execute(insert(models.PostSearchBigram), rows)
 
 
-async def plan_term_route(
+async def decide_term_route(
     db: AsyncSession,
     term: str,
     threshold: int,
     now: datetime,
-) -> list[int] | None:
-    """Return candidate post ids, ``[]`` for a proven empty match, or ``None``.
+) -> RouteDecision:
+    """Decide whether a pure-CJK term can use the sidecar.
 
-    ``None`` means keep the original full scan. Candidate ids are a superset of
-    exact matches: posts containing the rarest bigram plus every post with no
-    sidecar rows (unindexed). If that superset is larger than ``threshold``,
-    routing is not worthwhile and the caller keeps the existing query.
+    ``ids`` is a candidate superset, ``[]`` means the sidecar proved an empty
+    match, and ``None`` means the caller must keep the original full scan.
+    ``reason`` is deliberately stable so route decisions can be logged and
+    counted without exposing the search term.
     """
     if not is_routeable_term(term):
-        return None
+        return RouteDecision(None, "not_routeable", None)
 
     bigrams = sorted(cjk_bigrams(term))
     has_rows = await db.execute(select(models.PostSearchBigram.post_id).limit(1))
     if has_rows.first() is None:
-        return None
+        return RouteDecision(None, "no_sidecar", None)
 
     counts = dict(
         (
@@ -98,6 +108,19 @@ async def plan_term_route(
 
     total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
     if total > threshold:
-        return None
+        return RouteDecision(None, "candidate_limit", int(total))
     rows = await db.execute(select(models.Post.id).where(candidate_condition).limit(max(0, threshold)))
-    return [int(row[0]) for row in rows.all()]
+    ids = [int(row[0]) for row in rows.all()]
+    if not ids:
+        return RouteDecision([], "missing_bigram" if chosen is None else "empty", 0)
+    return RouteDecision(ids, "missing_bigram" if chosen is None else "candidate", int(total))
+
+
+async def plan_term_route(
+    db: AsyncSession,
+    term: str,
+    threshold: int,
+    now: datetime,
+) -> list[int] | None:
+    """Compatibility wrapper for callers that only need candidate ids."""
+    return (await decide_term_route(db, term, threshold, now)).ids

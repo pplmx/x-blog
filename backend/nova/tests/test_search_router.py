@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import logging
+
 from sqlalchemy import select
 
 from app import models
 from app.repositories import create_post, delete_post, search_posts, update_post
 from app.repositories._base import utc_now_naive
 from app.schemas import PostCreate, PostUpdate
-from app.search_index import is_routeable_term, plan_term_route
+from app.search_index import decide_term_route, is_routeable_term, plan_term_route
 
 
 async def _create(db_session, slug: str, content: str, title: str = "标题") -> models.Post:
@@ -118,3 +121,26 @@ class TestRoutePlanner:
         assert is_routeable_term("TypeScript 类型") is False
         assert is_routeable_term("索引-2714") is False
         assert is_routeable_term("评") is False
+
+    async def test_decision_reports_reason_and_count(self, db_session):
+        await _create(db_session, "router-reason", "评论系统")
+        decision = await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert decision.ids is not None
+        assert decision.reason == "candidate"
+        assert decision.candidate_count == 1
+
+    async def test_route_event_is_structured_and_contains_no_term(self, db_session, caplog):
+        caplog.set_level(logging.INFO, logger="xblog.search_route")
+        await _create(db_session, "router-log", "评论系统")
+        await search_posts(db_session, "评论系统", limit=5)
+        messages = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "xblog.search_route" and record.getMessage().startswith("search_route ")
+        ]
+        assert messages
+        payload = json.loads(messages[-1].split(" ", 1)[1])
+        assert payload["route"] == "candidate"
+        assert payload["reason"] == "candidate"
+        assert payload["candidate_count"] == 1
+        assert "评论系统" not in messages[-1]

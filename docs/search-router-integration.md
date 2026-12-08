@@ -70,3 +70,39 @@ representative search-log sample; see
 [`search-selectivity-sampling.md`](./search-selectivity-sampling.md). The
 sidecar is a candidate accelerator, not a replacement for the exact
 `ILIKE` verifier or a substitute for a production tokenizer.
+
+## Route observability
+
+Every CJK search emits one INFO event on the independent
+`xblog.search_route` logger. The raw query is deliberately not logged; the
+stable JSON payload is enough to count route decisions and tune the threshold:
+
+```text
+search_route {"candidate_count":1,"limit":5000,"plan_ms":1.24,"reason":"candidate","route":"candidate","term_count":1}
+```
+
+Fields:
+
+- `route`: `candidate`, `empty`, or `fallback`
+- `reason`: `candidate`, `empty`, `missing_bigram`, `candidate_limit`,
+  `no_sidecar`, `not_routeable`, `multi_term`, or `disabled`
+- `candidate_count`: public candidate upper bound when the planner ran
+- `limit`: configured candidate limit
+- `term_count`: whitespace-term count
+- `plan_ms`: route-decision time, excluding the search query itself
+
+The logger is independent of the request logger's `WARNING` floor, so these
+lines stay visible. They are per-process log events rather than in-process
+counters, which avoids the multi-worker partial-metric problem documented for
+`/metrics`. Aggregate them in the deployment log store; an example:
+
+```bash
+journalctl -u xblog-backend -o cat \
+  | rg '^search_route ' \
+  | sed 's/^search_route //' \
+  | jq -r '.route + " " + .reason' \
+  | sort | uniq -c
+```
+
+The integration tests cover the event shape and assert the query text is not
+present.
