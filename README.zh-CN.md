@@ -7,7 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?style=for-the-badge&logo=typescript)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python)
 
-现代化的全栈博客引擎：**FastAPI + SQLAlchemy 2** 后端 + **Nuxt 4 + Vue** 前端，全程由 `just` 驱动。亮点：可安装的 PWA（支持离线阅读已收藏文章）、云端同步的读者数据、完整的通知体系，以及一套与 CI 完全一致的本地质量门槛。
+现代化的全栈博客引擎：**FastAPI + SQLAlchemy 2** 后端 + **Nuxt 4 + Vue** 前端，全程由 `just` 驱动。亮点：可安装的 PWA（支持离线阅读已收藏文章）、云端同步的读者数据、完整的通知体系，以及一套本地可离线运行的 CI 质量门槛（远程依赖审计由 CI 执行）。
 
 [English](./README.md) · [中文](./README.zh-CN.md)
 
@@ -79,12 +79,13 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 
 ## 🔒 开发与质量门槛
 
-- **`just ci`** 是 CI 可运行门槛的本地镜像：
-  `fmt-check typecheck frontend-typecheck audit migrate-check rumdl-check caddy-check test frontend-build`。
+- **`just ci`** 是本地可离线运行的 CI 门槛：
+  `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`。
+  依赖漏洞审计需要访问外部服务，由 CI 强制执行；需要本地一并检查时运行 `just ci-full`。
 - 后端测试套件强制 **80% 应用覆盖率**（`just test-backend` →
   `pytest -n <min(cpu,8)> --cov-fail-under=80`），请勿削弱。
 - Git hooks（`just hooks`）：**pre-commit** 运行 ruff / ty / rumdl / uv-lock /
-  frontend-lint；**pre-push** 运行完整的 `just ci`。
+  frontend-lint；**pre-push** 运行本地可离线的 `just ci`。
 - `ty`（类型检查）、`ruff` 与 `rumdl` 都是**全局 `uv tool` 安装**，并非项目依赖。
 - 通过 `just test-backend-postgres [workers]` + `TEST_DATABASE_URL` 验证 PostgreSQL 兼容性。
 
@@ -109,7 +110,7 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 | `just bench-search-router`                               | 在 50k 性能库上基准测试集成后的 CJK 路由             |
 | `just rumdl` / `just rumdl-check`                        | 格式化 / 检查 Markdown                               |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                    |
-| `just ci`                                                | 完整的本地 CI 门槛                                   |
+| `just ci` / `just ci-full`                               | 本地 CI 门槛 / 再加上远程依赖审计                    |
 
 另有 `just test-backend-postgres [N]`、
 `just test-backend-seq`、`just perf-seed`、`just bench`、`just cjk-prototype`、`just cjk-router`、`just search-selectivity`、`just clean`、
