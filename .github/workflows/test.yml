@@ -42,9 +42,9 @@ jobs:
       - name: Backend type check (ty)
         run: |
           cd backend/nova
-          # ty is a global uv tool; invoke ephemerally. Same command as `just
-          # typecheck` (uvx ty check --python .venv).
-          uvx ty check --python .venv
+          # ty is a global uv tool; invoke ephemerally. It discovers the
+          # project's .venv from backend/nova when no --python is supplied.
+          uvx ty check
 
       - name: Backend dependency vulnerability audit
         run: |

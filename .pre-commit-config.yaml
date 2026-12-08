@@ -43,10 +43,9 @@ repos:
       rev: v1.2.0
       hooks:
           - id: ty
-            # Same invocation as `just typecheck`/CI (`ty check --python .venv`).
-            # Runs in backend/nova so [tool.ty] is found, and --python .venv pins
-            # the project venv (prek's sandbox would otherwise point ty at its own
-            # python env via VIRTUAL_ENV and lose fastapi/sqlalchemy).
+            # `just typecheck` uses `uv run ty check` (uv activates the project
+            # env). Pre-commit keeps --python explicit: prek's sandbox points
+            # VIRTUAL_ENV at its own env, which would hide fastapi/sqlalchemy.
             entry: bash -c 'cd backend/nova && ty check --python .venv'
 
     # Ruff lint — strict, fails on violations (I001/F401 etc.), NO --fix — plus
@@ -69,7 +68,8 @@ repos:
             files: ^backend/nova/(uv\.lock|pyproject\.toml)$
 
     # Local shift-left gates: frontend lint at commit; the heavy pre-push gate
-    # runs the entire local CI mirror (`just ci`) so a red push never reaches CI.
+    # runs the hermetic local CI gate (`just ci`) so a red push never reaches CI.
+    # Remote dependency advisories stay in CI, where network access is guaranteed.
     - repo: local
       hooks:
           - id: frontend-lint
@@ -79,7 +79,7 @@ repos:
             types_or: [javascript, ts, vue]
             pass_filenames: false
           - id: ci-gate
-            name: full CI gate (just ci)
+            name: local CI gate (just ci)
             entry: bash -c 'cd "$(git rev-parse --show-toplevel)" && just ci'
             language: system
             stages: [pre-push]

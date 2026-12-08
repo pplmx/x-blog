@@ -86,11 +86,13 @@ fix:
     cd frontend/aura && pnpm check --fix
     rumdl fmt
 
-# Run Python type checking (ty, global uv tool; config in backend/nova/ty.toml)
+# Run Python type checking (ty, global uv tool; config in backend/nova/ty.toml).
+# `uv run` activates backend/.venv for ty, so no --python path is needed.
 typecheck:
-    cd backend/nova && ty check --python .venv
+    cd backend/nova && uv run ty check
 
-# Audit Python dependencies for known vulnerabilities (mirrors CI's `uv audit`)
+# Audit Python dependencies for known vulnerabilities (mirrors CI's `uv audit`).
+# Requires network access to api.osv.dev; keep it out of the hermetic `ci` gate.
 audit:
     cd backend/nova && uv audit
     # The local npm mirror does not implement the audit endpoint; query the
@@ -129,10 +131,14 @@ api-check:
     (cd frontend/aura && sh api/gen-api.sh "$tmp/openapi.json" "$tmp/schema.d.ts" >/dev/null)
     diff -u frontend/aura/api/generated/schema.d.ts "$tmp/schema.d.ts"
 
-# CI: run all checks (local mirror of CI's runnable gate). caddy-check needs the
-# global `caddy` binary (mise u -g caddy); the server-side proxy config is worth
-# validating before it ships.
-ci: fmt-check typecheck frontend-typecheck api-check audit migrate-check rumdl-check caddy-check test frontend-build
+# Hermetic local CI gate (pre-push): everything that can run without external
+# services. The OSV/npm advisory audit is network-bound and runs in CI instead;
+# use `just ci-full` when you want to include it locally. caddy-check needs the
+# global `caddy` binary (mise u -g caddy).
+ci: fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build
+
+# Full local CI mirror including the remote dependency audit (needs network).
+ci-full: ci audit
 
 # Run all tests
 test: test-backend test-nuxt
