@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.config import settings
-from app.search_index import decide_term_route, is_routeable_term
+from app.search_index import MAX_ROUTE_CANDIDATE_IDS, decide_term_route, is_routeable_term
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 
@@ -36,7 +36,7 @@ def _log_route(route: str, reason: str, candidate_count: int | None, term_count:
                 "reason": reason,
                 "candidate_count": candidate_count,
                 "term_count": term_count,
-                "limit": settings.search_router_candidate_limit,
+                "limit": min(settings.search_router_candidate_limit, MAX_ROUTE_CANDIDATE_IDS),
                 "plan_ms": round(plan_ms, 2),
             },
             separators=(",", ":"),

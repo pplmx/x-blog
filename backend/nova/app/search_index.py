@@ -20,6 +20,11 @@ from app import models
 
 _CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
 
+# asyncpg rejects more than 32,767 bind arguments in one statement. Keep a
+# comfortable margin for the ILIKE/scheduled/page parameters and never build
+# an IN list larger than this; the configured threshold may be higher.
+MAX_ROUTE_CANDIDATE_IDS = 20_000
+
 
 @dataclass(frozen=True)
 class RouteDecision:
@@ -83,6 +88,9 @@ async def decide_term_route(
     if has_rows.first() is None:
         return RouteDecision(None, "no_sidecar", None)
 
+    ready = bool(
+        (await db.execute(select(models.SearchIndexState.ready).where(models.SearchIndexState.id == 1))).scalar()
+    )
     counts = dict(
         (
             await db.execute(
@@ -102,14 +110,20 @@ async def decide_term_route(
         if chosen is not None
         else false()
     )
-    unindexed = ~exists().where(models.PostSearchBigram.post_id == models.Post.id)
     public = models.Post.published.is_(True) & or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now)
-    candidate_condition = public & (rare_exists | unindexed)
+    if ready:
+        # A completed backfill lets us trust the sidecar's absence of a
+        # bigram; avoid scanning every post through the unindexed anti-join.
+        candidate_condition = public & rare_exists
+    else:
+        unindexed = ~exists().where(models.PostSearchBigram.post_id == models.Post.id)
+        candidate_condition = public & (rare_exists | unindexed)
 
     total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
-    if total > threshold:
+    effective_limit = min(max(0, threshold), MAX_ROUTE_CANDIDATE_IDS)
+    if total > effective_limit:
         return RouteDecision(None, "candidate_limit", int(total))
-    rows = await db.execute(select(models.Post.id).where(candidate_condition).limit(max(0, threshold)))
+    rows = await db.execute(select(models.Post.id).where(candidate_condition).limit(effective_limit))
     ids = [int(row[0]) for row in rows.all()]
     if not ids:
         return RouteDecision([], "missing_bigram" if chosen is None else "empty", 0)

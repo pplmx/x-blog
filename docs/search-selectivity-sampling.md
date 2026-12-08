@@ -43,9 +43,9 @@ The local database is mostly browser/e2e test traffic after filtering, and
 the perf databases contain the seed's generated `term-<id>` rows. All
 environments here are development environments; **no representative
 development user-query log was available** (the development database had zero
-search rows). The current 100 / 5,000 router thresholds therefore remain
-provisional; this run did not produce the query distribution needed to confirm
-them.
+search rows). The router thresholds were subsequently reviewed by the integrated
+benchmark (now 100 / 20,000) and remain provisional for real traffic; this run
+did not produce the query distribution needed to confirm them.
 
 ## Available sample results
 
@@ -70,9 +70,9 @@ selective.
 ## Threshold sweep
 
 With the available local sample, all measured CJK terms are in the `0` or
-`40k+` candidate buckets, so every threshold from 0 to 40,000 produced the
+`40k+` candidate buckets, so every threshold from 0 to 20,000 produced the
 same route mix (`empty` / `fallback`). This does not validate the intermediate
-100–5,000 ranges; it only confirms the zero-result short-circuit and the broad
+100–20,000 ranges; it only confirms the zero-result short-circuit and the broad
 fallback behavior.
 
 The synthetic sample (not a user-query distribution) also showed only
@@ -87,9 +87,9 @@ SQLite/PostgreSQL. A useful sample should include:
 - at least a few hundred distinct CJK terms, ideally at least 10,000 logged
   searches;
 - real mixed CJK/ASCII and one-character queries;
-- terms in the 100–10,000 candidate range, where the route decision actually
+- terms in the 100–20,000 candidate range, where the route decision actually
   changes.
 
 The output reports weighted candidate buckets, route mix, weighted latency,
 and regressions versus fallback. Use that report to choose the threshold; do
-not keep 100 / 5,000 merely because the synthetic markers fit them.
+not keep 100 / 20,000 merely because the synthetic markers fit them.

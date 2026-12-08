@@ -106,6 +106,7 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 | `just cjk-router`                                        | 在 50k 性能库上测量 CJK 搜索选择性路由               |
 | `just search-selectivity`                                | 采样真实搜索日志并扫描 CJK 路由阈值                  |
 | `just search-index-backfill`                             | 重建应用的 post 搜索 bigram sidecar                  |
+| `just bench-search-router`                               | 在 50k 性能库上基准测试集成后的 CJK 路由             |
 | `just rumdl` / `just rumdl-check`                        | 格式化 / 检查 Markdown                               |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                    |
 | `just ci`                                                | 完整的本地 CI 门槛                                   |

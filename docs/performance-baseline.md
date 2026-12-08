@@ -71,4 +71,6 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   sampler and its data-availability findings live in
   [`search-selectivity-sampling.md`](./search-selectivity-sampling.md). The
   conservative app integration and backfill steps live in
-  [`search-router-integration.md`](./search-router-integration.md).
+  [`search-router-integration.md`](./search-router-integration.md); the
+  integrated 50k benchmark and threshold decision live in
+  [`search-router-benchmark.md`](./search-router-benchmark.md).

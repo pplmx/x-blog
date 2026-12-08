@@ -108,6 +108,7 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 | `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB     |
 | `just search-selectivity`                                | Sample real search logs and sweep CJK router thresholds      |
 | `just search-index-backfill`                             | Rebuild the post-search bigram sidecar for the app database  |
+| `just bench-search-router`                               | Benchmark the integrated CJK route on the 50k perf DB        |
 | `just rumdl` / `just rumdl-check`                        | Format / check markdown                                      |
 | `just frontend-build`                                    | Nuxt `pnpm build`                                            |
 | `just ci`                                                | Full local CI gate                                           |

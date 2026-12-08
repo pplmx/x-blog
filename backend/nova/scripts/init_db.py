@@ -16,6 +16,7 @@ from alembic.config import Config
 from app import auth, models
 from app.config import is_development
 from app.database import AsyncSessionLocal
+from app.search_index import replace_post_search_bigrams
 
 DEV_ADMIN_PASSWORD = "admin123"
 
@@ -3672,6 +3673,7 @@ async def main():
                     )
                     db.add(post)
                     await db.flush()
+                    await replace_post_search_bigrams(db, post)
 
                     for tag_name in post_data.get("tags", []):
                         if tag_name in tag_map:

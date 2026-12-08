@@ -30,11 +30,13 @@ candidate set. Therefore:
   populated.
 
 A candidate set is used only when its public count is at most
-`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `5000`). The exact `ILIKE` clauses
-still run over that candidate set; if the rarest bigram is absent, the planner
-can prove an empty result without scanning. Rows are replaced with the post in
-the same transaction on create/update/clone/restore/backup-restore and removed
-on delete.
+`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `20000`, hard-capped at 20,000
+candidate IDs for asyncpg's bind limit). The exact `ILIKE` clauses still run
+over that candidate set; if the rarest bigram is absent, the planner can prove
+an empty result without scanning. Rows are replaced with the post in the same
+transaction on create/update/clone/restore/backup-restore and removed on delete.
+A complete backfill sets `search_index_state.ready`; while it is false the
+planner keeps the unindexed-post candidate union.
 
 ## Apply and populate
 
@@ -52,7 +54,7 @@ Configuration:
 
 ```bash
 SEARCH_ROUTER_ENABLED=true             # default
-SEARCH_ROUTER_CANDIDATE_LIMIT=5000     # default
+SEARCH_ROUTER_CANDIDATE_LIMIT=20000    # default; hard cap 20k IDs
 ```
 
 Set `SEARCH_ROUTER_ENABLED=false` to force the original path without a
@@ -78,7 +80,7 @@ Every CJK search emits one INFO event on the independent
 stable JSON payload is enough to count route decisions and tune the threshold:
 
 ```text
-search_route {"candidate_count":1,"limit":5000,"plan_ms":1.24,"reason":"candidate","route":"candidate","term_count":1}
+search_route {"candidate_count":1,"limit":20000,"plan_ms":1.24,"reason":"candidate","route":"candidate","term_count":1}
 ```
 
 Fields:
@@ -105,4 +107,5 @@ journalctl -u xblog-backend -o cat \
 ```
 
 The integration tests cover the event shape and assert the query text is not
-present.
+present. The integrated benchmark and threshold decision are in
+[`search-router-benchmark.md`](./search-router-benchmark.md).

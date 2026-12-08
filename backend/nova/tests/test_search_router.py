@@ -117,6 +117,22 @@ class TestRoutePlanner:
         assert total == 1
         assert found[0].id == post.id
 
+    async def test_ready_state_omits_unindexed_posts(self, db_session):
+        indexed = await _create(db_session, "router-ready-indexed", "评论系统")
+        unindexed = models.Post(
+            title="未索引标题",
+            slug="router-ready-unindexed",
+            content="评论系统",
+            published=True,
+        )
+        db_session.add(unindexed)
+        db_session.add(models.SearchIndexState(id=1, ready=True))
+        await db_session.commit()
+
+        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert ids == [indexed.id]
+        assert unindexed.id not in ids
+
     def test_mixed_and_short_terms_are_not_routed(self):
         assert is_routeable_term("TypeScript 类型") is False
         assert is_routeable_term("索引-2714") is False

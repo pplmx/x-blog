@@ -290,6 +290,21 @@ class PostSearchBigram(Base):
     __table_args__ = (Index("ix_post_search_bigrams_bigram_post", "bigram", "post_id"),)
 
 
+class SearchIndexState(Base):
+    """Whether the post bigram sidecar has been fully backfilled.
+
+    The router only skips the unindexed-post safety union when this is true;
+    the backfill script flips it after a successful full refresh. A missing
+    row is treated as not ready, so tests/partially migrated databases keep
+    the conservative candidate superset.
+    """
+
+    __tablename__ = "search_index_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ready: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class Tag(Base):
     __tablename__ = "tags"
 

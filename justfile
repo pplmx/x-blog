@@ -175,6 +175,10 @@ bench:
 cjk-prototype:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/prototype_cjk_search.py
 
+# Benchmark the integrated CJK route through the real search_posts path.
+bench-search-router:
+    cd backend/nova && env -u DATABASE_URL uv run python scripts/bench_search_router.py
+
 # Measure selectivity-aware CJK routing on the seeded 50k perf database.
 cjk-router:
     cd backend/nova && env -u DATABASE_URL uv run python scripts/prototype_selectivity_router.py

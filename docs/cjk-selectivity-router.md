@@ -43,7 +43,7 @@ PERF_DATABASE_URL='postgresql://user:password@host:5432/xblog_50k_perf' \
 just cjk-router
 ```
 
-`ROUTER_THRESHOLD` (default 5,000) and `DIRECT_THRESHOLD` (default 100)
+`ROUTER_THRESHOLD` (prototype default 5,000) and `DIRECT_THRESHOLD` (default 100)
 override the route boundaries.
 
 ## Results (best of 2, PostgreSQL 19)
@@ -93,7 +93,9 @@ whitespace-separated term:
   a production index;
 - for broad queries, prefer caching/rate limiting over adding more indexes.
 
-The 5k/1k/100 markers are synthetic. They are useful for locating the planner
+The app integration now defaults to 20,000 after the integrated benchmark
+(see [`search-router-benchmark.md`](./search-router-benchmark.md)). The
+5k/1k/100 prototype markers are synthetic. They are useful for locating the planner
 cliff, but the next measurement should use sampled real Chinese queries and
 their observed hit counts before selecting a permanent threshold. The
 search-log sampler and its data-availability findings live in

@@ -16,7 +16,7 @@ Optional:
 - ``SEARCH_SAMPLE_LIMIT`` (default 25): max distinct CJK terms to measure.
 - ``SEARCH_SAMPLE_REPEATS`` (default 1): timing repetitions per route.
 - ``ROUTER_THRESHOLD`` / ``DIRECT_THRESHOLD``: same defaults as the router
-  prototype (5,000 / 100).
+  prototype (20,000 / 100).
 
 Run:
 

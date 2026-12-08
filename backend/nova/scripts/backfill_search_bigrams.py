@@ -51,6 +51,12 @@ async def main() -> None:
                 last_id = post.id
             await db.commit()
             print(f"indexed {written} posts", flush=True)
+        state = await db.get(models.SearchIndexState, 1)
+        if state is None:
+            db.add(models.SearchIndexState(id=1, ready=True))
+        else:
+            state.ready = True
+        await db.commit()
     print(f"indexed {written} posts total", flush=True)
 
 
