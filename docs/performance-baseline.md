@@ -74,3 +74,20 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   [`search-router-integration.md`](./search-router-integration.md); the
   integrated 50k benchmark and threshold decision live in
   [`search-router-benchmark.md`](./search-router-benchmark.md).
+
+## Client bundle (2026-12-08)
+
+`nuxt analyze --json` shows that the largest emitted modules are the lazy
+Mermaid/ELK/Cytoscape chunks, not the entry bundle:
+
+- `elkjs` (~2.6 MB raw) and `@mermaid-js/parser` (~1.1 MB) are part of the
+  Mermaid rendering path and load only when a diagram is actually rendered.
+- KaTeX 0.18 (pulled by Mermaid) was deduplicated onto the app's KaTeX 0.19,
+  removing a second ~460 KB copy from the emitted graph.
+- Initial route JS (decoded, measured by `e2e/bundle-budget.spec.ts`):
+  home ~0.77 MB, search ~0.68 MB, post detail ~1.19 MB. Post detail includes
+  the math renderer; Mermaid chunks load lazily near the viewport.
+
+`pnpm test:e2e:budget` guards these route-level numbers. Use
+`pnpm exec nuxt analyze --no-serve --json` when investigating a regression; do
+not simply raise the Vite 500 KB warning threshold.

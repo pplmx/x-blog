@@ -49,6 +49,10 @@ overrides:
   glob@<14.0.7: 14.0.7
   ini@1.3.4: 1.3.6
   minimatch@<11.0.8: 11.0.10
+  # Mermaid declares katex 0.18 for its math renderer while the app uses
+  # katex 0.19 for post math. Unify them so a page that contains both does not
+  # ship two ~460 KB KaTeX builds.
+  katex@<0.19.1: 0.19.1
   nanoid@<3.3.18: ^3.3.18
   postcss: ^8.5.23
   # @mapbox/node-pre-gyp (via @vercel/nft, build-time only) still declares

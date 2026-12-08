@@ -1,0 +1,75 @@
+{
+  "htmlClass": "dark",
+  "body": {
+    "backgroundColor": "oklch(0.13 0.028 261.692)",
+    "color": "oklch(0.967 0.003 264.542)"
+  },
+  "probes": {
+    "layout": {
+      "backgroundColor": "oklch(0.21 0.034 264.665)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.967 0.003 264.542)",
+      "borderBottomColor": "oklch(0.967 0.003 264.542)",
+      "borderLeftColor": "oklch(0.967 0.003 264.542)",
+      "borderRightColor": "oklch(0.967 0.003 264.542)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "card": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.967 0.003 264.542)",
+      "borderBottomColor": "oklch(0.967 0.003 264.542)",
+      "borderLeftColor": "oklch(0.967 0.003 264.542)",
+      "borderRightColor": "oklch(0.967 0.003 264.542)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "title": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.967 0.003 264.542)",
+      "borderBottomColor": "oklch(0.967 0.003 264.542)",
+      "borderLeftColor": "oklch(0.967 0.003 264.542)",
+      "borderRightColor": "oklch(0.967 0.003 264.542)",
+      "fontSize": "24px",
+      "lineHeight": "32px",
+      "opacity": "1"
+    },
+    "form": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.967 0.003 264.542)",
+      "borderBottomColor": "oklch(0.967 0.003 264.542)",
+      "borderLeftColor": "oklch(0.967 0.003 264.542)",
+      "borderRightColor": "oklch(0.967 0.003 264.542)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "username": {
+      "backgroundColor": "oklch(0.21 0.034 264.665)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.373 0.034 259.733)",
+      "borderBottomColor": "oklch(0.373 0.034 259.733)",
+      "borderLeftColor": "oklch(0.373 0.034 259.733)",
+      "borderRightColor": "oklch(0.373 0.034 259.733)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "password": {
+      "backgroundColor": "oklch(0.21 0.034 264.665)",
+      "color": "oklch(0.967 0.003 264.542)",
+      "borderTopColor": "oklch(0.373 0.034 259.733)",
+      "borderBottomColor": "oklch(0.373 0.034 259.733)",
+      "borderLeftColor": "oklch(0.373 0.034 259.733)",
+      "borderRightColor": "oklch(0.373 0.034 259.733)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    }
+  }
+}

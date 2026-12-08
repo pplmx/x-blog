@@ -23,6 +23,8 @@
 		"format:check": "vp fmt --check",
 		"test:e2e": "playwright test",
 		"test:e2e:a11y": "playwright test e2e/a11y.spec.ts",
+		"test:e2e:visual": "playwright test e2e/theme-visual.spec.ts",
+		"test:e2e:budget": "playwright test e2e/bundle-budget.spec.ts",
 		"test:e2e:ui": "playwright test --ui",
 		"test:e2e:headed": "playwright test --headed",
 		"gen:api": "sh api/gen-api.sh"

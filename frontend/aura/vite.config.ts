@@ -28,6 +28,9 @@ export default defineConfig({
 	// Biome conventions (tab indent, width 100, double quotes) so the switch
 	// to Vite+ reformats minimally.
 	fmt: {
+		// Playwright owns these generated baselines; Oxfmt would rewrite the
+		// serialized strings and turn a passing visual test into a false diff.
+		ignorePatterns: ["e2e/**/*-snapshots/**"],
 		useTabs: true,
 		tabWidth: 2,
 		printWidth: 100,

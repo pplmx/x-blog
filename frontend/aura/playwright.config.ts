@@ -10,7 +10,11 @@ export default defineConfig({
 	timeout: 30_000,
 	expect: {
 		timeout: 5000,
+		// Theme regression baselines live beside the spec. They are generated
+		// on Linux; the computed-style half runs on every platform.
+		toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02 },
 	},
+	snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
 	// Pre-compile every page with a real browser before tests start — Nuxt dev
 	// compiles on demand, and dynamic imports issued mid-compile fail with
 	// "Failed to fetch dynamically imported module".

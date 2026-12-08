@@ -12,6 +12,9 @@ repos:
     - repo: builtin
       hooks:
           - id: end-of-file-fixer
+            # Playwright snapshot strings are compared byte-for-byte; adding a
+            # newline here would make every visual baseline a false diff.
+            exclude: frontend/aura/e2e/.*-snapshots/
           - id: trailing-whitespace
             exclude: \.md$
           - id: check-toml

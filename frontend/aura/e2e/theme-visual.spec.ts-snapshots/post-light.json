@@ -1,0 +1,86 @@
+{
+  "htmlClass": "",
+  "body": {
+    "backgroundColor": "rgb(255, 255, 255)",
+    "color": "oklch(0.21 0.034 264.665)"
+  },
+  "probes": {
+    "layout": {
+      "backgroundColor": "rgb(255, 255, 255)",
+      "color": "oklch(0.21 0.034 264.665)",
+      "borderTopColor": "oklch(0.21 0.034 264.665)",
+      "borderBottomColor": "oklch(0.21 0.034 264.665)",
+      "borderLeftColor": "oklch(0.21 0.034 264.665)",
+      "borderRightColor": "oklch(0.21 0.034 264.665)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "header": {
+      "backgroundColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.9)",
+      "color": "oklch(0.21 0.034 264.665)",
+      "borderTopColor": "oklab(0.967 -0.000285348 -0.0029864 / 0.8)",
+      "borderBottomColor": "oklab(0.967 -0.000285348 -0.0029864 / 0.8)",
+      "borderLeftColor": "oklab(0.967 -0.000285348 -0.0029864 / 0.8)",
+      "borderRightColor": "oklab(0.967 -0.000285348 -0.0029864 / 0.8)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "main": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.21 0.034 264.665)",
+      "borderTopColor": "oklch(0.21 0.034 264.665)",
+      "borderBottomColor": "oklch(0.21 0.034 264.665)",
+      "borderLeftColor": "oklch(0.21 0.034 264.665)",
+      "borderRightColor": "oklch(0.21 0.034 264.665)",
+      "fontSize": "16px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    },
+    "title": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.21 0.034 264.665)",
+      "borderTopColor": "oklch(0.21 0.034 264.665)",
+      "borderBottomColor": "oklch(0.21 0.034 264.665)",
+      "borderLeftColor": "oklch(0.21 0.034 264.665)",
+      "borderRightColor": "oklch(0.21 0.034 264.665)",
+      "fontSize": "48px",
+      "lineHeight": "60px",
+      "opacity": "1"
+    },
+    "content": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.278 0.033 256.848)",
+      "borderTopColor": "oklch(0.278 0.033 256.848)",
+      "borderBottomColor": "oklch(0.278 0.033 256.848)",
+      "borderLeftColor": "oklch(0.278 0.033 256.848)",
+      "borderRightColor": "oklch(0.278 0.033 256.848)",
+      "fontSize": "17px",
+      "lineHeight": "29.75px",
+      "opacity": "1"
+    },
+    "contentHeading": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "color": "oklch(0.21 0.034 264.665)",
+      "borderTopColor": "oklch(0.967 0.003 264.542)",
+      "borderBottomColor": "oklch(0.967 0.003 264.542)",
+      "borderLeftColor": "oklch(0.967 0.003 264.542)",
+      "borderRightColor": "oklch(0.967 0.003 264.542)",
+      "fontSize": "24px",
+      "lineHeight": "30px",
+      "opacity": "1"
+    },
+    "codeBlock": {
+      "backgroundColor": "oklch(0.21 0.034 264.665)",
+      "color": "oklch(0.928 0.006 264.531)",
+      "borderTopColor": "oklch(0.928 0.006 264.531)",
+      "borderBottomColor": "oklch(0.928 0.006 264.531)",
+      "borderLeftColor": "oklch(0.928 0.006 264.531)",
+      "borderRightColor": "oklch(0.928 0.006 264.531)",
+      "fontSize": "14px",
+      "lineHeight": "24px",
+      "opacity": "1"
+    }
+  }
+}
