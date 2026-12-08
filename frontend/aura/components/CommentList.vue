@@ -15,21 +15,21 @@
 			<ThreadSubscribeButton v-if="props.postId" :post-id="props.postId" />
 			<GuestThreadFollow v-if="props.postId" :post-id="props.postId" />
 		</div>
-		<p v-if="likeError" class="mb-3 text-sm text-red-500">{{ likeError }}</p>
-		<p v-if="actionError" class="mb-3 text-sm text-red-500">{{ actionError }}</p>
+		<p v-if="likeError" class="mb-3 text-sm text-red-600">{{ likeError }}</p>
+		<p v-if="actionError" class="mb-3 text-sm text-red-600">{{ actionError }}</p>
 		<!-- Edited-comment acknowledgement (set by saveEdit; cleared on the next
          action so it never lingers under unrelated context). -->
 		<p v-if="editFeedback" role="status" class="mb-3 text-sm text-green-600 dark:text-green-400">
 			{{ editFeedback }}
 		</p>
-		<p v-if="flagError" class="mb-3 text-sm text-red-500">{{ flagError }}</p>
+		<p v-if="flagError" class="mb-3 text-sm text-red-600">{{ flagError }}</p>
 		<!-- Sort/pagination refresh failures used to be silent — an offline reader
          flipped the sort arrow and saw nothing change. Surfaced + retryable. -->
-		<p v-if="refreshError" role="alert" class="mb-3 flex items-center gap-2 text-sm text-red-500">
+		<p v-if="refreshError" role="alert" class="mb-3 flex items-center gap-2 text-sm text-red-600">
 			{{ refreshError }}
 			<button
 				type="button"
-				class="text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 underline"
+				class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 underline"
 				:disabled="refreshing"
 				@click="retryRefresh"
 			>
@@ -40,7 +40,7 @@
 		<!-- Comment sort: reorder the thread by newest / oldest
          / most helpful (likes). Shown once there is a discussion to sort. -->
 		<div v-if="total > 0" class="flex flex-wrap items-center justify-end gap-2 mb-3 text-sm">
-			<label for="comment-sort" class="text-gray-500 dark:text-gray-400">{{
+			<label for="comment-sort" class="text-gray-600 dark:text-gray-400">{{
 				t("components.commentList.sortBy")
 			}}</label>
 			<select
@@ -106,12 +106,12 @@
 		<div
 			v-else-if="initialLoadError"
 			role="alert"
-			class="text-center py-8 text-red-500 dark:text-red-400"
+			class="text-center py-8 text-red-600 dark:text-red-400"
 		>
 			<p class="mb-3">{{ t("components.commentList.loadError") }}</p>
 			<button
 				type="button"
-				class="text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 underline"
+				class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 underline"
 				:disabled="pending"
 				@click="retryInitialLoad()"
 			>
@@ -127,7 +127,7 @@
          instead of a blank thread. -->
 		<div
 			v-else-if="visibleComments.length === 0"
-			class="text-center py-8 text-gray-500 dark:text-gray-400"
+			class="text-center py-8 text-gray-600 dark:text-gray-400"
 		>
 			{{ total === 0 ? t("components.commentList.empty") : t("components.commentList.emptyPage") }}
 		</div>
@@ -195,9 +195,9 @@
 							</span>
 							<a
 								:href="`#comment-${comment.id}`"
-								class="text-xs text-gray-500 hover:text-blue-600 hover:underline dark:text-gray-400 dark:hover:text-blue-400"
+								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
 								:title="t('components.commentList.permalink')"
-								:aria-label="t('components.commentList.permalink')"
+								:aria-label="`${formatDate(comment.created_at)} — ${t('components.commentList.permalink')}`"
 								>{{ formatDate(comment.created_at) }}</a
 							>
 						</div>
@@ -211,7 +211,7 @@
 						<div class="mt-2 flex items-center gap-3">
 							<button
 								type="button"
-								class="text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+								class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors"
 								@click="toggleReply(comment)"
 							>
 								{{
@@ -224,7 +224,7 @@
                    localStorage dedup so one browser registers at most one like. -->
 							<button
 								type="button"
-								class="comment-like inline-flex items-center gap-1 text-xs text-gray-500 hover:text-pink-600 dark:text-gray-400 dark:hover:text-pink-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+								class="comment-like inline-flex items-center gap-1 text-xs text-gray-600 hover:text-pink-700 dark:text-gray-300 dark:hover:text-pink-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
 								:disabled="isCommentLiked(comment.id) || likingIds.has(comment.id)"
 								:title="
 									isCommentLiked(comment.id)
@@ -232,11 +232,7 @@
 										: t('components.commentList.like')
 								"
 								:aria-pressed="isCommentLiked(comment.id) ? 'true' : 'false'"
-								:aria-label="
-									isCommentLiked(comment.id)
-										? t('components.commentList.liked')
-										: t('components.commentList.like')
-								"
+								:aria-label="t('components.commentList.likesCount', { count: comment.likes ?? 0 })"
 								@click="handleCommentLike(comment)"
 							>
 								<Icon
@@ -255,7 +251,7 @@
                    visitor flags an inappropriate comment; one per browser. -->
 							<button
 								type="button"
-								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
 								:disabled="isCommentFlagged(comment.id) || flaggingIds.has(comment.id)"
 								:title="
 									isCommentFlagged(comment.id)
@@ -278,13 +274,13 @@
 							</button>
 							<!-- Own-comment edit/delete: only the author
                    sees these; "edited" marks a self-edit. -->
-							<span v-if="comment.edited_at" class="text-xs text-gray-400 dark:text-gray-500">{{
+							<span v-if="comment.edited_at" class="text-xs text-gray-600 dark:text-gray-300">{{
 								t("components.commentList.edited")
 							}}</span>
 							<template v-if="isOwnComment(comment)">
 								<button
 									type="button"
-									class="comment-edit text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition-colors disabled:opacity-60"
+									class="comment-edit text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors disabled:opacity-60"
 									:disabled="actionIds.has(comment.id)"
 									@click="startEdit(comment)"
 								>
@@ -292,7 +288,7 @@
 								</button>
 								<button
 									type="button"
-									class="comment-delete text-xs text-red-500 hover:text-red-700 dark:hover:text-red-300 transition-colors disabled:opacity-60"
+									class="comment-delete text-xs text-red-600 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200 transition-colors disabled:opacity-60"
 									:disabled="actionIds.has(comment.id)"
 									@click="confirmDelete(comment)"
 								>
@@ -375,7 +371,10 @@
 						class="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 scroll-mt-28 transition-colors"
 					>
 						<div class="flex items-center gap-2 mb-1">
-							<span v-if="reply.parent_id !== comment.id" class="text-xs text-gray-400 -mr-1">
+							<span
+								v-if="reply.parent_id !== comment.id"
+								class="text-xs text-gray-600 dark:text-gray-300 -mr-1"
+							>
 								<Icon icon="lucide:corner-down-right" class="w-3 h-3 inline" />
 							</span>
 							<!-- Avatar: same treatment as the top-level
@@ -417,9 +416,9 @@
 							</span>
 							<a
 								:href="`#comment-${reply.id}`"
-								class="text-xs text-gray-500 hover:text-blue-600 hover:underline dark:text-gray-400 dark:hover:text-blue-400"
+								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
 								:title="t('components.commentList.permalink')"
-								:aria-label="t('components.commentList.permalink')"
+								:aria-label="`${formatDate(reply.created_at)} — ${t('components.commentList.permalink')}`"
 								>{{ formatDate(reply.created_at) }}</a
 							>
 						</div>
@@ -431,7 +430,7 @@
 						<div class="mt-2 flex items-center gap-3">
 							<button
 								type="button"
-								class="text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+								class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors"
 								@click="toggleReply(reply)"
 							>
 								{{
@@ -442,7 +441,7 @@
 							</button>
 							<button
 								type="button"
-								class="comment-like inline-flex items-center gap-1 text-xs text-gray-500 hover:text-pink-600 dark:text-gray-400 dark:hover:text-pink-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+								class="comment-like inline-flex items-center gap-1 text-xs text-gray-600 hover:text-pink-700 dark:text-gray-300 dark:hover:text-pink-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
 								:disabled="isCommentLiked(reply.id) || likingIds.has(reply.id)"
 								:title="
 									isCommentLiked(reply.id)
@@ -450,11 +449,7 @@
 										: t('components.commentList.like')
 								"
 								:aria-pressed="isCommentLiked(reply.id) ? 'true' : 'false'"
-								:aria-label="
-									isCommentLiked(reply.id)
-										? t('components.commentList.liked')
-										: t('components.commentList.like')
-								"
+								:aria-label="t('components.commentList.likesCount', { count: reply.likes ?? 0 })"
 								@click="handleCommentLike(reply)"
 							>
 								<Icon
@@ -470,7 +465,7 @@
 							</span>
 							<button
 								type="button"
-								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
 								:disabled="isCommentFlagged(reply.id) || flaggingIds.has(reply.id)"
 								:title="
 									isCommentFlagged(reply.id)
@@ -491,13 +486,13 @@
 										: t("components.commentList.flag")
 								}}</span>
 							</button>
-							<span v-if="reply.edited_at" class="text-xs text-gray-400 dark:text-gray-500">{{
+							<span v-if="reply.edited_at" class="text-xs text-gray-600 dark:text-gray-300">{{
 								t("components.commentList.edited")
 							}}</span>
 							<template v-if="isOwnComment(reply)">
 								<button
 									type="button"
-									class="comment-edit text-xs text-blue-500 hover:text-blue-700 dark:hover:text-blue-300 transition-colors disabled:opacity-60"
+									class="comment-edit text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors disabled:opacity-60"
 									:disabled="actionIds.has(reply.id)"
 									@click="startEdit(reply)"
 								>
@@ -505,7 +500,7 @@
 								</button>
 								<button
 									type="button"
-									class="comment-delete text-xs text-red-500 hover:text-red-700 dark:hover:text-red-300 transition-colors disabled:opacity-60"
+									class="comment-delete text-xs text-red-600 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200 transition-colors disabled:opacity-60"
 									:disabled="actionIds.has(reply.id)"
 									@click="confirmDelete(reply)"
 								>

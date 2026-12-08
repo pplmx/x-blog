@@ -309,7 +309,10 @@ describe("CommentList", () => {
 			const { wrapper } = await mountCommentList();
 			const link = wrapper.find('li[id="comment-1"] a[href="#comment-1"]');
 			expect(link.exists()).toBe(true);
-			expect(link.attributes("aria-label")).toBe("指向该评论的链接");
+			// The permalink's accessible name includes its visible date, so
+			// label-in-name passes while the link purpose stays explicit.
+			expect(link.attributes("aria-label")).toContain("2024");
+			expect(link.attributes("aria-label")).toContain("指向该评论的链接");
 			expect(link.text()).toContain("2024");
 		});
 

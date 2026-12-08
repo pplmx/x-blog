@@ -746,7 +746,7 @@ async function submitReply(id: number) {
 							</div>
 						</div>
 
-						<div class="text-xs text-gray-400 dark:text-gray-500 space-x-3">
+						<div class="text-xs text-gray-600 dark:text-gray-300 space-x-3">
 							<span>{{ comment.post_title }}</span>
 							<span>{{ comment.ip_address }}</span>
 							<span>{{

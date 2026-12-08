@@ -653,7 +653,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				role="status"
 				data-testid="resume-chip"
 			>
-				<Icon icon="lucide:bookmark" class="w-4 h-4 text-blue-500" />
+				<Icon icon="lucide:bookmark" class="w-4 h-4 text-blue-600" />
 				<span>{{ t("post.resumeReading", { percent: resumePercent }) }}</span>
 				<button
 					class="text-blue-600 dark:text-blue-400 font-medium hover:underline shrink-0"
@@ -684,7 +684,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 			data-testid="toc-fab"
 			@click="openToc"
 		>
-			<Icon icon="lucide:list-tree" class="w-4 h-4 text-blue-500" />
+			<Icon icon="lucide:list-tree" class="w-4 h-4 text-blue-600" />
 			{{ t("post.tableOfContents") }}
 		</button>
 
@@ -720,7 +720,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						<h2
 							class="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2"
 						>
-							<Icon icon="lucide:list-tree" class="w-4 h-4 text-blue-500" />
+							<Icon icon="lucide:list-tree" class="w-4 h-4 text-blue-600" />
 							{{ t("post.tableOfContents") }}
 						</h2>
 						<button
@@ -845,7 +845,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 								'block text-sm py-1.5 transition-all duration-200 border-l-2 -ml-[18px] pl-3',
 								activeTocId === item.id
 									? 'text-blue-600 dark:text-blue-400 border-blue-500 font-medium'
-									: 'text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300',
+									: 'text-gray-600 dark:text-gray-300 border-transparent hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300',
 							]"
 							@click="scrollToHeading"
 						>
@@ -861,7 +861,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				<header class="mb-10">
 					<NuxtLink
 						to="/"
-						class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors mb-6"
+						class="inline-flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors mb-6"
 					>
 						<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
 						{{ t("common.action.backHome") }}
@@ -888,11 +888,11 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							}}</span>
 							<span v-else>{{ post.series.title }}</span>
 						</NuxtLink>
-						<span class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+						<span class="text-xs text-gray-600 dark:text-gray-300 flex items-center gap-1">
 							<Icon icon="lucide:clock" class="w-3 h-3" />
 							{{ t("post.readingTime", { count: readingTime }) }}
 						</span>
-						<span class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+						<span class="text-xs text-gray-600 dark:text-gray-300 flex items-center gap-1">
 							<Icon icon="lucide:eye" class="w-3 h-3" />
 							{{ t("post.views", { count: post.views }) }}
 						</span>
@@ -901,7 +901,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
                  print-friendly route; the print button itself calls window.print(). -->
 						<NuxtLink
 							:to="`/posts/${post.slug}/print`"
-							class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
+							class="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
 							:aria-label="t('post.printPdf')"
 						>
 							<Icon icon="lucide:printer" class="w-3.5 h-3.5" />
@@ -912,7 +912,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
                  keyboard reader continues inside the discussion). -->
 						<a
 							href="#comments"
-							class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors"
+							class="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
 						>
 							<Icon icon="lucide:message-circle" class="w-3.5 h-3.5" />
 							{{ t("components.commentList.title") }}
@@ -927,7 +927,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						{{ post.title }}
 					</h1>
 
-					<div class="flex flex-wrap items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
+					<div class="flex flex-wrap items-center gap-4 text-sm text-gray-600 dark:text-gray-300">
 						<!-- Author byline: present only when the writing
                  admin chose a public pen name; links to their archive. The
                  inline follow control is the primary surface where
@@ -935,7 +935,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						<NuxtLink
 							v-if="post.author"
 							:to="`/authors/${post.author.id}`"
-							class="flex items-center gap-1.5 hover:text-blue-500 transition-colors"
+							class="flex items-center gap-1.5 hover:text-blue-600 transition-colors"
 						>
 							<img
 								v-if="post.author.avatar_url"
@@ -1041,11 +1041,11 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				<p
 					v-if="highlight.saved"
 					role="status"
-					class="mt-2 text-sm text-emerald-600 dark:text-emerald-400"
+					class="mt-2 text-sm text-emerald-700 dark:text-emerald-300"
 				>
 					{{ t("post.highlight.saved") }}
 				</p>
-				<p v-if="highlight.error" role="alert" class="mt-2 text-sm text-red-500">
+				<p v-if="highlight.error" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
 					{{ t("post.highlight.saveFailed") }}
 				</p>
 
@@ -1093,7 +1093,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						:disabled="likeLoading || (!isAuthenticated && likedThisPost) || pending"
 						:title="likedThisPost ? t('post.liked') : t('post.likes')"
 						:aria-pressed="likedThisPost ? 'true' : 'false'"
-						:aria-label="likedThisPost ? t('post.liked') : t('post.likes')"
+						:aria-label="t('post.likesCount', { count: post.likes ?? 0 })"
 						class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 border disabled:opacity-60 disabled:cursor-not-allowed"
 						:class="
 							likedThisPost
@@ -1117,7 +1117,9 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						{{ likedThisPost ? t("post.liked") : t("post.likes") }} ·
 						{{ t("post.likesCount", { count: post.likes ?? 0 }) }}
 					</span>
-					<span v-if="likeError" role="alert" class="text-sm text-red-500">{{ likeError }}</span>
+					<span v-if="likeError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+						likeError
+					}}</span>
 				</div>
 
 				<!-- Share -->
@@ -1130,7 +1132,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
              var to the prose wrapper; heading sizes intentionally stay so the
              hierarchy survives the scale. -->
 				<div class="mt-8 flex items-center gap-3">
-					<span class="text-sm text-gray-500 dark:text-gray-400">{{
+					<span class="text-sm text-gray-600 dark:text-gray-300">{{
 						t("post.density.label")
 					}}</span>
 					<span
@@ -1141,8 +1143,8 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						<button
 							type="button"
 							:disabled="densityMin"
-							:aria-label="t('post.density.decrease')"
-							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-sm text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+							:aria-label="`A− ${t('post.density.decrease')}`"
+							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 							@click="densityDecrease"
 						>
 							A−
@@ -1150,8 +1152,8 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						<button
 							type="button"
 							:disabled="densityMax"
-							:aria-label="t('post.density.increase')"
-							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-base text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+							:aria-label="`A+ ${t('post.density.increase')}`"
+							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-base text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 							@click="densityIncrease"
 						>
 							A+
@@ -1182,7 +1184,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<p
 						v-else
 						role="note"
-						class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800 text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2"
+						class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800 text-sm text-gray-600 dark:text-gray-300 flex items-center gap-2"
 					>
 						<Icon icon="lucide:message-square-off" class="w-4 h-4" />
 						{{ t("post.commentsClosed") }}
@@ -1198,7 +1200,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<h2
 						class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2"
 					>
-						<Icon icon="lucide:file-text" class="w-5 h-5 text-blue-500" />
+						<Icon icon="lucide:file-text" class="w-5 h-5 text-blue-600" />
 						{{ t("post.related") }}
 					</h2>
 					<div class="grid gap-4 sm:grid-cols-2">
@@ -1213,10 +1215,13 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							>
 								{{ rp.title }}
 							</h3>
-							<p v-if="rp.excerpt" class="text-sm text-gray-500 mt-2 line-clamp-2">
+							<p
+								v-if="rp.excerpt"
+								class="text-sm text-gray-600 dark:text-gray-400 mt-2 line-clamp-2"
+							>
 								{{ rp.excerpt }}
 							</p>
-							<div class="flex items-center gap-3 mt-3 text-xs text-gray-500 dark:text-gray-400">
+							<div class="flex items-center gap-3 mt-3 text-xs text-gray-600 dark:text-gray-300">
 								<span>{{ rp.category?.name }}</span>
 								<span>{{ t("post.views", { count: rp.views }) }}</span>
 							</div>
@@ -1263,10 +1268,13 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							>
 								{{ ap.title }}
 							</h3>
-							<p v-if="ap.excerpt" class="text-sm text-gray-500 mt-2 line-clamp-2">
+							<p
+								v-if="ap.excerpt"
+								class="text-sm text-gray-600 dark:text-gray-400 mt-2 line-clamp-2"
+							>
 								{{ ap.excerpt }}
 							</p>
-							<div class="flex items-center gap-3 mt-3 text-xs text-gray-500 dark:text-gray-400">
+							<div class="flex items-center gap-3 mt-3 text-xs text-gray-600 dark:text-gray-300">
 								<span v-if="ap.category">{{ ap.category.name }}</span>
 								<span>{{ t("post.views", { count: ap.views }) }}</span>
 							</div>
@@ -1309,10 +1317,13 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							>
 								{{ rp.title }}
 							</h3>
-							<p v-if="rp.excerpt" class="text-sm text-gray-500 mt-2 line-clamp-2">
+							<p
+								v-if="rp.excerpt"
+								class="text-sm text-gray-600 dark:text-gray-400 mt-2 line-clamp-2"
+							>
 								{{ rp.excerpt }}
 							</p>
-							<div class="flex items-center gap-3 mt-3 text-xs text-gray-500 dark:text-gray-400">
+							<div class="flex items-center gap-3 mt-3 text-xs text-gray-600 dark:text-gray-300">
 								<span>{{ rp.category?.name }}</span>
 								<span>{{ t("post.views", { count: rp.views }) }}</span>
 							</div>
@@ -1333,7 +1344,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-lg transition-all duration-200"
 					>
 						<span
-							class="inline-flex items-center gap-1.5 text-xs text-gray-400 group-hover:text-blue-500 transition-colors"
+							class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-blue-600 transition-colors"
 						>
 							<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
 							{{ t("post.previousPost") }}
@@ -1351,7 +1362,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-lg transition-all duration-200 sm:text-right"
 					>
 						<span
-							class="inline-flex items-center gap-1.5 text-xs text-gray-400 group-hover:text-blue-500 transition-colors sm:flex-row-reverse"
+							class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-blue-600 transition-colors sm:flex-row-reverse"
 						>
 							{{ t("post.nextPost") }}
 							<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
@@ -1390,7 +1401,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 								:series-id="seriesNav.series.id"
 								:series-title="seriesNav.series.title"
 							/>
-							<span class="text-xs text-gray-400">
+							<span class="text-xs text-gray-600 dark:text-gray-300">
 								{{
 									t("series.partLabel", { position: seriesNav.position, count: seriesNav.total })
 								}}
@@ -1404,7 +1415,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:shadow-lg transition-all duration-200"
 						>
 							<span
-								class="inline-flex items-center gap-1.5 text-xs text-gray-400 group-hover:text-indigo-500 transition-colors"
+								class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-indigo-600 transition-colors"
 							>
 								<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
 								{{ t("series.previousPart") }}
@@ -1421,7 +1432,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:shadow-lg transition-all duration-200 sm:text-right"
 						>
 							<span
-								class="inline-flex items-center gap-1.5 text-xs text-gray-400 group-hover:text-indigo-500 transition-colors sm:flex-row-reverse"
+								class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-indigo-600 transition-colors sm:flex-row-reverse"
 							>
 								{{ t("series.nextPart") }}
 								<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />

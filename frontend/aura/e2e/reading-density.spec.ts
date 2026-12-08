@@ -57,7 +57,7 @@ test.describe("Reading density ", () => {
 		const before = await bodyFontSize(page);
 
 		// A+ pushes the root var and grows the rendered body text.
-		await page.locator('button[aria-label="增大字号"]').click();
+		await page.locator('button[aria-label*="增大字号"]').click();
 		await expect.poll(() => rootVar(page)).toBe("1.1875");
 		await expect.poll(() => bodyFontSize(page)).toBeGreaterThan(before);
 
@@ -73,21 +73,21 @@ test.describe("Reading density ", () => {
 		await expect.poll(() => bodyFontSize(page)).toBeGreaterThan(before);
 
 		// A− back to the default scale on the fresh document.
-		await page.locator('button[aria-label="减小字号"]').click();
+		await page.locator('button[aria-label*="减小字号"]').click();
 		await expect.poll(() => rootVar(page)).toBe("1");
 	});
 
 	test("A− is disabled at the smallest size (bound)", async ({ page }) => {
 		await clearPreferenceOnce(page);
 		await openFirstPost(page);
-		const decrease = page.locator('button[aria-label="减小字号"]');
+		const decrease = page.locator('button[aria-label*="减小字号"]');
 
 		// One click: md -> sm, which is the floor — A− is now disabled...
 		await decrease.click();
 		await expect(decrease).toBeDisabled();
 
 		// ...but the other direction still works from the floor.
-		const increase = page.locator('button[aria-label="增大字号"]');
+		const increase = page.locator('button[aria-label*="增大字号"]');
 		await increase.click();
 		await expect(increase).toBeEnabled();
 	});

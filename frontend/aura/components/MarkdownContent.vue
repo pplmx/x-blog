@@ -547,7 +547,7 @@ function lineNumbers(code: string): number[] {
 </template>
 
 <style scoped>
-@reference "tailwindcss";
+@reference "../assets/css/main.css";
 .markdown-content {
 	@apply text-gray-800 dark:text-gray-200;
 	/* Reading density: the body font/leading are em-based so

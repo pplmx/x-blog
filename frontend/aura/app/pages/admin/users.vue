@@ -361,7 +361,7 @@ async function handleDelete(id: number) {
 						{{ t("admin.users.create") }}
 					</button>
 				</form>
-				<p class="text-xs text-gray-400 dark:text-gray-500 mt-3">
+				<p class="text-xs text-gray-600 dark:text-gray-300 mt-3">
 					{{ t("admin.users.hint") }}
 				</p>
 			</div>
@@ -460,7 +460,7 @@ async function handleDelete(id: number) {
 									:class="
 										user.display_name
 											? 'text-gray-600 dark:text-gray-300'
-											: 'text-gray-400 dark:text-gray-500'
+											: 'text-gray-600 dark:text-gray-300'
 									"
 								>
 									{{ user.display_name || t("admin.users.noPenName") }}
@@ -513,7 +513,7 @@ async function handleDelete(id: number) {
 									:class="
 										user.bio
 											? 'text-gray-600 dark:text-gray-300'
-											: 'text-gray-400 dark:text-gray-500'
+											: 'text-gray-600 dark:text-gray-300'
 									"
 									class="inline-block align-middle"
 								>

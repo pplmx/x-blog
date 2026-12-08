@@ -431,7 +431,7 @@ function typeBadgeClass(type: AllSearchItem["type"]): string {
 	const map: Record<AllSearchItem["type"], string> = {
 		post: "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300",
 		series: "bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-300",
-		page: "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300",
+		page: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
 		author: "bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300",
 	};
 	return map[type];
@@ -631,7 +631,7 @@ function goToPage(pg: number | string) {
 			<h2 class="text-xl font-semibold text-gray-700 dark:text-gray-300 mb-2">
 				{{ t("search.empty.title") }}
 			</h2>
-			<p class="text-gray-500 dark:text-gray-400 mb-6">
+			<p class="text-gray-600 dark:text-gray-300 mb-6">
 				{{ t("search.empty.hint") }}
 			</p>
 			<div class="w-full max-w-md">
@@ -652,7 +652,7 @@ function goToPage(pg: number | string) {
 					</div>
 					<button
 						type="button"
-						class="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-600"
+						class="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-700 dark:hover:bg-blue-800"
 						@click="handleSearchInput"
 					>
 						{{ t("search.submit") }}
@@ -661,13 +661,13 @@ function goToPage(pg: number | string) {
 				<div v-if="recentSearches.length" class="mt-6">
 					<div class="mb-2 flex items-center justify-between">
 						<span
-							class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400"
+							class="text-xs font-medium uppercase tracking-wide text-gray-600 dark:text-gray-300"
 						>
 							{{ t("search.recent.title") }}
 						</span>
 						<button
 							type="button"
-							class="-my-1 rounded px-1 py-1 text-xs text-gray-500 transition-colors hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:text-blue-400"
+							class="-my-1 rounded px-1 py-1 text-xs text-gray-600 transition-colors hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:text-blue-400"
 							@click="clearSearchHistory"
 						>
 							{{ t("search.recent.clear") }}
@@ -718,7 +718,7 @@ function goToPage(pg: number | string) {
 					</div>
 					<button
 						type="button"
-						class="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-600"
+						class="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:bg-blue-700 dark:hover:bg-blue-800"
 						@click="handleSearchInput"
 					>
 						{{ t("search.submit") }}
@@ -742,8 +742,8 @@ function goToPage(pg: number | string) {
 					class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
 					:class="
 						mode === 'posts'
-							? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm'
-							: 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+							? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-300 shadow-sm'
+							: 'text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200'
 					"
 					@click="setMode('posts')"
 				>
@@ -757,8 +757,8 @@ function goToPage(pg: number | string) {
 					class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
 					:class="
 						mode === 'comments'
-							? 'bg-white dark:bg-gray-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
-							: 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+							? 'bg-white dark:bg-gray-700 text-emerald-700 dark:text-emerald-300 shadow-sm'
+							: 'text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200'
 					"
 					@click="setMode('comments')"
 				>
@@ -772,8 +772,8 @@ function goToPage(pg: number | string) {
 					class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
 					:class="
 						mode === 'all'
-							? 'bg-white dark:bg-gray-700 text-violet-600 dark:text-violet-400 shadow-sm'
-							: 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+							? 'bg-white dark:bg-gray-700 text-violet-600 dark:text-violet-300 shadow-sm'
+							: 'text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200'
 					"
 					@click="setMode('all')"
 				>
@@ -797,7 +797,7 @@ function goToPage(pg: number | string) {
 						)
 					}}
 				</h1>
-				<p class="text-gray-500 dark:text-gray-400 mt-2">
+				<p class="text-gray-600 dark:text-gray-300 mt-2">
 					{{
 						t(
 							mode === "comments"
@@ -815,7 +815,7 @@ function goToPage(pg: number | string) {
            live in the URL so a filtered search is shareable. Posts-only — a
            comment search has no taxonomy/sort/date dimensions. -->
 			<div v-if="mode === 'posts'" class="flex flex-wrap items-end gap-3 mb-6">
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("search.filters.category") }}
 					<select
 						:value="filterCategory"
@@ -826,7 +826,7 @@ function goToPage(pg: number | string) {
 						<option v-for="c in categories" :key="c.id" :value="c.name">{{ c.name }}</option>
 					</select>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("search.filters.tag") }}
 					<select
 						:value="filterTag"
@@ -837,7 +837,7 @@ function goToPage(pg: number | string) {
 						<option v-for="tag in tags" :key="tag.id" :value="tag.name">{{ tag.name }}</option>
 					</select>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("search.filters.sort") }}
 					<select
 						:value="filterSort"
@@ -850,7 +850,7 @@ function goToPage(pg: number | string) {
 						<option value="views">{{ t("search.filters.sortViews") }}</option>
 					</select>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("search.filters.dateFrom") }}
 					<input
 						:value="filterDateFrom"
@@ -860,7 +860,7 @@ function goToPage(pg: number | string) {
 						@change="setFilter('date_from', ($event.target as HTMLInputElement).value)"
 					/>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("search.filters.dateTo") }}
 					<input
 						:value="filterDateTo"
@@ -920,7 +920,7 @@ function goToPage(pg: number | string) {
 				/>
 			</div>
 
-			<div v-else-if="activeError" role="alert" class="text-center py-12 text-gray-500">
+			<div v-else-if="activeError" role="alert" class="text-center py-12 text-gray-600">
 				<p class="mb-4">{{ t("search.error") }}</p>
 				<button
 					type="button"
@@ -954,7 +954,7 @@ function goToPage(pg: number | string) {
              blamed on the keywords — narrow a filter far enough and "try
              different keywords" misleads the reader away from the actual cause
              . Name the filter and offer the one-click reset. -->
-				<p class="text-sm text-gray-500 dark:text-gray-400">
+				<p class="text-sm text-gray-600 dark:text-gray-300">
 					{{
 						hasActiveFilters ? t("search.noResults.tryAdjustFilters") : t("search.noResults.hint")
 					}}
@@ -979,7 +979,7 @@ function goToPage(pg: number | string) {
 					:aria-label="t('search.suggest.label')"
 					class="mt-6 w-full max-w-md"
 				>
-					<p class="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
+					<p class="text-sm font-medium text-gray-600 dark:text-gray-300 mb-2">
 						{{ t("search.suggest.label") }}
 					</p>
 					<div class="flex flex-wrap justify-center gap-2">
@@ -991,7 +991,7 @@ function goToPage(pg: number | string) {
 							@click="applySuggestion(s.text)"
 						>
 							{{ s.text }}
-							<span v-if="s.hits > 1" class="text-xs text-blue-500 dark:text-blue-400">
+							<span v-if="s.hits > 1" class="text-xs text-blue-600 dark:text-blue-400">
 								{{ t("search.suggest.postsCount", { count: s.hits }) }}
 							</span>
 						</button>
@@ -1024,7 +1024,10 @@ function goToPage(pg: number | string) {
 						:key="post.id"
 						class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
 					>
-						<NuxtLink :to="`/posts/${post.slug}`" class="text-xl font-bold hover:text-blue-600">
+						<NuxtLink
+							:to="`/posts/${post.slug}`"
+							class="text-xl font-bold text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400"
+						>
 							{{ post.title }}
 						</NuxtLink>
 						<p
@@ -1035,7 +1038,7 @@ function goToPage(pg: number | string) {
 						<p v-else-if="post.excerpt" class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-2">
 							{{ post.excerpt }}
 						</p>
-						<div class="flex gap-4 mt-3 text-sm text-gray-500 dark:text-gray-400">
+						<div class="flex gap-4 mt-3 text-sm text-gray-600 dark:text-gray-300">
 							<span v-if="post.category">
 								{{ post.category.name }}
 							</span>
@@ -1057,9 +1060,9 @@ function goToPage(pg: number | string) {
 					>
 						<NuxtLink
 							:to="comment.post ? `/posts/${comment.post.slug}#comment-${comment.id}` : '#'"
-							class="inline-flex items-center gap-2 text-lg font-bold hover:text-emerald-600"
+							class="inline-flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-gray-100 hover:text-emerald-700 dark:hover:text-emerald-300"
 						>
-							<Icon icon="lucide:message-square" class="w-4 h-4 text-emerald-500 shrink-0" />
+							<Icon icon="lucide:message-square" class="w-4 h-4 text-emerald-700 shrink-0" />
 							{{ comment.post?.title ?? t("search.comments.orphanPost") }}
 						</NuxtLink>
 						<!-- The backend snippet is mark-safe (escaped before <mark>); go
@@ -1072,7 +1075,7 @@ function goToPage(pg: number | string) {
 						<p v-else class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-3">
 							{{ comment.content }}
 						</p>
-						<div class="flex flex-wrap gap-4 mt-3 text-sm text-gray-500 dark:text-gray-400">
+						<div class="flex flex-wrap gap-4 mt-3 text-sm text-gray-600 dark:text-gray-300">
 							<span class="inline-flex items-center gap-1">
 								<Icon icon="lucide:user" class="w-3.5 h-3.5" aria-hidden="true" />
 								{{ commentAuthorName(comment, t("components.commentList.readerNoName")) }}
@@ -1080,7 +1083,7 @@ function goToPage(pg: number | string) {
 							<span>
 								{{ formatPostDate(comment.created_at, locale) }}
 							</span>
-							<span class="text-emerald-500 dark:text-emerald-400">
+							<span class="text-emerald-700 dark:text-emerald-400">
 								{{ t("search.comments.jumpTo") }}
 							</span>
 						</div>
@@ -1107,7 +1110,10 @@ function goToPage(pg: number | string) {
 								{{ t(`search.allTypes.${item.type}`) }}
 							</span>
 						</div>
-						<NuxtLink :to="item.path" class="text-xl font-bold hover:text-blue-600">
+						<NuxtLink
+							:to="item.path"
+							class="text-xl font-bold text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400"
+						>
 							{{ item.title }}
 						</NuxtLink>
 						<p

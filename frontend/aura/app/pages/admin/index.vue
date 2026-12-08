@@ -646,13 +646,13 @@ const stats = computed(() => [
 			>
 				{{ t("admin.dashboard.title") }}
 			</h1>
-			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+			<p class="text-sm text-gray-600 dark:text-gray-300 mt-1">
 				{{ t("admin.dashboard.subtitle") }}
 			</p>
 		</div>
 
 		<!-- Data loads client-side after auth; brief loading hint -->
-		<div v-if="loading" class="mb-4 text-sm text-gray-500 dark:text-gray-400">
+		<div v-if="loading" class="mb-4 text-sm text-gray-600 dark:text-gray-300">
 			{{ t("admin.dashboard.loading") }}
 		</div>
 
@@ -667,7 +667,7 @@ const stats = computed(() => [
 			<div class="flex items-start gap-3">
 				<Icon
 					icon="lucide:alert-triangle"
-					class="w-5 h-5 mt-0.5 text-red-500 dark:text-red-400 shrink-0"
+					class="w-5 h-5 mt-0.5 text-red-700 dark:text-red-300 shrink-0"
 				/>
 				<div>
 					<p class="text-sm font-medium text-red-700 dark:text-red-300">
@@ -698,7 +698,7 @@ const stats = computed(() => [
 					class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 hover:shadow-lg hover:border-gray-200 dark:hover:border-gray-700 transition-all duration-200"
 				>
 					<div class="flex items-center justify-between mb-3">
-						<span class="text-sm font-medium text-gray-500 dark:text-gray-400">
+						<span class="text-sm font-medium text-gray-600 dark:text-gray-300">
 							{{ t(stat.labelKey) }}
 						</span>
 						<div :class="['p-2.5 rounded-xl', stat.bg]">
@@ -734,7 +734,7 @@ const stats = computed(() => [
 								{{ post.title }}
 							</span>
 							<span
-								class="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1 shrink-0"
+								class="text-sm text-gray-600 dark:text-gray-300 flex items-center gap-1 shrink-0"
 							>
 								<Icon icon="lucide:eye" class="w-4 h-4" />
 								{{ post.views || 0 }}
@@ -771,7 +771,7 @@ const stats = computed(() => [
 								:style="{ width: (postsInCategory(cat.id) / (posts.length || 1)) * 100 + '%' }"
 							/>
 						</div>
-						<span class="text-sm text-gray-500 dark:text-gray-400 w-8 text-right">
+						<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">
 							{{ postsInCategory(cat.id) }}
 						</span>
 					</div>
@@ -790,14 +790,16 @@ const stats = computed(() => [
 				<Icon icon="lucide:heart" class="w-5 h-5 text-rose-500" />
 				{{ t("admin.dashboard.follows.title") }}
 			</h3>
-			<p class="text-xs text-gray-400 mb-4">{{ t("admin.dashboard.follows.note") }}</p>
+			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
+				{{ t("admin.dashboard.follows.note") }}
+			</p>
 
 			<div class="grid gap-4 sm:grid-cols-2 mb-4">
 				<div class="rounded-xl border border-gray-100 dark:border-gray-800 p-4">
 					<div class="text-2xl font-bold text-gray-900 dark:text-gray-100">
 						{{ followStats.total_series_follows }}
 					</div>
-					<div class="text-xs text-gray-500 mt-1">
+					<div class="text-xs text-gray-600 dark:text-gray-300 mt-1">
 						{{ t("admin.dashboard.follows.totalSeries") }}
 					</div>
 				</div>
@@ -805,7 +807,7 @@ const stats = computed(() => [
 					<div class="text-2xl font-bold text-gray-900 dark:text-gray-100">
 						{{ followStats.total_category_follows }}
 					</div>
-					<div class="text-xs text-gray-500 mt-1">
+					<div class="text-xs text-gray-600 dark:text-gray-300 mt-1">
 						{{ t("admin.dashboard.follows.totalCategories") }}
 					</div>
 				</div>
@@ -827,10 +829,14 @@ const stats = computed(() => [
 									:style="{ width: followPct(s.count) + '%' }"
 								/>
 							</div>
-							<span class="text-sm text-gray-500 w-8 text-right">{{ s.count }}</span>
+							<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{
+								s.count
+							}}</span>
 						</div>
 					</div>
-					<p v-else class="text-sm text-gray-400">{{ t("admin.dashboard.follows.emptySeries") }}</p>
+					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+						{{ t("admin.dashboard.follows.emptySeries") }}
+					</p>
 				</div>
 				<div>
 					<h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
@@ -851,10 +857,12 @@ const stats = computed(() => [
 									:style="{ width: followPct(c.count) + '%' }"
 								/>
 							</div>
-							<span class="text-sm text-gray-500 w-8 text-right">{{ c.count }}</span>
+							<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{
+								c.count
+							}}</span>
 						</div>
 					</div>
-					<p v-else class="text-sm text-gray-400">
+					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
 						{{ t("admin.dashboard.follows.emptyCategories") }}
 					</p>
 				</div>
@@ -868,7 +876,9 @@ const stats = computed(() => [
 				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
 					{{ t("admin.dashboard.follows.title") }}
 				</h3>
-				<p class="text-xs text-gray-400">{{ t("admin.dashboard.analyticsFailed") }}</p>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
 			</div>
 			<button
 				type="button"
@@ -890,7 +900,9 @@ const stats = computed(() => [
 				<Icon icon="lucide:search" class="w-5 h-5 text-sky-500" />
 				{{ t("admin.dashboard.searches.title") }}
 			</h3>
-			<p class="text-xs text-gray-400 mb-4">{{ t("admin.dashboard.searches.note") }}</p>
+			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
+				{{ t("admin.dashboard.searches.note") }}
+			</p>
 
 			<div v-if="topSearches.length" class="space-y-3">
 				<div v-for="s in topSearches" :key="s.query" class="flex items-center gap-3">
@@ -903,10 +915,12 @@ const stats = computed(() => [
 							:style="{ width: searchPct(s.count) + '%' }"
 						/>
 					</div>
-					<span class="text-sm text-gray-500 w-8 text-right">{{ s.count }}</span>
+					<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{ s.count }}</span>
 				</div>
 			</div>
-			<p v-else class="text-sm text-gray-400">{{ t("admin.dashboard.searches.empty") }}</p>
+			<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+				{{ t("admin.dashboard.searches.empty") }}
+			</p>
 		</div>
 		<div
 			v-else-if="isAnalyticsFailed('searches')"
@@ -916,7 +930,9 @@ const stats = computed(() => [
 				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
 					{{ t("admin.dashboard.searches.title") }}
 				</h3>
-				<p class="text-xs text-gray-400">{{ t("admin.dashboard.analyticsFailed") }}</p>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
 			</div>
 			<button
 				type="button"
@@ -937,7 +953,7 @@ const stats = computed(() => [
 			>
 				<Icon icon="lucide:message-square" class="w-5 h-5 text-emerald-500" />
 				{{ t("admin.dashboard.comments.title") }}
-				<span class="ml-auto text-sm font-normal text-gray-500">
+				<span class="ml-auto text-sm font-normal text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.comments.total", { n: commentActivity.total }) }}
 				</span>
 			</h3>
@@ -954,7 +970,7 @@ const stats = computed(() => [
 					/>
 				</div>
 			</div>
-			<div class="flex justify-between text-[10px] text-gray-400 mt-1">
+			<div class="flex justify-between text-[10px] text-gray-600 dark:text-gray-300 mt-1">
 				<span>{{ commentDayShort(commentActivity.series[0]?.day ?? "") }}</span>
 				<span>{{
 					commentDayShort(commentActivity.series[commentActivity.series.length - 1]?.day ?? "")
@@ -979,7 +995,7 @@ const stats = computed(() => [
 						>
 							{{ cp.title }}
 						</NuxtLink>
-						<span class="text-gray-400 text-xs flex items-center gap-1 shrink-0">
+						<span class="text-gray-600 dark:text-gray-300 text-xs flex items-center gap-1 shrink-0">
 							<Icon icon="lucide:message-square" class="w-3.5 h-3.5" />
 							{{ cp.count }}
 						</span>
@@ -995,7 +1011,9 @@ const stats = computed(() => [
 				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
 					{{ t("admin.dashboard.comments.title") }}
 				</h3>
-				<p class="text-xs text-gray-400">{{ t("admin.dashboard.analyticsFailed") }}</p>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
 			</div>
 			<button
 				type="button"
@@ -1016,7 +1034,7 @@ const stats = computed(() => [
 			>
 				<Icon icon="lucide:trending-up" class="w-5 h-5 text-blue-500" />
 				{{ t("admin.dashboard.trend.title") }}
-				<span class="ml-auto text-sm font-normal text-gray-500">
+				<span class="ml-auto text-sm font-normal text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.trend.total", { n: viewsTrend.total }) }}
 				</span>
 			</h3>
@@ -1033,7 +1051,7 @@ const stats = computed(() => [
 					/>
 				</div>
 			</div>
-			<div class="flex justify-between text-[10px] text-gray-400 mt-1">
+			<div class="flex justify-between text-[10px] text-gray-600 dark:text-gray-300 mt-1">
 				<span>{{ trendDayShort(viewsTrend.series[0]?.day ?? "") }}</span>
 				<span>{{ trendDayShort(viewsTrend.series[viewsTrend.series.length - 1]?.day ?? "") }}</span>
 			</div>
@@ -1056,7 +1074,7 @@ const stats = computed(() => [
 						>
 							{{ tp.title }}
 						</NuxtLink>
-						<span class="text-gray-400 text-xs flex items-center gap-1 shrink-0">
+						<span class="text-gray-600 dark:text-gray-300 text-xs flex items-center gap-1 shrink-0">
 							<Icon icon="lucide:eye" class="w-3.5 h-3.5" />
 							{{ tp.views }}
 						</span>
@@ -1072,7 +1090,9 @@ const stats = computed(() => [
 				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
 					{{ t("admin.dashboard.trend.title") }}
 				</h3>
-				<p class="text-xs text-gray-400">{{ t("admin.dashboard.analyticsFailed") }}</p>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
 			</div>
 			<button
 				type="button"
@@ -1096,7 +1116,7 @@ const stats = computed(() => [
 					<Icon icon="lucide:clock" class="w-5 h-5 text-green-500" />
 					{{ t("admin.dashboard.recentPosts.title") }}
 				</h3>
-				<div v-if="recentPosts.length === 0" class="text-gray-500 dark:text-gray-400 text-sm">
+				<div v-if="recentPosts.length === 0" class="text-gray-600 dark:text-gray-300 text-sm">
 					{{ t("admin.dashboard.recentPosts.empty") }}
 				</div>
 				<div v-else class="space-y-2">
@@ -1112,11 +1132,11 @@ const stats = computed(() => [
 							>
 								{{ post.title }}
 							</p>
-							<p class="text-sm text-gray-500 dark:text-gray-400">
+							<p class="text-sm text-gray-600 dark:text-gray-300">
 								{{ formatPostDate(effectivePublishTs(post), locale) }}
 							</p>
 						</div>
-						<div class="flex items-center gap-3 text-sm text-gray-400 dark:text-gray-500">
+						<div class="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
 							<span class="flex items-center gap-1">
 								<Icon icon="lucide:eye" class="w-4 h-4" />
 								{{ post.views || 0 }}
@@ -1139,7 +1159,10 @@ const stats = computed(() => [
 				>
 					<Icon icon="lucide:message-square" class="w-5 h-5 text-red-500" />
 					{{ t("admin.dashboard.pendingComments.title") }}
-					<span v-if="pendingCommentsCount > 0" class="ml-auto text-sm font-normal text-gray-500">
+					<span
+						v-if="pendingCommentsCount > 0"
+						class="ml-auto text-sm font-normal text-gray-600 dark:text-gray-300"
+					>
 						{{ t("admin.dashboard.pendingComments.count", { n: pendingCommentsCount }) }}
 					</span>
 				</h3>
@@ -1151,7 +1174,7 @@ const stats = computed(() => [
 				</div>
 				<div
 					v-if="recentPendingComments.length === 0"
-					class="text-gray-500 dark:text-gray-400 text-sm"
+					class="text-gray-600 dark:text-gray-300 text-sm"
 				>
 					{{ t("admin.dashboard.pendingComments.empty") }}
 				</div>
@@ -1166,8 +1189,11 @@ const stats = computed(() => [
 								<span class="font-medium text-gray-900 dark:text-gray-100">{{
 									comment.nickname
 								}}</span>
-								<span class="text-gray-400 mx-1">·</span>
-								<NuxtLink :to="`/admin/comments`" class="text-blue-500 hover:text-blue-600">
+								<span class="text-gray-600 dark:text-gray-300 mx-1">·</span>
+								<NuxtLink
+									:to="`/admin/comments`"
+									class="text-blue-700 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200"
+								>
 									{{ comment.post_title }}
 								</NuxtLink>
 							</div>
@@ -1213,7 +1239,7 @@ const stats = computed(() => [
 				<Icon icon="lucide:download" class="w-5 h-5 text-indigo-500" />
 				{{ t("admin.dashboard.export.title") }}
 			</h3>
-			<p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+			<p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
 				{{ t("admin.dashboard.export.subtitle") }}
 			</p>
 			<div
@@ -1225,7 +1251,7 @@ const stats = computed(() => [
 
 			<!-- Export filters -->
 			<div class="flex flex-wrap items-end gap-3 mb-4">
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.export.postStatus") }}
 					<select
 						v-model="exportStatus"
@@ -1237,7 +1263,7 @@ const stats = computed(() => [
 						<option value="scheduled">{{ t("admin.dashboard.export.scheduled") }}</option>
 					</select>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.export.commentStatus") }}
 					<select
 						v-model="exportApproved"
@@ -1248,7 +1274,7 @@ const stats = computed(() => [
 						<option value="pending">{{ t("admin.dashboard.export.pending") }}</option>
 					</select>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.export.fromDate") }}
 					<input
 						v-model="exportDateFrom"
@@ -1257,7 +1283,7 @@ const stats = computed(() => [
 						class="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
 					/>
 				</label>
-				<label class="flex flex-col gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.export.toDate") }}
 					<input
 						v-model="exportDateTo"
@@ -1309,7 +1335,7 @@ const stats = computed(() => [
 				<Icon icon="lucide:archive" class="w-5 h-5 text-amber-500" />
 				{{ t("admin.dashboard.backup.title") }}
 			</h3>
-			<p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+			<p class="text-sm text-gray-600 dark:text-gray-300 mb-4">
 				{{ t("admin.dashboard.backup.subtitle") }}
 			</p>
 			<div
@@ -1360,7 +1386,7 @@ const stats = computed(() => [
 		</div>
 
 		<!-- Data freshness -->
-		<div class="text-xs text-gray-400 dark:text-gray-600 text-right">
+		<div class="text-xs text-gray-600 dark:text-gray-300 text-right">
 			{{ t("admin.dashboard.updatedAt", { time: loadedAt }) }}
 		</div>
 	</div>

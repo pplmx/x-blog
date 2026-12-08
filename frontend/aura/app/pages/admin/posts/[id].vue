@@ -1322,7 +1322,7 @@ function handleFileInput(e: Event) {
 						</div>
 						<div
 							v-if="visibleEditorTags.length === 0"
-							class="text-sm text-gray-400 dark:text-gray-500 mb-2"
+							class="text-sm text-gray-600 dark:text-gray-300 mb-2"
 						>
 							{{ t("admin.postEdit.noMatchingTags") }}
 						</div>
@@ -1567,7 +1567,7 @@ function handleFileInput(e: Event) {
 					</div>
 				</div>
 
-				<p class="text-xs text-gray-400 dark:text-gray-500 mt-2">
+				<p class="text-xs text-gray-600 dark:text-gray-300 mt-2">
 					{{ t("admin.postEdit.contentHint") }}
 				</p>
 			</div>
@@ -1729,7 +1729,7 @@ function handleFileInput(e: Event) {
 							:style="{ height: `${Math.max(2, (point.views / trendMax) * 100)}%` }"
 						/>
 					</div>
-					<p class="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
+					<p class="mt-1 text-[10px] text-gray-600 dark:text-gray-300">
 						{{ t("admin.postEdit.readingTrend.hint") }}
 					</p>
 				</template>

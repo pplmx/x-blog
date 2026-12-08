@@ -101,7 +101,7 @@ onUnmounted(() => {
 			<Icon :icon="icon" class="h-4 w-4" :class="{ 'animate-spin': busy }" />
 			<span>{{ label }}</span>
 		</button>
-		<p class="mt-1 px-4 text-xs text-gray-400 dark:text-gray-500">
+		<p class="mt-1 px-4 text-xs text-gray-600 dark:text-gray-300">
 			{{ t("admin.moderationPush.hint") }}
 		</p>
 		<p v-if="errorVisible" role="alert" class="mt-1 px-4 text-xs text-red-600 dark:text-red-400">

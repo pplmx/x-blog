@@ -2,6 +2,10 @@
 @import "./theme.pcss";
 @import "./code-theme.pcss";
 
+/* The app toggles `.dark` on <html> (useTheme); make Tailwind's dark
+   utilities follow that class instead of the OS media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
 	html {
 		scroll-behavior: smooth;

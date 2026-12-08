@@ -386,7 +386,7 @@ async function handleDelete(id: number) {
 							>
 								{{ s.description }}
 							</p>
-							<p class="text-xs text-gray-400 dark:text-gray-500 mt-1 font-mono">
+							<p class="text-xs text-gray-600 dark:text-gray-300 mt-1 font-mono">
 								/series/{{ s.slug }}
 							</p>
 						</div>

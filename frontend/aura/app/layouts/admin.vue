@@ -383,7 +383,7 @@ onBeforeUnmount(() => {
 
 					<NuxtLink
 						to="/"
-						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200"
+						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200"
 						@click="sidebarOpen = false"
 					>
 						<Icon icon="lucide:arrow-left" class="w-4 h-4" />
@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
                ignored the saved preference until this addition (deep-dive). -->
 					<button
 						type="button"
-						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200 w-full"
+						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200 w-full"
 						@click="toggleTheme"
 						:aria-label="isDark ? t('common.theme.toggleLight') : t('common.theme.toggleDark')"
 					>
@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
 
 					<button
 						type="button"
-						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200 w-full"
+						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-all duration-200 w-full"
 						@click="showPasswordModal = true"
 					>
 						<Icon icon="lucide:key-round" class="w-4 h-4" />
@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
 
 					<button
 						type="button"
-						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-all duration-200 w-full"
+						class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-all duration-200 w-full"
 						@click="logout"
 					>
 						<Icon icon="lucide:log-out" class="w-4 h-4" />
@@ -536,7 +536,9 @@ onBeforeUnmount(() => {
 							/>
 						</div>
 
-						<div v-if="passwordError" class="text-sm text-red-500">{{ passwordError }}</div>
+						<div v-if="passwordError" class="text-sm text-red-700 dark:text-red-300">
+							{{ passwordError }}
+						</div>
 
 						<div class="flex gap-3 pt-2">
 							<button

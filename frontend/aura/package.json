@@ -22,6 +22,7 @@
 		"format": "vp fmt",
 		"format:check": "vp fmt --check",
 		"test:e2e": "playwright test",
+		"test:e2e:a11y": "playwright test e2e/a11y.spec.ts",
 		"test:e2e:ui": "playwright test --ui",
 		"test:e2e:headed": "playwright test --headed",
 		"gen:api": "sh api/gen-api.sh"
@@ -41,6 +42,7 @@
 		"vue-router": "^5.6.1"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@iconify-json/lucide": "^1.2.164",
 		"@playwright/test": "^1.65.2",
 		"@testing-library/vue": "^8.1.0",

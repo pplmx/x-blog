@@ -175,7 +175,10 @@ async function handleLogin() {
 				</button>
 			</form>
 			<div class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 text-center">
-				<NuxtLink to="/" class="text-sm text-gray-500 hover:text-blue-600 transition-colors">
+				<NuxtLink
+					to="/"
+					class="text-sm text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
+				>
 					← {{ t("admin.login.backToBlog") }}
 				</NuxtLink>
 			</div>

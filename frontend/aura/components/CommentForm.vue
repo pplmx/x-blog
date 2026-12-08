@@ -229,14 +229,14 @@
 					ref="previewEl"
 					class="comment-body comment-preview min-h-16 px-3 py-2 border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 rounded-lg text-sm text-gray-700 dark:text-gray-300"
 				>
-					<p v-if="!form.content.trim()" class="text-gray-400 dark:text-gray-500">
+					<p v-if="!form.content.trim()" class="text-gray-600 dark:text-gray-300">
 						{{ t("components.commentForm.previewEmpty") }}
 					</p>
 					<div v-else v-html="previewHtml"></div>
 				</div>
 
 				<!-- Markdown hint: comments render as sanitized Markdown. -->
-				<p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
+				<p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
 					<Icon icon="lucide:braces" class="w-3 h-3 inline mr-0.5" />
 					{{ t("components.commentForm.markdownHint") }}
 				</p>
