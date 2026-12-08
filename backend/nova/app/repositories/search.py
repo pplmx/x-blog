@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.config import settings
-from app.search_index import MAX_ROUTE_CANDIDATE_IDS, decide_term_route, is_routeable_term
+from app.search_index import decide_term_route, is_routeable_term
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 
@@ -36,7 +36,7 @@ def _log_route(route: str, reason: str, candidate_count: int | None, term_count:
                 "reason": reason,
                 "candidate_count": candidate_count,
                 "term_count": term_count,
-                "limit": min(settings.search_router_candidate_limit, MAX_ROUTE_CANDIDATE_IDS),
+                "limit": settings.search_router_candidate_limit,
                 "plan_ms": round(plan_ms, 2),
             },
             separators=(",", ":"),
@@ -102,7 +102,7 @@ async def search_posts(
     # sidecar returns a candidate superset (including unindexed posts); the
     # existing exact ILIKE clauses below remain the verifier. Empty means the
     # index proved there cannot be a match; None means keep the full scan.
-    candidate_ids: list[int] | None = None
+    candidate_condition = None
     if _has_cjk(query):
         plan_started = time.perf_counter()
         candidate_count: int | None = None
@@ -120,13 +120,13 @@ async def search_posts(
                 now,
             )
             candidate_count = decision.candidate_count
-            if decision.ids is None:
+            if decision.condition is None:
                 route, reason = "fallback", decision.reason
-            elif decision.ids == []:
+            elif decision.candidate_count == 0:
                 route, reason = "empty", decision.reason
             else:
                 route, reason = "candidate", decision.reason
-                candidate_ids = decision.ids
+                candidate_condition = decision.condition
         plan_ms = (time.perf_counter() - plan_started) * 1000
         _log_route(route, reason, candidate_count, len(terms), plan_ms)
         if route == "empty":
@@ -150,6 +150,8 @@ async def search_posts(
         filters.append(_effective_publish_col() >= date_from)
     if date_to is not None:
         filters.append(_effective_publish_col() <= date_to)
+    if candidate_condition is not None:
+        filters.append(candidate_condition)
 
     # Sort applied below per dialect branch (tsvector relevance is a real
     # metric; the CJK substring path has none, so "relevance" degrades to
@@ -219,9 +221,6 @@ async def search_posts(
             and_(or_(*(field.ilike(f"%{escape_like_pattern(term)}%", escape="\\") for field in fields)))
             for term in terms
         ]
-        if candidate_ids is not None:
-            term_clauses.append(models.Post.id.in_(candidate_ids))
-
         stmt = (
             select(models.Post)
             .where(and_(*term_clauses))

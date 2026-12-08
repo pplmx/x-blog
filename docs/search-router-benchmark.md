@@ -16,6 +16,14 @@ The backfill must also set `search_index_state.ready = true`; the script does
 that after a complete refresh. Without it the router retains the unindexed-post
 safety union and is intentionally slower.
 
+> **Historical measurements.** The tables below were collected with the
+> previous ID-list implementation, which hard-capped candidates at 20,000 to
+> stay under asyncpg's bind-parameter limit. The current implementation applies
+> a correlated `EXISTS` condition in the search query and has no ID-list cap;
+> re-run this benchmark on the 50k corpus before changing the default
+> threshold. The 50,000-threshold sweep point is included so the 36,733-candidate
+> bucket can be measured without the old failure mode.
+
 ## Dataset
 
 - 50,000 posts, 3,176,463 distinct post bigrams
@@ -76,16 +84,18 @@ back, but remains dominated by the existing scan.
 
 ## Decision
 
-- Keep the **20,000** default candidate limit. Every measured candidate set
-  below it was faster through the router than through fallback; 18,396
-  candidates costs ~2.5 s versus ~5.7 s fallback.
-- The limit is capped at **20,000 IDs**. `asyncpg` rejects more than 32,767
-  bind arguments in one statement; a 36,733-ID `IN` list failed during the
-  earlier sweep. The hard cap prevents a configured limit from turning a
-  search into a 500.
-- A lower 10,000 limit leaves the 18k bucket on the 5.7 s fallback; a higher
-  limit cannot route the 36k bucket with the current ID-list implementation.
-  A future subquery/CTE implementation could revisit the cap.
+- Keep the **20,000** default candidate limit as a latency policy until a
+  fresh run of the new condition-based implementation justifies a change.
+  Every measured candidate set below it was faster through the router than
+  through fallback; 18,396 candidates costs ~2.5 s versus ~5.7 s fallback.
+- The old hard cap existed only because candidates were fetched into an
+  asyncpg `IN` list. The current SQL condition removes that ceiling and the
+  failure mode; the threshold is now purely a performance choice, not a
+  correctness limit.
+- A lower 10,000 limit leaves the 18k bucket on the 5.7 s fallback. The old
+  ID-list implementation could not route the 36k bucket; the new implementation
+  can with a higher threshold, but it must be re-benchmarked before changing
+  the default.
 - Broad common terms, mixed CJK/ASCII terms, one-character terms, and
   multi-term queries remain fallback by design. Their measured latency is
   unchanged (within noise); they need separate tokenizer/trigram or caching

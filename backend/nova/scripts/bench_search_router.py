@@ -28,7 +28,7 @@ os.environ.setdefault("JWT_SECRET_KEY", "search-router-bench-secret")
 
 from app.config import settings  # noqa: E402
 from app.repositories.search import search_posts  # noqa: E402
-from app.search_index import MAX_ROUTE_CANDIDATE_IDS, decide_term_route  # noqa: E402
+from app.search_index import decide_term_route  # noqa: E402
 
 CASES = [
     ("rare 4-char", "龘靐龘靐"),
@@ -45,7 +45,7 @@ CASES = [
     ("ascii", "python"),
 ]
 SWEEP_TERMS = ["龘靐龘靐", "龘龖", "龗龘", "靐龖", "龘龗", "龖靐"]
-THRESHOLDS = (100, 1_000, 5_000, 10_000, 20_000)
+THRESHOLDS = (100, 1_000, 5_000, 10_000, 20_000, 50_000)
 REPEATS = 3
 
 
@@ -79,11 +79,12 @@ async def main() -> None:
     engine = create_async_engine(_async_url(url).render_as_string(hide_password=False), pool_size=3)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     now = datetime.now(UTC).replace(tzinfo=None)
+    default_threshold = settings.search_router_candidate_limit
 
     try:
         async with factory() as db:
             print("== route decisions (current limit) ==")
-            settings.search_router_candidate_limit = MAX_ROUTE_CANDIDATE_IDS
+            settings.search_router_candidate_limit = default_threshold
             for label, term in CASES:
                 if any(ch.isascii() for ch in term) or len(term) < 2:
                     print(f"  {label:<18} {term:<12} not-routeable")
@@ -107,7 +108,7 @@ async def main() -> None:
                 rows[term] = int(result[1])
 
             settings.search_router_enabled = True
-            settings.search_router_candidate_limit = MAX_ROUTE_CANDIDATE_IDS
+            settings.search_router_candidate_limit = default_threshold
             for label, term in CASES:
                 ms, _ = await bench(lambda term=term: search_posts(db, term, limit=10))
                 print(f"  {label:<21} {off[term]:>9.2f} {ms:>9.2f} {ms - off[term]:>+9.2f} {rows[term]:>6}")

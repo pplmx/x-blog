@@ -15,22 +15,23 @@ from datetime import datetime
 
 from sqlalchemy import delete, exists, false, func, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app import models
 
 _CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
 
-# asyncpg rejects more than 32,767 bind arguments in one statement. Keep a
-# comfortable margin for the ILIKE/scheduled/page parameters and never build
-# an IN list larger than this; the configured threshold may be higher.
-MAX_ROUTE_CANDIDATE_IDS = 20_000
-
 
 @dataclass(frozen=True)
 class RouteDecision:
-    """Outcome of one conservative route attempt."""
+    """Outcome of one conservative route attempt.
 
-    ids: list[int] | None
+    ``condition`` is a correlated SQL predicate over ``models.Post``; applying
+    it directly avoids fetching a candidate ID list (and its asyncpg bind-parameter
+    ceiling) before the real search query runs.
+    """
+
+    condition: ColumnElement[bool] | None
     reason: str
     candidate_count: int | None
 
@@ -75,10 +76,10 @@ async def decide_term_route(
 ) -> RouteDecision:
     """Decide whether a pure-CJK term can use the sidecar.
 
-    ``ids`` is a candidate superset, ``[]`` means the sidecar proved an empty
-    match, and ``None`` means the caller must keep the original full scan.
-    ``reason`` is deliberately stable so route decisions can be logged and
-    counted without exposing the search term.
+    ``condition`` is the candidate superset predicate; ``None`` means the
+    caller must keep the original full scan. A zero-count condition means the
+    sidecar proved an empty match. ``reason`` is deliberately stable so route
+    decisions can be logged and counted without exposing the search term.
     """
     if not is_routeable_term(term):
         return RouteDecision(None, "not_routeable", None)
@@ -120,21 +121,7 @@ async def decide_term_route(
         candidate_condition = public & (rare_exists | unindexed)
 
     total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
-    effective_limit = min(max(0, threshold), MAX_ROUTE_CANDIDATE_IDS)
-    if total > effective_limit:
+    if total > max(0, threshold):
         return RouteDecision(None, "candidate_limit", int(total))
-    rows = await db.execute(select(models.Post.id).where(candidate_condition).limit(effective_limit))
-    ids = [int(row[0]) for row in rows.all()]
-    if not ids:
-        return RouteDecision([], "missing_bigram" if chosen is None else "empty", 0)
-    return RouteDecision(ids, "missing_bigram" if chosen is None else "candidate", int(total))
-
-
-async def plan_term_route(
-    db: AsyncSession,
-    term: str,
-    threshold: int,
-    now: datetime,
-) -> list[int] | None:
-    """Compatibility wrapper for callers that only need candidate ids."""
-    return (await decide_term_route(db, term, threshold, now)).ids
+    reason = "missing_bigram" if chosen is None else ("empty" if total == 0 else "candidate")
+    return RouteDecision(candidate_condition, reason, int(total))

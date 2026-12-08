@@ -30,11 +30,14 @@ candidate set. Therefore:
   populated.
 
 A candidate set is used only when its public count is at most
-`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `20000`, hard-capped at 20,000
-candidate IDs for asyncpg's bind limit). The exact `ILIKE` clauses still run
-over that candidate set; if the rarest bigram is absent, the planner can prove
-an empty result without scanning. Rows are replaced with the post in the same
-transaction on create/update/clone/restore/backup-restore and removed on delete.
+`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `20000`). The planner applies the
+candidate condition directly in the search query as a correlated `EXISTS`
+predicate; it does not fetch an ID list first, so there is no asyncpg bind-param
+ceiling and no hard cap on the configured threshold. The exact `ILIKE` clauses
+still run over that candidate set; if the rarest bigram is absent, the planner
+can prove an empty result without scanning. Rows are replaced with the post in
+the same transaction on create/update/clone/restore/backup-restore and removed
+on delete.
 A complete backfill sets `search_index_state.ready`; while it is false the
 planner keeps the unindexed-post candidate union.
 
@@ -54,7 +57,7 @@ Configuration:
 
 ```bash
 SEARCH_ROUTER_ENABLED=true             # default
-SEARCH_ROUTER_CANDIDATE_LIMIT=20000    # default; hard cap 20k IDs
+SEARCH_ROUTER_CANDIDATE_LIMIT=20000    # default latency threshold; no ID-list cap
 ```
 
 Set `SEARCH_ROUTER_ENABLED=false` to force the original path without a

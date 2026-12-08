@@ -6,12 +6,13 @@ import json
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
 
 from app import models
 from app.repositories import create_post, delete_post, search_posts, update_post
 from app.repositories._base import utc_now_naive
 from app.schemas import PostCreate, PostUpdate
-from app.search_index import decide_term_route, is_routeable_term, plan_term_route
+from app.search_index import decide_term_route, is_routeable_term
 
 
 async def _create(db_session, slug: str, content: str, title: str = "标题") -> models.Post:
@@ -19,6 +20,14 @@ async def _create(db_session, slug: str, content: str, title: str = "标题") ->
         db_session,
         PostCreate(title=title, slug=slug, content=content, published=True),
     )
+
+
+async def _route_ids(db_session, decision) -> list[int] | None:
+    """Materialize a route condition for assertions (production never does)."""
+    if decision.condition is None:
+        return None
+    rows = await db_session.execute(select(models.Post.id).where(decision.condition))
+    return [int(row[0]) for row in rows.all()]
 
 
 class TestBigramMaintenance:
@@ -68,21 +77,25 @@ class TestRoutePlanner:
         other = await _create(db_session, "router-other", "缓存策略与索引")
         assert is_routeable_term("评论系统") is True
 
-        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        ids = await _route_ids(
+            db_session, await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        )
         assert ids == [post.id]
         assert other.id not in ids
 
     async def test_threshold_falls_back_to_full_scan(self, db_session):
         first = await _create(db_session, "router-broad-1", "评论系统")
         second = await _create(db_session, "router-broad-2", "评论系统")
-        assert await plan_term_route(db_session, "评论系统", threshold=1, now=utc_now_naive()) is None
+        assert (await decide_term_route(db_session, "评论系统", threshold=1, now=utc_now_naive())).condition is None
         found, total = await search_posts(db_session, "评论系统")
         assert total == 2
         assert {p.id for p in found} == {first.id, second.id}
 
     async def test_missing_bigram_proves_empty_match(self, db_session):
         await _create(db_session, "router-none", "缓存策略与索引")
-        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        ids = await _route_ids(
+            db_session, await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        )
         assert ids == []
         found, total = await search_posts(db_session, "评论系统")
         assert found == []
@@ -99,7 +112,9 @@ class TestRoutePlanner:
         db_session.add(unindexed)
         await db_session.commit()
 
-        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        ids = await _route_ids(
+            db_session, await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        )
         assert ids is not None
         assert set(ids) == {indexed.id, unindexed.id}
 
@@ -112,7 +127,7 @@ class TestRoutePlanner:
         )
         db_session.add(post)
         await db_session.commit()
-        assert await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive()) is None
+        assert (await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())).condition is None
         found, total = await search_posts(db_session, "评论系统")
         assert total == 1
         assert found[0].id == post.id
@@ -129,7 +144,9 @@ class TestRoutePlanner:
         db_session.add(models.SearchIndexState(id=1, ready=True))
         await db_session.commit()
 
-        ids = await plan_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        ids = await _route_ids(
+            db_session, await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        )
         assert ids == [indexed.id]
         assert unindexed.id not in ids
 
@@ -141,9 +158,28 @@ class TestRoutePlanner:
     async def test_decision_reports_reason_and_count(self, db_session):
         await _create(db_session, "router-reason", "评论系统")
         decision = await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
-        assert decision.ids is not None
+        assert decision.condition is not None
         assert decision.reason == "candidate"
         assert decision.candidate_count == 1
+
+    async def test_route_condition_compiles_for_postgresql(self, db_session):
+        await _create(db_session, "router-compile", "评论系统")
+        decision = await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert decision.condition is not None
+        sql = str(
+            decision.condition.compile(
+                dialect=postgresql.dialect(),
+                compile_kwargs={"literal_binds": True},
+            )
+        )
+        assert "EXISTS" in sql.upper()
+
+    async def test_threshold_is_not_capped_at_an_id_list_limit(self, db_session):
+        post = await _create(db_session, "router-uncapped", "评论系统")
+        decision = await decide_term_route(db_session, "评论系统", threshold=50_000, now=utc_now_naive())
+        assert decision.condition is not None
+        assert decision.candidate_count == 1
+        assert await _route_ids(db_session, decision) == [post.id]
 
     async def test_route_event_is_structured_and_contains_no_term(self, db_session):
         # Capture on the route logger directly. setup_logging() (run by the app
