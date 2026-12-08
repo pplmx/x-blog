@@ -23,6 +23,7 @@ from app.middleware import RequestLoggingMiddleware, get_logger, setup_logging
 from app.middleware.cache import add_cache_policy
 from app.middleware.security import add_security_headers
 from app.migrations import run_migrations
+from app.observability import MetricsMiddleware, mark_process_dead
 from app.rate_limit import enforce_shared_rate_limit
 from app.routers import (
     admin,
@@ -100,6 +101,7 @@ async def lifespan(_app: FastAPI):
         await close_valkey()
         cache_clear()
         await engine.dispose()
+        mark_process_dead()
         logger.info("app_shutdown_complete")
 
     # Note: Signal handlers should be registered at the process level
@@ -152,6 +154,10 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
 # routers/conditional.py). Admin/private and write-on-read responses
 # therefore never reach shared caches. See middleware/cache.py.
 app.add_middleware(BaseHTTPMiddleware, dispatch=add_cache_policy)
+
+# Request/L2 metrics. This is the outermost application middleware so it
+# includes the full middleware chain (not the ASGI server itself).
+app.add_middleware(MetricsMiddleware)
 
 
 @app.middleware("http")

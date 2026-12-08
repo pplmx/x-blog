@@ -24,10 +24,11 @@ async def test_metrics_requires_the_bearer_token(client, monkeypatch):
     assert response.status_code == 401
 
 
-async def test_metrics_is_unavailable_on_sqlite(client, monkeypatch):
+async def test_metrics_serves_app_series_on_sqlite(client, monkeypatch):
     monkeypatch.setattr(settings, "metrics_token", "scrape-secret")
     response = await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})
-    assert response.status_code == 503
+    assert response.status_code == 200
+    assert "xblog_http_requests_total" in response.text
 
 
 async def test_render_emits_every_status_and_worker_heartbeat(monkeypatch):
@@ -77,3 +78,39 @@ async def test_render_reads_real_postgres_queue_tables(pg_scratch_engine, monkey
     assert 'xblog_queue_jobs{queue="default",status="failed"} 1' in body
     assert "xblog_workers 1" in body
     assert "xblog_worker_heartbeat_age_seconds" in body
+
+
+async def test_metrics_include_request_series_and_skip_scrapes(client, monkeypatch):
+    monkeypatch.setattr(settings, "metrics_token", "scrape-secret")
+    await client.get("/health")
+    first = (await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})).text
+    second = (await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})).text
+    assert 'xblog_http_requests_total{method="GET",path="/health",status="200"}' in first
+    # A scrape is not application traffic and must not recurse into the
+    # request counter.
+    assert 'path="/metrics"' not in first
+    assert 'path="/metrics"' not in second
+
+
+async def test_render_includes_app_and_queue_series(monkeypatch):
+    class Result:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def all(self):
+            return self._rows
+
+        def one(self):
+            return self._rows[0]
+
+    class FakeSession:
+        async def execute(self, statement):
+            if "procrastinate_jobs" in str(statement):
+                return Result([])
+            return Result([(0, 0.0)])
+
+    monkeypatch.setattr(metrics, "is_sqlite", False)
+    from app import observability
+
+    assert "xblog_http_requests_total" in observability.render()
+    assert "xblog_queue_jobs" in await metrics.render(FakeSession())  # type: ignore[arg-type]

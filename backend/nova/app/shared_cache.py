@@ -20,6 +20,7 @@ from typing import Any
 from cachetools import TTLCache
 
 from app.middleware.logging import get_logger
+from app.observability import record_l2
 from app.valkey import get_client
 
 logger = get_logger(__name__)
@@ -131,16 +132,25 @@ async def get(namespace: str, key: Any) -> Any | None:
         return cached
     client = get_client()
     if client is None or time.monotonic() < _DEAD_UNTIL:
+        record_l2(namespace, "disabled")
         return None
     version = await _version(namespace)
     try:
         raw = await client.get(_l2_key(namespace, version, key))
-        if raw is None:
-            return None
-        value = json.loads(raw)
     except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        record_l2(namespace, "error")
         _trip(exc)
         return None
+    if raw is None:
+        record_l2(namespace, "miss")
+        return None
+    try:
+        value = json.loads(raw)
+    except Exception as exc:  # noqa: BLE001 — stale/corrupt L2 data is a miss
+        record_l2(namespace, "error")
+        _trip(exc)
+        return None
+    record_l2(namespace, "hit")
     # A write may have bumped the namespace while this L2 read was in flight.
     # Populating L1 with the now-old value would resurrect it past the clear.
     if _VERSIONS.get(namespace) != version:

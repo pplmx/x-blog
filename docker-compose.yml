@@ -78,6 +78,10 @@ services:
       VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
       # Enables GET /metrics for a Prometheus scraper; unset keeps it disabled.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Multi-worker request/cache metrics: uvicorn workers write mmap files
+      # here and any worker scraped by Prometheus aggregates all of them.
+      # The tmpfs below is disposable and writable by the non-root app user.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/xblog-prometheus
       GZIP_MINIMUM_SIZE: "500"
       # Public site URL the BACKEND must publish in absolute links — RSS/Atom
       # item <link>s, sitemap <loc>s and email links are all built from this
@@ -90,6 +94,8 @@ services:
       SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
     volumes:
       - uploads:/app/static/uploads
+    tmpfs:
+      - /tmp/xblog-prometheus
     restart: unless-stopped
     depends_on:
       postgres:

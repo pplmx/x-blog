@@ -36,3 +36,28 @@ groups:
         annotations:
           summary: "X-Blog worker heartbeat is stale"
           description: "The newest worker heartbeat is older than the 120-second healthcheck window."
+
+      - alert: XBlogHigh5xxRate
+        expr: |
+          sum(rate(xblog_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(xblog_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog is returning too many 5xx responses"
+          description: "More than 5% of application requests have failed with 5xx for 5 minutes."
+
+      - alert: XBlogHighRequestLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(xblog_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog p95 request latency is elevated"
+          description: "The p95 application request latency has exceeded 1 second for 10 minutes."

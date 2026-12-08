@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import metrics
+from app import metrics, observability
 from app.config import settings
-from app.database import get_db
+from app.database import get_db, is_sqlite
 from app.middleware import get_logger
 
 logger = get_logger(__name__)
@@ -32,9 +32,14 @@ async def metrics_endpoint(request: Request, db: AsyncSession = Depends(get_db))
     supplied = request.headers.get("authorization", "")
     if not hmac.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
-    try:
-        body = await metrics.render(db)
-    except Exception as exc:  # noqa: BLE001 - scrape failure must be visible as 503
-        logger.warning("queue_metrics_unavailable", extra={"error": str(exc)})
-        raise HTTPException(status_code=503, detail="Queue metrics unavailable") from exc
+    # Application metrics work on every dialect. Queue tables are a
+    # PostgreSQL-only concern; SQLite returns the app series with no queue
+    # section rather than failing the whole scrape.
+    body = observability.render()
+    if not is_sqlite:
+        try:
+            body += await metrics.render(db)
+        except Exception as exc:  # noqa: BLE001 - scrape failure must be visible as 503
+            logger.warning("queue_metrics_unavailable", extra={"error": str(exc)})
+            raise HTTPException(status_code=503, detail="Queue metrics unavailable") from exc
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")

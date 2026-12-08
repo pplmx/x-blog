@@ -316,11 +316,28 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 状态，不持久化；重启后限流窗口和缓存自然重建。worker 只删除成功的 Procrastinate
 job，失败 job 保留用于排查。
 
-### 队列与 worker 指标
+### 应用、缓存与 worker 指标
 
 设置 `METRICS_TOKEN` 后，后端暴露 `GET /metrics`（Prometheus 文本格式），抓取时
 必须带 `Authorization: Bearer <METRICS_TOKEN>`；未设置时该路径返回 404，避免
-意外公开运行状态。指标来自 Procrastinate 的表，因此只在 PostgreSQL 部署可用：
+意外公开运行状态。
+
+后端默认以两个 uvicorn worker 运行，因此应用计数器使用
+`prometheus_client` 的 multiprocess 模式。compose 已为 backend 设置
+`PROMETHEUS_MULTIPROC_DIR=/tmp/xblog-prometheus` 并挂载一次性 tmpfs；任何 worker
+被 Prometheus 抓取时，都能聚合所有 worker 的指标。单进程本地运行可以不设置该
+变量，指标会自动退回进程内模式。
+
+应用指标：
+
+- `xblog_http_requests_total{method,path,status}`：按匹配到的路由模板（而不是原始
+  URL）统计请求数；避免路径参数造成高基数。
+- `xblog_http_request_duration_seconds{method,path}`：请求耗时直方图，可计算
+  p50/p95/p99。
+- `xblog_cache_l2_requests_total{namespace,result}`：L2 缓存查询结果
+  （`hit`/`miss`/`disabled`/`error`）。
+
+队列指标（仅 PostgreSQL）：
 
 - `xblog_queue_jobs{queue,status}`：按队列和状态（`todo`/`doing`/`succeeded`/
   `failed`/`cancelled`）统计 job 数。`todo` 持续增长表示 worker 落后，
@@ -328,6 +345,9 @@ job，失败 job 保留用于排查。
 - `xblog_workers`：注册过心跳的 worker 数。
 - `xblog_worker_heartbeat_age_seconds`：最新心跳距今秒数；持续变大说明 worker
   已停止。
+
+SQLite 开发/测试环境仍会返回应用与 L2 指标，只是不包含 Procrastinate 队列表的
+章节。
 
 ```yaml
 # prometheus.yml
@@ -342,13 +362,42 @@ scrape_configs:
 Prometheus 与后端同处 compose 网络时可直接抓 `backend:18888`。若从宿主机经
 Caddy 抓取，`infra/caddy/Caddyfile` 的 `/metrics` 默认只允许回环地址；把
 Prometheus 的来源 IP 加入 `@internal remote_ip` 才能经边缘访问。告警规则模板在
-`infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖队列
-积压、失败 job、无 worker 和心跳过期。
+`infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖
+5xx 比例、p95 延迟、队列积压、失败 job、无 worker 和心跳过期。
 
-请求延迟、5xx 比例和 L2 命中率暂未暴露：后端默认跑两个 uvicorn worker，进程内
-Prometheus 计数器会各自只看到一部分流量（同一次抓取拿不到完整值）。在引入
-multiprocess 收集器或共享计数器之前，不发布半正确的应用指标；现有队列/worker
-gauge 已覆盖最关键的可告警状态。
+常用查询：
+
+```promql
+# 5xx 比例
+sum(rate(xblog_http_requests_total{status=~"5.."}[5m]))
+/
+sum(rate(xblog_http_requests_total[5m]))
+
+# p95 请求延迟
+histogram_quantile(
+  0.95,
+  sum(rate(xblog_http_request_duration_seconds_bucket[5m])) by (le)
+)
+
+# L2 命中率（排除 disabled）
+sum(rate(xblog_cache_l2_requests_total{result="hit"}[5m]))
+/
+sum(rate(xblog_cache_l2_requests_total{result=~"hit|miss"}[5m]))
+```
+
+### 负载测试
+
+`just load-test` 是一个不引入新框架的轻量并发脚本，默认请求首页、文章列表和
+CJK 搜索：
+
+```bash
+just load-test BASE=http://localhost:34567 DURATION=30 CONCURRENCY=20
+```
+
+输出请求数、RPS、错误率和 p50/p95/p99。先在 compose（2 个 uvicorn worker +
+Valkey）或本地 e2e 栈上跑一次基线，再变更缓存/索引/搜索路由后复测。负载测试会
+触发限流；如需要纯吞吐基线，请使用测试环境放宽 `RATE_LIMIT_*` 或设置
+`TRUSTED_PROXIES`。
 
 ### 为什么需要 TRUSTED_PROXIES
 

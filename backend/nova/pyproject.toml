@@ -31,6 +31,7 @@ dependencies = [
     "aiosqlite>=0.22.1",
     "redis[hiredis]>=8.2.0",
     "procrastinate>=3.12.0",
+    "prometheus-client>=0.23.1",
 ]
 
 [dependency-groups]

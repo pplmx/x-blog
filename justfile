@@ -140,6 +140,10 @@ ci: fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check c
 # Full local CI mirror including the remote dependency audit (needs network).
 ci-full: ci audit
 
+# Load test a running stack (usually `just e2e`/compose) and report p50/p95/p99.
+load-test BASE="http://localhost:34567" DURATION="15" CONCURRENCY="10":
+    cd backend/nova && uv run python scripts/load_test.py --base-url "{{BASE}}" --duration "{{DURATION}}" --concurrency "{{CONCURRENCY}}"
+
 # Run all tests
 test: test-backend test-nuxt
 

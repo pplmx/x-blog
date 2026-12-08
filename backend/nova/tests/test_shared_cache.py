@@ -90,3 +90,44 @@ async def test_an_in_flight_l2_read_cannot_repopulate_after_a_bump(monkeypatch):
     shared_cache._VERSIONS["posts"] = "0"
     assert await shared_cache.get("posts", ("race",)) is None
     assert ("race",) not in posts_list_cache
+
+
+async def test_l2_lookup_records_hits_misses_and_disabled(monkeypatch):
+    from prometheus_client import REGISTRY
+
+    from app import observability
+
+    def value(result: str) -> float:
+        return (
+            REGISTRY.get_sample_value(
+                "xblog_cache_l2_requests_total",
+                {"namespace": "posts", "result": result},
+            )
+            or 0.0
+        )
+
+    before = {name: value(name) for name in ("hit", "miss", "disabled")}
+
+    class Fake:
+        def __init__(self, raw):
+            self.raw = raw
+
+        async def get(self, key):
+            return "0" if key.startswith("xblog:cache:version:") else self.raw
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: None)
+    posts_list_cache.clear()
+    assert await shared_cache.get("posts", ("metric-disabled",)) is None
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: Fake(None))
+    posts_list_cache.clear()
+    assert await shared_cache.get("posts", ("metric-miss",)) is None
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: Fake('{"ok": true}'))
+    posts_list_cache.clear()
+    assert await shared_cache.get("posts", ("metric-hit",)) == {"ok": True}
+
+    assert value("disabled") > before["disabled"]
+    assert value("miss") > before["miss"]
+    assert value("hit") > before["hit"]
+    assert observability.REQUEST_TOTAL is not None
