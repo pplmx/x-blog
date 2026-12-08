@@ -428,7 +428,7 @@ const sidebarStats = computed(() => [
 					</NuxtLink>
 					<NuxtLink
 						to="/about"
-						class="inline-flex items-center gap-2 px-6 py-3 bg-white/15 text-white rounded-xl font-medium hover:bg-white/25 transition-all backdrop-blur-sm"
+						class="inline-flex items-center gap-2 px-6 py-3 bg-indigo-900 text-white rounded-xl font-medium hover:bg-indigo-950 transition-all backdrop-blur-sm"
 					>
 						<Icon icon="lucide:info" class="w-4 h-4" />
 						{{ t("home.hero.aboutAction") }}

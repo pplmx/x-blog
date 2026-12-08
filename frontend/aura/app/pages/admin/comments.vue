@@ -402,7 +402,7 @@ async function submitReply(id: number) {
 				</h1>
 				<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
 					{{ t("admin.comments.summary", { total: comments?.pagination?.total ?? 0 })
-					}}<span class="text-amber-600 dark:text-amber-400">{{
+					}}<span class="text-amber-700 dark:text-amber-300">{{
 						t("admin.comments.pendingSummary", { n: pendingCount })
 					}}</span>
 				</p>
@@ -496,7 +496,7 @@ async function submitReply(id: number) {
 						:aria-pressed="!flaggedOnly && statusFilter === 'all'"
 						:class="
 							!flaggedOnly && statusFilter === 'all'
-								? 'bg-blue-500 text-white'
+								? 'bg-blue-700 text-white'
 								: 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
 						"
 						class="px-3 py-1.5 text-sm font-medium transition-colors"
@@ -609,7 +609,7 @@ async function submitReply(id: number) {
 			</div>
 			<button
 				type="button"
-				class="px-4 py-1.5 text-sm font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 disabled:opacity-50 transition-colors"
+				class="px-4 py-1.5 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors"
 				@click="applyFilters"
 			>
 				{{ t("admin.comments.apply") }}
@@ -630,7 +630,7 @@ async function submitReply(id: number) {
 			</div>
 		</div>
 
-		<div v-else-if="error" class="text-center py-12 text-red-500">
+		<div v-else-if="error" class="text-center py-12 text-red-700 dark:text-red-300">
 			<p class="mb-4">{{ error }}</p>
 			<button
 				type="button"
@@ -731,7 +731,7 @@ async function submitReply(id: number) {
 								<button
 									type="button"
 									:disabled="replySending || !replyText.trim()"
-									class="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 transition-colors"
+									class="px-3 py-1.5 text-xs bg-blue-700 text-white rounded-lg hover:bg-blue-800 disabled:opacity-40 transition-colors"
 									@click="submitReply(comment.id)"
 								>
 									{{ t("admin.comments.sendReply") }}
@@ -792,7 +792,7 @@ async function submitReply(id: number) {
 							v-if="(comment.flag_count ?? 0) > 0"
 							type="button"
 							:disabled="isProcessing"
-							class="px-3 py-1.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg transition-colors"
+							class="px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-lg transition-colors"
 							@click="handleDismissFlags(comment.id)"
 						>
 							{{ t("admin.comments.dismissFlags") }}
@@ -800,7 +800,7 @@ async function submitReply(id: number) {
 						<button
 							type="button"
 							:disabled="isProcessing"
-							class="px-3 py-1.5 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
+							class="px-3 py-1.5 text-xs text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
 							@click="handleDelete(comment.id)"
 						>
 							{{ t("admin.comments.delete") }}

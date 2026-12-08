@@ -477,7 +477,7 @@ onBeforeUnmount(() => {
 						type="button"
 						:aria-label="t('common.menu.close')"
 						:title="t('common.menu.close')"
-						class="absolute top-3 right-3 p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+						class="absolute top-3 right-3 p-1.5 rounded-lg text-gray-600 hover:text-gray-700 dark:text-gray-300 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
 						@click="closePasswordModal"
 					>
 						<Icon icon="lucide:x" class="w-4 h-4" />
@@ -498,10 +498,13 @@ onBeforeUnmount(() => {
 
 					<form @submit.prevent="handleChangePassword" class="space-y-4">
 						<div>
-							<label class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1">{{
-								t("admin.password.current")
-							}}</label>
+							<label
+								for="admin-current-password"
+								class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1"
+								>{{ t("admin.password.current") }}</label
+							>
 							<input
+								id="admin-current-password"
 								ref="passwordCurrentInput"
 								v-model="passwordForm.current_password"
 								type="password"
@@ -511,10 +514,13 @@ onBeforeUnmount(() => {
 							/>
 						</div>
 						<div>
-							<label class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1">{{
-								t("admin.password.new")
-							}}</label>
+							<label
+								for="admin-new-password"
+								class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1"
+								>{{ t("admin.password.new") }}</label
+							>
 							<input
+								id="admin-new-password"
 								v-model="passwordForm.new_password"
 								type="password"
 								autocomplete="new-password"
@@ -524,10 +530,13 @@ onBeforeUnmount(() => {
 							/>
 						</div>
 						<div>
-							<label class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1">{{
-								t("admin.password.confirm")
-							}}</label>
+							<label
+								for="admin-confirm-password"
+								class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1"
+								>{{ t("admin.password.confirm") }}</label
+							>
 							<input
+								id="admin-confirm-password"
 								v-model="passwordForm.confirm"
 								type="password"
 								autocomplete="new-password"
@@ -544,7 +553,7 @@ onBeforeUnmount(() => {
 							<button
 								type="submit"
 								:disabled="passwordBusy"
-								class="flex-1 px-4 py-2 bg-blue-500 text-white rounded-xl text-sm font-medium hover:bg-blue-600 disabled:opacity-50 transition-colors"
+								class="flex-1 px-4 py-2 bg-blue-700 text-white rounded-xl text-sm font-medium hover:bg-blue-800 disabled:opacity-50 transition-colors"
 							>
 								{{ passwordBusy ? t("admin.password.saving") : t("common.action.save") }}
 							</button>
