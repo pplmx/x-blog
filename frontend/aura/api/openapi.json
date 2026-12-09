@@ -8006,6 +8006,43 @@
         ],
         "title": "ViewsTrendResponse",
         "type": "object"
+      },
+      "WebVitalReport": {
+        "description": "One aggregated browser measurement; deliberately no URL or identity.",
+        "properties": {
+          "name": {
+            "enum": [
+              "LCP",
+              "INP",
+              "CLS",
+              "TTFB"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "good",
+              "needs-improvement",
+              "poor"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "value": {
+            "maximum": 600000.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "rating"
+        ],
+        "title": "WebVitalReport",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -18591,6 +18628,41 @@
         "summary": "Delete Uploaded File",
         "tags": [
           "upload"
+        ]
+      }
+    },
+    "/api/vitals": {
+      "post": {
+        "description": "Accept a browser beacon and fold it into the Prometheus histograms.\n\nThe endpoint has no success body and stores no per-report rows. Invalid or\nnon-finite values are rejected by Pydantic before they reach a histogram.",
+        "operationId": "report_web_vital_api_vitals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebVitalReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Web Vital",
+        "tags": [
+          "observability"
         ]
       }
     },

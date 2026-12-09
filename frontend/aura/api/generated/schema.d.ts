@@ -3898,6 +3898,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vitals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Web Vital
+         * @description Accept a browser beacon and fold it into the Prometheus histograms.
+         *
+         *     The endpoint has no success body and stores no per-report rows. Invalid or
+         *     non-finite values are rejected by Pydantic before they reach a histogram.
+         */
+        post: operations["report_web_vital_api_vitals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -7683,6 +7706,24 @@ export interface components {
             top_posts: components["schemas"]["TopPostViews"][];
             /** Total */
             total: number;
+        };
+        /**
+         * WebVitalReport
+         * @description One aggregated browser measurement; deliberately no URL or identity.
+         */
+        WebVitalReport: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "LCP" | "INP" | "CLS" | "TTFB";
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "good" | "needs-improvement" | "poor";
+            /** Value */
+            value: number;
         };
     };
     responses: never;
@@ -14176,6 +14217,37 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_web_vital_api_vitals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebVitalReport"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

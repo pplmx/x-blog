@@ -13,6 +13,10 @@ a tool finds implicitly stays where it is (see "What is deliberately not here").
 - `prometheus/xblog-alerts.yml` — alert rules for the queue and worker gauges
   exposed by the backend. Load it with `rule_files` in the operator's
   Prometheus configuration.
+- `grafana/xblog-dashboard.json` — an importable Grafana dashboard for the
+  application, queue, search-route, and web-vitals series. It expects a
+  Prometheus datasource; Grafana itself is operator-managed, not part of the
+  compose stack.
 
 The remote half of the deploy (the shell script `.github/workflows/deploy.yml`
 pipes into `sh -s`) deliberately stays inline in that workflow: it has exactly

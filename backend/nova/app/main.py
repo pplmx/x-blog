@@ -43,6 +43,7 @@ from app.routers import (
     series,
     tags,
     upload,
+    vitals,
 )
 from app.routers.export import router as export_router
 from app.routers.health import router as health_router
@@ -303,6 +304,7 @@ app.include_router(newsletter.admin_router)
 app.include_router(pages.router)
 app.include_router(pages.admin_router)
 app.include_router(search.router)
+app.include_router(vitals.router)
 app.include_router(admin.router)
 app.include_router(upload.router)
 app.include_router(push.router)
