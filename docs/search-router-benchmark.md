@@ -100,6 +100,10 @@ The bigram sidecar is only eligible for a single, pure-CJK term. Migration
 The migration requires the PostgreSQL `pg_trgm` extension and a role allowed to
 install it. It is PostgreSQL-only; SQLite migrations are a no-op.
 
+The three GIN indexes add modest write cost on the 50k scratch corpus: a
+3 KB-content `INSERT` took 3.2 ms and an `UPDATE` took 0.9 ms in a rolled-back
+transaction, versus normal query costs measured above.
+
 ## Decision
 
 - The default candidate limit is now **40,000**. The 36,733-candidate bucket
@@ -111,9 +115,13 @@ install it. It is PostgreSQL-only; SQLite migrations are a no-op.
 - A lower 10,000 or 20,000 limit leaves the 36,733 bucket on the 5.7 s
   fallback. The old 20,000 cap came from the ID-list implementation and is no
   longer a correctness limit; the array predicate has no bind-parameter cap.
-- Broad common terms, one-character terms, and multi-term queries still need
-  caching or a tokenizer/trigram design, not a larger candidate limit. The
-  post-search response cache covers repeated broad searches; the `pg_trgm`
-  migration covers mixed/long queries.
+- Multi-term queries now use the rarest routeable term as a candidate filter.
+  A spot check of `龘龗 评论` (rarest candidate 18,396) took 3.9 s versus the
+  8.6 s `评论 缓存` fallback (both terms above the threshold); the exact
+  ILIKE clauses still verify every term.
+- Broad common two-character terms, one-character terms, and multi-term
+  queries whose every term is broad still need caching or a tokenizer design,
+  not a larger candidate limit. The post-search response cache covers repeated
+  broad searches; the `pg_trgm` migration covers mixed/long queries.
 - These are synthetic markers. Re-run after real development search logs
   accumulate; 40k is a measured engineering boundary, not a production SLO.

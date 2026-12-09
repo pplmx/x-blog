@@ -84,7 +84,10 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
 - `pg_trgm` GIN indexes on `title`/`excerpt`/`content` took the mixed-term
   `索引-2714` query from ~5.9 s to ~3.3 ms (SQL plans: 0.24 ms count, 0.33 ms
   page with one matching row). Two-character CJK terms still use the bigram
-  router; trigram indexes are complementary.
+  router; trigram indexes are complementary. On the same corpus, a 3 KB
+  `INSERT` with all three indexes took 3.2 ms and an `UPDATE` took 0.9 ms.
+- Same-process concurrent fills for one search cache key are serialized by
+  single-flight; the second of two identical broad requests measured 26 ms.
 
 ## Client bundle (2026-12-08)
 

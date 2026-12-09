@@ -1,21 +1,22 @@
 # Conservative CJK search routing
 
 The router is now wired into `repositories/search.py` behind the optional
-`post_search_bigrams` sidecar. It narrows only a **single, pure-CJK** term and
-keeps the existing exact `ILIKE` clauses on every routed query.
+`post_search_bigrams` sidecar. It uses the rarest routeable CJK term as a
+candidate filter and keeps the existing exact `ILIKE` clauses on every routed
+query. Mixed/long terms that the bigram planner cannot route use the
+`pg_trgm` indexes from migration `793cadba80c9` instead.
 
 ## Eligibility
 
-A query uses the accelerator only when all of these hold:
+A query uses the bigram accelerator when it contains at least one routeable
+term: a pure-CJK term of at least two characters with a CJK bigram. For
+multi-term queries, the rarest candidate condition is used; the exact ILIKE
+clauses still verify every other term. One-character terms, non-CJK terms, and
+mixed/long terms do not add a candidate condition themselves.
 
-- the query contains no ASCII characters;
-- it splits into exactly one whitespace term;
-- the term is at least two characters long and has at least one CJK bigram.
-
-Mixed CJK/ASCII terms, multi-term searches, one-character terms, and all
-non-CJK searches keep their existing path. This deliberately leaves
-`索引-2714`-style terms on the full scan until a full-term trigram/tokenizer
-path exists.
+This deliberately keeps mixed terms such as `索引-2714` on the exact ILIKE
+path, where the trigram indexes cover them; common two-character CJK terms
+still scan when their candidate count exceeds the threshold.
 
 ## How safety is kept
 
@@ -95,7 +96,9 @@ Fields:
 
 - `route`: `candidate`, `empty`, or `fallback`
 - `reason`: `candidate`, `empty`, `missing_bigram`, `candidate_limit`,
-  `no_sidecar`, `not_routeable`, `multi_term`, or `disabled`
+  `no_sidecar`, `not_routeable`, `multi_term`, or `disabled`. `multi_term` means
+  no individual term was routeable; a multi-term search with a routeable term
+  reports `candidate`/`empty` (or the term's fallback reason).
 - `candidate_count`: public candidate upper bound when the planner ran
 - `limit`: configured candidate limit
 - `term_count`: whitespace-term count

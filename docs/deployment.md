@@ -227,7 +227,7 @@ uv run python -m app.digest_cli send-weekly
 uv run python -m app.digest_cli send-weekly --dry-run
 ```
 
-管理员也可用 `POST /api/admin/digests/send-weekly`（加 `?dry_run=true` 预览）手动触发。每个读者的 `digest_sent_at` 记录上次发送时间保证幂等；Postgres 下用 advisory lock 防止周期性 job 与手动触发重叠时重复发送。没有 worker 服务时，定时文章的 fan-out 仍由公开读路径的 fire-on-read sweep 兜底，但通知会延迟到下一次访问。
+管理员也可用 `POST /api/admin/digests/send-weekly`（加 `?dry_run=true` 预览）手动触发。每个读者的 `digest_sent_at` 记录上次发送时间保证幂等；Postgres 下用 advisory lock 防止周期性 job 与手动触发重叠时重复发送。没有 worker 服务时，定时文章的 fan-out 仍由公开读路径的 fire-on-read sweep 兜底，但通知会延迟到下一次访问。读路径每次最多 claim `SCHEDULED_POST_READ_FANOUT_LIMIT`（默认 5）个到期文章，避免一次公开请求 fan-out 上千篇文章；Procrastinate worker 仍以 `limit=None` 每分钟处理完整积压。
 
 本地验证共享 Valkey 路径（无需 Docker）：
 
@@ -307,7 +307,9 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   进程内 L1 之外，再以序列化 JSON 存一份到 Valkey。搜索缓存 key 包含查询、
   分页、筛选和排序，TTL 60 秒，文章/评论计数、分类或标签写入时按版本失效；
   宽泛搜索（例如 50k 语料上的 `评论`）首请求约 4.1 秒，L1 命中约 26 毫秒。
-  L1 未命中时从 L2 回填，多个 worker/重启后不必立刻回数据库。
+  L1 未命中时从 L2 回填，多个 worker/重启后不必立刻回数据库。同一进程内相同
+  cache key 的冷填充由 single-flight 串行化；跨 worker 的冷启动仍可能各自查一次
+  数据库，后续可加分布式锁或 stale-while-revalidate。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
   `xblog:cache:invalidate` 发布带版本号的消息。每个 L2 键包含其 namespace 的
   版本号；清缓存只提升版本，不逐键删除，其他 worker 收到消息后立即切换版本并
