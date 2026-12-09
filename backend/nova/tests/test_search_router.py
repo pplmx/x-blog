@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import logging
 
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
 from app import models
 from app.repositories import create_post, delete_post, search_posts, update_post
+from app.repositories import search as search_repository
 from app.repositories._base import utc_now_naive
 from app.schemas import PostCreate, PostUpdate
 from app.search_index import decide_term_route, is_routeable_term
@@ -181,28 +181,23 @@ class TestRoutePlanner:
         assert decision.candidate_count == 1
         assert await _route_ids(db_session, decision) == [post.id]
 
-    async def test_route_event_is_structured_and_contains_no_term(self, db_session):
-        # Capture on the route logger directly. setup_logging() (run by the app
-        # lifespan in other tests on the same xdist worker) replaces the root
-        # handlers, which can detach pytest's caplog handler.
-        records: list[logging.LogRecord] = []
-        handler = logging.Handler()
-        handler.emit = lambda record: records.append(record)
-        route_logger = logging.getLogger("xblog.search_route")
-        previous_level = route_logger.level
-        route_logger.setLevel(logging.INFO)
-        route_logger.addHandler(handler)
-        try:
-            await _create(db_session, "router-log", "评论系统")
-            await search_posts(db_session, "评论系统", limit=5)
-        finally:
-            route_logger.removeHandler(handler)
-            route_logger.setLevel(previous_level)
-        messages = [
-            record.getMessage()
-            for record in records
-            if record.name == "xblog.search_route" and record.getMessage().startswith("search_route ")
-        ]
+    async def test_route_event_is_structured_and_contains_no_term(self, db_session, monkeypatch):
+        # Inject a logger instead of mutating the global logging tree:
+        # setup_logging() (run by the app lifespan in other tests on the same
+        # xdist worker) replaces root handlers, and shared logger levels make a
+        # direct-handler assertion order-dependent.
+        class CaptureLogger:
+            def __init__(self) -> None:
+                self.messages: list[str] = []
+
+            def info(self, message: str, *args: object) -> None:
+                self.messages.append(message % args)
+
+        capture = CaptureLogger()
+        monkeypatch.setattr(search_repository, "logger", capture)
+        await _create(db_session, "router-log", "评论系统")
+        await search_posts(db_session, "评论系统", limit=5)
+        messages = [message for message in capture.messages if message.startswith("search_route ")]
         assert messages
         payload = json.loads(messages[-1].split(" ", 1)[1])
         assert payload["route"] == "candidate"
