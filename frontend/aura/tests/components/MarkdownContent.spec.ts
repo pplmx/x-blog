@@ -55,10 +55,14 @@ vi.mock("katex", () => ({
 }));
 
 // --- Mock highlight.js (dynamically imported via useCodeHighlight) ---
-const { highlightJsMock } = vi.hoisted(() => ({
+const { highlightJsMock, highlightImports } = vi.hoisted(() => ({
 	highlightJsMock: { highlight: vi.fn() },
+	highlightImports: { value: 0 },
 }));
-vi.mock("highlight.js/lib/common", () => ({ default: highlightJsMock }));
+vi.mock("highlight.js/lib/common", () => {
+	highlightImports.value += 1;
+	return { default: highlightJsMock };
+});
 
 // --- Mock the Icon component (used for copy button, etc.) ---
 vi.mock("~/components/Icon.vue", () => ({
@@ -115,6 +119,14 @@ describe("MarkdownContent", () => {
 				global: { stubs: { Icon: true } },
 			});
 			expect(wrapper.find(".markdown-content").exists()).toBe(true);
+		});
+
+		it("does not import the highlighter for prose-only content", async () => {
+			const before = highlightImports.value;
+			mountMarkdown("# A prose post\n\nNo fenced code here.");
+			await flushPromises();
+
+			expect(highlightImports.value).toBe(before);
 		});
 	});
 

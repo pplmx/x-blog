@@ -77,6 +77,10 @@ watch(
 		contentEpoch += 1;
 		mermaidObserver?.disconnect();
 		pendingMermaid.clear();
+		codeObserver?.disconnect();
+		pendingCode.clear();
+		highlightPromise = null;
+		highlighted.value = {};
 		renderingKeys.value.clear();
 		renderedMermaidKeys.value.clear();
 		renderedMathKeys.value.clear();
@@ -87,15 +91,91 @@ watch(
 // Lazily highlight code segments after mount. `highlightCode` escapes its
 // input, so the produced HTML (and the plain-text fallback) is safe for v-html.
 const highlighted = ref<Record<string, string>>({});
-async function applyHighlighting() {
-	const h = await loadHighlighter();
-	const map: Record<string, string> = {};
-	for (const seg of segments.value) {
-		if (seg.type === "code") {
-			map[seg.key] = highlightCode(h, seg.lang, seg.code);
-		}
+let highlightPromise: Promise<void> | null = null;
+let codeObserver: IntersectionObserver | null = null;
+const pendingCode = new Map<string, HTMLElement>();
+
+// Skip both the import and the tokenisation for prose-only posts. Highlight.js
+// is a ~400 KB client chunk; a post with no fenced code should not pay for it.
+// When code is present, defer the import until a block approaches the viewport
+// (the same pattern as Mermaid), so a long article with a code sample far below
+// the fold keeps the first paint light.
+if (typeof window !== "undefined" && typeof IntersectionObserver !== "undefined") {
+	codeObserver = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting) continue;
+				const el = entry.target as HTMLElement;
+				const key = el.dataset.codeKey;
+				if (!key) continue;
+				codeObserver?.unobserve(el);
+				if (!el.isConnected) continue;
+				void ensureHighlighting();
+			}
+		},
+		{ rootMargin: "300px 0px" },
+	);
+}
+
+function handleCodeRef(el: Element | ComponentPublicInstance | null, key: string): void {
+	const node = el instanceof HTMLElement ? el : null;
+	if (!node) {
+		pendingCode.delete(key);
+		return;
 	}
-	highlighted.value = map;
+	// No layout box (SSR hydration edge, display:none, happy-dom) cannot
+	// intersect meaningfully; fall back to eager tokenisation rather than
+	// leaving the block permanently unhighlighted.
+	observeCodeNode(node, key);
+}
+
+async function ensureHighlighting(): Promise<void> {
+	if (highlightPromise) return highlightPromise;
+	const epoch = contentEpoch;
+	highlightPromise = (async () => {
+		const h = await loadHighlighter();
+		if (epoch !== contentEpoch) return;
+		const map: Record<string, string> = {};
+		for (const seg of segments.value) {
+			if (seg.type === "code") {
+				map[seg.key] = highlightCode(h, seg.lang, seg.code);
+			}
+		}
+		highlighted.value = map;
+	})();
+	return highlightPromise;
+}
+
+function observeCodeNode(node: HTMLElement, key: string): void {
+	pendingCode.set(key, node);
+	if (codeObserver && node.getBoundingClientRect().height > 0) {
+		codeObserver.observe(node);
+	} else {
+		void ensureHighlighting();
+	}
+}
+
+function applyHighlighting(): void {
+	if (!segments.value.some((seg) => seg.type === "code")) {
+		highlighted.value = {};
+		highlightPromise = null;
+		return;
+	}
+	// With an observer, refs schedule the import on intersection. A content
+	// swap can reuse the same keyed DOM node, in which case the ref callback
+	// does not run again; re-observe the current nodes after the patch too.
+	if (codeObserver) {
+		void nextTick(() => {
+			for (const node of rootEl.value?.querySelectorAll<HTMLElement>("[data-code-key]") ?? []) {
+				const key = node.dataset.codeKey;
+				if (key) observeCodeNode(node, key);
+			}
+		});
+		return;
+	}
+	// Without an observer (old browser/test DOM), load eagerly so the fallback
+	// path still works.
+	void ensureHighlighting();
 }
 const renderingKeys = ref<Set<string>>(new Set());
 
@@ -158,6 +238,9 @@ onBeforeUnmount(() => {
 	mermaidObserver?.disconnect();
 	mermaidObserver = null;
 	pendingMermaid.clear();
+	codeObserver?.disconnect();
+	codeObserver = null;
+	pendingCode.clear();
 });
 
 // Content-generation counter: bumped every time props.content changes. Async
@@ -420,6 +503,8 @@ function lineNumbers(code: string): number[] {
 			<div
 				v-else-if="seg.type === 'code'"
 				class="relative group my-4 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800"
+				:data-code-key="seg.key"
+				:ref="(el) => handleCodeRef(el, seg.key)"
 			>
 				<!-- The header bar (language + Copy button) and the line-number gutter
              are editor chrome, not article content: no-print so the print/PDF
