@@ -30,14 +30,16 @@ candidate set. Therefore:
   populated.
 
 A candidate set is used only when its public count is at most
-`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `20000`). The planner applies the
-candidate condition directly in the search query as a correlated `EXISTS`
-predicate; it does not fetch an ID list first, so there is no asyncpg bind-param
-ceiling and no hard cap on the configured threshold. The exact `ILIKE` clauses
-still run over that candidate set; if the rarest bigram is absent, the planner
-can prove an empty result without scanning. Rows are replaced with the post in
-the same transaction on create/update/clone/restore/backup-restore and removed
-on delete.
+`SEARCH_ROUTER_CANDIDATE_LIMIT` (default `40000`). On PostgreSQL the planner
+applies it as `posts.id = ANY (ARRAY(SELECT post_id ...))`; on SQLite it uses
+the correlated `EXISTS` form. Neither form fetches an ID list in application
+code, so there is no asyncpg bind-parameter ceiling. The array form is
+important for performance: a correlated `EXISTS` allowed the planner to apply
+the exact `ILIKE` clauses to every post before the semi-join. The exact
+`ILIKE` clauses still run over the candidate set; if the rarest bigram is
+absent, the planner can prove an empty result without scanning. Rows are
+replaced with the post in the same transaction on
+create/update/clone/restore/backup-restore and removed on delete.
 A complete backfill sets `search_index_state.ready`; while it is false the
 planner keeps the unindexed-post candidate union.
 
@@ -49,15 +51,18 @@ uv run alembic upgrade head
 just search-index-backfill
 ```
 
-The migration creates the table empty. The backfill is a full refresh of every
-post and is safe while the app is serving; unindexed posts remain candidates.
-New and edited posts maintain their rows immediately after the migration.
+The migration creates the table empty and installs `pg_trgm` GIN indexes over
+`title`, `excerpt`, and `content` on PostgreSQL. The trigram indexes cover
+mixed/long terms (for example `索引-2714`) that the bigram planner deliberately
+leaves on the exact `ILIKE` path. The backfill is a full refresh of every post
+and is safe while the app is serving; unindexed posts remain candidates. New
+and edited posts maintain their rows immediately after the migration.
 
 Configuration:
 
 ```bash
 SEARCH_ROUTER_ENABLED=true             # default
-SEARCH_ROUTER_CANDIDATE_LIMIT=20000    # default latency threshold; no ID-list cap
+SEARCH_ROUTER_CANDIDATE_LIMIT=40000    # measured latency threshold; no ID-list cap
 ```
 
 Set `SEARCH_ROUTER_ENABLED=false` to force the original path without a
@@ -83,7 +88,7 @@ Every CJK search emits one INFO event on the independent
 stable JSON payload is enough to count route decisions and tune the threshold:
 
 ```text
-search_route {"candidate_count":1,"limit":20000,"plan_ms":1.24,"reason":"candidate","route":"candidate","term_count":1}
+search_route {"candidate_count":1,"limit":40000,"plan_ms":1.24,"reason":"candidate","route":"candidate","term_count":1}
 ```
 
 Fields:
@@ -97,9 +102,18 @@ Fields:
 - `plan_ms`: route-decision time, excluding the search query itself
 
 The logger is independent of the request logger's `WARNING` floor, so these
-lines stay visible. They are per-process log events rather than in-process
-counters, which avoids the multi-worker partial-metric problem documented for
-`/metrics`. Aggregate them in the deployment log store; an example:
+lines stay visible. Every decision also updates multiprocess Prometheus
+counters/histograms, so a scrape aggregates all uvicorn workers:
+
+- `xblog_search_route_total{route,reason}`
+- `xblog_search_route_plan_seconds`
+- `xblog_search_route_candidates`
+
+The label set is the fixed planner vocabulary above, never the query text.
+`XBlogSearchRouterNoSidecar` alerts when a routeable term has been falling back
+with `reason="no_sidecar"` for 30 minutes; `XBlogSearchRoutePlanningSlow`
+alerts when decision p95 exceeds 500 ms. Logs remain useful for the raw
+`candidate_count`/`plan_ms` fields and for historical examples:
 
 ```bash
 journalctl -u xblog-backend -o cat \
@@ -110,5 +124,6 @@ journalctl -u xblog-backend -o cat \
 ```
 
 The integration tests cover the event shape and assert the query text is not
-present. The integrated benchmark and threshold decision are in
+present. The integrated benchmark, the 40k threshold decision, and the
+trigram measurements are in
 [`search-router-benchmark.md`](./search-router-benchmark.md).

@@ -142,7 +142,7 @@ docker compose down
 docker compose down -v
 ```
 
-**注意**: 首次启动时，PostgreSQL 自动创建数据库和用户。FastAPI 在启动时通过 Alembic 将 schema 升级到最新版本 (base `alembic upgrade head`)，无需手动初始化。
+**注意**: 首次启动时，PostgreSQL 自动创建数据库和用户。FastAPI 在启动时通过 Alembic 将 schema 升级到最新版本 (base `alembic upgrade head`)，无需手动初始化。迁移 `793cadba80c9` 会安装 `pg_trgm` 扩展并创建三个 GIN 索引；数据库角色需要安装 trusted extension 的权限，否则启动迁移会失败。
 
 ### PostgreSQL 19 数据卷路径
 
@@ -303,9 +303,11 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   连接/命令失败时，异步限流器在 30 秒内自动降级为每个 worker 自己的内存桶，
   服务不中断，但限流会暂时按 worker 放大。连接 supervisor 会按
   `VALKEY_RECONNECT_SECONDS`（默认 5 秒）重试，启动时 Valkey 不可用也能恢复。
-- **二级缓存（L2）**：文章列表、RSS/Atom/sitemap 和系列详情在进程内 L1 之外，
-  再以序列化 JSON 存一份到 Valkey。L1 未命中时从 L2 回填，多个 worker/重启后
-  不必立刻回数据库。
+- **二级缓存（L2）**：文章列表、RSS/Atom/sitemap、系列详情和最终搜索响应在
+  进程内 L1 之外，再以序列化 JSON 存一份到 Valkey。搜索缓存 key 包含查询、
+  分页、筛选和排序，TTL 60 秒，文章/评论计数、分类或标签写入时按版本失效；
+  宽泛搜索（例如 50k 语料上的 `评论`）首请求约 4.1 秒，L1 命中约 26 毫秒。
+  L1 未命中时从 L2 回填，多个 worker/重启后不必立刻回数据库。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
   `xblog:cache:invalidate` 发布带版本号的消息。每个 L2 键包含其 namespace 的
   版本号；清缓存只提升版本，不逐键删除，其他 worker 收到消息后立即切换版本并
@@ -336,6 +338,11 @@ job，失败 job 保留用于排查。
   p50/p95/p99。
 - `xblog_cache_l2_requests_total{namespace,result}`：L2 缓存查询结果
   （`hit`/`miss`/`disabled`/`error`）。
+- `xblog_search_route_total{route,reason}`：CJK 搜索路由决策数；label 是固定
+  词汇（`candidate`/`empty`/`fallback` 及 planner reason），不含查询文本。
+- `xblog_search_route_plan_seconds` / `xblog_search_route_candidates`：路由
+  决策耗时和候选数直方图，用于阈值调优；多个 worker 通过同一 multiprocess
+  目录聚合。
 
 队列指标（仅 PostgreSQL）：
 
@@ -363,7 +370,8 @@ Prometheus 与后端同处 compose 网络时可直接抓 `backend:18888`。若�
 Caddy 抓取，`infra/caddy/Caddyfile` 的 `/metrics` 默认只允许回环地址；把
 Prometheus 的来源 IP 加入 `@internal remote_ip` 才能经边缘访问。告警规则模板在
 `infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖
-5xx 比例、p95 延迟、队列积压、失败 job、无 worker 和心跳过期。
+5xx 比例、p95 延迟、队列积压、失败 job、无 worker、心跳过期，以及搜索路由
+决策变慢或 bigram 表未回填（`no_sidecar`）。
 
 常用查询：
 

@@ -93,9 +93,10 @@ whitespace-separated term:
   a production index;
 - for broad queries, prefer caching/rate limiting over adding more indexes.
 
-The app integration now defaults to 20,000 after the integrated benchmark; the
-implementation no longer converts candidates to an ID list, so the old asyncpg
-bind-parameter cap is gone (the threshold remains a latency policy). See
+The app integration now defaults to 40,000 after the integrated benchmark; the
+PostgreSQL implementation applies candidates as `id = ANY (ARRAY(SELECT ...))`
+and does not convert them to a bound ID list, so the old asyncpg bind-parameter
+cap is gone (the threshold remains a latency policy). See
 [`search-router-benchmark.md`](./search-router-benchmark.md). The 5k/1k/100
 prototype markers are synthetic. They are useful for locating the planner
 cliff, but the next measurement should use sampled real Chinese queries and

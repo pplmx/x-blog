@@ -59,9 +59,9 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   the current indexes.
 - **CJK search is the outlier**: 380 ms versus 2 ms for ASCII. The ASCII path
   uses the tsvector GIN index; the CJK path deliberately falls back to an
-  unindexed `ILIKE '%term%'` scan to preserve substring semantics. A trigram
-  GIN index (`pg_trgm`) or a real CJK tokenizer is the next candidate, but it
-  needs a production-safe migration and a separate before/after run.
+  unindexed `ILIKE '%term%'` scan to preserve substring semantics. The bigram
+  sidecar and `pg_trgm` migration now cover selective 2-character and
+  mixed/long terms respectively; the common 2-character term still scans.
 - The benchmark is a guardrail, not a load test. Re-run it after changing the
   public-post filters, search SQL, eager-loading, or the relevant indexes.
 - The 50k-post CJK experiments (pg_trgm vs a bigram sidecar, then
@@ -74,6 +74,17 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   [`search-router-integration.md`](./search-router-integration.md); the
   integrated 50k benchmark and threshold decision live in
   [`search-router-benchmark.md`](./search-router-benchmark.md).
+
+## Search cache and mixed-term indexes (2026-12-09)
+
+- On the 50k scratch corpus, a cold `/api/search?q=评论` request took 4,099 ms;
+  the second identical request hit the 60-second response cache in 26 ms. The
+  cache key includes query/page/filters/sort and is invalidated by post,
+  counter, category, tag, and series writes.
+- `pg_trgm` GIN indexes on `title`/`excerpt`/`content` took the mixed-term
+  `索引-2714` query from ~5.9 s to ~3.3 ms (SQL plans: 0.24 ms count, 0.33 ms
+  page with one matching row). Two-character CJK terms still use the bigram
+  router; trigram indexes are complementary.
 
 ## Client bundle (2026-12-08)
 
