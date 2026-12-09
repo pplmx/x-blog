@@ -87,7 +87,18 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   router; trigram indexes are complementary. On the same corpus, a 3 KB
   `INSERT` with all three indexes took 3.2 ms and an `UPDATE` took 0.9 ms.
 - Same-process concurrent fills for one search cache key are serialized by
-  single-flight; the second of two identical broad requests measured 26 ms.
+  single-flight plus a Valkey lease; a stale entry is served for up to five
+  minutes and refreshed by one background task. The second of two identical
+  broad requests measured 26 ms.
+- The tag-first lookup index on `post_tags(tag_id, post_id)` reduced the 50k
+  tag feed from ~157 ms to ~143 ms in the same benchmark; the remaining cost is
+  the post/count path, not the tag join.
+- KaTeX's stylesheet is imported by `MarkdownContent` instead of the global
+  Nuxt CSS array: the home/search entry CSS dropped from 160,936 to 130,948
+  bytes, and post/print pages load the 46,881-byte KaTeX chunk only where math
+  can exist.
+- Caddy marks `/_nuxt/*` immutable (`public, max-age=31536000, immutable`):
+  filenames are content hashes, so repeat visits stop revalidating every asset.
 
 ## Client bundle (2026-12-08)
 

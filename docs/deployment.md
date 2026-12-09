@@ -305,11 +305,14 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   `VALKEY_RECONNECT_SECONDS`（默认 5 秒）重试，启动时 Valkey 不可用也能恢复。
 - **二级缓存（L2）**：文章列表、RSS/Atom/sitemap、系列详情和最终搜索响应在
   进程内 L1 之外，再以序列化 JSON 存一份到 Valkey。搜索缓存 key 包含查询、
-  分页、筛选和排序，TTL 60 秒，文章/评论计数、分类或标签写入时按版本失效；
+  分页、筛选和排序，TTL 300 秒，文章/评论计数、分类或标签写入时按版本失效；
   宽泛搜索（例如 50k 语料上的 `评论`）首请求约 4.1 秒，L1 命中约 26 毫秒。
-  L1 未命中时从 L2 回填，多个 worker/重启后不必立刻回数据库。同一进程内相同
-  cache key 的冷填充由 single-flight 串行化；跨 worker 的冷启动仍可能各自查一次
-  数据库，后续可加分布式锁或 stale-while-revalidate。
+  L1 未命中时从 L2 回填，多个 worker/重启后不必立刻回数据库。相同 cache key
+  的冷填充由进程内 single-flight + Valkey 短租约串行化；条目 60 秒内视为
+  fresh，60–300 秒返回旧结果并由一个后台任务刷新（stale-while-revalidate），
+  300 秒后过期。
+  `SEARCH_TIMEOUT_SECONDS`（默认 8）限制单次搜索构建，超时返回 503 而不是无限占用
+  worker。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
   `xblog:cache:invalidate` 发布带版本号的消息。每个 L2 键包含其 namespace 的
   版本号；清缓存只提升版本，不逐键删除，其他 worker 收到消息后立即切换版本并
@@ -354,6 +357,9 @@ job，失败 job 保留用于排查。
 - `xblog_workers`：注册过心跳的 worker 数。
 - `xblog_worker_heartbeat_age_seconds`：最新心跳距今秒数；持续变大说明 worker
   已停止。
+- `xblog_scheduled_posts_due`：已到发布时间但 `new_post_notified_at` 仍为空的文章数
+  （gauge，SQLite 和 PostgreSQL 都暴露）。持续大于 50 说明定时文章 fan-out 积压，
+  `infra/prometheus/xblog-alerts.yml` 对应告警。
 
 SQLite 开发/测试环境仍会返回应用与 L2 指标，只是不包含 Procrastinate 队列表的
 章节。
@@ -372,8 +378,9 @@ Prometheus 与后端同处 compose 网络时可直接抓 `backend:18888`。若�
 Caddy 抓取，`infra/caddy/Caddyfile` 的 `/metrics` 默认只允许回环地址；把
 Prometheus 的来源 IP 加入 `@internal remote_ip` 才能经边缘访问。告警规则模板在
 `infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖
-5xx 比例、p95 延迟、队列积压、失败 job、无 worker、心跳过期，以及搜索路由
-决策变慢或 bigram 表未回填（`no_sidecar`）。
+5xx 比例、p95 延迟、队列积压、失败 job、无 worker、心跳过期、搜索路由
+决策变慢/未回填（`no_sidecar`），以及定时文章 fan-out 积压
+（`xblog_scheduled_posts_due`）。
 
 常用查询：
 
