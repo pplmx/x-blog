@@ -29,6 +29,7 @@ async def test_metrics_serves_app_series_on_sqlite(client, monkeypatch):
     response = await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})
     assert response.status_code == 200
     assert "xblog_http_requests_total" in response.text
+    assert "xblog_scheduled_posts_due" in response.text
 
 
 async def test_render_emits_every_status_and_worker_heartbeat(monkeypatch):
@@ -100,6 +101,19 @@ def test_render_includes_search_route_series():
     assert 'xblog_search_route_total{reason="candidate",route="candidate"}' in body
     assert "xblog_search_route_plan_seconds_count" in body
     assert "xblog_search_route_candidates_count" in body
+
+
+async def test_render_scheduled_counts_due_posts(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    from app import models
+
+    past = (datetime.now(UTC) - timedelta(minutes=1)).replace(tzinfo=None)
+    db_session.add(models.Post(title="due", slug="metrics-due", content="c", published=True, publish_at=past))
+    await db_session.commit()
+    body = await metrics.render_scheduled(db_session)
+    assert "xblog_scheduled_posts_due" in body
+    assert "xblog_scheduled_posts_due 1" in body
 
 
 async def test_render_includes_app_and_queue_series(monkeypatch):

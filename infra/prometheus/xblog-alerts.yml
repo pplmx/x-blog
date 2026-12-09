@@ -49,6 +49,15 @@ groups:
           summary: "X-Blog is returning too many 5xx responses"
           description: "More than 5% of application requests have failed with 5xx for 5 minutes."
 
+      - alert: XBlogScheduledPostsDueBacklog
+        expr: xblog_scheduled_posts_due > 50
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog scheduled-post fan-out is backlogged"
+          description: "More than 50 published scheduled posts have waited for fan-out for 30 minutes; check the Procrastinate worker and the bounded read sweep."
+
       - alert: XBlogSearchRoutePlanningSlow
         expr: |
           histogram_quantile(

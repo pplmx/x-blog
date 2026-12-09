@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import models
 from app.database import is_sqlite
+from app.repositories._base import utc_now_naive
 
 _JOBS = text(
     """
@@ -67,3 +69,27 @@ async def render(db: AsyncSession) -> str:
         ]
     )
     return "\n".join(lines) + "\n"
+
+
+async def render_scheduled(db: AsyncSession) -> str:
+    """Render the number of due-but-unannounced scheduled posts.
+
+    A nonzero series is expected briefly after a publish time crosses. A
+    sustained backlog means the Procrastinate worker is down or the read
+    fallback is not draining it.
+    """
+    due = await db.scalar(
+        select(func.count())
+        .select_from(models.Post)
+        .where(
+            models.Post.published.is_(True),
+            models.Post.publish_at.isnot(None),
+            models.Post.publish_at <= utc_now_naive(),
+            models.Post.new_post_notified_at.is_(None),
+        )
+    )
+    return (
+        "# HELP xblog_scheduled_posts_due Published scheduled posts awaiting fan-out.\n"
+        "# TYPE xblog_scheduled_posts_due gauge\n"
+        f"xblog_scheduled_posts_due {int(due or 0)}\n"
+    )
