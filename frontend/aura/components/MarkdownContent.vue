@@ -18,6 +18,7 @@
   component dispatch instead of placeholder post-processing).
 -->
 <script setup lang="ts">
+import "katex/dist/katex.min.css";
 import { type ComponentPublicInstance, computed, nextTick, onMounted, ref, watch } from "vue";
 import { escapeHtml, highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
 import { loadPurify, sanitizeHtml, sanitizeUrl, useMarkdown } from "~~/composables/useMarkdown";

@@ -39,13 +39,11 @@ export default defineNuxtConfig({
 	nitro: {
 		preset: "node-server",
 	},
-	// katex.min.css is a DIRECT Vite entry, not an @import inside main.css:
-	// main.css's @import is inlined by postcss-import, which bakes the CSS's
-	// relative url(fonts/...) verbatim into the bundle — Vite then can't rebase
-	// those against node_modules/katex/dist/fonts and the KaTeX webfonts never
-	// ship (every math block 404s its fonts in production). As a top-level css
-	// array entry, Vite processes katex.min.css itself and emits the font assets.
-	css: ["~~/assets/css/main.css", "katex/dist/katex.min.css"],
+	// MarkdownContent imports katex.min.css itself. Keeping it out of the
+	// global css array makes the stylesheet route-local to post/print pages
+	// instead of loading it on every home/search render. Vite still processes
+	// the CSS's relative font URLs and emits the KaTeX webfonts with the chunk.
+	css: ["~~/assets/css/main.css"],
 	app: {
 		head: {
 			charset: "utf-8",

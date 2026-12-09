@@ -42,6 +42,15 @@ x-blog.example.com {
 	@apiDocs path /docs /redoc /openapi.json
 	respond @apiDocs 404
 
+	# Nuxt emits content-hashed bundles under /_nuxt/. They are immutable;
+	# cache them for a year and let a new deploy serve new hashes. Nuxt normally
+	# sends this header, but making it explicit at the edge survives proxy and
+	# preset changes and avoids revalidation on repeat visits.
+	handle /_nuxt/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		reverse_proxy 127.0.0.1:34567
+	}
+
 	# Backend API.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:18888 {
