@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterable
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import case, delete, func, select, update
@@ -279,6 +280,42 @@ async def maybe_notify_due_scheduled_posts(
         await dispatch_new_post(db, post, logger)
         await dispatch_newsletter_new_post(db, post, logger)
     return len(claimed)
+
+
+async def stamp_due_scheduled_posts_before(
+    db: AsyncSession,
+    cutoff: datetime,
+    *,
+    dry_run: bool = False,
+) -> int:
+    """Mark due scheduled posts at or before ``cutoff`` as already announced.
+
+    A deployment that predates the fan-out stamp has historical scheduled posts
+    with ``new_post_notified_at IS NULL``. Without an explicit cutoff the
+    periodic worker (``limit=None``) would retroactively notify followers for
+    every one of them. Operators choose the cutoff — normally the deploy time —
+    so this one-time backfill suppresses only posts that crossed before the
+    new notification contract; posts crossing afterwards still fan out normally.
+
+    ``dry_run`` counts the matching rows without writing. The write is a single
+    UPDATE so a large backlog cannot fan out per-row; returns the affected count.
+    """
+    if cutoff.tzinfo is not None:
+        cutoff = cutoff.astimezone(UTC).replace(tzinfo=None)
+    conditions = (
+        models.Post.published.is_(True),
+        models.Post.publish_at.isnot(None),
+        models.Post.publish_at <= cutoff,
+        models.Post.new_post_notified_at.is_(None),
+    )
+    if dry_run:
+        return int((await db.execute(select(func.count()).select_from(models.Post).where(*conditions))).scalar() or 0)
+    result = cast(
+        CursorResult[Any],
+        await db.execute(update(models.Post).where(*conditions).values({"new_post_notified_at": utc_now_naive()})),
+    )
+    await db.commit()
+    return int(result.rowcount or 0)
 
 
 async def record_new_post_notifications(db: AsyncSession, post: models.Post) -> None:

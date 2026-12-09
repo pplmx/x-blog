@@ -180,6 +180,7 @@ from .notifications import (
     resolve_mention_reader_ids,
     set_reader_locale,
     set_reader_notification_kind,
+    stamp_due_scheduled_posts_before,
     suggest_mention_readers,
     unread_notification_count,
 )
@@ -508,6 +509,7 @@ __all__ = [
     "set_reader_bookmark_done",
     "set_reader_locale",
     "set_reader_notification_kind",
+    "stamp_due_scheduled_posts_before",
     "set_series_follow_notify",
     "set_tag_follow_notify",
     "suggest_mention_readers",

@@ -392,3 +392,51 @@ async def test_read_sweep_claims_a_bounded_batch(db_session, monkeypatch):
     assert await notif.maybe_notify_due_scheduled_posts(db_session) == 5
     assert await notif.maybe_notify_due_scheduled_posts(db_session) == 2
     assert await notif.maybe_notify_due_scheduled_posts(db_session) == 0
+
+
+async def test_stamp_due_scheduled_posts_before_cutoff(db_session):
+    """The deploy cutoff suppresses only historical due posts, once."""
+    from app import models
+    from app.repositories import notifications as notif
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    due = models.Post(
+        title="cutover-due",
+        slug="cutover-due",
+        content="c",
+        published=True,
+        publish_at=now - timedelta(days=1),
+    )
+    future = models.Post(
+        title="cutover-future",
+        slug="cutover-future",
+        content="c",
+        published=True,
+        publish_at=now + timedelta(days=1),
+    )
+    draft = models.Post(
+        title="cutover-draft",
+        slug="cutover-draft",
+        content="c",
+        published=False,
+        publish_at=now - timedelta(days=1),
+    )
+    stamped = models.Post(
+        title="cutover-stamped",
+        slug="cutover-stamped",
+        content="c",
+        published=True,
+        publish_at=now - timedelta(days=1),
+        new_post_notified_at=now,
+    )
+    db_session.add_all([due, future, draft, stamped])
+    await db_session.commit()
+
+    assert await notif.stamp_due_scheduled_posts_before(db_session, now, dry_run=True) == 1
+    await db_session.refresh(due)
+    assert due.new_post_notified_at is None
+
+    assert await notif.stamp_due_scheduled_posts_before(db_session, now) == 1
+    await db_session.refresh(due)
+    assert due.new_post_notified_at is not None
+    assert await notif.stamp_due_scheduled_posts_before(db_session, now) == 0
