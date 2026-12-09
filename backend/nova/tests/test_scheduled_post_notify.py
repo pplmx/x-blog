@@ -357,3 +357,38 @@ class TestNoDoubleFire:
         assert (await client.get(f"/api/posts/{post_id}")).status_code == 200
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 1
+
+
+async def test_read_sweep_claims_a_bounded_batch(db_session, monkeypatch):
+    """A public read must not fan out an unbounded backlog.
+
+    The periodic worker still passes limit=None and drains everything; the
+    read fallback leaves the remaining due posts for later sweeps.
+    """
+    from app import models
+    from app.repositories import notifications as notif
+
+    async def noop(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(notif, "record_new_post_notifications", noop)
+    monkeypatch.setattr(notif, "dispatch_new_post", noop)
+    monkeypatch.setattr(notif, "dispatch_newsletter_new_post", noop)
+
+    past = (datetime.now(UTC) - timedelta(minutes=1)).replace(tzinfo=None)
+    for index in range(7):
+        db_session.add(
+            models.Post(
+                title=f"bounded-{index}",
+                slug=f"sched-bounded-{index}",
+                content="c",
+                published=True,
+                publish_at=past,
+                created_at=past,
+            )
+        )
+    await db_session.commit()
+
+    assert await notif.maybe_notify_due_scheduled_posts(db_session) == 5
+    assert await notif.maybe_notify_due_scheduled_posts(db_session) == 2
+    assert await notif.maybe_notify_due_scheduled_posts(db_session) == 0

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
+from app.config import settings
 from app.emailer import (
     EmailItem,
     dispatch_newsletter_new_post,
@@ -204,7 +205,11 @@ async def set_reader_locale(db: AsyncSession, reader_id: int, locale: str) -> st
     return locale
 
 
-async def maybe_notify_due_scheduled_posts(db: AsyncSession) -> int:
+async def maybe_notify_due_scheduled_posts(
+    db: AsyncSession,
+    *,
+    limit: int | None = settings.scheduled_post_read_fanout_limit,
+) -> int:
     """Fire the new-post fan-out for scheduled posts whose ``publish_at`` has
     now passed but that were never announced.
 
@@ -216,8 +221,10 @@ async def maybe_notify_due_scheduled_posts(db: AsyncSession) -> int:
     periodic sweep is the primary trigger; this helper remains the fire-on-read
     fallback for deployments without a worker, called from the public
     read paths that surface a post after its crossing (post list, post detail,
-    RSS/Atom feeds), it claims every crossed-but-unannounced post atomically
-    and runs the same batched fan-out as an immediate publish.
+    RSS/Atom feeds). The periodic worker passes ``limit=None`` and drains the
+    full backlog; public reads leave the default bounded batch so a large
+    backlog cannot make one request fan out thousands of posts. Each claim is
+    atomic and the same batched fan-out runs as an immediate publish.
 
     Exactly-once: the ``new_post_notified_at`` stamp is written with an atomic
     conditional UPDATE (``... WHERE id = ? AND stamp IS NULL``), so concurrent
@@ -228,19 +235,19 @@ async def maybe_notify_due_scheduled_posts(db: AsyncSession) -> int:
     number of posts newly claimed (0 when nothing crossed).
     """
     now = utc_now_naive()
-    due_ids = [
-        pid
-        for (pid,) in (
-            await db.execute(
-                select(models.Post.id).where(
-                    models.Post.published.is_(True),
-                    models.Post.publish_at.isnot(None),
-                    models.Post.publish_at <= now,
-                    models.Post.new_post_notified_at.is_(None),
-                )
-            )
-        ).all()
-    ]
+    due_stmt = (
+        select(models.Post.id)
+        .where(
+            models.Post.published.is_(True),
+            models.Post.publish_at.isnot(None),
+            models.Post.publish_at <= now,
+            models.Post.new_post_notified_at.is_(None),
+        )
+        .order_by(models.Post.publish_at.asc(), models.Post.id.asc())
+    )
+    if limit is not None:
+        due_stmt = due_stmt.limit(max(0, limit))
+    due_ids = [pid for (pid,) in (await db.execute(due_stmt)).all()]
     if not due_ids:
         return 0
     claimed: list[int] = []

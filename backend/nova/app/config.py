@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # are always candidates, and the exact ILIKE verifier remains in place.
     search_router_enabled: bool = True
     search_router_candidate_limit: int = 40_000
+    # Fire-on-read fallback for deployments without a worker. A public read
+    # must never fan out an unbounded backlog; the Procrastinate periodic
+    # sweep uses limit=None and drains the full set every minute.
+    scheduled_post_read_fanout_limit: int = 5
     # extra="ignore": BaseSettings otherwise defaults to
     # extra="forbid", so ANY undeclared key in .env (SMTP_HOST, APP_ENV,
     # JWT_SECRET_KEY, SITE_URL, ...) made Settings() itself raise at import —

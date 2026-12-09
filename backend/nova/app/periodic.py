@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 async def notify_due_scheduled_posts() -> int:
     """Claim and fan out every scheduled post whose publish time has passed."""
     async with AsyncSessionLocal() as db:
-        claimed = await maybe_notify_due_scheduled_posts(db)
+        claimed = await maybe_notify_due_scheduled_posts(db, limit=None)
         await db.commit()
     if claimed:
         logger.info("scheduled_post_fanout", extra={"claimed": claimed})
