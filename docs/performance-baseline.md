@@ -93,6 +93,17 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
 - The tag-first lookup index on `post_tags(tag_id, post_id)` reduced the 50k
   tag feed from ~157 ms to ~143 ms in the same benchmark; the remaining cost is
   the post/count path, not the tag join.
+- A partial PostgreSQL index on `posts (publish_at, id) WHERE published IS TRUE
+  AND new_post_notified_at IS NULL` serves both the due-fanout gauge and the
+  worker claim query. With 100 synthetic due rows added to the 50k corpus,
+  `EXPLAIN` chose an index-only scan: count 0.035 ms, claim page 0.039 ms.
+- Prose-only posts no longer import highlight.js: the ~400 KB client chunk is
+  loaded only when a fenced code block approaches the viewport. The
+  `MarkdownContent` unit suite verifies the prose path never imports it.
+- Keyset pagination is deliberately not wired yet: at 50k posts the measured
+  `skip=3000` page is ~95 ms, and the existing page-number API is the contract
+  the feed/search UI and deep links rely on. Revisit when a 100k+ profile or a
+  page-number-free infinite list makes the API change worthwhile.
 - KaTeX's stylesheet is imported by `MarkdownContent` instead of the global
   Nuxt CSS array: the home/search entry CSS dropped from 160,936 to 130,948
   bytes, and post/print pages load the 46,881-byte KaTeX chunk only where math
