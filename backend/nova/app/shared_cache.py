@@ -50,6 +50,11 @@ def _l2_key(namespace: str, token: str, key: Any) -> str:
     return f"xblog:cache:{namespace}:{token}:{digest}"
 
 
+def _lock_key(namespace: str, key: Any) -> str:
+    digest = hashlib.sha256(repr(key).encode()).hexdigest()
+    return f"xblog:cache:lock:{namespace}:{digest}"
+
+
 def _trip(exc: Exception) -> None:
     global _DEAD_UNTIL, _REPORTED
     _DEAD_UNTIL = time.monotonic() + 30
@@ -123,6 +128,40 @@ async def _version(namespace: str) -> str:
     version = str(token) if token else "0"
     _VERSIONS[namespace] = version
     return version
+
+
+async def acquire_lock(namespace: str, key: Any, ttl_ms: int = 5_000) -> str | None:
+    """Try a short Valkey lock for a cache fill.
+
+    Returns the owner token, an empty string when another worker holds it, or
+    None when Valkey is disabled/unavailable (local single-flight still
+    protects this worker).
+    """
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return None
+    token = uuid.uuid4().hex
+    try:
+        acquired = await client.set(_lock_key(namespace, key), token, nx=True, px=max(1, ttl_ms))
+    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+        _trip(exc)
+        return None
+    return token if acquired else ""
+
+
+async def release_lock(namespace: str, key: Any, token: str | None) -> None:
+    """Release a fill lock only if this worker still owns it."""
+    if not token:
+        return
+    client = get_client()
+    if client is None:
+        return
+    try:
+        lock_key = _lock_key(namespace, key)
+        if await client.get(lock_key) == token:
+            await client.delete(lock_key)
+    except Exception as exc:  # noqa: BLE001 — lock expiry is the safety net
+        _trip(exc)
 
 
 @asynccontextmanager

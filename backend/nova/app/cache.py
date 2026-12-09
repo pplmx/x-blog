@@ -74,7 +74,7 @@ feed_cache: TTLCache[tuple | str, str, float] = TTLCache(  # type: ignore[report
 # TTL plus the existing post/counter invalidation keeps it correct. Values are
 # JSON-mode dicts, never ORM objects.
 search_cache: TTLCache[tuple, dict, float] = TTLCache(  # type: ignore[reportAssignmentType]
-    maxsize=128, ttl=60
+    maxsize=128, ttl=300
 )
 # Media-library reference map: the per-upload
 # "which posts reference me" map built by uploading posts' stored markdown.
@@ -94,7 +94,7 @@ upload_refs_cache: TTLCache[str, dict[str, list[tuple[int, str]]], float] = TTLC
 shared_cache.register("posts", posts_list_cache, 300)
 shared_cache.register("series", series_cache, 300)
 shared_cache.register("feeds", feed_cache, 300)
-shared_cache.register("search", search_cache, 60)
+shared_cache.register("search", search_cache, 300)
 
 
 def _publish(scope: str, versions: dict[str, str] | None = None) -> None:

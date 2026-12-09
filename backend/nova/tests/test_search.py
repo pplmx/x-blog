@@ -411,3 +411,37 @@ async def test_repeated_search_uses_cached_payload(client, auth_headers, monkeyp
     assert second.status_code == 200
     assert first.json() == second.json()
     assert calls == 1
+
+
+async def test_search_cache_phase_serves_stale_and_rejects_expired():
+    import time
+
+    from app.routers.search import (
+        SEARCH_CACHE_FRESH_SECONDS,
+        SEARCH_CACHE_STALE_SECONDS,
+        _search_cache_phase,
+    )
+
+    payload = {"items": []}
+    assert _search_cache_phase(None) == (None, "miss")
+    assert _search_cache_phase({"payload": payload, "stored_at": time.time()}) == (payload, "fresh")
+    stale = {"payload": payload, "stored_at": time.time() - SEARCH_CACHE_FRESH_SECONDS - 1}
+    assert _search_cache_phase(stale) == (payload, "stale")
+    expired = {"payload": payload, "stored_at": time.time() - SEARCH_CACHE_STALE_SECONDS - 1}
+    assert _search_cache_phase(expired) == (None, "expired")
+
+
+async def test_search_timeout_returns_503(client, monkeypatch):
+    import asyncio
+
+    from app import config
+    from app.routers import search as search_router
+
+    async def slow(*_args, **_kwargs):
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr(search_router, "_build_search_response", slow)
+    monkeypatch.setattr(config.settings, "search_timeout_seconds", 0.01)
+    response = await client.get("/api/search", params={"q": "timeout-probe"})
+    assert response.status_code == 503
+    assert "timed out" in response.json()["error"]["message"]

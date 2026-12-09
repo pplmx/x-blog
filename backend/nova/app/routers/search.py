@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import re
+import time
 from contextlib import suppress
 from typing import Annotated, Literal
 
@@ -11,11 +13,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import shared_cache
+from app.config import settings
+from app.database import AsyncSessionLocal, get_db
+from app.middleware import get_logger
 from app.services import search as search_service
 from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
 
 from .. import models
-from ..database import get_db
 from ..dates import inclusive_end_of_day, parse_bound
 from ..limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
@@ -24,6 +28,12 @@ from ..schemas import CommentPostBrief, CommentPublic, NonNulStr, PageInt, Pagin
 from ..suggest import SUGGEST_LIMIT, suggest_terms
 
 router = APIRouter(prefix="/api/search", tags=["search"])
+logger = get_logger(__name__)
+
+SEARCH_CACHE_FRESH_SECONDS = 60.0
+SEARCH_CACHE_STALE_SECONDS = 300.0
+_SEARCH_REFRESH_TASKS: set[asyncio.Task[None]] = set()
+_SEARCH_REFRESH_KEYS: set[tuple] = set()
 
 # Cap query length so malicious input cannot drive expensive regex/DB work.
 MAX_QUERY_LENGTH = 200
@@ -249,66 +259,93 @@ async def search(
     parsed_from = parse_bound(date_from)
     parsed_to = parse_bound(date_to)
     cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort)
-    async with shared_cache.single_flight("search", cache_key):
-        cached = await shared_cache.get("search", cache_key)
-        if cached is not None:
-            # Count a cache hit in search analytics just like a database-backed
-            # search; the aggregate is about reader demand, not backend work.
-            with suppress(Exception):
-                await log_search_query(db, q)
-            return cached
 
-        posts, total = await search_posts(
-            db,
-            query=q,
-            page=page,
-            limit=limit,
-            category=category or None,
-            tag=tag or None,
-            date_from=parsed_from,
-            date_to=parsed_to,
-            sort=sort,
+    def schedule_refresh() -> None:
+        if cache_key in _SEARCH_REFRESH_KEYS:
+            return
+        _SEARCH_REFRESH_KEYS.add(cache_key)
+        task = asyncio.create_task(
+            _refresh_search_cache(
+                cache_key,
+                q=q,
+                page=page,
+                limit=limit,
+                category=category or None,
+                tag=tag or None,
+                parsed_from=parsed_from,
+                parsed_to=parsed_to,
+                sort=sort,
+                is_postgres=is_postgres,
+            )
         )
+        _SEARCH_REFRESH_TASKS.add(task)
 
-        # ts_headline is only useful for ASCII queries — CJK/mixed (and
-        # punctuation-only queries that tokenize to an empty tsquery) go through
-        # the Python highlighter so Postgres snippets highlight too (scope must mirror search_service.search_posts's use_tsvector).
-        use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
-        snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
+        def done(_task: asyncio.Task[None]) -> None:
+            _SEARCH_REFRESH_TASKS.discard(_task)
+            _SEARCH_REFRESH_KEYS.discard(cache_key)
 
-        items = []
-        await _populate_post_metrics(db, posts)
-        for p in posts:
-            if use_headline:
-                snippet = snippets.get(p.id)
-                if snippet is None and q.strip():
-                    # No ts_headline match for this individual post (or query) —
-                    # mirror the _build_snippet fallback's escaping so a raw
-                    # excerpt/content cannot break the snippet XSS-safety guarantee.
-                    snippet = html.escape(p.excerpt or p.content[:200])
-            else:
-                snippet = await _build_snippet(p, q, is_postgres, db)
-            post_dict = PostList.model_validate(p).model_dump(mode="json")
-            post_dict["snippet"] = snippet
-            items.append(post_dict)
+        task.add_done_callback(done)
 
-        # Search-term analytics: best-effort aggregate count.
+    payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
+    if payload is not None and phase in {"fresh", "stale"}:
         with suppress(Exception):
             await log_search_query(db, q)
+        if phase == "stale":
+            schedule_refresh()
+        return payload
 
-        response = {
-            "items": items,
-            "pagination": {
-                "page": page,
-                "limit": limit,
-                "total": total,
-                "total_pages": (total + limit - 1) // limit,
-            },
-        }
-        # Cache the final public payload only. It excludes the request/session and
-        # is plain JSON, so it can cross the L1/L2 boundary safely.
-        await shared_cache.set_value("search", cache_key, response)
-        return response
+    # A cross-worker lease prevents every worker from running the same cold
+    # query. Wait briefly for the owner's result, then fall through if the
+    # owner is slow or Valkey is unavailable (local single-flight still helps).
+    lock_token = await shared_cache.acquire_lock("search", cache_key, ttl_ms=15_000)
+    if lock_token == "":
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
+            if payload is not None and phase in {"fresh", "stale"}:
+                with suppress(Exception):
+                    await log_search_query(db, q)
+                if phase == "stale":
+                    schedule_refresh()
+                return payload
+
+    try:
+        async with shared_cache.single_flight("search", cache_key):
+            payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
+            if payload is not None and phase in {"fresh", "stale"}:
+                with suppress(Exception):
+                    await log_search_query(db, q)
+                if phase == "stale":
+                    schedule_refresh()
+                return payload
+            try:
+                response = await asyncio.wait_for(
+                    _build_search_response(
+                        db,
+                        q=q,
+                        page=page,
+                        limit=limit,
+                        category=category or None,
+                        tag=tag or None,
+                        parsed_from=parsed_from,
+                        parsed_to=parsed_to,
+                        sort=sort,
+                        is_postgres=is_postgres,
+                    ),
+                    timeout=settings.search_timeout_seconds,
+                )
+            except TimeoutError as exc:
+                raise HTTPException(status_code=503, detail="Search timed out; retry") from exc
+            with suppress(Exception):
+                await log_search_query(db, q)
+            await shared_cache.set_value(
+                "search",
+                cache_key,
+                {"payload": response, "stored_at": time.time()},
+            )
+            return response
+    finally:
+        await shared_cache.release_lock("search", cache_key, lock_token)
 
 
 def _sort_epoch(dt) -> float:
@@ -548,3 +585,126 @@ async def search_suggest(
     if not q.strip():
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     return {"query": q, "suggestions": await suggest_terms(db, query=q, limit=limit)}
+
+
+def _search_cache_phase(entry: object) -> tuple[dict | None, str]:
+    if entry is None:
+        return None, "miss"
+    if not isinstance(entry, dict):
+        return None, "miss"
+    if "payload" not in entry:
+        # A raw payload from a pre-SWR process is still safe to serve.
+        return entry, "fresh"
+    age = time.time() - float(entry.get("stored_at", 0.0))
+    if age <= SEARCH_CACHE_FRESH_SECONDS:
+        return entry["payload"], "fresh"
+    if age <= SEARCH_CACHE_STALE_SECONDS:
+        return entry["payload"], "stale"
+    return None, "expired"
+
+
+async def _build_search_response(
+    db: AsyncSession,
+    *,
+    q: str,
+    page: int,
+    limit: int,
+    category: str | None,
+    tag: str | None,
+    parsed_from,
+    parsed_to,
+    sort: str,
+    is_postgres: bool,
+) -> dict:
+    """Build one public search payload without touching the response cache."""
+    posts, total = await search_posts(
+        db,
+        query=q,
+        page=page,
+        limit=limit,
+        category=category or None,
+        tag=tag or None,
+        date_from=parsed_from,
+        date_to=parsed_to,
+        sort=sort,
+    )
+
+    # ts_headline is only useful for ASCII queries — CJK/mixed (and
+    # punctuation-only queries that tokenize to an empty tsquery) go through
+    # the Python highlighter so Postgres snippets highlight too (scope must mirror search_service.search_posts's use_tsvector).
+    use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
+    snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
+
+    items = []
+    await _populate_post_metrics(db, posts)
+    for p in posts:
+        if use_headline:
+            snippet = snippets.get(p.id)
+            if snippet is None and q.strip():
+                # No ts_headline match for this individual post (or query) —
+                # mirror the _build_snippet fallback's escaping so a raw
+                # excerpt/content cannot break the snippet XSS-safety guarantee.
+                snippet = html.escape(p.excerpt or p.content[:200])
+        else:
+            snippet = await _build_snippet(p, q, is_postgres, db)
+        post_dict = PostList.model_validate(p).model_dump(mode="json")
+        post_dict["snippet"] = snippet
+        items.append(post_dict)
+
+    response = {
+        "items": items,
+        "pagination": {
+            "page": page,
+            "limit": limit,
+            "total": total,
+            "total_pages": (total + limit - 1) // limit,
+        },
+    }
+    return response
+
+
+async def _refresh_search_cache(
+    cache_key: tuple,
+    *,
+    q: str,
+    page: int,
+    limit: int,
+    category: str | None,
+    tag: str | None,
+    parsed_from,
+    parsed_to,
+    sort: str,
+    is_postgres: bool,
+) -> None:
+    token = await shared_cache.acquire_lock("search", cache_key, ttl_ms=15_000)
+    if token == "":
+        return
+    try:
+        payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
+        if payload is not None and phase == "fresh":
+            return
+        async with AsyncSessionLocal() as refresh_db:
+            response = await asyncio.wait_for(
+                _build_search_response(
+                    refresh_db,
+                    q=q,
+                    page=page,
+                    limit=limit,
+                    category=category,
+                    tag=tag,
+                    parsed_from=parsed_from,
+                    parsed_to=parsed_to,
+                    sort=sort,
+                    is_postgres=is_postgres,
+                ),
+                timeout=settings.search_timeout_seconds,
+            )
+        await shared_cache.set_value(
+            "search",
+            cache_key,
+            {"payload": response, "stored_at": time.time()},
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("search_cache_refresh_failed", extra={"error": str(exc)})
+    finally:
+        await shared_cache.release_lock("search", cache_key, token)

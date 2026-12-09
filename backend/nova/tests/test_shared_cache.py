@@ -42,6 +42,19 @@ async def test_single_flight_fills_one_shared_key_once():
     assert state["computes"] == 1
 
 
+async def test_cross_worker_lock_is_exclusive_and_releasable(monkeypatch):
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    try:
+        token = await shared_cache.acquire_lock("search", ("lock",))
+        assert token
+        assert await shared_cache.acquire_lock("search", ("lock",)) == ""
+        await shared_cache.release_lock("search", ("lock",), token)
+        assert await shared_cache.acquire_lock("search", ("lock",))
+    finally:
+        await fake.aclose()
+
+
 async def test_l2_fills_an_l1_miss(monkeypatch):
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
