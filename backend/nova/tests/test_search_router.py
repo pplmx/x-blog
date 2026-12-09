@@ -189,6 +189,13 @@ class TestRoutePlanner:
             or 0
         ) >= 1
 
+    async def test_multi_term_uses_rarest_candidate_and_keeps_all_terms(self, db_session):
+        match = await _create(db_session, "router-multi-match", "评论系统 缓存")
+        await _create(db_session, "router-multi-other", "评论系统 数据库")
+        found, total = await search_posts(db_session, "评论系统 缓存", limit=10)
+        assert total == 1
+        assert [post.id for post in found] == [match.id]
+
     async def test_route_condition_uses_array_any_on_postgresql(self, db_session):
         import pytest
         from sqlalchemy.dialects import postgresql

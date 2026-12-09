@@ -100,35 +100,48 @@ async def search_posts(
     now = utc_now_naive()
     terms = [t for t in query.split() if t] or [query]
 
-    # Conservative accelerator: only a single, pure-CJK term is eligible. The
-    # sidecar returns a candidate superset (including unindexed posts); the
-    # existing exact ILIKE clauses below remain the verifier. Empty means the
-    # index proved there cannot be a match; None means keep the full scan.
+    # Conservative accelerator: any routeable CJK term can supply a candidate
+    # superset; all terms still go through the exact ILIKE verifier below.
+    # For multiple terms, pick the rarest candidate condition (the intersection
+    # of every candidate set is exactly the rarest one). Empty means the index
+    # proved there cannot be a match; None means keep the full scan.
     candidate_condition = None
     if _has_cjk(query):
         plan_started = time.perf_counter()
         candidate_count: int | None = None
         if not settings.search_router_enabled:
             route, reason = "fallback", "disabled"
-        elif len(terms) != 1:
-            route, reason = "fallback", "multi_term"
-        elif not is_routeable_term(terms[0]):
-            route, reason = "fallback", "not_routeable"
         else:
-            decision = await decide_term_route(
-                db,
-                terms[0],
-                settings.search_router_candidate_limit,
-                now,
-            )
-            candidate_count = decision.candidate_count
-            if decision.condition is None:
-                route, reason = "fallback", decision.reason
-            elif decision.candidate_count == 0:
-                route, reason = "empty", decision.reason
+            decisions = []
+            for term in terms:
+                if is_routeable_term(term):
+                    decisions.append(
+                        await decide_term_route(
+                            db,
+                            term,
+                            settings.search_router_candidate_limit,
+                            now,
+                        )
+                    )
+            usable = [decision for decision in decisions if decision.condition is not None]
+            if usable:
+                decision = min(usable, key=lambda item: item.candidate_count or 0)
+                candidate_count = decision.candidate_count
+                if candidate_count == 0:
+                    route, reason = "empty", decision.reason
+                else:
+                    route, reason = "candidate", decision.reason
+                    candidate_condition = decision.condition
             else:
-                route, reason = "candidate", decision.reason
-                candidate_condition = decision.condition
+                reasons = {decision.reason for decision in decisions}
+                if "candidate_limit" in reasons:
+                    route, reason = "fallback", "candidate_limit"
+                elif "no_sidecar" in reasons:
+                    route, reason = "fallback", "no_sidecar"
+                elif len(terms) > 1:
+                    route, reason = "fallback", "multi_term"
+                else:
+                    route, reason = "fallback", "not_routeable"
         plan_ms = (time.perf_counter() - plan_started) * 1000
         _log_route(route, reason, candidate_count, len(terms), plan_ms)
         if route == "empty":

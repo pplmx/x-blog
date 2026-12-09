@@ -249,65 +249,66 @@ async def search(
     parsed_from = parse_bound(date_from)
     parsed_to = parse_bound(date_to)
     cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort)
-    cached = await shared_cache.get("search", cache_key)
-    if cached is not None:
-        # Count a cache hit in search analytics just like a database-backed
-        # search; the aggregate is about reader demand, not backend work.
+    async with shared_cache.single_flight("search", cache_key):
+        cached = await shared_cache.get("search", cache_key)
+        if cached is not None:
+            # Count a cache hit in search analytics just like a database-backed
+            # search; the aggregate is about reader demand, not backend work.
+            with suppress(Exception):
+                await log_search_query(db, q)
+            return cached
+
+        posts, total = await search_posts(
+            db,
+            query=q,
+            page=page,
+            limit=limit,
+            category=category or None,
+            tag=tag or None,
+            date_from=parsed_from,
+            date_to=parsed_to,
+            sort=sort,
+        )
+
+        # ts_headline is only useful for ASCII queries — CJK/mixed (and
+        # punctuation-only queries that tokenize to an empty tsquery) go through
+        # the Python highlighter so Postgres snippets highlight too (scope must mirror search_service.search_posts's use_tsvector).
+        use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
+        snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
+
+        items = []
+        await _populate_post_metrics(db, posts)
+        for p in posts:
+            if use_headline:
+                snippet = snippets.get(p.id)
+                if snippet is None and q.strip():
+                    # No ts_headline match for this individual post (or query) —
+                    # mirror the _build_snippet fallback's escaping so a raw
+                    # excerpt/content cannot break the snippet XSS-safety guarantee.
+                    snippet = html.escape(p.excerpt or p.content[:200])
+            else:
+                snippet = await _build_snippet(p, q, is_postgres, db)
+            post_dict = PostList.model_validate(p).model_dump(mode="json")
+            post_dict["snippet"] = snippet
+            items.append(post_dict)
+
+        # Search-term analytics: best-effort aggregate count.
         with suppress(Exception):
             await log_search_query(db, q)
-        return cached
 
-    posts, total = await search_posts(
-        db,
-        query=q,
-        page=page,
-        limit=limit,
-        category=category or None,
-        tag=tag or None,
-        date_from=parsed_from,
-        date_to=parsed_to,
-        sort=sort,
-    )
-
-    # ts_headline is only useful for ASCII queries — CJK/mixed (and
-    # punctuation-only queries that tokenize to an empty tsquery) go through
-    # the Python highlighter so Postgres snippets highlight too (scope must mirror search_service.search_posts's use_tsvector).
-    use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
-    snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
-
-    items = []
-    await _populate_post_metrics(db, posts)
-    for p in posts:
-        if use_headline:
-            snippet = snippets.get(p.id)
-            if snippet is None and q.strip():
-                # No ts_headline match for this individual post (or query) —
-                # mirror the _build_snippet fallback's escaping so a raw
-                # excerpt/content cannot break the snippet XSS-safety guarantee.
-                snippet = html.escape(p.excerpt or p.content[:200])
-        else:
-            snippet = await _build_snippet(p, q, is_postgres, db)
-        post_dict = PostList.model_validate(p).model_dump(mode="json")
-        post_dict["snippet"] = snippet
-        items.append(post_dict)
-
-    # Search-term analytics: best-effort aggregate count.
-    with suppress(Exception):
-        await log_search_query(db, q)
-
-    response = {
-        "items": items,
-        "pagination": {
-            "page": page,
-            "limit": limit,
-            "total": total,
-            "total_pages": (total + limit - 1) // limit,
-        },
-    }
-    # Cache the final public payload only. It excludes the request/session and
-    # is plain JSON, so it can cross the L1/L2 boundary safely.
-    await shared_cache.set_value("search", cache_key, response)
-    return response
+        response = {
+            "items": items,
+            "pagination": {
+                "page": page,
+                "limit": limit,
+                "total": total,
+                "total_pages": (total + limit - 1) // limit,
+            },
+        }
+        # Cache the final public payload only. It excludes the request/session and
+        # is plain JSON, so it can cross the L1/L2 boundary safely.
+        await shared_cache.set_value("search", cache_key, response)
+        return response
 
 
 def _sort_epoch(dt) -> float:

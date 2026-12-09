@@ -14,7 +14,8 @@ import hashlib
 import json
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from typing import Any
 
 from cachetools import TTLCache
@@ -28,6 +29,9 @@ logger = get_logger(__name__)
 _L1: dict[str, tuple[TTLCache[Any, Any, float], int]] = {}
 _VERSIONS: dict[str, str] = {}
 _TASKS: set[asyncio.Task[Any]] = set()
+# In-flight cache fills, keyed by (namespace, repr(key)). Only active flights
+# are retained; the owner removes its entry in the context manager's finally.
+_FLIGHTS: dict[tuple[str, str], asyncio.Future[None]] = {}
 _DEAD_UNTIL = 0.0
 _REPORTED = False
 
@@ -119,6 +123,33 @@ async def _version(namespace: str) -> str:
     version = str(token) if token else "0"
     _VERSIONS[namespace] = version
     return version
+
+
+@asynccontextmanager
+async def single_flight(namespace: str, key: Any) -> AsyncGenerator[None]:
+    """Serialize cache fills for one namespace/key within this process.
+
+    Callers must re-check the cache inside the context. A waiter that arrives
+    while another task fills the key waits for that fill, then re-checks L1/L2
+    instead of issuing the same expensive query. Cross-worker stampedes still
+    need an L2 lock or stale-while-revalidate; this is the cheap first line of
+    defense and never blocks independent keys.
+    """
+    token = (namespace, repr(key))
+    loop = asyncio.get_running_loop()
+    while True:
+        existing = _FLIGHTS.get(token)
+        if existing is None:
+            break
+        await existing
+    flight: asyncio.Future[None] = loop.create_future()
+    _FLIGHTS[token] = flight
+    try:
+        yield
+    finally:
+        _FLIGHTS.pop(token, None)
+        if not flight.done():
+            flight.set_result(None)
 
 
 async def get(namespace: str, key: Any) -> Any | None:

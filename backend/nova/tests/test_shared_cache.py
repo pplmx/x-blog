@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import fakeredis.aioredis
@@ -24,6 +25,21 @@ def _reset_shared_state():
     shared_cache._VERSIONS.clear()
     shared_cache._DEAD_UNTIL = 0.0
     shared_cache._REPORTED = False
+
+
+async def test_single_flight_fills_one_shared_key_once():
+    state = {"value": None, "computes": 0}
+
+    async def fill():
+        async with shared_cache.single_flight("search", ("same",)):
+            if state["value"] is None:
+                state["computes"] += 1
+                await asyncio.sleep(0.02)
+                state["value"] = "filled"
+        return state["value"]
+
+    assert await asyncio.gather(*(fill() for _ in range(8))) == ["filled"] * 8
+    assert state["computes"] == 1
 
 
 async def test_l2_fills_an_l1_miss(monkeypatch):
