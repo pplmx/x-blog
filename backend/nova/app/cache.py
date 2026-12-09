@@ -69,6 +69,13 @@ series_cache: TTLCache[str, dict, float] = TTLCache(  # type: ignore[reportAssig
 feed_cache: TTLCache[tuple | str, str, float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=64, ttl=300
 )
+# Final post-search response payloads. Broad CJK queries take seconds on the
+# 50k corpus, and the result window embeds live view/like counters, so a short
+# TTL plus the existing post/counter invalidation keeps it correct. Values are
+# JSON-mode dicts, never ORM objects.
+search_cache: TTLCache[tuple, dict, float] = TTLCache(  # type: ignore[reportAssignmentType]
+    maxsize=128, ttl=60
+)
 # Media-library reference map: the per-upload
 # "which posts reference me" map built by uploading posts' stored markdown.
 # Building it streams every post's full content, so a media list render (and
@@ -87,6 +94,7 @@ upload_refs_cache: TTLCache[str, dict[str, list[tuple[int, str]]], float] = TTLC
 shared_cache.register("posts", posts_list_cache, 300)
 shared_cache.register("series", series_cache, 300)
 shared_cache.register("feeds", feed_cache, 300)
+shared_cache.register("search", search_cache, 60)
 
 
 def _publish(scope: str, versions: dict[str, str] | None = None) -> None:
@@ -105,6 +113,7 @@ def clear_all_local():
     feed_cache.clear()
     series_cache.clear()
     upload_refs_cache.clear()
+    search_cache.clear()
 
 
 def invalidate_from_peer(message: str) -> None:
@@ -125,12 +134,14 @@ def invalidate_from_peer(message: str) -> None:
         scope = message
         versions = {}
         legacy_namespaces = {
-            "*": ["posts", "feeds", "series"],
-            "all": ["posts", "feeds", "series"],
-            "posts": ["posts", "feeds", "series"],
-            "counters": ["posts", "series"],
+            "*": ["posts", "feeds", "series", "search"],
+            "all": ["posts", "feeds", "series", "search"],
+            "posts": ["posts", "feeds", "series", "search"],
+            "counters": ["posts", "series", "search"],
             "feeds": ["feeds"],
-            "series": ["series"],
+            "series": ["series", "search"],
+            "categories": ["categories", "search"],
+            "tags": ["tags", "search"],
         }.get(scope, [])
         if legacy_namespaces:
             shared_cache.reset_local_versions(legacy_namespaces)
@@ -142,9 +153,13 @@ def invalidate_from_peer(message: str) -> None:
         feed_cache.clear()
         series_cache.clear()
         upload_refs_cache.clear()
+        search_cache.clear()
     elif scope == "counters":
         posts_list_cache.clear()
         series_cache.clear()
+        search_cache.clear()
+    elif scope == "search":
+        search_cache.clear()
     elif scope == "feeds":
         feed_cache.clear()
     elif scope == "series":
@@ -153,14 +168,16 @@ def invalidate_from_peer(message: str) -> None:
         upload_refs_cache.clear()
     elif scope == "categories":
         categories_cache.clear()
+        search_cache.clear()
     elif scope == "tags":
         tags_cache.clear()
+        search_cache.clear()
     logger.info("cache_invalidated_by_peer", extra={"scope": scope, "versions": sorted(versions)})
 
 
 def cache_clear():
     """Clear all caches."""
-    tokens = shared_cache.bump(["posts", "feeds", "series"])
+    tokens = shared_cache.bump(["posts", "feeds", "series", "search"])
     clear_all_local()
     _publish("*", tokens)
     logger.info("cache_cleared")
@@ -183,16 +200,20 @@ def clear_feeds_cache():
 
 
 def clear_categories_cache():
-    """Clear categories cache."""
+    """Clear categories cache and search results filtered by category name."""
+    tokens = shared_cache.bump(["categories", "search"])
     categories_cache.clear()
-    _publish("categories")
+    search_cache.clear()
+    _publish("categories", tokens)
     logger.info("categories_cache_cleared")
 
 
 def clear_tags_cache():
-    """Clear tags cache."""
+    """Clear tags cache and search results filtered by tag name."""
+    tokens = shared_cache.bump(["tags", "search"])
     tags_cache.clear()
-    _publish("tags")
+    search_cache.clear()
+    _publish("tags", tokens)
     logger.info("tags_cache_cleared")
 
 
@@ -207,11 +228,12 @@ def clear_posts_list_cache():
     exactly the URL sources that map indexes, so any post write moves it
     .
     """
-    tokens = shared_cache.bump(["posts", "feeds", "series"])
+    tokens = shared_cache.bump(["posts", "feeds", "series", "search"])
     posts_list_cache.clear()
     feed_cache.clear()
     series_cache.clear()
     upload_refs_cache.clear()
+    search_cache.clear()
     _publish("posts", tokens)
     logger.info("posts_list_cache_cleared")
 
@@ -229,17 +251,19 @@ def clear_counter_caches():
     A post write (publish/content/series membership) busts feeds via
     clear_posts_list_cache.
     """
-    tokens = shared_cache.bump(["posts", "series"])
+    tokens = shared_cache.bump(["posts", "series", "search"])
     posts_list_cache.clear()
     series_cache.clear()
+    search_cache.clear()
     _publish("counters", tokens)
     logger.info("posts_list_cache_cleared")
 
 
 def clear_series_cache():
     """Clear the series cache (invalidated on any series write)."""
-    tokens = shared_cache.bump(["series"])
+    tokens = shared_cache.bump(["series", "search"])
     series_cache.clear()
+    search_cache.clear()
     _publish("series", tokens)
     logger.info("series_cache_cleared")
 
@@ -262,4 +286,5 @@ def get_cache_info() -> dict[str, dict[str, int | float]]:
         "tags": {"size": len(tags_cache), "maxsize": tags_cache.maxsize, "ttl": tags_cache.ttl},
         "posts": {"size": len(posts_list_cache), "maxsize": posts_list_cache.maxsize, "ttl": posts_list_cache.ttl},
         "feeds": {"size": len(feed_cache), "maxsize": feed_cache.maxsize, "ttl": feed_cache.ttl},
+        "search": {"size": len(search_cache), "maxsize": search_cache.maxsize, "ttl": search_cache.ttl},
     }

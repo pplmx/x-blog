@@ -381,3 +381,33 @@ async def test_search_result_carries_real_comment_count(client, post, auth_heade
     )
     item = (await client.get("/api/search", params={"q": post["title"]})).json()["items"][0]
     assert item["comment_count"] == 1
+
+
+async def test_repeated_search_uses_cached_payload(client, auth_headers, monkeypatch):
+    from app.routers import search as search_router
+
+    await client.post(
+        "/api/posts",
+        json={
+            "title": "Cached Python",
+            "slug": "cached-python-search",
+            "content": "Learn Python programming",
+            "published": True,
+        },
+        headers=auth_headers,
+    )
+    original = search_router.search_posts
+    calls = 0
+
+    async def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(search_router, "search_posts", counted)
+    first = await client.get("/api/search", params={"q": "Cached Python"})
+    second = await client.get("/api/search", params={"q": "Cached Python"})
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == second.json()
+    assert calls == 1

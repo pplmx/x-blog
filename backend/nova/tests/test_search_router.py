@@ -162,6 +162,46 @@ class TestRoutePlanner:
         assert decision.reason == "candidate"
         assert decision.candidate_count == 1
 
+    async def test_route_decision_records_metrics(self, db_session):
+        from prometheus_client import REGISTRY
+
+        await _create(db_session, "router-metrics", "评论系统")
+        await search_posts(db_session, "评论系统", limit=5)
+        assert (
+            REGISTRY.get_sample_value(
+                "xblog_search_route_total",
+                {"route": "candidate", "reason": "candidate"},
+            )
+            or 0
+        ) >= 1
+        assert (
+            REGISTRY.get_sample_value(
+                "xblog_search_route_plan_seconds_count",
+                {},
+            )
+            or 0
+        ) >= 1
+        assert (
+            REGISTRY.get_sample_value(
+                "xblog_search_route_candidates_count",
+                {},
+            )
+            or 0
+        ) >= 1
+
+    async def test_route_condition_uses_array_any_on_postgresql(self, db_session):
+        import pytest
+        from sqlalchemy.dialects import postgresql
+
+        if db_session.get_bind().dialect.name != "postgresql":
+            pytest.skip("PostgreSQL-only route shape")
+        await _create(db_session, "router-array", "评论系统")
+        decision = await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())
+        assert decision.condition is not None
+        sql = str(decision.condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        assert "ANY" in sql.upper()
+        assert "array" in sql.lower()
+
     async def test_route_condition_compiles_for_postgresql(self, db_session):
         await _create(db_session, "router-compile", "评论系统")
         decision = await decide_term_route(db_session, "评论系统", threshold=10, now=utc_now_naive())

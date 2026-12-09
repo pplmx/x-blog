@@ -49,6 +49,28 @@ groups:
           summary: "X-Blog is returning too many 5xx responses"
           description: "More than 5% of application requests have failed with 5xx for 5 minutes."
 
+      - alert: XBlogSearchRoutePlanningSlow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(xblog_search_route_plan_seconds_bucket[5m])) by (le)
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog CJK search route planning is slow"
+          description: "p95 route-decision time has exceeded 500 ms for 10 minutes; inspect candidate counts and the bigram sidecar before raising the threshold."
+
+      - alert: XBlogSearchRouterNoSidecar
+        expr: sum(rate(xblog_search_route_total{reason="no_sidecar"}[10m])) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog CJK search index is not backfilled"
+          description: "Routeable CJK searches have fallen back with reason=no_sidecar for 30 minutes; run `just search-index-backfill` and verify search_index_state.ready."
+
       - alert: XBlogHighRequestLatency
         expr: |
           histogram_quantile(

@@ -19,6 +19,7 @@ from app.cache import (
     get_cache_info,
     invalidate_from_peer,
     posts_list_cache,
+    search_cache,
     series_cache,
     tags_cache,
 )
@@ -31,6 +32,7 @@ def test_cache_clear():
     categories_cache["test"] = "value"
     tags_cache["test"] = "value"
     posts_list_cache["test"] = "value"
+    search_cache["test"] = "value"
 
     # Clear
     cache_clear()
@@ -39,6 +41,7 @@ def test_cache_clear():
     assert len(categories_cache) == 0
     assert len(tags_cache) == 0
     assert len(posts_list_cache) == 0
+    assert len(search_cache) == 0
 
 
 def test_clear_categories_cache():
@@ -62,10 +65,12 @@ def test_clear_tags_cache():
 def test_clear_posts_list_cache():
     """Test clearing the posts list cache specifically."""
     posts_list_cache[(1, 10, None, None)] = [{"id": 1}]
+    search_cache[("python", 1)] = {"items": []}
 
     clear_posts_list_cache()
 
     assert len(posts_list_cache) == 0
+    assert len(search_cache) == 0
 
 
 def test_clear_counter_caches_drops_lists_and_series_but_keeps_feeds():
@@ -77,12 +82,14 @@ def test_clear_counter_caches_drops_lists_and_series_but_keeps_feeds():
     posts_list_cache[(1, 10, None, None)] = [{"id": 1}]
     series_cache["deep-dive"] = {"items": [{"slug": "ep", "views": 7, "likes": 1}]}
     feed_cache[("feed",)] = "<rss/>"
+    search_cache[("python", 1)] = {"items": [{"views": 7}]}
 
     clear_counter_caches()
 
     assert len(posts_list_cache) == 0
     assert len(series_cache) == 0
     assert len(feed_cache) == 1
+    assert len(search_cache) == 0
 
 
 def test_posts_list_cache_set_get():
@@ -98,7 +105,7 @@ def test_get_cache_info():
     info = get_cache_info()
 
     # Check structure — only caches the app actually reads are reported
-    assert set(info.keys()) == {"categories", "tags", "posts", "feeds"}
+    assert set(info.keys()) == {"categories", "tags", "posts", "feeds", "search"}
 
     # Check each cache has required fields
     for _cache_name, cache_info in info.items():

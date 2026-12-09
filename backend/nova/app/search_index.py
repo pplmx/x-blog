@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, exists, false, func, insert, or_, select
+from sqlalchemy import any_, delete, exists, false, func, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -103,22 +103,36 @@ async def decide_term_route(
     )
     chosen = min(counts, key=counts.__getitem__) if counts else None
 
-    rare_exists = (
-        exists().where(
+    # On PostgreSQL, make the candidate set an ARRAY(subquery) and test it with
+    # = ANY. A correlated EXISTS lets the planner apply the expensive ILIKE
+    # clauses to every post before the semi-join (measured: 5.7 s at a 5k
+    # candidate bucket), while the ARRAY form starts from the bigram index and
+    # probes posts by id (0.29 s). SQLite has no array() constructor, so keep
+    # the correlated form there; it is the test dialect, not the deployment
+    # planner.
+    if chosen is not None and db.get_bind().dialect.name == "postgresql":
+        rare_match = models.Post.id == any_(
+            func.array(
+                select(models.PostSearchBigram.post_id)
+                .where(models.PostSearchBigram.bigram == chosen)
+                .scalar_subquery()
+            )
+        )
+    elif chosen is not None:
+        rare_match = exists().where(
             models.PostSearchBigram.post_id == models.Post.id,
             models.PostSearchBigram.bigram == chosen,
         )
-        if chosen is not None
-        else false()
-    )
+    else:
+        rare_match = false()
     public = models.Post.published.is_(True) & or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now)
     if ready:
         # A completed backfill lets us trust the sidecar's absence of a
         # bigram; avoid scanning every post through the unindexed anti-join.
-        candidate_condition = public & rare_exists
+        candidate_condition = public & rare_match
     else:
         unindexed = ~exists().where(models.PostSearchBigram.post_id == models.Post.id)
-        candidate_condition = public & (rare_exists | unindexed)
+        candidate_condition = public & (rare_match | unindexed)
 
     total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
     if total > max(0, threshold):

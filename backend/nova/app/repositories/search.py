@@ -16,6 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.config import settings
+from app.observability import record_search_route
 from app.search_index import decide_term_route, is_routeable_term
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
@@ -43,6 +44,7 @@ def _log_route(route: str, reason: str, candidate_count: int | None, term_count:
             sort_keys=True,
         ),
     )
+    record_search_route(route, reason, candidate_count, plan_ms)
 
 
 def _has_cjk(query: str) -> bool:

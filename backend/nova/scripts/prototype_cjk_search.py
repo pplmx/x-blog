@@ -43,6 +43,15 @@ TERMS = [
     ("rare 2-char", "龘靐"),
     ("rare 4-char", "龘靐龘靐"),
 ]
+# Mixed/long terms bypass the bigram router today. The hit row is inserted
+# into the scratch DB so the benchmark measures the index, not only a
+# no-match scan; it is removed in the finally block.
+MIXED_TERMS = [
+    ("mixed hit", "索引-2714"),
+    ("mixed zero", "索引-9999"),
+    ("multi-term", "评论 缓存"),
+]
+ALL_TERMS = TERMS + MIXED_TERMS
 # A common 3.9 s baseline is expensive to repeat; two samples keep the run
 # bounded while still exposing the index effect.
 REPEATS = 2
@@ -75,12 +84,12 @@ def _timed[T](fn: Callable[[], T], repeats: int = REPEATS) -> tuple[float, T]:
     return best, result
 
 
-async def benchmark_repository(url: str) -> dict[str, float]:
+async def benchmark_repository(url: str, terms: list[tuple[str, str]] = TERMS) -> dict[str, float]:
     engine = create_async_engine(url, pool_size=2)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     timings: dict[str, float] = {}
     async with session_factory() as db:
-        for _, term in TERMS:
+        for _, term in terms:
 
             async def run(term=term):
                 return await search_posts(db, term, limit=10)
@@ -109,6 +118,27 @@ def create_trgm_indexes(conn: psycopg.Connection) -> None:
 def drop_trgm_indexes(conn: psycopg.Connection) -> None:
     for column in ("title", "excerpt", "content"):
         conn.execute(f"DROP INDEX IF EXISTS perf_trgm_{column}")
+    conn.commit()
+
+
+def seed_mixed_post(conn: psycopg.Connection) -> None:
+    """Insert one stable mixed-term hit row into the scratch corpus."""
+    conn.execute("DELETE FROM posts WHERE slug = 'perf-trgm-mixed'")
+    conn.execute(
+        """
+        INSERT INTO posts
+            (title, slug, content, excerpt, published, publish_at, created_at, updated_at)
+        VALUES
+            ('混合索引基准', 'perf-trgm-mixed',
+             '混合索引命中：索引-2714 这是一条基准记录。', '索引-2714', true,
+             now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+        """
+    )
+    conn.commit()
+
+
+def drop_mixed_post(conn: psycopg.Connection) -> None:
+    conn.execute("DELETE FROM posts WHERE slug = 'perf-trgm-mixed'")
     conn.commit()
 
 
@@ -184,31 +214,34 @@ async def main() -> None:
     if not (url.database or "").endswith("_perf"):
         raise SystemExit(f"Refusing to benchmark {url.database!r}: database name must end with _perf")
 
-    print("== baseline repository search ==")
-    baseline = await benchmark_repository(_async_url(url).render_as_string(hide_password=False))
-
     sync_url = _sync_url(url).render_as_string(hide_password=False)
     asyncpg_url = _async_url(url).render_as_string(hide_password=False)
 
     with psycopg.connect(sync_url) as conn:
-        print("== pg_trgm GIN ==")
-        create_trgm_indexes(conn)
-        trgm = await benchmark_repository(asyncpg_url)
-        drop_trgm_indexes(conn)
+        seed_mixed_post(conn)
+        try:
+            print("== baseline repository search ==")
+            baseline = await benchmark_repository(asyncpg_url, ALL_TERMS)
 
-        print("== CJK bigram sidecar ==")
-        with psycopg.connect(sync_url) as write_conn:
-            rows = build_bigrams(conn, write_conn)
-        print(f"  bigram rows: {rows:,}")
-        bigram = benchmark_bigrams(conn)
+            print("== pg_trgm GIN ==")
+            create_trgm_indexes(conn)
+            trgm = await benchmark_repository(asyncpg_url, ALL_TERMS)
+            drop_trgm_indexes(conn)
 
-        print("== summary (best of 2, ms) ==")
-        print(f"  {'term':<20} {'baseline':>10} {'trgm':>10} {'bigram':>10}")
-        for _, term in TERMS:
-            print(f"  {term:<20} {baseline[term]:10.2f} {trgm[term]:10.2f} {bigram[term]:10.2f}")
+            print("== CJK bigram sidecar ==")
+            with psycopg.connect(sync_url) as write_conn:
+                rows = build_bigrams(conn, write_conn)
+            print(f"  bigram rows: {rows:,}")
+            bigram = benchmark_bigrams(conn)
 
-        conn.execute("DROP TABLE IF EXISTS perf_post_bigrams")
-        conn.commit()
+            print("== summary (best of 2, ms) ==")
+            print(f"  {'term':<20} {'baseline':>10} {'trgm':>10} {'bigram':>10}")
+            for _, term in ALL_TERMS:
+                print(f"  {term:<20} {baseline[term]:10.2f} {trgm[term]:10.2f} {bigram.get(term, float('nan')):10.2f}")
+        finally:
+            drop_trgm_indexes(conn)
+            conn.execute("DROP TABLE IF EXISTS perf_post_bigrams")
+            drop_mixed_post(conn)
 
 
 if __name__ == "__main__":

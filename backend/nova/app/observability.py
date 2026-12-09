@@ -46,11 +46,43 @@ L2_TOTAL = Counter(
     ["namespace", "result"],
     registry=REGISTRY,
 )
+SEARCH_ROUTE_TOTAL = Counter(
+    "xblog_search_route_total",
+    "CJK search route decisions by outcome and reason.",
+    ["route", "reason"],
+    registry=REGISTRY,
+)
+SEARCH_ROUTE_PLAN_SECONDS = Histogram(
+    "xblog_search_route_plan_seconds",
+    "Time spent deciding the CJK search route (excluding the search query).",
+    buckets=(0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5),
+    registry=REGISTRY,
+)
+SEARCH_ROUTE_CANDIDATES = Histogram(
+    "xblog_search_route_candidates",
+    "Candidate upper bound counted while deciding the CJK search route.",
+    buckets=(0, 1, 10, 100, 1_000, 5_000, 10_000, 20_000, 50_000, 100_000),
+    registry=REGISTRY,
+)
 
 
 def record_l2(namespace: str, result: str) -> None:
     """Record one L2 lookup outcome: hit, miss, disabled, or error."""
     L2_TOTAL.labels(namespace=namespace, result=result).inc()
+
+
+def record_search_route(route: str, reason: str, candidate_count: int | None, plan_ms: float) -> None:
+    """Record one CJK route decision without exposing the search term.
+
+    ``route`` and ``reason`` are a small fixed vocabulary from the planner;
+    keeping them as labels keeps cardinality bounded. The candidate histogram
+    is observed only when the planner counted candidates, so fallback paths
+    that skip the count are not distorted by a synthetic zero.
+    """
+    SEARCH_ROUTE_TOTAL.labels(route=route, reason=reason).inc()
+    SEARCH_ROUTE_PLAN_SECONDS.observe(max(0.0, plan_ms) / 1000.0)
+    if candidate_count is not None:
+        SEARCH_ROUTE_CANDIDATES.observe(candidate_count)
 
 
 def _scrape_registry() -> CollectorRegistry | None:

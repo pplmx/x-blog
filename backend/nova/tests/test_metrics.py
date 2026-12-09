@@ -92,6 +92,16 @@ async def test_metrics_include_request_series_and_skip_scrapes(client, monkeypat
     assert 'path="/metrics"' not in second
 
 
+def test_render_includes_search_route_series():
+    from app import observability
+
+    observability.record_search_route("candidate", "candidate", 7, 12.5)
+    body = observability.render()
+    assert 'xblog_search_route_total{reason="candidate",route="candidate"}' in body
+    assert "xblog_search_route_plan_seconds_count" in body
+    assert "xblog_search_route_candidates_count" in body
+
+
 async def test_render_includes_app_and_queue_series(monkeypatch):
     class Result:
         def __init__(self, rows):

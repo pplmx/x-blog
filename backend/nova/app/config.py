@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     # most this many candidate posts use the bigram sidecar. Unindexed posts
     # are always candidates, and the exact ILIKE verifier remains in place.
     search_router_enabled: bool = True
-    search_router_candidate_limit: int = 20_000
+    search_router_candidate_limit: int = 40_000
     # extra="ignore": BaseSettings otherwise defaults to
     # extra="forbid", so ANY undeclared key in .env (SMTP_HOST, APP_ENV,
     # JWT_SECRET_KEY, SITE_URL, ...) made Settings() itself raise at import —

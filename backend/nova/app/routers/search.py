@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import shared_cache
 from app.services import search as search_service
 from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
 
@@ -245,6 +246,17 @@ async def search(
     # dates.inclusive_end_of_day); parse both raw strings back to naive-UTC
     # datetimes, widening a bare-date date_to to end-of-day first.
     date_to = date_to and inclusive_end_of_day(date_to)
+    parsed_from = parse_bound(date_from)
+    parsed_to = parse_bound(date_to)
+    cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort)
+    cached = await shared_cache.get("search", cache_key)
+    if cached is not None:
+        # Count a cache hit in search analytics just like a database-backed
+        # search; the aggregate is about reader demand, not backend work.
+        with suppress(Exception):
+            await log_search_query(db, q)
+        return cached
+
     posts, total = await search_posts(
         db,
         query=q,
@@ -252,8 +264,8 @@ async def search(
         limit=limit,
         category=category or None,
         tag=tag or None,
-        date_from=parse_bound(date_from),
-        date_to=parse_bound(date_to),
+        date_from=parsed_from,
+        date_to=parsed_to,
         sort=sort,
     )
 
@@ -275,7 +287,7 @@ async def search(
                 snippet = html.escape(p.excerpt or p.content[:200])
         else:
             snippet = await _build_snippet(p, q, is_postgres, db)
-        post_dict = PostList.model_validate(p).model_dump()
+        post_dict = PostList.model_validate(p).model_dump(mode="json")
         post_dict["snippet"] = snippet
         items.append(post_dict)
 
@@ -283,7 +295,7 @@ async def search(
     with suppress(Exception):
         await log_search_query(db, q)
 
-    return {
+    response = {
         "items": items,
         "pagination": {
             "page": page,
@@ -292,6 +304,10 @@ async def search(
             "total_pages": (total + limit - 1) // limit,
         },
     }
+    # Cache the final public payload only. It excludes the request/session and
+    # is plain JSON, so it can cross the L1/L2 boundary safely.
+    await shared_cache.set_value("search", cache_key, response)
+    return response
 
 
 def _sort_epoch(dt) -> float:
