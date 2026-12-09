@@ -1,0 +1,93 @@
+"""Warm the shared search response cache from logged popular queries.
+
+Broad CJK searches are still seconds on a cold cache. This is an operational
+prewarm for the terms readers actually use: it reads ``search_logs`` (aggregate
+counts only), rebuilds the first page through the same public search path, and
+writes the normal stale-while-revalidate envelope into Valkey's L2 cache.
+
+Run after a deploy and before/while traffic arrives, with the same
+``VALKEY_URL`` as the app:
+
+    VALKEY_URL=redis://valkey:6379/0 \
+        DATABASE_URL=postgresql://... \
+        uv run python scripts/warm_search_cache.py --limit 20
+"""
+
+import argparse
+import asyncio
+import os
+import sys
+import time
+
+sys.path.insert(0, ".")
+
+os.environ.setdefault("APP_ENV", "development")
+os.environ.setdefault("JWT_SECRET_KEY", "search-cache-warm")
+
+from app import (
+    cache,  # noqa: E402,F401 — registers the L2 namespaces
+    shared_cache,  # noqa: E402
+)
+from app.database import AsyncSessionLocal  # noqa: E402
+from app.repositories.search import get_top_searches  # noqa: E402
+from app.routers.search import _build_search_response  # noqa: E402
+from app.valkey import close_valkey, get_client, init_valkey  # noqa: E402
+
+DEFAULT_LIMIT = 20
+SEARCH_PAGE = 1
+SEARCH_PAGE_SIZE = 10
+
+
+async def warm(limit: int, page_size: int) -> int:
+    await init_valkey()
+    if get_client() is None:
+        print("VALKEY_URL is unavailable; refusing to warm a process-local cache", file=sys.stderr)
+        await close_valkey()
+        return 1
+    warmed = 0
+    try:
+        async with AsyncSessionLocal() as db:
+            terms = await get_top_searches(db, limit=limit)
+            is_postgres = db.get_bind().dialect.name == "postgresql"
+            for row in terms:
+                q = str(row["query"])
+                if not q.strip():
+                    continue
+                payload = await _build_search_response(
+                    db,
+                    q=q,
+                    page=SEARCH_PAGE,
+                    limit=page_size,
+                    category=None,
+                    tag=None,
+                    parsed_from=None,
+                    parsed_to=None,
+                    sort="relevance",
+                    is_postgres=is_postgres,
+                )
+                cache_key = (q, SEARCH_PAGE, page_size, None, None, None, None, "relevance")
+                await shared_cache.set_value(
+                    "search",
+                    cache_key,
+                    {"payload": payload, "stored_at": time.time()},
+                )
+                warmed += 1
+                print(f"warmed {q!r} ({row['count']} searches)", flush=True)
+    finally:
+        await close_valkey()
+    print(f"warmed {warmed} search response(s)")
+    return 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="top logged terms to warm")
+    parser.add_argument("--page-size", type=int, default=SEARCH_PAGE_SIZE, help="result page size")
+    args = parser.parse_args()
+    if args.limit < 1 or args.page_size < 1:
+        parser.error("--limit and --page-size must be positive")
+    raise SystemExit(asyncio.run(warm(args.limit, args.page_size)))
+
+
+if __name__ == "__main__":
+    main()

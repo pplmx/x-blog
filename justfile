@@ -201,6 +201,11 @@ search-selectivity:
 search-index-backfill:
     cd backend/nova && uv run python scripts/backfill_search_bigrams.py
 
+# Warm the shared search cache for the most frequently logged queries.
+# Requires the app's VALKEY_URL; see scripts/warm_search_cache.py.
+search-cache-warm:
+    cd backend/nova && uv run python scripts/warm_search_cache.py
+
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
 # path a plain `pnpm test` never touches).
