@@ -30,7 +30,7 @@
 		"gen:api": "sh api/gen-api.sh"
 	},
 	"dependencies": {
-		"@iconify/vue": "^5.0.5",
+		"@iconify/vue": "^5.0.6",
 		"@tailwindcss/postcss": "^4.3.5",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
@@ -45,7 +45,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
-		"@iconify-json/lucide": "^1.2.164",
+		"@iconify-json/lucide": "^1.2.165",
 		"@playwright/test": "^1.65.2",
 		"@testing-library/vue": "^8.1.0",
 		"@types/qrcode": "^1.5.6",
@@ -58,7 +58,7 @@
 		"globals": "^17.15.0",
 		"happy-dom": "^21.0.4",
 		"katex": "^0.19.1",
-		"marked": "^18.4.0",
+		"marked": "^18.4.1",
 		"mermaid": "^12.4.1",
 		"postcss-import": "^17.0.1",
 		"typescript": "7.1.1-rc",
