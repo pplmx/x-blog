@@ -51,6 +51,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import pytest
+from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -365,9 +366,38 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
     # ASGITransport defaults raise_app_exceptions=True (re-raise). Match the
     # prior behavior so unhandled-exception tests see the envelope, not the
     # raw RuntimeError (async migration).
-    transport = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
+    # Lifespan dependencies (Depends(..., scope="lifespan")) resolve their
+    # values from the app's lifespan scope. ASGITransport does not run lifespan
+    # events, and running the real lifespan per test would re-run migrations
+    # and Sentry setup. Initialize only FastAPI's lifespan-dependency layer for
+    # this fixture, then restore the production lifespan context.
+    production_lifespan = app.router.lifespan_context
+    app.router.lifespan_context = app.router._lifespan_dependencies  # noqa: SLF001
+
+    class _ScopeApp:
+        """Expose the FastAPI app on the lifespan scope.
+
+        The lifespan dependency cache is keyed by ``scope["app"]``; uvicorn puts
+        the app there, while httpx's ASGITransport and LifespanManager do not.
+        """
+
+        async def __call__(self, scope, receive, send):
+            scope.setdefault("app", app)
+            await app(scope, receive, send)
+
+    manager = LifespanManager(_ScopeApp())
+    try:
+        async with (
+            manager,
+            # Use the manager's wrapped app so its lifespan state (including
+            # FastAPI's lifespan dependency cache) is copied into HTTP scopes.
+            AsyncClient(
+                transport=ASGITransport(app=manager.app, raise_app_exceptions=False), base_url="http://test"
+            ) as c,
+        ):
+            yield c
+    finally:
+        app.router.lifespan_context = production_lifespan
     app.dependency_overrides.clear()
     await asyncio.sleep(0.05)  # let connections drain
 

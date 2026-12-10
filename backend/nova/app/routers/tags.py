@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,13 +17,13 @@ router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 
 @router.get("", response_model=list[schemas.Tag])
-async def list_tags(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_tags(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     # tags_service.get_tags returns cached plain dicts (see cache.py).
     return conditional_json(await tags_service.get_tags(db), request)
 
 
 @router.get("/{tag_id}", response_model=schemas.Tag)
-async def get_tag(request: Request, tag_id: IdInt, db: AsyncSession = Depends(get_db)):
+async def get_tag(request: Request, tag_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)]):
     tag = await tags_service.get_tag(db, tag_id)
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
@@ -37,8 +39,8 @@ async def get_tag(request: Request, tag_id: IdInt, db: AsyncSession = Depends(ge
 async def create_tag(
     request: Request,  # noqa: ARG001
     tag: schemas.TagCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     existing = await tags_service.get_tag_by_name(db, tag.name)
     if existing:
@@ -55,8 +57,8 @@ async def update_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
     tag: schemas.TagCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         db_tag = await tags_service.update_tag(db, tag_id, tag)
@@ -72,8 +74,8 @@ async def update_tag(
 async def delete_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         success = await tags_service.delete_tag(db, tag_id)

@@ -124,8 +124,8 @@ async def get_vapid_public_key():
 async def subscribe(
     request: Request,  # noqa: ARG001
     data: PushSubscriptionCreate,
-    db: AsyncSession = Depends(get_db),
-    reader: auth.ReaderAccount | None = Depends(auth.get_optional_reader),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
 ):
     if not vapid_configured():
         raise HTTPException(
@@ -262,7 +262,7 @@ async def subscribe(
 async def unsubscribe(
     request: Request,  # noqa: ARG001
     data: PushSubscriptionCreate,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove a subscription (idempotent: already-absent endpoints are a no-op).
 
@@ -297,8 +297,8 @@ async def unsubscribe(
 async def notify_subscribers(
     request: Request,  # noqa: ARG001
     data: NotifyRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     """Broadcast a notification to every stored subscription.
 

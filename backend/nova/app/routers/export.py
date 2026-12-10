@@ -4,6 +4,7 @@ import csv
 import io
 from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -78,14 +79,14 @@ def _csv_status(post: models.Post, now: datetime) -> str:
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def export_posts_csv(
     request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
     status: str | None = Query(None, description="published | draft | scheduled | all"),
     date_from: str | None = Query(None, max_length=40, description="ISO date: created >= date_from"),
     date_to: str | None = Query(
         None, max_length=40, description="ISO date: created <= date_to (a bare date includes the whole day)"
     ),
     limit: int = Query(10000, ge=1, le=100000),
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_superuser),
 ):
     """Export posts to CSV, filterable by status and created-date range.
 
@@ -187,14 +188,14 @@ async def export_posts_csv(
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def export_comments_csv(
     request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
     is_approved: bool | None = Query(None, description="Filter by moderation status"),
     date_from: str | None = Query(None, max_length=40, description="ISO date: created >= date_from"),
     date_to: str | None = Query(
         None, max_length=40, description="ISO date: created <= date_to (a bare date includes the whole day)"
     ),
     limit: int = Query(10000, ge=1, le=100000),
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_superuser),
 ):
     """Export comments to CSV, filterable by moderation status and date range.
 

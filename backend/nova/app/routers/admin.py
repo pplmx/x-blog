@@ -112,8 +112,8 @@ _FAKE_ADMIN_BCRYPT_HASH = "$2b$12$K7LqkVaQ1OiOsahF1P17/uM5UQi7QkS5d8ZqS3mDzW0yPj
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def login(
     request: Request,  # noqa: ARG001
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    db: AsyncSession = Depends(get_db),
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     # Reject NUL before it reaches the SQL bind: psycopg cannot bind a string
     # containing \x00 and raises (uncaught) -> 500 on a public login endpoint
@@ -140,9 +140,7 @@ async def login(
 
 
 @router.get("/me", response_model=UserResponse)
-def get_current_user_profile(
-    _current_user: auth.User = Depends(get_current_admin),
-):
+def get_current_user_profile(_current_user: Annotated[auth.User, Depends(get_current_admin)]):
     """Return the current admin's profile (id, username, role).
 
     Lets the frontend adapt the admin UI: editors (non-superuser role) must not
@@ -156,8 +154,8 @@ def get_current_user_profile(
 async def create_user(
     request: Request,  # noqa: ARG001
     user_data: UserCreate,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     try:
         return await admin_service.create_user(
@@ -204,8 +202,8 @@ async def update_user(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
     user_data: UserUpdate,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     """Edit an admin user's public pen name and "about this writer" bio (superuser).
 
@@ -227,9 +225,9 @@ async def update_user(
 async def upload_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
 ):
     """Set an admin user's public profile picture (superuser).
 
@@ -260,8 +258,8 @@ async def upload_user_avatar(
 async def remove_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     """Remove an admin user's public profile picture (stored file + DB row)."""
     try:
@@ -274,16 +272,14 @@ async def remove_user_avatar(
 
 @router.get("/users", response_model=list[UserResponse])
 async def list_users(
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_superuser)]
 ):
     return await admin_service.list_users(db)
 
 
 @router.get("/authors", response_model=list[AuthorBrief])
 async def list_pennamed_authors(
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
 ):
     """The post editor's author picker.
 
@@ -308,8 +304,8 @@ async def list_pennamed_authors(
 async def delete_user(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     try:
         await admin_service.delete_user(db, _current_user.id, user_id)
@@ -440,8 +436,8 @@ class AdminCommentFlagsDismissResponse(BaseModel):
 
 @router.get("/posts", response_model=AdminPostListResponse)
 async def admin_list_posts(
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     q: Annotated[NonNulStr | None, Query(description="Search by title")] = None,
@@ -455,9 +451,9 @@ async def admin_list_posts(
 
 @router.get("/calendar", response_model=AdminCalendarResponse)
 async def admin_calendar(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
     month: str = Query(..., pattern=r"^\d{4}-\d{2}$", description="Month to view, YYYY-MM"),
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
 ):
     """Month-bucketed posts for the editorial calendar.
 
@@ -473,8 +469,8 @@ async def admin_calendar(
 @router.get("/posts/{post_id}", response_model=AdminPostDetail)
 async def admin_get_post(
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     post = (
         (
@@ -527,8 +523,8 @@ async def admin_get_post(
 async def admin_create_post(
     request: Request,  # noqa: ARG001
     post_data: PostCreate,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         # Author attribution: default to the writing admin;
@@ -544,8 +540,8 @@ async def admin_create_post(
 async def admin_clone_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    _current_user: auth.User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Duplicate a post into a fresh draft: same content +
     taxonomy + attribution, a new unique slug, and every publication-
@@ -585,8 +581,8 @@ async def admin_update_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     post_data: PostUpdate,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.update_post(db, post_id, post_data.model_dump(exclude_unset=True), logger)
@@ -601,8 +597,8 @@ async def admin_update_post(
 async def admin_delete_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     # admin_service.delete_post purges the child tables (bookmarks/history/
     # subscriptions/daily views) along with the post and its cascaded comments
@@ -618,8 +614,8 @@ async def admin_delete_post(
 @router.get("/posts/{post_id}/revisions", response_model=list[PostRevisionSummary])
 async def admin_list_post_revisions(
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     post = (await db.execute(select(models.Post).where(models.Post.id == post_id))).scalar_one_or_none()
     if not post:
@@ -631,8 +627,8 @@ async def admin_list_post_revisions(
 async def admin_get_post_revision(
     post_id: IdInt,
     revision_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     revision = await admin_service.get_post_revision(db, post_id, revision_id)
     if not revision:
@@ -646,8 +642,8 @@ async def admin_restore_post_revision(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     revision_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.restore_post_revision(db, post_id, revision_id)
@@ -659,8 +655,7 @@ async def admin_restore_post_revision(
 
 @router.get("/categories", response_model=list[dict])
 async def admin_list_categories(
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
 ):
     categories = (await db.execute(select(models.Category))).scalars().all()
     # Post count per category in a single grouped query (no N+1).
@@ -680,8 +675,8 @@ async def admin_list_categories(
 async def admin_create_category(
     request: Request,  # noqa: ARG001
     body: NameRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.create_category(db, body.name)
@@ -695,8 +690,8 @@ async def admin_update_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
     body: NameRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.update_category(db, category_id, body.name)
@@ -711,8 +706,8 @@ async def admin_update_category(
 async def admin_delete_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         await admin_service.delete_category(db, category_id)
@@ -724,8 +719,7 @@ async def admin_delete_category(
 
 @router.get("/tags", response_model=list[dict])
 async def admin_list_tags(
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
 ):
     tags = (await db.execute(select(models.Tag))).scalars().all()
     # Post count per tag through the many-to-many join table, one grouped query.
@@ -745,8 +739,8 @@ async def admin_list_tags(
 async def admin_create_tag(
     request: Request,  # noqa: ARG001
     body: NameRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.create_tag(db, body.name)
@@ -760,8 +754,8 @@ async def admin_update_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
     body: NameRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.update_tag(db, tag_id, body.name)
@@ -776,8 +770,8 @@ async def admin_update_tag(
 async def admin_delete_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         await admin_service.delete_tag(db, tag_id)
@@ -790,6 +784,8 @@ async def admin_delete_tag(
 # Comments management
 @router.get("/comments", response_model=AdminCommentListResponse)
 async def admin_list_comments(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
     post_id: IdInt | None = None,
     is_approved: bool | None = Query(None, description="Filter by moderation status"),
     q: Annotated[NonNulStr | None, Query(description="Search nickname/email/content")] = None,
@@ -800,8 +796,6 @@ async def admin_list_comments(
     flagged: bool | None = Query(None, description="Filter to comments that have reader flags"),
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
 ):
     """List comments with pagination + filters (bounded response, issue #20)."""
     return await admin_service.list_comments(db, post_id, is_approved, q, date_from, date_to, flagged, page, limit)
@@ -818,11 +812,11 @@ class BatchApproveRequest(BaseModel):
 async def admin_batch_approve_comments(
     request: Request,  # noqa: ARG001
     body: BatchApproveRequest,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
     # Superuser-only by design (test_role_tiers: "a non-superuser editor CANNOT
     # ... batch-approve"): bulk-approve touches many comments at once and is a
     # privileged bulk action, unlike the point moderation peers.
-    _current_user: auth.User = Depends(get_current_superuser),
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     return await admin_service.batch_approve_comments(db, body.ids, body.approved)
 
@@ -837,8 +831,8 @@ class BatchDeleteRequest(BaseModel):
 async def admin_batch_delete_comments(
     request: Request,  # noqa: ARG001
     body: BatchDeleteRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Bulk-delete selected comments (own-user, spam cleanup)..
 
@@ -863,8 +857,8 @@ class PasswordChangeRequest(BaseModel):
 async def dismiss_comment_flags(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Clear all reader flags on a comment (moderator dismissed the reports)."""
     try:
@@ -880,8 +874,8 @@ async def dismiss_comment_flags(
 async def change_password(
     request: Request,  # noqa: ARG001
     body: PasswordChangeRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         return await admin_service.change_password(db, current_user, body.current_password, body.new_password)
@@ -894,8 +888,8 @@ async def change_password(
 async def admin_delete_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
         await admin_service.delete_comment(db, comment_id)
@@ -924,8 +918,8 @@ async def admin_reply_comment(
     request: Request,
     comment_id: IdInt,
     body: AdminReplyRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Reply to a comment as the blog author.
 
@@ -971,8 +965,8 @@ async def _effective_boolean_setting(db: AsyncSession, key: str, env_default: bo
 @router.get("/settings/{key}", response_model=SettingRead)
 async def get_site_setting_ep(
     key: str,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Read a runtime site setting (admin only). Unknown keys are 404."""
     if key not in KNOWN_BOOLEAN_SETTINGS:
@@ -987,8 +981,8 @@ async def put_site_setting_ep(
     request: Request,  # noqa: ARG001
     key: str,
     body: SettingUpdate,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Persist a runtime site setting (admin only). Unknown keys / bad values 404/422."""
     if key not in KNOWN_BOOLEAN_SETTINGS:
@@ -1056,11 +1050,11 @@ class AdminDigestSendResponse(BaseModel):
 
 @router.get("/readers", response_model=AdminReaderListResponse)
 async def admin_list_readers(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
     q: Annotated[NonNulStr | None, Query(description="Search email / display name")] = None,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
 ):
     """List registered reader accounts with moderation aggregates (admin only).
 
@@ -1078,8 +1072,8 @@ async def admin_list_readers(
 async def admin_deactivate_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Deactivate a reader account (admin only).
 
@@ -1107,8 +1101,8 @@ async def admin_deactivate_reader(
 async def admin_activate_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    _current_user: auth.User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Reactivate a deactivated reader account (admin only).
 
@@ -1132,9 +1126,9 @@ async def admin_activate_reader(
 @router.post("/digests/send-weekly", response_model=AdminDigestSendResponse)
 async def admin_send_weekly_digest(
     request: Request,  # noqa: ARG001
+    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     dry_run: bool = Query(False, description="Build + report without sending mail or stamping digest_sent_at"),
-    _current_user: auth.User = Depends(get_current_superuser),
-    db: AsyncSession = Depends(get_db),
 ):
     """Trigger the weekly email digest job on demand.
 

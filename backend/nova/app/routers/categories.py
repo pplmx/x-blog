@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,13 +17,13 @@ router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 @router.get("", response_model=list[schemas.Category])
-async def list_categories(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_categories(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     # categories_service.get_categories returns cached plain dicts (see cache.py).
     return conditional_json(await categories_service.get_categories(db), request)
 
 
 @router.get("/{category_id}", response_model=schemas.Category)
-async def get_category(request: Request, category_id: IdInt, db: AsyncSession = Depends(get_db)):
+async def get_category(request: Request, category_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)]):
     category = await categories_service.get_category(db, category_id)
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -38,8 +40,8 @@ async def get_category(request: Request, category_id: IdInt, db: AsyncSession = 
 async def create_category(
     request: Request,  # noqa: ARG001
     category: schemas.CategoryCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     existing = await categories_service.get_category_by_name(db, category.name)
     if existing:
@@ -56,8 +58,8 @@ async def update_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
     category: schemas.CategoryCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         db_category = await categories_service.update_category(db, category_id, category)
@@ -73,8 +75,8 @@ async def update_category(
 async def delete_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         success = await categories_service.delete_category(db, category_id)

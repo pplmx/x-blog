@@ -222,6 +222,7 @@ VALID_SORTS = ("relevance", "newest", "oldest", "views")
 async def search(
     request: Request,  # noqa: ARG001
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(10, ge=1, le=50),
     category: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a category by name")] = None,
@@ -235,7 +236,6 @@ async def search(
         description="effective publish time <= (ISO date or datetime; a bare date includes the whole day)",
     ),
     sort: str = Query("relevance", description="relevance | newest | oldest | views"),
-    db: AsyncSession = Depends(get_db),
 ):
     if not q.strip():
         # A whitespace-only q passes min_length=1 but tokenizes to an empty
@@ -426,9 +426,9 @@ _TYPE_RANK = {"post": 0, "series": 1, "page": 2, "author": 3}
 async def search_all(
     request: Request,  # noqa: ARG001
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(10, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
 ):
     """Combined search across posts, series, published static pages and authors.
 
@@ -511,9 +511,9 @@ async def search_all(
 async def search_comments(
     request: Request,  # noqa: ARG001
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
 ):
     """Find a discussion: approved comments on public posts whose content
     matches every term.
@@ -567,8 +567,8 @@ async def search_comments(
 async def search_suggest(
     request: Request,  # noqa: ARG001
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     limit: int = Query(SUGGEST_LIMIT, ge=1, le=6),
-    db: AsyncSession = Depends(get_db),
 ):
     """Search-term suggestions for a zero-hit query ("did you mean").
 

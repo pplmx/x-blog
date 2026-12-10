@@ -95,9 +95,9 @@ class DiscussionFeedResponse(BaseModel):
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def discussion_feed(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
 ):
     """Site-wide discussion feed.
 
@@ -137,11 +137,11 @@ async def discussion_feed(
 async def list_comments(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
     sort: str = Query("newest", description="newest | oldest | likes"),
     q: Annotated[NonNulStr | None, Query(max_length=MAX_QUERY_LENGTH)] = None,
-    db: AsyncSession = Depends(get_db),
 ):
     """Get paginated approved comments for a post.
 
@@ -187,8 +187,8 @@ async def create_comment(
     post_id: IdInt,
     comment: schemas.CommentCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    reader: auth.ReaderAccount | None = Depends(auth.get_optional_reader),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
 ):
     # Drafts and not-yet-published scheduled posts are invisible to the public
     # (same rule as the read paths). Without this guard the endpoint became a
@@ -245,8 +245,8 @@ async def approve_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
     approval: CommentApproval,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Approve or reject a comment. Admin only. Idempotent: re-approving an
     already-approved comment (double click / retry) is a no-op that must not
@@ -276,7 +276,7 @@ class ReplyNotifyUnsubscribeBody(BaseModel):
 async def reply_notify_unsubscribe(
     request: Request,  # noqa: ARG001
     body: ReplyNotifyUnsubscribeBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Flip a guest comment's reply-email consent off via its emailed token.
 
@@ -313,7 +313,7 @@ async def like_comment(
     request: Request,  # noqa: ARG001
     response: Response,
     comment_id: IdInt,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
     body: CommentLikeBody | None = None,
 ):
     """Increment the like count for a comment.
@@ -383,8 +383,8 @@ class GuestCommentManageResponse(BaseModel):
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_guest_comment_manage(
     request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
     token: str = Query(..., min_length=1, max_length=64),
-    db: AsyncSession = Depends(get_db),
 ):
     """Load a guest's own comment for the management page.
 
@@ -411,7 +411,7 @@ async def get_guest_comment_manage(
 async def edit_guest_comment_manage(
     request: Request,  # noqa: ARG001
     body: GuestCommentManageBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Edit a guest's own comment via its management token.
 
@@ -439,8 +439,8 @@ async def edit_guest_comment_manage(
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def delete_guest_comment_manage(
     request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
     token: str = Query(..., min_length=1, max_length=64),
-    db: AsyncSession = Depends(get_db),
 ):
     """Delete a guest's own comment via its management token.
 
@@ -463,8 +463,8 @@ async def flag_comment(
     request: Request,  # noqa: ARG001
     response: Response,
     comment_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
     body: CommentFlagBody | None = None,
-    db: AsyncSession = Depends(get_db),
 ):
     """Flag a comment for moderator review.
 
@@ -490,8 +490,8 @@ async def flag_comment(
 async def delete_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         success = await comments_service.delete_comment(db, comment_id)

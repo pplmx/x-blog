@@ -10,6 +10,8 @@ neither enumerate admins nor reveal which usernames exist.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +26,7 @@ router = APIRouter(prefix="/api/authors", tags=["authors"])
 
 
 @router.get("", response_model=list[schemas.AuthorIndex])
-async def list_authors(db: AsyncSession = Depends(get_db)):
+async def list_authors(db: Annotated[AsyncSession, Depends(get_db)]):
     """Every public writer (pen-named admin), with their published-post count.
 
     Writer discovery: a reader who found one byline can
@@ -61,9 +63,9 @@ async def list_authors(db: AsyncSession = Depends(get_db)):
 async def get_author_posts(
     request: Request,
     author_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(10, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
 ):
     """A writer's published posts, newest-first (paginated).
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from typing import Annotated
 from urllib.parse import quote, urlparse
 from xml.sax.saxutils import escape
 
@@ -399,8 +400,8 @@ def generate_comments_atom_feed(
 
 @rss_router.get("/comments.xml")
 async def get_comments_rss_feed(
+    db: Annotated[AsyncSession, Depends(get_db)],
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it; never None at runtime
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """RSS 2.0 feed of the latest approved comments site-wide.
 
@@ -435,8 +436,8 @@ async def get_comments_rss_feed(
 
 @rss_router.get("/comments.atom.xml")
 async def get_comments_atom_feed(
+    db: Annotated[AsyncSession, Depends(get_db)],
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it; never None at runtime
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Atom feed variant of the discussion feed."""
     key = ("atom-comments",)
@@ -463,11 +464,11 @@ async def get_comments_atom_feed(
 
 @rss_router.get("/feed.xml")
 async def get_rss_feed(
+    db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
     category_id: int | None = None,
     tag_id: int | None = None,
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it; never None at runtime
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Get RSS 2.0 feed of published posts.
 
@@ -521,10 +522,10 @@ async def get_rss_feed(
 
 @rss_router.get("/atom.xml")
 async def get_atom_feed(
+    db: Annotated[AsyncSession, Depends(get_db)],
     category_id: int | None = None,
     tag_id: int | None = None,
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it; never None at runtime
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Get Atom feed of published posts, optionally scoped to a category/tag
     (same semantics as the RSS feed)."""
@@ -583,9 +584,9 @@ async def get_atom_feed(
 @rss_router.get("/category/{name}.xml")
 async def get_category_rss_feed(
     name: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """RSS 2.0 feed scoped to a category (by its unique name).
 
@@ -631,9 +632,9 @@ async def get_category_rss_feed(
 @rss_router.get("/series/{slug}.xml")
 async def get_series_rss_feed(
     slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """RSS 2.0 feed scoped to a series (by its slug).
 
@@ -676,9 +677,9 @@ async def get_series_rss_feed(
 @rss_router.get("/authors/{author_id}.xml")
 async def get_author_rss_feed(
     author_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
     request: Request = None,  # type: ignore[assignment] — FastAPI injects it
-    db: AsyncSession = Depends(get_db),
 ) -> Response:
     """RSS 2.0 feed scoped to one public writer.
 
@@ -738,7 +739,7 @@ SITEMAP_POST_PAGE = 1000
 
 
 @seo_router.get("/sitemap.xml")
-async def get_sitemap(request: Request = None, db: AsyncSession = Depends(get_db)) -> Response:  # type: ignore[assignment]
+async def get_sitemap(db: Annotated[AsyncSession, Depends(get_db)], request: Request = None) -> Response:  # type: ignore[assignment]
     """Get XML sitemap of the site."""
     # Scheduled-post publish-time fan-out: the sitemap's
     # crawl hit surfaces a crossed post — fire the exactly-once sweep too.

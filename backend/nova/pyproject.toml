@@ -47,6 +47,7 @@ dev = [
     "httpx2>=2.18.0",
     "fakeredis>=2.41.0",
     "fastapi-cli>=0.0.34",
+    "asgi-lifespan>=2.1.0",
 ]
 
 [tool.fastapi]

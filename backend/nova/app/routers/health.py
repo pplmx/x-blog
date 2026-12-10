@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.cache import get_cache_info
 from app.database import engine
 from app.limiter import RATE_LIMIT_READ, limiter
+from app.runtime import runtime_lifespan
 
 
 class HealthResponse(BaseModel):
@@ -55,7 +58,9 @@ async def health_check() -> HealthResponse:
     summary="Readiness Check",
     description="Checks if the service is ready to accept traffic.",
 )
-async def readiness_check() -> ReadyResponse:
+async def readiness_check(
+    _: Annotated[None, Depends(runtime_lifespan, scope="lifespan")],
+) -> ReadyResponse:
     """Readiness check - verifies dependencies like database connection."""
     checks: dict[str, str] = {}
 

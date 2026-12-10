@@ -30,7 +30,7 @@ class PostSubscriptionStatus(BaseModel):
 
 
 @router.get("/archive", response_model=list[schemas.ArchiveEntry])
-async def get_archive(request: Request, db: AsyncSession = Depends(get_db)):
+async def get_archive(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     """Date-based archive index: (year, month, count) buckets newest-first."""
     rows = await posts_service.get_archive(db)
     entries = [schemas.ArchiveEntry(year=y, month=m, count=c) for y, m, c in rows]
@@ -40,13 +40,13 @@ async def get_archive(request: Request, db: AsyncSession = Depends(get_db)):
 @router.get("", response_model=schemas.PostListResponse)
 async def list_posts(
     request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(10, ge=1, le=100),
     category_id: IdInt | None = None,
     tag_id: IdInt | None = None,
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
-    db: AsyncSession = Depends(get_db),
 ):
     # Fire the scheduled-post publish-time fan-out even on
     # a cache hit: the crossing has no write-time trigger, so the list read is
@@ -96,7 +96,7 @@ async def get_post(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     response: Response,
     post_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     # Post ids are SQLite/Postgres autoincrement integers, so a "numeric"
     # segment longer than 15 digits (64-bit int range) is never a real id —
@@ -149,8 +149,8 @@ async def get_post(
 async def create_post(
     request: Request,  # noqa: ARG001
     post: schemas.PostCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     existing = await posts_service.get_post_by_slug(db, post.slug)
     if existing:
@@ -170,8 +170,8 @@ async def update_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     post: schemas.PostUpdate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         db_post = await posts_service.update_post(db, post_id, post)
@@ -187,8 +187,8 @@ async def update_post(
 async def delete_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         success = await posts_service.delete_post(db, post_id)
@@ -203,7 +203,7 @@ async def delete_post(
 async def increment_views(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Increment the view count for a post."""
     # Only count views for publicly visible posts (drafts are 404).
@@ -221,7 +221,7 @@ async def increment_views(
 async def increment_likes(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Increment the like count for a post."""
     existing = await posts_service.get_post(db, post_id)
@@ -234,7 +234,9 @@ async def increment_likes(
 
 
 @router.get("/popular/list", response_model=list[schemas.PostList])
-async def get_popular_posts(request: Request, limit: int = Query(5, ge=1, le=50), db: AsyncSession = Depends(get_db)):
+async def get_popular_posts(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)], limit: int = Query(5, ge=1, le=50)
+):
     """Get the most popular posts by view count."""
     popular = [
         schemas.PostList.model_validate(p).model_dump(mode="json")
@@ -246,9 +248,9 @@ async def get_popular_posts(request: Request, limit: int = Query(5, ge=1, le=50)
 @router.get("/trending/list", response_model=list[schemas.TrendingPost])
 async def get_trending_posts(
     request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
     days: int = Query(7, ge=1, le=30),
     limit: int = Query(5, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
 ):
     """Public time-windowed top posts.
 
@@ -266,10 +268,7 @@ async def get_trending_posts(
 
 @router.get("/{post_id}/related", response_model=list[schemas.PostList])
 async def get_related_posts(
-    request: Request,
-    post_id: IdInt,
-    limit: int = Query(5, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
+    request: Request, post_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)], limit: int = Query(5, ge=1, le=50)
 ):
     """Get related posts based on category and tags."""
     # Uniform non-public guard like every other public read path (get_adjacent_posts,
@@ -288,7 +287,7 @@ async def get_related_posts(
 
 
 @router.get("/{post_id}/adjacent", response_model=schemas.AdjacentPosts)
-async def get_adjacent_posts(request: Request, post_id: IdInt, db: AsyncSession = Depends(get_db)):
+async def get_adjacent_posts(request: Request, post_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)]):
     """Get the linear previous/next posts around a post, in public feed order.
 
     Returns ``{previous, next}`` (either may be null at the ends of the feed).
@@ -314,8 +313,8 @@ async def get_adjacent_posts(request: Request, post_id: IdInt, db: AsyncSession 
 @router.get("/{post_id}/subscription", response_model=PostSubscriptionStatus)
 async def get_post_subscription_status(
     post_id: IdInt,
-    db: AsyncSession = Depends(get_db),
-    reader: auth.ReaderAccount | None = Depends(auth.get_optional_reader),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
 ):
     """Whether the signed-in reader follows this post's comment thread.
 
@@ -338,8 +337,8 @@ async def subscribe_to_post_thread(
     post_id: IdInt,
     request: Request,  # noqa: ARG001
     response: Response,
-    db: AsyncSession = Depends(get_db),
-    reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
 ):
     """Follow a post's comment thread. Idempotent: first subscribe returns 201,
     a re-subscribe returns 200 (mirrors the bookmark PUT contract). Readers can
@@ -358,8 +357,8 @@ async def subscribe_to_post_thread(
 async def unsubscribe_from_post_thread(
     post_id: IdInt,
     request: Request,  # noqa: ARG001
-    db: AsyncSession = Depends(get_db),
-    reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
 ):
     """Unfollow a post's comment thread. Idempotent: deleting a follow that is
     not present (or a post no longer public) is still a 204 no-op."""
@@ -396,7 +395,7 @@ async def guest_subscribe_to_post_thread(
     request: Request,  # noqa: ARG001 — slowapi injects for the rate-limit key
     post_id: IdInt,
     body: GuestThreadSubscribeBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Guest thread-follow: an anonymous visitor subscribes
     to a post's discussion by email, no account needed.
@@ -444,7 +443,7 @@ async def guest_subscribe_to_post_thread(
 async def guest_confirm_post_thread(
     request: Request,  # noqa: ARG001
     body: GuestThreadTokenBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Activate a guest thread-follow after its confirmation link is clicked
     (idempotent; an unknown token is 404 — no enumeration oracle). Replaying
@@ -467,7 +466,7 @@ async def guest_confirm_post_thread(
 async def guest_set_post_thread_digest(
     request: Request,  # noqa: ARG001
     body: GuestThreadDigestBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Flip a guest thread-follow's cadence via its emailed token: weekly summary vs a mail per approved comment. Idempotent; an
     unknown token is 404 — the token is the capability, no credentials."""
@@ -481,7 +480,7 @@ async def guest_set_post_thread_digest(
 async def guest_unsubscribe_post_thread(
     request: Request,  # noqa: ARG001
     body: GuestThreadTokenBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Flip a guest thread-follow's consent off via its emailed token
     (idempotent; an unknown token is 404). Row + token stay, so a stale link

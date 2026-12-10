@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import warnings
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
 import bcrypt
 import jwt
@@ -394,8 +395,7 @@ def _decode_payload(token: str, audience: str | None = None) -> dict | None:
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
+    token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
 ) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -431,7 +431,7 @@ async def get_current_user(
     return user
 
 
-async def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
+async def get_current_admin(current_user: Annotated[User, Depends(get_current_user)]) -> User:
     """Any authenticated admin-tier account (superuser or editor).
 
     Guards content-moderation endpoints (posts/comments/categories/tags/upload).
@@ -445,7 +445,7 @@ async def get_current_admin(current_user: User = Depends(get_current_user)) -> U
     return current_user
 
 
-async def get_current_superuser(current_user: User = Depends(get_current_admin)) -> User:
+async def get_current_superuser(current_user: Annotated[User, Depends(get_current_admin)]) -> User:
     """Superuser-only guard for privileged admin endpoints (users/export/batch)."""
     if current_user.role != ROLE_SUPERUSER:
         raise HTTPException(
@@ -468,8 +468,7 @@ optional_reader_oauth2_scheme = OAuth2PasswordBearer(
 
 
 async def get_current_reader(
-    token: str = Depends(reader_oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
+    token: Annotated[str, Depends(reader_oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
 ) -> ReaderAccount:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -508,8 +507,7 @@ async def get_current_reader(
 
 
 async def get_optional_reader(
-    token: str | None = Depends(optional_reader_oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
+    token: Annotated[str | None, Depends(optional_reader_oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
 ) -> ReaderAccount | None:
     """Resolve the reader JWT if present and valid, else None.
 

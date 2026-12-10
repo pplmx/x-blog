@@ -107,7 +107,7 @@ class NewsletterDigestResponse(BaseModel):
 async def newsletter_subscribe(
     request: Request,  # noqa: ARG001 — slowapi injects for the rate-limit key
     body: NewsletterSubscribeBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Record the email and send a double opt-in confirmation link.
 
@@ -188,7 +188,7 @@ async def newsletter_subscribe(
 async def newsletter_confirm(
     request: Request,  # noqa: ARG001
     body: NewsletterTokenBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Activate an address after its confirmation link is clicked.
 
@@ -227,7 +227,7 @@ async def newsletter_confirm(
 async def newsletter_unsubscribe(
     request: Request,  # noqa: ARG001
     body: NewsletterTokenBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Flip an address's newsletter consent off via its emailed token.
 
@@ -260,7 +260,7 @@ async def newsletter_unsubscribe(
 async def newsletter_digest(
     request: Request,  # noqa: ARG001
     body: NewsletterDigestBody,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Flip one address's cadence between per-post mail and the weekly digest.
 
@@ -317,12 +317,12 @@ class AdminSubscriberListResponse(BaseModel):
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def admin_list_subscribers(
     request: Request,  # noqa: ARG001
+    _current_user: Annotated[auth.User, Depends(auth.get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     status: str | None = Query(None, pattern="^(confirmed|pending)$", description="filter by confirmation state"),
     q: Annotated[NonNulStr | None, Query(max_length=254, description="case-insensitive email substring")] = None,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    _current_user: auth.User = Depends(auth.get_current_admin),
-    db: AsyncSession = Depends(get_db),
 ):
     """List newsletter subscribers, newest first, with status/search filters."""
     stmt = select(models.NewsletterSubscriber)
@@ -386,8 +386,8 @@ class AdminDigestOverviewResponse(BaseModel):
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def admin_digest_overview(
     request: Request,  # noqa: ARG001
-    _current_user: auth.User = Depends(auth.get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[auth.User, Depends(auth.get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Report the weekly digest's current state.
 
@@ -450,8 +450,8 @@ async def admin_digest_overview(
 async def admin_delete_subscriber(
     request: Request,  # noqa: ARG001
     subscriber_id: int,
-    _current_user: auth.User = Depends(auth.get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[auth.User, Depends(auth.get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove a newsletter subscriber (row + token) entirely.
 

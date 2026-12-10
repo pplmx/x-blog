@@ -15,6 +15,8 @@ frontend renders through the same pipeline as posts.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +35,7 @@ admin_router = APIRouter(prefix="/api/admin/pages", tags=["pages"])
 
 
 @router.get("", response_model=list[schemas.PageLink])
-async def list_pages(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_pages(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     """Published pages, identity only — the footer/discovery link list."""
     result = await db.execute(
         select(models.Page).where(models.Page.published.is_(True)).order_by(models.Page.title.asc())
@@ -46,7 +48,7 @@ async def list_pages(request: Request, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{slug}", response_model=schemas.PagePublic)
-async def get_page(request: Request, slug: str, db: AsyncSession = Depends(get_db)):
+async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depends(get_db)]):
     """A published page's full body. Unpublished and unknown slugs both 404
     (no-oracle): a draft is indistinguishable from a never-published page."""
     result = await db.execute(select(models.Page).where(models.Page.slug == slug, models.Page.published.is_(True)))
@@ -72,8 +74,8 @@ async def get_page(request: Request, slug: str, db: AsyncSession = Depends(get_d
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def admin_list_pages(
     request: Request,  # noqa: ARG001
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Every page (drafts included) with its body, newest-touched first — the
     manager list. Unlike the public list this includes content so the inline
@@ -88,8 +90,8 @@ async def admin_list_pages(
 async def admin_create_page(
     request: Request,  # noqa: ARG001
     page_in: schemas.PageCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(select(models.Page).where(models.Page.slug == page_in.slug))
     existing = result.scalar_one_or_none()
@@ -111,8 +113,8 @@ async def admin_update_page(
     request: Request,  # noqa: ARG001
     page_id: IdInt,
     page_in: schemas.PageUpdate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(select(models.Page).where(models.Page.id == page_id))
     page = result.scalar_one_or_none()
@@ -142,8 +144,8 @@ async def admin_update_page(
 async def admin_delete_page(
     request: Request,  # noqa: ARG001
     page_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(select(models.Page).where(models.Page.id == page_id))
     page = result.scalar_one_or_none()

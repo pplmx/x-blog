@@ -13,6 +13,7 @@ fan-outs, mirroring the User/ReaderAccount audience separation.
 
 from __future__ import annotations
 
+from typing import Annotated
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -79,8 +80,8 @@ def _validate_keys(keys: AdminSubscriptionKeys) -> None:
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_list_subscriptions(
     request: Request,  # noqa: ARG001
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """This admin's moderation-push endpoints.
 
@@ -119,8 +120,8 @@ async def admin_list_subscriptions(
 async def admin_subscribe(
     request: Request,  # noqa: ARG001
     data: AdminPushSubscriptionCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Register (or update) this admin's browser for moderation pushes."""
     if not vapid_configured():
@@ -163,8 +164,8 @@ async def admin_subscribe(
 async def admin_unsubscribe(
     request: Request,  # noqa: ARG001
     data: AdminPushSubscriptionCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Remove this admin's browser subscription (idempotent).
 

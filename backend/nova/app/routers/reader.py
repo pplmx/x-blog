@@ -689,7 +689,7 @@ def _reject_inactive(reader: auth.ReaderAccount) -> None:
 async def register(
     request: Request,  # noqa: ARG001
     payload: ReaderRegister,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Create a reader account and return a reader-scoped JWT (auto-login).
 
@@ -730,7 +730,7 @@ async def register(
 async def login(
     request: Request,  # noqa: ARG001
     payload: ReaderLogin,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Authenticate a reader by email+password and return a reader-scoped JWT.
 
@@ -772,7 +772,7 @@ async def login(
 async def login_2fa(
     request: Request,  # noqa: ARG001
     payload: ReaderLogin2FA,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Second step of a 2FA login: exchange a challenge token + TOTP code for a
     real reader session.
@@ -807,7 +807,7 @@ async def login_2fa(
 
 
 @router.get("/me", response_model=ReaderProfile)
-def me(_current_reader: auth.ReaderAccount = Depends(auth.get_current_reader)):
+def me(_current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)]):
     """Return the authenticated reader's own profile."""
     return _current_reader
 
@@ -935,8 +935,8 @@ class ReaderPushSubscriptionListResponse(BaseModel):
 async def update_my_profile(
     request: Request,  # noqa: ARG001
     payload: ReaderProfileUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Update the reader's own profile (display_name, bio). Email changes are
     their own verified flow (/me/email/request + /me/email/confirm)."""
@@ -947,9 +947,9 @@ async def update_my_profile(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def upload_my_avatar(
     request: Request,  # noqa: ARG001
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
 ):
     """Set the reader's profile picture (replaces any existing one).
 
@@ -978,8 +978,8 @@ async def upload_my_avatar(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def remove_my_avatar(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove the reader's profile picture (stored file + DB row)."""
     return await reader_service.remove_my_avatar(db, current_reader, AVATAR_DIR)
@@ -990,8 +990,8 @@ async def remove_my_avatar(
 async def change_my_password(
     request: Request,  # noqa: ARG001
     payload: ReaderPasswordChange,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Rotate the reader's password, revoking all other sessions.
 
@@ -1018,8 +1018,8 @@ async def change_my_password(
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def setup_two_factor(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Generate fresh TOTP enrollment material.
 
@@ -1042,8 +1042,8 @@ async def setup_two_factor(
 async def enable_two_factor(
     request: Request,  # noqa: ARG001
     payload: TwoFactorEnable,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Prove the account AND the authenticator, then turn 2FA on.
 
@@ -1067,8 +1067,8 @@ async def enable_two_factor(
 async def disable_two_factor(
     request: Request,  # noqa: ARG001
     payload: TwoFactorDisable,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Turn 2FA back off — only with the current password AND a valid code.
 
@@ -1089,8 +1089,8 @@ async def disable_two_factor(
 async def request_email_change(
     request: Request,  # noqa: ARG001
     payload: ReaderEmailChangeRequest,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Start an email change: prove the account, then email a link to the NEW
     address.
@@ -1119,7 +1119,7 @@ async def request_email_change(
 async def confirm_email_change(
     request: Request,  # noqa: ARG001
     payload: ReaderEmailChangeConfirm,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Redeem the emailed verification token: swap the reader's login email.
 
@@ -1158,7 +1158,7 @@ async def confirm_email_change(
 async def request_password_reset(
     request: Request,  # noqa: ARG001
     payload: ReaderPasswordResetRequest,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Email a password-reset link, without revealing whether the address exists.
 
@@ -1182,7 +1182,7 @@ async def request_password_reset(
 async def confirm_password_reset(
     request: Request,  # noqa: ARG001
     payload: ReaderPasswordResetConfirm,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Redeem a reset token: set a new password, revoke every session, and log in.
 
@@ -1218,8 +1218,8 @@ class ReaderAccountDelete(BaseModel):
 async def delete_my_account(
     request: Request,  # noqa: ARG001
     payload: ReaderAccountDelete,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Permanently delete the reader's own account.
 
@@ -1249,8 +1249,8 @@ async def delete_my_account(
 
 @router.get("/me/push-subscriptions", response_model=ReaderPushSubscriptionListResponse)
 async def list_my_push_subscriptions(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The reader's push subscriptions bound to their account (device view).
 
@@ -1289,8 +1289,8 @@ async def update_my_push_subscription_prefs(
     request: Request,  # noqa: ARG001
     subscription_id: IdInt,
     payload: ReaderPushSubscriptionUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Update the new-post notification prefs on one of the reader's devices.
 
@@ -1333,8 +1333,8 @@ async def update_my_push_subscription_prefs(
 async def revoke_my_push_subscription(
     request: Request,  # noqa: ARG001
     subscription_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Revoke one of the reader's push subscriptions (204).
 
@@ -1363,12 +1363,12 @@ async def revoke_my_push_subscription(
 
 @router.get("/me/bookmarks", response_model=BookmarkListResponse)
 async def list_bookmarks(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     folder_id: IdInt | None = Query(None, description="filter to this folder"),
     done: bool | None = Query(None, description="filter to Done (true) or To-read (false)"),
     page: PageInt = 1,
     limit: int = Query(100, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
 ):
     """List the reader's bookmarked posts (publicly-visible only), paginated.
 
@@ -1395,10 +1395,10 @@ async def list_bookmarks(
 
 @router.get("/me/post-subscriptions", response_model=SubscribedThreadListResponse)
 async def list_my_post_subscriptions(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(100, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
 ):
     """The comment threads the reader follows (publicly-visible posts only), paginated.
 
@@ -1424,8 +1424,8 @@ async def add_bookmark(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Bookmark a public post. Idempotent: 201 on first save, 200 on re-save
     (already_existed=True) so a merge/re-login client can re-put the same set
@@ -1446,8 +1446,8 @@ async def add_bookmark(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def clear_bookmarks(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete every bookmark the reader has saved, cloud side included.
 
@@ -1466,8 +1466,8 @@ async def clear_bookmarks(
 async def remove_bookmark(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove a bookmark. Idempotent: deleting a non-existent bookmark is a
     204 no-op (merge-friendly)."""
@@ -1482,11 +1482,11 @@ async def remove_bookmark(
 
 @router.get("/me/likes", response_model=schemas.PostListResponse)
 async def list_my_likes(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     q: str | None = Query(None, max_length=200, description="title/excerpt keyword filter"),
     page: PageInt = 1,
     limit: int = Query(100, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
 ):
     """A signed-in reader's liked posts (publicly-visible only), paginated.
 
@@ -1519,8 +1519,8 @@ async def like_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Like a public post as a signed-in reader. Idempotent like a bookmark:
     201 on first like (and the public counter is bumped exactly once), 200 on
@@ -1546,8 +1546,8 @@ async def like_post(
 async def unlike_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove the reader's like of a post. Idempotent 204 like bookmark remove,
     but only decrements the public counter when a like was actually removed
@@ -1566,8 +1566,8 @@ async def unlike_post(
 
 @router.get("/me/bookmarks/folders", response_model=BookmarkFolderListResponse)
 async def list_bookmark_folders(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """List the reader's bookmark folders with their saved-post counts."""
     folders = await reader_service.list_reader_bookmark_folders(db, current_reader.id)
@@ -1583,8 +1583,8 @@ async def create_bookmark_folder(
     request: Request,  # noqa: ARG001
     body: FolderCreate,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Create a bookmark folder. Idempotent: a same-named folder already
     existing returns 200 with created=False semantics (no error)."""
@@ -1599,8 +1599,8 @@ async def rename_bookmark_folder(
     request: Request,  # noqa: ARG001
     folder_id: IdInt,
     body: FolderRename,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Rename a folder. 404 if it doesn't belong to the reader; 409 if the new
     name collides with another of the reader's folders."""
@@ -1619,8 +1619,8 @@ async def rename_bookmark_folder(
 async def delete_bookmark_folder(
     request: Request,  # noqa: ARG001
     folder_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete a folder (its bookmarks become uncategorized). Idempotent 204."""
     await reader_service.delete_bookmark_folder(db, current_reader.id, folder_id)
@@ -1633,8 +1633,8 @@ async def assign_bookmark_folder(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     body: AssignFolder,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """File a bookmarked post into a folder (or clear with folder_id=None).
 
@@ -1652,8 +1652,8 @@ async def set_bookmark_done(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     body: BookmarkDone,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Move a saved post between To-read and Done.
 
@@ -1670,8 +1670,8 @@ async def set_bookmark_done(
 @router.get("/me/series/{slug}/progress", response_model=SeriesProgressResponse)
 async def series_reading_progress(
     slug: str,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """A reader's reading progress through a series, from their history.
 
@@ -1693,8 +1693,8 @@ async def series_reading_progress(
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def export_my_data(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Return the caller's portable data bundle (account, bookmarks, comments,
     history). Auth-scoped — only the signed-in reader's own data.
@@ -1708,9 +1708,9 @@ async def export_my_data(
 
 @router.get("/me/recommendations", response_model=list[schemas.PostList])
 async def my_recommendations(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     limit: int = Query(6, ge=1, le=20),
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
 ):
     """Personalized post recommendations for the signed-in reader."""
     recommended = await reader_service.recommend_posts(db, current_reader.id, limit=limit)
@@ -1719,10 +1719,10 @@ async def my_recommendations(
 
 @router.get("/me/follows-feed", response_model=schemas.PostListResponse)
 async def my_follows_feed(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(12, ge=1, le=50),
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
 ):
     """Recent public posts from the reader's followed categories + series + tags.
 
@@ -1754,8 +1754,8 @@ async def my_follows_feed(
 
 @router.get("/me/series-follows", response_model=FollowedSeriesListResponse)
 async def list_series_follows(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The series the reader follows, with per-follow notification state."""
     follows = await reader_service.list_reader_series_follows(db, current_reader.id)
@@ -1780,8 +1780,8 @@ async def follow_series(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Follow a series for new-part push (idempotent: 201 on first, 200 on re-follow)."""
     series = await db.get(models.Series, series_id)
@@ -1804,8 +1804,8 @@ async def set_series_follow_notify(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
     payload: SeriesFollowNotifyUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Toggle new-part notifications for a followed series. 404 if not following."""
     series = await db.get(models.Series, series_id)
@@ -1822,8 +1822,8 @@ async def set_series_follow_notify(
 async def unfollow_series(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unfollow a series. Idempotent 204."""
     await reader_service.remove_series_follow(db, current_reader.id, series_id)
@@ -1832,8 +1832,8 @@ async def unfollow_series(
 
 @router.get("/me/category-follows", response_model=FollowedCategoryListResponse)
 async def list_category_follows(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The categories the reader follows, with per-follow notification state."""
     follows = await reader_service.list_reader_category_follows(db, current_reader.id)
@@ -1856,8 +1856,8 @@ async def follow_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Follow a category for new-post push (idempotent: 201 on first, 200 on re-follow)."""
     category = await db.get(models.Category, category_id)
@@ -1879,8 +1879,8 @@ async def set_category_follow_notify(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
     payload: CategoryFollowNotifyUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Toggle new-post notifications for a followed category. 404 if not following."""
     category = await db.get(models.Category, category_id)
@@ -1902,8 +1902,8 @@ async def set_category_follow_notify(
 async def unfollow_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unfollow a category. Idempotent 204."""
     await reader_service.remove_category_follow(db, current_reader.id, category_id)
@@ -1912,8 +1912,8 @@ async def unfollow_category(
 
 @router.get("/me/tag-follows", response_model=FollowedTagListResponse)
 async def list_tag_follows(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The tags the reader follows, with per-follow notification state."""
     follows = await reader_service.list_reader_tag_follows(db, current_reader.id)
@@ -1936,8 +1936,8 @@ async def follow_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Follow a tag for new-post push (idempotent: 201 on first, 200 on re-follow)."""
     tag = await db.get(models.Tag, tag_id)
@@ -1959,8 +1959,8 @@ async def set_tag_follow_notify(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
     payload: TagFollowNotifyUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Toggle new-post notifications for a followed tag. 404 if not following."""
     tag = await db.get(models.Tag, tag_id)
@@ -1982,8 +1982,8 @@ async def set_tag_follow_notify(
 async def unfollow_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unfollow a tag. Idempotent 204."""
     await reader_service.remove_tag_follow(db, current_reader.id, tag_id)
@@ -2005,8 +2005,8 @@ async def _get_followable_author(db: AsyncSession, author_id: int) -> auth.User:
 
 @router.get("/me/author-follows", response_model=FollowedAuthorListResponse)
 async def list_author_follows(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The writers the reader follows, with per-follow notification state."""
     follows = await reader_service.list_reader_author_follows(db, current_reader.id)
@@ -2031,8 +2031,8 @@ async def follow_author(
     request: Request,  # noqa: ARG001
     author_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Follow a writer for new-post push (idempotent: 201 on first, 200 on re-follow)."""
     author = await _get_followable_author(db, author_id)
@@ -2052,8 +2052,8 @@ async def set_author_follow_notify(
     request: Request,  # noqa: ARG001
     author_id: IdInt,
     payload: AuthorFollowNotifyUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Toggle new-post notifications for a followed author. 404 if not following."""
     author = await _get_followable_author(db, author_id)
@@ -2073,8 +2073,8 @@ async def set_author_follow_notify(
 async def unfollow_author(
     request: Request,  # noqa: ARG001
     author_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unfollow a writer. Idempotent 204."""
     await reader_service.remove_author_follow(db, current_reader.id, author_id)
@@ -2092,8 +2092,8 @@ async def _get_followable_reader(db: AsyncSession, reader_id: int) -> auth.Reade
 
 @router.get("/me/follows/readers", response_model=FollowedReaderListResponse)
 async def list_reader_follows(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The readers the reader follows, newest first, for /account management."""
     rows = await reader_service.list_reader_follows(db, current_reader.id)
@@ -2122,8 +2122,8 @@ async def follow_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Follow another reader for comment fan-out. Idempotent: 201/200.
 
@@ -2150,8 +2150,8 @@ async def follow_reader(
 async def unfollow_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unfollow a reader. Idempotent 204."""
     await reader_service.remove_reader_follow(db, current_reader.id, reader_id)
@@ -2164,8 +2164,8 @@ async def unfollow_reader(
 
 @router.get("/me/blocks", response_model=BlockedReaderListResponse)
 async def list_reader_blocks(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The readers this reader has blocked, newest first, for management.
 
@@ -2208,8 +2208,8 @@ async def block_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Block another reader's personal fan-out. Idempotent: 201/200.
 
@@ -2238,8 +2238,8 @@ async def block_reader(
 async def unblock_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Unblock a reader. Idempotent 204; restores their notifications."""
     await reader_service.remove_reader_block(db, current_reader.id, reader_id)
@@ -2252,7 +2252,8 @@ async def unblock_reader(
 
 @router.get("/me/history", response_model=ReadingHistoryListResponse)
 async def list_reading_history(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
     # q is bound to the same length as the public search term (search.py
@@ -2261,7 +2262,6 @@ async def list_reading_history(
     q: Annotated[
         NonNulStr | None, Query(max_length=200, description="filter history to posts matching this term")
     ] = None,
-    db: AsyncSession = Depends(get_db),
 ):
     """The reader's viewed posts, newest-first, publicly-visible only.
 
@@ -2283,9 +2283,9 @@ async def list_reading_history(
 
 @router.get("/me/history/in-progress", response_model=ReadingHistoryListResponse)
 async def list_in_progress(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     limit: int = Query(6, ge=1, le=20),
-    db: AsyncSession = Depends(get_db),
 ):
     """The reader's posts with a saved resume position, newest-first — the cross-device "Continue reading" trail for the home page.
 
@@ -2306,7 +2306,8 @@ async def list_in_progress(
 
 @router.get("/me/history/stats", response_model=ReadingStatsResponse)
 async def reading_history_stats(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     tz: Annotated[
         NonNulStr | None,
         Query(
@@ -2315,7 +2316,6 @@ async def reading_history_stats(
             "heatmap align to the reader's local calendar day; omitted → UTC ",
         ),
     ] = None,
-    db: AsyncSession = Depends(get_db),
 ):
     """A reader's reading summary (posts read, minutes, latest activity).
 
@@ -2346,8 +2346,8 @@ async def reading_history_stats(
 
 @router.get("/me/history/insights", response_model=ReadingInsightsResponse)
 async def reading_history_insights(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """A reader's reading insights: what and how much they've read.
 
@@ -2409,8 +2409,8 @@ class HistoryImportResponse(BaseModel):
 async def import_reading_history(
     request: Request,  # noqa: ARG001
     body: HistoryImportRequest,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Merge the device-local reading trail into this reader's server history.
 
@@ -2432,8 +2432,8 @@ async def import_reading_history(
 @router.get("/me/history/{post_id}", response_model=ReadingPositionResponse)
 async def reading_position(
     post_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """A reader's saved resume position for a public post.
 
@@ -2459,9 +2459,9 @@ async def reading_position(
 async def record_reading_view(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     body: RecordHistoryRequest | None = None,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
 ):
     """Record a view on a public post (idempotent upsert).
 
@@ -2491,8 +2491,8 @@ async def record_reading_view(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def clear_reading_history(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Clear the reader's entire reading history. Idempotent (no-op if empty)."""
     await reader_service.clear_reader_history(db, current_reader.id)
@@ -2531,12 +2531,12 @@ VALID_READER_COMMENT_STATUSES = ("all", "pending", "approved", "rejected")
 
 @router.get("/me/comments", response_model=ReaderCommentListResponse)
 async def list_my_comments(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     status: str = Query("all", description="all | pending | approved | rejected"),
     q: str | None = Query(None, max_length=200, description="content keyword filter"),
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
 ):
     """The reader's own comment history with a status filter + pagination.
 
@@ -2588,8 +2588,8 @@ async def list_my_comments(
 async def delete_my_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete one of the reader's own comments (any status).
 
@@ -2628,8 +2628,8 @@ async def edit_my_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
     edit: ReaderCommentEdit,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Edit one of the reader's own comments (any status).
 
@@ -2696,11 +2696,11 @@ class NotificationListResponse(BaseModel):
 
 @router.get("/me/notifications", response_model=NotificationListResponse)
 async def list_my_notifications(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(20, ge=1, le=100),
     unread: bool = Query(False, description="filter to unread notifications only"),
-    db: AsyncSession = Depends(get_db),
 ):
     """The signed-in reader's durable notification inbox, newest first.
 
@@ -2743,8 +2743,8 @@ async def list_my_notifications(
 async def mark_notification_read(
     request: Request,  # noqa: ARG001
     notification_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Mark one of the reader's notifications read. 404 if not theirs."""
     ok = await reader_service.mark_reader_notification_read(db, current_reader.id, notification_id)
@@ -2772,8 +2772,8 @@ async def mark_notification_read(
 async def delete_notification(
     request: Request,  # noqa: ARG001
     notification_id: IdInt,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete one of the reader's inbox rows. 404 if not theirs.
 
@@ -2792,8 +2792,8 @@ async def delete_notification(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def mark_all_notifications_read(
     request: Request,  # noqa: ARG001
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Mark every unread notification read; returns the count updated."""
     updated = await reader_service.mark_all_reader_notifications_read(db, current_reader.id)
@@ -2841,8 +2841,8 @@ class NotificationPrefUpdate(BaseModel):
 
 @router.get("/me/notification-preferences", response_model=NotificationPrefs)
 async def get_my_notification_prefs(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """The signed-in reader's per-kind notification opt-outs, all-on by default.
 
@@ -2870,8 +2870,8 @@ async def get_my_notification_prefs(
 async def set_my_notification_pref(
     request: Request,  # noqa: ARG001
     payload: NotificationPrefUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Toggle one notification kind for the signed-in reader. 422 on unknown kind.
 
@@ -2911,8 +2911,8 @@ class ReaderLocaleUpdate(BaseModel):
 async def set_my_reader_locale(
     request: Request,  # noqa: ARG001
     payload: ReaderLocaleUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Set the reader's notification-copy language.
 
@@ -2933,11 +2933,11 @@ async def set_my_reader_locale(
 
 @router.get("/me/highlights", response_model=schemas.ReaderHighlightListResponse)
 async def list_my_highlights(
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: int = Query(50, ge=1, le=100),
     post_id: int | None = Query(None, ge=1, description="Narrow to one post's highlights"),
-    db: AsyncSession = Depends(get_db),
 ):
     """The reader's saved passages (newest first), each with its post link.
 
@@ -2965,8 +2965,8 @@ async def add_highlight(
     request: Request,  # noqa: ARG001
     payload: schemas.ReaderHighlightCreate,
     response: Response,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Save a passage from a public post. Idempotent: 201 on first save, 200
     when the reader already highlighted that exact text on the post.
@@ -2987,8 +2987,8 @@ async def update_highlight_note(
     request: Request,  # noqa: ARG001
     highlight_id: int,
     payload: schemas.ReaderHighlightUpdate,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Update a highlight's private note (owner-only; 404 if absent/not owned)."""
     hl = await reader_service.update_reader_highlight_note(db, current_reader.id, highlight_id, payload.note)
@@ -3003,8 +3003,8 @@ async def update_highlight_note(
 async def delete_highlight(
     request: Request,  # noqa: ARG001
     highlight_id: int,
-    current_reader: auth.ReaderAccount = Depends(auth.get_current_reader),
-    db: AsyncSession = Depends(get_db),
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete a highlight (owner-only; 204 no-op if absent/not owned)."""
     await reader_service.delete_reader_highlight(db, current_reader.id, highlight_id)

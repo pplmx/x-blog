@@ -120,6 +120,13 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `frontend/aura/composables/useOfflineBookmarks.ts`
   (`OFFLINE_BOOKMARKS_CACHE`). **Keep the two in sync** — the page JS opens the
   exact cache the SW writes.
+- **Route dependencies use `Annotated`.** Declare them as
+  `param: Annotated[T, Depends(...)]` with no default; FastAPI 0.166 rejects
+  `Annotated` plus a `Depends` default. Keep dependency parameters before
+  defaulted query/body parameters so the signature stays valid. Pydantic
+  `Annotated[..., Field/Query/Path(...)]` metadata is separate. Use
+  `response_model` when a response needs a published OpenAPI shape; `Annotated`
+  does not replace it for raw-dict or narrowed response payloads.
 - **API payload types are generated, not hand-written.** `backend/nova/scripts/export_openapi.py`
   writes `frontend/aura/api/openapi.json`; `just gen-api` runs openapi-typescript
   into `api/generated/schema.d.ts`. `frontend/aura/api/contracts/shared.ts`
@@ -148,9 +155,14 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
 
 ## Testing expectations
 
-- **Backend:** `pytest -n <min(cpu,8)>` enforces an **80% app-coverage gate** on the
+- **Backend:** `pytest -n auto` enforces an **80% app-coverage gate** on the
   full suite (`source = ["app"]`). Dialect parity verified by running the suite
   against PostgreSQL. Never delete or weaken tests to make the suite pass.
+  The shared `client` fixture initializes FastAPI's lifespan-dependency layer
+  (`app.router._lifespan_dependencies`) through `asgi-lifespan` with the app
+  exposed on `scope["app"]`, then restores the production lifespan; routes using
+  `Depends(..., scope="lifespan")` therefore work without re-running startup
+  (migrations, Sentry, Valkey) for every test.
 - **Live Valkey tests:** `tests/test_valkey_integration.py` is skipped unless
   `VALKEY_URL` is set. CI's `valkey-integration` job starts `valkey:8-alpine`;
   locally run `just valkey` in one terminal and `just test-valkey` in another

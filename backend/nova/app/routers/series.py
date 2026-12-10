@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +18,7 @@ router = APIRouter(prefix="/api/series", tags=["series"])
 
 
 @router.get("", response_model=list[schemas.SeriesPublic])
-async def list_series(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_series(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     # One grouped count query for every series' visible-post count, not a
     # per-series count. The list is small and computed per
     # request instead of cached — only the detail payload (which builds
@@ -36,7 +38,7 @@ async def list_series(request: Request, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{slug}", response_model=schemas.SeriesDetail)
-async def get_series(request: Request, slug: str, db: AsyncSession = Depends(get_db)):
+async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, Depends(get_db)]):
     cached = await shared_cache.get("series", slug)
     if cached is not None:
         return conditional_json(cached, request)
@@ -78,8 +80,8 @@ async def get_series(request: Request, slug: str, db: AsyncSession = Depends(get
 async def create_series(
     request: Request,  # noqa: ARG001
     series: schemas.SeriesCreate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     existing = await series_service.get_series_by_slug(db, series.slug)
     if existing:
@@ -96,8 +98,8 @@ async def update_series(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
     series: schemas.SeriesUpdate,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         db_series = await series_service.update_series(db, series_id, series)
@@ -113,8 +115,8 @@ async def update_series(
 async def delete_series(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         success = await series_service.delete_series(db, series_id)
@@ -143,8 +145,8 @@ class SeriesReorderBody(BaseModel):
 @router.get("/{series_id}/episodes", response_model=list[SeriesEpisodeItem])
 async def list_series_episodes(
     series_id: IdInt,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Admin view of a series' episodes in order (any status incl. drafts)."""
     series = await db.get(models.Series, series_id)
@@ -169,8 +171,8 @@ async def reorder_series_episodes(
     request: Request,  # noqa: ARG001
     series_id: IdInt,
     body: SeriesReorderBody,
-    _current_user: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Rewrite a series' episode order from an explicit post-id list (admin)."""
     series = await db.get(models.Series, series_id)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
@@ -18,7 +19,7 @@ router = APIRouter()
 
 
 @router.get("/metrics", include_in_schema=False)
-async def metrics_endpoint(request: Request, db: AsyncSession = Depends(get_db)):
+async def metrics_endpoint(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
     """Expose alertable queue gauges when METRICS_TOKEN is configured.
 
     The endpoint is disabled by default so a deployment cannot accidentally

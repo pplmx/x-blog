@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
@@ -41,7 +43,7 @@ router = APIRouter(prefix="/api/stats", tags=["Stats"])
 
 @router.get("", response_model=BlogStatsResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
-async def get_blog_stats(request: Request, db: AsyncSession = Depends(get_db)):  # noqa: ARG001
+async def get_blog_stats(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):  # noqa: ARG001
     """Get blog statistics."""
     # Total posts
     total_posts = (await db.execute(select(func.count(models.Post.id)))).scalar() or 0

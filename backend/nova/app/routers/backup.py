@@ -13,6 +13,8 @@ subscriptions do not round-trip.
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,8 +52,8 @@ class BackupRestoreRequest(BaseModel):
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def get_backup(
     request: Request,  # noqa: ARG001
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
 ):
     """The whole blog as a portable ``x-blog-backup`` v1 JSON snapshot."""
     return await backup_service.build_backup_snapshot(db)
@@ -62,8 +64,8 @@ async def get_backup(
 async def restore_backup(
     request: Request,  # noqa: ARG001
     data: BackupRestoreRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_superuser),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
 ):
     """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
 

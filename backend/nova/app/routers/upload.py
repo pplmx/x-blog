@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from PIL import Image, UnidentifiedImageError
@@ -63,8 +64,8 @@ STATIC_DIR = Path(__file__).parent.parent.parent / "static"
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def upload_image(
     request: Request,  # noqa: ARG001
+    _current_user: Annotated[User, Depends(get_current_admin)],
     file: UploadFile = File(...),
-    _current_user: User = Depends(get_current_admin),
 ):
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(400, detail="Unsupported file type")
@@ -216,11 +217,11 @@ def _upload_file_info(full_path: Path, refs: dict[str, list[tuple[int, str]]]) -
 
 @router.get("/files", response_model=UploadListResponse)
 async def list_uploaded_files(
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
     q: str | None = Query(None, max_length=200, description="Filename substring filter (case-insensitive)"),
     page: PageInt = 1,
     page_size: int = Query(100, ge=1, le=500),
-    _current_user: User = Depends(get_current_admin),
 ):
     """Admin media library: list stored uploads, newest first.
 
@@ -274,8 +275,8 @@ async def delete_uploaded_file(
     year: str,
     month: str,
     filename: str,
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Delete one uploaded image.
 
@@ -330,8 +331,8 @@ def _parse_upload_url(url: str) -> tuple[str, str, str] | None:
 async def delete_uploaded_files_batch(
     request: Request,  # noqa: ARG001
     body: UploadBatchDeleteRequest,
-    db: AsyncSession = Depends(get_db),
-    _current_user: User = Depends(get_current_admin),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Delete many uploaded images in one action (media bulk delete).
 
