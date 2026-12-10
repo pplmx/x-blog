@@ -1560,7 +1560,8 @@ export interface paths {
         put?: never;
         /**
          * Guest Set Post Thread Digest
-         * @description Flip a guest thread-follow's cadence via its emailed token: weekly summary vs a mail per approved comment. Idempotent; an
+         * @description Flip a guest thread-follow's cadence via its emailed token: weekly summary
+         *     vs a mail per approved comment. Idempotent; an
          *     unknown token is 404 — the token is the capability, no credentials.
          */
         post: operations["guest_set_post_thread_digest_api_posts_comment_subscription_guest_digest_post"];
@@ -2785,7 +2786,8 @@ export interface paths {
         };
         /**
          * List In Progress
-         * @description The reader's posts with a saved resume position, newest-first — the cross-device "Continue reading" trail for the home page.
+         * @description The reader's posts with a saved resume position, newest-first — the
+         *     cross-device "Continue reading" trail for the home page.
          *
          *     Declared BEFORE ``/me/history/{post_id}`` so the literal path is not
          *     captured by the parameterized route (same ordering rule as the ``import``
@@ -3389,7 +3391,8 @@ export interface paths {
          * @description Email a password-reset link, without revealing whether the address exists.
          *
          *     Always returns the same 202 whether or not ``email`` maps to an account, so
-         *     the endpoint is not an account-existence oracle (the generic-response outcome wanted for register). The only non-202s are
+         *     the endpoint is not an account-existence oracle (the generic-response
+         *     outcome wanted for register). The only non-202s are
          *     infrastructure 503s (SMTP unconfigured / send failed), which carry no
          *     account information either. A reset email is only sent to active accounts;
          *     a deactivated reader gets the same generic 202 with no mail, so a reset link
@@ -4973,7 +4976,8 @@ export interface components {
          *
          *     Mirrors the frontend ``Bookmark`` shape (useBookmarks.ts) so the cloud list
          *     and the localStorage list serialize identically and the client can merge
-         *     them transparently. Carries the optional folder_id/folder_name so the client can render grouping. Deliberately omits full
+         *     them transparently. Carries the optional folder_id/folder_name so the client
+         *     can render grouping. Deliberately omits full
          *     content/views/likes — a bookmark list is a navigation list, not a dump.
          */
         BookmarkItem: {
@@ -5915,7 +5919,8 @@ export interface components {
          *
          *     Mirrors the ReaderNotificationPref row. Missing rows read as all-on for the
          *     push/inbox kinds, so a reader who never opened the preferences surface is
-         *     unaffected. The email_* fields are the opt-in email channel: they default false — a missing row reads as no email at all.
+         *     unaffected. The email_* fields are the opt-in email channel: they default
+         *     false — a missing row reads as no email at all.
          */
         NotificationPrefs: {
             /** Email Mention */
