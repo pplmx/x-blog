@@ -14,22 +14,24 @@ select = [
     "SIM",   # flake8-simplify
     "PTH",  # pathlib best practice
     "FAST", # FastAPI-specific checks
-    "RUF",  # Ruff-specific rules; see ignores below
+    "RUF",  # Ruff-specific rules
 ]
+
+# Intentional localized punctuation in Chinese copy/docstrings/comments. These
+# are allowlisted rather than suppressing RUF001-003, so lookalike characters
+# from other scripts are still caught.
+allowed-confusables = ["，", "：", "（", "）", "！", "？", "×", "−"]
 
 ignore = [
     "E501", # line too long
     "B904", # Allow raising exceptions without from e, for HTTPException
-    # Localized Chinese strings/docstrings/comments intentionally use fullwidth
-    # punctuation; these three rules are noise for this repo.
-    "RUF001",
-    "RUF002",
-    "RUF003",
     # RUF100 would delete the explanatory reason on suppressions for rules this
     # repo does not enable (e.g. BLE001, SLF001); audit them separately.
     "RUF100",
 ]
 
-# Mutable shared sinks are a deliberate test-harness pattern (FakeSMTP etc.).
+# Test doubles intentionally share class-level mutable sinks (FakeSMTP lists,
+# local Pydantic input mocks). ClassVar would only satisfy the linter; scope
+# RUF012 to production code instead.
 [lint.per-file-ignores]
 "tests/**" = ["RUF012"]
