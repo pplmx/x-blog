@@ -132,6 +132,10 @@ jobs:
           export BACKEND_IMAGE FRONTEND_IMAGE
           docker compose pull backend frontend
           docker compose up -d --no-build --remove-orphans --wait --wait-timeout 120
+          # Warm the shared search response cache after the stack is healthy.
+          # This is best-effort: a cold first search must not fail a deploy.
+          docker compose run --rm --no-deps backend python scripts/warm_search_cache.py \
+            || echo "::warning::search cache prewarm failed; first searches may be cold"
           docker image prune -f
           REMOTE_SCRIPT
           } | ssh \
