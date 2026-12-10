@@ -52,6 +52,18 @@ describe("useMarkdown features", () => {
 		expect(r.segments[0].alt).toBe("My Image");
 	});
 
+	it("extracts declared image dimensions for layout reservation", () => {
+		const urlImage = useMarkdown("![A](https://example.com/a.png?w=800&h=400)").segments.find(
+			(s) => s.type === "image",
+		);
+		expect(urlImage).toMatchObject({ width: 800, height: 400 });
+
+		const htmlImage = useMarkdown(
+			'<img src="/b.png" width="300" height="200" alt="B" />',
+		).segments.find((s) => s.type === "image");
+		expect(htmlImage).toMatchObject({ width: 300, height: 200 });
+	});
+
 	it("leaves images without src intact", () => {
 		const r = useMarkdown('<img alt="no src" />');
 		expect(r.segments).toHaveLength(1);

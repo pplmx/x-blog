@@ -28,7 +28,7 @@ export type Segment =
 	| { type: "code"; lang: string; code: string; key: string }
 	| { type: "mermaid"; code: string; key: string }
 	| { type: "math"; formula: string; displayMode: boolean; key: string }
-	| { type: "image"; src: string; alt: string; key: string };
+	| { type: "image"; src: string; alt: string; key: string; width?: number; height?: number };
 
 export interface UseMarkdownResult {
 	segments: Segment[];
@@ -164,6 +164,26 @@ function extractCodeBlocks(
  * code fences/math — otherwise marked turns them into an `<img>` inside an
  * HTML chunk where they escape lazy-loading AND the lightbox.
  */
+function _dimension(raw: string | null | undefined): number | undefined {
+	if (!raw) return undefined;
+	const value = Number(raw);
+	if (!Number.isFinite(value) || value <= 0 || value > 10_000) return undefined;
+	return Math.round(value);
+}
+
+/** Parse explicit dimensions from an image URL query (w/h or width/height). */
+function imageUrlDimensions(src: string): { width?: number; height?: number } {
+	try {
+		const url = new URL(src, "https://x-blog.invalid");
+		return {
+			width: _dimension(url.searchParams.get("w") ?? url.searchParams.get("width")),
+			height: _dimension(url.searchParams.get("h") ?? url.searchParams.get("height")),
+		};
+	} catch {
+		return {};
+	}
+}
+
 function extractImages(
 	content: string,
 	keygen: { v: number },
@@ -206,7 +226,7 @@ function extractImages(
 				const altStart = _match.indexOf("[") + 1;
 				const alt = _match.slice(altStart, _match.indexOf("]", altStart));
 				const key = makeKey("image", keygen);
-				segments.push({ type: "image", src, alt: alt.trim(), key });
+				segments.push({ type: "image", src, alt: alt.trim(), key, ...imageUrlDimensions(src) });
 				return `<!--image:${key}-->`;
 			},
 		)
@@ -216,8 +236,19 @@ function extractImages(
 			if (!srcMatch) return _match; // leave intact if no src
 			const src = srcMatch[1] ?? "";
 			const alt = altMatch ? (altMatch[1] ?? "") : "";
+			const widthMatch = attrs.match(/width\s*=\s*"([^"]*)"/);
+			const heightMatch = attrs.match(/height\s*=\s*"([^"]*)"/);
+			const urlDimensions = imageUrlDimensions(src);
 			const key = makeKey("image", keygen);
-			segments.push({ type: "image", src, alt, key });
+			segments.push({
+				type: "image",
+				src,
+				alt,
+				key,
+				...urlDimensions,
+				width: _dimension(widthMatch?.[1]) ?? urlDimensions.width,
+				height: _dimension(heightMatch?.[1]) ?? urlDimensions.height,
+			});
 			return `<!--image:${key}-->`;
 		})
 		.replace(/<!--ic:(\d+)-->/g, (_m, i: string) => inlineCodes[Number(i)] ?? _m)

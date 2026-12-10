@@ -617,6 +617,8 @@ function lineNumbers(code: string): number[] {
 				<img
 					:src="sanitizeUrl(seg.src)"
 					:alt="seg.alt ?? ''"
+					:width="seg.width"
+					:height="seg.height"
 					class="bg-gray-100 dark:bg-gray-800"
 					loading="lazy"
 					decoding="async"
