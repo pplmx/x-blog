@@ -14,6 +14,7 @@ from app.config import settings
 from app.database import is_sqlite
 from app.middleware import setup_logging
 from app.middleware.logging import get_logger
+from app.migrations import run_migrations
 from app.tasks import app, conninfo
 
 # Periodic ticks succeed constantly (one per minute plus the weekly digest);
@@ -34,6 +35,10 @@ async def main() -> None:
     logger = get_logger(__name__)
     if is_sqlite:
         raise SystemExit("Procrastinate requires PostgreSQL; set DATABASE_URL to a postgresql:// URL")
+    # Apply the app's one-time scheduled-post stamp and other data migrations
+    # before the periodic worker can claim a backlog. The backend applies the
+    # same migrations on startup; both paths are idempotent.
+    run_migrations()
     async with app.open_async():
         # Procrastinate's schema is not re-appliable (a second run raises
         # DuplicateObject), so apply it only on a fresh database. Upgrades are
