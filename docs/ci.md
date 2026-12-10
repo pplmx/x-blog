@@ -11,10 +11,10 @@ the exact action release visible without cross-referencing a digest.
 
 Tags are mutable: if a release is withdrawn, moved, or compromised, the
 workflow follows that ref on the next run. That is the deliberate trade-off:
-the tag is also the version audit surface. Renovate updates these refs; keep
-the release-age window in `.github/renovate.json5` so a brand-new release does
-not land immediately. If the project later needs immutable supply-chain pins,
-switch the refs back to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
+the tag is also the version audit surface. Renovate uses
+`config:recommended` and updates these refs through its normal PR flow.
+If the project later needs immutable supply-chain pins, switch the refs back
+to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
 ## Workflow notes
 

@@ -145,9 +145,8 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   a `response_model` there before aliasing that payload in the frontend. The
   dashboard's views/follows/searches/comments analytics routes are covered too.
 - **Supply chain is automated, not remembered.** `.github/renovate.json5`
-  groups GitHub Actions, Python, Nuxt, frontend runtime/tooling, and Docker
-  updates; majors wait for dashboard approval, and the TypeScript 7.1 /
-  `@vue/content-mapper` preview pair is deliberately frozen (move them
+  uses Renovate's recommended defaults, with one deliberate exception: the
+  TypeScript 7.1 / `@vue/content-mapper` preview pair is frozen (move them
   together by hand). CI's `security` job lints the workflows with actionlint,
   validates the Renovate config, runs Trivy over the lockfiles
   (HIGH/CRITICAL, fixed-only), and uploads a CycloneDX SBOM; the Docker-build
