@@ -77,10 +77,6 @@ catalog:
   vite-plus: 1.10.0
   "@vitest/coverage-v8": 5.1.2
 
-# Nuxt plugins peer-declare `vitest`, while the runner is vite-plus' bundled copy
-# at the catalog version; allow that mismatch instead of installing a second copy.
-peerDependencyRules:
-  allowAny:
-    - vitest
-  allowedVersions:
-    vitest: "*"
+# Nuxt plugins peer-declare `vitest`; the catalog-backed `vitest@*` override
+# already redirects those peers to the runner's bundled copy. pnpm 13 removed
+# peerDependencyRules, and no extra suppression is needed.
