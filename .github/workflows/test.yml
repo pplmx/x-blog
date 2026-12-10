@@ -12,15 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Setup Python
+      # Define these anchors on first use; later backend jobs reuse them.
+      - &setup-python
+        name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version-file: backend/nova/pyproject.toml
 
-      - name: Setup uv
+      - &setup-uv
+        name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version-file: backend/nova/pyproject.toml
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
@@ -75,17 +77,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: backend/nova/pyproject.toml
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          version-file: backend/nova/pyproject.toml
-          enable-cache: true
-          cache-dependency-glob: backend/nova/uv.lock
+      - *setup-python
+      - *setup-uv
 
       - name: Backend tests against PostgreSQL
         run: |
@@ -108,17 +101,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: backend/nova/pyproject.toml
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          version-file: backend/nova/pyproject.toml
-          enable-cache: true
-          cache-dependency-glob: backend/nova/uv.lock
+      - *setup-python
+      - *setup-uv
 
       - name: Live Valkey integration tests
         run: |
@@ -132,12 +116,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Setup pnpm
+      # Define these anchors on first use; e2e-test reuses them.
+      - &setup-pnpm
+        name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
           package_json_file: frontend/aura/package.json
 
-      - name: Setup Node
+      - &setup-node
+        name: Setup Node
         uses: actions/setup-node@v7.2.0
         with:
           node-version-file: frontend/aura/package.json
@@ -181,29 +168,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Setup Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version-file: backend/nova/pyproject.toml
+      - *setup-python
+      - *setup-uv
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6.1.1
-        with:
-          package_json_file: frontend/aura/package.json
-
-      - name: Setup Node
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: frontend/aura/package.json
-          cache: 'pnpm'
-          cache-dependency-path: frontend/aura/pnpm-lock.yaml
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          version-file: backend/nova/pyproject.toml
-          enable-cache: true
-          cache-dependency-glob: backend/nova/uv.lock
+      - *setup-pnpm
+      - *setup-node
 
       - name: Seed database
         run: |

@@ -18,12 +18,19 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
 ## Workflow notes
 
-- Tool versions come from project manifests, not workflow literals:
-  `setup-python` reads `requires-python`, `setup-uv` reads
-  `[tool.uv] required-version`, `pnpm/action-setup` reads `packageManager`, and
-  `setup-node` reads `engines.node`. Both `backend/nova/pyproject.toml` and
-  `frontend/aura/package.json` are inside their build contexts, so the same
-  pnpm and uv versions also drive the Docker images.
+- Shared setup steps are YAML anchors on their first use in `test.yml`; later
+  jobs alias the same step mappings. GitHub Actions supports anchors and
+  aliases, so the workflow stays in one file. Composite actions are the
+  cross-file option, and reusable workflows are for whole jobs.
+- Python, pnpm, and Node versions come from project manifests:
+  `setup-python` reads `requires-python`, `pnpm/action-setup` reads
+  `packageManager`, and `setup-node` reads `engines.node`. Both manifests are
+  inside their Docker build contexts, so the same pnpm version also drives the
+  frontend image.
+- uv deliberately tracks the latest release: `setup-uv` has no `version` input
+  (it falls back to latest when no root `required-version` is declared), and
+  the backend image uses the official curl installer. `uv.lock` is the
+  dependency contract; this accepts resolver drift for always-current tooling.
 - The Docker base image tags still pin Node/Python explicitly because `FROM`
   cannot read a project manifest; those tags are the only duplicated runtime
   pins.

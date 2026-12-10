@@ -48,11 +48,6 @@ dev = [
     "pytest-xdist>=3.8.0",
 ]
 
-[tool.uv]
-# CI, local runs, and the backend image all install the resolver that produced
-# uv.lock; setup-uv reads this through version-file.
-required-version = "==0.13.13"
-
 [tool.fastapi]
 # Lets `uv run fastapi dev` / `fastapi run` discover the app from the backend
 # project root; the existing `just backend` uvicorn path is unchanged.

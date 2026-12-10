@@ -4,6 +4,8 @@ FROM python:3.14.10-slim-bookworm AS builder
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
@@ -12,12 +14,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-# Install the resolver named by [tool.uv].required-version so CI, local runs,
-# and this image cannot drift onto different lockfile resolvers.
-COPY pyproject.toml uv.lock ./
-RUN UV_VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["required-version"])')" \
-    && pip install --no-cache-dir "uv${UV_VERSION}"
+# uv is intentionally installed from the latest release with the official
+# standalone installer; the lockfile, not the resolver version, is the
+# dependency contract.
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH="/root/.local/bin:${PATH}"
 
+COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1
 RUN uv sync --frozen --no-dev
 
