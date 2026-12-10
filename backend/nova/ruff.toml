@@ -25,7 +25,6 @@ allowed-confusables = ["，", "：", "（", "）", "！", "？", "×", "−"]
 
 ignore = [
     "E501", # line too long
-    "B904", # Allow raising exceptions without from e, for HTTPException
 ]
 
 # Test doubles intentionally share class-level mutable sinks (FakeSMTP lists,
