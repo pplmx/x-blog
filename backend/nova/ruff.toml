@@ -12,18 +12,24 @@ select = [
     "UP", # pyupgrade
     "ARG001", # unused arguments in functions
     "SIM",   # flake8-simplify
-    "PTH",     # pathlib best practice
-    "FAST",    # FastAPI-specific checks
-    # Curated RUF subset. Full RUF is not enabled: RUF001-003 flag the
-    # intentional localized text, RUF012 is dominated by test sinks, and
-    # RUF100 would delete explanatory suppressions for rules we do not enable.
-    "RUF010",  # explicit f-string conversion
-    "RUF015",  # avoid single-element list allocations
-    "RUF022",  # sorted __all__
-    "RUF059",  # unused unpacked variables
+    "PTH",  # pathlib best practice
+    "FAST", # FastAPI-specific checks
+    "RUF",  # Ruff-specific rules; see ignores below
 ]
 
 ignore = [
     "E501", # line too long
     "B904", # Allow raising exceptions without from e, for HTTPException
+    # Localized Chinese strings/docstrings/comments intentionally use fullwidth
+    # punctuation; these three rules are noise for this repo.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # RUF100 would delete the explanatory reason on suppressions for rules this
+    # repo does not enable (e.g. BLE001, SLF001); audit them separately.
+    "RUF100",
 ]
+
+# Mutable shared sinks are a deliberate test-harness pattern (FakeSMTP etc.).
+[lint.per-file-ignores]
+"tests/**" = ["RUF012"]
