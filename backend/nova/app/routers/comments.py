@@ -28,7 +28,8 @@ router = APIRouter(prefix="/api/comments", tags=["comments"])
 # thread-scoped q on list_comments uses the same boundary).
 MAX_QUERY_LENGTH = 200
 
-# Reply-ish notification copy now lives in repositories (notification_copy) so the durable inbox rows + emails localize per reader; the env-
+# Reply-ish notification copy now lives in repositories (notification_copy) so
+# durable inbox rows + emails localize per reader; the env-
 # overridable zh constants are IMPORTED from there. The constants below remain
 # for the server-generated PUSH payloads only (a single push payload can't
 # vary per reader browser, and operators keep localizing via env).

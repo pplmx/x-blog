@@ -1,5 +1,6 @@
 """
-Reader service: reader account, bookmarks, follows, history, notifications, comments, series/tag/category follows -- the aggregate reader domain.
+Reader service: reader account, bookmarks, follows, history, notifications,
+comments, series/tag/category follows -- the aggregate reader domain.
 """
 
 from __future__ import annotations
@@ -587,7 +588,8 @@ async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]
     """Email a password-reset link, without revealing whether the address exists.
 
     Always returns the same 202 whether or not ``email`` maps to an account, so
-    the endpoint is not an account-existence oracle (the generic-response outcome wanted for register). The only non-202s are
+    the endpoint is not an account-existence oracle (the generic-response
+    outcome wanted for register). The only non-202s are
     infrastructure 503s (SMTP unconfigured / send failed), which carry no
     account information either. A reset email is only sent to active accounts;
     a deactivated reader gets the same generic 202 with no mail, so a reset link

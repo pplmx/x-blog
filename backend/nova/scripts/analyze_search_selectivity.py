@@ -149,7 +149,8 @@ def _measure(conn: psycopg.Connection, term: str, weight: int, repeats: int) -> 
         raise SystemExit(f"missing-bigram short-circuit was wrong for {term!r}: fallback={fallback_result}")
     if not (direct_result == ids_result == fallback_result):
         raise SystemExit(
-            f"route changed semantics for {term!r}: direct={direct_result}, ids={ids_result}, fallback={fallback_result}"
+            f"route changed semantics for {term!r}: "
+            f"direct={direct_result}, ids={ids_result}, fallback={fallback_result}"
         )
     return Measurement(
         term=term,

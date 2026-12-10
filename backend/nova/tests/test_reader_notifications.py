@@ -407,7 +407,8 @@ class TestPersistenceHooks:
         data = (await client.get(NOTIFS, headers=headers)).json()
         assert data["total"] == 1
         assert data["items"][0]["url"] == "/posts/part-1"
-        # A series follow surfaces the distinct series_new_part kind: the frontend icons/labels it as 系列更新, never as 新文章发布.
+        # A series follow surfaces the distinct series_new_part kind: the frontend
+        # icons/labels it as 系列更新, never as 新文章发布.
         assert data["items"][0]["kind"] == "series_new_part"
         assert data["items"][0]["title"] == "系列更新"
 

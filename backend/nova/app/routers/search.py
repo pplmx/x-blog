@@ -634,7 +634,8 @@ async def _build_search_response(
 
     # ts_headline is only useful for ASCII queries — CJK/mixed (and
     # punctuation-only queries that tokenize to an empty tsquery) go through
-    # the Python highlighter so Postgres snippets highlight too (scope must mirror search_service.search_posts's use_tsvector).
+    # the Python highlighter so Postgres snippets highlight too (scope must
+    # mirror search_service.search_posts's use_tsvector).
     use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
     snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
 

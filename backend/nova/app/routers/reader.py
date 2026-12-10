@@ -1,6 +1,7 @@
 """Reader account endpoints: self-registration, login, current profile.
 
-Reader accounts are the identity layer for cloud-synced bookmarks. They are deliberately separate from admin ``User`` accounts — both
+Reader accounts are the identity layer for cloud-synced bookmarks. They are
+deliberately separate from admin ``User`` accounts — both
 in table (``reader_accounts``) and in JWT audience (``aud=x-blog-reader``) —
 so a self-registering reader can never hold a credential that reaches admin
 endpoints (enforced in auth.get_current_user / get_current_reader).
@@ -64,7 +65,8 @@ class ReaderProfile(BaseModel):
     # public profile page; None until they write one.
     bio: str | None = None
     avatar_url: str | None = None
-    # Opt-in publishing of the public "Liked posts" profile tab — false by default; a reader who likes being private stays so.
+    # Opt-in publishing of the public "Liked posts" profile tab — false by
+    # default; a reader who likes being private stays so.
     public_likes: bool = False
     # Opt-in publishing of the public "Saved posts" profile tab — false by default, same privacy stance as public_likes.
     public_bookmarks: bool = False
@@ -167,7 +169,8 @@ class BookmarkItem(BaseModel):
 
     Mirrors the frontend ``Bookmark`` shape (useBookmarks.ts) so the cloud list
     and the localStorage list serialize identically and the client can merge
-    them transparently. Carries the optional folder_id/folder_name so the client can render grouping. Deliberately omits full
+    them transparently. Carries the optional folder_id/folder_name so the client
+    can render grouping. Deliberately omits full
     content/views/likes — a bookmark list is a navigation list, not a dump.
     """
 
@@ -821,9 +824,11 @@ class ReaderProfileUpdate(BaseModel):
     # Plain-text "about me"; None = no update, explicit null =
     # clear. Bounded so one request cannot bloat the account row unbounded.
     bio: Annotated[NonNulStr | None, Field(default=None, max_length=500)] = None
-    # Opt-in publishing of the public "Liked posts" profile tab; explicit true/false only (exclude_unset contract below).
+    # Opt-in publishing of the public "Liked posts" profile tab; explicit
+    # true/false only (exclude_unset contract below).
     public_likes: bool | None = None
-    # Opt-in publishing of the public "Saved posts" profile tab; explicit true/false only (exclude_unset contract below).
+    # Opt-in publishing of the public "Saved posts" profile tab; explicit
+    # true/false only (exclude_unset contract below).
     public_bookmarks: bool | None = None
 
     @field_validator("display_name", mode="before")
@@ -1163,7 +1168,8 @@ async def request_password_reset(
     """Email a password-reset link, without revealing whether the address exists.
 
     Always returns the same 202 whether or not ``email`` maps to an account, so
-    the endpoint is not an account-existence oracle (the generic-response outcome wanted for register). The only non-202s are
+    the endpoint is not an account-existence oracle (the generic-response
+    outcome wanted for register). The only non-202s are
     infrastructure 503s (SMTP unconfigured / send failed), which carry no
     account information either. A reset email is only sent to active accounts;
     a deactivated reader gets the same generic 202 with no mail, so a reset link
@@ -2287,7 +2293,8 @@ async def list_in_progress(
     db: Annotated[AsyncSession, Depends(get_db)],
     limit: Annotated[int, Query(ge=1, le=20)] = 6,
 ):
-    """The reader's posts with a saved resume position, newest-first — the cross-device "Continue reading" trail for the home page.
+    """The reader's posts with a saved resume position, newest-first — the
+    cross-device "Continue reading" trail for the home page.
 
     Declared BEFORE ``/me/history/{post_id}`` so the literal path is not
     captured by the parameterized route (same ordering rule as the ``import``
@@ -2809,7 +2816,8 @@ class NotificationPrefs(BaseModel):
 
     Mirrors the ReaderNotificationPref row. Missing rows read as all-on for the
     push/inbox kinds, so a reader who never opened the preferences surface is
-    unaffected. The email_* fields are the opt-in email channel: they default false — a missing row reads as no email at all.
+    unaffected. The email_* fields are the opt-in email channel: they default
+    false — a missing row reads as no email at all.
     """
 
     new_post: bool

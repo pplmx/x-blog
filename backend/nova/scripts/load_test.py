@@ -123,7 +123,10 @@ def parse_args() -> argparse.Namespace:
         action="append",
         dest="paths",
         default=None,
-        help="Path to request; repeat to cycle through multiple paths (default: /, /api/posts?limit=10, /api/search?q=评论)",
+        help=(
+            "Path to request; repeat to cycle through multiple paths "
+            "(default: /, /api/posts?limit=10, /api/search?q=评论)"
+        ),
     )
     args = parser.parse_args()
     if args.paths is None:

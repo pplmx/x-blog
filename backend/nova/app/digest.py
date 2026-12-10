@@ -429,7 +429,8 @@ def build_digest_message(
         html_body = (
             '<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'
             'max-width:640px;margin:0 auto;padding:24px">'
-            f'<h1 style="font-size:20px">This week\'s digest · {len(posts)} new post{"s" if len(posts) != 1 else ""}</h1>'
+            f'<h1 style="font-size:20px">This week\'s digest · {len(posts)} '
+            f"new post{'s' if len(posts) != 1 else ''}</h1>"
             f"<p>{html_greeting} here are the {len(posts)} new post{'s' if len(posts) != 1 else ''} "
             f"published this week ({window}):</p>"
             f'<ol style="line-height:1.6">{_digest_items(posts, now_naive, base)}</ol>'

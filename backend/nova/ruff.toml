@@ -23,9 +23,6 @@ select = [
 # from other scripts are still caught.
 allowed-confusables = ["，", "：", "（", "）", "！", "？", "×", "−"]
 
-ignore = [
-    "E501", # line too long
-]
 
 # Test doubles intentionally share class-level mutable sinks (FakeSMTP lists,
 # local Pydantic input mocks). ClassVar would only satisfy the linter; scope

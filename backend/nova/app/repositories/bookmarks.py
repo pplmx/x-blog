@@ -174,7 +174,8 @@ async def list_reader_post_likes(
     — visibility is pushed into the SQL WHERE so pages are stable.
     ``limit=None`` returns the complete list (the reader data export uses
     that). ``q`` (optional) filters to liked posts whose title or
-    excerpt matches the term (case-insensitive, escape-aware, same recall-search pattern as history) so a reader can recall a
+    excerpt matches the term (case-insensitive, escape-aware, same recall-search
+    pattern as history) so a reader can recall a
     specific appreciated post.
     """
     now = utc_now_naive()

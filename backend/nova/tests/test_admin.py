@@ -261,7 +261,8 @@ class TestAdminPosts:
         assert response.json()["title"] == "Test"
 
     async def test_get_post_exposes_series_assignment(self, client, auth_headers, db_session):
-        """Admin post detail must surface series_id/order + identity so the post editor can render and reassign the membership."""
+        """Admin post detail must surface series_id/order + identity so the post
+        editor can render and reassign the membership."""
         series = models.Series(title="Deep Dive", slug="deep-dive", description=None)
         db_session.add(series)
         await db_session.commit()

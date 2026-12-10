@@ -850,7 +850,8 @@ class AuthorFollow(Base):
 
     On a multi-editor blog, a reader who loved one author's posts can now
     subscribe to JUST that writer — category/series follows are topic-shaped,
-    so there was no way to follow the person. Mirrors CategoryFollow: one row per reader↔author pair, ``notify`` decouples tracking
+    so there was no way to follow the person. Mirrors CategoryFollow: one row
+    per reader↔author pair, ``notify`` decouples tracking
     from push fan-out, and the durable new-post fan-out (crud
     record_new_post_notifications) + the Web Push fan-out (webpush
     dispatch_new_post) both reach writer followers. Only a pen-named author is

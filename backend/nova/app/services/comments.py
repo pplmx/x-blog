@@ -1,5 +1,7 @@
 """
-Comments service: comment read/write orchestration plus the notification fan-out (thread/reply/mention/reader-follow + guest thread emails) that formerly lived inline in the comments router.
+Comments service: comment read/write orchestration plus the notification
+fan-out (thread/reply/mention/reader-follow + guest thread emails) that formerly
+lived inline in the comments router.
 """
 
 from __future__ import annotations
@@ -585,7 +587,8 @@ async def _notify_mentions(
     """Notify each reader @-mentioned in an approved comment.
 
     Excludes the commenter (a reader can't meaningfully mention themselves),
-    skips deactivated readers (deactivation silences every channel), and drops readers who switched the 'mention' kind off
+    skips deactivated readers (deactivation silences every channel), and drops
+    readers who switched the 'mention' kind off
     . Writes the durable inbox row and, independently, the email copy
     for readers who opted into email_mention — the two channels are
     gated by different prefs, so an inbox opt-out does not mute the email and

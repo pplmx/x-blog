@@ -471,7 +471,8 @@ async def guest_set_post_thread_digest(
     body: GuestThreadDigestBody,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Flip a guest thread-follow's cadence via its emailed token: weekly summary vs a mail per approved comment. Idempotent; an
+    """Flip a guest thread-follow's cadence via its emailed token: weekly summary
+    vs a mail per approved comment. Idempotent; an
     unknown token is 404 — the token is the capability, no credentials."""
     if not await posts_service.set_guest_thread_digest(db, body.token, body.digest_weekly):
         raise HTTPException(status_code=404, detail="Invalid token")

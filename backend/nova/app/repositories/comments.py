@@ -309,7 +309,8 @@ async def delete_reader_comment(db: AsyncSession, comment_id: int, reader_id: in
 
     Replies are reparented to this comment's parent (or promoted to top-level
     when it had none) rather than blocking the delete, so a reader can withdraw
-    a comment that already has replies without orphaning the thread. Deeper descendants ride along under the promoted reply.
+    a comment that already has replies without orphaning the thread. Deeper
+    descendants ride along under the promoted reply.
     """
     comment = (
         (

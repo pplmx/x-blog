@@ -5,7 +5,8 @@ SQLite-can't-add-FK constraint of does not apply. Holds a signed-in
 reader's likes of posts (reader_id, post_id) with a DB-level unique on the
 pair so a reader can never like the same post twice — the server-enforced
 "one like per post per reader" that guest localStorage dedup
-could only approximate on the client. Mirrors ReaderBookmark: the reader's reading artifacts (bookmarks, history, now likes)
+could only approximate on the client. Mirrors ReaderBookmark: the reader's
+reading artifacts (bookmarks, history, now likes)
 persist across devices. No DB-level FK, additive.
 """
 

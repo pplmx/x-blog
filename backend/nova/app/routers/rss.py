@@ -331,7 +331,8 @@ def generate_comments_rss_feed(
     self_url: str,
     language: str = "zh-CN",
 ) -> str:
-    """Generate an RSS 2.0 feed of the latest approved comments. One item per comment: the post title as the entry title, the
+    """Generate an RSS 2.0 feed of the latest approved comments. One item per
+    comment: the post title as the entry title, the
     comment content as the description, and a perma link ON the comment."""
     items = []
     for c in comments:
@@ -530,7 +531,8 @@ async def get_atom_feed(
     """Get Atom feed of published posts, optionally scoped to a category/tag
     (same semantics as the RSS feed)."""
     category, tag = await _resolve_feed_scope(db, category_id, tag_id)
-    # Same scheduled-post publish-time fan-out as the RSS feed: the crossing has no write-time trigger, so the Atom read path
+    # Same scheduled-post publish-time fan-out as the RSS feed: the crossing has
+    # no write-time trigger, so the Atom read path
     # is one of the surfaces that notice it. Exactly-once by durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("atom", category_id, tag_id)

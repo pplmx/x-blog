@@ -377,7 +377,8 @@ def main() -> None:
     session.execute(Page.__table__.insert(), page_rows)
     session.commit()
     print(
-        f"post_likes={len(plike_rows)} views={len(view_rows)} history={len(hist_rows)} logs={len(log_rows)} pages={len(page_rows)}"
+        f"post_likes={len(plike_rows)} views={len(view_rows)} "
+        f"history={len(hist_rows)} logs={len(log_rows)} pages={len(page_rows)}"
     )
 
     with engine.connect() as c:
