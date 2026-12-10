@@ -3,17 +3,18 @@
 Workflow files stay readable by keeping only short, non-obvious notes inline.
 The reasoning behind those notes lives here.
 
-## Why actions are pinned to commit SHAs
+## Why actions use release tags
 
-Every `uses: owner/action@<sha> # vX.Y.Z` pin is intentional. Git tags can be
-moved; a commit SHA cannot. A compromised or deleted action release cannot
-silently redirect a workflow that pins the digest. The trailing version is a
-human-readable annotation only.
+GitHub Actions are referenced by readable release tags such as
+`actions/checkout@v7.0.1`. This makes the workflow easy to inspect and keeps
+the exact action release visible without cross-referencing a digest.
 
-`.github/renovate.json5` enables `helpers:pinGitHubActionDigests` and
-`pinDigests: true`, so Renovate refreshes the digest and the comment when the
-release moves. Update these pins through Renovate, not by replacing the SHA
-with a tag.
+Tags are mutable: if a release is withdrawn, moved, or compromised, the
+workflow follows that ref on the next run. That is the deliberate trade-off:
+the tag is also the version audit surface. Renovate updates these refs; keep
+the release-age window in `.github/renovate.json5` so a brand-new release does
+not land immediately. If the project later needs immutable supply-chain pins,
+switch the refs back to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
 ## Workflow notes
 

@@ -1,11 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    // Keep every action SHA-pinned and let Renovate refresh the digest when
-    // the tag moves.
-    "helpers:pinGitHubActionDigests"
-  ],
+  "extends": ["config:recommended"],
   "timezone": "Asia/Shanghai",
   "schedule": ["before 6am on monday"],
   "dependencyDashboard": {
@@ -29,10 +24,9 @@
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
-      "description": "One PR for all GitHub Actions; digests are pinned by the preset.",
+      "description": "One PR for all GitHub Actions; release tags are the actual refs.",
       "matchManagers": ["github-actions"],
-      "groupName": "github actions",
-      "pinDigests": true
+      "groupName": "github actions"
     },
     {
       "description": "Backend runtime and dev dependencies share one Python PR.",
