@@ -43,14 +43,17 @@ test.describe("Admin media library ", () => {
 			buffer: Buffer.from(PNG_BASE64, "base64"),
 		});
 		const textarea = page.locator("textarea[placeholder*='编写文章内容']");
-		await expect(textarea).toHaveValue(/!\[image\]\(\/static\/uploads\/\d{4}\/\d{2}\/.*\.png\)/, {
-			timeout: 10000,
-		});
+		await expect(textarea).toHaveValue(
+			/!\[image\]\(\/static\/uploads\/\d{4}\/\d{2}\/.*\.png(?:\?[^)]*)?\)/,
+			{
+				timeout: 10000,
+			},
+		);
 		const content = (await textarea.inputValue()) ?? "";
-		const url = content.match(/\]\((\/static\/uploads\/[^)]+\.png)\)/)?.[1];
+		const url = content.match(/\]\((\/static\/uploads\/[^)]+\.png(?:\?[^)]*)?)\)/)?.[1];
 		expect(url).toBeTruthy();
 		if (!url) throw new Error("editor content did not embed the uploaded image URL");
-		const uploadedName = url.split("/").pop() ?? "";
+		const uploadedName = url.split("?")[0].split("/").pop() ?? "";
 
 		// 2. A second upload stays REFERENCED via an API-seeded post, so the
 		//    library shows both the in-use badge and the unprotected delete.

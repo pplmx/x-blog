@@ -5,7 +5,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1: Builder - Install dependencies
 # -----------------------------------------------------------------------------
-FROM python:3.14.3-slim-bookworm AS builder
+FROM python:3.14.10-slim-bookworm AS builder
 
 WORKDIR /app
 
@@ -38,7 +38,7 @@ RUN uv sync --frozen --no-dev
 # -----------------------------------------------------------------------------
 # Stage 2: Production - Minimal runtime image
 # -----------------------------------------------------------------------------
-FROM python:3.14.3-slim-bookworm AS production
+FROM python:3.14.10-slim-bookworm AS production
 
 WORKDIR /app
 
