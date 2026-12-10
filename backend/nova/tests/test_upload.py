@@ -129,9 +129,12 @@ async def test_upload_file_too_large(client, auth_headers):
         files={"file": ("large.png", file_content, "image/png")},
         headers=auth_headers,
     )
-    assert response.status_code == 400
-    data = response.json()
-    assert "File too large" in data["error"]["message"]
+    # FastAPI's 6MB app-level body cap may reject the multipart body before
+    # the upload route's 5MB file check; both are valid refusals.
+    assert response.status_code in (400, 413)
+    if response.status_code == 400:
+        data = response.json()
+        assert "File too large" in data["error"]["message"]
 
 
 async def test_upload_no_file(client, auth_headers):

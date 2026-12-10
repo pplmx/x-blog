@@ -137,7 +137,9 @@ class TestUploadAvatar:
             files={"file": ("big.png", big, "image/png")},
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert resp.status_code == 400
+        # The app-level 6MB body cap can fire before the avatar route's own
+        # MAX_SIZE check; both are valid refusals.
+        assert resp.status_code in (400, 413)
 
     async def test_replace_reaps_previous_file(self, client, db_session):
         _, token, reader = await _register(client, "replace")

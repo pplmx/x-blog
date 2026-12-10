@@ -270,6 +270,12 @@ uv sync
 uv run uvicorn app.main:app --host 0.0.0.0 --port 18888
 ```
 
+FastAPI 0.166 的 CLI 也可用：entrypoint 已在 `backend/nova/pyproject.toml` 配置为
+`app.main:app`，因此在 backend 目录执行 `uv run fastapi dev` 或 `uv run fastapi run`
+即可；现有 `just backend` 的 uvicorn 路径保持不变。应用层还设置了 6MB 的
+`max_body_size`，与 Caddy/Nuxt proxy 的上限一致，作为直连后端时的兜底；上传接口仍有
+自己的 5MB 文件限制。
+
 ### 前端（本地 Windows）
 
 ```bash

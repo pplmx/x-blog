@@ -28,3 +28,13 @@ async def test_web_vital_metric_appears_in_scrape(client, monkeypatch):
     response = await client.get("/metrics", headers={"Authorization": "Bearer vitals-secret"})
     assert response.status_code == 200
     assert "xblog_web_vital_inp_milliseconds_count" in response.text
+
+
+async def test_app_rejects_oversized_request_body(client):
+    """FastAPI's app-level cap protects direct backend exposure too."""
+    response = await client.post(
+        "/api/vitals",
+        content=b"x" * (6 * 1024 * 1024 + 1),
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 413

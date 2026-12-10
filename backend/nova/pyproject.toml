@@ -46,7 +46,13 @@ dev = [
     # out of the production image.
     "httpx2>=2.18.0",
     "fakeredis>=2.41.0",
+    "fastapi-cli>=0.0.34",
 ]
+
+[tool.fastapi]
+# Lets `uv run fastapi dev` / `fastapi run` discover the app from the backend
+# project root; the existing `just backend` uvicorn path is unchanged.
+entrypoint = "app.main:app"
 
 # Tool configuration lives in dedicated files, not here:
 #   pytest.toml        pytest (testpaths, asyncio mode, addopts)

@@ -117,6 +117,10 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="X-Blog Blog API",
     version="0.1.0",
+    # Defense-in-depth at the application layer; Caddy and the Nuxt proxy both
+    # cap bodies at 6MB, including multipart framing. The upload route keeps
+    # its stricter 5MB file cap.
+    max_body_size=6 * 1024 * 1024,
     lifespan=lifespan,
     # Async shared enforcement of every @limiter.limit route (Valkey-backed,
     # local fallback); slowapi's memory limiter remains the per-worker backstop.
