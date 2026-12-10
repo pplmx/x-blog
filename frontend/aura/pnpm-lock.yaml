@@ -200,7 +200,7 @@ overrides:
   katex@<0.19.1: 0.19.1
   nanoid@<3.3.18: ^3.3.18
   postcss: ^8.5.23
-  tar@<8: 8.1.3
+  tar@<8: 8.1.7
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest@*: 5.1.2
 
@@ -4472,8 +4472,8 @@ packages:
   tar-stream@3.3.0:
     resolution: {integrity: sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA==}
 
-  tar@8.1.3:
-    resolution: {integrity: sha512-fHIMw03Uyq1N9ZKZhNjz3lEgr/vvZ8FtkVMxkXVSNFnNGZiSeEelLsP3RkVEq8kZbyT7u8schJSKAuMZpyOIEg==}
+  tar@8.1.7:
+    resolution: {integrity: sha512-3UV/00hTZUoslA2syKZQlFlQwxNwy40Qcy3YCKBV3dOCkhbseSsF3GtTRXoFAoJXFtfm7QrBM0nkfj0CQED+AQ==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -5552,7 +5552,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
-      tar: 8.1.3
+      tar: 8.1.7
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -9322,7 +9322,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.3: {}
+  tar@8.1.7: {}
 
   teex@1.0.1:
     dependencies:
