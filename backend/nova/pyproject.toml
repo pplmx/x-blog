@@ -1,5 +1,5 @@
 [project]
-name = "nova"
+name = "x-blog-nova"
 version = "0.1.0"
 description = "Nova: the FastAPI backend for X-Blog"
 requires-python = ">=3.14"
