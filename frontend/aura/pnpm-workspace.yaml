@@ -69,12 +69,12 @@ overrides:
 # overrides above — the shape `vp migrate` generates, so a toolchain bump is a
 # single-line change here instead of three files drifting apart.
 catalog:
-  # vite-plus 1.9.0 bundles Vite core 8.4.0 and Vitest 5.1.2 (its package.json
+  # vite-plus 1.10.0 bundles Vite core 8.4.2000 and Vitest 5.1.2 (its package.json
   # pins both exactly); keep the catalog on the bundled versions so plugins,
   # dependencies, and `vp test` share a single copy.
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest: 5.1.2
-  vite-plus: 1.9.0
+  vite-plus: 1.10.0
   "@vitest/coverage-v8": 5.1.2
 
 # Nuxt plugins peer-declare `vitest`, while the runner is vite-plus' bundled copy

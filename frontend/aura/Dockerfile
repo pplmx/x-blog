@@ -3,7 +3,7 @@ FROM node:26.14.0-alpine3.24 AS base
 
 # Keep this exact tag on a live official-images manifest: pruned tags break
 # buildx. Node 26 no longer ships corepack, so install the pinned pnpm directly.
-RUN npm install -g pnpm@12.26.0
+RUN npm install -g pnpm@12.28.0
 
 FROM base AS deps
 WORKDIR /app

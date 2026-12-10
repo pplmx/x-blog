@@ -192,7 +192,7 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `vite-plus/test` (never `vitest`) — that is what the bundled runner is, and
   what `vp migrate` rewrites. Toolchain versions live once in the `catalog:`
   block of `frontend/aura/pnpm-workspace.yaml`
-  (`vite: npm:@voidzero-dev/vite-plus-core@8.4.0`, `vitest`, `vite-plus`,
+  (`vite: npm:@voidzero-dev/vite-plus-core@8.4.2000`, `vitest`, `vite-plus`,
   `@vitest/coverage-v8`), referenced as `"catalog:"` from `package.json` and
   from the `vite@*` / `vitest@*` overrides; bump a tool by editing the catalog
   line only. `peerDependencyRules.allowAny: [vitest]` keeps Nuxt plugins that
