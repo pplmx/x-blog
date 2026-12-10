@@ -17,6 +17,7 @@ const BUDGETS = [
 	{ path: "/", name: "home", maxDecodedBytes: 1_000_000 },
 	{ path: "/search?q=评论", name: "search", maxDecodedBytes: 900_000 },
 	{ path: "/posts/welcome-to-x-blog", name: "post", maxDecodedBytes: 1_600_000 },
+	{ path: "/posts/prose-only-demo", name: "prose", maxDecodedBytes: 1_000_000 },
 ] as const;
 
 async function scriptBytes(page: Page) {

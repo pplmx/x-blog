@@ -1,14 +1,9 @@
 /**
  * Code block syntax highlighting (lazy-loaded, client-only).
  *
- * Uses highlight.js with the bundled "common" language subset so a broad set
- * of popular languages (javascript, typescript, python, go, rust, c/cpp,
- * java, sql, bash, json, yaml, markdown, ...) highlight out of the box.
- *
- * highlight.js escapes the source before tokenising, so `highlightCode` always
- * returns safe HTML that can be rendered verbatim through v-html. Plaintext
- * and unknown languages fall back to HTML-escaped plain text (never raw
- * input), so the v-html guarantee holds even without a matching grammar.
+ * The actual grammars live in codeHighlightLanguages.ts and are dynamically
+ * imported only when a code block approaches the viewport. Unknown languages
+ * fall back to escaped plain text, never raw input.
  */
 
 import type { HLJSApi } from "highlight.js";
@@ -28,24 +23,12 @@ export function escapeHtml(code: string): string {
 		.replace(/'/g, "&#39;");
 }
 
-/**
- * Load highlight.js once across all component instances (client-only).
- * The module is dynamically imported so the ~400 KB grammar bundle stays out
- * of the server/SSR bundle and the post page's initial client chunk — the
- * same lazy, client-only strategy the project already uses for mermaid and
- * katex. Returns null when the module cannot be loaded, in which case
- * callers render plain escaped text.
- */
+/** Load the grammar chunk once across all component instances. */
 export async function loadHighlighter(): Promise<Highlighter | null> {
 	if (!highlighterPromise) {
-		highlighterPromise = (async () => {
-			try {
-				const mod = await import("highlight.js/lib/common");
-				return mod.default ?? null;
-			} catch {
-				return null;
-			}
-		})();
+		highlighterPromise = import("./codeHighlightLanguages")
+			.then(({ default: hljs }) => hljs)
+			.catch(() => null);
 	}
 	return highlighterPromise;
 }

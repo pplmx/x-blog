@@ -54,12 +54,12 @@ vi.mock("katex", () => ({
 	default: { renderToString: katexRenderToString },
 }));
 
-// --- Mock highlight.js (dynamically imported via useCodeHighlight) ---
+// --- Mock highlight.js core (loaded via useCodeHighlight) ---
 const { highlightJsMock, highlightImports } = vi.hoisted(() => ({
-	highlightJsMock: { highlight: vi.fn() },
+	highlightJsMock: { highlight: vi.fn(), registerLanguage: vi.fn() },
 	highlightImports: { value: 0 },
 }));
-vi.mock("highlight.js/lib/common", () => {
+vi.mock("highlight.js/lib/core", () => {
 	highlightImports.value += 1;
 	return { default: highlightJsMock };
 });
@@ -95,6 +95,7 @@ describe("MarkdownContent", () => {
 		// Default: highlight.js wraps the whole code in a keyword span so
 		// highlighted output is deterministic across tests. Individual tests
 		// override via mockImplementation as needed.
+		highlightJsMock.registerLanguage.mockReset();
 		highlightJsMock.highlight.mockImplementation((code: string) => ({
 			value: `<span class="hljs-keyword">${code}</span>`,
 		}));

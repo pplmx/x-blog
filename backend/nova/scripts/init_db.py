@@ -3550,6 +3550,30 @@ flowchart LR
         "likes": 16,
         "created_days_ago": 8,
     },
+    {
+        "title": "没有代码的阅读页",
+        "slug": "prose-only-demo",
+        "excerpt": "一篇只有散文和一张带尺寸图片的文章，用于验证按需加载代码高亮不会污染纯文字页面。",
+        "content": """# 没有代码的阅读页
+
+这是一篇没有代码块、没有 Mermaid、也没有数学公式的文章。
+
+它的用途是给阅读页的 JavaScript 预算一个稳定的纯文字基线：打开这篇文章时，
+highlight.js、Mermaid 和 KaTeX 都不应该被请求。
+
+![带尺寸的示例图片](https://placehold.co/800x400/3b82f6/ffffff?text=Prose+Only)
+
+文章到此结束。
+""",
+        "published": True,
+        "pinned": False,
+        "category": "技术分享",
+        "tags": ["Markdown"],
+        "cover_image": None,
+        "views": 0,
+        "likes": 0,
+        "created_days_ago": 2,
+    },
 ]
 
 
