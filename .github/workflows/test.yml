@@ -20,8 +20,6 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # Match backend/nova/Dockerfile's pinned uv: the lockfile is produced
-          # by this resolver, and cache keys are keyed off the lockfile anyway.
           version: '0.13.13'
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
@@ -30,27 +28,19 @@ jobs:
         run: |
           cd backend/nova
           uv sync
-          # ruff/rumdl are global uv tools, not project deps — invoke ephemerally
-          # so nothing depends on a project-installed linter.
           uvx ruff check .
           uvx ruff format --check .
           cd ../..
-          # rumdl gates every tracked markdown doc; run from the repo root so
-          # .rumdl.toml and the docs are scanned.
           uvx rumdl check .
 
       - name: Backend type check (ty)
         run: |
           cd backend/nova
-          # ty is a global uv tool; invoke ephemerally. It discovers the
-          # project's .venv from backend/nova when no --python is supplied.
           uvx ty check
 
       - name: Backend dependency vulnerability audit
         run: |
           cd backend/nova
-          # Fail the build on any known vulnerability in the resolved dependency
-          # tree (uv audit exits non-zero when vulnerabilities are found).
           uv audit
 
       - name: Verify alembic baseline builds a fresh DB (no model drift)
@@ -65,12 +55,7 @@ jobs:
           cd backend/nova
           uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 
-  # Run the whole backend suite against real PostgreSQL — the deployment
-  # dialect. The SQLite-only suite never exercised the
-  # PG-only branches (tsvector @@, ts_headline, pg advisory locks) nor the
-  # naive-UTC/String(N) semantics, and silently passes tests that assumed
-  # SQLite id-reuse. conftest gives each xdist worker its own schema on the
-  # shared service container, so -n 8 is safe and bounded.
+  # Real deployment dialect; each xdist worker gets its own schema.
   backend-test-postgres:
     runs-on: ubuntu-latest
     services:
@@ -98,8 +83,6 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # Match backend/nova/Dockerfile's pinned uv: the lockfile is produced
-          # by this resolver, and cache keys are keyed off the lockfile anyway.
           version: '0.13.13'
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
@@ -165,7 +148,6 @@ jobs:
         run: |
           cd frontend/aura
           pnpm install
-          # `vp check` formats and lints in one pass (Oxfmt + Oxlint).
           pnpm check
           pnpm typecheck
           pnpm build
@@ -173,16 +155,11 @@ jobs:
       - name: Frontend dependency vulnerability audit
         run: |
           cd frontend/aura
-          # The local mirror does not implement npm's audit endpoint; query the
-          # public registry for advisories while installing from the mirror.
           pnpm audit --audit-level high --registry https://registry.npmjs.org
 
       - name: Frontend tests with coverage
         run: |
           cd frontend/aura
-          # `pnpm test -- --coverage` would pass --coverage as a positional
-          # filter (the -- separator) so coverage never ran — the gate was
-          # latent. `pnpm test --coverage` forwards it as a real vitest flag.
           pnpm test --coverage
 
   e2e-test:
@@ -224,8 +201,6 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # Match backend/nova/Dockerfile's pinned uv: the lockfile is produced
-          # by this resolver, and cache keys are keyed off the lockfile anyway.
           version: '0.13.13'
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
@@ -242,19 +217,10 @@ jobs:
       - name: Start backend
         run: |
           cd backend/nova
-          # Generate a throwaway ES256 (P-256) VAPID keypair so the Web Push
-          # e2e surfaces the subscribe button and can verify the API contract
-          # The keys exist only for this job's lifetime.
+          # Throwaway VAPID keypair for the Web Push e2e.
           read -r VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY <<< "$(uv run python -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; k=ec.generate_private_key(ec.SECP256R1()); p=k.public_key().public_numbers(); print(base64.urlsafe_b64encode(b"\x04"+p.x.to_bytes(32,"big")+p.y.to_bytes(32,"big")).rstrip(b"=").decode(), base64.urlsafe_b64encode(k.private_numbers().private_value.to_bytes(32,"big")).rstrip(b"=").decode())')"
           export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT=mailto:e2e@example.com
-          # TRUSTED_PROXIES=* so the comment-sort e2e can simulate distinct
-          # supporters via X-Forwarded-For (the backend counts distinct
-          # sources per comment — comment-like idempotency, 480dcd9). The e2e
-          # stack has no real clients, so trusting the header is safe here.
-          # READ/WRITE limits bumped like AUTH/REGISTER: the 170-test suite
-          # makes far more reads/minute than 120 and write/minute than 30, so
-          # the defaults 429-cascade mid-suite (admin list fetches were
-          # timing out with the list arriving only as the rate window rolled).
+          # E2E stack: trust XFF and raise limits; no real clients here.
           DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
           JWT_SECRET_KEY="test-secret-key-e2e" \
           RATE_LIMIT_AUTH_PER_MINUTE=1000 \
@@ -263,10 +229,7 @@ jobs:
           RATE_LIMIT_WRITE_PER_MINUTE=1000 \
           TRUSTED_PROXIES='*' \
           uv run uvicorn app.main:app --host 0.0.0.0 --port 18888 &
-          # Poll /health instead of a fixed sleep: cold runners take longer than
-          # 3s to boot uvicorn + run the startup alembic migrations, and a
-          # one-shot probe right after `sleep 3` was flaky-red on cold caches
-          # even though the server came up moments later.
+          # Poll health; cold startup includes migrations.
           for _ in $(seq 1 30); do
             if curl -sf http://localhost:18888/health > /dev/null 2>&1; then
               break
@@ -290,9 +253,7 @@ jobs:
 
       - name: Run E2E tests
         env:
-          # Playwright's webServer (port 34567, per playwright.config.ts) inherits these.
-          # The browser must stay same-origin; only the server-side proxy target
-          # may point at the backend port directly.
+          # Keep the browser same-origin; proxy only server-side.
           NUXT_PROXY_TARGET: http://localhost:18888
           NUXT_SITE_URL: http://localhost:34567
         run: |
@@ -307,10 +268,7 @@ jobs:
           path: frontend/aura/test-results/
           if-no-files-found: ignore
 
-  # Deploy only builds the images when it has credentials (see the preflight
-  # job in deploy.yml), so without this job a broken Dockerfile would stay
-  # invisible. Build and scan both images on pull requests too: the Dockerfile
-  # and its OS-layer CVEs are the surface under test, not the registry.
+  # Build and scan both images even without deploy credentials.
   docker-build:
     runs-on: ubuntu-latest
     steps:
@@ -359,8 +317,7 @@ jobs:
           exit-code: '1'
           format: table
 
-  # Dependency and manifest supply-chain gate: Trivy's vulnerability DB over
-  # the lockfiles, plus a CycloneDX SBOM kept for downstream consumers.
+  # Lockfile vulnerability scan and CycloneDX SBOM.
   security:
     runs-on: ubuntu-latest
     permissions:

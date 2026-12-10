@@ -18,6 +18,8 @@ Monorepo with two apps:
   outside (workflows, justfile, compose file, Dockerfiles, per-tool configs)
   because moving those breaks discovery rather than tidying the tree.
 
+CI action pinning and workflow/Docker rationale live in `docs/ci.md`.
+
 All canonical commands go through `just` (see the root `justfile`):
 
 | Command                            | Meaning / gotchas                                                                                                                                                                                                                                                                                                                                                                                |

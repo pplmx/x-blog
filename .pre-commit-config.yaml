@@ -12,16 +12,11 @@ repos:
     - repo: builtin
       hooks:
           - id: end-of-file-fixer
-            # Playwright snapshot strings are compared byte-for-byte; adding a
-            # newline here would make every visual baseline a false diff.
             exclude: frontend/aura/e2e/.*-snapshots/
           - id: trailing-whitespace
             exclude: \.md$
           - id: check-toml
           - id: check-yaml
-            # pnpm 12 writes pnpm-lock.yaml as multi-document YAML
-            # (lockfileVersion '9.0', two `---` docs); check-yaml only accepts
-            # a single document. The lockfile is machine-generated — skip it.
             exclude: pnpm-lock\.yaml$
           - id: check-merge-conflict
           - id: mixed-line-ending
@@ -41,18 +36,12 @@ repos:
             args: [--fix]
           - id: rumdl-fmt
 
-    # Astral type checker (global `uv tool ty`; runs the whole backend project).
     - repo: https://github.com/astral-sh/ty-pre-commit
       rev: v1.3.0
       hooks:
           - id: ty
-            # `just typecheck` uses `uv run ty check` (uv activates the project
-            # env). Pre-commit keeps --python explicit: prek's sandbox points
-            # VIRTUAL_ENV at its own env, which would hide fastapi/sqlalchemy.
             entry: bash -c 'cd backend/nova && ty check --python .venv'
 
-    # Ruff lint — strict, fails on violations (I001/F401 etc.), NO --fix — plus
-    # a format *check*. Each runs the bundled ruff on the changed Python files.
     - repo: https://github.com/astral-sh/ruff-pre-commit
       rev: v0.17.6
       hooks:
@@ -60,19 +49,14 @@ repos:
           - id: ruff-format
             args: [--check]
 
-    # Keep uv.lock in sync with pyproject.toml.
     - repo: https://github.com/astral-sh/uv-pre-commit
       rev: 0.13.13
       hooks:
           - id: uv-lock
-            # Monorepo: the Python project lives in backend/nova — the stock
-            # entry runs `uv lock` at the repo root, which has no pyproject.toml.
             entry: bash -c 'cd backend/nova && uv lock'
             files: ^backend/nova/(uv\.lock|pyproject\.toml)$
 
-    # Local shift-left gates: frontend lint at commit; the heavy pre-push gate
-    # runs the hermetic local CI gate (`just ci`) so a red push never reaches CI.
-    # Remote dependency advisories stay in CI, where network access is guaranteed.
+    # Local shift-left gates; see docs/ci.md.
     - repo: local
       hooks:
           - id: frontend-lint
@@ -87,9 +71,5 @@ repos:
             language: system
             stages: [pre-push]
             always_run: true
-            # `just ci` checks the whole repo, so filenames are irrelevant. Without
-            # this, prek hands the push's whole changed-file list to the hook in
-            # batches and runs one *complete* CI (8 pytest workers, Nuxt build)
-            # per batch — a 75-commit push spawned 21 concurrent `just ci` runs
-            # that starved each other instead of finishing.
+            # Full-repo gate: avoid one complete CI run per changed-file batch.
             pass_filenames: false
