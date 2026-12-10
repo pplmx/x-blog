@@ -49,7 +49,7 @@ async def create_category(
     try:
         return await categories_service.create_category(db, category)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.put("/{category_id}", response_model=schemas.Category)
@@ -64,7 +64,7 @@ async def update_category(
     try:
         db_category = await categories_service.update_category(db, category_id, category)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not db_category:
         raise HTTPException(status_code=404, detail="Category not found")
     return db_category
@@ -81,6 +81,6 @@ async def delete_category(
     try:
         success = await categories_service.delete_category(db, category_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Category not found")

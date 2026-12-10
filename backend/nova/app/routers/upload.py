@@ -78,8 +78,8 @@ async def upload_image(
         raise HTTPException(400, detail="File content does not match the declared image type")
     try:
         _verify_image_decodes(contents)
-    except UnidentifiedImageError, OSError, ValueError:
-        raise HTTPException(400, detail="File is not a valid image")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(400, detail="File is not a valid image") from exc
 
     # Re-encode in the same format to shrink + strip EXIF.
     # Never-larger + never-rejecting, and the extension/URL is untouched so the

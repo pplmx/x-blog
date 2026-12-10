@@ -121,12 +121,12 @@ async def add_reader_post_like(db: AsyncSession, reader_id: int, post_id: int) -
     try:
         await _bump_post_likes(db, post_id, 1)
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()  # concurrent duplicate → idempotent no-op
         existing = await get_reader_post_like(db, reader_id, post_id)
         if existing:
             return existing, False
-        raise RuntimeError("reader-post-like insert lost the unique-key race but no row was found")
+        raise RuntimeError("reader-post-like insert lost the unique-key race but no row was found") from exc
     except Exception:
         await db.rollback()
         raise

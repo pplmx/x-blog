@@ -166,9 +166,9 @@ async def create_user(
             user_data.bio,
         )
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 class UserUpdate(BaseModel):
@@ -215,9 +215,9 @@ async def update_user(
     try:
         return await admin_service.update_user(db, user_id, user_data.model_dump(exclude_unset=True))
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -248,9 +248,9 @@ async def upload_user_avatar(
     try:
         return await admin_service.upload_user_avatar(db, user_id, contents, file.content_type)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -265,9 +265,9 @@ async def remove_user_avatar(
     try:
         return await admin_service.remove_user_avatar(db, user_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/users", response_model=list[UserResponse])
@@ -310,9 +310,9 @@ async def delete_user(
     try:
         await admin_service.delete_user(db, _current_user.id, user_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 class AdminPostIdResponse(BaseModel):
@@ -463,7 +463,7 @@ async def admin_calendar(
     try:
         return await admin_service.calendar_posts(db, month)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/posts/{post_id}", response_model=AdminPostDetail)
@@ -531,7 +531,7 @@ async def admin_create_post(
         # an editor may explicitly attribute the post to another admin.
         post = await admin_service.create_post(db, post_data, author_id=post_data.author_id or _current_user.id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": post.id}
 
 
@@ -571,7 +571,7 @@ async def admin_clone_post(
     try:
         post = await admin_service.clone_post(db, source)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": post.id}
 
 
@@ -587,9 +587,9 @@ async def admin_update_post(
     try:
         return await admin_service.update_post(db, post_id, post_data.model_dump(exclude_unset=True), logger)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -606,7 +606,7 @@ async def admin_delete_post(
     try:
         success = await admin_service.delete_post(db, post_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Post not found")
 
@@ -650,7 +650,7 @@ async def admin_restore_post_revision(
     except ValueError as e:
         msg = str(e)
         code = 404 if "not found" in msg else 400
-        raise HTTPException(status_code=code, detail=msg)
+        raise HTTPException(status_code=code, detail=msg) from e
 
 
 @router.get("/categories", response_model=list[dict])
@@ -681,7 +681,7 @@ async def admin_create_category(
     try:
         return await admin_service.create_category(db, body.name)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -696,9 +696,9 @@ async def admin_update_category(
     try:
         return await admin_service.update_category(db, category_id, body.name)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -712,9 +712,9 @@ async def admin_delete_category(
     try:
         await admin_service.delete_category(db, category_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/tags", response_model=list[dict])
@@ -745,7 +745,7 @@ async def admin_create_tag(
     try:
         return await admin_service.create_tag(db, body.name)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -760,9 +760,9 @@ async def admin_update_tag(
     try:
         return await admin_service.update_tag(db, tag_id, body.name)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -776,9 +776,9 @@ async def admin_delete_tag(
     try:
         await admin_service.delete_tag(db, tag_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 # Comments management
@@ -843,7 +843,7 @@ async def admin_batch_delete_comments(
     try:
         deleted = await admin_service.bulk_delete_comments(db, body.ids)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return {"deleted": deleted}
 
 
@@ -865,9 +865,9 @@ async def dismiss_comment_flags(
     try:
         return await admin_service.dismiss_comment_flags(db, comment_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.post("/password")
@@ -881,7 +881,7 @@ async def change_password(
     try:
         return await admin_service.change_password(db, current_user, body.current_password, body.new_password)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
@@ -895,9 +895,9 @@ async def admin_delete_comment(
     try:
         await admin_service.delete_comment(db, comment_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 # Author-reply identity: the blog owner's replies to
@@ -938,9 +938,9 @@ async def admin_reply_comment(
             db, comment_id, body.content, client_rate_key(request), AUTHOR_REPLY_NICKNAME
         )
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 # Runtime site settings: operator-controlled key/values.
@@ -1088,7 +1088,7 @@ async def admin_deactivate_reader(
     try:
         reader = await admin_service.deactivate_reader(db, reader_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     return AdminReaderStatusResponse(
         id=reader.id,
         email=reader.email,
@@ -1114,7 +1114,7 @@ async def admin_activate_reader(
     try:
         reader = await admin_service.activate_reader(db, reader_id)
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     return AdminReaderStatusResponse(
         id=reader.id,
         email=reader.email,

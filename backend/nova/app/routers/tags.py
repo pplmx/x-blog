@@ -48,7 +48,7 @@ async def create_tag(
     try:
         return await tags_service.create_tag(db, tag)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.put("/{tag_id}", response_model=schemas.Tag)
@@ -63,7 +63,7 @@ async def update_tag(
     try:
         db_tag = await tags_service.update_tag(db, tag_id, tag)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not db_tag:
         raise HTTPException(status_code=404, detail="Tag not found")
     return db_tag
@@ -80,6 +80,6 @@ async def delete_tag(
     try:
         success = await tags_service.delete_tag(db, tag_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Tag not found")

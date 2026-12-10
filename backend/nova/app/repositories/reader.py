@@ -74,7 +74,7 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     await db.delete(reader)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete account: it has dependent records")
+        raise ValueError("Cannot delete account: it has dependent records") from exc
     return True

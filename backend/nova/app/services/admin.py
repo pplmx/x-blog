@@ -266,9 +266,9 @@ async def update_post(
     try:
         await replace_post_search_bigrams(db, post)
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise AppException(ErrorCode.DUPLICATE_SLUG, "Slug already exists", status_code=400)
+        raise AppException(ErrorCode.DUPLICATE_SLUG, "Slug already exists", status_code=400) from exc
     await db.refresh(post)
     # Snapshot the updated state into version history.
     # This route updates fields directly (it doesn't use update_post), so
@@ -508,9 +508,9 @@ async def reply_comment(
     try:
         await db.commit()
         await db.refresh(reply)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise AppException(ErrorCode.INVALID_INPUT, "Failed to create reply", status_code=400)
+        raise AppException(ErrorCode.INVALID_INPUT, "Failed to create reply", status_code=400) from exc
     # Immediately public -> notify the replied-to reader + thread followers,
     # exactly as an approved comment would (no double paths to maintain).
     await _notify_comment_approved(db, reply)
@@ -551,9 +551,9 @@ async def create_user(
     db.add(user)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Username already exists")
+        raise ValueError("Username already exists") from exc
     await db.refresh(user)
     return user
 
@@ -683,8 +683,8 @@ async def upload_user_avatar(
         raise ValueError("File content does not match the declared image type")
     try:
         verify_image_decodes(content)
-    except UnidentifiedImageError, OSError, ValueError:
-        raise ValueError("File is not a valid image")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("File is not a valid image") from exc
 
     contents = optimize_image(content, content_type)
 
@@ -744,9 +744,9 @@ async def create_category(db: AsyncSession, name: str) -> dict:
     db.add(category)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Category already exists")
+        raise ValueError("Category already exists") from exc
     await db.refresh(category)
     clear_categories_cache()
     return {"id": category.id, "name": category.name}
@@ -761,9 +761,9 @@ async def update_category(db: AsyncSession, category_id: int, name: str) -> dict
     category.name = name
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Category already exists")
+        raise ValueError("Category already exists") from exc
     clear_categories_cache()
     # Renamed name is embedded in cached public post lists and feeds.
     clear_posts_list_cache()
@@ -786,9 +786,9 @@ async def delete_category(db: AsyncSession, category_id: int) -> None:
     await db.delete(category)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete category: it is referenced by posts")
+        raise ValueError("Cannot delete category: it is referenced by posts") from exc
     clear_categories_cache()
 
 
@@ -802,9 +802,9 @@ async def create_tag(db: AsyncSession, name: str) -> dict:
     db.add(tag)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Tag already exists")
+        raise ValueError("Tag already exists") from exc
     await db.refresh(tag)
     clear_tags_cache()
     return {"id": tag.id, "name": tag.name}
@@ -819,9 +819,9 @@ async def update_tag(db: AsyncSession, tag_id: int, name: str) -> dict:
     tag.name = name
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Tag already exists")
+        raise ValueError("Tag already exists") from exc
     clear_tags_cache()
     # Renamed name is embedded in cached public post lists and feeds.
     clear_posts_list_cache()
@@ -844,9 +844,9 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> None:
     await db.delete(tag)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete tag: it is referenced by posts")
+        raise ValueError("Cannot delete tag: it is referenced by posts") from exc
     clear_tags_cache()
 
 
@@ -1074,8 +1074,8 @@ async def calendar_posts(db: AsyncSession, month: str) -> dict:
 
     try:
         month_start = datetime.strptime(f"{month}-01", "%Y-%m-%d")
-    except ValueError:
-        raise ValueError("Invalid month; use YYYY-MM")
+    except ValueError as exc:
+        raise ValueError("Invalid month; use YYYY-MM") from exc
     # Naive UTC window: the next month's first day is the grid upper bound, and
     # a small lead-in tolerance keeps tz-heavy publish_at values from dropping
     # off the edge of the grid they visually belong to.

@@ -159,9 +159,9 @@ async def create_comment(
     try:
         await db.commit()
         await db.refresh(db_comment)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Failed to create comment")
+        raise ValueError("Failed to create comment") from exc
     # Re-load the author reader eagerly for response serialization (Comment
     # schema reads comment.reader) — async: post-commit lazy access raises
     # MissingGreenlet ( ).
@@ -247,9 +247,9 @@ async def delete_guest_comment(db: AsyncSession, token: str) -> bool:
     await db.delete(comment)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete comment: it has dependent records")
+        raise ValueError("Cannot delete comment: it has dependent records") from exc
     # Removing an approved comment changes the approved comment_count surfaced
     # on the cached public posts list (same as reader/admin delete).
     clear_posts_list_cache()
@@ -334,9 +334,9 @@ async def delete_reader_comment(db: AsyncSession, comment_id: int, reader_id: in
     await db.delete(comment)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete comment: it has dependent records")
+        raise ValueError("Cannot delete comment: it has dependent records") from exc
     # Same as admin delete: removing an approved comment changes the approved
     # comment_count on the cached public posts list.
     clear_posts_list_cache()
@@ -477,9 +477,9 @@ async def bulk_delete_comments(db: AsyncSession, ids: list[int]) -> int:
     await db.execute(delete(models.Comment).where(models.Comment.id.in_(existing_ids)))
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete comments: dependent records remain")
+        raise ValueError("Cannot delete comments: dependent records remain") from exc
     # Deleting approved comments changes the approved comment_count on the
     # cached public posts list.
     clear_posts_list_cache()
@@ -493,9 +493,9 @@ async def delete_comment(db: AsyncSession, comment_id: int) -> bool:
     await db.delete(comment)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete comment: it has dependent records")
+        raise ValueError("Cannot delete comment: it has dependent records") from exc
     # Deleting an approved comment changes the approved comment_count surfaced
     # on the cached public posts list.
     clear_posts_list_cache()
@@ -531,9 +531,9 @@ async def delete_comment_reparent(db: AsyncSession, comment_id: int) -> bool:
     await db.delete(comment)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete comment: dependent records remain")
+        raise ValueError("Cannot delete comment: dependent records remain") from exc
     # Deleting an approved comment changes the approved comment_count surfaced
     # on the cached public posts list.
     clear_posts_list_cache()

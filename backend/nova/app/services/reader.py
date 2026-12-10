@@ -227,8 +227,8 @@ async def upload_my_avatar(
         raise ValueError("File content does not match the declared image type")
     try:
         verify_image_decodes(contents)
-    except UnidentifiedImageError, OSError, ValueError:
-        raise ValueError("File is not a valid image")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("File is not a valid image") from exc
 
     contents = optimize_image(contents, content_type)
 
@@ -612,14 +612,14 @@ async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]
         token = auth.create_password_reset_token(reader.id, token_version=reader.token_version or 0)
         try:
             accepted = await asyncio.to_thread(emailer.send_password_reset_email, reader.email, token)
-        except Exception:
+        except Exception as exc:
             # Connection-level SMTP failure → infrastructure 503 (no account info).
             logger.exception("password-reset email send raised")
             raise AppException(
                 ErrorCode.SERVICE_UNAVAILABLE,
                 "Could not send the reset email, please try again later",
                 status_code=503,
-            )
+            ) from exc
         if not accepted:
             raise AppException(
                 ErrorCode.SERVICE_UNAVAILABLE,

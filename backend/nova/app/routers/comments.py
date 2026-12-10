@@ -236,7 +236,7 @@ async def create_comment(
         await dispatch_moderation_pending(db, post, created, logger)
         return created
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.patch("/{comment_id}/approve", response_model=schemas.Comment)
@@ -451,7 +451,7 @@ async def delete_guest_comment_manage(
     try:
         deleted = await comments_service.delete_guest_comment(db, token)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not deleted:
         raise HTTPException(status_code=404, detail="Comment not found")
     return Response(status_code=204)
@@ -496,6 +496,6 @@ async def delete_comment(
     try:
         success = await comments_service.delete_comment(db, comment_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Comment not found")

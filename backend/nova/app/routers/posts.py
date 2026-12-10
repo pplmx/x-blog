@@ -161,7 +161,7 @@ async def create_post(
         # without an author when the writer is known.
         return await posts_service.create_post(db, post, author_id=post.author_id or _current_user.id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.put("/{post_id}", response_model=schemas.Post)
@@ -176,7 +176,7 @@ async def update_post(
     try:
         db_post = await posts_service.update_post(db, post_id, post)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not db_post:
         raise HTTPException(status_code=404, detail="Post not found")
     return db_post
@@ -193,7 +193,7 @@ async def delete_post(
     try:
         success = await posts_service.delete_post(db, post_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Post not found")
 

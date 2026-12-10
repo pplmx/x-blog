@@ -223,7 +223,7 @@ async def subscribe(
     db.add(sub)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         # A concurrent subscribe for the same endpoint won the unique-key race:
         # roll back and treat this as the idempotent re-subscribe path.
         await db.rollback()
@@ -239,7 +239,7 @@ async def subscribe(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This push endpoint is already bound to another account",
-            )
+            ) from exc
         # Apply THIS request's fresh keys/prefs to the winner row: the browser
         # may have re-signed a new p256dh/auth pair during the race, and
         # returning the row un-updated would keep dispatching against the old

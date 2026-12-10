@@ -80,4 +80,4 @@ async def restore_backup(
     try:
         return await backup_service.restore_backup(db, data.model_dump())
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e

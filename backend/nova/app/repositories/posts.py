@@ -336,9 +336,9 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Slug '{post.slug}' already exists")
+        raise ValueError(f"Slug '{post.slug}' already exists") from exc
     except Exception:
         await db.rollback()
         raise
@@ -417,9 +417,9 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Slug '{slug}' already exists")
+        raise ValueError(f"Slug '{slug}' already exists") from exc
     except Exception:
         await db.rollback()
         raise
@@ -503,9 +503,9 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
         await _snapshot_revision(db, db_post)
         await db.commit()
         await db.refresh(db_post)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Slug or unique constraint already exists")
+        raise ValueError("Slug or unique constraint already exists") from exc
     except Exception:
         await db.rollback()
         raise
@@ -669,9 +669,9 @@ async def restore_post_revision(
         await replace_post_search_bigrams(db, db_post)
         await db.commit()
         await db.refresh(db_post)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Slug or unique constraint already exists")
+        raise ValueError("Slug or unique constraint already exists") from exc
     clear_tags_cache()
     clear_categories_cache()
     clear_posts_list_cache()
@@ -703,9 +703,9 @@ async def delete_post(db: AsyncSession, post_id: int) -> bool:
     await db.delete(db_post)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete post: it has dependent records")
+        raise ValueError("Cannot delete post: it has dependent records") from exc
     clear_tags_cache()
     clear_categories_cache()
     clear_posts_list_cache()

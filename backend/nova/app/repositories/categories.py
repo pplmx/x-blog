@@ -88,9 +88,9 @@ async def create_category(db: AsyncSession, category: schemas.CategoryCreate) ->
     db.add(db_category)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Category with name '{category.name}' already exists")
+        raise ValueError(f"Category with name '{category.name}' already exists") from exc
     await db.refresh(db_category)
     # Clear cache
     clear_categories_cache()
@@ -106,9 +106,9 @@ async def update_category(
     db_category.name = category.name
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Category with name '{category.name}' already exists")
+        raise ValueError(f"Category with name '{category.name}' already exists") from exc
     await db.refresh(db_category)
     # Clear cache — and the POSTS-list + feed caches too: PostList embeds the
     # category's name and the sitemap/scoped feeds render it, so a rename that
@@ -142,9 +142,9 @@ async def delete_category(db: AsyncSession, category_id: int) -> bool:
     await db.delete(db_category)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete category: it is referenced by posts")
+        raise ValueError("Cannot delete category: it is referenced by posts") from exc
     # Clear cache
     clear_categories_cache()
     return True

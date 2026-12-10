@@ -89,7 +89,7 @@ async def create_series(
     try:
         return await series_service.create_series(db, series)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.put("/{series_id}", response_model=schemas.SeriesPublic)
@@ -104,7 +104,7 @@ async def update_series(
     try:
         db_series = await series_service.update_series(db, series_id, series)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not db_series:
         raise HTTPException(status_code=404, detail="Series not found")
     return db_series
@@ -121,7 +121,7 @@ async def delete_series(
     try:
         success = await series_service.delete_series(db, series_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Series not found")
 
@@ -181,7 +181,7 @@ async def reorder_series_episodes(
     try:
         episodes = await series_service.reorder_series_episodes(db, series, body.post_ids)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     await shared_cache.delete("series", series.slug)
     return [
         SeriesEpisodeItem(

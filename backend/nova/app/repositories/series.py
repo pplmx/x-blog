@@ -162,9 +162,9 @@ async def create_series(db: AsyncSession, data: schemas.SeriesCreate) -> models.
     db.add(db_series)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Series with slug '{data.slug}' already exists")
+        raise ValueError(f"Series with slug '{data.slug}' already exists") from exc
     await db.refresh(db_series)
     # The sitemap now lists series, so a create must bust the
     # rendered feeds too — clear_posts_list_cache is the superset that also
@@ -187,9 +187,9 @@ async def update_series(db: AsyncSession, series_id: int, data: schemas.SeriesUp
         setattr(db_series, field, value)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Series with slug '{data.slug}' already exists")
+        raise ValueError(f"Series with slug '{data.slug}' already exists") from exc
     await db.refresh(db_series)
     clear_series_cache()
     # Series identity is embedded in public post lists/feeds via SeriesBrief.
@@ -218,9 +218,9 @@ async def delete_series(db: AsyncSession, series_id: int) -> bool:
     await db.delete(db_series)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError("Cannot delete series: it has dependent records")
+        raise ValueError("Cannot delete series: it has dependent records") from exc
     clear_series_cache()
     clear_posts_list_cache()
     return True

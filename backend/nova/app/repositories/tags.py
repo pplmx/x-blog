@@ -87,9 +87,9 @@ async def create_tag(db: AsyncSession, tag: schemas.TagCreate) -> models.Tag:
     db.add(db_tag)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise ValueError(f"Tag with name '{tag.name}' already exists")
+        raise ValueError(f"Tag with name '{tag.name}' already exists") from exc
     await db.refresh(db_tag)
     # Clear cache
     clear_tags_cache()
@@ -102,9 +102,9 @@ async def update_tag(db: AsyncSession, tag_id: int, tag: schemas.TagCreate) -> m
         db_tag.name = tag.name
         try:
             await db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await db.rollback()
-            raise ValueError(f"Tag with name '{tag.name}' already exists")
+            raise ValueError(f"Tag with name '{tag.name}' already exists") from exc
         await db.refresh(db_tag)
         # Clear cache — and the POSTS-list + feed caches too: PostList embeds
         # this tag's name and the sitemap renders it, so the rename must not
@@ -134,9 +134,9 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> bool:
         await db.delete(db_tag)
         try:
             await db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await db.rollback()
-            raise ValueError("Cannot delete tag: it is referenced by posts")
+            raise ValueError("Cannot delete tag: it is referenced by posts") from exc
         # Clear cache
         clear_tags_cache()
         return True

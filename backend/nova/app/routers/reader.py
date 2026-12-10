@@ -710,9 +710,9 @@ async def register(
     db.add(reader)
     try:
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=400, detail="Email already registered") from exc
     await db.refresh(reader)
 
     reader.last_login_at = reader_service.utc_now_naive()
@@ -968,9 +968,9 @@ async def upload_my_avatar(
             db, current_reader, file.content_type, contents, AVATAR_DIR
         )
     except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return current_reader
 
 
@@ -1237,7 +1237,7 @@ async def delete_my_account(
     try:
         deleted = await reader_service.delete_reader_account(db, current_reader.id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not deleted:
         raise HTTPException(status_code=404, detail="Account not found")
     # The account row is gone; its avatar file (a reader-private upload) goes
@@ -2602,7 +2602,7 @@ async def delete_my_comment(
     try:
         deleted = await reader_service.delete_reader_comment(db, comment_id, current_reader.id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     if not deleted:
         raise HTTPException(status_code=404, detail="Comment not found")
     return None
