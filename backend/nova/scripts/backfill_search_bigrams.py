@@ -22,9 +22,9 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "search-bigram-backfill")
 
-from app import auth, models  # noqa: E402,F401
-from app.database import AsyncSessionLocal  # noqa: E402
-from app.search_index import replace_post_search_bigrams  # noqa: E402
+from app import auth, models  # noqa: F401
+from app.database import AsyncSessionLocal
+from app.search_index import replace_post_search_bigrams
 
 BATCH_SIZE = 100
 

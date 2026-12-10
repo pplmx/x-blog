@@ -35,7 +35,7 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "cjk-prototype-secret")
 
-from app.repositories.search import search_posts  # noqa: E402
+from app.repositories.search import search_posts
 
 TERMS = [
     ("common 2-char", "评论"),

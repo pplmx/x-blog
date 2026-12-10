@@ -26,9 +26,9 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "search-router-bench-secret")
 
-from app.config import settings  # noqa: E402
-from app.repositories.search import search_posts  # noqa: E402
-from app.search_index import decide_term_route  # noqa: E402
+from app.config import settings
+from app.repositories.search import search_posts
+from app.search_index import decide_term_route
 
 CASES = [
     ("rare 4-char", "龘靐龘靐"),

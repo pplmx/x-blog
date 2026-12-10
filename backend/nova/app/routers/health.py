@@ -69,7 +69,7 @@ async def readiness_check(
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         checks["database"] = "ok"
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — readiness reports DB failure instead of crashing
         checks["database"] = f"error: {e!s}"
         return ReadyResponse(
             status="not_ready",

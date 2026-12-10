@@ -22,8 +22,8 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "scheduled-notification-cutover")
 
-from app.database import AsyncSessionLocal  # noqa: E402
-from app.repositories.notifications import stamp_due_scheduled_posts_before  # noqa: E402
+from app.database import AsyncSessionLocal
+from app.repositories.notifications import stamp_due_scheduled_posts_before
 
 
 def _parse_cutoff(raw: str) -> datetime:

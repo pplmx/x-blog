@@ -39,13 +39,13 @@ async def metrics_endpoint(request: Request, db: Annotated[AsyncSession, Depends
     body = observability.render()
     try:
         body += await metrics.render_scheduled(db)
-    except Exception as exc:  # noqa: BLE001 - scrape failure must be visible as 503
+    except Exception as exc:
         logger.warning("scheduled_post_metrics_unavailable", extra={"error": str(exc)})
         raise HTTPException(status_code=503, detail="Scheduled post metrics unavailable") from exc
     if not is_sqlite:
         try:
             body += await metrics.render(db)
-        except Exception as exc:  # noqa: BLE001 - scrape failure must be visible as 503
+        except Exception as exc:
             logger.warning("queue_metrics_unavailable", extra={"error": str(exc)})
             raise HTTPException(status_code=503, detail="Queue metrics unavailable") from exc
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")

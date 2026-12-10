@@ -25,13 +25,13 @@ os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "search-cache-warm")
 
 from app import (
-    cache,  # noqa: E402,F401 — registers the L2 namespaces
-    shared_cache,  # noqa: E402
+    cache,  # noqa: F401 — registers the L2 namespaces
+    shared_cache,
 )
-from app.database import AsyncSessionLocal  # noqa: E402
-from app.repositories.search import get_top_searches  # noqa: E402
-from app.routers.search import _build_search_response  # noqa: E402
-from app.valkey import close_valkey, get_client, init_valkey  # noqa: E402
+from app.database import AsyncSessionLocal
+from app.repositories.search import get_top_searches
+from app.routers.search import _build_search_response
+from app.valkey import close_valkey, get_client, init_valkey
 
 DEFAULT_LIMIT = 20
 SEARCH_PAGE = 1

@@ -161,7 +161,7 @@ async def newsletter_subscribe(
             await db.refresh(row)
             try:
                 await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("newsletter confirmation email failed for %s", email)
     elif row.unsubscribed_at is not None:
         # A deliberately cancelled address re-subscribes the RIGHT way: a fresh
@@ -178,7 +178,7 @@ async def newsletter_subscribe(
         await db.refresh(row)
         try:
             await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("newsletter confirmation email failed for %s", email)
     return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}
 

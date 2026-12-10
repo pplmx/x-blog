@@ -27,7 +27,7 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "selectivity-router-secret")
 
-from prototype_cjk_search import _bigrams, _sync_url, _timed, build_bigrams  # noqa: E402
+from prototype_cjk_search import _bigrams, _sync_url, _timed, build_bigrams
 
 ROUTER_THRESHOLD = int(os.environ.get("ROUTER_THRESHOLD", "5000"))
 DIRECT_THRESHOLD = int(os.environ.get("DIRECT_THRESHOLD", "100"))

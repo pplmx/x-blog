@@ -26,8 +26,8 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "perf-seed-secret")
 
-from app.auth import ReaderAccount, User  # noqa: E402
-from app.models import (  # noqa: E402
+from app.auth import ReaderAccount, User
+from app.models import (
     Category,
     Comment,
     CommentLike,

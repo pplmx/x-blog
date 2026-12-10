@@ -3825,7 +3825,7 @@ async def main():
             print(f"   Categories: {len(categories)}")
             print(f"   Tags: {len(all_tags)}")
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — CLI reports the failure and exits nonzero
             await db.rollback()
             print(f"Error: {e}")
             sys.exit(1)

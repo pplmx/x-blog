@@ -695,7 +695,7 @@ async def send_weekly_digest(
             # stamp digest_sent_at, so a partial delivery never re-mails anyone
             # who already got theirs on the next run.
             delivered = await asyncio.to_thread(send_messages_flags, built)
-        except Exception:  # noqa: BLE001 — best effort, retryable
+        except Exception:  # best effort, retryable
             log.exception("weekly digest SMTP delivery failed")
             return {
                 "locked": False,

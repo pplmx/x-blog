@@ -15,6 +15,7 @@ Covers:
 
 import base64
 from datetime import UTC, datetime, timedelta
+from typing import NoReturn
 from unittest.mock import patch
 
 from sqlalchemy import func, select
@@ -286,11 +287,11 @@ class TestPublishFanOut:
 
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
 
-        def _gone(**_):  # noqa: ARG001
-            class _R:  # noqa: N801
+        def _gone(**_) -> NoReturn:
+            class GoneResponse:
                 status_code = 410
 
-            raise WebPushException("gone", response=_R())
+            raise WebPushException("gone", response=GoneResponse())
 
         with patch("app.webpush.send_push", side_effect=_gone):
             await _create_post(client, auth_headers, slug="dead-sub")

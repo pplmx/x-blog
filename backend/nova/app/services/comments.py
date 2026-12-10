@@ -258,7 +258,7 @@ async def _notify_guest_thread_subscribers(
             post_title=post.title or "",
             comment_url=url,
         )
-    except Exception:  # noqa: BLE001 — best effort, never fail the approval
+    except Exception:  # best effort, never fail the approval
         logger.exception("guest thread fan-out email failed for %d recipients", len(recipients))
 
 
@@ -382,7 +382,7 @@ async def _maybe_notify_guest_replied_to(
             reply_url=f"/posts/{post.slug}#comment-{comment.id}",
             unsubscribe_url=f"/comment-reply-unsubscribe?token={parent.reply_notify_token}",
         )
-    except Exception:  # noqa: BLE001 — best effort, never fail the approval
+    except Exception:  # best effort, never fail the approval
         logger.exception("guest reply-email dispatch failed")
 
 
@@ -502,7 +502,7 @@ async def _maybe_email_guest_manage_link(comment: models.Comment, post: models.P
             # page-nesting gotcha, per's /comment-reply-unsubscribe).
             manage_url=f"/comment-manage?token={comment.reply_notify_token}",
         )
-    except Exception:  # noqa: BLE001 — best effort, never fail the approval
+    except Exception:  # best effort, never fail the approval
         logger.exception("guest comment manage-email dispatch failed")
 
 
@@ -566,7 +566,7 @@ async def _notify_reader_followers(post: models.Post, comment: models.Comment, d
             post_title=post.title or "",
             url=f"/posts/{post.slug}#comment-{comment.id}",
         )
-    except Exception:  # noqa: BLE001 — best effort, never fail the caller
+    except Exception:  # best effort, never fail the caller
         # Log, never rollback: record_reader_follow_notifications is itself
         # best-effort (it swallows its own errors), so anything reaching here is
         # a query-level surprise — and a Session.rollback() here would expire

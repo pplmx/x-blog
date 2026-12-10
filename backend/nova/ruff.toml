@@ -7,7 +7,8 @@ select = [
     "W", # pycodestyle warnings
     "F", # pyflakes
     "I", # isort
-    "B", # flake8-bugbear
+    "B",     # flake8-bugbear
+    "BLE001", # explicit suppression for blind exception catches
     "C4", # flake8-comprehensions
     "UP", # pyupgrade
     "ARG001", # unused arguments in functions
@@ -25,9 +26,6 @@ allowed-confusables = ["，", "：", "（", "）", "！", "？", "×", "−"]
 ignore = [
     "E501", # line too long
     "B904", # Allow raising exceptions without from e, for HTTPException
-    # RUF100 would delete the explanatory reason on suppressions for rules this
-    # repo does not enable (e.g. BLE001, SLF001); audit them separately.
-    "RUF100",
 ]
 
 # Test doubles intentionally share class-level mutable sinks (FakeSMTP lists,

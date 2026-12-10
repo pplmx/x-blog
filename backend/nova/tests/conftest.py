@@ -42,7 +42,7 @@ try:
         base64.urlsafe_b64encode(_priv_bytes).rstrip(b"=").decode("ascii"),
     )
     os.environ.setdefault("VAPID_SUBJECT", "mailto:test@example.com")
-except Exception:  # pragma: no cover - cryptography is a hard dependency
+except Exception:  # pragma: no cover  # noqa: BLE001 - cryptography is optional
     pass
 
 import asyncio
@@ -372,7 +372,8 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
     # and Sentry setup. Initialize only FastAPI's lifespan-dependency layer for
     # this fixture, then restore the production lifespan context.
     production_lifespan = app.router.lifespan_context
-    app.router.lifespan_context = app.router._lifespan_dependencies  # noqa: SLF001
+    # FastAPI private hook: initialize the lifespan-dependency cache only.
+    app.router.lifespan_context = app.router._lifespan_dependencies
 
     class _ScopeApp:
         """Expose the FastAPI app on the lifespan scope.

@@ -383,7 +383,7 @@ class TestNotifyDispatch:
 
         from pywebpush import WebPushException
 
-        def _gone(**_):  # noqa: ARG001
+        def _gone(**_):
             class _Resp:
                 status_code = 410
                 text = "p320 Gone"
@@ -407,7 +407,7 @@ class TestNotifyDispatch:
 
         from pywebpush import WebPushException
 
-        def _down(**_):  # noqa: ARG001
+        def _down(**_):
             class _Resp:
                 status_code = 500
                 text = "Server Error"

@@ -20,7 +20,7 @@ os.environ.setdefault("JWT_SECRET_KEY", "openapi-export")
 # invoked as `python scripts/export_openapi.py`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.main import app  # noqa: E402
+from app.main import app
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[3] / "frontend/aura/api/openapi.json"
 

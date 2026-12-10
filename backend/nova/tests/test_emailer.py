@@ -190,12 +190,12 @@ class TestDispatch:
         )
 
     async def test_smtp_failure_never_raises(self, db_session, monkeypatch: pytest.MonkeyPatch):
-        class SmtpBoom(Exception):  # noqa: N818
+        class SmtpBoomError(Exception):
             pass
 
         class BoomSMTP:
             def __enter__(self) -> BoomSMTP:
-                raise SmtpBoom("connection refused")
+                raise SmtpBoomError("connection refused")
 
             def __exit__(self, *_: object) -> None:
                 return None

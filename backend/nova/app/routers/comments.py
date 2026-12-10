@@ -310,7 +310,7 @@ class CommentLikeBody(BaseModel):
 @router.post("/{comment_id}/like", response_model=schemas.CommentPublic)
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def like_comment(
-    request: Request,  # noqa: ARG001
+    request: Request,
     response: Response,
     comment_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -460,7 +460,7 @@ async def delete_guest_comment_manage(
 @router.post("/{comment_id}/flag", response_model=CommentFlagResponse)
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def flag_comment(
-    request: Request,  # noqa: ARG001
+    request: Request,
     response: Response,
     comment_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],

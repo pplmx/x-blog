@@ -155,7 +155,7 @@ async def dispatch_notification_emails(db: AsyncSession, items: Iterable[EmailIt
         if not recipients:
             return 0
         return await asyncio.to_thread(_send_via_smtp, recipients)
-    except Exception:  # noqa: BLE001 — best effort, never fail the caller
+    except Exception:  # best effort, never fail the caller
         logger.exception("notification email dispatch failed")
         return 0
 
@@ -757,6 +757,6 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
         if not messages:
             return 0
         return sum(await asyncio.to_thread(send_messages_flags, messages))
-    except Exception:  # noqa: BLE001 — best effort, never fail the caller
+    except Exception:  # best effort, never fail the caller
         logger.exception("newsletter new-post dispatch failed")
         return 0

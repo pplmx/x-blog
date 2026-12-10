@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-import app.auth  # noqa: F401 — ensures User model is in metadata
+import app.auth  # ensures User model is in metadata
 import app.models  # noqa: F401
 from app.config import settings
 from app.database import Base

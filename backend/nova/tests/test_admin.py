@@ -1,4 +1,3 @@
-# ruff: noqa: ARG001
 """Tests for admin CRUD operations.
 
 Uses shared fixtures from conftest.py: admin_user, admin_token, auth_headers.

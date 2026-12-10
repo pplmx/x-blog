@@ -31,11 +31,11 @@ sys.path.insert(0, ".")
 os.environ.setdefault("APP_ENV", "development")
 os.environ.setdefault("JWT_SECRET_KEY", "perf-bench-secret")
 
-from app import models  # noqa: E402
-from app.repositories._base import _effective_publish_col  # noqa: E402
-from app.repositories.comments import get_comments_paginated  # noqa: E402
-from app.repositories.posts import get_archive, get_post_by_slug, get_posts  # noqa: E402
-from app.repositories.search import search_posts  # noqa: E402
+from app import models
+from app.repositories._base import _effective_publish_col
+from app.repositories.comments import get_comments_paginated
+from app.repositories.posts import get_archive, get_post_by_slug, get_posts
+from app.repositories.search import search_posts
 
 # The benchmark is read-only, but keep it pointed at the scratch database too:
 # a typo must not accidentally benchmark (or explain) the app database.

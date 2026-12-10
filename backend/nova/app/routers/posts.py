@@ -429,7 +429,7 @@ async def guest_subscribe_to_post_thread(
         # failure is swallowed; SMTP unconfigured -> pending.
         try:
             await asyncio.to_thread(send_guest_thread_confirm_email, email, row.token, post.title or "")
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("guest thread confirm email failed for %s", email)
     return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}
 

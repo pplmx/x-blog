@@ -38,8 +38,8 @@ from sqlalchemy.engine import make_url
 
 sys.path.insert(0, ".")
 
-from prototype_cjk_search import _sync_url, _timed, build_bigrams  # noqa: E402
-from prototype_selectivity_router import (  # noqa: E402
+from prototype_cjk_search import _sync_url, _timed, build_bigrams
+from prototype_selectivity_router import (
     DIRECT_THRESHOLD,
     ROUTER_THRESHOLD,
     _candidate_count,

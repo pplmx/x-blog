@@ -122,7 +122,7 @@ async def get_vapid_public_key():
 @router.post("/subscribe", response_model=PushSubscriptionResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def subscribe(
-    request: Request,  # noqa: ARG001
+    request: Request,
     data: PushSubscriptionCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
     reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
