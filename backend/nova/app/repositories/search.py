@@ -8,7 +8,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,7 @@ from sqlalchemy.orm import joinedload
 from app import auth, models
 from app.config import settings
 from app.observability import record_search_route
-from app.search_index import decide_term_route, is_routeable_term
+from app.search_index import RouteDecision, decide_term_route, is_routeable_term
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 
@@ -106,34 +106,42 @@ async def search_posts(
     # of every candidate set is exactly the rarest one). Empty means the index
     # proved there cannot be a match; None means keep the full scan.
     candidate_condition = None
+    exact_terms: set[str] = set()
     if _has_cjk(query):
         plan_started = time.perf_counter()
         candidate_count: int | None = None
         if not settings.search_router_enabled:
             route, reason = "fallback", "disabled"
         else:
-            decisions = []
+            decisions: list[tuple[str, RouteDecision]] = []
             for term in terms:
                 if is_routeable_term(term):
                     decisions.append(
-                        await decide_term_route(
-                            db,
+                        (
                             term,
-                            settings.search_router_candidate_limit,
-                            now,
+                            await decide_term_route(
+                                db,
+                                term,
+                                settings.search_router_candidate_limit,
+                                now,
+                            ),
                         )
                     )
-            usable = [decision for decision in decisions if decision.condition is not None]
+            usable = [(term, decision) for term, decision in decisions if decision.condition is not None]
             if usable:
-                decision = min(usable, key=lambda item: item.candidate_count or 0)
+                selected_term, decision = min(usable, key=lambda item: item[1].candidate_count or 0)
                 candidate_count = decision.candidate_count
                 if candidate_count == 0:
                     route, reason = "empty", decision.reason
                 else:
                     route, reason = "candidate", decision.reason
                     candidate_condition = decision.condition
+                    # A two-character CJK term with a complete sidecar is an
+                    # exact match set; skip only that term's ILIKE verifier.
+                    if decision.exact:
+                        exact_terms.add(selected_term)
             else:
-                reasons = {decision.reason for decision in decisions}
+                reasons = {decision.reason for _, decision in decisions}
                 if "candidate_limit" in reasons:
                     route, reason = "fallback", "candidate_limit"
                 elif "no_sidecar" in reasons:
@@ -236,9 +244,12 @@ async def search_posts(
             and_(or_(*(field.ilike(f"%{escape_like_pattern(term)}%", escape="\\") for field in fields)))
             for term in terms
         ]
+        if exact_terms:
+            term_clauses = [clause for term, clause in zip(terms, term_clauses, strict=True) if term not in exact_terms]
+        term_predicate = and_(*term_clauses) if term_clauses else true()
         stmt = (
             select(models.Post)
-            .where(and_(*term_clauses))
+            .where(term_predicate)
             .where(models.Post.published.is_(True))
             .where(scheduled_filter)
             .where(*filters)
@@ -255,7 +266,7 @@ async def search_posts(
 
         count_stmt = (
             select(func.count(models.Post.id))
-            .where(and_(*term_clauses))
+            .where(term_predicate)
             .where(models.Post.published.is_(True))
             .where(scheduled_filter)
             .where(*filters)

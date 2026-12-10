@@ -83,6 +83,35 @@ class TestRoutePlanner:
         assert ids == [post.id]
         assert other.id not in ids
 
+    async def test_two_character_exact_route_bypasses_the_threshold(self, db_session):
+        # A two-character CJK term's sidecar bigram IS the term, so a ready
+        # sidecar is an exact result set; it must not fall back merely because
+        # a common word has more candidates than the normal threshold.
+        first = await _create(db_session, "router-exact-1", "评论系统")
+        second = await _create(db_session, "router-exact-2", "评论区")
+        separated = await _create(db_session, "router-exact-separated", "评 论")
+        db_session.add(models.SearchIndexState(id=1, ready=True))
+        await db_session.commit()
+
+        decision = await decide_term_route(db_session, "评论", threshold=1, now=utc_now_naive())
+        assert decision.condition is not None
+        assert decision.exact is True
+        assert decision.candidate_count == 2
+
+        found, total = await search_posts(db_session, "评论", limit=10)
+        assert total == 2
+        assert {post.id for post in found} == {first.id, second.id}
+        assert separated.id not in {post.id for post in found}
+
+    async def test_two_character_route_is_not_exact_until_ready(self, db_session):
+        post = await _create(db_session, "router-exact-unready", "评论系统")
+        decision = await decide_term_route(db_session, "评论", threshold=1, now=utc_now_naive())
+        assert decision.exact is False
+        assert decision.condition is not None
+        found, total = await search_posts(db_session, "评论", limit=10)
+        assert total == 1
+        assert [item.id for item in found] == [post.id]
+
     async def test_threshold_falls_back_to_full_scan(self, db_session):
         first = await _create(db_session, "router-broad-1", "评论系统")
         second = await _create(db_session, "router-broad-2", "评论系统")

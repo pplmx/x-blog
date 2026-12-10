@@ -3,8 +3,9 @@
 The sidecar is an optional accelerator. Posts with no sidecar rows are always
 candidates, so an empty or partially backfilled table cannot hide a matching
 post; every write replaces a post's rows in the same transaction as the post
-update. The planner only narrows a *single, pure-CJK* term and the repository
-still applies the exact ILIKE clauses to every candidate.
+update. The planner narrows a pure-CJK term. A ready sidecar makes a
+two-character term an exact set (its only bigram is the term); longer terms
+remain a superset and still use the repository's exact ILIKE verifier.
 """
 
 from __future__ import annotations
@@ -27,13 +28,15 @@ class RouteDecision:
     """Outcome of one conservative route attempt.
 
     ``condition`` is a correlated SQL predicate over ``models.Post``; applying
-    it directly avoids fetching a candidate ID list (and its asyncpg bind-parameter
-    ceiling) before the real search query runs.
+    it directly avoids fetching a candidate ID list (and its asyncpg
+    bind-parameter ceiling) before the real search query runs. ``exact`` means
+    the condition is the complete match set, not merely a superset.
     """
 
     condition: ColumnElement[bool] | None
     reason: str
     candidate_count: int | None
+    exact: bool = False
 
 
 def cjk_bigrams(text: str | None) -> set[str]:
@@ -135,6 +138,13 @@ async def decide_term_route(
         candidate_condition = public & (rare_match | unindexed)
 
     total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
+    # For a two-character CJK term the sidecar bigram IS the query term, so a
+    # completed index proves the exact match set. It can still be large
+    # (common words), but exact routing avoids the expensive ILIKE verifier and
+    # lets the effective-publish index serve the ordered page.
+    exact = bool(ready and chosen is not None and len(term) == 2 and len(bigrams) == 1)
+    if exact:
+        return RouteDecision(candidate_condition, "exact" if total else "empty", int(total), exact=True)
     if total > max(0, threshold):
         return RouteDecision(None, "candidate_limit", int(total))
     reason = "missing_bigram" if chosen is None else ("empty" if total == 0 else "candidate")

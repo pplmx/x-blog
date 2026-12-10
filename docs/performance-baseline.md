@@ -61,7 +61,11 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   uses the tsvector GIN index; the CJK path deliberately falls back to an
   unindexed `ILIKE '%term%'` scan to preserve substring semantics. The bigram
   sidecar and `pg_trgm` migration now cover selective 2-character and
-  mixed/long terms respectively; the common 2-character term still scans.
+  mixed/long terms respectively. A ready sidecar also makes every
+  2-character pure-CJK term exact, so common words such as `评论` no longer
+  run the unindexed ILIKE scan. The effective-publish expression index
+  (`ix_posts_effective_publish`, migration `e6f7a8b9c0d1`) serves the ordered
+  page.
 - The benchmark is a guardrail, not a load test. Re-run it after changing the
   public-post filters, search SQL, eager-loading, or the relevant indexes.
 - The 50k-post CJK experiments (pg_trgm vs a bigram sidecar, then
@@ -77,14 +81,15 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
 
 ## Search cache and mixed-term indexes (2026-12-09)
 
-- On the 50k scratch corpus, a cold `/api/search?q=评论` request took 4,099 ms;
-  the second identical request hit the 60-second response cache in 26 ms. The
-  cache key includes query/page/filters/sort and is invalidated by post,
-  counter, category, tag, and series writes.
+- On the 50k scratch corpus, the former cold `/api/search?q=评论` full scan
+  took 4,099 ms; the second identical request hit the 60-second response cache
+  in 26 ms. The exact two-character sidecar route now returns the same result
+  set in about **148 ms** paired with the effective-publish index (page plan
+  0.416 ms, exact count ~32 ms); the cache still covers repeated requests.
 - `pg_trgm` GIN indexes on `title`/`excerpt`/`content` took the mixed-term
   `索引-2714` query from ~5.9 s to ~3.3 ms (SQL plans: 0.24 ms count, 0.33 ms
-  page with one matching row). Two-character CJK terms still use the bigram
-  router; trigram indexes are complementary. On the same corpus, a 3 KB
+  page with one matching row). Two-character CJK terms use the exact bigram
+  route; trigram indexes remain complementary for mixed/long terms. On the same corpus, a 3 KB
   `INSERT` with all three indexes took 3.2 ms and an `UPDATE` took 0.9 ms.
 - Same-process concurrent fills for one search cache key are serialized by
   single-flight plus a Valkey lease; a stale entry is served for up to five
