@@ -215,7 +215,9 @@ SITE_URL=https://your.blog.example
 
 未配置 `SMTP_HOST` 时邮件 fail-closed（不发送）。定时任务由 `docker-compose.yml` 的 `worker` 服务执行：它运行 Procrastinate（Postgres-only），每 1 分钟扫描一次跨过 `publish_at` 的定时文章并触发 fan-out，每周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选。`SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` 可覆盖 cron 表达式。
 
-**升级已有数据库时先确定通知截止点。** 新增 `new_post_notified_at` 之前的已发布定时文章该字段为 `NULL`；如果直接启动 worker，周期性 sweep 会把它们全部当作待通知并补发。部署前用部署时刻作为 cutoff 先跑 dry-run，确认数量后再 `--apply`；此后才启动 worker：
+**升级已有数据库时先确定通知截止点。** 新增 `new_post_notified_at` 之前的已发布定时文章该字段为 `NULL`；如果直接启动 worker，周期性 sweep 会把它们全部当作待通知并补发。数据迁移 `f1c59affd4eb` 会在升级时把当时已经到期的历史文章 stamp 为已通知，worker 也会在启动前先跑同一套迁移；正常部署不需要手工命令。
+
+需要自定义 cutoff（例如先预览迁移会覆盖多少篇）时，仍可用：
 
 ```bash
 cd backend/nova
@@ -322,9 +324,10 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   fresh，60–300 秒返回旧结果并由一个后台任务刷新（stale-while-revalidate），
   300 秒后过期。
   `SEARCH_TIMEOUT_SECONDS`（默认 8）限制单次搜索构建，超时返回 503 而不是无限占用
-  worker。部署后可运行 `just search-cache-warm`（需要同一个 `VALKEY_URL`）按
-  `search_logs` 的热门查询预热共享缓存；这只覆盖已知热词，不会让首次出现的
-  宽泛查询变快。
+  worker。部署 workflow 在栈健康后会自动运行 `docker compose run --rm --no-deps
+  backend python scripts/warm_search_cache.py`，按 `search_logs` 的热门查询预热
+  共享缓存；也可手工运行 `just search-cache-warm`。这只覆盖已知热词，不会让首次
+  出现的宽泛查询变快。
 - **缓存失效广播**：文章/系列/分类/标签等写入后，清缓存的 worker 向
   `xblog:cache:invalidate` 发布带版本号的消息。每个 L2 键包含其 namespace 的
   版本号；清缓存只提升版本，不逐键删除，其他 worker 收到消息后立即切换版本并
@@ -396,7 +399,8 @@ Prometheus 的来源 IP 加入 `@internal remote_ip` 才能经边缘访问。告
 `infra/prometheus/xblog-alerts.yml`，用 Prometheus 的 `rule_files` 加载；覆盖
 5xx 比例、p95 延迟、队列积压、失败 job、无 worker、心跳过期、搜索路由
 决策变慢/未回填（`no_sidecar`），以及定时文章 fan-out 积压
-（`xblog_scheduled_posts_due`）。Grafana 可直接导入
+（`xblog_scheduled_posts_due`），以及 Web Vitals 的 LCP/INP/CLS/TTFB p75
+阈值。Grafana 可直接导入
 `infra/grafana/xblog-dashboard.json`（选好 Prometheus 数据源）；Grafana 本身
 不在 compose 栈内。
 

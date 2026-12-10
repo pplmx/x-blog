@@ -97,9 +97,17 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   AND new_post_notified_at IS NULL` serves both the due-fanout gauge and the
   worker claim query. With 100 synthetic due rows added to the 50k corpus,
   `EXPLAIN` chose an index-only scan: count 0.035 ms, claim page 0.039 ms.
-- Prose-only posts no longer import highlight.js: the ~400 KB client chunk is
-  loaded only when a fenced code block approaches the viewport. The
-  `MarkdownContent` unit suite verifies the prose path never imports it.
+- Prose-only posts no longer import highlight.js: the grammar chunk is loaded
+  only when a fenced code block approaches the viewport. `codeHighlightLanguages`
+  registers the 15 languages used by the seed/docs instead of the full common
+  set; unknown languages still fall back to escaped text.
+- The e2e budget now includes `/posts/prose-only-demo`, a seed post with no
+  code, math or Mermaid, so a regression that eagerly imports a renderer fails
+  the route budget rather than hiding behind the welcome post's code.
+- Markdown images with explicit `?w=`/`?h=` query dimensions (and raw HTML
+  `width`/`height`) now emit intrinsic attributes, reserving layout space where
+  the author supplied dimensions. Uploaded images without metadata remain the
+  accepted lazy-load CLS case.
 - Keyset pagination is deliberately not wired yet: at 50k posts the measured
   `skip=3000` page is ~95 ms, and the existing page-number API is the contract
   the feed/search UI and deep links rely on. Revisit when a 100k+ profile or a
@@ -121,8 +129,9 @@ Mermaid/ELK/Cytoscape chunks, not the entry bundle:
 - KaTeX 0.18 (pulled by Mermaid) was deduplicated onto the app's KaTeX 0.19,
   removing a second ~460 KB copy from the emitted graph.
 - Initial route JS (decoded, measured by `e2e/bundle-budget.spec.ts`):
-  home ~0.77 MB, search ~0.68 MB, post detail ~1.19 MB. Post detail includes
-  the math renderer; Mermaid chunks load lazily near the viewport.
+  home ~0.77 MB, search ~0.68 MB, post detail ~1.19 MB, prose post ≤1.0 MB.
+  Post detail includes the math renderer; Mermaid chunks load lazily near the
+  viewport.
 
 `pnpm test:e2e:budget` guards these route-level numbers. Use
 `pnpm exec nuxt analyze --no-serve --json` when investigating a regression; do
