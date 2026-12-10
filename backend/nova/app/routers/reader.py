@@ -949,7 +949,7 @@ async def upload_my_avatar(
     request: Request,  # noqa: ARG001
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
 ):
     """Set the reader's profile picture (replaces any existing one).
 
@@ -1365,10 +1365,10 @@ async def revoke_my_push_subscription(
 async def list_bookmarks(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    folder_id: IdInt | None = Query(None, description="filter to this folder"),
-    done: bool | None = Query(None, description="filter to Done (true) or To-read (false)"),
+    folder_id: Annotated[IdInt | None, Query(description="filter to this folder")] = None,
+    done: Annotated[bool | None, Query(description="filter to Done (true) or To-read (false)")] = None,
     page: PageInt = 1,
-    limit: int = Query(100, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ):
     """List the reader's bookmarked posts (publicly-visible only), paginated.
 
@@ -1398,7 +1398,7 @@ async def list_my_post_subscriptions(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(100, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ):
     """The comment threads the reader follows (publicly-visible posts only), paginated.
 
@@ -1484,9 +1484,9 @@ async def remove_bookmark(
 async def list_my_likes(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    q: str | None = Query(None, max_length=200, description="title/excerpt keyword filter"),
+    q: Annotated[str | None, Query(max_length=200, description="title/excerpt keyword filter")] = None,
     page: PageInt = 1,
-    limit: int = Query(100, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ):
     """A signed-in reader's liked posts (publicly-visible only), paginated.
 
@@ -1710,7 +1710,7 @@ async def export_my_data(
 async def my_recommendations(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(6, ge=1, le=20),
+    limit: Annotated[int, Query(ge=1, le=20)] = 6,
 ):
     """Personalized post recommendations for the signed-in reader."""
     recommended = await reader_service.recommend_posts(db, current_reader.id, limit=limit)
@@ -1722,7 +1722,7 @@ async def my_follows_feed(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(12, ge=1, le=50),
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
 ):
     """Recent public posts from the reader's followed categories + series + tags.
 
@@ -2255,7 +2255,7 @@ async def list_reading_history(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
     # q is bound to the same length as the public search term (search.py
     # MAX_QUERY_LENGTH) — an unbounded string would otherwise reach the ILIKE
     # bind on this unthrottled endpoint.
@@ -2285,7 +2285,7 @@ async def list_reading_history(
 async def list_in_progress(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(6, ge=1, le=20),
+    limit: Annotated[int, Query(ge=1, le=20)] = 6,
 ):
     """The reader's posts with a saved resume position, newest-first — the cross-device "Continue reading" trail for the home page.
 
@@ -2533,10 +2533,10 @@ VALID_READER_COMMENT_STATUSES = ("all", "pending", "approved", "rejected")
 async def list_my_comments(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    status: str = Query("all", description="all | pending | approved | rejected"),
-    q: str | None = Query(None, max_length=200, description="content keyword filter"),
+    status: Annotated[str, Query(description="all | pending | approved | rejected")] = "all",
+    q: Annotated[str | None, Query(max_length=200, description="content keyword filter")] = None,
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """The reader's own comment history with a status filter + pagination.
 
@@ -2699,8 +2699,8 @@ async def list_my_notifications(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
-    unread: bool = Query(False, description="filter to unread notifications only"),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    unread: Annotated[bool, Query(description="filter to unread notifications only")] = False,
 ):
     """The signed-in reader's durable notification inbox, newest first.
 
@@ -2936,8 +2936,8 @@ async def list_my_highlights(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(50, ge=1, le=100),
-    post_id: int | None = Query(None, ge=1, description="Narrow to one post's highlights"),
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    post_id: Annotated[int | None, Query(ge=1, description="Narrow to one post's highlights")] = None,
 ):
     """The reader's saved passages (newest first), each with its post link.
 

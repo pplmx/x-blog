@@ -224,18 +224,21 @@ async def search(
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(10, ge=1, le=50),
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
     category: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a category by name")] = None,
     tag: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a tag by name")] = None,
-    date_from: str | None = Query(
-        None, max_length=40, description="effective publish time >= (ISO date or datetime) — publish_at ?? created_at"
-    ),
-    date_to: str | None = Query(
-        None,
-        max_length=40,
-        description="effective publish time <= (ISO date or datetime; a bare date includes the whole day)",
-    ),
-    sort: str = Query("relevance", description="relevance | newest | oldest | views"),
+    date_from: Annotated[
+        str | None,
+        Query(max_length=40, description="effective publish time >= (ISO date or datetime) — publish_at ?? created_at"),
+    ] = None,
+    date_to: Annotated[
+        str | None,
+        Query(
+            max_length=40,
+            description="effective publish time <= (ISO date or datetime; a bare date includes the whole day)",
+        ),
+    ] = None,
+    sort: Annotated[str, Query(description="relevance | newest | oldest | views")] = "relevance",
 ):
     if not q.strip():
         # A whitespace-only q passes min_length=1 but tokenizes to an empty
@@ -428,7 +431,7 @@ async def search_all(
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(10, ge=1, le=50),
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ):
     """Combined search across posts, series, published static pages and authors.
 
@@ -513,7 +516,7 @@ async def search_comments(
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=50),
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
     """Find a discussion: approved comments on public posts whose content
     matches every term.
@@ -568,7 +571,7 @@ async def search_suggest(
     request: Request,  # noqa: ARG001
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: int = Query(SUGGEST_LIMIT, ge=1, le=6),
+    limit: Annotated[int, Query(ge=1, le=6)] = SUGGEST_LIMIT,
 ):
     """Search-term suggestions for a zero-hit query ("did you mean").
 

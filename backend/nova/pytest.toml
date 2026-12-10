@@ -15,7 +15,7 @@ asyncio_default_test_loop_scope = "function"
 # Measure app coverage on every local pytest run so `just test-backend` enforces
 # the same gate CI does; source/report settings live in .coveragerc.toml and the
 # 80% threshold comes from --cov-fail-under in the justfile recipe.
-addopts = ["--cov"]
+addopts = ["--cov", "--strict-config", "--strict-markers"]
 filterwarnings = [
     "ignore::DeprecationWarning:slowapi",
     "ignore::DeprecationWarning:_pytest",

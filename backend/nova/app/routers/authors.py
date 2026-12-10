@@ -65,7 +65,7 @@ async def get_author_posts(
     author_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(10, ge=1, le=50),
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ):
     """A writer's published posts, newest-first (paginated).
 

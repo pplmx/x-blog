@@ -118,7 +118,7 @@ async def views_trend(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    days: int = Query(30, ge=1, le=365, description="number of days to include"),
+    days: Annotated[int, Query(ge=1, le=365, description="number of days to include")] = 30,
 ):
     """Last ``days`` days of total views + top posts by in-period views."""
     return await analytics_service.get_daily_views_stats(db, days=days)
@@ -131,7 +131,7 @@ async def post_views_trend(
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    days: int = Query(30, ge=1, le=365, description="number of days to include"),
+    days: Annotated[int, Query(ge=1, le=365, description="number of days to include")] = 30,
 ):
     """Per-post daily reading series for the post editor.
 
@@ -152,7 +152,7 @@ async def follows_stats(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    limit: int = Query(5, ge=1, le=50, description="top-N per axis"),
+    limit: Annotated[int, Query(ge=1, le=50, description="top-N per axis")] = 5,
 ):
     """Per-series + per-category reader follow counts and totals."""
     return await analytics_service.get_follow_stats(db, limit=limit)
@@ -164,7 +164,7 @@ async def top_searches(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    limit: int = Query(10, ge=1, le=50, description="top-N search terms"),
+    limit: Annotated[int, Query(ge=1, le=50, description="top-N search terms")] = 10,
 ):
     """Top public search terms by aggregate count."""
     return await analytics_service.get_top_searches(db, limit=limit)
@@ -176,7 +176,7 @@ async def comments_stats(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    days: int = Query(30, ge=1, le=365, description="number of days to include"),
+    days: Annotated[int, Query(ge=1, le=365, description="number of days to include")] = 30,
 ):
     """Comment-activity series + top commented posts."""
     return await analytics_service.get_comment_activity_stats(db, days=days)

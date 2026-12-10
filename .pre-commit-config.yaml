@@ -35,7 +35,7 @@ repos:
             stages: [pre-push]
 
     - repo: https://github.com/rvben/rumdl-pre-commit
-      rev: v0.3.11
+      rev: v0.4.1
       hooks:
           - id: rumdl
             args: [--fix]
@@ -43,7 +43,7 @@ repos:
 
     # Astral type checker (global `uv tool ty`; runs the whole backend project).
     - repo: https://github.com/astral-sh/ty-pre-commit
-      rev: v1.2.0
+      rev: v1.3.0
       hooks:
           - id: ty
             # `just typecheck` uses `uv run ty check` (uv activates the project

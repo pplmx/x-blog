@@ -97,7 +97,7 @@ async def discussion_feed(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Site-wide discussion feed.
 
@@ -139,8 +139,8 @@ async def list_comments(
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
-    sort: str = Query("newest", description="newest | oldest | likes"),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sort: Annotated[str, Query(description="newest | oldest | likes")] = "newest",
     q: Annotated[NonNulStr | None, Query(max_length=MAX_QUERY_LENGTH)] = None,
 ):
     """Get paginated approved comments for a post.
@@ -384,7 +384,7 @@ class GuestCommentManageResponse(BaseModel):
 async def get_guest_comment_manage(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
-    token: str = Query(..., min_length=1, max_length=64),
+    token: Annotated[str, Query(min_length=1, max_length=64)],
 ):
     """Load a guest's own comment for the management page.
 
@@ -440,7 +440,7 @@ async def edit_guest_comment_manage(
 async def delete_guest_comment_manage(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
-    token: str = Query(..., min_length=1, max_length=64),
+    token: Annotated[str, Query(min_length=1, max_length=64)],
 ):
     """Delete a guest's own comment via its management token.
 

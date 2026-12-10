@@ -65,7 +65,7 @@ STATIC_DIR = Path(__file__).parent.parent.parent / "static"
 async def upload_image(
     request: Request,  # noqa: ARG001
     _current_user: Annotated[User, Depends(get_current_admin)],
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
 ):
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(400, detail="Unsupported file type")
@@ -219,9 +219,9 @@ def _upload_file_info(full_path: Path, refs: dict[str, list[tuple[int, str]]]) -
 async def list_uploaded_files(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    q: str | None = Query(None, max_length=200, description="Filename substring filter (case-insensitive)"),
+    q: Annotated[str | None, Query(max_length=200, description="Filename substring filter (case-insensitive)")] = None,
     page: PageInt = 1,
-    page_size: int = Query(100, ge=1, le=500),
+    page_size: Annotated[int, Query(ge=1, le=500)] = 100,
 ):
     """Admin media library: list stored uploads, newest first.
 

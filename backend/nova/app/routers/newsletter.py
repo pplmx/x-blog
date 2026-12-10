@@ -319,10 +319,12 @@ async def admin_list_subscribers(
     request: Request,  # noqa: ARG001
     _current_user: Annotated[auth.User, Depends(auth.get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    status: str | None = Query(None, pattern="^(confirmed|pending)$", description="filter by confirmation state"),
+    status: Annotated[
+        str | None, Query(pattern="^(confirmed|pending)$", description="filter by confirmation state")
+    ] = None,
     q: Annotated[NonNulStr | None, Query(max_length=254, description="case-insensitive email substring")] = None,
-    page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1, le=100),
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """List newsletter subscribers, newest first, with status/search filters."""
     stmt = select(models.NewsletterSubscriber)

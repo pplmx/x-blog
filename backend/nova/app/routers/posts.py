@@ -42,11 +42,11 @@ async def list_posts(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(10, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     category_id: IdInt | None = None,
     tag_id: IdInt | None = None,
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
+    year: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    month: Annotated[int | None, Query(ge=1, le=12)] = None,
 ):
     # Fire the scheduled-post publish-time fan-out even on
     # a cache hit: the crossing has no write-time trigger, so the list read is
@@ -235,7 +235,7 @@ async def increment_likes(
 
 @router.get("/popular/list", response_model=list[schemas.PostList])
 async def get_popular_posts(
-    request: Request, db: Annotated[AsyncSession, Depends(get_db)], limit: int = Query(5, ge=1, le=50)
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)], limit: Annotated[int, Query(ge=1, le=50)] = 5
 ):
     """Get the most popular posts by view count."""
     popular = [
@@ -249,8 +249,8 @@ async def get_popular_posts(
 async def get_trending_posts(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    days: int = Query(7, ge=1, le=30),
-    limit: int = Query(5, ge=1, le=50),
+    days: Annotated[int, Query(ge=1, le=30)] = 7,
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ):
     """Public time-windowed top posts.
 
@@ -268,7 +268,10 @@ async def get_trending_posts(
 
 @router.get("/{post_id}/related", response_model=list[schemas.PostList])
 async def get_related_posts(
-    request: Request, post_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)], limit: int = Query(5, ge=1, le=50)
+    request: Request,
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ):
     """Get related posts based on category and tags."""
     # Uniform non-public guard like every other public read path (get_adjacent_posts,

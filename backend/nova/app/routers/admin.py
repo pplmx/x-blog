@@ -227,7 +227,7 @@ async def upload_user_avatar(
     user_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_superuser)],
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
 ):
     """Set an admin user's public profile picture (superuser).
 
@@ -438,8 +438,8 @@ class AdminCommentFlagsDismissResponse(BaseModel):
 async def admin_list_posts(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
-    skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
     q: Annotated[NonNulStr | None, Query(description="Search by title")] = None,
     status: Annotated[
         Literal["published", "draft", "scheduled"] | None,
@@ -453,7 +453,7 @@ async def admin_list_posts(
 async def admin_calendar(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
-    month: str = Query(..., pattern=r"^\d{4}-\d{2}$", description="Month to view, YYYY-MM"),
+    month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$", description="Month to view, YYYY-MM")],
 ):
     """Month-bucketed posts for the editorial calendar.
 
@@ -787,15 +787,16 @@ async def admin_list_comments(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
     post_id: IdInt | None = None,
-    is_approved: bool | None = Query(None, description="Filter by moderation status"),
+    is_approved: Annotated[bool | None, Query(description="Filter by moderation status")] = None,
     q: Annotated[NonNulStr | None, Query(description="Search nickname/email/content")] = None,
-    date_from: str | None = Query(None, max_length=40, description="ISO date filter: created >= date_from"),
-    date_to: str | None = Query(
-        None, max_length=40, description="ISO date filter: created <= date_to (a bare date includes the whole day)"
-    ),
-    flagged: bool | None = Query(None, description="Filter to comments that have reader flags"),
+    date_from: Annotated[str | None, Query(max_length=40, description="ISO date filter: created >= date_from")] = None,
+    date_to: Annotated[
+        str | None,
+        Query(max_length=40, description="ISO date filter: created <= date_to (a bare date includes the whole day)"),
+    ] = None,
+    flagged: Annotated[bool | None, Query(description="Filter to comments that have reader flags")] = None,
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """List comments with pagination + filters (bounded response, issue #20)."""
     return await admin_service.list_comments(db, post_id, is_approved, q, date_from, date_to, flagged, page, limit)
@@ -1053,7 +1054,7 @@ async def admin_list_readers(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
     q: Annotated[NonNulStr | None, Query(description="Search email / display name")] = None,
 ):
     """List registered reader accounts with moderation aggregates (admin only).
@@ -1128,7 +1129,9 @@ async def admin_send_weekly_digest(
     request: Request,  # noqa: ARG001
     _current_user: Annotated[auth.User, Depends(get_current_superuser)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    dry_run: bool = Query(False, description="Build + report without sending mail or stamping digest_sent_at"),
+    dry_run: Annotated[
+        bool, Query(description="Build + report without sending mail or stamping digest_sent_at")
+    ] = False,
 ):
     """Trigger the weekly email digest job on demand.
 

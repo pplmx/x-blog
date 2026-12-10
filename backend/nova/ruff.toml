@@ -14,10 +14,10 @@ select = [
     "SIM",   # flake8-simplify
     # "RUF",   # Ruff-specific rules
     "PTH",   # pathlib best practice
+    "FAST",  # FastAPI-specific checks
 ]
 
 ignore = [
     "E501", # line too long
-    "B008", # do not perform function calls in argument defaults
     "B904", # Allow raising exceptions without from e, for HTTPException
 ]

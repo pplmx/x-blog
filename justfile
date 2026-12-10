@@ -135,7 +135,7 @@ api-check:
 # services. The OSV/npm advisory audit is network-bound and runs in CI instead;
 # use `just ci-full` when you want to include it locally. caddy-check needs the
 # global `caddy` binary (mise u -g caddy).
-ci: fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build
+ci: fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build
 
 # Full local CI mirror including the remote dependency audit (needs network).
 ci-full: ci audit

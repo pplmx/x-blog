@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "X-Blog Backend"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.165.2",
+    "fastapi>=0.166.0",
     "uvicorn[standard]>=0.55.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "pydantic>=2.14.4",

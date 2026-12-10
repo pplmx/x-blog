@@ -114,7 +114,7 @@ class ReaderMentionSuggestion(BaseModel):
 async def suggest_mention_readers(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
-    query: str = Query("", max_length=50),
+    query: Annotated[str, Query(max_length=50)] = "",
 ):
     """Reader suggestions for the comment box's '@' picker.
 
@@ -135,7 +135,7 @@ async def reader_profile(
     current_reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """A reader's public homepage: display name, join date, and their approved
     comments on publicly-visible posts.
@@ -189,7 +189,7 @@ async def reader_public_likes(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """A reader's liked posts, when they opted to publish them.
 
@@ -226,7 +226,7 @@ async def reader_public_bookmarks(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
-    limit: int = Query(20, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """A reader's saved posts, when they opted to publish them.
 
