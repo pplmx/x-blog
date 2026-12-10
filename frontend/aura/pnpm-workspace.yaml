@@ -47,7 +47,7 @@ overrides:
   fflate@<0.8.3: 0.8.3
   fflate@0.7.3: 0.8.3
   glob@<14.0.7: 14.0.7
-  ini@1.3.4: 1.3.6
+  ini@1.3.4: 1.3.8
   minimatch@<11.0.8: 11.0.10
   # Mermaid declares katex 0.18 for its math renderer while the app uses
   # katex 0.19 for post math. Unify them so a page that contains both does not
