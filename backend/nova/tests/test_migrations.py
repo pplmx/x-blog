@@ -9,6 +9,7 @@ with ``no such column``.
 
 import sqlite3
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -467,3 +468,48 @@ async def test_public_likes_migration_defaults_existing_readers_private(stale_ac
     cols = {row[1] for row in _query(stale_account_public_likes_url, "PRAGMA table_info(reader_accounts)")}
     assert "public_likes" in cols
     assert _query(stale_account_public_likes_url, "SELECT public_likes FROM reader_accounts") == [(0,)]
+
+
+def _upgrade_to(url: str, revision: str) -> None:
+    """Apply one revision ceiling to a scratch DB (data-migration tests)."""
+    from alembic import command
+    from alembic.config import Config
+
+    from app.migrations import _ALEMBIC_INI, _MIGRATIONS_DIR
+
+    cfg = Config(str(_ALEMBIC_INI))
+    cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, revision)
+
+
+async def test_scheduled_fanout_migration_stamps_only_due_posts(tmp_path: Path):
+    """The one-time deploy backfill must suppress historical due posts only."""
+    db_path = tmp_path / "scheduled-cutover.db"
+    url = f"sqlite:///{db_path}"
+    _upgrade_to(url, "2065ae69c25e")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        now = datetime.now(UTC).replace(tzinfo=None)
+        past = (now - timedelta(days=1)).isoformat(sep=" ")
+        future = (now + timedelta(days=1)).isoformat(sep=" ")
+        conn.execute(
+            "INSERT INTO posts (title, slug, content, published, publish_at, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            ("due", "migration-due", "x", 1, past, past, past),
+        )
+        conn.execute(
+            "INSERT INTO posts (title, slug, content, published, publish_at, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            ("future", "migration-future", "x", 1, future, past, past),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    _upgrade_to(url, "head")
+
+    rows = dict(_query(url, "SELECT slug, new_post_notified_at FROM posts"))
+    assert rows["migration-due"] is not None
+    assert rows["migration-future"] is None
