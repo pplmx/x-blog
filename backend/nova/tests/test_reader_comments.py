@@ -288,13 +288,13 @@ class TestDeleteOwnComment:
         return post, created["id"], token
 
     async def test_delete_own_pending_comment(self, client, db_session):
-        post, comment_id, token = await self._own_comment(client, db_session)  # left pending
+        _post, comment_id, token = await self._own_comment(client, db_session)  # left pending
         resp = await client.delete(f"/api/reader/me/comments/{comment_id}", headers=_auth(token))
         assert resp.status_code == 204, resp.text
         assert (await client.get("/api/reader/me/comments", headers=_auth(token))).json()["total"] == 0
 
     async def test_delete_own_approved_comment(self, client, db_session):
-        post, comment_id, token = await self._own_comment(client, db_session, approved=True)
+        _post, comment_id, token = await self._own_comment(client, db_session, approved=True)
         resp = await client.delete(f"/api/reader/me/comments/{comment_id}", headers=_auth(token))
         assert resp.status_code == 204, resp.text
         assert (await client.get("/api/reader/me/comments", headers=_auth(token))).json()["total"] == 0
@@ -306,7 +306,7 @@ class TestDeleteOwnComment:
         assert resp.status_code == 404, resp.text
 
     async def test_delete_requires_reader_token(self, client, db_session):
-        post, comment_id, _token_a = await self._own_comment(client, db_session)
+        _post, comment_id, _token_a = await self._own_comment(client, db_session)
         resp = await client.delete(f"/api/reader/me/comments/{comment_id}")
         assert resp.status_code == 401
 
@@ -352,7 +352,7 @@ class TestEditOwnComment:
 
         calls = []
         monkeypatch.setattr(_repos.comments, "clear_posts_list_cache", lambda: calls.append(1))
-        post, comment_id, token = await self._own_approved(client, db_session)  # auto-approve OFF
+        _post, comment_id, token = await self._own_approved(client, db_session)  # auto-approve OFF
         # The seed's approve_comment clears by contract; reset so we only count
         # clears attributable to THIS edit.
         calls.clear()
@@ -368,7 +368,7 @@ class TestEditOwnComment:
         # A whitespace-only edit used to store a blank body (re-entering
         # moderation with an empty blob) — the create path rejects it via
         # CommentBase; the edit path must agree.
-        post, comment_id, token = await self._own_approved(client, db_session)
+        _post, comment_id, token = await self._own_approved(client, db_session)
         for blank in ("   ", " \t\n "):
             resp = await client.patch(
                 f"/api/reader/me/comments/{comment_id}",
@@ -468,7 +468,7 @@ class TestEditOwnComment:
         assert (await client.get("/api/reader/me/notifications", headers=_auth(fan))).json()["total"] == 1
 
     async def test_cannot_edit_another_readers_comment(self, client, db_session):
-        _post, comment_id, token = await self._own_approved(client, db_session)
+        _post, comment_id, _unused_token = await self._own_approved(client, db_session)
         other = await _token(client, email=f"edit-other-{id(self)}@example.com", display_name="Other")
         resp = await client.patch(
             f"/api/reader/me/comments/{comment_id}",

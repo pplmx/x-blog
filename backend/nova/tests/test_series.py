@@ -131,7 +131,7 @@ async def test_series_list_post_count_visible_only(client, auth_headers):
     await _create_post(client, auth_headers, "Pub", "pub", series["id"], 0)
     await _create_post(client, auth_headers, "Draft", "draft", series["id"], 1, published=False)
     data = (await client.get("/api/series")).json()
-    match = [s for s in data if s["slug"] == series["slug"]][0]
+    match = next(s for s in data if s["slug"] == series["slug"])
     assert match["post_count"] == 1
 
 

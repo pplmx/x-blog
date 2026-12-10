@@ -8,8 +8,8 @@ from app.middleware.security import add_security_headers
 
 __all__ = [
     "RequestLoggingMiddleware",
-    "setup_logging",
-    "get_logger",
-    "add_security_headers",
     "add_cache_policy",
+    "add_security_headers",
+    "get_logger",
+    "setup_logging",
 ]

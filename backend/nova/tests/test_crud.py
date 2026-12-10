@@ -50,12 +50,12 @@ class TestGetPosts:
 
     async def test_get_posts_pagination(self, db_session):
         """Test get_posts with pagination parameters."""
-        posts, total = await crud.get_posts(db_session, skip=0, limit=5)
+        posts, _total = await crud.get_posts(db_session, skip=0, limit=5)
         assert len(posts) <= 5
 
     async def test_get_posts_include_unpublished(self, db_session):
         """Test get_posts can include unpublished posts."""
-        posts, total = await crud.get_posts(db_session, published=False)
+        posts, _total = await crud.get_posts(db_session, published=False)
         assert isinstance(posts, list)
 
     async def test_get_posts_filter_by_category(self, db_session):
@@ -261,7 +261,7 @@ class TestGetPosts:
 
     async def test_get_posts_eager_loads_relations(self, db_session):
         """Test get_posts eager loads category and tags."""
-        posts, _ = await crud.get_posts(db_session)
+        _posts, _ = await crud.get_posts(db_session)
         # Check that query options are applied (eager loading)
         # Actual content depends on data in DB
 
@@ -1098,12 +1098,12 @@ class TestSearchPosts:
         db_session.add(post)
         await db_session.commit()
 
-        posts, total = await crud.search_posts(db_session, "XYZ123")
+        _posts, total = await crud.search_posts(db_session, "XYZ123")
         assert total >= 1
 
     async def test_search_posts_pagination(self, db_session):
         """Test search_posts with pagination."""
-        posts, total = await crud.search_posts(db_session, "test", page=1, limit=5)
+        posts, _total = await crud.search_posts(db_session, "test", page=1, limit=5)
         assert isinstance(posts, list)
         assert len(posts) <= 5
 

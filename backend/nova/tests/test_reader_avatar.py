@@ -98,7 +98,7 @@ class TestUploadAvatar:
         assert (reader_module.AVATAR_DIR / name).is_file()
 
     async def test_upload_jpeg_accepted(self, client):
-        _, token, reader = await _register(client, "jpeg")
+        _, token, _reader = await _register(client, "jpeg")
         resp = await client.post(
             AVATAR,
             files={"file": ("photo.jpg", JPEG_BYTES, "image/jpeg")},

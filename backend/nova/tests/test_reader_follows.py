@@ -66,7 +66,7 @@ async def _create_post(db_session, **overrides):
 
 class TestFollowManage:
     async def test_follow_is_idempotent_and_lists_the_followed_reader(self, client):
-        a_token, a_id = await _reader(client, email="rf-a@example.com")  # the followed one
+        _a_token, a_id = await _reader(client, email="rf-a@example.com")  # the followed one
         b_token, _ = await _reader(client, email="rf-b@example.com")  # the follower
         first = await client.put(FOLLOW.format(reader_id=a_id), headers=_auth(b_token))
         assert first.status_code == 201
@@ -82,7 +82,7 @@ class TestFollowManage:
 
     async def test_unfollow_is_idempotent(self, client):
         b_token, a_id = await _reader(client)
-        _, b_id = await _reader(client)
+        _, _b_id = await _reader(client)
         await client.put(FOLLOW.format(reader_id=a_id), headers=_auth(b_token))
         assert (await client.delete(FOLLOW.format(reader_id=a_id), headers=_auth(b_token))).status_code == 204
         assert (await client.get(LIST, headers=_auth(b_token))).json()["total"] == 0
@@ -101,7 +101,7 @@ class TestFollowManage:
 
     async def test_follow_state_is_per_direction(self, client):
         a_token, a_id = await _reader(client)
-        b_token, b_id = await _reader(client)
+        b_token, _b_id = await _reader(client)
         await client.put(FOLLOW.format(reader_id=a_id), headers=_auth(b_token))
         assert (await client.get(LIST, headers=_auth(b_token))).json()["total"] == 1
         # A did NOT follow B back.
@@ -166,7 +166,7 @@ class TestCommentFanOut:
         assert f"#comment-{comment['id']}" in reader_rows[0]["url"]
 
     async def test_nobody_unrelated_gets_the_fan_out(self, client, admin_token, db_session):
-        a_token, a_id = await _reader(client, email="rf-fanout-c@example.com")
+        a_token, _a_id = await _reader(client, email="rf-fanout-c@example.com")
         c_token, _ = await _reader(client, email="rf-fanout-d@example.com")  # NOT following A
         await self._post_reader_comment(client, admin_token, db_session, a_token)
         rows = (await client.get(NOTIFS, headers=_auth(c_token))).json()["items"]

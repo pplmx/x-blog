@@ -92,7 +92,7 @@ async def main() -> None:
                 decision = await decide_term_route(db, term, settings.search_router_candidate_limit, now)
                 _, total = await search_posts(db, term, limit=1)
                 print(
-                    f"  {label:<18} {term:<12} candidate={str(decision.candidate_count):>7} "
+                    f"  {label:<18} {term:<12} candidate={decision.candidate_count!s:>7} "
                     f"hits={total:>6} route={decision.reason}"
                 )
 
@@ -126,7 +126,7 @@ async def main() -> None:
                         n=2,
                     )
                     print(
-                        f"  {term:<12} {threshold:>9} {str(decision.candidate_count):>9} {decision.reason:<16} {ms:>9.2f}"
+                        f"  {term:<12} {threshold:>9} {decision.candidate_count!s:>9} {decision.reason:<16} {ms:>9.2f}"
                     )
     finally:
         await engine.dispose()

@@ -70,7 +70,7 @@ async def readiness_check(
             await conn.execute(text("SELECT 1"))
         checks["database"] = "ok"
     except Exception as e:
-        checks["database"] = f"error: {str(e)}"
+        checks["database"] = f"error: {e!s}"
         return ReadyResponse(
             status="not_ready",
             checks=checks,

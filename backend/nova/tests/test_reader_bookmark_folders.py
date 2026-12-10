@@ -193,7 +193,7 @@ class TestAssignAndFilter:
 
         # Folder counts reflect the assignment.
         folders = (await client.get(FOLDERS, headers=_auth(token))).json()["items"]
-        assert [f for f in folders if f["id"] == fid][0]["count"] == 1
+        assert next(f for f in folders if f["id"] == fid)["count"] == 1
 
     async def test_clear_folder_assignment(self, client, db_session):
         token = await _token(client)

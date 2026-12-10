@@ -981,7 +981,7 @@ class TestAdminComments:
 
     async def test_list_comments(self, client, auth_headers, db_session):
         """Test listing all comments."""
-        comment, post = await self._create_comment(db_session)
+        _comment, post = await self._create_comment(db_session)
 
         response = await client.get("/api/admin/comments", headers=auth_headers)
         assert response.status_code == 200

@@ -1008,7 +1008,7 @@ class TestMentionNotifications:
     async def test_mention_boundary_does_not_partial_match_shorter_names(self, client, db_session, auth_headers):
         # "Ri" must NOT be notified by "@Riki..." — resolution is boundary-exact
         # (a naive `"@Ri" in content` substring would misfire on the longer name).
-        ri_token, ri_id = await self._register_named(client, "ri@example.com", "Ri")
+        _ri_token, ri_id = await self._register_named(client, "ri@example.com", "Ri")
         await self._register_named(client, "riki@example.com", "Riki")
 
         author_token = await _token(client, email="boundary@example.com")

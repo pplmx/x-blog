@@ -87,8 +87,8 @@ class TestAdminFlagged:
         return post, c["id"]
 
     async def test_admin_list_flagged(self, client, db_session, auth_headers):
-        post_f, cid_f = await self._flagged_comment(client, db_session, "flag-f")
-        post_c, cid_c = await self._comment_and_no_flag(client, db_session, "flag-c")
+        _post_f, cid_f = await self._flagged_comment(client, db_session, "flag-f")
+        _post_c, cid_c = await self._comment_and_no_flag(client, db_session, "flag-c")
 
         flagged = (await client.get("/api/admin/comments", params={"flagged": True}, headers=auth_headers)).json()
         item = next((i for i in flagged["items"] if i["id"] == cid_f), None)
@@ -106,7 +106,7 @@ class TestAdminFlagged:
         return post, c["id"]
 
     async def test_dismiss_flags(self, client, db_session, auth_headers):
-        post, cid = await self._flagged_comment(client, db_session, "flag-dismiss")
+        _post, cid = await self._flagged_comment(client, db_session, "flag-dismiss")
         resp = await client.delete(f"/api/admin/comments/{cid}/flags", headers=auth_headers)
         assert resp.status_code == 200
         assert resp.json() == {"comment_id": cid, "removed": 1}

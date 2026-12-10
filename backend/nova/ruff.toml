@@ -12,9 +12,15 @@ select = [
     "UP", # pyupgrade
     "ARG001", # unused arguments in functions
     "SIM",   # flake8-simplify
-    # "RUF",   # Ruff-specific rules
-    "PTH",   # pathlib best practice
-    "FAST",  # FastAPI-specific checks
+    "PTH",     # pathlib best practice
+    "FAST",    # FastAPI-specific checks
+    # Curated RUF subset. Full RUF is not enabled: RUF001-003 flag the
+    # intentional localized text, RUF012 is dominated by test sinks, and
+    # RUF100 would delete explanatory suppressions for rules we do not enable.
+    "RUF010",  # explicit f-string conversion
+    "RUF015",  # avoid single-element list allocations
+    "RUF022",  # sorted __all__
+    "RUF059",  # unused unpacked variables
 ]
 
 ignore = [
