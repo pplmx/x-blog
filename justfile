@@ -131,11 +131,17 @@ api-check:
     (cd frontend/aura && sh api/gen-api.sh "$tmp/openapi.json" "$tmp/schema.d.ts" >/dev/null)
     diff -u frontend/aura/api/generated/schema.d.ts "$tmp/schema.d.ts"
 
+# Verify the committed lockfiles still match their manifests. CI uses frozen
+# installs; this keeps the same failure visible before a push.
+lock-check:
+    cd backend/nova && uv lock --check
+    cd frontend/aura && pnpm install --frozen-lockfile --ignore-scripts
+
 # Hermetic local CI gate (pre-push): everything that can run without external
 # services. The OSV/npm advisory audit is network-bound and runs in CI instead;
 # use `just ci-full` when you want to include it locally. caddy-check needs the
 # global `caddy` binary (mise u -g caddy).
-ci: fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build
+ci: lock-check fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build
 
 # Full local CI mirror including the remote dependency audit (needs network).
 ci-full: ci audit

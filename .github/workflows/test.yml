@@ -26,10 +26,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
+      - name: Verify backend lockfile
+        run: |
+          cd backend/nova
+          uv lock --check
+
       - name: Backend lint, format, and markdown check
         run: |
           cd backend/nova
-          uv sync
+          uv sync --frozen
           uvx ruff check .
           uvx ruff format --check .
           cd ../..
@@ -107,7 +112,7 @@ jobs:
       - name: Live Valkey integration tests
         run: |
           cd backend/nova
-          uv sync
+          uv sync --frozen
           VALKEY_URL=redis://localhost:6379/0 \
             uv run pytest -o addopts="" tests/test_valkey_integration.py
 
@@ -134,7 +139,7 @@ jobs:
       - name: Frontend check, typecheck, and build
         run: |
           cd frontend/aura
-          pnpm install
+          pnpm install --frozen-lockfile
           pnpm check
           pnpm typecheck
           pnpm build
@@ -177,7 +182,7 @@ jobs:
       - name: Seed database
         run: |
           cd backend/nova
-          uv sync
+          uv sync --frozen
           DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
           APP_ENV=development \
           ADMIN_PASSWORD=admin123 \
@@ -213,7 +218,7 @@ jobs:
       - name: Install frontend dependencies
         run: |
           cd frontend/aura
-          pnpm install
+          pnpm install --frozen-lockfile
 
       - name: Install Playwright browser
         run: |

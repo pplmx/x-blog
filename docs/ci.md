@@ -31,6 +31,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   (it falls back to latest when no root `required-version` is declared), and
   the backend image uses the official curl installer. `uv.lock` is the
   dependency contract; this accepts resolver drift for always-current tooling.
+- CI installs frozen (`uv sync --frozen`, `pnpm install --frozen-lockfile`);
+  `just ci` starts with `lock-check` so a manifest/lock mismatch cannot pass
+  locally while the runner silently re-resolves it.
 - The Docker base image tags still pin Node/Python explicitly because `FROM`
   cannot read a project manifest; those tags are the only duplicated runtime
   pins.
@@ -57,16 +60,19 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   multi-document YAML.
 - ty's hook keeps `--python .venv` explicit because prek's sandbox sets
   `VIRTUAL_ENV` to its own environment, which hides FastAPI/SQLAlchemy.
-- The `uv-lock` hook runs in `backend/nova`; the repo root has no
-  `pyproject.toml`.
+- The `uv-lock` hook is pinned by `uv-pre-commit` (`0.13.13`), so lock
+  regeneration is reproducible and independent of the host's `uv`. CI's
+  `uv lock --check` runs the current `uv` against the committed lockfile to
+  catch a lock the newer resolver cannot reproduce.
 - The pre-push `ci-gate` checks the whole repo, so `pass_filenames: false`
   prevents prek from launching one full CI run per changed-file batch.
 
 ## Docker image notes
 
 - Backend image carries `tzdata` for `ZoneInfo` in reader-history analytics.
-- uv is version-pinned in the image so the lockfile resolver cannot change
-  mid-release; runtime dependencies only (`--no-dev`).
+- The backend image installs the latest uv with the official curl installer,
+  then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
+  reproducibility boundary; the resolver is intentionally unpinned.
 - The frontend image installs pnpm explicitly because Node 26 no longer ships
   corepack. `pnpm-workspace.yaml` is copied so the approved esbuild build runs.
 - `--ignore-scripts` avoids `nuxt prepare` before `nuxt.config.ts` exists; the
