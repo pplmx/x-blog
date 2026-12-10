@@ -192,15 +192,15 @@ catalogs:
 
 overrides:
   ansi-regex@<6: ^5.0.1
-  fflate@<0.8.3: 0.8.3
-  fflate@0.7.3: 0.8.3
-  glob@<14.0.7: 14.0.7
-  ini@1.3.4: 1.3.6
-  minimatch@<11.0.8: 11.0.10
+  fflate@<0.8.3: 0.8.4
+  fflate@0.7.3: 0.8.4
+  glob@<14.0.7: 14.0.9
+  ini@1.3.4: 1.3.8
+  minimatch@<11.0.8: 11.0.12
   katex@<0.19.1: 0.19.1
   nanoid@<3.3.18: ^3.3.18
   postcss: ^8.5.23
-  tar@<8: 8.1.3
+  tar@<8: 8.1.7
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest@*: 5.1.2
 
@@ -3241,9 +3241,6 @@ packages:
   fetchdts@0.2.2:
     resolution: {integrity: sha512-K1uYQ9JMv2/r7gCMC+J8uX1YfRqakhgq0/38nvlDNgJf0DUif/Qhu+Za8j+cH2JMauziN0YO2QfcoVvSdfzgzQ==}
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
-
   fflate@0.8.4:
     resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
@@ -3326,10 +3323,6 @@ packages:
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
     engines: {node: '>= 6'}
-
-  glob@14.0.7:
-    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
-    engines: {node: 18 || 20 || >=22}
 
   glob@14.0.9:
     resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
@@ -3439,8 +3432,8 @@ packages:
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
 
-  ini@1.3.6:
-    resolution: {integrity: sha512-IZUoxEjNjubzrmvzZU4lKP7OnYmX72XRl3sqkfJhBKweKi5rnGi5+IUdlj/H1M+Ip5JQ1WzaDMOBRY90Ajc5jg==}
+  ini@1.3.8:
+    resolution: {integrity: sha512-JV/yugV2uzW5iMRSiZAyDtQd+nxtUnjeLt0acNdw98kKLrvuRVyB80tsREOE7yvGVgalhZ6RNXCmEHkUKBKxew==}
 
   internal-slot@1.1.0:
     resolution: {integrity: sha512-4gd7VpWNQNB4UKKCFFVcp1AVv+FMOgs9NKzjHKusc8jTMhd5eL1NqQqOpE0KzMds804/yHlglp3uxgluOqAPLw==}
@@ -3803,10 +3796,6 @@ packages:
     resolution: {integrity: sha512-ikRzZ2RwbUVDyL9SsU0f2Phcmav4yq5r8faH5ZZKHtOZrMBLnrQOrj0uvqZ5R1uQnj+RO7Wcklw/lAf81mP9LQ==}
     engines: {node: '>=16'}
     hasBin: true
-
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
-    engines: {node: 20 || >=22}
 
   minimatch@11.0.12:
     resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
@@ -4472,8 +4461,8 @@ packages:
   tar-stream@3.3.0:
     resolution: {integrity: sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA==}
 
-  tar@8.1.3:
-    resolution: {integrity: sha512-fHIMw03Uyq1N9ZKZhNjz3lEgr/vvZ8FtkVMxkXVSNFnNGZiSeEelLsP3RkVEq8kZbyT7u8schJSKAuMZpyOIEg==}
+  tar@8.1.7:
+    resolution: {integrity: sha512-3UV/00hTZUoslA2syKZQlFlQwxNwy40Qcy3YCKBV3dOCkhbseSsF3GtTRXoFAoJXFtfm7QrBM0nkfj0CQED+AQ==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -5552,7 +5541,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
-      tar: 8.1.3
+      tar: 8.1.7
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -6275,7 +6264,7 @@ snapshots:
 
   '@shuding/opentype.js@1.4.0-beta.0':
     dependencies:
-      fflate: 0.8.3
+      fflate: 0.8.4
       string.prototype.codepointat: 0.2.1
 
   '@sindresorhus/is@7.2.0': {}
@@ -7318,7 +7307,7 @@ snapshots:
 
   config-chain@1.1.13:
     dependencies:
-      ini: 1.3.6
+      ini: 1.3.8
       proto-list: 1.2.4
 
   consola@3.4.2: {}
@@ -7662,7 +7651,7 @@ snapshots:
     dependencies:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
-      minimatch: 11.0.10
+      minimatch: 11.0.12
       semver: 7.8.6
 
   ee-first@1.1.1: {}
@@ -7803,8 +7792,6 @@ snapshots:
 
   fetchdts@0.2.2: {}
 
-  fflate@0.8.3: {}
-
   fflate@0.8.4: {}
 
   file-uri-to-path@1.0.0: {}
@@ -7876,12 +7863,6 @@ snapshots:
   glob-parent@5.1.2:
     dependencies:
       is-glob: 4.0.3
-
-  glob@14.0.7:
-    dependencies:
-      minimatch: 11.0.10
-      minipass: 7.1.3
-      path-scurry: 3.0.3
 
   glob@14.0.9:
     dependencies:
@@ -8014,7 +7995,7 @@ snapshots:
 
   inherits@2.0.4: {}
 
-  ini@1.3.6: {}
+  ini@1.3.8: {}
 
   internal-slot@1.1.0:
     dependencies:
@@ -8143,7 +8124,7 @@ snapshots:
     dependencies:
       config-chain: 1.1.13
       editorconfig: 3.0.2
-      glob: 14.0.7
+      glob: 14.0.9
       js-cookie: 3.0.8
       nopt: 10.0.1
 
@@ -8345,11 +8326,6 @@ snapshots:
       mime-db: 1.54.0
 
   mime@4.1.2: {}
-
-  minimatch@11.0.10:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.4
 
   minimatch@11.0.12:
     dependencies:
@@ -8948,7 +8924,7 @@ snapshots:
 
   readdir-glob@3.0.0:
     dependencies:
-      minimatch: 11.0.10
+      minimatch: 11.0.12
 
   readdirp@5.1.1: {}
 
@@ -9087,7 +9063,7 @@ snapshots:
       css-to-react-native: 3.2.0
       emoji-regex-xs: 2.0.1
       escape-html: 1.0.3
-      fflate: 0.8.3
+      fflate: 0.8.4
       harfbuzzjs: 0.10.0
       linebreak: 1.1.0
       parse-css-color: 0.2.1
@@ -9322,7 +9298,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.3: {}
+  tar@8.1.7: {}
 
   teex@1.0.1:
     dependencies:

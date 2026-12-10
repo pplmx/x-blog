@@ -1,5 +1,5 @@
 # Build stage
-FROM node:26.14.0-alpine3.24 AS base
+FROM node:26.15.0-alpine3.24 AS base
 WORKDIR /app
 
 # Keep this exact tag on a live official-images manifest: pruned tags break
@@ -28,7 +28,7 @@ ENV NUXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 # Nitro's .output is self-contained; pnpm is not needed at runtime.
-FROM node:26.14.0-alpine3.24 AS runner
+FROM node:26.15.0-alpine3.24 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
