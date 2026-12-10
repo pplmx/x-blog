@@ -1,9 +1,13 @@
 # Build stage
 FROM node:26.14.0-alpine3.24 AS base
+WORKDIR /app
 
 # Keep this exact tag on a live official-images manifest: pruned tags break
-# buildx. Node 26 no longer ships corepack, so install the pinned pnpm directly.
-RUN npm install -g pnpm@12.28.0
+# buildx. Node 26 no longer ships corepack, so install the pnpm version declared
+# in package.json instead of duplicating it here.
+COPY package.json ./
+RUN PNPM_VERSION="$(node -p 'require("./package.json").packageManager.split("@").pop()')" \
+    && npm install -g "pnpm@${PNPM_VERSION}"
 
 FROM base AS deps
 WORKDIR /app

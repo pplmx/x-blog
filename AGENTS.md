@@ -8,11 +8,12 @@ to be productive. Workflow notes live in `docs/agents/` (`issue-tracker.md`,
 
 Monorepo with two apps:
 
-- `backend/nova` — FastAPI + SQLAlchemy 2 (Python 3.14, managed via `uv`).
-  Source in `app/`; tests in `tests/`; Alembic migrations in `migrations/`.
-- `frontend/aura` — Nuxt 4 + Vue (pnpm). App in `app/`, e2e in `e2e/`, unit
-  tests in `tests/`, static assets in `public/` (service worker lives at
-  `public/sw.js`).
+- `backend/nova` — Nova, the FastAPI + SQLAlchemy 2 backend (Python 3.14,
+  managed via `uv`). Source in `app/`; tests in `tests/`; Alembic migrations in
+  `migrations/`.
+- `frontend/aura` — Aura, the Nuxt 4 + Vue frontend (pnpm). App in `app/`, e2e
+  in `e2e/`, unit tests in `tests/`, static assets in `public/` (service worker
+  lives at `public/sw.js`).
 - `infra` — deployment-side files that nothing discovers by path: the host
   reverse proxy config (`caddy/Caddyfile`). Its `README.md` lists what must stay
   outside (workflows, justfile, compose file, Dockerfiles, per-tool configs)

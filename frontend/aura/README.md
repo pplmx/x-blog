@@ -1,4 +1,4 @@
-# Nuxt Frontend
+# Aura
 
 The Nuxt 4 frontend for X-Blog.
 

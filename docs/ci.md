@@ -18,8 +18,15 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
 ## Workflow notes
 
-- `setup-uv` must use the same uv version as `backend/nova/Dockerfile`; that is
-  the resolver that produced `uv.lock`.
+- Tool versions come from project manifests, not workflow literals:
+  `setup-python` reads `requires-python`, `setup-uv` reads
+  `[tool.uv] required-version`, `pnpm/action-setup` reads `packageManager`, and
+  `setup-node` reads `engines.node`. Both `backend/nova/pyproject.toml` and
+  `frontend/aura/package.json` are inside their build contexts, so the same
+  pnpm and uv versions also drive the Docker images.
+- The Docker base image tags still pin Node/Python explicitly because `FROM`
+  cannot read a project manifest; those tags are the only duplicated runtime
+  pins.
 - Ruff, ty, and rumdl are invoked ephemerally (`uvx`) because they are global
   tools, not project dependencies. Run them from the directory that owns their
   config (`backend/nova` or the repo root for rumdl).

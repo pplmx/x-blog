@@ -12,10 +12,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-# Pin the resolver that produced uv.lock.
-RUN pip install --no-cache-dir uv==0.13.13
-
+# Install the resolver named by [tool.uv].required-version so CI, local runs,
+# and this image cannot drift onto different lockfile resolvers.
 COPY pyproject.toml uv.lock ./
+RUN UV_VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["required-version"])')" \
+    && pip install --no-cache-dir "uv${UV_VERSION}"
+
 ENV UV_COMPILE_BYTECODE=1
 RUN uv sync --frozen --no-dev
 

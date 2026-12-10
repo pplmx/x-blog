@@ -15,12 +15,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version-file: backend/nova/pyproject.toml
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: '0.13.13'
+          version-file: backend/nova/pyproject.toml
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
@@ -78,12 +78,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version-file: backend/nova/pyproject.toml
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: '0.13.13'
+          version-file: backend/nova/pyproject.toml
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
@@ -111,12 +111,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version-file: backend/nova/pyproject.toml
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: '0.13.13'
+          version-file: backend/nova/pyproject.toml
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
@@ -135,12 +135,12 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
-          version: '12.28.0'
+          package_json_file: frontend/aura/package.json
 
       - name: Setup Node
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26'
+          node-version-file: frontend/aura/package.json
           cache: 'pnpm'
           cache-dependency-path: frontend/aura/pnpm-lock.yaml
 
@@ -184,24 +184,24 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14'
+          python-version-file: backend/nova/pyproject.toml
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
-          version: '12.28.0'
+          package_json_file: frontend/aura/package.json
 
       - name: Setup Node
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26'
+          node-version-file: frontend/aura/package.json
           cache: 'pnpm'
           cache-dependency-path: frontend/aura/pnpm-lock.yaml
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: '0.13.13'
+          version-file: backend/nova/pyproject.toml
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
