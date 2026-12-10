@@ -52,7 +52,10 @@ export function useUpload() {
 			}
 
 			const data = await res.json();
-			return data.url;
+			const url = typeof data.url === "string" ? data.url : "";
+			const width = Number(data.width);
+			const height = Number(data.height);
+			return url && width > 0 && height > 0 ? `${url}?w=${width}&h=${height}` : url;
 		} catch (err) {
 			error.value = err instanceof Error ? err.message : "Upload failed";
 			return null;

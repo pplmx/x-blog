@@ -39,6 +39,8 @@ async def test_upload_image_success(client, auth_headers):
     data = response.json()
     assert "url" in data
     assert data["url"].startswith("/static/uploads/")
+    assert data["width"] == 2
+    assert data["height"] == 2
 
 
 async def test_upload_jpeg_success(client, auth_headers):

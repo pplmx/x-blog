@@ -106,8 +106,9 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   the route budget rather than hiding behind the welcome post's code.
 - Markdown images with explicit `?w=`/`?h=` query dimensions (and raw HTML
   `width`/`height`) now emit intrinsic attributes, reserving layout space where
-  the author supplied dimensions. Uploaded images without metadata remain the
-  accepted lazy-load CLS case.
+  dimensions are known. New uploads return dimensions and the editor appends
+  them to the markdown URL; older uploaded images whose content has no
+  dimensions remain the accepted lazy-load CLS case.
 - Keyset pagination is deliberately not wired yet: at 50k posts the measured
   `skip=3000` page is ~95 ms, and the existing page-number API is the contract
   the feed/search UI and deep links rely on. Revisit when a 100k+ profile or a

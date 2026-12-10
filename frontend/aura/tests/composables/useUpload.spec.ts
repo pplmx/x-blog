@@ -47,6 +47,21 @@ describe("useUpload", () => {
 		);
 	});
 
+	it("appends declared image dimensions to the returned markdown URL", async () => {
+		const fakeUrl = "/static/uploads/2026/07/sized.jpg";
+		globalThis.fetch = vi.fn().mockResolvedValue({
+			ok: true,
+			json: () => Promise.resolve({ url: fakeUrl, width: 800, height: 400 }),
+		});
+		localStorage.setItem("admin_token", "test-token");
+
+		const { useUpload } = await import("~/composables/useUpload");
+		const { uploadImage } = useUpload();
+		const file = new File(["fake"], "sized.png", { type: "image/png" });
+
+		expect(await uploadImage(file)).toBe(`${fakeUrl}?w=800&h=400`);
+	});
+
 	it("sets error on upload failure", async () => {
 		globalThis.fetch = vi.fn().mockResolvedValue({
 			ok: false,

@@ -4,6 +4,7 @@ import re
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
@@ -101,7 +102,20 @@ async def upload_image(
     filepath = upload_dir / filename
     filepath.write_bytes(contents)
 
-    return {"url": f"/static/uploads/{now.year}/{now.month:02d}/{filename}"}
+    # Return dimensions alongside the bare URL. The editor appends ?w=&h= to
+    # the markdown URL so MarkdownContent can reserve the image box; the media
+    # library and delete API keep using the bare canonical URL.
+    width = height = None
+    try:
+        with Image.open(BytesIO(contents)) as image:
+            width, height = image.size
+    except OSError, ValueError:
+        pass
+    return {
+        "url": f"/static/uploads/{now.year}/{now.month:02d}/{filename}",
+        "width": width,
+        "height": height,
+    }
 
 
 async def _collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
