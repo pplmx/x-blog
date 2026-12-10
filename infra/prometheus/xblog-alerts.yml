@@ -80,6 +80,58 @@ groups:
           summary: "X-Blog CJK search index is not backfilled"
           description: "Routeable CJK searches have fallen back with reason=no_sidecar for 30 minutes; run `just search-index-backfill` and verify search_index_state.ready."
 
+      - alert: XBlogWebVitalsLCPPoor
+        expr: |
+          histogram_quantile(
+            0.75,
+            sum(rate(xblog_web_vital_lcp_milliseconds_bucket[30m])) by (le)
+          ) > 4000
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog LCP p75 is poor"
+          description: "Browser LCP p75 has exceeded 4 seconds for 30 minutes; inspect the post route, images, fonts and SSR payload."
+
+      - alert: XBlogWebVitalsINPPoor
+        expr: |
+          histogram_quantile(
+            0.75,
+            sum(rate(xblog_web_vital_inp_milliseconds_bucket[30m])) by (le)
+          ) > 500
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog INP p75 is poor"
+          description: "Browser INP p75 has exceeded 500 ms for 30 minutes; inspect hydration and main-thread work."
+
+      - alert: XBlogWebVitalsCLSPoor
+        expr: |
+          histogram_quantile(
+            0.75,
+            sum(rate(xblog_web_vital_cls_score_bucket[30m])) by (le)
+          ) > 0.25
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog CLS p75 is poor"
+          description: "Browser CLS p75 has exceeded 0.25 for 30 minutes; inspect late-loading media and injected content."
+
+      - alert: XBlogWebVitalsTTFBPoor
+        expr: |
+          histogram_quantile(
+            0.75,
+            sum(rate(xblog_web_vital_ttfb_milliseconds_bucket[30m])) by (le)
+          ) > 1800
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog TTFB p75 is poor"
+          description: "Browser TTFB p75 has exceeded 1.8 seconds for 30 minutes; inspect database/search latency and upstream proxies."
+
       - alert: XBlogHighRequestLatency
         expr: |
           histogram_quantile(

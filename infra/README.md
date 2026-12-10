@@ -10,9 +10,9 @@ a tool finds implicitly stays where it is (see "What is deliberately not here").
   Not part of `docker-compose.yml`; terminates TLS with ACME and proxies to the
   backend and frontend containers. `/metrics` is restricted to loopback by
   default; add the Prometheus source IP there for a remote scrape.
-- `prometheus/xblog-alerts.yml` — alert rules for the queue and worker gauges
-  exposed by the backend. Load it with `rule_files` in the operator's
-  Prometheus configuration.
+- `prometheus/xblog-alerts.yml` — alert rules for queue/worker health, request
+  latency, search routing and browser Web Vitals. Load it with `rule_files` in
+  the operator's Prometheus configuration.
 - `grafana/xblog-dashboard.json` — an importable Grafana dashboard for the
   application, queue, search-route, and web-vitals series. It expects a
   Prometheus datasource; Grafana itself is operator-managed, not part of the
