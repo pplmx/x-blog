@@ -142,3 +142,14 @@ Mermaid/ELK/Cytoscape chunks, not the entry bundle:
 `pnpm test:e2e:budget` guards these route-level numbers. Use
 `pnpm exec nuxt analyze --no-serve --json` when investigating a regression; do
 not simply raise the Vite 500 KB warning threshold.
+
+## Deferred by design (2026-12-10)
+
+- CJK router thresholds stay provisional until a real query sample exists; see
+  [`search-selectivity-sampling.md`](./search-selectivity-sampling.md). Do not
+  tune the 40,000 candidate limit against synthetic traffic.
+- Keyset pagination waits for a 100k+ profile or a page-number-free API; the
+  current deep-page cost and the page-number contract are documented above.
+- Initial-route JavaScript stays behind the Playwright budgets; the large
+  Mermaid/KaTeX chunks are intentionally lazy, so the Vite 500 KB chunk warning
+  is not a reason to raise the limit or eager-load them.
