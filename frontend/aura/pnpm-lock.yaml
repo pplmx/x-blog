@@ -191,7 +191,7 @@ catalogs:
       version: 1.10.0
 
 overrides:
-  ansi-regex@<6: ^5.0.1
+  ansi-regex@<6: ^6.0.0
   fflate@<0.8.3: 0.8.4
   fflate@0.7.3: 0.8.4
   glob@<14.0.7: 14.0.9
@@ -2450,10 +2450,6 @@ packages:
 
   alien-signals@3.2.1:
     resolution: {integrity: sha512-I8FjmltrfnDFoZedi5CG8DghVYNhzb/Ijluz7tCSJH0xpd0484Kowhbb1XDYOxfJpU1p5wnM2X54dA+IfGyD1g==}
-
-  ansi-regex@5.0.1:
-    resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
-    engines: {node: '>=8'}
 
   ansi-regex@6.6.0:
     resolution: {integrity: sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g==}
@@ -7002,8 +6998,6 @@ snapshots:
 
   alien-signals@3.2.1: {}
 
-  ansi-regex@5.0.1: {}
-
   ansi-regex@6.6.0: {}
 
   ansi-styles@4.3.0:
@@ -8869,7 +8863,7 @@ snapshots:
 
   pretty-format@27.5.1:
     dependencies:
-      ansi-regex: 5.0.1
+      ansi-regex: 6.6.0
       ansi-styles: 5.2.0
       react-is: 17.0.2
 
@@ -9261,7 +9255,7 @@ snapshots:
 
   strip-ansi@6.0.1:
     dependencies:
-      ansi-regex: 5.0.1
+      ansi-regex: 6.6.0
 
   strip-ansi@7.2.0:
     dependencies:

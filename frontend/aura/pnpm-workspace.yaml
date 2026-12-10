@@ -43,7 +43,7 @@ minimumReleaseAgeExclude:
 # of a vulnerable version is re-mapped (pnpm keeps exact-resolved instances
 # unless the exact key is also overridden).
 overrides:
-  ansi-regex@<6: ^5.0.1
+  ansi-regex@<6: ^6.0.0
   fflate@<0.8.3: 0.8.4
   fflate@0.7.3: 0.8.4
   glob@<14.0.7: 14.0.9
