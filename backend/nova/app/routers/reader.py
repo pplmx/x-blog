@@ -882,9 +882,12 @@ class ReaderEmailChangeConfirm(BaseModel):
 
 
 class ReaderPasswordChangeResponse(BaseModel):
-    access_token: str
-    token_type: str
+    access_token: str | None = None
+    token_type: str | None = None
     reader: ReaderProfile
+    # A reset never bypasses an enabled second factor; the client should send
+    # the reader to /login instead of treating this response as a session.
+    two_factor_required: bool = False
 
 
 class ReaderPasswordResetRequest(BaseModel):
@@ -1190,15 +1193,12 @@ async def confirm_password_reset(
     payload: ReaderPasswordResetConfirm,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Redeem a reset token: set a new password, revoke every session, and log in.
+    """Redeem a reset token: set a new password and revoke every session.
 
-    ``get_reader_for_password_reset`` rejects expired/tampered/wrong-audience
-    tokens and tokens older than the reader's current password epoch. On
-    success the password is set and ``token_version`` is bumped (one bump — the
-    password epoch the new token is issued under), which invalidates every
-    previously issued reader JWT *and* this reset token (its ``ver`` no longer
-    matches). The reader is auto-logged-in with a fresh token, mirroring
-    register/password-change UX.
+    A non-2FA reader is auto-logged-in; a 2FA-enabled reader gets no access
+    token and must complete the normal password + TOTP login step. The reset
+    itself bumps ``token_version``, invalidating every old reader JWT and the
+    used reset token.
     """
     try:
         reader, access_token = await reader_service.confirm_password_reset(db, payload.token, payload.new_password)
@@ -1208,8 +1208,9 @@ async def confirm_password_reset(
         raise HTTPException(status_code=400, detail=str(e)) from None
     return {
         "access_token": access_token,
-        "token_type": "bearer",
+        "token_type": "bearer" if access_token else None,
         "reader": ReaderProfile.model_validate(reader),
+        "two_factor_required": bool(reader.two_factor_enabled),
     }
 
 

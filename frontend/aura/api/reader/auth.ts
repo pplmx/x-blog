@@ -6,6 +6,8 @@ export type ReaderProfile = Schema<"ReaderProfile">;
 
 export type ReaderLoginResponse = Schema<"ReaderLoginResponse">;
 
+export type ReaderPasswordChangeResponse = Schema<"ReaderPasswordChangeResponse">;
+
 /**
  * Reader self-registration (auto-login on the backend).
  * Retains the reactive query-style return ({ data, error, ... } refs) because
@@ -61,11 +63,11 @@ export function requestPasswordReset(body: { email: string }) {
 }
 
 /**
- * Redeem a password-reset token. Same ref-based contract as login/register:
- * on success the backend returns a fresh reader session (auto-login).
+ * Redeem a password-reset token. A non-2FA reader gets a fresh auto-login
+ * session; a 2FA-enabled reader gets no access token and must sign in again.
  */
 export function confirmPasswordReset(body: { token: string; new_password: string }) {
-	return query<ReaderLoginResponse>("/api/reader/password-reset/confirm", {
+	return query<ReaderPasswordChangeResponse>("/api/reader/password-reset/confirm", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body,

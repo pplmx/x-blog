@@ -5,6 +5,7 @@
 -->
 <script setup lang="ts">
 import { ref } from "vue";
+import { adminLogin2FA } from "~~/api/admin/auth";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
 
 definePageMeta({ layout: "admin" });
@@ -18,6 +19,9 @@ const username = ref("");
 const password = ref("");
 const error = ref<string | null>(null);
 const isPending = ref(false);
+const twoFactorStep = ref(false);
+const mfaToken = ref("");
+const twoFactorCode = ref("");
 
 // Session-expired return landing: the transport's admin-401 handler
 // carries the path the operator was editing via ?next= when their session died
@@ -56,25 +60,15 @@ async function handleLogin() {
 			return;
 		}
 
+		if (data.value?.two_factor_required && data.value.mfa_token) {
+			mfaToken.value = data.value.mfa_token;
+			twoFactorStep.value = true;
+			twoFactorCode.value = "";
+			return;
+		}
+
 		if (data.value?.access_token) {
-			login(data.value.access_token);
-			// Persist the admin role so the role-aware UI (admin layout) can hide
-			// superuser-only sections for editors. Read from /me (authoritative);
-			// on failure keep a superuser default (the backend enforces anyway).
-			try {
-				if (typeof localStorage?.setItem === "function") {
-					localStorage.setItem("admin_role", "superuser");
-					const config = useRuntimeConfig();
-					const apiUrl = (config.public.apiUrl || "").replace(/\/+$/, "");
-					const me = await $fetch<{ role: string }>(`${apiUrl}/api/admin/me`, {
-						headers: { Authorization: `Bearer ${data.value.access_token}` },
-					}).catch(() => null);
-					if (me?.role) localStorage.setItem("admin_role", me.role);
-				}
-			} catch {
-				/* keep superuser default */
-			}
-			navigateTo(postLoginTarget.value, { replace: true });
+			await completeLogin(data.value.access_token);
 		} else {
 			error.value = t("admin.login.errors.noToken");
 		}
@@ -83,6 +77,52 @@ async function handleLogin() {
 	} finally {
 		isPending.value = false;
 	}
+}
+
+async function completeLogin(accessToken: string) {
+	login(accessToken);
+	// Persist the admin role so the role-aware UI (admin layout) can hide
+	// superuser-only sections for editors. Read from /me (authoritative);
+	// on failure keep a superuser default (the backend enforces anyway).
+	try {
+		if (typeof localStorage?.setItem === "function") {
+			localStorage.setItem("admin_role", "superuser");
+			const config = useRuntimeConfig();
+			const apiUrl = (config.public.apiUrl || "").replace(/\/+$/, "");
+			const me = await $fetch<{ role: string }>(`${apiUrl}/api/admin/me`, {
+				headers: { Authorization: `Bearer ${accessToken}` },
+			}).catch(() => null);
+			if (me?.role) localStorage.setItem("admin_role", me.role);
+		}
+	} catch {
+		/* keep superuser default */
+	}
+	await navigateTo(postLoginTarget.value, { replace: true });
+}
+
+async function handleTwoFactorLogin() {
+	if (isPending.value || !mfaToken.value || !twoFactorCode.value) return;
+	error.value = null;
+	isPending.value = true;
+	try {
+		const result = await adminLogin2FA(mfaToken.value, twoFactorCode.value.trim());
+		if (!result.access_token) {
+			error.value = t("admin.login.errors.invalidCode");
+			return;
+		}
+		await completeLogin(result.access_token);
+	} catch {
+		error.value = t("admin.login.errors.invalidCode");
+	} finally {
+		isPending.value = false;
+	}
+}
+
+function cancelTwoFactor() {
+	twoFactorStep.value = false;
+	mfaToken.value = "";
+	twoFactorCode.value = "";
+	error.value = null;
 }
 </script>
 
@@ -119,7 +159,7 @@ async function handleLogin() {
 				</p>
 			</div>
 
-			<form @submit.prevent="handleLogin" class="space-y-5">
+			<form v-if="!twoFactorStep" @submit.prevent="handleLogin" class="space-y-5">
 				<div>
 					<label
 						for="admin-username"
@@ -174,6 +214,55 @@ async function handleLogin() {
 					<span v-else>{{ t("admin.login.login") }}</span>
 				</button>
 			</form>
+
+			<form v-else @submit.prevent="handleTwoFactorLogin" class="space-y-5">
+				<p class="text-sm text-gray-600 dark:text-gray-300">
+					{{ t("admin.login.twoFactorSubtitle") }}
+				</p>
+				<div>
+					<label
+						for="admin-two-factor-code"
+						class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+						>{{ t("admin.login.twoFactorCode") }}
+					</label>
+					<input
+						id="admin-two-factor-code"
+						v-model="twoFactorCode"
+						type="text"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength="8"
+						required
+						:placeholder="t('admin.login.twoFactorCodePlaceholder')"
+						class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors text-center tracking-[0.5em] font-mono"
+					/>
+				</div>
+				<div
+					v-if="error"
+					class="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
+				>
+					<p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+				</div>
+				<button
+					type="submit"
+					:disabled="isPending || !twoFactorCode"
+					class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
+				>
+					<span v-if="isPending" class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+						{{ t("admin.login.verifying") }}
+					</span>
+					<span v-else>{{ t("admin.login.verify") }}</span>
+				</button>
+				<button
+					type="button"
+					class="w-full text-sm text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-300"
+					@click="cancelTwoFactor"
+				>
+					{{ t("admin.login.twoFactorBack") }}
+				</button>
+			</form>
+
 			<div class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 text-center">
 				<NuxtLink
 					to="/"

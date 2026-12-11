@@ -40,8 +40,37 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str
+    """Admin login result.
+
+    Password-only accounts get ``access_token``. A 2FA-enabled admin gets
+    ``two_factor_required`` plus a short-lived ``mfa_token`` instead; the code
+    step exchanges it for the real token.
+    """
+
+    access_token: str | None = None
+    token_type: str | None = None
+    two_factor_required: bool = False
+    mfa_token: str | None = None
+
+
+class AdminLogin2FA(BaseModel):
+    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+
+
+class AdminTwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+
+
+class AdminTwoFactorEnable(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+
+
+class AdminTwoFactorDisable(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
 
 
 class UserCreate(BaseModel):
@@ -98,6 +127,7 @@ class UserResponse(BaseModel):
     display_name: str | None = None
     bio: str | None = None
     avatar_url: str | None = None
+    two_factor_enabled: bool = False
 
 
 # A valid bcrypt hash of a random throwaway password, at the same cost as a
@@ -135,6 +165,30 @@ async def login(
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user.two_factor_enabled:
+        return {
+            "two_factor_required": True,
+            "mfa_token": auth.create_admin_2fa_token(user.id, token_version=user.token_version or 0),
+        }
+    access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/login/2fa", response_model=LoginResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def login_2fa(
+    request: Request,  # noqa: ARG001
+    payload: AdminLogin2FA,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Exchange a short-lived 2FA challenge and a TOTP code for an admin token."""
+    user = await auth.get_admin_for_2fa(payload.mfa_token, db)
+    if user is None or not auth.verify_totp(user.two_factor_secret or "", payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -147,6 +201,53 @@ def get_current_user_profile(_current_user: Annotated[auth.User, Depends(get_cur
     see superuser-only sections (users/export).
     """
     return _current_user
+
+
+@router.post("/me/2fa/setup", response_model=AdminTwoFactorSetupResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def setup_two_factor(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    try:
+        return await admin_service.setup_two_factor(db, current_user)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/me/2fa/enable", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def enable_two_factor(
+    request: Request,  # noqa: ARG001
+    payload: AdminTwoFactorEnable,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    try:
+        return await admin_service.enable_two_factor(db, current_user, payload.current_password, payload.code)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/me/2fa/disable", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def disable_two_factor(
+    request: Request,  # noqa: ARG001
+    payload: AdminTwoFactorDisable,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    try:
+        return await admin_service.disable_two_factor(db, current_user, payload.current_password, payload.code)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")

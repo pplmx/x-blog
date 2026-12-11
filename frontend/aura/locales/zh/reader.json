@@ -83,7 +83,9 @@
 			"errors": {
 				"network": "网络错误，请重试。"
 			},
-			"goAccount": "前往我的账户"
+			"goAccount": "前往我的账户",
+			"twoFactorNote": "密码已更新。请使用新密码和身份验证器验证码重新登录。",
+			"goLogin": "去登录"
 		},
 		"commentManage": {
 			"seoTitle": "管理你的评论",

@@ -124,6 +124,11 @@ class User(Base):
     # Bumped on password change so previously-issued JWTs are invalidated
     # immediately (checked in get_current_user).
     token_version: Mapped[int | None] = mapped_column(Integer, default=0)
+    # Admin TOTP 2FA mirrors the reader flow: the seed is stored only on the
+    # account row, the enabled flag is what makes login demand a code, and
+    # neither field is ever serialized to a public response.
+    two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    two_factor_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
@@ -295,11 +300,11 @@ async def get_reader_for_password_reset(token: str, db: AsyncSession) -> ReaderA
     return reader
 
 
-# 2FA challenge-token audience: a further audience apart from admin/reader/
-# password-reset so a challenge token can never act as any other credential.
-# It only unlocks /login/2fa for the reader it names, and only while it is
-# fresh — see TWO_FACTOR_EXPIRE_MINUTES below.
+# 2FA challenge-token audiences: separate from admin/reader/password-reset so
+# a challenge token can never act as any other credential. They only unlock
+# the matching /login/2fa step and expire after TWO_FACTOR_EXPIRE_MINUTES.
 READER_2FA_AUDIENCE = "x-blog-reader-2fa"
+ADMIN_2FA_AUDIENCE = "x-blog-admin-2fa"
 # Lifetime of a reader 2FA challenge token. Short: it is carried implicitly by
 # the browser through the second login step, and a long-lived token would widen
 # the replay window if it leaked before the code is entered.
@@ -318,6 +323,44 @@ def create_reader_2fa_token(reader_id: int, token_version: int = 0) -> str:
     to_encode: dict = {"sub": str(reader_id), "ver": token_version, "aud": READER_2FA_AUDIENCE}
     to_encode["exp"] = datetime.now(UTC) + timedelta(minutes=TWO_FACTOR_EXPIRE_MINUTES)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_admin_2fa_token(user_id: int, token_version: int = 0) -> str:
+    """Create a short-lived admin 2FA challenge token.
+
+    The audience keeps it out of every access-token guard; the ``ver`` claim
+    ties it to the password epoch so a password change kills outstanding
+    challenges.
+    """
+    to_encode: dict = {"sub": str(user_id), "ver": token_version, "aud": ADMIN_2FA_AUDIENCE}
+    to_encode["exp"] = datetime.now(UTC) + timedelta(minutes=TWO_FACTOR_EXPIRE_MINUTES)
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+async def get_admin_for_2fa(token: str, db: AsyncSession) -> User | None:
+    """Resolve the admin a valid 2FA challenge token names, else None.
+
+    Mirrors ``get_reader_for_2fa``: the token must carry the admin-2FA
+    audience, the current token version, and the account must still have 2FA
+    enabled. A challenge issued before the flag was turned off therefore fails
+    closed.
+    """
+    payload = _decode_payload(token, audience=ADMIN_2FA_AUDIENCE)
+    if payload is None or payload.get("aud") != ADMIN_2FA_AUDIENCE:
+        return None
+    user_id = payload.get("sub")
+    if user_id is None:
+        return None
+    token_version = payload.get("ver", 0)
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if (
+        user is None
+        or user.role not in ADMIN_ROLES
+        or user.two_factor_enabled is False
+        or token_version != (user.token_version or 0)
+    ):
+        return None
+    return user
 
 
 async def get_reader_for_2fa(token: str, db: AsyncSession) -> ReaderAccount | None:
@@ -415,7 +458,9 @@ async def get_current_user(
     # against future decode-option changes, and is list-aware so a list-form
     # aud claim (["x-blog-reader", ...]) is also rejected.
     aud = payload.get("aud")
-    if aud == READER_AUDIENCE or (isinstance(aud, list) and READER_AUDIENCE in aud):
+    # Any audience-bearing token is a purpose-scoped credential (reader,
+    # password-reset, or reader/admin 2FA challenge), never an admin session.
+    if aud is not None:
         raise credentials_exception
     user_id = payload.get("sub")
     if user_id is None:

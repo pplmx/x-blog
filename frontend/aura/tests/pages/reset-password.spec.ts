@@ -72,6 +72,22 @@ describe("reset-password page", () => {
 		expect(navigateTo).toHaveBeenCalledWith("/account", { replace: true });
 	});
 
+	it("requires re-login instead of auto-login when 2FA is enabled", async () => {
+		resetPassword.mockResolvedValue({ two_factor_required: true, reader: {} });
+		navigateTo.mockClear();
+		const wrapper = mountPage({ token: "abc.def.ghi" });
+		const inputs = wrapper.findAll('input[type="password"]');
+		await inputs[0].setValue("brandnew456");
+		await inputs[1].setValue("brandnew456");
+		await wrapper.find("form").trigger("submit.prevent");
+		await flushPromises();
+
+		expect(navigateTo).not.toHaveBeenCalled();
+		expect(wrapper.text()).toContain("密码已更新");
+		const hrefs = wrapper.findAll("a.nuxt-link-stub").map((a) => a.attributes("href"));
+		expect(hrefs).toContain("/login");
+	});
+
 	it("does not submit when the passwords do not match", async () => {
 		resetPassword.mockClear();
 		const wrapper = mountPage({ token: "abc.def.ghi" });

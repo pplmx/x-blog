@@ -109,6 +109,11 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
   `auth.get_password_hash`；`token_version` 支持改密后即时吊销 token。
 - 注册走独立且更严的限流桶 `RATE_LIMIT_REGISTER_PER_MINUTE`（默认 5/min/IP），
   登录复用 `RATE_LIMIT_AUTH_PER_MINUTE`（默认 10/min/IP），防开放注册被滥用。
+- 管理员和读者都支持 TOTP 2FA。启用后，密码登录只返回短期的 2FA challenge
+  token（`aud=x-blog-admin-2fa` / `x-blog-reader-2fa`），验证码步骤才换取正式
+  访问令牌；admin 守卫拒绝任何带 `aud` 的 token，challenge 不能直接访问 API。
+- 读者密码重置不会绕过 2FA：启用 2FA 的账号重置后必须重新用新密码和 TOTP
+  登录；管理员 2FA 的 setup/enable/disable 也需要当前密码和有效验证码。
 
 **不可缓存**：`/api/reader/*` 属于私有端点，默认保持 `Cache-Control: no-store`
 （默认策略），不允许共享缓存存放读者身份/书签数据。

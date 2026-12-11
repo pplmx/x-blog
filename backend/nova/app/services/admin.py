@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
 
+import pyotp
 from PIL import UnidentifiedImageError
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -100,7 +101,9 @@ __all__ = [
     "delete_post",
     "delete_tag",
     "delete_user",
+    "disable_two_factor",
     "dismiss_comment_flags",
+    "enable_two_factor",
     "escape_like_pattern",
     "get_category",
     "get_post_revision",
@@ -624,6 +627,69 @@ async def change_password(
     current_user.token_version = (current_user.token_version or 0) + 1
     await db.commit()
     return {"message": "Password updated"}
+
+
+async def setup_two_factor(db: AsyncSession, current_user: auth.User) -> dict[str, str]:
+    """Create fresh TOTP enrollment material for the current admin.
+
+    Nothing is enabled until ``enable_two_factor`` proves possession. A repeat
+    setup before enabling replaces the pending seed; once enabled this 409s.
+    """
+    if current_user.two_factor_enabled:
+        raise AppException(
+            ErrorCode.OPERATION_NOT_ALLOWED,
+            "Two-factor authentication is already enabled",
+            status_code=409,
+        )
+    secret = pyotp.random_base32()
+    current_user.two_factor_secret = secret
+    await db.commit()
+    label = current_user.display_name or current_user.username
+    otpauth_uri = pyotp.TOTP(secret).provisioning_uri(name=label, issuer_name="X-Blog Admin")
+    return {"secret": secret, "otpauth_uri": otpauth_uri}
+
+
+async def enable_two_factor(
+    db: AsyncSession,
+    current_user: auth.User,
+    current_password: str,
+    code: str,
+) -> auth.User:
+    """Enable TOTP only after proving the password and a live code."""
+    if not auth.verify_password(current_password, current_user.password):
+        raise ValueError("Current password is incorrect")
+    if current_user.two_factor_enabled:
+        raise AppException(
+            ErrorCode.OPERATION_NOT_ALLOWED,
+            "Two-factor authentication is already enabled",
+            status_code=409,
+        )
+    if not current_user.two_factor_secret:
+        raise ValueError("Run /me/2fa/setup first")
+    if not auth.verify_totp(current_user.two_factor_secret, code):
+        raise ValueError("Invalid authentication code")
+    current_user.two_factor_enabled = True
+    await db.commit()
+    return current_user
+
+
+async def disable_two_factor(
+    db: AsyncSession,
+    current_user: auth.User,
+    current_password: str,
+    code: str,
+) -> auth.User:
+    """Disable TOTP only with both the current password and a live code."""
+    if not auth.verify_password(current_password, current_user.password):
+        raise ValueError("Current password is incorrect")
+    if not current_user.two_factor_enabled or not current_user.two_factor_secret:
+        raise ValueError("Two-factor authentication is not enabled")
+    if not auth.verify_totp(current_user.two_factor_secret, code):
+        raise ValueError("Invalid authentication code")
+    current_user.two_factor_enabled = False
+    current_user.two_factor_secret = None
+    await db.commit()
+    return current_user
 
 
 # Author avatar storage lives in a dedicated static/avatars/ namespace (same

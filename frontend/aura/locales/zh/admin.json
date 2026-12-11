@@ -14,7 +14,8 @@
 			"media": "媒体库",
 			"readers": "读者",
 			"newsletter": "订阅",
-			"pages": "页面"
+			"pages": "页面",
+			"security": "安全"
 		},
 		"settings": {
 			"title": "设置",
@@ -155,6 +156,10 @@
 			"loadFailed": "页面加载失败",
 			"empty": "还没有页面——在上方创建一个",
 			"operationFailed": "操作失败，请重试。"
+		},
+		"security": {
+			"title": "安全设置",
+			"subtitle": "使用身份验证器保护此管理员账号。"
 		}
 	}
 }

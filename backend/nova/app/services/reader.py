@@ -636,16 +636,16 @@ async def confirm_password_reset(
     db: AsyncSession,
     token: str,
     new_password: str,
-) -> tuple[auth.ReaderAccount, str]:
-    """Redeem a reset token: set a new password, revoke every session, and log in.
+) -> tuple[auth.ReaderAccount, str | None]:
+    """Redeem a reset token, revoke every session, and optionally log in.
 
     ``get_reader_for_password_reset`` rejects expired/tampered/wrong-audience
     tokens and tokens older than the reader's current password epoch. On
     success the password is set and ``token_version`` is bumped (one bump — the
     password epoch the new token is issued under), which invalidates every
     previously issued reader JWT *and* this reset token (its ``ver`` no longer
-    matches). The reader is auto-logged-in with a fresh token, mirroring
-    register/password-change UX.
+    matches). A non-2FA reader is auto-logged-in; a 2FA-enabled reader must
+    complete the normal password + TOTP login step first.
     """
     reader = await auth.get_reader_for_password_reset(token, db)
     if reader is None:
@@ -654,10 +654,16 @@ async def confirm_password_reset(
     reader.token_version = (reader.token_version or 0) + 1
     await db.commit()
     await db.refresh(reader)
-    reader.last_login_at = utc_now_naive()
-    await db.commit()
 
-    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
+    # A reset proves mailbox control, not possession of the second factor.
+    # For a 2FA-enabled reader, do not mint an access token: they must sign in
+    # with the new password and complete /login/2fa. Non-2FA readers keep the
+    # existing auto-login recovery UX.
+    access_token = None
+    if not reader.two_factor_enabled:
+        reader.last_login_at = utc_now_naive()
+        await db.commit()
+        access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
     return reader, access_token
 
 

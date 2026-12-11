@@ -18,9 +18,14 @@ import { NuxtLinkStub } from "./helpers.ts";
 // Mock composable functions BEFORE importing the component.
 // The login page imports useAdminAuth (for login) and adminLoginRequest
 // (for the API call). We mock both so we can verify the interaction.
-const { mockLogin, mockAdminLoginRequest } = vi.hoisted(() => ({
+const { mockLogin, mockAdminLoginRequest, mockLogin2FA } = vi.hoisted(() => ({
 	mockLogin: vi.fn(),
 	mockAdminLoginRequest: vi.fn(),
+	mockLogin2FA: vi.fn(),
+}));
+
+vi.mock("~~/api/admin/auth", () => ({
+	adminLogin2FA: mockLogin2FA,
 }));
 
 vi.mock("~/composables/useAdminAuth", () => ({
@@ -282,6 +287,37 @@ describe("Admin Login Page", () => {
 			await flushPromises();
 
 			expect(wrapper.text()).toContain("登录失败");
+		});
+
+		it("exchanges a 2FA challenge for a token without re-sending the password", async () => {
+			const LoginPage = await loadLoginPage();
+			const wrapper = mount(LoginPage, {
+				global: {
+					stubs: { NuxtLink: NuxtLinkStub, Icon: IconStubComponent },
+				},
+			});
+
+			mockAdminLoginRequest.mockResolvedValue({
+				data: ref({ two_factor_required: true, mfa_token: "challenge-jwt" }),
+				error: ref(null),
+			});
+			mockLogin2FA.mockResolvedValue({ access_token: "verified-jwt" });
+
+			const inputs = wrapper.findAll("input");
+			await inputs[0].setValue("admin");
+			await inputs[1].setValue("secretpass");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+
+			expect(mockLogin).not.toHaveBeenCalled();
+			const codeInput = wrapper.find("#admin-two-factor-code");
+			expect(codeInput.exists()).toBe(true);
+			await codeInput.setValue("123456");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+
+			expect(mockLogin2FA).toHaveBeenCalledWith("challenge-jwt", "123456");
+			expect(mockLogin).toHaveBeenCalledWith("verified-jwt");
 		});
 
 		it("single-flights a double submit so only one auth request is issued (reader-login parity)", async () => {

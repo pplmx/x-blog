@@ -421,6 +421,28 @@
         "title": "AdminDigestSendResponse",
         "type": "object"
       },
+      "AdminLogin2FA": {
+        "properties": {
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string"
+          },
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "code"
+        ],
+        "title": "AdminLogin2FA",
+        "type": "object"
+      },
       "AdminPageDetail": {
         "description": "Admin page detail: the row plus the full markdown body for editing.",
         "properties": {
@@ -1152,6 +1174,68 @@
           "auth"
         ],
         "title": "AdminSubscriptionKeys",
+        "type": "object"
+      },
+      "AdminTwoFactorDisable": {
+        "properties": {
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string"
+          },
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "code"
+        ],
+        "title": "AdminTwoFactorDisable",
+        "type": "object"
+      },
+      "AdminTwoFactorEnable": {
+        "properties": {
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string"
+          },
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "code"
+        ],
+        "title": "AdminTwoFactorEnable",
+        "type": "object"
+      },
+      "AdminTwoFactorSetupResponse": {
+        "properties": {
+          "otpauth_uri": {
+            "title": "Otpauth Uri",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauth_uri"
+        ],
+        "title": "AdminTwoFactorSetupResponse",
         "type": "object"
       },
       "ArchiveEntry": {
@@ -3575,20 +3659,47 @@
         "type": "object"
       },
       "LoginResponse": {
+        "description": "Admin login result.\n\nPassword-only accounts get ``access_token``. A 2FA-enabled admin gets\n``two_factor_required`` plus a short-lived ``mfa_token`` instead; the code\nstep exchanges it for the real token.",
         "properties": {
           "access_token": {
-            "title": "Access Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Token"
+          },
+          "mfa_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Token"
           },
           "token_type": {
-            "title": "Token Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Type"
+          },
+          "two_factor_required": {
+            "default": false,
+            "title": "Two Factor Required",
+            "type": "boolean"
           }
         },
-        "required": [
-          "access_token",
-          "token_type"
-        ],
         "title": "LoginResponse",
         "type": "object"
       },
@@ -5734,20 +5845,37 @@
       "ReaderPasswordChangeResponse": {
         "properties": {
           "access_token": {
-            "title": "Access Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Token"
           },
           "reader": {
             "$ref": "#/components/schemas/ReaderProfile"
           },
           "token_type": {
-            "title": "Token Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Type"
+          },
+          "two_factor_required": {
+            "default": false,
+            "title": "Two Factor Required",
+            "type": "boolean"
           }
         },
         "required": [
-          "access_token",
-          "token_type",
           "reader"
         ],
         "title": "ReaderPasswordChangeResponse",
@@ -7886,6 +8014,11 @@
             "title": "Role",
             "type": "string"
           },
+          "two_factor_enabled": {
+            "default": false,
+            "title": "Two Factor Enabled",
+            "type": "boolean"
+          },
           "username": {
             "title": "Username",
             "type": "string"
@@ -8919,6 +9052,48 @@
         ]
       }
     },
+    "/api/admin/login/2fa": {
+      "post": {
+        "description": "Exchange a short-lived 2FA challenge and a TOTP code for an admin token.",
+        "operationId": "login_2fa_api_admin_login_2fa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminLogin2FA"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login 2Fa",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/me": {
       "get": {
         "description": "Return the current admin's profile (id, username, role).\n\nLets the frontend adapt the admin UI: editors (non-superuser role) must not\nsee superuser-only sections (users/export).",
@@ -8941,6 +9116,124 @@
           }
         ],
         "summary": "Get Current User Profile",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/me/2fa/disable": {
+      "post": {
+        "operationId": "disable_two_factor_api_admin_me_2fa_disable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTwoFactorDisable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Disable Two Factor",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/me/2fa/enable": {
+      "post": {
+        "operationId": "enable_two_factor_api_admin_me_2fa_enable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTwoFactorEnable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Enable Two Factor",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/me/2fa/setup": {
+      "post": {
+        "operationId": "setup_two_factor_api_admin_me_2fa_setup_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTwoFactorSetupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Setup Two Factor",
         "tags": [
           "admin"
         ]
@@ -17104,7 +17397,7 @@
     },
     "/api/reader/password-reset/confirm": {
       "post": {
-        "description": "Redeem a reset token: set a new password, revoke every session, and log in.\n\n``get_reader_for_password_reset`` rejects expired/tampered/wrong-audience\ntokens and tokens older than the reader's current password epoch. On\nsuccess the password is set and ``token_version`` is bumped (one bump — the\npassword epoch the new token is issued under), which invalidates every\npreviously issued reader JWT *and* this reset token (its ``ver`` no longer\nmatches). The reader is auto-logged-in with a fresh token, mirroring\nregister/password-change UX.",
+        "description": "Redeem a reset token: set a new password and revoke every session.\n\nA non-2FA reader is auto-logged-in; a 2FA-enabled reader gets no access\ntoken and must complete the normal password + TOTP login step. The reset\nitself bumps ``token_version``, invalidating every old reader JWT and the\nused reset token.",
         "operationId": "confirm_password_reset_api_reader_password_reset_confirm_post",
         "requestBody": {
           "content": {

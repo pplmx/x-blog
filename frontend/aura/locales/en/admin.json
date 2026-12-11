@@ -14,7 +14,8 @@
 			"media": "Media",
 			"readers": "Readers",
 			"newsletter": "Newsletter",
-			"pages": "Pages"
+			"pages": "Pages",
+			"security": "Security"
 		},
 		"settings": {
 			"title": "Settings",
@@ -155,6 +156,10 @@
 			"loadFailed": "Failed to load pages",
 			"empty": "No pages yet — create one above",
 			"operationFailed": "Operation failed. Please try again."
+		},
+		"security": {
+			"title": "Security",
+			"subtitle": "Protect this admin account with an authenticator app."
 		}
 	}
 }

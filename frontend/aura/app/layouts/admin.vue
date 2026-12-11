@@ -295,6 +295,7 @@ const navItems = computed(() => {
 		{ href: "/admin/tags", labelKey: "admin.nav.tags", icon: "lucide:tag" },
 		{ href: "/admin/series", labelKey: "admin.nav.series", icon: "lucide:layers" },
 		{ href: "/admin/settings", labelKey: "admin.nav.settings", icon: "lucide:settings" },
+		{ href: "/admin/security", labelKey: "admin.nav.security", icon: "lucide:shield" },
 		{ href: "/admin/media", labelKey: "admin.nav.media", icon: "lucide:images" },
 		// Reader accounts: a moderation surface, so available to every
 		// admin role — unlike /admin/users provisioning (superuser-only).

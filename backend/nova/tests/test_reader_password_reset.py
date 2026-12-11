@@ -13,7 +13,9 @@ Critical properties:
   never probed either.
 - POST /api/reader/password-reset/confirm redeems a valid token: sets the new
   password (8..72), bumps token_version so all pre-change JWTs *and* the used
-  reset token die, and returns a fresh reader session (auto-login).
+  reset token die, and returns a fresh reader session for non-2FA accounts.
+  A 2FA-enabled account gets no access token and must complete /login/2fa after
+  the reset — mailbox control alone never bypasses the second factor.
 - The reset token has its own audience: it can never be replayed as a reader
   credential, and an expired/wrong-audience/wrong-version token is a 400.
 """
@@ -23,6 +25,7 @@ import urllib.parse
 from email.message import EmailMessage
 
 import jwt as pyjwt
+import pyotp
 import pytest
 from sqlalchemy import select
 
@@ -190,6 +193,43 @@ class TestConfirm:
         # Pre-reset reader JWT revoked (token_version bump); fresh session works.
         assert (await client.get("/api/reader/me", headers=_auth(old_token))).status_code == 401
         assert (await client.get("/api/reader/me", headers=_auth(fresh))).status_code == 200
+
+    async def test_2fa_reader_reset_requires_login_and_code(self, client, smtp_sink):
+        reg = await _register(client)
+        token = reg.json()["access_token"]
+        setup = (await client.post("/api/reader/me/2fa/setup", headers=_auth(token))).json()
+        code = pyotp.TOTP(setup["secret"]).now()
+        (
+            await client.post(
+                "/api/reader/me/2fa/enable",
+                headers=_auth(token),
+                json={"current_password": "readerpass123", "code": code},
+            )
+        ).raise_for_status()
+
+        await _request(client, "reset@example.com")
+        reset_token = _token_from_link()
+        assert reset_token
+        resp = await _confirm(client, reset_token)
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["access_token"] is None
+        assert body["two_factor_required"] is True
+
+        login = await client.post(
+            "/api/reader/login",
+            json={"email": "reset@example.com", "password": "newpass456"},
+        )
+        assert login.status_code == 200
+        assert login.json()["two_factor_required"] is True
+        assert login.json()["mfa_token"]
+        code = pyotp.TOTP(setup["secret"]).now()
+        final = await client.post(
+            "/api/reader/login/2fa",
+            json={"mfa_token": login.json()["mfa_token"], "code": code},
+        )
+        assert final.status_code == 200, final.text
+        assert final.json()["access_token"]
 
     async def test_reset_token_is_single_use(self, client, smtp_sink):
         await _register(client)

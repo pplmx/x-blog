@@ -13,8 +13,15 @@
 		"errors": {
 			"invalidCredentials": "登录失败：用户名或密码错误",
 			"noToken": "登录失败：未收到访问令牌",
-			"network": "登录失败：网络错误"
+			"network": "登录失败：网络错误",
+			"invalidCode": "验证码无效或已过期。"
 		},
-		"sessionExpired": "你的登录已过期，请重新登录以继续编辑。"
+		"sessionExpired": "你的登录已过期，请重新登录以继续编辑。",
+		"twoFactorSubtitle": "请输入身份验证器 App 中的 6 位验证码。",
+		"twoFactorCode": "验证码",
+		"twoFactorCodePlaceholder": "••••••",
+		"verify": "验证",
+		"verifying": "验证中…",
+		"twoFactorBack": "← 返回密码登录"
 	}
 }

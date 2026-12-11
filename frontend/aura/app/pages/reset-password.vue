@@ -35,6 +35,7 @@ const showPassword = ref(false);
 const showConfirm = ref(false);
 const error = ref<string | null>(null);
 const done = ref(false);
+const twoFactorRequired = ref(false);
 const isPending = ref(false);
 
 async function handleSubmit() {
@@ -47,7 +48,12 @@ async function handleSubmit() {
 	}
 	isPending.value = true;
 	try {
-		await readerAuth.resetPassword(token.value, password.value);
+		const result = await readerAuth.resetPassword(token.value, password.value);
+		if (!result.access_token) {
+			twoFactorRequired.value = true;
+			done.value = true;
+			return;
+		}
 	} catch (e) {
 		const status =
 			(e as { statusCode?: number } | undefined)?.statusCode ??
@@ -63,9 +69,7 @@ async function handleSubmit() {
 	// Route only after a truthful success is fixed — a rejecting navigateTo
 	// (e.g. middleware error, tests) must not be caught as a network failure
 	// while the reader is in fact signed in under the fresh session; the
-	// `done` success block below carries them. The
-	// rejection is swallowed (nothing depends on the nav) so a redirect hiccup
-	// can't leave an unhandled rejection in the console.
+	// `done` success block below carries them.
 	done.value = true;
 	try {
 		await navigateTo("/account", { replace: true });
@@ -103,13 +107,21 @@ async function handleSubmit() {
 				class="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg"
 			>
 				<p class="text-sm text-green-700 dark:text-green-300">
-					{{ t("reader.resetPassword.success") }}
+					{{
+						t(
+							twoFactorRequired
+								? "reader.resetPassword.twoFactorNote"
+								: "reader.resetPassword.success",
+						)
+					}}
 				</p>
 				<NuxtLink
-					to="/account"
+					:to="twoFactorRequired ? '/login' : '/account'"
 					class="mt-3 inline-block text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
 				>
-					{{ t("reader.resetPassword.goAccount") }}
+					{{
+						t(twoFactorRequired ? "reader.resetPassword.goLogin" : "reader.resetPassword.goAccount")
+					}}
 				</NuxtLink>
 			</div>
 

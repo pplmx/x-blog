@@ -319,6 +319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/login/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login 2Fa
+         * @description Exchange a short-lived 2FA challenge and a TOTP code for an admin token.
+         */
+        post: operations["login_2fa_api_admin_login_2fa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/me": {
         parameters: {
             query?: never;
@@ -336,6 +356,57 @@ export interface paths {
         get: operations["get_current_user_profile_api_admin_me_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Two Factor */
+        post: operations["disable_two_factor_api_admin_me_2fa_disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/me/2fa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Two Factor */
+        post: operations["enable_two_factor_api_admin_me_2fa_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Setup Two Factor */
+        post: operations["setup_two_factor_api_admin_me_2fa_setup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,15 +3431,12 @@ export interface paths {
         put?: never;
         /**
          * Confirm Password Reset
-         * @description Redeem a reset token: set a new password, revoke every session, and log in.
+         * @description Redeem a reset token: set a new password and revoke every session.
          *
-         *     ``get_reader_for_password_reset`` rejects expired/tampered/wrong-audience
-         *     tokens and tokens older than the reader's current password epoch. On
-         *     success the password is set and ``token_version`` is bumped (one bump — the
-         *     password epoch the new token is issued under), which invalidates every
-         *     previously issued reader JWT *and* this reset token (its ``ver`` no longer
-         *     matches). The reader is auto-logged-in with a fresh token, mirroring
-         *     register/password-change UX.
+         *     A non-2FA reader is auto-logged-in; a 2FA-enabled reader gets no access
+         *     token and must complete the normal password + TOTP login step. The reset
+         *     itself bumps ``token_version``, invalidating every old reader JWT and the
+         *     used reset token.
          */
         post: operations["confirm_password_reset_api_reader_password_reset_confirm_post"];
         delete?: never;
@@ -4402,6 +4470,13 @@ export interface components {
              */
             thread_subscribers: number;
         };
+        /** AdminLogin2FA */
+        AdminLogin2FA: {
+            /** Code */
+            code: string;
+            /** Mfa Token */
+            mfa_token: string;
+        };
         /**
          * AdminPageDetail
          * @description Admin page detail: the row plus the full markdown body for editing.
@@ -4667,6 +4742,27 @@ export interface components {
             auth: string;
             /** P256Dh */
             p256dh: string;
+        };
+        /** AdminTwoFactorDisable */
+        AdminTwoFactorDisable: {
+            /** Code */
+            code: string;
+            /** Current Password */
+            current_password: string;
+        };
+        /** AdminTwoFactorEnable */
+        AdminTwoFactorEnable: {
+            /** Code */
+            code: string;
+            /** Current Password */
+            current_password: string;
+        };
+        /** AdminTwoFactorSetupResponse */
+        AdminTwoFactorSetupResponse: {
+            /** Otpauth Uri */
+            otpauth_uri: string;
+            /** Secret */
+            secret: string;
         };
         /**
          * ArchiveEntry
@@ -5781,12 +5877,26 @@ export interface components {
              */
             skipped: number;
         };
-        /** LoginResponse */
+        /**
+         * LoginResponse
+         * @description Admin login result.
+         *
+         *     Password-only accounts get ``access_token``. A 2FA-enabled admin gets
+         *     ``two_factor_required`` plus a short-lived ``mfa_token`` instead; the code
+         *     step exchanges it for the real token.
+         */
         LoginResponse: {
             /** Access Token */
-            access_token: string;
+            access_token?: string | null;
+            /** Mfa Token */
+            mfa_token?: string | null;
             /** Token Type */
-            token_type: string;
+            token_type?: string | null;
+            /**
+             * Two Factor Required
+             * @default false
+             */
+            two_factor_required: boolean;
         };
         /**
          * NameRequest
@@ -6676,10 +6786,15 @@ export interface components {
         /** ReaderPasswordChangeResponse */
         ReaderPasswordChangeResponse: {
             /** Access Token */
-            access_token: string;
+            access_token?: string | null;
             reader: components["schemas"]["ReaderProfile"];
             /** Token Type */
-            token_type: string;
+            token_type?: string | null;
+            /**
+             * Two Factor Required
+             * @default false
+             */
+            two_factor_required: boolean;
         };
         /**
          * ReaderPasswordResetConfirm
@@ -7667,6 +7782,11 @@ export interface components {
             is_superuser: boolean;
             /** Role */
             role: string;
+            /**
+             * Two Factor Enabled
+             * @default false
+             */
+            two_factor_enabled: boolean;
             /** Username */
             username: string;
         };
@@ -8256,6 +8376,39 @@ export interface operations {
             };
         };
     };
+    login_2fa_api_admin_login_2fa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminLogin2FA"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_current_user_profile_api_admin_me_get: {
         parameters: {
             query?: never;
@@ -8272,6 +8425,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    disable_two_factor_api_admin_me_2fa_disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTwoFactorDisable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_two_factor_api_admin_me_2fa_enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTwoFactorEnable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_two_factor_api_admin_me_2fa_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTwoFactorSetupResponse"];
                 };
             };
         };

@@ -11,7 +11,11 @@
  */
 
 import { apiErrorMessage } from "~~/api/errors";
-import type { ReaderLoginResponse, ReaderProfile } from "~~/api/reader/auth";
+import type {
+	ReaderLoginResponse,
+	ReaderPasswordChangeResponse,
+	ReaderProfile,
+} from "~~/api/reader/auth";
 
 const READER_TOKEN_KEY = "reader_token";
 
@@ -183,24 +187,32 @@ export function useReaderAuth() {
 	};
 
 	/**
-	 * Redeem a password-reset token and adopt the fresh auto-login session
-	 *. The backend bumps token_version on reset, so the
-	 * returned token supersedes any previously stored one — updateToken (like
-	 * the in-account password change) is the right persistence path.
+	 * Redeem a password-reset token. The backend bumps token_version on reset,
+	 * so a returned token supersedes any previously stored one. A 2FA-enabled
+	 * reader intentionally gets no access token: they must sign in with the new
+	 * password and complete the TOTP step.
 	 */
 	const resetPassword = async (
 		token: string,
 		newPassword: string,
-	): Promise<ReaderLoginResponse> => {
+	): Promise<ReaderPasswordChangeResponse> => {
 		const { confirmPasswordReset } = await import("~~/api/reader/auth");
 		const { data, error } = await confirmPasswordReset({ token, new_password: newPassword });
-		if (error.value || !data.value?.access_token) {
+		if (error.value || !data.value?.reader) {
 			// Status preserved (a 400 = used/expired reset token, i.e. a
 			// business-level rejection, NOT a network failure) so the reset page
 			// can tell "invalid link" from "network".
 			throw toAuthError(error.value, "Password reset failed");
 		}
-		updateToken(data.value);
+		if (data.value.access_token) {
+			updateToken(data.value);
+		} else {
+			// The reset revoked every old session; do not retain a stale token.
+			writeStorage(READER_TOKEN_KEY, null);
+			saveProfile(null);
+			reader.value = null;
+			isAuthenticated.value = false;
+		}
 		return data.value;
 	};
 

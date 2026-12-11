@@ -83,7 +83,9 @@
 			"errors": {
 				"network": "A network error occurred. Please try again."
 			},
-			"goAccount": "Go to my account"
+			"goAccount": "Go to my account",
+			"twoFactorNote": "Password updated. Sign in with your new password and authenticator code.",
+			"goLogin": "Sign in"
 		},
 		"commentManage": {
 			"seoTitle": "Manage your comment",
