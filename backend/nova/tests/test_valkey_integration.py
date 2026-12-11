@@ -1,7 +1,7 @@
 """Live Valkey integration tests.
 
 Skipped unless ``VALKEY_URL`` points at a running Valkey/Redis. CI starts a
-``valkey/valkey:8-alpine`` service and sets the URL; locally run
+``valkey/valkey:9-alpine`` service and sets the URL; locally run
 ``valkey-server --port 6380 --save "" --appendonly no`` and set
 ``VALKEY_URL=redis://127.0.0.1:6380/0``.
 """
