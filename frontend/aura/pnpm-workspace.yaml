@@ -43,10 +43,10 @@ minimumReleaseAgeExclude:
 # of a vulnerable version is re-mapped (pnpm keeps exact-resolved instances
 # unless the exact key is also overridden).
 overrides:
-  ansi-regex@<6: ^5.0.1
+  ansi-regex@<6: ^6.0.0
   fflate@<0.8.3: 0.8.4
   fflate@0.7.3: 0.8.4
-  glob@<14.0.7: 14.0.9
+  glob@<14.0.7: 15.0.3
   ini@1.3.4: 1.3.8
   minimatch@<11.0.8: 11.0.12
   # Mermaid declares katex 0.18 for its math renderer while the app uses
