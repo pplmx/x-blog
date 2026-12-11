@@ -212,7 +212,7 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   SFC into the TypeScript it consumes. Script and template errors are both
   caught without `vue-tsc` patching compiler internals. Pin TypeScript exactly
   (`7.1.1-rc` until 7.1 ships stable) and the mapper exactly
-  (`4.0.0-alpha.8`): both are pre-release, so `pnpm up --latest` must not move
+  (`4.0.0-alpha.12`): both are pre-release, so `pnpm up --latest` must not move
   them. `tsconfig.typecheck.json` extends the generated `.nuxt/tsconfig.json` and
   carries the mapper options; Nuxt's top-level `vueCompilerOptions` is not read
   by the mapper. The v3 `vue-router/volar/sfc-route-blocks` plugin is

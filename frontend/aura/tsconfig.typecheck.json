@@ -10,10 +10,11 @@
 			"extensions": [".vue"],
 			"options": {
 				// Match the attribute surface vue-tsc accepted: arbitrary data-*
-				// attributes, fallthrough attributes on components, and `role`
-				// (an HTML attribute on components, not only an aria-* one).
+				// attributes and `role` (an HTML attribute on components, not only
+				// an aria-* one). Mapper 4 alpha.12 requires fallthrough attributes
+				// to be opted in per component with
+				// `<!-- @fallthroughAttributes true -->`; keep that cost local.
 				"dataAttributes": ["data-*"],
-				"fallthroughAttributes": true,
 				"htmlAttributes": ["aria-*", "role"]
 				// Nuxt injects `vue-router/volar/sfc-route-blocks` into the
 				// generated tsconfig, but that v3 language plugin uses the old
