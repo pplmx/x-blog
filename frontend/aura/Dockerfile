@@ -43,8 +43,10 @@ RUN apk upgrade --no-cache \
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nuxtjs
 
-# .output/public already carries the static assets.
-COPY --from=builder --chown=nuxtjs:nodejs /app/.output ./
+# Keep Nitro's directory name: the CMD below points at .output/server/index.mjs.
+# Copying the directory's contents into /app instead would leave the entrypoint
+# at /app/server/index.mjs and crash the container at startup.
+COPY --from=builder --chown=nuxtjs:nodejs /app/.output /app/.output
 # OG/cover routes read this runtime-only font path.
 COPY --from=builder --chown=nuxtjs:nodejs /app/assets/fonts ./assets/fonts
 
