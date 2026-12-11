@@ -1,5 +1,5 @@
 # Build stage
-FROM python:3.15.3-slim-bookworm AS builder
+FROM python:3.15.3-slim-trixie AS builder
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# slim-bookworm can omit the IANA database used by /history stats.
+# The slim runtime can omit the IANA database used by /history stats.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
@@ -24,14 +24,24 @@ COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1
 RUN uv sync --frozen --no-dev
 
-FROM python:3.15.3-slim-bookworm AS production
+FROM python:3.15.3-slim-trixie AS production
 
 WORKDIR /app
+
+# The app runs from /app/.venv; the base interpreter's bootstrap pip/setuptools
+# are not used at runtime and only add CVE surface.
+RUN python -m pip uninstall -y pip setuptools wheel || true \
+    && rm -rf /usr/local/lib/python3.15/site-packages/pip* \
+              /usr/local/lib/python3.15/site-packages/setuptools* \
+              /usr/local/lib/python3.15/site-packages/wheel*
 
 RUN groupadd --gid 1000 appgroup && \
     useradd --uid 1000 --gid 1000 --shell /bin/bash appuser
 
 COPY --from=builder /app/.venv /app/.venv
+# The builder installs the IANA database for ZoneInfo; the slim runtime stage
+# does not necessarily ship it, and /history analytics depend on it.
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup alembic.ini ./
 COPY --chown=appuser:appgroup migrations ./migrations

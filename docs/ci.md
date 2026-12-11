@@ -70,6 +70,10 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 ## Docker image notes
 
 - Backend image carries `tzdata` for `ZoneInfo` in reader-history analytics.
+- The runtime stage uses Debian trixie and removes the base interpreter's
+  bootstrap pip/setuptools/wheel: the app runs from `/app/.venv`, so those
+  packages are unused and only add CVE surface. Trivy scans the resulting image
+  in CI.
 - The backend image installs the latest uv with the official curl installer,
   then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
   reproducibility boundary; the resolver is intentionally unpinned.
