@@ -69,6 +69,7 @@
 			"dateTo": "To",
 			"clearAll": "Clear filters",
 			"loadFailed": "Couldn't load filter options — check your connection."
-		}
+		},
+		"tooShort": "Single-character Chinese search is too broad; enter at least two characters."
 	}
 }

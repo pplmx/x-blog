@@ -10,8 +10,9 @@
 
 import { expect, test } from "@playwright/test";
 
-// A CJK token that appears in the demo content (every seeded post is CJK).
-const TERM = "的";
+// A two-character CJK token that appears in the demo content; one-character
+// CJK queries are rejected by the search API (they have no index accelerator).
+const TERM = "评论";
 
 test.describe("Search filters + sort", () => {
 	test("the filter bar renders and category selection updates the URL", async ({ page }) => {

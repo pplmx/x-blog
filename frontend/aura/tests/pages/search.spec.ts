@@ -355,6 +355,17 @@ describe("Search Page", () => {
 			expect(options.enabled?.value).toBe(false);
 		});
 
+		it("suppresses a single CJK character and explains the minimum", async () => {
+			const wrapper = await mountSearchPage({ routeQuery: { q: "猫" } });
+			expect(wrapper.text()).toContain("请输入至少两个字符");
+			const mockFetch = vi.mocked(useFetch);
+			const [, options] = mockFetch.mock.calls[0] as [
+				unknown,
+				{ enabled?: import("vue").Ref<boolean> },
+			];
+			expect(options.enabled?.value).toBe(false);
+		});
+
 		it("enables the search request when a query is present", async () => {
 			await mountSearchPage({ routeQuery: { q: "nuxt" } });
 			const mockFetch = vi.mocked(useFetch);

@@ -38,6 +38,20 @@ _SEARCH_REFRESH_KEYS: set[tuple] = set()
 # Cap query length so malicious input cannot drive expensive regex/DB work.
 MAX_QUERY_LENGTH = 200
 
+
+def _reject_single_cjk(q: str) -> None:
+    """A single CJK character is a full-corpus substring scan on every backend.
+
+    The bigram/trigram accelerators need at least two characters, so ``q=的``
+    still scans ~46k posts (~5s on the 50k benchmark) while returning almost
+    nothing useful. Reject it at the API boundary; the search page shows a
+    localized hint instead of firing the query.
+    """
+    stripped = q.strip()
+    if len(stripped) == 1 and _has_cjk(stripped):
+        raise HTTPException(status_code=422, detail="CJK search needs at least two characters")
+
+
 # Snippet output budget (chars) and the context window around the first match.
 SNIPPET_MAX = 500
 SNIPPET_CONTEXT = 120
@@ -247,6 +261,7 @@ async def search(
         # published post: an anonymous full-table scan on an unauthenticated
         # endpoint. Reject it at the boundary instead.
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
+    _reject_single_cjk(q)
     if sort not in VALID_SORTS:
         raise HTTPException(status_code=422, detail=f"sort must be one of {list(VALID_SORTS)}")
     # Fire the scheduled-post publish-time fan-out: search
@@ -457,6 +472,7 @@ async def search_all(
         # Same non-blank guard as /api/search: a whitespace-only q
         # would otherwise ILIKE '% %' nearly every public row.
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
+    _reject_single_cjk(q)
     # Scheduled-post fan-out: a crossed scheduled post is a public surface and
     # must announce exactly once (same rule as the other public surfaces).
     await search_service.maybe_notify_due_scheduled_posts(db)
@@ -537,6 +553,7 @@ async def search_comments(
         # public comment — reject at the boundary (same guard as /search,
         # deep-dive).
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
+    _reject_single_cjk(q)
     comments, total = await search_service.search_comments(db, query=q, page=page, limit=limit)
 
     items = []

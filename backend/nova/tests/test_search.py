@@ -108,6 +108,24 @@ async def test_search_blank_query_is_422(client, auth_headers):
         assert "non-blank" in response.json()["error"]["message"]
 
 
+@pytest.mark.parametrize("path", ["/api/search", "/api/search/all", "/api/search/comments"])
+async def test_single_cjk_query_is_422(client, path):
+    """A one-character CJK query has no accelerator and scans the whole corpus.
+
+    The search page suppresses the request and explains the minimum; a direct
+    API caller must get the same boundary instead of a multi-second scan.
+    """
+    response = await client.get(path, params={"q": "猫"})
+    assert response.status_code == 422, response.text
+    assert "at least two" in response.json()["error"]["message"]
+
+
+async def test_single_ascii_character_still_searches(client):
+    """The guard is CJK-only; one ASCII character keeps the tsvector path."""
+    response = await client.get("/api/search", params={"q": "a"})
+    assert response.status_code == 200
+
+
 async def test_search_special_characters(client, db_session):
     from app import models
 

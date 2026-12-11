@@ -31,6 +31,21 @@ const route = useRoute();
 // /search?q=a → /search?q=b or page=2) must refetch. The computed URL below
 // is passed to useFetch, which re-runs when its URL changes.
 const query = computed(() => ((route.query.q as string) || "").trim());
+// A single CJK character has no bigram/trigram accelerator and would scan the
+// whole corpus (~5s on the 50k benchmark). The backend rejects it too; this
+// guard keeps the browser from firing the doomed request and explains why.
+function isSingleCjkChar(value: string): boolean {
+	const chars = [...value];
+	const first = chars[0];
+	if (chars.length !== 1 || !first) return false;
+	const code = first.codePointAt(0) ?? 0;
+	return (
+		(code >= 0x3400 && code <= 0x4dbf) ||
+		(code >= 0x4e00 && code <= 0x9fff) ||
+		(code >= 0xf900 && code <= 0xfaff)
+	);
+}
+const queryTooShort = computed(() => isSingleCjkChar(query.value));
 // clamp an invalid ?page= (non-numeric, zero, negative) to
 // page 1 at the computed — the search request must never carry NaN/0
 // (guaranteed 422), and the out-of-range clamp watcher below short-circuits
@@ -249,7 +264,7 @@ const {
 } = await usePostSearch(searchParams, {
 	// Post search only fires in posts mode — the comments mode fetches its own
 	// result set and must not burn a rate-limit slot on /api/search too.
-	enabled: computed(() => mode.value === "posts" && !!query.value.trim()),
+	enabled: computed(() => mode.value === "posts" && !!query.value.trim() && !queryTooShort.value),
 	// watch:mode — toggling the search mode back to posts must refetch even
 	// though the underlying query params (q/page) are unchanged. Nuxt's
 	// `enabled` watcher only aborts when it flips to false; flipping it back to
@@ -275,7 +290,9 @@ const {
 	error: commentsError,
 	refresh: refreshComments,
 } = await useCommentSearch(commentSearchParams, {
-	enabled: computed(() => mode.value === "comments" && !!query.value.trim()),
+	enabled: computed(
+		() => mode.value === "comments" && !!query.value.trim() && !queryTooShort.value,
+	),
 	// watch:mode — flipping INTO comments mode must fire the comment search
 	// (see the post-search watch:mode note above).
 	watch: [mode],
@@ -298,7 +315,7 @@ const {
 	error: allError,
 	refresh: refreshAll,
 } = await useAllSearch(allSearchParams, {
-	enabled: computed(() => mode.value === "all" && !!query.value.trim()),
+	enabled: computed(() => mode.value === "all" && !!query.value.trim() && !queryTooShort.value),
 	watch: [mode],
 });
 function retryAll() {
@@ -351,6 +368,7 @@ const SUGGEST_LIMIT = 4;
 const shouldSuggest = computed(
 	() =>
 		!!query.value.trim() &&
+		!queryTooShort.value &&
 		// `!error` not `=== null`: Nuxt's useFetch `error` ref is `undefined`
 		// until a failure happens (debug: the SSR-rendered empty
 		// state had total=0 but error=undefined, so a strict null check made
@@ -462,6 +480,7 @@ const paginationTokens = computed(() =>
 // persistent: only a text *change* triggers a polite announcement, so a stable
 // result set stays silent while pending swaps announce "Loading".
 const pageAnnouncement = computed(() => {
+	if (queryTooShort.value) return t("search.tooShort");
 	const pagination = activeResult.value?.pagination;
 	if (activePending.value || activeError.value || !pagination) {
 		return t("common.state.loading");
@@ -911,7 +930,14 @@ function goToPage(pg: number | string) {
            box and filters mounted (see note at the top of the results view).
            Which result set renders is decided by the active mode. -->
 			<span role="status" aria-live="polite" class="sr-only">{{ pageAnnouncement }}</span>
-			<div v-if="activePending" class="space-y-4">
+			<div
+				v-if="queryTooShort"
+				role="alert"
+				class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
+			>
+				{{ t("search.tooShort") }}
+			</div>
+			<div v-else-if="activePending" class="space-y-4">
 				<div class="bg-gray-100 dark:bg-gray-800 animate-pulse h-8 rounded-lg mb-4 w-1/3" />
 				<div
 					v-for="i in 3"
