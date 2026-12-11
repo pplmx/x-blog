@@ -120,6 +120,13 @@ async def test_single_cjk_query_is_422(client, path):
     assert "at least two" in response.json()["error"]["message"]
 
 
+@pytest.mark.parametrize("path", ["/api/search", "/api/search/all", "/api/search/comments"])
+async def test_too_many_terms_is_422(client, path):
+    response = await client.get(path, params={"q": " ".join(["term"] * 11)})
+    assert response.status_code == 422, response.text
+    assert "at most 10 terms" in response.json()["error"]["message"]
+
+
 async def test_single_ascii_character_still_searches(client):
     """The guard is CJK-only; one ASCII character keeps the tsvector path."""
     response = await client.get("/api/search", params={"q": "a"})

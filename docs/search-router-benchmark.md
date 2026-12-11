@@ -31,20 +31,20 @@ posts by id.
 
 ## Route decisions
 
-| Case        | Seed marker    | Candidate |   Hits | Route           |
-| ----------- | -------------- | --------: | -----: | --------------- |
-| rare 4-char | `RARE-4`       |         1 |      1 | candidate       |
-| bucket 100  | `BUCKET-100`   |        94 |     94 | exact           |
-| bucket 1k   | `BUCKET-1K`    |       926 |    926 | exact           |
-| bucket 5k   | `BUCKET-5K`    |     4,606 |  4,606 | exact           |
-| bucket 10k  | `BUCKET-10K`   |     9,192 |  9,192 | exact           |
-| bucket 20k  | `BUCKET-20K`   |    18,396 | 18,396 | exact           |
-| bucket 40k  | `BUCKET-40K`   |    36,733 | 36,733 | exact           |
-| common      | `评论`         |    45,928 | 45,928 | exact           |
-| one-char    | `的`           |         — | 45,928 | not_routeable   |
-| mixed       | `索引-2714`    |         — |      0 | not_routeable   |
-| multi-term  | `评论 缓存`    |         — | 41,362 | mixed           |
-| ascii       | `python`       |         — |      0 | not_routeable   |
+| Case        | Seed marker  | Candidate |   Hits | Route              |
+| ----------- | ------------ | --------: | -----: | ------------------ |
+| rare 4-char | `RARE-4`     |         1 |      1 | candidate          |
+| bucket 100  | `BUCKET-100` |        94 |     94 | exact              |
+| bucket 1k   | `BUCKET-1K`  |       926 |    926 | exact              |
+| bucket 5k   | `BUCKET-5K`  |     4,606 |  4,606 | exact              |
+| bucket 10k  | `BUCKET-10K` |     9,192 |  9,192 | exact              |
+| bucket 20k  | `BUCKET-20K` |    18,396 | 18,396 | exact              |
+| bucket 40k  | `BUCKET-40K` |    36,733 | 36,733 | exact              |
+| common      | `评论`       |    45,928 | 45,928 | exact              |
+| one-char    | `的`         |         — | 45,928 | not_routeable      |
+| mixed       | `索引-2714`  |         — |      0 | not_routeable      |
+| multi-term  | `评论 缓存`  |         — | 41,362 | exact intersection |
+| ascii       | `python`     |         — |      0 | not_routeable      |
 
 The `RARE-4` / `BUCKET-*` labels are synthetic selectivity markers from
 `scripts/seed_perf_db.py`; the actual seed terms are intentionally unusual
@@ -72,6 +72,7 @@ default. The mixed row uses the `pg_trgm` indexes and is not a fallback scan.
 | one-char    | 5,292.91 ms |   5,305.38 ms |    +12.47 ms | 45,928 |
 | mixed       |     5.70 ms |       5.13 ms |     −0.57 ms |      0 |
 | ascii       |     2.26 ms |       2.40 ms |     +0.14 ms |      0 |
+| multi-term  | 4,288.66 ms | **180.59 ms** | −4,108.07 ms | 41,362 |
 
 The common term now uses the exact sidecar route rather than the former
 candidate-limit fallback. The remaining 147 ms includes the exact count and
@@ -114,8 +115,11 @@ transaction, versus normal query costs measured above.
   the common case fast.
 - `评论` drops from the former ~3.9–4.4 s full scan to ~148 ms on the 50k
   corpus; the page query is index-ordered and the exact count uses the sidecar.
-- One-character terms, multi-term queries whose every term is broad, and longer
-  common terms still need a tokenizer/index design or caching. A spot check of
-  `评论 缓存` after exact-term verification skipping is about 3.6 s.
+- Exact two-character multi-term queries intersect their complete sets:
+  `评论 缓存` fell from ~4.3 s to ~181 ms. Three-character/non-exact terms still
+  need the ILIKE verifier and a tokenizer/index design; `评论系统 缓存` is about
+  4.3 s on the same corpus.
+- One-character terms remain rejected at the API boundary; longer common terms
+  still need a tokenizer/index design or caching.
 - The synthetic markers are a benchmark boundary, not a production SLO.
   Re-run after real development search logs accumulate.

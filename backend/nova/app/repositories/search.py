@@ -101,11 +101,15 @@ async def search_posts(
     terms = [t for t in query.split() if t] or [query]
 
     # Conservative accelerator: any routeable CJK term can supply a candidate
-    # superset; all terms still go through the exact ILIKE verifier below.
-    # For multiple terms, pick the rarest candidate condition (the intersection
-    # of every candidate set is exactly the rarest one). Empty means the index
-    # proved there cannot be a match; None means keep the full scan.
-    candidate_condition = None
+    # superset; non-exact terms still go through the exact ILIKE verifier below.
+    # Exact two-character sidecar sets are complete, so apply *all* of them:
+    # their intersection is the exact multi-term result set, and skipping each
+    # exact term's ILIKE avoids a 3 KB-body scan over the common candidate
+    # (评论 缓存 measured 3.6 s before). For non-exact terms keep only the
+    # rarest condition; it is the tightest safe superset and the ILIKE
+    # verifier still proves the remaining terms. Empty means the planner
+    # proved there cannot be a match; no conditions means keep the full scan.
+    candidate_conditions: list = []
     exact_terms: set[str] = set()
     if _has_cjk(query):
         plan_started = time.perf_counter()
@@ -129,17 +133,23 @@ async def search_posts(
                     )
             usable = [(term, decision) for term, decision in decisions if decision.condition is not None]
             if usable:
-                selected_term, decision = min(usable, key=lambda item: item[1].candidate_count or 0)
+                _selected_term, decision = min(usable, key=lambda item: item[1].candidate_count or 0)
                 candidate_count = decision.candidate_count
                 if candidate_count == 0:
                     route, reason = "empty", decision.reason
                 else:
                     route, reason = "candidate", decision.reason
-                    candidate_condition = decision.condition
-                    # A two-character CJK term with a complete sidecar is an
-                    # exact match set; skip only that term's ILIKE verifier.
-                    if decision.exact:
-                        exact_terms.add(selected_term)
+                    # Exact sets are complete; intersect every one of them.
+                    exact_terms = {term for term, item in usable if item.exact}
+                    candidate_conditions = [
+                        item.condition for _term, item in usable if item.exact and item.condition is not None
+                    ]
+                    non_exact = [(term, item) for term, item in usable if not item.exact]
+                    if non_exact:
+                        _term, tightest = min(non_exact, key=lambda pair: pair[1].candidate_count or 0)
+                        candidate_conditions.append(tightest.condition)
+                    if not candidate_conditions:
+                        candidate_conditions.append(decision.condition)
             else:
                 reasons = {decision.reason for _, decision in decisions}
                 if "candidate_limit" in reasons:
@@ -173,8 +183,7 @@ async def search_posts(
         filters.append(_effective_publish_col() >= date_from)
     if date_to is not None:
         filters.append(_effective_publish_col() <= date_to)
-    if candidate_condition is not None:
-        filters.append(candidate_condition)
+    filters.extend(candidate_conditions)
 
     # Sort applied below per dialect branch (tsvector relevance is a real
     # metric; the CJK substring path has none, so "relevance" degrades to

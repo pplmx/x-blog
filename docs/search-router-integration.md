@@ -1,19 +1,22 @@
 # Conservative CJK search routing
 
 The router is now wired into `repositories/search.py` behind the optional
-`post_search_bigrams` sidecar. It uses the rarest routeable CJK term as a
-candidate filter and keeps the existing exact `ILIKE` clauses on routed
-queries, except when a ready sidecar makes a two-character CJK term exact.
-Mixed/long terms that the bigram planner cannot route use the `pg_trgm`
-indexes from migration `793cadba80c9` instead.
+`post_search_bigrams` sidecar. It intersects every exact two-character CJK
+term's complete set, uses the rarest condition for non-exact routeable terms,
+and keeps the exact `ILIKE` clauses only where the sidecar cannot prove the
+result. Mixed/long terms that the bigram planner cannot route use the
+`pg_trgm` indexes from migration `793cadba80c9` instead.
 
 ## Eligibility
 
 A query uses the bigram accelerator when it contains at least one routeable
 term: a pure-CJK term of at least two characters with a CJK bigram. For
-multi-term queries, the rarest candidate condition is used; the exact ILIKE
-clauses still verify every other term. One-character terms, non-CJK terms, and
-mixed/long terms do not add a candidate condition themselves.
+multi-term queries, every exact two-character set is intersected and the
+rarest candidate condition is kept for non-exact terms; exact ILIKE clauses are
+skipped for terms whose candidate set is complete. One-character terms,
+non-CJK terms, and mixed/long terms do not add a candidate condition
+themselves. The API also caps a query at 10 whitespace-separated terms so one
+request cannot trigger unbounded route decisions.
 
 A pure-CJK term of exactly two characters has one sidecar bigram equal to the
 term itself. When `search_index_state.ready` is true, that candidate set is the
@@ -81,10 +84,10 @@ redeploy.
 ## Verification and limits
 
 `tests/test_search_router.py` covers row maintenance, selective routing,
-exact two-character routing, threshold fallback for non-exact terms,
-missing-bigram empty results, unindexed-post candidates, and
-mixed/one-character exclusions. The existing CJK search suite remains the
-semantic contract.
+exact two-character routing, all-exact multi-term intersection, threshold
+fallback for non-exact terms, missing-bigram empty results, unindexed-post
+candidates, and mixed/one-character exclusions. The existing CJK search suite
+remains the semantic contract.
 
 The threshold is still provisional because the development database has no
 representative search-log sample; see

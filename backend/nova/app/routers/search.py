@@ -35,8 +35,15 @@ SEARCH_CACHE_STALE_SECONDS = 300.0
 _SEARCH_REFRESH_TASKS: set[asyncio.Task[None]] = set()
 _SEARCH_REFRESH_KEYS: set[tuple] = set()
 
-# Cap query length so malicious input cannot drive expensive regex/DB work.
+# Cap query length/term count so malicious input cannot drive expensive
+# regex/DB work. Every extra term adds a route decision and an ILIKE predicate.
 MAX_QUERY_LENGTH = 200
+MAX_QUERY_TERMS = 10
+
+
+def _reject_too_many_terms(q: str) -> None:
+    if len(q.split()) > MAX_QUERY_TERMS:
+        raise HTTPException(status_code=422, detail=f"q must contain at most {MAX_QUERY_TERMS} terms")
 
 
 def _reject_single_cjk(q: str) -> None:
@@ -262,6 +269,7 @@ async def search(
         # endpoint. Reject it at the boundary instead.
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     _reject_single_cjk(q)
+    _reject_too_many_terms(q)
     if sort not in VALID_SORTS:
         raise HTTPException(status_code=422, detail=f"sort must be one of {list(VALID_SORTS)}")
     # Fire the scheduled-post publish-time fan-out: search
@@ -473,6 +481,7 @@ async def search_all(
         # would otherwise ILIKE '% %' nearly every public row.
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     _reject_single_cjk(q)
+    _reject_too_many_terms(q)
     # Scheduled-post fan-out: a crossed scheduled post is a public surface and
     # must announce exactly once (same rule as the other public surfaces).
     await search_service.maybe_notify_due_scheduled_posts(db)
@@ -554,6 +563,7 @@ async def search_comments(
         # deep-dive).
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     _reject_single_cjk(q)
+    _reject_too_many_terms(q)
     comments, total = await search_service.search_comments(db, query=q, page=page, limit=limit)
 
     items = []

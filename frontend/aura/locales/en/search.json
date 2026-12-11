@@ -70,6 +70,7 @@
 			"clearAll": "Clear filters",
 			"loadFailed": "Couldn't load filter options — check your connection."
 		},
-		"tooShort": "Single-character Chinese search is too broad; enter at least two characters."
+		"tooShort": "Single-character Chinese search is too broad; enter at least two characters.",
+		"tooManyTerms": "Search supports at most 10 terms; remove some and try again."
 	}
 }

@@ -225,6 +225,17 @@ class TestRoutePlanner:
         assert total == 1
         assert [post.id for post in found] == [match.id]
 
+    async def test_all_exact_terms_intersect_and_skip_ilike(self, db_session):
+        # Two two-character terms have complete bigram sets. Their intersection
+        # is the exact result set; both ILIKE verifiers are removed (the 50k
+        # corpus measures this path at ~186 ms instead of ~3.6 s).
+        match = await _create(db_session, "router-exact-multi", "评论 缓存")
+        await _create(db_session, "router-exact-only-comments", "评论 数据库")
+        await _create(db_session, "router-exact-only-cache", "缓存 数据库")
+        found, total = await search_posts(db_session, "评论 缓存", limit=10)
+        assert total == 1
+        assert [post.id for post in found] == [match.id]
+
     async def test_route_condition_uses_array_any_on_postgresql(self, db_session):
         import pytest
         from sqlalchemy.dialects import postgresql

@@ -355,6 +355,19 @@ describe("Search Page", () => {
 			expect(options.enabled?.value).toBe(false);
 		});
 
+		it("suppresses more than ten terms and explains the limit", async () => {
+			const wrapper = await mountSearchPage({
+				routeQuery: { q: "one two three four five six seven eight nine ten eleven" },
+			});
+			expect(wrapper.text()).toContain("最多支持 10 个关键词");
+			const mockFetch = vi.mocked(useFetch);
+			const [, options] = mockFetch.mock.calls[0] as [
+				unknown,
+				{ enabled?: import("vue").Ref<boolean> },
+			];
+			expect(options.enabled?.value).toBe(false);
+		});
+
 		it("suppresses a single CJK character and explains the minimum", async () => {
 			const wrapper = await mountSearchPage({ routeQuery: { q: "猫" } });
 			expect(wrapper.text()).toContain("请输入至少两个字符");

@@ -46,6 +46,10 @@ function isSingleCjkChar(value: string): boolean {
 	);
 }
 const queryTooShort = computed(() => isSingleCjkChar(query.value));
+const MAX_QUERY_TERMS = 10;
+const queryTooManyTerms = computed(
+	() => query.value.split(/\s+/).filter(Boolean).length > MAX_QUERY_TERMS,
+);
 // clamp an invalid ?page= (non-numeric, zero, negative) to
 // page 1 at the computed — the search request must never carry NaN/0
 // (guaranteed 422), and the out-of-range clamp watcher below short-circuits
@@ -264,7 +268,13 @@ const {
 } = await usePostSearch(searchParams, {
 	// Post search only fires in posts mode — the comments mode fetches its own
 	// result set and must not burn a rate-limit slot on /api/search too.
-	enabled: computed(() => mode.value === "posts" && !!query.value.trim() && !queryTooShort.value),
+	enabled: computed(
+		() =>
+			mode.value === "posts" &&
+			!!query.value.trim() &&
+			!queryTooShort.value &&
+			!queryTooManyTerms.value,
+	),
 	// watch:mode — toggling the search mode back to posts must refetch even
 	// though the underlying query params (q/page) are unchanged. Nuxt's
 	// `enabled` watcher only aborts when it flips to false; flipping it back to
@@ -315,7 +325,13 @@ const {
 	error: allError,
 	refresh: refreshAll,
 } = await useAllSearch(allSearchParams, {
-	enabled: computed(() => mode.value === "all" && !!query.value.trim() && !queryTooShort.value),
+	enabled: computed(
+		() =>
+			mode.value === "all" &&
+			!!query.value.trim() &&
+			!queryTooShort.value &&
+			!queryTooManyTerms.value,
+	),
 	watch: [mode],
 });
 function retryAll() {
@@ -369,6 +385,7 @@ const shouldSuggest = computed(
 	() =>
 		!!query.value.trim() &&
 		!queryTooShort.value &&
+		!queryTooManyTerms.value &&
 		// `!error` not `=== null`: Nuxt's useFetch `error` ref is `undefined`
 		// until a failure happens (debug: the SSR-rendered empty
 		// state had total=0 but error=undefined, so a strict null check made
@@ -481,6 +498,7 @@ const paginationTokens = computed(() =>
 // result set stays silent while pending swaps announce "Loading".
 const pageAnnouncement = computed(() => {
 	if (queryTooShort.value) return t("search.tooShort");
+	if (queryTooManyTerms.value) return t("search.tooManyTerms");
 	const pagination = activeResult.value?.pagination;
 	if (activePending.value || activeError.value || !pagination) {
 		return t("common.state.loading");
@@ -931,11 +949,11 @@ function goToPage(pg: number | string) {
            Which result set renders is decided by the active mode. -->
 			<span role="status" aria-live="polite" class="sr-only">{{ pageAnnouncement }}</span>
 			<div
-				v-if="queryTooShort"
+				v-if="queryTooShort || queryTooManyTerms"
 				role="alert"
 				class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
 			>
-				{{ t("search.tooShort") }}
+				{{ queryTooShort ? t("search.tooShort") : t("search.tooManyTerms") }}
 			</div>
 			<div v-else-if="activePending" class="space-y-4">
 				<div class="bg-gray-100 dark:bg-gray-800 animate-pulse h-8 rounded-lg mb-4 w-1/3" />

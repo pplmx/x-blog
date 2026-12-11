@@ -62,7 +62,8 @@ Seed time on the dev PostgreSQL 19 host: ~19 s.
   benchmark), and return an unusably broad result set. `/api/search`,
   `/api/search/all`, and `/api/search/comments` return 422 for one CJK
   character; the search page shows a minimum-length hint without firing the
-  request. Broader multi-term queries remain a known cost.
+  request. Exact two-character multi-term intersections are now ~181 ms on
+  the 50k corpus; 3+ character/non-exact terms remain a known cost.
 - **CJK search is the outlier**: 380 ms versus 2 ms for ASCII. The ASCII path
   uses the tsvector GIN index; the CJK path deliberately falls back to an
   unindexed `ILIKE '%term%'` scan to preserve substring semantics. The bigram
