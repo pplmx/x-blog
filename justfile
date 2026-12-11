@@ -143,13 +143,12 @@ lock-check:
     cd frontend/aura && pnpm install --frozen-lockfile --ignore-scripts
 
 # Hermetic local CI gate (pre-push): everything that can run without external
-# services. The OSV/npm advisory audit is network-bound and runs in CI instead;
-# use `just ci-full` when you want to include it locally. caddy-check needs the
-# global `caddy` binary (mise u -g caddy).
+# services. caddy-check needs the global `caddy` binary (mise u -g caddy).
 ci: lock-check fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build
 
-# Full local CI mirror including the remote dependency audit (needs network).
-ci-full: ci audit
+# Full local CI mirror: remote dependency audit + Playwright e2e. The audit
+# needs network and e2e needs the Playwright browser; CI runs both separately.
+ci-full: ci audit e2e-fresh
 
 # Load test a running stack (usually `just e2e`/compose) and report p50/p95/p99.
 load-test BASE="http://localhost:34567" DURATION="15" CONCURRENCY="10":

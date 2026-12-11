@@ -89,7 +89,7 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
   chunks do not count against unrelated pages.
 - **`just ci`** is the hermetic local CI gate:
   `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`.
-  The network-bound dependency audit is enforced in CI; run `just ci-full` locally
+  The network-bound dependency audit and Playwright e2e are enforced in CI; run `just ci-full` locally
   when you want to include it.
 - The backend suite is gated at **80% app coverage** (`just test-backend` →
   `pytest -n <min(cpu,8)> --cov-fail-under=80`); don't weaken it.
@@ -102,26 +102,26 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 
 ## 🛠️ Common Commands
 
-| Command                                                  | Description                                                    |
-| -------------------------------------------------------- | -------------------------------------------------------------- |
-| `just install` / `just hooks`                            | Install deps / git hooks                                       |
-| `just backend` / `just nuxt` (`dev`)                     | Dev servers (:18888 / :34567)                                  |
-| `just init-db`                                           | Seed dev DB (admin/admin123)                                   |
-| `just e2e`                                               | Playwright e2e against a live server                           |
-| `just test-backend` / `just test-nuxt`                   | Backend (80% coverage gate) / frontend tests (with coverage)   |
-| `just lint` / `just fmt-check` / `fix`                   | Ruff+Oxlint lint / Ruff+Oxfmt+Oxlint check / auto-fix          |
-| `just typecheck`                                         | `ty` type checking                                             |
-| `just audit`                                             | `uv audit` — dependency vulnerabilities                        |
-| `just migration` / `just migrate` / `just migrate-check` | Alembic autogenerate / upgrade / drift check                   |
-| `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries    |
-| `just cjk-prototype`                                     | Compare CJK search index strategies on the 50k perf DB         |
-| `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB       |
-| `just search-selectivity`                                | Sample real search logs and sweep CJK router thresholds        |
-| `just search-index-backfill`                             | Rebuild the post-search bigram sidecar for the app database    |
-| `just bench-search-router`                               | Benchmark the integrated CJK route on the 50k perf DB          |
-| `just rumdl` / `just rumdl-check`                        | Format / check markdown                                        |
-| `just frontend-build`                                    | Nuxt `pnpm build`                                              |
-| `just ci` / `just ci-full`                               | Hermetic local CI gate / same plus the remote dependency audit |
+| Command                                                  | Description                                                                   |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `just install` / `just hooks`                            | Install deps / git hooks                                                      |
+| `just backend` / `just nuxt` (`dev`)                     | Dev servers (:18888 / :34567)                                                 |
+| `just init-db`                                           | Seed dev DB (admin/admin123)                                                  |
+| `just e2e`                                               | Playwright e2e against a live server                                          |
+| `just test-backend` / `just test-nuxt`                   | Backend (80% coverage gate) / frontend tests (with coverage)                  |
+| `just lint` / `just fmt-check` / `fix`                   | Ruff+Oxlint lint / Ruff+Oxfmt+Oxlint check / auto-fix                         |
+| `just typecheck`                                         | `ty` type checking                                                            |
+| `just audit`                                             | `uv audit` — dependency vulnerabilities                                       |
+| `just migration` / `just migrate` / `just migrate-check` | Alembic autogenerate / upgrade / drift check                                  |
+| `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries                   |
+| `just cjk-prototype`                                     | Compare CJK search index strategies on the 50k perf DB                        |
+| `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB                      |
+| `just search-selectivity`                                | Sample real search logs and sweep CJK router thresholds                       |
+| `just search-index-backfill`                             | Rebuild the post-search bigram sidecar for the app database                   |
+| `just bench-search-router`                               | Benchmark the integrated CJK route on the 50k perf DB                         |
+| `just rumdl` / `just rumdl-check`                        | Format / check markdown                                                       |
+| `just frontend-build`                                    | Nuxt `pnpm build`                                                             |
+| `just ci` / `just ci-full`                               | Hermetic local CI gate / same plus remote dependency audit and Playwright e2e |
 
 Also available: `just test-backend-postgres [N]`,
 `just test-backend-seq`, `just perf-seed`, `just bench`, `just cjk-prototype`, `just cjk-router`, `just clean`,
