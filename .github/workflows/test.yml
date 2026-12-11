@@ -291,6 +291,27 @@ jobs:
           exit-code: '1'
           format: table
 
+      # Scanning proves the packages; this proves the composed runtime can
+      # actually migrate, start both services, and answer HTTP. It catches
+      # missing runtime assets, a broken CMD, and compose wiring that an image
+      # scan cannot see.
+      - name: Smoke the composed stack
+        env:
+          BACKEND_IMAGE: x-blog-backend:ci
+          FRONTEND_IMAGE: x-blog-frontend:ci
+          JWT_SECRET_KEY: ci-smoke-secret
+        run: |
+          set -euo pipefail
+          cleanup() { docker compose down -v --remove-orphans >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          if ! docker compose up -d --no-build --wait --wait-timeout 180; then
+            docker compose logs --no-color
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:18888/health
+          curl -fsS http://127.0.0.1:34567/ >/dev/null
+          docker compose ps
+
   # Lockfile vulnerability scan and CycloneDX SBOM.
   security:
     runs-on: ubuntu-latest

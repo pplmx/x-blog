@@ -49,7 +49,10 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   test-harness details, not production defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
-  The `security` job scans lockfiles and uploads a CycloneDX SBOM.
+  It then boots the composed stack with the freshly loaded images and probes
+  backend health plus the frontend root, catching runtime/CMD failures that an
+  image scan cannot see. The `security` job scans lockfiles and uploads a
+  CycloneDX SBOM.
 - Keep `NUXT_PROXY_TARGET` pointed at the backend port for Playwright while the
   browser stays same-origin on the Nuxt server.
 
