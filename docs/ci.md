@@ -79,6 +79,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   reproducibility boundary; the resolver is intentionally unpinned.
 - The frontend image installs pnpm explicitly because Node 26 no longer ships
   corepack. `pnpm-workspace.yaml` is copied so the approved esbuild build runs.
+  The runner starts from Alpine 3.25, refreshes its OS packages, and removes
+  npm/npx: Nitro runs on `node` alone, and npm's bundled `tar` otherwise adds
+  unrelated HIGH advisories to the runtime scan.
 - `--ignore-scripts` avoids `nuxt prepare` before `nuxt.config.ts` exists; the
   builder stage performs the real build.
 - The runner copies Nitro's self-contained `.output`; copying `public/` again
