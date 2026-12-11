@@ -25,9 +25,7 @@
 ### 生产环境 (PostgreSQL)
 
 ```bash
-# 安装 psycopg2
-uv pip install psycopg2-binary
-
+# 生产数据库驱动已在 pyproject.toml（psycopg 3），无需额外安装
 # 配置环境变量
 echo "DATABASE_URL=postgresql://user:password@localhost:5432/xblog" > backend/nova/.env
 
@@ -74,7 +72,7 @@ just dev
 
 ```bash
 # 终端 1 - 后端
-cd backend
+cd backend/nova
 uv sync
 uv run uvicorn app.main:app --reload --port 8000
 
