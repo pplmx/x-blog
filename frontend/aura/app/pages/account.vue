@@ -18,6 +18,7 @@ import {
 	disableReader2FA,
 	enableReader2FA,
 	getReaderDataExport,
+	regenerateReaderRecoveryCodes,
 	removeReaderAvatar,
 	setupReader2FA,
 	updateReaderProfile,
@@ -316,6 +317,9 @@ const twoFactorQrDataUrl = ref("");
 const twoFactorSetupPw = ref("");
 const twoFactorSetupCode = ref("");
 const twoFactorRecoveryCodes = ref<string[]>([]);
+const twoFactorRegenOpen = ref(false);
+const twoFactorRegenPw = ref("");
+const twoFactorRegenCode = ref("");
 const twoFactorDisablePw = ref("");
 const twoFactorDisableCode = ref("");
 
@@ -384,6 +388,34 @@ async function submitTwoFactorEnable() {
 		// The backend rejects a wrong code with 400; the QR/secret stay up so the
 		// reader can re-read a fresh code without restarting enrollment.
 		twoFactorError.value = t("account.twoFactor.invalidCode");
+	} finally {
+		twoFactorBusy.value = false;
+	}
+}
+
+function startTwoFactorRegenerate() {
+	twoFactorRegenOpen.value = true;
+	twoFactorRegenPw.value = "";
+	twoFactorRegenCode.value = "";
+	twoFactorError.value = null;
+}
+
+async function submitTwoFactorRegenerate() {
+	if (twoFactorBusy.value || !twoFactorRegenPw.value || !twoFactorRegenCode.value) return;
+	twoFactorBusy.value = true;
+	twoFactorError.value = null;
+	try {
+		const result = await regenerateReaderRecoveryCodes(
+			twoFactorRegenPw.value,
+			twoFactorRegenCode.value.trim(),
+		);
+		twoFactorRecoveryCodes.value = result.recovery_codes;
+		twoFactorRegenOpen.value = false;
+		twoFactorRegenPw.value = "";
+		twoFactorRegenCode.value = "";
+	} catch (err) {
+		if (routeTwoFactorSessionError(err)) return;
+		twoFactorError.value = t("account.twoFactor.regenerateFailed");
 	} finally {
 		twoFactorBusy.value = false;
 	}
@@ -1461,6 +1493,56 @@ function shortEndpoint(endpoint: string): string {
 							}}</span>
 						</code>
 					</div>
+					<div
+						v-if="twoFactorRegenOpen"
+						class="mb-4 flex max-w-sm flex-col gap-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+					>
+						<p class="text-xs text-gray-500 dark:text-gray-400">
+							{{ t("account.twoFactor.regenerateHint") }}
+						</p>
+						<form class="flex flex-col gap-2" @submit.prevent="submitTwoFactorRegenerate">
+							<input
+								v-model="twoFactorRegenPw"
+								type="password"
+								autocomplete="current-password"
+								:placeholder="t('account.twoFactor.disablePasswordLabel')"
+								class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+							/>
+							<input
+								v-model="twoFactorRegenCode"
+								type="text"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								maxlength="64"
+								:placeholder="t('account.twoFactor.disableCodeLabel')"
+								class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-center font-mono text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+							/>
+							<div class="flex gap-2">
+								<button
+									type="submit"
+									:disabled="twoFactorBusy || !twoFactorRegenPw || !twoFactorRegenCode"
+									class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+								>
+									{{ t("account.twoFactor.regenerate") }}
+								</button>
+								<button
+									type="button"
+									class="text-xs text-gray-500 hover:text-blue-600"
+									@click="twoFactorRegenOpen = false"
+								>
+									{{ t("account.twoFactor.cancel") }}
+								</button>
+							</div>
+						</form>
+					</div>
+					<button
+						v-else
+						type="button"
+						class="mb-4 text-sm text-blue-600 hover:underline dark:text-blue-400"
+						@click="startTwoFactorRegenerate"
+					>
+						{{ t("account.twoFactor.regenerateStart") }}
+					</button>
 					<form class="flex flex-col gap-4 max-w-sm" @submit.prevent="submitTwoFactorDisable">
 						<label class="flex flex-col gap-1.5 text-sm">
 							<span class="text-gray-600 dark:text-gray-400">{{

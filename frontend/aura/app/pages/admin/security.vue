@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { disableAdmin2FA, enableAdmin2FA, setupAdmin2FA } from "~~/api/admin/auth";
+import {
+	disableAdmin2FA,
+	enableAdmin2FA,
+	regenerateAdminRecoveryCodes,
+	setupAdmin2FA,
+} from "~~/api/admin/auth";
 import { useCurrentAdmin } from "~~/api/admin/users";
 
 definePageMeta({ layout: "admin" });
@@ -18,6 +23,9 @@ const qrDataUrl = ref("");
 const password = ref("");
 const code = ref("");
 const recoveryCodes = ref<string[]>([]);
+const regenOpen = ref(false);
+const regenPassword = ref("");
+const regenCode = ref("");
 const disablePassword = ref("");
 const disableCode = ref("");
 
@@ -60,6 +68,30 @@ async function submitEnable() {
 		cancelSetup();
 	} catch {
 		error.value = t("account.twoFactor.invalidCode");
+	} finally {
+		busy.value = false;
+	}
+}
+
+function startRegenerate() {
+	regenOpen.value = true;
+	regenPassword.value = "";
+	regenCode.value = "";
+	error.value = null;
+}
+
+async function submitRegenerate() {
+	if (busy.value || !regenPassword.value || !regenCode.value) return;
+	busy.value = true;
+	error.value = null;
+	try {
+		const result = await regenerateAdminRecoveryCodes(regenPassword.value, regenCode.value.trim());
+		recoveryCodes.value = result.recovery_codes;
+		regenOpen.value = false;
+		regenPassword.value = "";
+		regenCode.value = "";
+	} catch {
+		error.value = t("account.twoFactor.regenerateFailed");
 	} finally {
 		busy.value = false;
 	}
@@ -127,6 +159,56 @@ async function submitDisable() {
 						}}</span>
 					</code>
 				</div>
+				<div
+					v-if="regenOpen"
+					class="mb-4 max-w-sm rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+				>
+					<p class="mb-2 text-xs text-gray-500 dark:text-gray-400">
+						{{ t("account.twoFactor.regenerateHint") }}
+					</p>
+					<form class="flex flex-col gap-2" @submit.prevent="submitRegenerate">
+						<input
+							v-model="regenPassword"
+							type="password"
+							autocomplete="current-password"
+							:placeholder="t('account.twoFactor.disablePasswordLabel')"
+							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+						/>
+						<input
+							v-model="regenCode"
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							maxlength="64"
+							:placeholder="t('account.twoFactor.disableCodeLabel')"
+							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-center font-mono text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+						/>
+						<div class="flex gap-2">
+							<button
+								type="submit"
+								:disabled="busy || !regenPassword || !regenCode"
+								class="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+							>
+								{{ t("account.twoFactor.regenerate") }}
+							</button>
+							<button
+								type="button"
+								class="text-xs text-gray-500 hover:text-blue-600"
+								@click="regenOpen = false"
+							>
+								{{ t("account.twoFactor.cancel") }}
+							</button>
+						</div>
+					</form>
+				</div>
+				<button
+					v-else
+					type="button"
+					class="mb-4 text-sm text-blue-600 hover:underline dark:text-blue-400"
+					@click="startRegenerate"
+				>
+					{{ t("account.twoFactor.regenerateStart") }}
+				</button>
 				<form class="flex max-w-sm flex-col gap-4" @submit.prevent="submitDisable">
 					<label class="flex flex-col gap-1.5 text-sm">
 						<span class="text-gray-600 dark:text-gray-400">{{

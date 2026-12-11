@@ -99,6 +99,11 @@ audit:
     # public registry for advisories while installs keep using the mirror.
     cd frontend/aura && pnpm audit --audit-level high --registry https://registry.npmjs.org
 
+# Clear an admin's TOTP 2FA when both the authenticator and recovery codes are
+# lost. Local DB access is the authorization boundary; requires explicit --yes.
+reset-admin-2fa USERNAME:
+    cd backend/nova && uv run python scripts/reset_admin_2fa.py "{{USERNAME}}" --yes
+
 # Type-check the Nuxt app (TypeScript 7.1 native tsc + @vue/content-mapper;
 # mirrors CI's `pnpm typecheck`)
 frontend-typecheck:

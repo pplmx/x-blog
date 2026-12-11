@@ -116,6 +116,9 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
   登录；管理员 2FA 的 setup/enable/disable 也需要当前密码和有效验证码。
 - 两类账号启用 2FA 时都会生成一次性 recovery codes，数据库只存 SHA-256
   哈希；登录第二步可输入 TOTP 或一条 recovery code，使用后立即失效。
+- 管理员同时丢失验证器和全部 recovery codes 时，只能在服务器本地执行
+  `just reset-admin-2fa <username>`（直连数据库、无 HTTP 通道）；它会清除
+  该账号的 TOTP 状态，但不会吊销现有会话。
 
 **不可缓存**：`/api/reader/*` 属于私有端点，默认保持 `Cache-Control: no-store`
 （默认策略），不允许共享缓存存放读者身份/书签数据。

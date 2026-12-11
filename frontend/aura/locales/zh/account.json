@@ -178,7 +178,11 @@
 			"enablePasswordLabel": "你的密码",
 			"enablePasswordHint": "开启两步验证需要验证你的密码，防止仅凭被盗的会话就把你锁在账号外。",
 			"recoveryTitle": "恢复码",
-			"recoveryHint": "请妥善保存这些一次性恢复码。每条可在无法使用身份验证器时使用一次。"
+			"recoveryHint": "请妥善保存这些一次性恢复码。每条可在无法使用身份验证器时使用一次。",
+			"regenerateStart": "重新生成恢复码",
+			"regenerate": "生成新恢复码",
+			"regenerateHint": "请输入当前密码和有效的验证器/恢复码。旧的恢复码将立即失效。",
+			"regenerateFailed": "无法重新生成恢复码，请检查密码和验证码。"
 		}
 	}
 }

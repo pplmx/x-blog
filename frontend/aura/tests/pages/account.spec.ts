@@ -62,6 +62,7 @@ const mockUpdateMyProfile = vi.fn();
 const mockSetupReader2FA = vi.fn();
 const mockEnableReader2FA = vi.fn();
 const mockDisableReader2FA = vi.fn();
+const mockRegenerateReaderRecoveryCodes = vi.fn();
 const mockRequestEmailChange = vi.fn();
 const mockChangeMyPassword = vi.fn();
 const mockFetchPushSubscriptions = vi.fn();
@@ -124,6 +125,7 @@ vi.mock("~~/api/reader/account", () => ({
 	setupReader2FA: mockSetupReader2FA,
 	enableReader2FA: mockEnableReader2FA,
 	disableReader2FA: mockDisableReader2FA,
+	regenerateReaderRecoveryCodes: mockRegenerateReaderRecoveryCodes,
 }));
 
 // account.vue renders the enrollment QR client-side from the provisioning URI
@@ -2300,6 +2302,26 @@ describe("two-factor authentication section ", () => {
 		expect(setProfile).toHaveBeenCalledWith(expect.objectContaining({ two_factor_enabled: true }));
 		// Back to the enabled state with the disable form.
 		expect(wrapper.text()).toContain("已开启");
+	});
+
+	it("regenerates recovery codes with password and code", async () => {
+		isAuthenticated.value = true;
+		reader.value = { ...baseReader, two_factor_enabled: true } as ReaderProfile;
+		mockRegenerateReaderRecoveryCodes.mockResolvedValue({ recovery_codes: ["NEW-CODE"] });
+		const wrapper = await mountPage();
+		const section = wrapper.findAll("section").find((s) => s.text().includes("两步验证"));
+		const start = section?.findAll("button").find((b) => b.text() === "重新生成恢复码");
+		await start?.trigger("click");
+		await flushPromises();
+		const regenForm = section?.findAll("form")[0];
+		const inputs = regenForm?.findAll("input");
+		await inputs?.[0].setValue("readerpass123");
+		await inputs?.[1].setValue("123456");
+		await regenForm?.trigger("submit");
+		await flushPromises();
+
+		expect(mockRegenerateReaderRecoveryCodes).toHaveBeenCalledWith("readerpass123", "123456");
+		expect(wrapper.text()).toContain("NEW-CODE");
 	});
 
 	it("keeps the enrollment view on a wrong code with an error", async () => {

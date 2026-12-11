@@ -178,7 +178,11 @@
 			"enablePasswordLabel": "Your password",
 			"enablePasswordHint": "Your password is required to enable 2FA — so a stolen session alone can't lock you out.",
 			"recoveryTitle": "Recovery codes",
-			"recoveryHint": "Save these one-time codes somewhere safe. Each can be used instead of an authenticator code once."
+			"recoveryHint": "Save these one-time codes somewhere safe. Each can be used instead of an authenticator code once.",
+			"regenerateStart": "Generate new recovery codes",
+			"regenerate": "Generate new codes",
+			"regenerateHint": "Enter your password and a current authenticator or recovery code. Existing recovery codes will stop working.",
+			"regenerateFailed": "Could not regenerate recovery codes. Check your password and code."
 		}
 	}
 }
