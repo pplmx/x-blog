@@ -162,7 +162,7 @@
 			"note": "Extra protection for your account: with 2FA on, every login asks for a 6-digit code from your authenticator app.",
 			"enabledBadge": "Enabled",
 			"disablePasswordLabel": "Your password",
-			"disableCodeLabel": "6-digit code",
+			"disableCodeLabel": "Authenticator or recovery code",
 			"codePlaceholder": "••••••",
 			"disable": "Turn off 2FA",
 			"scanHint": "Scan this QR code with your authenticator app (Google Authenticator, Aegis, 1Password…), or enter the secret below manually.",
@@ -176,7 +176,9 @@
 			"invalidCode": "That code isn't right. Enter the current 6-digit code displayed in your authenticator app.",
 			"disableFailed": "Couldn't turn off 2FA — check your password and code and try again.",
 			"enablePasswordLabel": "Your password",
-			"enablePasswordHint": "Your password is required to enable 2FA — so a stolen session alone can't lock you out."
+			"enablePasswordHint": "Your password is required to enable 2FA — so a stolen session alone can't lock you out.",
+			"recoveryTitle": "Recovery codes",
+			"recoveryHint": "Save these one-time codes somewhere safe. Each can be used instead of an authenticator code once."
 		}
 	}
 }

@@ -55,7 +55,8 @@ async def test_enable_requires_password_and_valid_code(client, auth_headers):
         json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
     )
     assert good.status_code == 200, good.text
-    assert good.json()["two_factor_enabled"] is True
+    assert good.json()["user"]["two_factor_enabled"] is True
+    assert len(good.json()["recovery_codes"]) == 10
 
 
 async def test_enabled_login_returns_challenge_not_access_token(client, auth_headers):
@@ -79,6 +80,46 @@ async def test_enabled_login_returns_challenge_not_access_token(client, auth_hea
     assert good.status_code == 200, good.text
     assert good.json()["access_token"]
     assert (await client.get(ME, headers=_auth(good.json()["access_token"]))).status_code == 200
+
+
+async def test_recovery_code_logs_in_once_and_regenerates(client, auth_headers):
+    setup = (await client.post(SETUP, headers=auth_headers)).json()
+    enable = await client.post(
+        ENABLE,
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
+    )
+    assert enable.status_code == 200, enable.text
+    recovery_code = enable.json()["recovery_codes"][0]
+
+    challenge = (await _login(client))["mfa_token"]
+    first = await client.post(
+        LOGIN_2FA,
+        json={"mfa_token": challenge, "code": recovery_code},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["access_token"]
+
+    challenge = (await _login(client))["mfa_token"]
+    replay = await client.post(
+        LOGIN_2FA,
+        json={"mfa_token": challenge, "code": recovery_code},
+    )
+    assert replay.status_code == 401
+
+    regenerated = await client.post(
+        "/api/admin/me/2fa/recovery-codes",
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
+    )
+    assert regenerated.status_code == 200, regenerated.text
+    assert len(regenerated.json()["recovery_codes"]) == 10
+    challenge = (await _login(client))["mfa_token"]
+    new_code = await client.post(
+        LOGIN_2FA,
+        json={"mfa_token": challenge, "code": regenerated.json()["recovery_codes"][0]},
+    )
+    assert new_code.status_code == 200, new_code.text
 
 
 async def test_disable_requires_both_password_and_code(client, auth_headers):

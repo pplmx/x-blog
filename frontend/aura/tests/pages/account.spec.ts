@@ -2270,9 +2270,9 @@ describe("two-factor authentication section ", () => {
 			otpauth_uri: "otpauth://totp/X-Blog:r@example.com?secret=JBSWY3DPEHPK3PXP&issuer=X-Blog",
 		});
 		mockEnableReader2FA.mockResolvedValue({
-			...baseReader,
-			two_factor_enabled: true,
-		} as ReaderProfile);
+			reader: { ...baseReader, two_factor_enabled: true } as ReaderProfile,
+			recovery_codes: ["ABCD-EFGH"],
+		});
 
 		const wrapper = await mountPage();
 		const enableBtn = wrapper.findAll("button").find((b) => b.text() === "开启两步验证");

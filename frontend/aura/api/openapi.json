@@ -424,7 +424,7 @@
       "AdminLogin2FA": {
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -1065,6 +1065,22 @@
         "title": "AdminReaderSummary",
         "type": "object"
       },
+      "AdminRecoveryCodesResponse": {
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "title": "AdminRecoveryCodesResponse",
+        "type": "object"
+      },
       "AdminReplyRequest": {
         "description": "Body for POST /api/admin/comments/{id}/reply.",
         "properties": {
@@ -1179,7 +1195,7 @@
       "AdminTwoFactorDisable": {
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -1201,7 +1217,7 @@
       "AdminTwoFactorEnable": {
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -1218,6 +1234,26 @@
           "code"
         ],
         "title": "AdminTwoFactorEnable",
+        "type": "object"
+      },
+      "AdminTwoFactorEnableResponse": {
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        },
+        "required": [
+          "user",
+          "recovery_codes"
+        ],
+        "title": "AdminTwoFactorEnableResponse",
         "type": "object"
       },
       "AdminTwoFactorSetupResponse": {
@@ -5715,7 +5751,7 @@
         "description": "Second step of a 2FA login: the challenge token + a TOTP code.\n\n``mfa_token`` is only ever issued by POST /login for a 2FA-enabled reader;\n``code`` is the current 6-digit authenticator code. Together they prove\n\"knows the password\" (mfa_token = post-password grant) AND \"possesses the\nauthenticator\" (code), so the real access token can be issued.",
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -6280,6 +6316,22 @@
         "title": "ReaderPushSubscriptionUpdate",
         "type": "object"
       },
+      "ReaderRecoveryCodesResponse": {
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "title": "ReaderRecoveryCodesResponse",
+        "type": "object"
+      },
       "ReaderRegister": {
         "properties": {
           "display_name": {
@@ -6313,6 +6365,26 @@
           "password"
         ],
         "title": "ReaderRegister",
+        "type": "object"
+      },
+      "ReaderTwoFactorEnableResponse": {
+        "properties": {
+          "reader": {
+            "$ref": "#/components/schemas/ReaderProfile"
+          },
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reader",
+          "recovery_codes"
+        ],
+        "title": "ReaderTwoFactorEnableResponse",
         "type": "object"
       },
       "ReadingHistoryItem": {
@@ -7728,7 +7800,7 @@
         "description": "Turn 2FA back off: the current password AND a valid code.\n\nBoth are required so neither a stolen session alone nor a stolen password\nalone can silently drop the second factor.",
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -7751,7 +7823,7 @@
         "description": "Turn 2FA ON: the current password AND a valid code.\n\nRequiring the password at enrollment (not just a live session) is what\nstops a session thief from registering their OWN authenticator and locking\nthe owner out — a stolen session alone cannot enable a factor only the\naccount owner can verify (security review MEDIUM).",
         "properties": {
           "code": {
-            "maxLength": 8,
+            "maxLength": 64,
             "minLength": 6,
             "title": "Code",
             "type": "string"
@@ -9185,7 +9257,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
+                  "$ref": "#/components/schemas/AdminTwoFactorEnableResponse"
                 }
               }
             },
@@ -9208,6 +9280,52 @@
           }
         ],
         "summary": "Enable Two Factor",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/me/2fa/recovery-codes": {
+      "post": {
+        "operationId": "regenerate_recovery_codes_api_admin_me_2fa_recovery_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTwoFactorEnable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRecoveryCodesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Regenerate Recovery Codes",
         "tags": [
           "admin"
         ]
@@ -13959,7 +14077,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReaderProfile"
+                  "$ref": "#/components/schemas/ReaderTwoFactorEnableResponse"
                 }
               }
             },
@@ -13982,6 +14100,52 @@
           }
         ],
         "summary": "Enable Two Factor",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/2fa/recovery-codes": {
+      "post": {
+        "operationId": "regenerate_recovery_codes_api_reader_me_2fa_recovery_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorDisable"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderRecoveryCodesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Regenerate Recovery Codes",
         "tags": [
           "reader"
         ]

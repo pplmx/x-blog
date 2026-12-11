@@ -114,6 +114,8 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
   访问令牌；admin 守卫拒绝任何带 `aud` 的 token，challenge 不能直接访问 API。
 - 读者密码重置不会绕过 2FA：启用 2FA 的账号重置后必须重新用新密码和 TOTP
   登录；管理员 2FA 的 setup/enable/disable 也需要当前密码和有效验证码。
+- 两类账号启用 2FA 时都会生成一次性 recovery codes，数据库只存 SHA-256
+  哈希；登录第二步可输入 TOTP 或一条 recovery code，使用后立即失效。
 
 **不可缓存**：`/api/reader/*` 属于私有端点，默认保持 `Cache-Control: no-store`
 （默认策略），不允许共享缓存存放读者身份/书签数据。

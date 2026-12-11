@@ -317,7 +317,7 @@ async def enable_two_factor(
     current_reader: auth.ReaderAccount,
     current_password: str,
     code: str,
-) -> auth.ReaderAccount:
+) -> tuple[auth.ReaderAccount, list[str]]:
     """Prove the account AND the authenticator, then turn 2FA on.
 
     The current password is verified first (a session alone must not be able to
@@ -340,8 +340,10 @@ async def enable_two_factor(
     if not auth.verify_totp(current_reader.two_factor_secret, code):
         raise ValueError("Invalid authentication code")
     current_reader.two_factor_enabled = True
+    recovery_codes, hashed = auth.generate_recovery_codes()
+    current_reader.two_factor_recovery_hashes = hashed
     await db.commit()
-    return current_reader
+    return current_reader, recovery_codes
 
 
 async def disable_two_factor(
@@ -360,12 +362,38 @@ async def disable_two_factor(
         raise ValueError("Incorrect current password")
     if not current_reader.two_factor_enabled or not current_reader.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
-    if not auth.verify_totp(current_reader.two_factor_secret, code):
+    valid, _ = auth.verify_second_factor(
+        current_reader.two_factor_secret, current_reader.two_factor_recovery_hashes, code
+    )
+    if not valid:
         raise ValueError("Invalid authentication code")
     current_reader.two_factor_enabled = False
     current_reader.two_factor_secret = None
+    current_reader.two_factor_recovery_hashes = None
     await db.commit()
     return current_reader
+
+
+async def regenerate_recovery_codes(
+    db: AsyncSession,
+    current_reader: auth.ReaderAccount,
+    current_password: str,
+    code: str,
+) -> list[str]:
+    """Replace recovery codes after proving the password and second factor."""
+    if not auth.verify_password(current_password, current_reader.password):
+        raise ValueError("Incorrect current password")
+    if not current_reader.two_factor_enabled or not current_reader.two_factor_secret:
+        raise ValueError("Two-factor authentication is not enabled")
+    valid, _ = auth.verify_second_factor(
+        current_reader.two_factor_secret, current_reader.two_factor_recovery_hashes, code
+    )
+    if not valid:
+        raise ValueError("Invalid authentication code")
+    recovery_codes, hashed = auth.generate_recovery_codes()
+    current_reader.two_factor_recovery_hashes = hashed
+    await db.commit()
+    return recovery_codes
 
 
 async def request_email_change(
@@ -730,6 +758,7 @@ __all__ = [
     "reader_series_progress",
     "recommend_posts",
     "record_reading_history",
+    "regenerate_recovery_codes",
     "remove_author_follow",
     "remove_category_follow",
     "remove_my_avatar",

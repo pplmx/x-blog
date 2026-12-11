@@ -396,6 +396,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/me/2fa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Recovery Codes */
+        post: operations["regenerate_recovery_codes_api_admin_me_2fa_recovery_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/me/2fa/setup": {
         parameters: {
             query?: never;
@@ -2097,6 +2114,23 @@ export interface paths {
          *     valid — enabling a second factor does not log the reader out.
          */
         post: operations["enable_two_factor_api_reader_me_2fa_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/2fa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Recovery Codes */
+        post: operations["regenerate_recovery_codes_api_reader_me_2fa_recovery_codes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4698,6 +4732,11 @@ export interface components {
             /** Last Login At */
             last_login_at?: string | null;
         };
+        /** AdminRecoveryCodesResponse */
+        AdminRecoveryCodesResponse: {
+            /** Recovery Codes */
+            recovery_codes: string[];
+        };
         /**
          * AdminReplyRequest
          * @description Body for POST /api/admin/comments/{id}/reply.
@@ -4756,6 +4795,12 @@ export interface components {
             code: string;
             /** Current Password */
             current_password: string;
+        };
+        /** AdminTwoFactorEnableResponse */
+        AdminTwoFactorEnableResponse: {
+            /** Recovery Codes */
+            recovery_codes: string[];
+            user: components["schemas"]["UserResponse"];
         };
         /** AdminTwoFactorSetupResponse */
         AdminTwoFactorSetupResponse: {
@@ -6974,6 +7019,11 @@ export interface components {
              */
             want_new_posts: boolean;
         };
+        /** ReaderRecoveryCodesResponse */
+        ReaderRecoveryCodesResponse: {
+            /** Recovery Codes */
+            recovery_codes: string[];
+        };
         /** ReaderRegister */
         ReaderRegister: {
             /** Display Name */
@@ -6982,6 +7032,12 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** ReaderTwoFactorEnableResponse */
+        ReaderTwoFactorEnableResponse: {
+            reader: components["schemas"]["ReaderProfile"];
+            /** Recovery Codes */
+            recovery_codes: string[];
         };
         /**
          * ReadingHistoryItem
@@ -8481,7 +8537,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"];
+                    "application/json": components["schemas"]["AdminTwoFactorEnableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_recovery_codes_api_admin_me_2fa_recovery_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminTwoFactorEnable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRecoveryCodesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -11463,7 +11552,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReaderProfile"];
+                    "application/json": components["schemas"]["ReaderTwoFactorEnableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_recovery_codes_api_reader_me_2fa_recovery_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorDisable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderRecoveryCodesResponse"];
                 };
             };
             /** @description Validation Error */

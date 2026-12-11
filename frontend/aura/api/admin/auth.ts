@@ -43,11 +43,24 @@ export function setupAdmin2FA(): Promise<{ secret: string; otpauth_uri: string }
 	});
 }
 
+export type AdminTwoFactorEnableResponse = Schema<"AdminTwoFactorEnableResponse">;
+
 export function enableAdmin2FA(
 	currentPassword: string,
 	code: string,
-): Promise<Schema<"UserResponse">> {
-	return command<Schema<"UserResponse">>("/api/admin/me/2fa/enable", {
+): Promise<AdminTwoFactorEnableResponse> {
+	return command<AdminTwoFactorEnableResponse>("/api/admin/me/2fa/enable", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { current_password: currentPassword, code },
+	});
+}
+
+export function regenerateAdminRecoveryCodes(
+	currentPassword: string,
+	code: string,
+): Promise<{ recovery_codes: string[] }> {
+	return command<{ recovery_codes: string[] }>("/api/admin/me/2fa/recovery-codes", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { current_password: currentPassword, code },

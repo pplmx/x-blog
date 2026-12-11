@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import os
+import secrets
 import warnings
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -129,6 +133,9 @@ class User(Base):
     # neither field is ever serialized to a public response.
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     two_factor_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # SHA-256 hashes of one-time recovery codes; JSON array text keeps the
+    # migration portable across SQLite/PostgreSQL. Never exposed by the API.
+    two_factor_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
@@ -195,6 +202,7 @@ class ReaderAccount(Base):
     # serialized into any profile/token response.
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     two_factor_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    two_factor_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
     token_version: Mapped[int | None] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -407,6 +415,62 @@ def verify_totp(secret: str, code: str) -> bool:
         return pyotp.TOTP(secret).verify(normalized, valid_window=1)
     except Exception:  # noqa: BLE001 — any TOTP failure is a failed login
         return False
+
+
+RECOVERY_CODE_COUNT = 10
+
+
+def _normalize_recovery_code(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isalnum())
+
+
+def _recovery_display(code: str) -> str:
+    return "-".join(code[i : i + 4] for i in range(0, len(code), 4))
+
+
+def generate_recovery_codes() -> tuple[list[str], str]:
+    """Return ``(display_codes, hashed_json)`` for a fresh recovery batch.
+
+    Codes are 80-bit random values; the database stores only SHA-256 hashes.
+    The plaintext list is returned exactly once to the caller.
+    """
+    display: list[str] = []
+    hashes: list[str] = []
+    for _ in range(RECOVERY_CODE_COUNT):
+        raw = secrets.token_hex(10).upper()
+        display.append(_recovery_display(raw))
+        hashes.append(hashlib.sha256(raw.encode()).hexdigest())
+    return display, json.dumps(hashes)
+
+
+def verify_second_factor(
+    secret: str | None,
+    recovery_hashes: str | None,
+    code: str,
+) -> tuple[bool, str | None]:
+    """Accept a TOTP code or consume one recovery code.
+
+    Returns ``(valid, remaining_hashes)``. A TOTP success leaves the stored
+    recovery hashes untouched; a recovery success returns the JSON with that
+    one hash removed so the caller can persist the consumption atomically.
+    """
+    if secret and verify_totp(secret, code):
+        return True, None
+    normalized = _normalize_recovery_code(code)
+    if not normalized or not recovery_hashes:
+        return False, None
+    try:
+        hashes = json.loads(recovery_hashes)
+    except TypeError, ValueError:
+        return False, None
+    if not isinstance(hashes, list):
+        return False, None
+    candidate = hashlib.sha256(normalized.encode()).hexdigest()
+    for index, stored in enumerate(hashes):
+        if isinstance(stored, str) and hmac.compare_digest(stored, candidate):
+            remaining = hashes[:index] + hashes[index + 1 :]
+            return True, json.dumps(remaining)
+    return False, None
 
 
 def _decode_payload(token: str, audience: str | None = None) -> dict | None:

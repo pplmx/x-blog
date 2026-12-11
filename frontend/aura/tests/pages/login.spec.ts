@@ -331,7 +331,7 @@ describe("two-factor login step ", () => {
 
 		// A wrong code must never surface the technical "[POST] ..." string or the
 		// backend's English envelope — the localized line wins.
-		expect(wrapper.text()).toContain("验证码错误");
+		expect(wrapper.text()).toContain("验证器验证码或恢复码错误");
 		expect(wrapper.text()).not.toContain("Invalid or expired login attempt");
 		expect(navMock).not.toHaveBeenCalled();
 		vi.unstubAllGlobals();

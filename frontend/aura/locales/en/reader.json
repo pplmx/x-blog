@@ -23,14 +23,14 @@
 			"errors": {
 				"network": "A network error occurred. Please try again.",
 				"invalidCredentials": "Incorrect email or password.",
-				"twoFactorCode": "Invalid authenticator code. Please try again.",
+				"twoFactorCode": "Invalid authenticator or recovery code. Please try again.",
 				"emailRegistered": "This email is already registered."
 			},
 			"twoFactorTitle": "Enter your authentication code",
-			"twoFactorSubtitle": "It's you, {email} — now prove it with a code from your authenticator app.",
-			"twoFactorCodeLabel": "6-digit code",
+			"twoFactorSubtitle": "It's you, {email} — enter an authenticator code or a recovery code.",
+			"twoFactorCodeLabel": "Authenticator or recovery code",
 			"twoFactorCodePlaceholder": "••••••",
-			"twoFactorHint": "Open your authenticator app (Google Authenticator, Aegis, 1Password…) and enter the current 6-digit code for X-Blog.",
+			"twoFactorHint": "Enter the current 6-digit code from your authenticator app, or one of your one-time recovery codes.",
 			"verifying": "Verifying…",
 			"verify": "Verify & sign in",
 			"twoFactorBack": "← Use a different account"

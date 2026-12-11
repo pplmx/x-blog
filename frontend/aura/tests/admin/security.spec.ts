@@ -45,7 +45,10 @@ describe("admin security page", () => {
 			secret: "JBSWY3DPEHPK3PXP",
 			otpauth_uri: "otpauth://totp/X-Blog:admin?secret=JBSWY3DPEHPK3PXP",
 		});
-		mockEnable.mockResolvedValue({ two_factor_enabled: true });
+		mockEnable.mockResolvedValue({
+			user: { two_factor_enabled: true },
+			recovery_codes: ["ABCD-EFGH"],
+		});
 		const wrapper = mount(SecurityPage, { global: { stubs } });
 
 		const enableStart = wrapper.findAll("button").find((b) => b.text().includes("开启两步验证"));

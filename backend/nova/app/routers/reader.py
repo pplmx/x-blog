@@ -78,6 +78,15 @@ class ReaderProfile(BaseModel):
     created_at: datetime | None = None
 
 
+class ReaderTwoFactorEnableResponse(BaseModel):
+    reader: ReaderProfile
+    recovery_codes: list[str]
+
+
+class ReaderRecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
+
+
 class ReaderLoginResponse(BaseModel):
     """Reader login result.
 
@@ -105,7 +114,7 @@ class ReaderLogin2FA(BaseModel):
     authenticator" (code), so the real access token can be issued."""
 
     mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class TwoFactorSetupResponse(BaseModel):
@@ -127,7 +136,7 @@ class TwoFactorEnable(BaseModel):
     account owner can verify (security review MEDIUM)."""
 
     current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class TwoFactorDisable(BaseModel):
@@ -137,7 +146,7 @@ class TwoFactorDisable(BaseModel):
     alone can silently drop the second factor."""
 
     current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class ReaderRegister(BaseModel):
@@ -793,12 +802,24 @@ async def login_2fa(
     # attacker who stole an mfa_token learns nothing about whether it is still
     # live (security-review MEDIUM; the combined short-circuit also
     # means the code is only verified once a valid challenge names a reader).
-    if reader is None or not auth.verify_totp(reader.two_factor_secret or "", payload.code):
+    if reader is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    valid, remaining = auth.verify_second_factor(
+        reader.two_factor_secret, reader.two_factor_recovery_hashes, payload.code
+    )
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if remaining is not None:
+        reader.two_factor_recovery_hashes = remaining
+        await db.commit()
     reader.last_login_at = reader_service.utc_now_naive()
     await db.commit()
     access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
@@ -993,6 +1014,26 @@ async def remove_my_avatar(
     return await reader_service.remove_my_avatar(db, current_reader, AVATAR_DIR)
 
 
+@router.post("/me/2fa/recovery-codes", response_model=ReaderRecoveryCodesResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def regenerate_recovery_codes(
+    request: Request,  # noqa: ARG001
+    payload: TwoFactorDisable,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        return {
+            "recovery_codes": await reader_service.regenerate_recovery_codes(
+                db, current_reader, payload.current_password, payload.code
+            )
+        }
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
 @router.post("/me/password", response_model=ReaderPasswordChangeResponse)
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def change_my_password(
@@ -1045,7 +1086,7 @@ async def setup_two_factor(
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
-@router.post("/me/2fa/enable", response_model=ReaderProfile)
+@router.post("/me/2fa/enable", response_model=ReaderTwoFactorEnableResponse)
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def enable_two_factor(
     request: Request,  # noqa: ARG001
@@ -1063,7 +1104,10 @@ async def enable_two_factor(
     valid — enabling a second factor does not log the reader out.
     """
     try:
-        return await reader_service.enable_two_factor(db, current_reader, payload.current_password, payload.code)
+        reader, recovery_codes = await reader_service.enable_two_factor(
+            db, current_reader, payload.current_password, payload.code
+        )
+        return {"reader": reader, "recovery_codes": recovery_codes}
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from None
     except ValueError as e:

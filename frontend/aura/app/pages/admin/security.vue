@@ -17,6 +17,7 @@ const secret = ref("");
 const qrDataUrl = ref("");
 const password = ref("");
 const code = ref("");
+const recoveryCodes = ref<string[]>([]);
 const disablePassword = ref("");
 const disableCode = ref("");
 
@@ -53,7 +54,8 @@ async function submitEnable() {
 	busy.value = true;
 	error.value = null;
 	try {
-		await enableAdmin2FA(password.value, code.value.trim());
+		const result = await enableAdmin2FA(password.value, code.value.trim());
+		recoveryCodes.value = result.recovery_codes;
 		await refresh();
 		cancelSetup();
 	} catch {
@@ -69,6 +71,7 @@ async function submitDisable() {
 	error.value = null;
 	try {
 		await disableAdmin2FA(disablePassword.value, disableCode.value.trim());
+		recoveryCodes.value = [];
 		await refresh();
 		disablePassword.value = "";
 		disableCode.value = "";
@@ -106,6 +109,24 @@ async function submitDisable() {
 					<Icon icon="lucide:shield-check" class="h-4 w-4" aria-hidden="true" />
 					{{ t("account.twoFactor.enabledBadge") }}
 				</p>
+				<div
+					v-if="recoveryCodes.length"
+					class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-900/20"
+				>
+					<p class="mb-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+						{{ t("account.twoFactor.recoveryTitle") }}
+					</p>
+					<p class="mb-2 text-xs text-amber-700 dark:text-amber-300">
+						{{ t("account.twoFactor.recoveryHint") }}
+					</p>
+					<code
+						class="grid grid-cols-1 gap-1 font-mono text-xs text-amber-900 sm:grid-cols-2 dark:text-amber-100"
+					>
+						<span v-for="recoveryCode in recoveryCodes" :key="recoveryCode">{{
+							recoveryCode
+						}}</span>
+					</code>
+				</div>
 				<form class="flex max-w-sm flex-col gap-4" @submit.prevent="submitDisable">
 					<label class="flex flex-col gap-1.5 text-sm">
 						<span class="text-gray-600 dark:text-gray-400">{{
@@ -127,7 +148,7 @@ async function submitDisable() {
 							type="text"
 							inputmode="numeric"
 							autocomplete="one-time-code"
-							maxlength="8"
+							maxlength="64"
 							:placeholder="t('account.twoFactor.codePlaceholder')"
 							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-center font-mono tracking-[0.5em] text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
 						/>
@@ -185,7 +206,7 @@ async function submitDisable() {
 							type="text"
 							inputmode="numeric"
 							autocomplete="one-time-code"
-							maxlength="8"
+							maxlength="64"
 							:placeholder="t('account.twoFactor.codePlaceholder')"
 							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-center font-mono tracking-[0.5em] text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
 						/>

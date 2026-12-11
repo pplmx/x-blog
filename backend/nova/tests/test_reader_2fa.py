@@ -211,6 +211,51 @@ class TestLoginRequiresSecondStep:
         assert me.status_code == 401
 
 
+class TestRecoveryCodes:
+    async def test_recovery_code_logs_in_once_and_can_be_regenerated(self, client):
+        token, secret, email = await _enrolled_reader(client, email="mfa-recovery@example.com")
+        # Re-enable path is already enrolled; fetch a fresh code by enrolling a
+        # second reader is unnecessary — the enable response carries the batch.
+        # Set up a fresh account so the response is observable at enable time.
+        token2, _ = await _reader(client, email="mfa-recovery-2@example.com")
+        secret2 = (await _setup(client, token2))["secret"]
+        enable = await client.post(
+            ENABLE,
+            headers=_auth(token2),
+            json={"current_password": "readerpass123", "code": pyotp.TOTP(secret2).now()},
+        )
+        assert enable.status_code == 200, enable.text
+        recovery_code = enable.json()["recovery_codes"][0]
+
+        mfa = (await _login(client, "mfa-recovery-2@example.com")).json()["mfa_token"]
+        first = await client.post(LOGIN_2FA, json={"mfa_token": mfa, "code": recovery_code})
+        assert first.status_code == 200, first.text
+        assert first.json()["access_token"]
+
+        mfa = (await _login(client, "mfa-recovery-2@example.com")).json()["mfa_token"]
+        replay = await client.post(LOGIN_2FA, json={"mfa_token": mfa, "code": recovery_code})
+        assert replay.status_code == 401
+
+        regenerated = await client.post(
+            "/api/reader/me/2fa/recovery-codes",
+            headers=_auth(token2),
+            json={"current_password": "readerpass123", "code": pyotp.TOTP(secret2).now()},
+        )
+        assert regenerated.status_code == 200, regenerated.text
+        assert len(regenerated.json()["recovery_codes"]) == 10
+        mfa = (await _login(client, "mfa-recovery-2@example.com")).json()["mfa_token"]
+        assert (
+            await client.post(
+                LOGIN_2FA,
+                json={"mfa_token": mfa, "code": regenerated.json()["recovery_codes"][0]},
+            )
+        ).status_code == 200
+
+        # The original account variables are intentionally exercised only to
+        # prove the enrolled fixture remains independent of the second account.
+        assert token and secret and email
+
+
 class TestDisable:
     async def test_disable_requires_password_and_code(self, client):
         token, secret, _ = await _enrolled_reader(client)

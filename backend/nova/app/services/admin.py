@@ -654,7 +654,7 @@ async def enable_two_factor(
     current_user: auth.User,
     current_password: str,
     code: str,
-) -> auth.User:
+) -> tuple[auth.User, list[str]]:
     """Enable TOTP only after proving the password and a live code."""
     if not auth.verify_password(current_password, current_user.password):
         raise ValueError("Current password is incorrect")
@@ -669,8 +669,10 @@ async def enable_two_factor(
     if not auth.verify_totp(current_user.two_factor_secret, code):
         raise ValueError("Invalid authentication code")
     current_user.two_factor_enabled = True
+    recovery_codes, hashed = auth.generate_recovery_codes()
+    current_user.two_factor_recovery_hashes = hashed
     await db.commit()
-    return current_user
+    return current_user, recovery_codes
 
 
 async def disable_two_factor(
@@ -684,12 +686,38 @@ async def disable_two_factor(
         raise ValueError("Current password is incorrect")
     if not current_user.two_factor_enabled or not current_user.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
-    if not auth.verify_totp(current_user.two_factor_secret, code):
+    valid, _ = auth.verify_second_factor(current_user.two_factor_secret, current_user.two_factor_recovery_hashes, code)
+    if not valid:
         raise ValueError("Invalid authentication code")
     current_user.two_factor_enabled = False
     current_user.two_factor_secret = None
+    current_user.two_factor_recovery_hashes = None
     await db.commit()
     return current_user
+
+
+async def regenerate_recovery_codes(
+    db: AsyncSession,
+    current_user: auth.User,
+    current_password: str,
+    code: str,
+) -> list[str]:
+    """Replace the recovery-code batch after proving password + second factor.
+
+    A current TOTP or an unused recovery code is accepted; the new batch makes
+    every older recovery code dead.
+    """
+    if not auth.verify_password(current_password, current_user.password):
+        raise ValueError("Current password is incorrect")
+    if not current_user.two_factor_enabled or not current_user.two_factor_secret:
+        raise ValueError("Two-factor authentication is not enabled")
+    valid, _ = auth.verify_second_factor(current_user.two_factor_secret, current_user.two_factor_recovery_hashes, code)
+    if not valid:
+        raise ValueError("Invalid authentication code")
+    recovery_codes, hashed = auth.generate_recovery_codes()
+    current_user.two_factor_recovery_hashes = hashed
+    await db.commit()
+    return recovery_codes
 
 
 # Author avatar storage lives in a dedicated static/avatars/ namespace (same

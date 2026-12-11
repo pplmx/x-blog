@@ -315,6 +315,7 @@ const twoFactorSetupUri = ref("");
 const twoFactorQrDataUrl = ref("");
 const twoFactorSetupPw = ref("");
 const twoFactorSetupCode = ref("");
+const twoFactorRecoveryCodes = ref<string[]>([]);
 const twoFactorDisablePw = ref("");
 const twoFactorDisableCode = ref("");
 
@@ -369,8 +370,9 @@ async function submitTwoFactorEnable() {
 	twoFactorBusy.value = true;
 	twoFactorError.value = null;
 	try {
-		const profile = await enableReader2FA(twoFactorSetupPw.value, twoFactorSetupCode.value.trim());
-		setProfile(profile);
+		const result = await enableReader2FA(twoFactorSetupPw.value, twoFactorSetupCode.value.trim());
+		setProfile(result.reader);
+		twoFactorRecoveryCodes.value = result.recovery_codes;
 		twoFactorEnrolling.value = false;
 		twoFactorSetupSecret.value = "";
 		twoFactorSetupUri.value = "";
@@ -397,6 +399,7 @@ async function submitTwoFactorDisable() {
 			twoFactorDisableCode.value.trim(),
 		);
 		setProfile(profile);
+		twoFactorRecoveryCodes.value = [];
 		twoFactorDisablePw.value = "";
 		twoFactorDisableCode.value = "";
 	} catch (err) {
@@ -1440,6 +1443,24 @@ function shortEndpoint(endpoint: string): string {
 						/>
 						{{ t("account.twoFactor.enabledBadge") }}
 					</p>
+					<div
+						v-if="twoFactorRecoveryCodes.length"
+						class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-900/20"
+					>
+						<p class="mb-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+							{{ t("account.twoFactor.recoveryTitle") }}
+						</p>
+						<p class="mb-2 text-xs text-amber-700 dark:text-amber-300">
+							{{ t("account.twoFactor.recoveryHint") }}
+						</p>
+						<code
+							class="grid grid-cols-1 gap-1 font-mono text-xs text-amber-900 sm:grid-cols-2 dark:text-amber-100"
+						>
+							<span v-for="recoveryCode in twoFactorRecoveryCodes" :key="recoveryCode">{{
+								recoveryCode
+							}}</span>
+						</code>
+					</div>
 					<form class="flex flex-col gap-4 max-w-sm" @submit.prevent="submitTwoFactorDisable">
 						<label class="flex flex-col gap-1.5 text-sm">
 							<span class="text-gray-600 dark:text-gray-400">{{
@@ -1461,7 +1482,7 @@ function shortEndpoint(endpoint: string): string {
 								type="text"
 								inputmode="numeric"
 								autocomplete="one-time-code"
-								maxlength="8"
+								maxlength="64"
 								:placeholder="t('account.twoFactor.codePlaceholder')"
 								class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center tracking-[0.5em] font-mono"
 							/>
@@ -1525,7 +1546,7 @@ function shortEndpoint(endpoint: string): string {
 								type="text"
 								inputmode="numeric"
 								autocomplete="one-time-code"
-								maxlength="8"
+								maxlength="64"
 								:placeholder="t('account.twoFactor.codePlaceholder')"
 								class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center tracking-[0.5em] font-mono"
 							/>

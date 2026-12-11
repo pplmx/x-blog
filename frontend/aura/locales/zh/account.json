@@ -162,7 +162,7 @@
 			"note": "为你的账号多加一层保护：开启两步验证后，每次登录都需要输入身份验证器 App 中的 6 位验证码。",
 			"enabledBadge": "已开启",
 			"disablePasswordLabel": "你的密码",
-			"disableCodeLabel": "6 位验证码",
+			"disableCodeLabel": "验证码或恢复码",
 			"codePlaceholder": "••••••",
 			"disable": "关闭两步验证",
 			"scanHint": "用身份验证器 App（Google Authenticator、Aegis、1Password 等）扫描此二维码，或手动输入下方密钥。",
@@ -176,7 +176,9 @@
 			"invalidCode": "验证码不正确。请输入身份验证器 App 中显示的当前 6 位验证码。",
 			"disableFailed": "无法关闭两步验证——请检查密码和验证码后重试。",
 			"enablePasswordLabel": "你的密码",
-			"enablePasswordHint": "开启两步验证需要验证你的密码，防止仅凭被盗的会话就把你锁在账号外。"
+			"enablePasswordHint": "开启两步验证需要验证你的密码，防止仅凭被盗的会话就把你锁在账号外。",
+			"recoveryTitle": "恢复码",
+			"recoveryHint": "请妥善保存这些一次性恢复码。每条可在无法使用身份验证器时使用一次。"
 		}
 	}
 }

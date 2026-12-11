@@ -55,7 +55,7 @@ class LoginResponse(BaseModel):
 
 class AdminLogin2FA(BaseModel):
     mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class AdminTwoFactorSetupResponse(BaseModel):
@@ -65,12 +65,12 @@ class AdminTwoFactorSetupResponse(BaseModel):
 
 class AdminTwoFactorEnable(BaseModel):
     current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class AdminTwoFactorDisable(BaseModel):
     current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=8)]
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
 
 
 class UserCreate(BaseModel):
@@ -130,6 +130,15 @@ class UserResponse(BaseModel):
     two_factor_enabled: bool = False
 
 
+class AdminTwoFactorEnableResponse(BaseModel):
+    user: UserResponse
+    recovery_codes: list[str]
+
+
+class AdminRecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
+
+
 # A valid bcrypt hash of a random throwaway password, at the same cost as a
 # real user hash. When the username is unknown we still run bcrypt against this
 # so the login endpoint's response *timing* does not reveal whether an admin
@@ -183,12 +192,22 @@ async def login_2fa(
 ):
     """Exchange a short-lived 2FA challenge and a TOTP code for an admin token."""
     user = await auth.get_admin_for_2fa(payload.mfa_token, db)
-    if user is None or not auth.verify_totp(user.two_factor_secret or "", payload.code):
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    valid, remaining = auth.verify_second_factor(user.two_factor_secret, user.two_factor_recovery_hashes, payload.code)
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if remaining is not None:
+        user.two_factor_recovery_hashes = remaining
+        await db.commit()
     access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -218,7 +237,7 @@ async def setup_two_factor(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@router.post("/me/2fa/enable", response_model=UserResponse)
+@router.post("/me/2fa/enable", response_model=AdminTwoFactorEnableResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def enable_two_factor(
     request: Request,  # noqa: ARG001
@@ -227,7 +246,10 @@ async def enable_two_factor(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
-        return await admin_service.enable_two_factor(db, current_user, payload.current_password, payload.code)
+        user, recovery_codes = await admin_service.enable_two_factor(
+            db, current_user, payload.current_password, payload.code
+        )
+        return {"user": user, "recovery_codes": recovery_codes}
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
@@ -244,6 +266,26 @@ async def disable_two_factor(
 ):
     try:
         return await admin_service.disable_two_factor(db, current_user, payload.current_password, payload.code)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/me/2fa/recovery-codes", response_model=AdminRecoveryCodesResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def regenerate_recovery_codes(
+    request: Request,  # noqa: ARG001
+    payload: AdminTwoFactorEnable,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    try:
+        return {
+            "recovery_codes": await admin_service.regenerate_recovery_codes(
+                db, current_user, payload.current_password, payload.code
+            )
+        }
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:

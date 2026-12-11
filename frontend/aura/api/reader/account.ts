@@ -72,8 +72,24 @@ export function setupReader2FA(): Promise<TwoFactorSetup> {
 	});
 }
 
-export function enableReader2FA(current_password: string, code: string): Promise<ReaderProfile> {
-	return command<ReaderProfile>("/api/reader/me/2fa/enable", {
+export type ReaderTwoFactorEnableResponse = Schema<"ReaderTwoFactorEnableResponse">;
+
+export function enableReader2FA(
+	current_password: string,
+	code: string,
+): Promise<ReaderTwoFactorEnableResponse> {
+	return command<ReaderTwoFactorEnableResponse>("/api/reader/me/2fa/enable", {
+		method: "POST",
+		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		body: { current_password, code },
+	});
+}
+
+export function regenerateReaderRecoveryCodes(
+	current_password: string,
+	code: string,
+): Promise<{ recovery_codes: string[] }> {
+	return command<{ recovery_codes: string[] }>("/api/reader/me/2fa/recovery-codes", {
 		method: "POST",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { current_password, code },

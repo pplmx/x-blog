@@ -14,11 +14,11 @@
 			"invalidCredentials": "Login failed: incorrect username or password",
 			"noToken": "Login failed: no access token received",
 			"network": "Login failed: network error",
-			"invalidCode": "Invalid or expired authentication code."
+			"invalidCode": "Invalid authentication or recovery code."
 		},
 		"sessionExpired": "Your session expired. Sign in again to continue where you left off.",
-		"twoFactorSubtitle": "Enter the 6-digit code from your authenticator app.",
-		"twoFactorCode": "Authentication code",
+		"twoFactorSubtitle": "Enter the 6-digit authenticator code or a one-time recovery code.",
+		"twoFactorCode": "Authenticator or recovery code",
 		"twoFactorCodePlaceholder": "••••••",
 		"verify": "Verify",
 		"verifying": "Verifying...",
