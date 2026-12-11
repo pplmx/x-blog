@@ -34,7 +34,7 @@
  * `clientRateIp(event)` adapts it to an H3 event using the socket peer and the
  * request's X-Forwarded-For header.
  */
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 /**
  * Canonicalize a well-formed IP literal to the stable, bounded form the
@@ -95,6 +95,42 @@ function xffClient(xff: string): string | null {
 }
 
 /**
+ * True when the peer is an exact IP or falls inside a configured CIDR.
+ *
+ * Node's BlockList handles both address families and subnet arithmetic; an
+ * invalid entry is skipped (safe fallback to the peer) instead of making the
+ * request fail.
+ */
+function isTrustedProxy(peer: string, trusted: string): boolean {
+	if (trusted === "*") return true;
+	const peerFamily = isIP(peer);
+	if (peerFamily === 0) return false;
+	const block = new BlockList();
+	for (const raw of trusted.split(",")) {
+		const entry = raw.trim();
+		if (!entry) continue;
+		const [address, prefixText, ...rest] = entry.split("/");
+		if (!address || rest.length > 0) continue;
+		const family = isIP(address);
+		if (family === 0) continue;
+		try {
+			if (prefixText === undefined) {
+				block.addAddress(address, family === 6 ? "ipv6" : "ipv4");
+			} else {
+				const prefix = Number(prefixText);
+				if (!Number.isInteger(prefix) || prefix < 0 || prefix > (family === 6 ? 128 : 32)) {
+					continue;
+				}
+				block.addSubnet(address, prefix, family === 6 ? "ipv6" : "ipv4");
+			}
+		} catch {
+			// Malformed entry: keep the safe peer-only behavior.
+		}
+	}
+	return block.check(peer, peerFamily === 6 ? "ipv6" : "ipv4");
+}
+
+/**
  * Pure resolver: given the socket peer IP, the X-Forwarded-For header value,
  * and the trusted-proxy list, return the real client IP.
  */
@@ -106,13 +142,7 @@ export function resolveClientIp(
 	const header = (xff || "").trim();
 	if (!header) return peer;
 	const trustedValue = (trusted || "").trim();
-	const trustedSet = new Set(
-		trustedValue
-			.split(",")
-			.map((s) => s.trim())
-			.filter(Boolean),
-	);
-	if (trustedValue === "*" || trustedSet.has(peer)) {
+	if (isTrustedProxy(peer, trustedValue)) {
 		// TS 6 noUncheckedIndexedAccess: split's first element is possibly
 		// undefined; split(",")[0] on the trimmed header is always present.
 		const first = header.split(",")[0];

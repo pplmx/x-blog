@@ -75,6 +75,24 @@ async def test_trusted_peer_xff_canonicalizes_ipv4_ipv6(monkeypatch):
     assert client_rate_key(_req("10.0.0.1", "::ffff:192.0.2.9")) == "::ffff:192.0.2.9"
 
 
+async def test_trusted_cidr_peer_xff_used(monkeypatch):
+    """Docker/Caddy peers have dynamic addresses; trust the configured CIDR."""
+    monkeypatch.setenv("TRUSTED_PROXIES", "10.0.0.0/8,2001:db8::/32")
+    assert client_rate_key(_req("10.4.5.6", "203.0.113.9")) == "203.0.113.9"
+    assert client_rate_key(_req("2001:db8::1", "203.0.113.9")) == "203.0.113.9"
+
+
+async def test_peer_outside_trusted_cidr_ignored(monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXIES", "10.0.0.0/8")
+    assert client_rate_key(_req("11.0.0.1", "203.0.113.9")) == "11.0.0.1"
+
+
+async def test_invalid_trusted_entry_ignored_safely(monkeypatch):
+    monkeypatch.setenv("TRUSTED_PROXIES", "not-a-cidr,10.0.0.1")
+    assert client_rate_key(_req("10.0.0.1", "203.0.113.9")) == "203.0.113.9"
+    assert client_rate_key(_req("10.0.0.2", "203.0.113.9")) == "10.0.0.2"
+
+
 async def test_trusted_peer_xff_with_port_stripped(monkeypatch):
     """RFC 7239 nodes may carry a port (nginx/frps append the client source
     port in some topologies). The port must be stripped, not treated as

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import ipaddress
 import os
+from functools import lru_cache
 
 from slowapi import Limiter
 from starlette.requests import Request
+
+_IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 # Rate limit per minute, configurable via environment
 RATE_LIMIT_READ = os.getenv("RATE_LIMIT_READ_PER_MINUTE", "120")
@@ -72,6 +75,42 @@ def _xff_client(xff: str) -> str | None:
     return None
 
 
+@lru_cache(maxsize=16)
+def _parsed_trusted_networks(trusted: str) -> tuple[_IPNetwork, ...]:
+    """Parse a comma-separated IP/CIDR list once per configured value.
+
+    Invalid entries are ignored rather than making startup fail: a typo must
+    degrade to the safe peer key, never crash every request.
+    """
+    networks: list[_IPNetwork] = []
+    for entry in trusted.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            if "/" in entry:
+                networks.append(ipaddress.ip_network(entry, strict=False))
+            else:
+                address = ipaddress.ip_address(entry)
+                networks.append(ipaddress.ip_network(f"{address}/{address.max_prefixlen}", strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
+def _is_trusted_proxy(peer: str, trusted: str) -> bool:
+    """True when ``peer`` is ``*``, an exact IP, or inside a trusted CIDR."""
+    if trusted == "*":
+        return True
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(
+        peer_ip.version == network.version and peer_ip in network for network in _parsed_trusted_networks(trusted)
+    )
+
+
 def client_rate_key(request: Request) -> str:
     """Rate-limit key: the caller's real IP when it is knowable, else the peer.
 
@@ -85,9 +124,9 @@ def client_rate_key(request: Request) -> str:
     * keeps that default (peer) when there is no X-Forwarded-For, or the peer
       is NOT a trusted proxy — so a direct client cannot spoof a fresh bucket
       by sending an X-Forwarded-For header;
-    * only when the peer is trusted (``TRUSTED_PROXIES`` = comma-separated IPs,
-      or ``*`` to trust any peer, e.g. a single-gateway dev topology) uses the
-      leftmost X-Forwarded-For entry — which is the original client per RFC 7239
+    * only when the peer is trusted (``TRUSTED_PROXIES`` = comma-separated
+      IPs/CIDRs, or ``*`` to trust any peer, e.g. a loopback-only
+      single-gateway topology) uses the leftmost X-Forwarded-For entry — which is the original client per RFC 7239
       — but only when it is a well-formed IP literal (see ``_xff_client``); a
       non-IP entry is forged, so it falls back to the peer instead of being
       stored/spoofed.
@@ -97,7 +136,7 @@ def client_rate_key(request: Request) -> str:
     if not xff:
         return peer
     trusted = os.getenv("TRUSTED_PROXIES", "").strip()
-    if trusted == "*" or peer in {p.strip() for p in trusted.split(",") if p.strip()}:
+    if _is_trusted_proxy(peer, trusted):
         return _xff_client(xff) or peer
     return peer
 

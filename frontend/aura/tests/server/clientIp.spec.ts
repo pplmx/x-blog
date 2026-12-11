@@ -27,6 +27,19 @@ describe("resolveClientIp (pure core)", () => {
 		);
 	});
 
+	it("trusts a peer inside a configured CIDR", () => {
+		expect(resolveClientIp("10.4.5.6", "203.0.113.9", "10.0.0.0/8")).toBe("203.0.113.9");
+		expect(resolveClientIp("2001:db8::1", "203.0.113.9", "2001:db8::/32")).toBe("203.0.113.9");
+	});
+
+	it("does not trust a peer outside the configured CIDR", () => {
+		expect(resolveClientIp("11.0.0.1", "203.0.113.9", "10.0.0.0/8")).toBe("11.0.0.1");
+	});
+
+	it("ignores malformed trusted entries without crashing", () => {
+		expect(resolveClientIp("10.0.0.1", "203.0.113.9", "not-a-cidr,10.0.0.0/33")).toBe("10.0.0.1");
+	});
+
 	it("trusts X-Forwarded-For from any peer when trusted is '*'", () => {
 		expect(resolveClientIp("172.30.0.5", "198.51.100.7", "*")).toBe("198.51.100.7");
 	});

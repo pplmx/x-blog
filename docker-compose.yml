@@ -37,7 +37,11 @@ services:
       context: ./backend/nova
       target: production
     ports:
-      - "18888:18888"
+      # Loopback by default: the host Caddy (or local operator) is the only
+      # intended client. Override BACKEND_BIND only if you also set
+      # TRUSTED_PROXIES to the actual proxy IPs; a public bind plus "*" lets
+      # direct clients forge X-Forwarded-For and rotate rate-limit buckets.
+      - "${BACKEND_BIND:-127.0.0.1}:18888:18888"
     environment:
       DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD:-xblog}@postgres:5432/xblog
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
@@ -58,20 +62,12 @@ services:
       RATE_LIMIT_SEARCH_PER_MINUTE: ${RATE_LIMIT_SEARCH_PER_MINUTE:-60}
       RATE_LIMIT_COMMENT_PER_MINUTE: ${RATE_LIMIT_COMMENT_PER_MINUTE:-20}
       RATE_LIMIT_EXPORT_PER_MINUTE: ${RATE_LIMIT_EXPORT_PER_MINUTE:-10}
-      # Deployments behind a trusted proxy (this compose's frontend, or the
-      # Caddy proxy in infra/caddy/Caddyfile)
-      # must list that proxy's IP here to keep per-client rate-limit buckets
-      # (see app/limiter.py client_rate_key + docs/deployment.md). Empty =>
-      # default-safe peer-key behavior. Use "*" only when the backend port is
-      # NOT publicly reachable.
-      #
-      # IMPORTANT: in the default compose topology every
-      # browser request reaches the backend via the Nuxt proxy, so with an EMPTY
-      # TRUSTED_PROXIES the reader register/login buckets key on the proxy peer
-      # and ALL readers share one bucket (5/min register, 10/min login). Set
-      # TRUSTED_PROXIES to the proxy's IP (or "*" if backend:18888 is firewalled
-      # from the internet) to restore per-client buckets for reader auth.
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # The backend port is published on loopback only (see ports above), so
+      # trusting the local Caddy/Nuxt proxy is safe: an external client cannot
+      # reach 18888 to forge X-Forwarded-For. If BACKEND_BIND is widened, set
+      # this to the proxy CIDR/IPs instead of "*". CIDR entries are supported
+      # (see app/limiter.py).
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-*}"
       # Shared cache-invalidation pub/sub and cross-worker rate-limit buckets.
       # Unset/empty keeps the app fully functional on in-process state.
       VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
@@ -156,7 +152,9 @@ services:
       context: ./frontend/aura
       target: runner
     ports:
-      - "34567:3000"
+      # Keep the Nuxt container behind the host Caddy/loopback boundary; see
+      # BACKEND_BIND above for the corresponding trust model.
+      - "${FRONTEND_BIND:-127.0.0.1}:34567:3000"
     environment:
       # Browser API requests stay same-origin (/api/* → Nuxt server → proxy).
       # NUXT_API_URL must NOT be set here: it is baked into the client bundle
@@ -170,13 +168,10 @@ services:
       # at runtime via the NUXT_PUBLIC_<key> convention. The URL-dependent head
       # tags (og:url / og:image / WebSite JSON-LD, app.vue) read this.
       NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}
-      # Set only when the frontend sits BEHIND a trusted proxy (e.g. the Caddy
-      # proxy in infra/caddy/Caddyfile) so
-      # its own rate limiters (public og/cover image endpoints) key on the real
-      # client IP via X-Forwarded-For rather than collapsing every user into one
-      # shared bucket. Comma-separated proxy IPs, or exactly "*" (dev topology)
-      # to trust any peer. Empty => safe peer-only behavior.
-      FRONTEND_TRUSTED_PROXIES: ${FRONTEND_TRUSTED_PROXIES:-}
+      # Loopback publishing makes the host Caddy the only external client, so
+      # trust its forwarded client IP by default. CIDR entries are supported.
+      # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.
+      FRONTEND_TRUSTED_PROXIES: "${FRONTEND_TRUSTED_PROXIES:-*}"
     restart: unless-stopped
     depends_on:
       backend:

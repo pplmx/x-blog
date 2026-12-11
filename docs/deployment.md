@@ -310,7 +310,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ### Valkey（多 worker 共享状态）
 
-`docker-compose.yml` 自带一个不持久化的 `valkey:8-alpine` 服务，后端默认通过
+`docker-compose.yml` 自带一个不持久化的 `valkey:9-alpine` 服务，后端默认通过
 `VALKEY_URL=redis://valkey:6379/0` 连接。它承担三件事：
 
 - **限流桶共享**：per-route 限流由异步依赖（`app/rate_limit.py`）通过 Valkey
@@ -446,23 +446,28 @@ Valkey）或本地 e2e 栈上跑一次基线，再变更缓存/索引/搜索路�
 
 后端通过 `request.client.host`（TCP 对端）识别客户端。当请求经由代理转发（本仓库的 docker-compose 前端 Nuxt 代理，或 nginx），后端看到的对端是**代理容器/节点的 IP**，而不是真实访客 IP —— 所有访客会共享同一个限流桶，按 IP 的限流保护失效。
 
-`TRUSTED_PROXIES` 让后端信任来自这些代理的 `X-Forwarded-For` 头取回真实客户端 IP：
+`TRUSTED_PROXIES` 让后端信任来自这些代理的 `X-Forwarded-For` 头取回真实客户端 IP。
+值支持逗号分隔的精确 IP 或 CIDR：
 
 ```bash
-# 逗号分隔的可信代理 IP 列表
-TRUSTED_PROXIES=172.20.0.2,203.0.113.10
-
-# 只有后端端口不对外暴露时，才可对单一网关拓扑使用通配符
+TRUSTED_PROXIES=172.20.0.2,10.0.0.0/8,2001:db8::/32
 TRUSTED_PROXIES=*
 ```
 
-- 不设置时保持默认安全行为：忽略上游 `X-Forwarded-For`，直接访客无法伪造新桶。
-- docker-compose 默认不设置（保持默认安全行为）；若你部署在单网关后且后端端口未公开，可在 `.env` 中设置 `TRUSTED_PROXIES=*` 恢复按客户端的限流桶。
-- 部署在反向代理后时，把代理的 IP（或 `*`，后端不公开时）填入以恢复按客户端限流。仓库自带的 Caddy 配置（`infra/caddy/Caddyfile`）已透传 `X-Forwarded-For`。
-- **读者认证端点**：默认 compose 拓扑下所有浏览器请求都经 Nuxt 代理到达后端，若未配置
-  `TRUSTED_PROXIES`，读者注册/登录会共享**同一个**代理级桶（注册 5/min、登录 10/min 全站共享）——
-  一个攻击者即可耗尽桶导致全站读者注册/登录被限流。要在生产恢复按客户端桶，必须把代理 IP 填入
-  `TRUSTED_PROXIES`（单网关后且后端 18888 端口未公开时可用 `*`）。
+- **默认 compose 拓扑**：`backend` 和 `frontend` 的宿主机端口都只绑定
+  `127.0.0.1`，宿主机 Caddy/本地操作员是唯一外部客户端。因此 compose 默认
+  `TRUSTED_PROXIES=*` 和 `FRONTEND_TRUSTED_PROXIES=*`，按真实客户端分桶；外部
+  主机无法直连 18888/34567 伪造 `X-Forwarded-For`。
+- 需要从局域网直接访问时，用 `BACKEND_BIND`/`FRONTEND_BIND` 放宽绑定，同时
+  把两个 `*_TRUSTED_PROXIES` 改成实际代理的 IP 或 CIDR；公开绑定 + `*` 会让
+  直接客户端自行伪造新桶。
+- 不设置 `TRUSTED_PROXIES` 时保持安全兜底：忽略上游 `X-Forwarded-For`，所有
+  客户端按 TCP 对端共享一个桶。部署在自建反向代理后时，把代理的 IP/CIDR 填入
+  以恢复按客户端限流；仓库自带的 Caddy 已透传 `X-Forwarded-For`。
+- **读者认证端点**：如果既没有可信代理配置，客户端又都经 Nuxt 代理到达后端，
+  读者注册/登录会共享**同一个**代理级桶（注册 5/min、登录 10/min 全站共享）——
+  一个攻击者即可耗尽桶导致全站读者注册/登录被限流。默认 compose 的 loopback
+  绑定加 `*` 已避免这一点；自定义绑定时必须同步配置代理 CIDR。
 
 ---
 
