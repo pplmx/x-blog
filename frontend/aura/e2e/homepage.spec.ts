@@ -92,8 +92,8 @@ test.describe("Homepage", () => {
 		const postLink = page.locator("article a").first();
 		if (await postLink.isVisible()) {
 			await postLink.click();
-			await expect(page.locator("h1")).toBeVisible({ timeout: 10000 });
 			await expect(page).toHaveURL(/\/posts\//);
+			await expect(page.locator("h1").last()).toBeVisible({ timeout: 10000 });
 		}
 	});
 });

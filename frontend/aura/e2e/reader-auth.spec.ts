@@ -37,6 +37,8 @@ async function bookmarkFirstPost(page: import("@playwright/test").Page): Promise
 	await expect(postLink).toHaveAttribute("href", /\/posts\//);
 	const href = (await postLink.getAttribute("href")) as string;
 	await page.goto(href);
+	await page.locator("button[title='收藏文章']").first().scrollIntoViewIfNeeded();
+	await page.waitForTimeout(300);
 	await page.locator("button[title='收藏文章']").first().click();
 	// Confirm it toggled to the "added" state.
 	await expect(page.locator("button[title*='取消收藏']").first()).toBeVisible({ timeout: 5000 });

@@ -61,6 +61,7 @@ test.describe("Per-post comment control ", () => {
 
 			// Operator closes the comments in the editor (UI, not API).
 			await page.goto("/admin/login", { timeout: 20000 });
+			await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 			await page.fill('input[type="text"]', ADMIN_USERNAME);
 			await page.fill('input[type="password"]', ADMIN_PASSWORD);
 			await page.click('button[type="submit"]');

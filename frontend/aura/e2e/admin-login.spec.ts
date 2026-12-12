@@ -25,6 +25,7 @@ test.describe("Admin authentication and post management", () => {
 	test("admin can log out", async ({ page }) => {
 		// Log in first
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');
@@ -40,6 +41,7 @@ test.describe("Admin authentication and post management", () => {
 
 	test("invalid credentials show error", async ({ page }) => {
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "wrong");
 		await page.fill('input[type="password"]', "wrong");
 		await page.click('button[type="submit"]');

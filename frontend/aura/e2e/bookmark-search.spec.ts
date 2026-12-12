@@ -16,6 +16,8 @@ function freshEmail(): string {
 
 async function bookmarkPost(page: import("@playwright/test").Page, href: string): Promise<string> {
 	await page.goto(href);
+	await page.locator("button[title='收藏文章']").first().scrollIntoViewIfNeeded();
+	await page.waitForTimeout(300);
 	await page.locator("button[title='收藏文章']").first().click();
 	await expect(page.locator("button[title*='取消收藏']").first()).toBeVisible({ timeout: 5000 });
 	const title = (await page.locator("h1").first().textContent()) ?? "";

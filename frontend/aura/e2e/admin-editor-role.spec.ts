@@ -69,6 +69,7 @@ test.describe("Role-tier editor admin", () => {
 
 	test("editor cannot open the users page (UI hides it; backend 403s)", async ({ page }) => {
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "e2eeditor");
 		await page.fill('input[type="password"]', "editorpass123");
 		await page.click('button[type="submit"]');

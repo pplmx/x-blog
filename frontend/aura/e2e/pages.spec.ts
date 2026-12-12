@@ -41,6 +41,7 @@ test.describe("Static pages CMS ", () => {
 		// Login through the admin UI (generous timeout: the sandbox's first
 		// post-build admin nav has a known slow-load habit).
 		await page.goto("/admin/login", { timeout: 20000 });
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', ADMIN_USERNAME);
 		await page.fill('input[type="password"]', ADMIN_PASSWORD);
 		await page.click('button[type="submit"]');
