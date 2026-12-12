@@ -359,3 +359,26 @@ The remaining 111–120 ms long task is entry-script evaluation at ~2.9 s, not
 the feed hydrate; splitting Vue/Nuxt with `manualChunks` moved it to a 149 ms
 task and TBT 90 ms, so that experiment was reverted. The feed hydrate itself
 is already below the long-task threshold after the lazy-hydration change.
+
+## SSR-only home upper bound (experiment, not shipped)
+
+A temporary `render:html` hook stripped every `<script>`/modulepreload from
+`/?ssr=1` while keeping the server-rendered body and head metadata. Lighthouse
+(mobile, production build, healthy backend):
+
+| Metric                                             |                  SSR-only |
+| -------------------------------------------------- | ------------------------: |
+| Performance / Accessibility / Best practices / SEO | **100 / 100 / 100 / 100** |
+| FCP / LCP                                          |         **1.4 s / 1.4 s** |
+| TBT                                                |                  **0 ms** |
+| TTI                                                |                 **1.4 s** |
+| Total transfer                                     |               **148 KiB** |
+| Scripts / prefetch links                           |                 **0 / 0** |
+
+This is the theoretical ceiling, but it is **not shippable as-is**: pagination,
+bookmark/like buttons, search suggestions, the reader menu and theme/language
+switches depend on Vue. Keeping them requires native forms/links/progressive
+enhancement (full-page navigation, different auth flows) or Islands for static
+subtrees while retaining the header runtime. The shipped build stays on the
+lazy-hydration + compression + no-prefetch path (performance 99, TBT 60–70 ms,
+TTI 3.0–3.4 s).
