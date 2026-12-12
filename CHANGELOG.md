@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ⚡ **first-screen JS drops by ~12%** — admin/account/page-specific translations now load only on the routes that use them; home gzip JS 168 KB → 148 KB, entry chunk −19.5%.
 - 🔗 **reused slugs cannot leave redirect chains** — re-slugging an entity onto a previously used slug now drops the stale redirect for that slug, so old links resolve in one hop instead of chaining through a live URL.
 - 🪪 **heading anchors never collide** — a literal `x-1` heading no longer reuses the `x-1` id generated for the second `x`; every heading in a document gets a distinct anchor.
 - 🛡 **entity-encoded URL schemes are sanitized** — the always-on regex fallback now decodes numeric/named character references and strips URL-ignored controls before the scheme check, closing `java&#9;script:` and `&#106;avascript:` bypasses in SSR markup.

@@ -14,7 +14,9 @@ import { withQuery } from "~~/api/transport";
 import { parseApiDate, toIsoUtc } from "~~/composables/apiDate";
 import { escapeHtml } from "~~/composables/useCodeHighlight";
 import { regexSanitize, sanitizeUrl, stripUnsafeUrlAttrs } from "~~/composables/useMarkdown";
+import { lazyLocaleNamespaces } from "~~/composables/i18n";
 import { readingMinutes } from "~~/composables/useReadingTime";
+import { localeBundlesForPath, routeLocaleBundles } from "~~/composables/routeLocaleBundles";
 import { beginHeadingIds, slugify, uniqueHeadingId } from "~~/composables/useToc";
 import { isScopedFeedPath } from "~~/server/utils/scopedFeedPath";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
@@ -313,6 +315,30 @@ describe("URL and HTML sanitisation (property)", () => {
 				.replace(/&#39;/g, "'")
 				.replace(/&amp;/g, "&");
 			expect(decoded).toBe(code);
+		}
+	});
+});
+
+describe("route-local locale bundles (property)", () => {
+	it("maps every lazy namespace to at least one route", () => {
+		const mapped = new Set(routeLocaleBundles.flatMap(([, namespaces]) => namespaces));
+		expect(mapped).toEqual(new Set(lazyLocaleNamespaces));
+	});
+
+	it("matches paths only on segment boundaries", () => {
+		expect(localeBundlesForPath("/account")).toEqual(["account"]);
+		expect(localeBundlesForPath("/account/security")).toEqual(["account"]);
+		expect(localeBundlesForPath("/accounting")).toEqual([]);
+		expect(localeBundlesForPath("/admin/login")).toEqual(["admin", "account"]);
+		expect(localeBundlesForPath("/administrator")).toEqual([]);
+		expect(localeBundlesForPath("/comments/42")).toEqual(["myComments"]);
+		expect(localeBundlesForPath("/comment-manage")).toEqual([]);
+	});
+
+	it("never returns a namespace that is not route-local", () => {
+		const lazy = new Set<string>(lazyLocaleNamespaces);
+		for (const [prefix] of routeLocaleBundles) {
+			for (const namespace of localeBundlesForPath(prefix)) expect(lazy.has(namespace)).toBe(true);
 		}
 	});
 });

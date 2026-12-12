@@ -28,11 +28,95 @@ export const locales: LocaleOption[] = [
 
 export const DEFAULT_LOCALE: Locale = "zh";
 
-// Eagerly load every bundle once (works in Nuxt/Vite SSR + client + vitest).
-const bundles = import.meta.glob("../locales/*/**.json", {
-	eager: true,
-	import: "default",
-}) as Record<string, Record<string, Record<string, unknown>>>;
+/** Route-local namespaces: loaded on demand instead of in the entry chunk. */
+export const lazyLocaleNamespaces = [
+	"admin",
+	"account",
+	"notifications",
+	"history",
+	"search",
+	"bookmarks",
+	"liked",
+	"highlights",
+	"follows",
+	"myComments",
+] as const;
+
+// Eagerly load the public bundles once (works in Nuxt/Vite SSR + client +
+// vitest). Admin/account/page-specific namespaces stay route-local: they are
+// fetched by the middleware for the page that needs them, keeping the public
+// first-screen entry free of strings only an authenticated/admin route uses.
+const bundles = import.meta.glob(
+	[
+		"../locales/*/**.json",
+		"!../locales/*/admin*.json",
+		"!../locales/*/account.json",
+		"!../locales/*/notifications.json",
+		"!../locales/*/history.json",
+		"!../locales/*/search.json",
+		"!../locales/*/bookmarks.json",
+		"!../locales/*/liked.json",
+		"!../locales/*/highlights.json",
+		"!../locales/*/follows.json",
+		"!../locales/*/myComments.json",
+	],
+	{ eager: true, import: "default" },
+) as Record<string, Record<string, Record<string, unknown>>>;
+
+const lazyBundles = import.meta.glob(
+	[
+		"../locales/*/admin*.json",
+		"../locales/*/account.json",
+		"../locales/*/notifications.json",
+		"../locales/*/history.json",
+		"../locales/*/search.json",
+		"../locales/*/bookmarks.json",
+		"../locales/*/liked.json",
+		"../locales/*/highlights.json",
+		"../locales/*/follows.json",
+		"../locales/*/myComments.json",
+	],
+	{ import: "default" },
+) as Record<string, () => Promise<Record<string, Record<string, unknown>>>>;
+
+const lazyLoads = new Map<string, Promise<void>>();
+
+function lazyNamespace(path: string): string {
+	const file =
+		path
+			.split("/")
+			.pop()
+			?.replace(/\.json$/, "") ?? "";
+	return file === "admin" || file.startsWith("admin.") ? "admin" : file;
+}
+
+/** Load and merge the requested route-local namespaces for both locales. */
+export function loadLocaleBundles(namespaces: readonly string[]): Promise<void> {
+	return Promise.all(
+		[...new Set(namespaces)].map((namespace) => {
+			let loading = lazyLoads.get(namespace);
+			if (!loading) {
+				loading = (async () => {
+					for (const [path, load] of Object.entries(lazyBundles)) {
+						if (lazyNamespace(path) !== namespace) continue;
+						const data = await load();
+						const locale: Locale = path.includes("/locales/zh/") ? "zh" : "en";
+						for (const [ns, content] of Object.entries(data)) {
+							flatten(ns, content, table[locale]);
+						}
+					}
+				})();
+				lazyLoads.set(namespace, loading);
+			}
+			return loading;
+		}),
+	).then(() => undefined);
+}
+
+/** Admin pages use the admin namespace and the account strings on /admin/security. */
+export function loadAdminLocaleBundles(): Promise<void> {
+	return loadLocaleBundles(["admin", "account"]);
+}
 
 function flatten(prefix: string, obj: Record<string, unknown>, out: Record<string, string>): void {
 	for (const [k, v] of Object.entries(obj)) {

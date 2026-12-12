@@ -236,3 +236,27 @@ the cache is bounded. A cache hit returns byte-identical sanitized HTML (see
 `serves the same sanitized HTML on a cache hit`), and the key includes the
 DOMPurify/regex-fallback generation so fallback output is never reused after
 the client sanitizer loads.
+
+## First-screen JS: route-local locale bundles (2026-12-12)
+
+Admin/account/page-specific translation JSON was part of the eager i18n table,
+so every public page paid for strings only `/admin`, `/account`, `/search`,
+`/bookmarks`, `/notifications`, `/history`, `/liked`, `/highlights`, `/follows`
+or `/comments` render. Those namespaces are now loaded by a global route
+middleware before the page that needs them.
+
+Measured with **`pnpm build && pnpm measure:first-screen`**; the baseline column
+is the same build with the locale split stashed (identical command, same host):
+
+| Home first-screen JS | Baseline | Current |            Delta |
+| -------------------- | -------: | ------: | ---------------: |
+| modulepreload files  |       29 |      29 |                0 |
+| raw bytes            |  505,784 | 434,680 | -71,104 (-14.1%) |
+| gzip bytes           |  168,461 | 148,337 | -20,124 (-11.9%) |
+| entry chunk (raw)    |  364,344 | 293,206 | -71,138 (-19.5%) |
+
+Scope: the `/` SSR first screen; lazy namespaces still load (and were SSR-
+verified) on their own routes. The admin login page renders its Chinese
+strings through the middleware, and `tests/properties.spec.ts` proves every
+route-local namespace is reachable from the path map with segment-boundary
+matching.

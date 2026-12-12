@@ -1363,6 +1363,11 @@ describe("Admin Post Editor Page", () => {
 			// re-evaluate cleanly, then re-establish the shared stubs.
 			capturedRouteLeave = null;
 			vi.resetModules();
+			// The route middleware that loads route-local locale bundles does not
+			// run in this page-level mount; load the fresh module's admin table
+			// explicitly after resetModules (same contract as production).
+			const { loadAdminLocaleBundles } = await import("~~/composables/i18n");
+			await loadAdminLocaleBundles();
 			vi.stubGlobal("useRuntimeConfig", () => ({
 				public: { apiUrl: "http://localhost:18888" },
 			}));

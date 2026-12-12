@@ -12,7 +12,13 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { DEFAULT_LOCALE, getAllKeys, parityGap, translate } from "~~/composables/i18n";
+import {
+	DEFAULT_LOCALE,
+	getAllKeys,
+	loadAdminLocaleBundles,
+	parityGap,
+	translate,
+} from "~~/composables/i18n";
 
 describe("translate", () => {
 	it("returns the Chinese value for zh", () => {
@@ -64,7 +70,8 @@ describe("locale key parity (zh <-> en)", () => {
 		expect(getAllKeys("en").length).toBeGreaterThan(0);
 	});
 
-	it("has zero keys missing from the other locale", () => {
+	it("has zero keys missing from the other locale", async () => {
+		await loadAdminLocaleBundles();
 		const zhKeys = getAllKeys("zh");
 		const enKeys = getAllKeys("en");
 		const enIndex: Record<string, true> = Object.fromEntries(enKeys.map((k) => [k, true]));

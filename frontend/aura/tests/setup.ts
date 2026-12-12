@@ -1,6 +1,12 @@
 // Test setup - any global test configuration
 
-import { vi } from "vite-plus/test";
+import { beforeAll, vi } from "vite-plus/test";
+
+import { lazyLocaleNamespaces, loadLocaleBundles } from "~~/composables/i18n";
+
+beforeAll(async () => {
+	await loadLocaleBundles(lazyLocaleNamespaces);
+});
 
 // i18n: the site defaults to zh and auto-detects from the browser language.
 // Tests assert deterministic Chinese UI text, so pin the detect source to
