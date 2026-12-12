@@ -1013,6 +1013,68 @@ wheels = [
 ]
 
 [[package]]
+name = "hypothesis"
+version = "6.173.0"
+source = { registry = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple" }
+dependencies = [
+    { name = "sortedcontainers" },
+]
+sdist = { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/84/03/16a8dd4c793dd00549a1eb734c260ce38867fea767beeda7389374848294/hypothesis-6.173.0.tar.gz", hash = "sha256:86db33ebee4ff82b255d0c14b8d1e3d9206e23f3d30293dcb33b4adf1b6bf391", size = 830875, upload-time = "2026-12-11T10:28:10.407Z" }
+wheels = [
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/05/8f/9844df3c785670afa0bac7ccd8abcb378cdc314b46ebb942f3b5e02f8960/hypothesis-6.173.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:013d2feb07583bd6b982bab207f4228018df3e0c238b268d36aebbb5d2bf6b52", size = 1127668, upload-time = "2026-12-11T10:26:49.312Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f6/aa/d91b9774cf09d12e04889fe40e380b44a6a49211978bc6710bfcf48c1f44/hypothesis-6.173.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:c027ecd41880c545c6270165b62f9dc30f9236ffe165b1b245ac9ac9359afcb6", size = 1122903, upload-time = "2026-12-11T10:27:26.005Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/31/bc/67a290aad24419b2854657bfdb3649555ed894b3704e91fb7a4c53ab8e7c/hypothesis-6.173.0-cp311-abi3-manylinux1_i686.manylinux_2_5_i686.whl", hash = "sha256:80788d46b228197610ee9614681ecd5fba0d2c23c6170f4b703770da45100214", size = 1492546, upload-time = "2026-12-11T10:26:56.777Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/ce/43/367eae9dab2eb3c78e114ba8ec7c20631177cb355209e12f28df97a7b865/hypothesis-6.173.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:4ffce74b885c315eda75bee39ad0723e6f90e465412e7a7a83d2d1027903db65", size = 1452972, upload-time = "2026-12-11T10:27:12.99Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/9b/f0/fd7511f28d5e037ec5f5ea2c4999d0d5cba872e6a4e5e15e9396093c6637/hypothesis-6.173.0-cp311-abi3-manylinux2014_armv7l.manylinux_2_17_armv7l.whl", hash = "sha256:0831597743facd29bb00be9c0c3a1310d9593b0ea66a4cf607c60809915f5bfc", size = 1484056, upload-time = "2026-12-11T10:27:47.532Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/0c/c2/dfd781c6721669e86d520a9ff329aba255ee6edadb25fa7ee0cbf52cd821/hypothesis-6.173.0-cp311-abi3-manylinux2014_ppc64le.manylinux_2_17_ppc64le.whl", hash = "sha256:47289babbf7789d3e6ed767e73d4d6c973922de1a3e46f2e6143a846a9e35091", size = 1477312, upload-time = "2026-12-11T10:27:48.688Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f8/d1/bc3acc73b1b44c9c6e3506cd11325e4ed6cf36efe9c20a2c5edac9ba0276/hypothesis-6.173.0-cp311-abi3-manylinux2014_s390x.manylinux_2_17_s390x.whl", hash = "sha256:a08bee8e433a0a3a0d73c898f1d062890495199c9d3fc32443089c983e73d624", size = 1528157, upload-time = "2026-12-11T10:27:28.195Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/d4/32/3224e1373d1a5deddb285923c9ba52019a52d4da66c6e61f44e5729cb105/hypothesis-6.173.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f3f83179fc94f1c8f75473b847c7b06215eb17df72cc099c7e1d9ef2be08cb6c", size = 1495981, upload-time = "2026-12-11T10:27:03.229Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f8/1e/ca099cb1405a7dabff34191bcd18dea92b7f895d2a8cbf6d174c445b027e/hypothesis-6.173.0-cp311-abi3-manylinux_2_31_riscv64.whl", hash = "sha256:30c28836eb5ac9a9fdace94097b082b9df0c462aecb104828937c7ce40d6880d", size = 1449961, upload-time = "2026-12-11T10:27:58.455Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/33/d2/c7d64ec8de67a930838981c348e3d33cf5b7ec0297472583acda2deea27b/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:37889b9eb23a62ed2002eb23d8de3f31eb16944be01b5f70f6b5ec7b2472a2bb", size = 1628270, upload-time = "2026-12-11T10:26:39.05Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/01/b2/1c6ea89b855e832db8ee8a2d844edfffedb4ad0c50ad6c53ce20f07894bf/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:be19c64ee9e59c6b8b073660e9f952021acbb18068eb8cc1b95354272cf99683", size = 1757349, upload-time = "2026-12-11T10:27:41.464Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/60/1e/a9761ec8e38cf065932fa58d54319ac405466b60e8832b72c885bc8e0436/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_i686.whl", hash = "sha256:db22063d723071e3aa770bed55ab954bcc6cba7ad49926403f4c91cd710d7183", size = 1710755, upload-time = "2026-12-11T10:26:48.072Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/79/bc/d0d658a6a8f49a2ed91a7a26e1840f3ff78e1e1277e88214b4347c256926/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_ppc64le.whl", hash = "sha256:016f181f6997531a730af6ed22b9253a39d41bc4588b1e28bceba86a037800db", size = 1606825, upload-time = "2026-12-11T10:27:27.084Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/66/c9/48769e6cb246d7ddb786f22cd98e647997db621e4e56481dbcf13e44a7e4/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_riscv64.whl", hash = "sha256:af8bf16371a0cc9eed6c41c7764b17e7493a3688dbd17a75a161ccd2e7ea287e", size = 1621820, upload-time = "2026-12-11T10:26:53.304Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f3/fe/1707a5da9e81df5250efd9ca901ac3ba62661641fee9c61b52825b1f9a44/hypothesis-6.173.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:35e93d004c2399f9b1046ff4cb0d09455bb5c408aa371cade85f0c8187cfe213", size = 1662396, upload-time = "2026-12-11T10:28:03.817Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f3/2f/b6ca7b68096c3338e209e1c27ca1cdc437ad692d6494b4a544d1a552c957/hypothesis-6.173.0-cp311-abi3-win32.whl", hash = "sha256:131d240ce251748fbd10885d9642a52d2411cfbae545afe2d66886998de0d32c", size = 1015302, upload-time = "2026-12-11T10:27:02.143Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/75/f0/933d4b559f7a045c203aaf5f8ec2d38bdd28f9faf4a94d3dd4041984dcc5/hypothesis-6.173.0-cp311-abi3-win_amd64.whl", hash = "sha256:20aa1d0f6811732929fa88f2f2acfd4f25fd3fefff648f4d75e9e2b9320a2f36", size = 1020881, upload-time = "2026-12-11T10:26:55.687Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/b1/16/fafd3310b223b7a27801c2f33385c7279efb1c50691f38858b31dc0889bf/hypothesis-6.173.0-cp311-abi3-win_arm64.whl", hash = "sha256:35642eec5a35c3b1f686fc17f3fb3f5d5e8f170f09deffdedbc3961501e75ea5", size = 1019178, upload-time = "2026-12-11T10:27:45.079Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/3b/f5/d2a4b3434f8b1e19de80072a82d8846328f90750eb447842e1960e1807e0/hypothesis-6.173.0-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:518e38789b8c19d9169be9547fba294b51cc6ed0e38da6e867c1fa4816c9003c", size = 1129249, upload-time = "2026-12-11T10:26:51.862Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/27/7b/045a9c7145f7f1e8769e3849482b98dcaca215bb165eb03fd1da7b2bf6a5/hypothesis-6.173.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:57bb1ed0f36f170470bf2a7db1a0f419c2173e15d6daffcbdae96683c51acb74", size = 1121692, upload-time = "2026-12-11T10:27:40.205Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/c2/5d/20b7199da2f45a464f2dc501fa3f0e494ca0754d3cf954bd04617fe5ac9b/hypothesis-6.173.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:97eacb09cad8a96c1ea0a6d4fbfe1ca222c5f3b78f5a30ab9c7de31feabdc166", size = 1452902, upload-time = "2026-12-11T10:27:51.197Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/7d/bb/79be5c4fa7f8512df7b6e4039bffe5851d3331b5454ef021e41476d6ab0d/hypothesis-6.173.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:00e23f37361cfe1525c8dc41b1f2e9b9db1d0d24cab6a786a69fbfc4556b1b4e", size = 1495802, upload-time = "2026-12-11T10:27:46.472Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/ac/c9/d619e84bf9c0b854952a8b18d72fe2972c4544aaba711010e51d585c1c1a/hypothesis-6.173.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:a09b9683cea4553022ffc89ce33aff56bd8ad45009ccc46bb29cef98e594ff39", size = 1627836, upload-time = "2026-12-11T10:26:35.571Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f4/73/6193e52218a62cd9714a0cb08d1635e9a6585ea758e56f9779c08eb5d275/hypothesis-6.173.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:a220bdb2874253ef201e3ae8c92884b4406fe45e40e14cceb190e121ea5ac6e7", size = 1661963, upload-time = "2026-12-11T10:26:32.616Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f5/dd/eaa44ec107fcfcdc87ff6b92e796864efc0a88328d51da886d222eb1ef66/hypothesis-6.173.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl", hash = "sha256:e52d901e2bee5c865b290243a0a15f5ed2986aebd0a4e6fd77faef20596876b4", size = 957366, upload-time = "2026-12-11T10:26:41.398Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/26/7c/3146b6a39aae662ff730f6eb43aaa1c03b2d5f54c288235eb13b59436916/hypothesis-6.173.0-cp314-cp314-win_amd64.whl", hash = "sha256:140b4c856538c698e3edea4f41edb03810067249ec546ce2a8ce8e13026d6c0a", size = 1018215, upload-time = "2026-12-11T10:27:34.501Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/71/af/2e86ad291b7ea9ef78121aeb274ddcff8af0fdc6155539d644d5467c7bcc/hypothesis-6.173.0-cp314-cp314t-macosx_10_12_x86_64.whl", hash = "sha256:e500e119363de3af1ed7d0c2315b22b8401516e6168523a19bb01a95f03e8acd", size = 1127588, upload-time = "2026-12-11T10:27:59.924Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/26/89/d8d48b0e7dd8f3a079388ab9e94a608202fcf3dcb306801a96d17114114b/hypothesis-6.173.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:50b6070831955340f6737c80343b7090a414e20cb605d03d05ad1023f5e919d2", size = 1119722, upload-time = "2026-12-11T10:27:57.387Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/9c/c9/e864470108e86c8e553ec4525600a64049e4ed4f6199d06135773ef2d1fd/hypothesis-6.173.0-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:141785586c783127d1967e25d8bc281f07779effbaaf2e8f2b53a054581e990f", size = 1451168, upload-time = "2026-12-11T10:26:40.317Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/6c/95/dab48f6e9be5c6980805bb0869931d708076283d14730b7f42dff71e4551/hypothesis-6.173.0-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:131152c8ebedbfb9f996bdb8bc09cce8562d03f9bc0486ac99201291171c78c8", size = 1494971, upload-time = "2026-12-11T10:28:02.382Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/5a/97/d2cb385f1d11466b7a9765f195d1ec1671ebdaad002171a8d5a5ffbb385f/hypothesis-6.173.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:92364c5cb6d0a9b7e6ede5a5d1f70ce446d70dc0af4986275b7a028e4582e3f5", size = 1626186, upload-time = "2026-12-11T10:28:09.265Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/03/1b/f784d7245a6baa12f863041be80bb70e246308e1f379b8a04217e9bae46f/hypothesis-6.173.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:04b7194127379d166fb1610e5397b29890bf729f305e8f71fcca4b96f3c78191", size = 1660595, upload-time = "2026-12-11T10:26:36.653Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/da/58/1d6806aff5df4699391674bb42d693bcf52d191e09332a94bf43eb10c515/hypothesis-6.173.0-cp314-cp314t-win_amd64.whl", hash = "sha256:8ec260da657e6dca8b7d0732a8f4aff349c68f39e2b7f25be1f1ca42c2f5b4b6", size = 1018196, upload-time = "2026-12-11T10:27:22.036Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/d9/36/4bc606a9ff9625f231df1954da9e858feea43cd8add4211a6bdaeda58e70/hypothesis-6.173.0-cp315-abi3.abi3t-macosx_10_12_x86_64.whl", hash = "sha256:cfec1878080da33e6c5730a3fa5e22679689930e2bfffb56e78a86a691763d43", size = 1127215, upload-time = "2026-12-11T10:27:39.172Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/e0/7c/094aec20290368c916ddd8382b748c22a3ce7680bf62bc29d3380b07db53/hypothesis-6.173.0-cp315-abi3.abi3t-macosx_11_0_arm64.whl", hash = "sha256:e7894634f5c28bc81f01a7cf4fd926252bb72dea3d159fb23f448d68970de87d", size = 1119558, upload-time = "2026-12-11T10:27:05.452Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/a3/fd/3b15eab59864db45c70278abfbf2777b43243b607e6d83a66e8e7e4489d6/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux1_i686.manylinux_2_5_i686.whl", hash = "sha256:50f7e36cb17c3e94f4f8069db6ab81b2aaf0263f7ed65d5d66f5f87f421421d5", size = 1488142, upload-time = "2026-12-11T10:26:50.787Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/d2/5d/b068eb3f8cac7bfe1782c59aba9bfaf2dbf9dd50db740477d16b29fb9fae/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:302588859ae80a9fa989ad50298ffd61df48d7cba280dd1c350fc4aeef6b2634", size = 1450402, upload-time = "2026-12-11T10:27:07.993Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/12/93/29f565637d0fb94c404bf45ae86999defa91fc2dc35ed01091b43ccf0a35/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux2014_armv7l.manylinux_2_17_armv7l.whl", hash = "sha256:dedf5143476b658e62647d93c169b1d4ca9851b9061ec8fcb40475cd3b5656ea", size = 1481284, upload-time = "2026-12-11T10:27:54.057Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/e9/5a/0d11210e4c560bbd720b7b8f31fa243a3b7aadca73927e897897636e9611/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux2014_ppc64le.manylinux_2_17_ppc64le.whl", hash = "sha256:ad87784a097a238035071bccbb171b64feea220fb23e2c7c26bac17e3cf3e210", size = 1474700, upload-time = "2026-12-11T10:28:01.109Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/8d/19/2147da82c1710cd5e8b533fbceda0ea83b4f4ee58c83c32dc0d9e7b6469a/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux2014_s390x.manylinux_2_17_s390x.whl", hash = "sha256:5944224c870221863724d4f76f74af85ec946083cea126b0d53c0fd40588b418", size = 1526532, upload-time = "2026-12-11T10:27:36.807Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/62/95/39c20041f6b7ba7602a7b21610e71d4dd1ea7afed90668d81ceefc937a0d/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:2f1c75fc162eca7abc1628ad49f994404184301bf9710a8b855f64c4f6b90aec", size = 1494458, upload-time = "2026-12-11T10:27:42.887Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/fc/54/6025bfcc7f46d8d39fb3bf93eaf53b4b2eca3ec1e7df4c6954942bd2f7c1/hypothesis-6.173.0-cp315-abi3.abi3t-manylinux_2_31_riscv64.whl", hash = "sha256:3ea3ac49f660b006e7cb3eba370f093de5b5a92c752c05570c2c498d1c514dde", size = 1446220, upload-time = "2026-12-11T10:27:20.777Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/1a/7b/81f6739dd72746cfa97840e257d93753406ed79070072ae89723591af6fe/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_aarch64.whl", hash = "sha256:abf1b3a6fbeb941cd45303da1702ba4aedd0b0117da06d7166a4e51b9266ebb3", size = 1625402, upload-time = "2026-12-11T10:27:15.358Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/67/de/ce74a0e4bfed1fb636def99eae06ea0ab2ee30ef9f70a30723c732c17f08/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_armv7l.whl", hash = "sha256:91d6bc13cee4e7346ceebe44dfcae4740038fac5f1e5e6f2588c15f3a061b5c0", size = 1754126, upload-time = "2026-12-11T10:27:29.191Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/d1/3d/30bc7079da11ffc576f35d74e88cb2bc3beffefce695b35a4828af075ca0/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_i686.whl", hash = "sha256:3b329fbf6bd11b9afd7cc4ae672c999e69f839b7c28ef88abe29cbd6d97cfa0c", size = 1708567, upload-time = "2026-12-11T10:27:10.469Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/b0/20/0f7b397c0818baf7226dd8f58e7fcd99777b1a724ec4dde584bbdf33472c/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_ppc64le.whl", hash = "sha256:95192bdd1a3b8218b59439741952aa3c75362d7eccd18380baf9cc227f7c7848", size = 1603943, upload-time = "2026-12-11T10:28:04.982Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/4d/01/045fc041d1820675f340b61038fcf6ae73254f6146a63e0fd0af4ea11e3f/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_riscv64.whl", hash = "sha256:b0d9c20d2ca308f22281d06de9a23ec4e974999c38eb27b9b4afe38263da784e", size = 1619460, upload-time = "2026-12-11T10:26:46.62Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/73/df/a10500b938e7038377206a6302244d3d1be2b2928785c702590c1dd06d04/hypothesis-6.173.0-cp315-abi3.abi3t-musllinux_1_2_x86_64.whl", hash = "sha256:298759fc9322908f945f328e94a5d76a289566bdd51ba83e4b4512a7f5ba26fd", size = 1659793, upload-time = "2026-12-11T10:27:06.956Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/27/47/d23907feeb9a9e4ae20fd184e79d684c0467e0f877ade895c57b235b61a4/hypothesis-6.173.0-cp315-abi3.abi3t-win32.whl", hash = "sha256:f92eb8c02a6290e311ff1c635c8c59839daf1b1c2b2d4216612768992f1a415e", size = 1012126, upload-time = "2026-12-11T10:27:00.95Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/64/b7/15710602e5c1c4dbbe536826c10871a94746946fd370743db75c5f8ade44/hypothesis-6.173.0-cp315-abi3.abi3t-win_amd64.whl", hash = "sha256:79f7ca3ed85f83b0c7b8c2c4612b8a0290c6d4acab7699d5dba9e46e4cdad02d", size = 1018031, upload-time = "2026-12-11T10:27:35.791Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/9c/bd/001073f5a4f8daffd1fff5d1d393aa11fb9561827933a8d8bf6927d8feee/hypothesis-6.173.0-cp315-abi3.abi3t-win_arm64.whl", hash = "sha256:ac3ce370d38f67f85d1ca076fa8539c72bd5c973f3d19188219d0ab232b8d578", size = 1016125, upload-time = "2026-12-11T10:27:24.834Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.22"
 source = { registry = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple" }
@@ -2315,10 +2377,12 @@ dev = [
     { name = "fastapi-cli" },
     { name = "httpx" },
     { name = "httpx2" },
+    { name = "hypothesis" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
+    { name = "z3-solver" },
 ]
 
 [package.metadata]
@@ -2357,10 +2421,12 @@ dev = [
     { name = "fastapi-cli", specifier = ">=0.0.34" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "hypothesis", specifier = ">=6.173.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "z3-solver", specifier = ">=5.5.0.0" },
 ]
 
 [[package]]
@@ -2443,4 +2509,20 @@ wheels = [
     { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/38/02/eef443559563ef8f2e10469387b8b1e97cb5efee95b288a56da60801f7ee/yarl-1.25.1-cp315-cp315t-win_amd64.whl", hash = "sha256:b13b88747769537f3d32e89e3a735da10c0a9e35d7322928c701b5f93d3afffd", size = 106811, upload-time = "2026-09-15T19:34:54.935Z" },
     { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/88/91/41e284ca2cf5211e05dae031d126a3668aea88fa759df56e7e35c6ad25ba/yarl-1.25.1-cp315-cp315t-win_arm64.whl", hash = "sha256:783dd1467083f4d3f7722ad6a313f24c173e7571372738fcb7a6e6d1ba48df25", size = 101804, upload-time = "2026-09-15T19:34:57.231Z" },
     { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/54/22/318c7980066769c6bcd9221ed2248294f5698811da099013098c670565ed/yarl-1.25.1-py3-none-any.whl", hash = "sha256:681c758b0490f9e96b78e5fa8e8dc6e648e9185bb6eaebe73183c33ea0c445f3", size = 63617, upload-time = "2026-09-15T19:34:59.616Z" },
+]
+
+[[package]]
+name = "z3-solver"
+version = "5.5.0.0"
+source = { registry = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple" }
+sdist = { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/1b/7b/3b5be896a50bee6ecf63c19e60271bf13a3f5810a4a5c4d7ef20acf0ca5b/z3_solver-5.5.0.0.tar.gz", hash = "sha256:9dcffbd8f18f12307611d484d37eb562dacb2c7bb2df3fedbc93e9c61ed1c915", size = 6635650, upload-time = "2026-12-05T00:30:57.04Z" }
+wheels = [
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/18/76/018e4426dde0cceb3b88bccd553aed4c5e8bf594e44d8cb37dfaebc39a79/z3_solver-5.5.0.0-py3-none-macosx_13_0_arm64.whl", hash = "sha256:e891d3a0e31f5899d3beed8345b4565787cb59d9e2bb205ec86a776674096e89", size = 46997577, upload-time = "2026-12-05T00:30:25.707Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/b3/f0/2995c99438e948678e293c97dfecc86680384e51e1d31af1fe6b34dc5d55/z3_solver-5.5.0.0-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:a48f023c77cbd15a9b1a91289e72a4cf186670478a06434e1bc77c98c76b2374", size = 50814094, upload-time = "2026-12-05T00:30:30.102Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/7e/46/fae38234604627a175c91baa0a02bcb4c42786e33102a0f83cd3604e5965/z3_solver-5.5.0.0-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:fd14a8733748c4e5a6f8aa458ab592753436c97ee0900a17bcfd6f618bc7d060", size = 40323314, upload-time = "2026-12-05T00:30:34.114Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/d0/a2/e73af2bcc8d59f9b6b459e381fb3002d5df83342ceefc26ec24329cd8d90/z3_solver-5.5.0.0-py3-none-manylinux_2_38_aarch64.whl", hash = "sha256:c5b8e9128dc835a341ab603541e8439af2c8643ee90900f77dc37e8edd6442f4", size = 33801869, upload-time = "2026-12-05T00:30:37.823Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/05/17/4043add99eb0ee285e245cd59798dd6bf20a064429af79733e8fae7504dc/z3_solver-5.5.0.0-py3-none-manylinux_2_38_riscv64.whl", hash = "sha256:239cde079c115b0ae0cc5fea8c1d4e03c2ed769730080465ee8ae0a94205af1f", size = 34687605, upload-time = "2026-12-05T00:30:42.004Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/80/c6/a6adb2112fe467dca4bd39854174290d67ced3519b4234c9af0589711ce4/z3_solver-5.5.0.0-py3-none-win32.whl", hash = "sha256:671188afcc1f551c7ca6001e33be5ba5ffeafe1c99aeb592bda8cb8dd54d989a", size = 15974543, upload-time = "2026-12-05T00:30:45.233Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/f5/f1/400b4895ed28085025af6b2031216af6430fa04755d5b0d008f8e9b1d5ba/z3_solver-5.5.0.0-py3-none-win_amd64.whl", hash = "sha256:da263914d924fae7893d4c85a6fcecfe5fd114a6db44919d38ed7b7ff7efef5c", size = 17710478, upload-time = "2026-12-05T00:30:48.139Z" },
+    { url = "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/packages/a8/f3/bb44b0ba358b2f87c94a509dd4993c03f70bd5120959a56c35fbd6572d66/z3_solver-5.5.0.0-py3-none-win_arm64.whl", hash = "sha256:bbd26dcdadf3e40f234fa51680298602831746741edb5346a55b6ee898d2834a", size = 18388209, upload-time = "2026-12-05T00:30:54.279Z" },
 ]

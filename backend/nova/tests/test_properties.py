@@ -1,0 +1,284 @@
+"""Property tests for invariants that earlier bug fixes established.
+
+Each property generalizes a class of past defects instead of pinning one
+example: public visibility never leaks, pagination is a partition, an exact
+CJK two-character term equals substring containment, LIKE metacharacters are
+literal, feed HTML is inert, and a trusted-proxy client key is canonical.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import ipaddress
+import uuid
+from datetime import timedelta
+from html.parser import HTMLParser
+
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from sqlalchemy import delete
+from starlette.requests import Request
+
+from app import models, rate_limit
+from app.limiter import _xff_client, client_rate_key
+from app.repositories import create_post, delete_post, get_posts, search_posts
+from app.repositories._base import utc_now_naive
+from app.routers.export import _csv_safe
+from app.routers.rss import _feed_content_html
+from app.schemas import PostCreate
+
+CJK = "评论缓存系统设计索引数据库并发性能"
+PROP = settings(
+    max_examples=12,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+)
+
+
+def _slug() -> str:
+    return f"prop-{uuid.uuid4().hex[:16]}"
+
+
+async def _make_post(db, content: str, *, published: bool, publish_at=None) -> models.Post:
+    post = await create_post(
+        db,
+        PostCreate(title="性质标题", slug=_slug(), content=content, published=False),
+    )
+    post.published = published
+    post.publish_at = publish_at
+    await db.commit()
+    return post
+
+
+def _text(post: models.Post) -> str:
+    return " ".join((post.title or "", post.excerpt or "", post.content or ""))
+
+
+async def _drop(db, posts: list[models.Post]) -> None:
+    for post in posts:
+        await delete_post(db, post.id)
+
+
+async def _ready(db) -> None:
+    if await db.get(models.SearchIndexState, 1) is None:
+        db.add(models.SearchIndexState(id=1, ready=True))
+        await db.commit()
+
+
+@PROP
+@given(
+    docs=st.lists(
+        st.tuples(st.text(alphabet=CJK, min_size=1, max_size=18), st.booleans(), st.booleans()),
+        min_size=1,
+        max_size=4,
+    ),
+    term=st.text(alphabet=CJK, min_size=2, max_size=2),
+)
+async def test_exact_two_character_cjk_search_equals_substring(db_session, docs, term):
+    """The ready bigram sidecar must equal ``term in title/excerpt/content``.
+
+    This is the exactness premise the router relies on; a bug in bigram
+    extraction or the public predicate would surface as a false positive or a
+    missing row here, not just in a hand-picked example.
+    """
+    await _ready(db_session)
+    now = utc_now_naive()
+    posts: list[models.Post] = []
+    try:
+        for content, published, future in docs:
+            posts.append(
+                await _make_post(
+                    db_session,
+                    content,
+                    published=published,
+                    publish_at=now + timedelta(days=1) if future else now - timedelta(days=1),
+                )
+            )
+        expected = {post.id for post in posts if post.published and post.publish_at <= now and term in _text(post)}
+        found, total = await search_posts(db_session, term, limit=100)
+        assert {post.id for post in found} == expected
+        assert total == len(expected)
+    finally:
+        await _drop(db_session, posts)
+
+
+@PROP
+@given(
+    docs=st.lists(
+        st.tuples(st.text(alphabet=CJK, min_size=1, max_size=20), st.booleans()),
+        min_size=1,
+        max_size=4,
+    ),
+    first=st.text(alphabet=CJK, min_size=2, max_size=2),
+    second=st.text(alphabet=CJK, min_size=2, max_size=2),
+)
+async def test_exact_multi_term_search_is_the_intersection(db_session, docs, first, second):
+    """``a b`` is exactly the intersection of the two exact single-term sets."""
+    await _ready(db_session)
+    now = utc_now_naive()
+    posts: list[models.Post] = []
+    try:
+        for content, published in docs:
+            posts.append(await _make_post(db_session, content, published=published, publish_at=now - timedelta(days=1)))
+        visible = {post.id: _text(post) for post in posts if post.published}
+        expected = {pid for pid, text in visible.items() if first in text and second in text}
+        found, total = await search_posts(db_session, f"{first} {second}", limit=100)
+        assert {post.id for post in found} == expected
+        assert total == len(expected)
+    finally:
+        await _drop(db_session, posts)
+
+
+@PROP
+@given(
+    flags=st.lists(st.booleans(), min_size=1, max_size=6),
+    limit=st.integers(min_value=1, max_value=4),
+)
+async def test_pagination_is_a_stable_partition(db_session, flags, limit):
+    """Concatenating every page reproduces the full ordered list once."""
+    posts: list[models.Post] = []
+    try:
+        now = utc_now_naive()
+        for index, published in enumerate(flags):
+            posts.append(
+                await _make_post(
+                    db_session,
+                    f"分页正文 {index}",
+                    published=published,
+                    publish_at=now - timedelta(minutes=index),
+                )
+            )
+        everything, total = await get_posts(db_session, skip=0, limit=100)
+        ordered = [post.id for post in everything]
+        pages: list[int] = []
+        total_pages = (total + limit - 1) // limit
+        for current in range(1, total_pages + 1):
+            items, page_total = await get_posts(db_session, skip=(current - 1) * limit, limit=limit)
+            assert page_total == total
+            pages.extend(post.id for post in items)
+        assert pages == ordered
+
+        # A page past the end is empty, never a repeat of the last page.
+        beyond, _ = await get_posts(db_session, skip=total_pages * limit, limit=limit)
+        assert beyond == []
+    finally:
+        await _drop(db_session, posts)
+
+
+@PROP
+@given(
+    body=st.text(alphabet="%_\\ab", min_size=1, max_size=12),
+    other=st.text(alphabet="%_\\ab", min_size=1, max_size=12),
+    query=st.text(alphabet="%_\\ab", min_size=1, max_size=4),
+)
+async def test_like_metacharacters_match_literally(db_session, body, other, query):
+    """``%``/``_``/``\\`` are data, not wildcards (the issue #20 class)."""
+    first = await _make_post(db_session, body, published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    second = await _make_post(db_session, other, published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    try:
+        found, total = await search_posts(db_session, query, limit=100)
+        expected = {post.id for post in (first, second) if query in post.content}
+        assert {post.id for post in found} == expected
+        assert total == len(expected)
+    finally:
+        await _drop(db_session, [first, second])
+
+
+class _Attrs(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.attrs: list[tuple[str, str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        for name, value in attrs:
+            self.attrs.append((tag, name, value or ""))
+
+    handle_startendtag = handle_starttag
+
+
+@given(payload=st.text(alphabet="<script>alert(1) & \"' onerror=javascript:data:vbscript:\n", max_size=200))
+def test_feed_html_never_carries_active_content(payload):
+    """Full-content feeds keep only inert tags/attributes (XSS regression class)."""
+    rendered = _feed_content_html(payload)
+    assert "<script" not in rendered.lower()
+    parser = _Attrs()
+    parser.feed(rendered)
+    for tag, name, value in parser.attrs:
+        assert tag.lower() != "script"
+        assert not name.lower().startswith("on")
+        if name.lower() in {"href", "src"}:
+            assert not value.lower().startswith(("javascript:", "data:", "vbscript:"))
+
+
+def _request(peer: str, xff: str | None) -> Request:
+    headers = [] if xff is None else [(b"x-forwarded-for", xff.encode())]
+    return Request({"type": "http", "client": (peer, 1234), "headers": headers})
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
+@given(
+    peer=st.sampled_from(["10.0.0.5", "127.0.0.1", "not-an-ip"]),
+    xff=st.none() | st.text(alphabet="0123456789abcdef:.%,[] ", min_size=0, max_size=60),
+    trusted=st.sampled_from(["", "*", "10.0.0.0/8", "127.0.0.1"]),
+)
+def test_client_rate_key_is_bounded_and_never_trusts_forged_xff(monkeypatch, peer, xff, trusted):
+    """A key is the peer or a canonical IP literal — never a raw header."""
+    monkeypatch.setenv("TRUSTED_PROXIES", trusted)
+    key = client_rate_key(_request(peer, xff))
+    assert key
+    assert len(key) <= 45 or key == "not-an-ip"
+    if key != peer and key != "unknown":
+        # The only alternative to the peer is a canonicalized IP literal.
+        assert str(ipaddress.ip_address(key)) == key
+    if xff and not trusted:
+        assert key == peer
+    if xff:
+        parsed = _xff_client(xff)
+        if parsed is not None and trusted and peer != "not-an-ip":
+            assert key == parsed
+
+
+async def test_recovery_code_cas_is_at_most_once(db_session):
+    """Two logins that verified the same code cannot both consume it."""
+    from app import auth
+
+    user = auth.User(username=f"cas-{uuid.uuid4().hex[:8]}", password=auth.get_password_hash("x"), is_superuser=True)
+    display, hashes = auth.generate_recovery_codes()
+    user.two_factor_secret = "JBSWY3DPEHPK3PXP"
+    user.two_factor_recovery_hashes = hashes
+    db_session.add(user)
+    await db_session.commit()
+    user_id = user.id
+
+    valid, remaining = auth.verify_second_factor(user.two_factor_secret, hashes, display[0])
+    assert valid and remaining is not None
+    assert await auth.consume_recovery_code(db_session, auth.User, user_id, hashes, remaining) is True
+    # The second writer verified the same old batch before the first CAS ran.
+    assert await auth.consume_recovery_code(db_session, auth.User, user_id, hashes, remaining) is False
+
+    await db_session.execute(delete(auth.User).where(auth.User.id == user_id))
+    await db_session.commit()
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
+@given(amount=st.integers(min_value=1, max_value=20), calls=st.integers(min_value=1, max_value=60))
+def test_local_rate_window_allows_at_most_amount(monkeypatch, amount, calls):
+    """A fixed window admits at most ``amount`` requests for one key."""
+    rate_limit._LOCAL.clear()
+    monkeypatch.setattr(rate_limit.time, "monotonic", lambda: 1_000.0)
+    key = f"prop-{uuid.uuid4().hex}"
+    allowed = sum(rate_limit._local_hit("prop", key, amount, 60)[0] for _ in range(calls))
+    assert allowed == min(calls, amount)
+    rate_limit._LOCAL.clear()
+
+
+@given(value=st.text(max_size=80))
+def test_csv_formula_prefixes_are_neutralized(value):
+    """A spreadsheet formula prefix is prefixed with a quote and survives CSV."""
+    safe = _csv_safe(value)
+    prefix = value.startswith(("=", "+", "-", "@", "\t", "\r"))
+    assert safe == (f"'{value}" if prefix else value)
+    buffer = io.StringIO()
+    csv.writer(buffer).writerow([safe])
+    assert next(csv.reader(io.StringIO(buffer.getvalue())))[0] == safe
