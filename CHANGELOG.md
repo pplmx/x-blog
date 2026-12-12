@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 🔎 **short ASCII searches match on PostgreSQL too** — a query that
+  `plainto_tsquery` reduces to an empty tsquery (a stopword like `the`, or a
+  single letter) matched nothing on PostgreSQL while SQLite found the literal
+  substring. The search now checks `numnode()` and falls back to the same
+  substring path, so both dialects return the same set.
+- ⚡ **common CJK search is over 100x faster** — a ready bigram sidecar makes a
+  two-character term exact, and the route now reuses that count as the search
+  total, hash-joins the sidecar instead of probing `ANY(ARRAY(...))`, and lets
+  the ordered effective-publish index serve the page. On the 50k corpus `评论`
+  drops from 4,147.89 ms with routing disabled to 38.34 ms (108.2x); the
+  two-`ANY` multi-term regression that took 134 s now takes 60.66 ms.
+- 🧪 **bug classes have executable properties** — a Hypothesis suite covers
+  public visibility, exact CJK search, multi-term intersection, pagination
+  partitioning, LIKE metacharacters, feed XSS safety, trusted-proxy keys and
+  one-time recovery codes; finite-state BFS/Z3 models prove the cache-version,
+  version-read and recovery-CAS protocols and retain the pre-fix
+  counterexamples.
+- 🔒 **one-time recovery codes stay one-time under concurrency** — consuming a
+  code is now a compare-and-swap on the stored hash batch, so two logins that
+  verified the same code cannot both receive a token.
+- 🛡 **a cache fill cannot resurrect pre-write data** — fills capture the
+  namespace token before the database read and are rejected if an invalidation
+  bumped it; an in-flight L2 version read can no longer overwrite a newer local
+  bump with the older token.
 - ⚡ **shared caches survive a worker** — posts lists, series detail and rendered
   feeds now read through to Valkey L2; invalidation bumps a per-namespace
   version instead of deleting keys, so every worker switches immediately and
