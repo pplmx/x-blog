@@ -109,6 +109,7 @@ test("an admin regenerates recovery codes after the TOTP login step", async ({ p
 
 		// Real UI login, including the second factor step.
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.locator('input[type="text"]').fill(username);
 		await page.locator('input[type="password"]').fill(PASSWORD);
 		await page.locator('button[type="submit"]').click();

@@ -15,6 +15,7 @@ const API = "http://localhost:18888";
 
 async function signInSuperuser(page: import("@playwright/test").Page) {
 	await page.goto("/admin/login");
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 	await page.fill('input[type="text"]', "admin");
 	await page.fill('input[type="password"]', "admin123");
 	await page.click('button[type="submit"]');
@@ -62,6 +63,7 @@ test.describe("Reading-trend analytics (admin dashboard)", () => {
 		}
 
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "e2eeditor");
 		await page.fill('input[type="password"]', "editorpass123");
 		await page.click('button[type="submit"]');

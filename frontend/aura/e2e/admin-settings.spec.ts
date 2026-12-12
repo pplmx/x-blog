@@ -12,6 +12,7 @@ import { expect, test } from "@playwright/test";
 test.describe("Admin settings", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');

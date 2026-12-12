@@ -16,6 +16,7 @@ test.describe("Admin per-post reading trend ", () => {
 	test("the editor shows a trend card with the seeded daily views", async ({ page, request }) => {
 		// Log in and capture the admin token to seed a published post.
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');

@@ -49,6 +49,7 @@ test.describe("Role-tier editor admin", () => {
 	test("editor can log in and moderate posts, but no Users nav/export", async ({ page }) => {
 		// Login as the editor.
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "e2eeditor");
 		await page.fill('input[type="password"]', "editorpass123");
 		await page.click('button[type="submit"]');

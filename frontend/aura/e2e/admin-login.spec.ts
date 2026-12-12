@@ -4,6 +4,7 @@ test.describe("Admin authentication and post management", () => {
 	test("admin can log in and view posts list", async ({ page }) => {
 		// Navigate to login page
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 
 		// Fill in credentials
 		await page.fill('input[type="text"]', "admin");

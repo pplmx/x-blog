@@ -23,6 +23,7 @@ test.describe("Admin follow analytics ", () => {
 	test("dashboard shows followed series/categories to the operator", async ({ page, request }) => {
 		// Log in as admin first.
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');

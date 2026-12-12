@@ -14,6 +14,7 @@ const stamp = Date.now();
 
 async function login(page: import("@playwright/test").Page) {
 	await page.goto("/admin/login");
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 	await page.fill('input[type="text"]', "admin");
 	await page.fill('input[type="password"]', "admin123");
 	await page.click('button[type="submit"]');

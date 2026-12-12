@@ -70,6 +70,7 @@ async function scan(page: Page, spec: PageSpec, theme: Theme, viewport = DESKTOP
 
 async function loginAdmin(page: Page) {
 	await page.goto("/admin/login");
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 	await page.fill("#admin-username", "admin");
 	await page.fill("#admin-password", "admin123");
 	await page.click('button[type="submit"]');

@@ -13,6 +13,7 @@ test.describe("Admin series episode management ", () => {
 	test("an auth reorders a series' episodes from the admin", async ({ page, request }) => {
 		// Log in as admin and capture the token to seed a series via the API.
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');

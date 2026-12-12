@@ -4,6 +4,7 @@ test.describe("Admin comment management", () => {
 	test.beforeEach(async ({ page }) => {
 		// Log in first
 		await page.goto("/admin/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill('input[type="text"]', "admin");
 		await page.fill('input[type="password"]', "admin123");
 		await page.click('button[type="submit"]');

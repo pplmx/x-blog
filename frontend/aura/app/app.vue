@@ -1,6 +1,11 @@
 <script setup lang="ts">
 const { locale } = useLang();
 
+// A tiny hydration marker for e2e synchronization; production behavior is unchanged.
+onMounted(() => {
+	document.documentElement.dataset.hydrated = "1";
+});
+
 // Keep <html lang> in sync with the active locale (reactivity via unhead fn).
 useHead({ htmlAttrs: { lang: () => locale.value } });
 
