@@ -305,3 +305,30 @@ Rejected experiment: `features.inlineStyles: true` inlined the 130 KB entry
 CSS into every HTML document; Lighthouse dropped to 92 with TBT 260 ms, so it
 was reverted. Remaining headroom is the 157 KiB of unused JS reported by
 Lighthouse (framework/entry code), not CSS or images.
+
+## Lazy hydration: home post feed (2026-12-12)
+
+The latest-posts feed is rendered on the server for SEO and wrapped in
+`LazyHydration` (`when-visible`) with one slot root. Vue 3.5 defers the
+subtree's hydration until it enters the viewport, while the pagination and
+cards remain real HTML. The pagination e2e test scrolls to the feed, clicks
+page 2, and observes `?page=2` with 10 articles.
+
+Lighthouse (mobile, healthy FastAPI + production Nuxt, same command as above;
+two runs):
+
+| Metric         |  Before |         After |
+| -------------- | ------: | ------------: |
+| Performance    |      94 |            97 |
+| TBT            |  190 ms |  **40–70 ms** |
+| TTI            |   5.7 s | **5.4–5.5 s** |
+| FCP / LCP      |   2.1 s |         2.1 s |
+| CLS            |       0 |             0 |
+| Accessibility  |     100 |           100 |
+| SEO            |     100 |           100 |
+| Total transfer | 717 KiB |       719 KiB |
+
+An interaction-only variant was also measured: pagination still worked, but
+TBT rose to 90 ms and TTI to 5.7 s, so visibility is the retained strategy.
+The remaining ~112 ms long task at ~5.45 s is the feed's deferred hydration;
+the rest of TTI is route/prefetch network work, not unused CSS.

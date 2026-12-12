@@ -35,6 +35,7 @@
 	"dependencies": {
 		"@iconify/vue": "^5.0.6",
 		"@tailwindcss/postcss": "^4.3.5",
+		"@vercube/vue-lazy-hydration": "1.3.0",
 		"highlight.js": "^11.12.0",
 		"nuxt": "^4.7.1",
 		"qrcode": "^1.5.4",

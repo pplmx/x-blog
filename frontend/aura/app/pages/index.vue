@@ -15,6 +15,7 @@ import { paginationPages } from "~~/composables/usePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useSeo } from "~~/composables/useSeo";
+import { LazyHydration } from "@vercube/vue-lazy-hydration";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -784,31 +785,35 @@ const sidebarStats = computed(() => [
 				</div>
 
 				<div v-else-if="posts?.items?.length" class="space-y-5">
-					<PostCard v-for="post in posts.items" :key="post.id" :post="post" />
+					<LazyHydration when-visible>
+						<div class="space-y-5">
+							<PostCard v-for="post in posts.items" :key="post.id" :post="post" />
 
-					<!-- Pagination (windowed with ellipsis) -->
-					<div
-						v-if="posts.pagination.total_pages > 1"
-						class="flex items-center justify-center gap-2 mt-8"
-					>
-						<button
-							v-for="(pg, i) in paginationTokens"
-							:key="pg === '…' ? `ellipsis-${i}` : pg"
-							:disabled="pg === '…' || pg === page"
-							:aria-current="pg !== '…' && pg === page ? 'page' : undefined"
-							:class="[
-								'w-9 h-9 rounded-xl text-sm font-medium transition-all duration-200',
-								pg === '…'
-									? 'cursor-default text-gray-400 dark:text-gray-500'
-									: pg === page
-										? 'bg-blue-600 text-white shadow-md shadow-blue-500/20 cursor-default'
-										: 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800',
-							]"
-							@click="pg !== '…' && pg !== posts.pagination.page && fetchPosts(pg)"
-						>
-							{{ pg }}
-						</button>
-					</div>
+							<!-- Pagination (windowed with ellipsis) -->
+							<div
+								v-if="posts.pagination.total_pages > 1"
+								class="flex items-center justify-center gap-2 mt-8"
+							>
+								<button
+									v-for="(pg, i) in paginationTokens"
+									:key="pg === '…' ? `ellipsis-${i}` : pg"
+									:disabled="pg === '…' || pg === page"
+									:aria-current="pg !== '…' && pg === page ? 'page' : undefined"
+									:class="[
+										'w-9 h-9 rounded-xl text-sm font-medium transition-all duration-200',
+										pg === '…'
+											? 'cursor-default text-gray-400 dark:text-gray-500'
+											: pg === page
+												? 'bg-blue-600 text-white shadow-md shadow-blue-500/20 cursor-default'
+												: 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800',
+									]"
+									@click="pg !== '…' && pg !== posts.pagination.page && fetchPosts(pg)"
+								>
+									{{ pg }}
+								</button>
+							</div>
+						</div>
+					</LazyHydration>
 				</div>
 
 				<div v-else class="text-center py-16 text-gray-500 dark:text-gray-400">
