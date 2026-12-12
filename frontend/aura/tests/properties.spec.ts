@@ -10,9 +10,14 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { withQuery } from "~~/api/transport";
+import { parseApiDate, toIsoUtc } from "~~/composables/apiDate";
 import { escapeHtml } from "~~/composables/useCodeHighlight";
 import { regexSanitize, sanitizeUrl, stripUnsafeUrlAttrs } from "~~/composables/useMarkdown";
+import { readingMinutes } from "~~/composables/useReadingTime";
 import { beginHeadingIds, slugify, uniqueHeadingId } from "~~/composables/useToc";
+import { isScopedFeedPath } from "~~/server/utils/scopedFeedPath";
+import { commentAuthorName } from "~~/utils/commentAuthorName";
 
 function mulberry32(seed: number): () => number {
 	let state = seed >>> 0;
@@ -92,6 +97,108 @@ function parsedProtocol(html: string): string {
 	const link = host.querySelector("a");
 	return link?.protocol ?? "";
 }
+
+describe("date, query, reading and identity helpers (property)", () => {
+	it("parses every naive timestamp as UTC and keeps explicit zones", () => {
+		const rand = mulberry32(0xd00d);
+		for (let index = 0; index < 300; index += 1) {
+			const month = 1 + Math.floor(rand() * 12);
+			const day = 1 + Math.floor(rand() * 28);
+			const hour = Math.floor(rand() * 24);
+			const minute = Math.floor(rand() * 60);
+			const second = Math.floor(rand() * 60);
+			const naive = `2024-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}`;
+			expect(parseApiDate(naive)?.toISOString()).toBe(new Date(`${naive}Z`).toISOString());
+			const aware = `${naive}+08:00`;
+			expect(parseApiDate(aware)?.toISOString()).toBe(new Date(aware).toISOString());
+			expect(toIsoUtc(naive)).toBe(`${naive}Z`);
+			expect(toIsoUtc(aware)).toBe(aware);
+			expect(toIsoUtc("")).toBeUndefined();
+		}
+		expect(parseApiDate("not-a-date")).toBeNull();
+	});
+
+	it("drops empty query values and round-trips the rest", () => {
+		const rand = mulberry32(0x0f0f);
+		const keys = ["page", "q", "tag_id", "topic name", "a&b"];
+		const values = ["", "0", "false", "中文", "a b", "x&y", null, undefined, 0, false, 7];
+		for (let index = 0; index < 300; index += 1) {
+			const params: Record<string, string | number | boolean | null | undefined> = {};
+			for (const key of keys) {
+				if (rand() < 0.5) params[key] = values[Math.floor(rand() * values.length)];
+			}
+			const url = withQuery("/api/x", params);
+			const expected = Object.entries(params).filter(
+				([, value]) => value !== undefined && value !== null && value !== "",
+			);
+			if (expected.length === 0) {
+				expect(url).toBe("/api/x");
+				continue;
+			}
+			expect(url.startsWith("/api/x?")).toBe(true);
+			const parsed = new URL(url, "https://example.com").searchParams;
+			expect(parsed.size).toBe(expected.length);
+			for (const [key, value] of expected) expect(parsed.get(key)).toBe(String(value));
+		}
+	});
+
+	it("never accepts a scoped-feed path that can escape its two segments", () => {
+		const rand = mulberry32(0xfeed);
+		const kinds = ["category", "series", "authors", "admin", "", "..", "category/.."];
+		const names = ["技术.xml", "a..b.xml", "..", "x\\y.xml", "a/b", ""];
+		for (const kind of kinds) {
+			for (const name of names) {
+				if (isScopedFeedPath(`${kind}/${name}`)) {
+					expect(["category", "series", "authors"]).toContain(kind);
+					expect(kind).not.toContain("..");
+					expect(name).not.toContain("..");
+					expect(name).not.toContain("\\");
+					expect(name).not.toContain("/");
+				}
+			}
+		}
+		for (let index = 0; index < 300; index += 1) {
+			const path = Array.from({ length: 1 + Math.floor(rand() * 4) }, () =>
+				randomText(rand, 8),
+			).join("/");
+			if (!isScopedFeedPath(path)) continue;
+			expect(path.split("/")).toHaveLength(2);
+			expect(path).not.toContain("..");
+			expect(path).not.toContain("\\");
+		}
+	});
+
+	it("never falls back to a verified reader's nickname when they have no display name", () => {
+		const rand = mulberry32(0xca11);
+		for (let index = 0; index < 400; index += 1) {
+			const nickname = `nick-${randomText(rand, 20)}`;
+			const display = rand() < 0.5 ? randomText(rand, 20) : null;
+			const hasReader = rand() < 0.5;
+			const name = commentAuthorName(
+				{ reader: hasReader ? { display_name: display } : null, nickname },
+				"匿名读者",
+			);
+			if (!hasReader) expect(name).toBe(nickname);
+			else if (display) expect(name).toBe(display);
+			else {
+				expect(name).toBe("匿名读者");
+				expect(name).not.toBe(nickname);
+			}
+		}
+	});
+
+	it("keeps reading time whole and positive, including dense CJK", () => {
+		const rand = mulberry32(0xbead);
+		for (let index = 0; index < 300; index += 1) {
+			const minutes = readingMinutes(randomText(rand, 120));
+			expect(Number.isInteger(minutes)).toBe(true);
+			expect(minutes).toBeGreaterThanOrEqual(1);
+		}
+		for (let count = 0; count <= 1_000; count += 1) {
+			expect(readingMinutes("中".repeat(count))).toBe(Math.max(1, Math.round(count / 200)));
+		}
+	});
+});
 
 describe("URL and HTML sanitisation (property)", () => {
 	it("rejects schemes split by controls or hidden in character references", () => {
