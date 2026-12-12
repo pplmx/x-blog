@@ -123,3 +123,47 @@ transaction, versus normal query costs measured above.
   still need a tokenizer/index design or caching.
 - The synthetic markers are a benchmark boundary, not a production SLO.
   Re-run after real development search logs accumulate.
+
+## Follow-up: exact-count reuse and ordered page (2026-12-12)
+
+The 2026-12-10 numbers above left two costs on the common exact term: the
+route counted the public candidates, then the repository counted the same set
+again, and the page query sorted every matching heap row. Three changes remove
+those costs:
+
+- the exact route count is reused as the search total when a single exact term
+  has no narrowing filter (no second `COUNT`);
+- the exact count is a hash join against `post_search_bigrams` instead of
+  `posts.id = ANY(ARRAY(...))` (71 ms → 24 ms for the common bigram);
+- the exact page uses a bare `EXISTS` per bigram and, for a common single term,
+  a statement-scoped `enable_seqscan/enable_bitmapscan=off` so PostgreSQL walks
+  `ix_posts_effective_publish` and stops at `LIMIT` (101 ms → 3–4 ms). The
+  settings are reset immediately; SQLite keeps its default planner.
+
+Best of three in one session on the same 50k corpus, `limit=10`:
+
+| Case       |  Router off |    Router on | Speedup |   Rows |
+| ---------- | ----------: | -----------: | ------: | -----: |
+| bucket 100 | 5,301.83 ms |  **4.75 ms** | 1117.2x |     94 |
+| bucket 1k  | 5,860.54 ms |  **9.29 ms** |  630.6x |    926 |
+| bucket 5k  | 5,865.87 ms | **30.78 ms** |  190.6x |  4,606 |
+| bucket 10k | 5,894.84 ms | **32.37 ms** |  182.1x |  9,192 |
+| bucket 20k | 5,901.04 ms | **36.25 ms** |  162.8x | 18,396 |
+| bucket 40k | 5,924.27 ms | **45.91 ms** |  129.0x | 36,733 |
+| common     | 4,147.89 ms | **38.34 ms** |  108.2x | 45,928 |
+| one-char   | 5,035.90 ms |  5,060.03 ms |    1.0x | 45,928 |
+| mixed      |     1.53 ms |      1.75 ms |    0.9x |      0 |
+| ascii      |     2.25 ms |      2.35 ms |    1.0x |      0 |
+| multi-term | 4,038.85 ms | **60.66 ms** |   66.6x | 41,362 |
+
+`评论` is the first hot path in this repository measured at **more than 100x**
+end to end: 4,147.89 ms with routing disabled versus 38.34 ms with the exact
+route (108.2x). The first request in a fresh process is ~170 ms (SQLAlchemy
+compilation and asyncpg planning); the benchmark's best-of-three reports the
+warm steady state. The multi-term case is 66.6x rather than 100x because its
+exact intersection still needs the public count (49 ms).
+
+The earlier two-`ANY` intersection was also a severe regression on this
+corpus: `评论 缓存` took 67 s for COUNT alone with two `id = ANY(ARRAY(...))`
+predicates. One bare `EXISTS` per exact bigram fixed both the count and the
+page; the end-to-end time fell from 134,135 ms to 60.66 ms.

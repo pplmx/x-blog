@@ -98,7 +98,7 @@ async def main() -> None:
 
             print()
             print("== router off vs on (best of 3) ==")
-            print(f"  {'case':<21} {'off ms':>9} {'on ms':>9} {'delta':>9} {'rows':>6}")
+            print(f"  {'case':<21} {'off ms':>9} {'on ms':>9} {'speedup':>9} {'delta':>9} {'rows':>6}")
             settings.search_router_enabled = False
             off: dict[str, float] = {}
             rows: dict[str, int] = {}
@@ -111,7 +111,11 @@ async def main() -> None:
             settings.search_router_candidate_limit = default_threshold
             for label, term in CASES:
                 ms, _ = await bench(lambda term=term: search_posts(db, term, limit=10))
-                print(f"  {label:<21} {off[term]:>9.2f} {ms:>9.2f} {ms - off[term]:>+9.2f} {rows[term]:>6}")
+                speedup = off[term] / ms if ms else float("inf")
+                print(
+                    f"  {label:<21} {off[term]:>9.2f} {ms:>9.2f} {speedup:>8.1f}x "
+                    f"{ms - off[term]:>+9.2f} {rows[term]:>6}"
+                )
 
             print()
             print("== threshold sweep (best of 2) ==")

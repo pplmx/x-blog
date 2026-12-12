@@ -71,6 +71,21 @@ class TestBigramMaintenance:
         assert remaining == []
 
 
+class TestStopwordSearch:
+    async def test_stopword_only_ascii_query_uses_substring_on_both_dialects(self, db_session):
+        """``plainto_tsquery`` is empty for "a"/"the"; ILIKE must still find them.
+
+        SQLite already matched the literal substring; PostgreSQL returned zero
+        before the numnode guard, a dialect-parity bug found by the property
+        suite.
+        """
+        post = await _create(db_session, "router-stopword", "a the python")
+        for query in ("a", "the"):
+            found, total = await search_posts(db_session, query, limit=10)
+            assert total == 1, query
+            assert [item.id for item in found] == [post.id], query
+
+
 class TestRoutePlanner:
     async def test_selective_term_returns_matching_indexed_post(self, db_session):
         post = await _create(db_session, "router-selective", "评论系统支持回复")
@@ -102,6 +117,49 @@ class TestRoutePlanner:
         assert total == 2
         assert {post.id for post in found} == {first.id, second.id}
         assert separated.id not in {post.id for post in found}
+
+    async def test_exact_route_count_is_reused_without_a_second_count(self, db_session, monkeypatch):
+        await _create(db_session, "router-count-1", "评论系统")
+        await _create(db_session, "router-count-2", "评论区")
+        db_session.add(models.SearchIndexState(id=1, ready=True))
+        await db_session.commit()
+
+        original = db_session.execute
+        count_queries = 0
+
+        async def counted(statement, *args, **kwargs):
+            nonlocal count_queries
+            if "count(*)" in str(statement).lower():
+                count_queries += 1
+            return await original(statement, *args, **kwargs)
+
+        monkeypatch.setattr(db_session, "execute", counted)
+        found, total = await search_posts(db_session, "评论", limit=1)
+        assert total == 2
+        assert len(found) == 1
+        # Only decide_term_route's exact count ran; the repository reused it.
+        assert count_queries == 1
+
+    async def test_exact_route_supports_every_sort_order(self, db_session):
+        await _create(db_session, "router-sort-a", "评论系统 一")
+        await _create(db_session, "router-sort-b", "评论区 二")
+        db_session.add(models.SearchIndexState(id=1, ready=True))
+        await db_session.commit()
+        for sort in ("relevance", "newest", "oldest", "views"):
+            found, total = await search_posts(db_session, "评论", limit=10, sort=sort)
+            assert total == 2, sort
+            assert len(found) == 2, sort
+
+    async def test_exact_multi_term_intersection_skips_the_ilike_scan(self, db_session):
+        match = await _create(db_session, "router-intersect-match", "评论 缓存")
+        await _create(db_session, "router-intersect-a", "评论 数据库")
+        await _create(db_session, "router-intersect-b", "缓存 数据库")
+        db_session.add(models.SearchIndexState(id=1, ready=True))
+        await db_session.commit()
+
+        found, total = await search_posts(db_session, "评论 缓存", limit=10)
+        assert total == 1
+        assert [post.id for post in found] == [match.id]
 
     async def test_two_character_route_is_not_exact_until_ready(self, db_session):
         post = await _create(db_session, "router-exact-unready", "评论系统")

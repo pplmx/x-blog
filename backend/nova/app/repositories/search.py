@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import logging
 import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import and_, func, or_, select, true, update
+from sqlalchemy import and_, exists, func, or_, select, text, true, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,32 @@ from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 # decisions are intentionally INFO-level operational events.
 logger = logging.getLogger("xblog.search_route")
 logger.setLevel(logging.INFO)
+
+
+async def _ordered_exact_page(db: AsyncSession, stmt) -> list[models.Post]:
+    """Run an exact-term page through the ordered effective-publish index.
+
+    At 45,928 matches the planner estimates a top-N sort cheaper than walking
+    ``ix_posts_effective_publish`` and stopping at 10 rows, but the sort scans
+    every matching heap row (73-101 ms) while the ordered index stops after ten
+    probes (0.19 ms measured on the 50k corpus). PostgreSQL has no statement
+    hint, so disable the two alternatives for this one statement and restore
+    the session defaults immediately. Scoped to the session/transaction and to
+    the single-exact-term path; SQLite keeps its default planner.
+    """
+    if db.get_bind().dialect.name != "postgresql":
+        return list((await db.execute(stmt)).unique().scalars())
+    try:
+        await db.execute(text("SET LOCAL enable_seqscan = off"))
+        await db.execute(text("SET LOCAL enable_bitmapscan = off"))
+        return list((await db.execute(stmt)).unique().scalars())
+    finally:
+        # A failed statement aborts the transaction, and RESET then raises too;
+        # never let cleanup mask the original search failure.
+        with suppress(Exception):
+            await db.execute(text("RESET enable_seqscan"))
+        with suppress(Exception):
+            await db.execute(text("RESET enable_bitmapscan"))
 
 
 def _log_route(route: str, reason: str, candidate_count: int | None, term_count: int, plan_ms: float) -> None:
@@ -92,10 +119,18 @@ async def search_posts(
     offset = (page - 1) * limit
     is_postgres = db.get_bind().dialect.name == "postgresql"
     # CJK/mixed queries (and punctuation-only queries that tsvector cannot
-    # tokenize into a non-empty tsquery) go through the dialect-agnostic ILIKE
-    # substring path on every backend; only pure-ASCII Postgres queries keep
-    # tsvector relevance. See _has_searchable_token.
-    use_tsvector = is_postgres and not _has_cjk(query) and _has_searchable_token(query)
+    # tokenize) go through the dialect-agnostic ILIKE substring path on every
+    # backend; only pure-ASCII Postgres queries with at least one lexeme keep
+    # tsvector relevance. ``plainto_tsquery('english', 'a')`` is empty (a
+    # stopword), and an empty tsquery matches nothing — while SQLite's ILIKE
+    # finds the literal "a". Checking numnode keeps the dialects identical for
+    # short/stopword queries instead of returning a PG-only zero.
+    ts_query = None
+    if is_postgres and not _has_cjk(query) and _has_searchable_token(query):
+        candidate_tsquery = func.plainto_tsquery("english", query)
+        if (await db.execute(select(func.numnode(candidate_tsquery)))).scalar():
+            ts_query = candidate_tsquery
+    use_tsvector = ts_query is not None
 
     now = utc_now_naive()
     terms = [t for t in query.split() if t] or [query]
@@ -111,6 +146,11 @@ async def search_posts(
     # proved there cannot be a match; no conditions means keep the full scan.
     candidate_conditions: list = []
     exact_terms: set[str] = set()
+    # When a single exact term supplies the complete candidate set and no
+    # narrowing filter applies, the route's candidate count IS the search
+    # total. Reusing it removes a second COUNT over the same 45k-row set
+    # (the common CJK term measured 147 ms; the count was most of it).
+    reusable_total: int | None = None
     if _has_cjk(query):
         plan_started = time.perf_counter()
         candidate_count: int | None = None
@@ -128,6 +168,7 @@ async def search_posts(
                                 term,
                                 settings.search_router_candidate_limit,
                                 now,
+                                need_exact_count=len(terms) == 1,
                             ),
                         )
                     )
@@ -141,15 +182,38 @@ async def search_posts(
                     route, reason = "candidate", decision.reason
                     # Exact sets are complete; intersect every one of them.
                     exact_terms = {term for term, item in usable if item.exact}
-                    candidate_conditions = [
-                        item.condition for _term, item in usable if item.exact and item.condition is not None
-                    ]
+                    candidate_conditions = []
+                    # One bare EXISTS per exact bigram. Two separate
+                    # ``id = ANY(ARRAY(...))`` conditions made PostgreSQL scan
+                    # the cross product (``评论 缓存`` measured 67 s for COUNT
+                    # alone); a grouped IN-subquery fixed correctness but still
+                    # materialized all matches (~405 ms end to end). EXISTS
+                    # probes the (bigram, post_id) index once per candidate and
+                    # lets the ordered page stop after LIMIT rows (0.9 ms), while
+                    # the count hash-joins the two small index scans (~49 ms).
+                    candidate_conditions.extend(
+                        exists().where(
+                            models.PostSearchBigram.post_id == models.Post.id,
+                            models.PostSearchBigram.bigram == term,
+                        )
+                        for term in exact_terms
+                    )
                     non_exact = [(term, item) for term, item in usable if not item.exact]
                     if non_exact:
                         _term, tightest = min(non_exact, key=lambda pair: pair[1].candidate_count or 0)
                         candidate_conditions.append(tightest.condition)
                     if not candidate_conditions:
                         candidate_conditions.append(decision.condition)
+                    if (
+                        len(terms) == 1
+                        and terms[0] in exact_terms
+                        and candidate_count is not None
+                        and category is None
+                        and tag is None
+                        and date_from is None
+                        and date_to is None
+                    ):
+                        reusable_total = candidate_count
             else:
                 reasons = {decision.reason for _, decision in decisions}
                 if "candidate_limit" in reasons:
@@ -208,7 +272,7 @@ async def search_posts(
         return (_effective_publish_col().desc(), models.Post.id.desc())
 
     if use_tsvector:
-        ts_query = func.plainto_tsquery("english", query)
+        assert ts_query is not None  # set together with use_tsvector above
         ts_vector = func.to_tsvector(
             "english",
             models.Post.title + " " + func.coalesce(models.Post.excerpt, "") + " " + models.Post.content,
@@ -281,8 +345,14 @@ async def search_posts(
             .where(*filters)
         )
 
-    posts = list((await db.execute(stmt)).unique().scalars())
-    total = (await db.execute(count_stmt)).scalar() or 0
+    # A common exact term has many matching rows; the ordered index is the
+    # only plan that can stop at LIMIT. Rare terms keep the default plan (an
+    # index walk could traverse most of the table to find a handful of hits).
+    if reusable_total is not None and reusable_total > 100 and sort in {"relevance", "newest"}:
+        posts = await _ordered_exact_page(db, stmt)
+    else:
+        posts = list((await db.execute(stmt)).unique().scalars())
+    total = reusable_total if reusable_total is not None else (await db.execute(count_stmt)).scalar() or 0
     assert total is not None  # COUNT(*) always yields one row
 
     return posts, total

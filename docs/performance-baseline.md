@@ -160,3 +160,29 @@ not simply raise the Vite 500 KB warning threshold.
 - Initial-route JavaScript stays behind the Playwright budgets; the large
   Mermaid/KaTeX chunks are intentionally lazy, so the Vite 500 KB chunk warning
   is not a reason to raise the limit or eager-load them.
+
+## Exact CJK search: 100x (2026-12-12)
+
+On the 50k scratch corpus, the common two-character term `评论` now completes
+in **38.34 ms** with the exact sidecar route versus **4,147.89 ms** with the
+router disabled — **108.2x** end to end, best of three, same session. The
+synthetic buckets improve by 129x–1117x (the 100-row bucket is 4.75 ms).
+
+What changed:
+
+- the route's exact count is the search total for a single exact term with no
+  narrowing filter, so the repository no longer repeats the count (the second
+  `COUNT` was 25–70 ms);
+- the exact count uses a hash join on `post_search_bigrams` instead of
+  `posts.id = ANY(ARRAY(subquery))` (24 ms vs 71 ms for `评论`);
+- the page uses `EXISTS` and, for a common single exact term, a
+  statement-scoped planner setting that walks `ix_posts_effective_publish` and
+  stops at `LIMIT` (3–4 ms vs 101 ms).
+
+Multi-term exact search (`评论 缓存`) dropped from 134,135 ms (two `ANY`
+predicates scanned the cross product) to 60.66 ms, a 66.6x improvement.
+
+Scope: this is the slowest documented hot path, not an all-endpoint claim.
+ASCII search, post detail and feed queries were already single-digit
+milliseconds and are unchanged. The benchmark's best-of-three reports warm
+steady state; a cold first request is ~170 ms (compilation/planning).

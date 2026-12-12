@@ -76,6 +76,8 @@ async def decide_term_route(
     term: str,
     threshold: int,
     now: datetime,
+    *,
+    need_exact_count: bool = True,
 ) -> RouteDecision:
     """Decide whether a pure-CJK term can use the sidecar.
 
@@ -88,13 +90,13 @@ async def decide_term_route(
         return RouteDecision(None, "not_routeable", None)
 
     bigrams = sorted(cjk_bigrams(term))
-    has_rows = await db.execute(select(models.PostSearchBigram.post_id).limit(1))
-    if has_rows.first() is None:
-        return RouteDecision(None, "no_sidecar", None)
-
     ready = bool(
         (await db.execute(select(models.SearchIndexState.ready).where(models.SearchIndexState.id == 1))).scalar()
     )
+    if not ready:
+        has_rows = await db.execute(select(models.PostSearchBigram.post_id).limit(1))
+        if has_rows.first() is None:
+            return RouteDecision(None, "no_sidecar", None)
     counts = dict(
         (
             await db.execute(
@@ -113,7 +115,20 @@ async def decide_term_route(
     # probes posts by id (0.29 s). SQLite has no array() constructor, so keep
     # the correlated form there; it is the test dialect, not the deployment
     # planner.
-    if chosen is not None and db.get_bind().dialect.name == "postgresql":
+    # For a two-character CJK term the sidecar bigram IS the query term, so a
+    # completed index proves the exact match set. It can still be large
+    # (common words), but exact routing avoids the expensive ILIKE verifier and
+    # lets the effective-publish index serve the ordered page.
+    exact = bool(ready and chosen is not None and len(term) == 2 and len(bigrams) == 1)
+    if exact:
+        # EXISTS lets the ordered page query stop after LIMIT rows on the
+        # effective-publish index; the ARRAY(ANY) shape forces PostgreSQL to
+        # probe all ~46k ids and sort them (73-101 ms vs 0.19 ms measured).
+        rare_match = exists().where(
+            models.PostSearchBigram.post_id == models.Post.id,
+            models.PostSearchBigram.bigram == chosen,
+        )
+    elif chosen is not None and db.get_bind().dialect.name == "postgresql":
         rare_match = models.Post.id == any_(
             func.array(
                 select(models.PostSearchBigram.post_id)
@@ -137,14 +152,31 @@ async def decide_term_route(
         unindexed = ~exists().where(models.PostSearchBigram.post_id == models.Post.id)
         candidate_condition = public & (rare_match | unindexed)
 
-    total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
-    # For a two-character CJK term the sidecar bigram IS the query term, so a
-    # completed index proves the exact match set. It can still be large
-    # (common words), but exact routing avoids the expensive ILIKE verifier and
-    # lets the effective-publish index serve the ordered page.
-    exact = bool(ready and chosen is not None and len(term) == 2 and len(bigrams) == 1)
+    if exact and not need_exact_count:
+        # A multi-term exact intersection does not need each term's public
+        # count: the repository computes the intersection's total once. The
+        # raw bigram count is still a safe non-zero/empty signal and a useful
+        # upper-bound metric.
+        total = int(counts.get(chosen, 0)) if chosen is not None else 0
+        return RouteDecision(candidate_condition, "exact" if total else "empty", total, exact=True)
     if exact:
+        # Count from the sidecar with a hash join instead of testing
+        # ``posts.id = ANY(ARRAY(subquery))``. The array form probes the posts
+        # heap once per candidate (71 ms for the common term on the 50k
+        # corpus); the join reads the same bigram index and hash-joins the
+        # public subset (26 ms). Exact terms also reuse this count as the
+        # search total, so no second COUNT runs.
+        total = (
+            await db.execute(
+                select(func.count())
+                .select_from(models.PostSearchBigram)
+                .join(models.Post, models.Post.id == models.PostSearchBigram.post_id)
+                .where(models.PostSearchBigram.bigram == chosen, public)
+            )
+        ).scalar() or 0
         return RouteDecision(candidate_condition, "exact" if total else "empty", int(total), exact=True)
+
+    total = (await db.execute(select(func.count()).select_from(models.Post).where(candidate_condition))).scalar() or 0
     if total > max(0, threshold):
         return RouteDecision(None, "candidate_limit", int(total))
     reason = "missing_bigram" if chosen is None else ("empty" if total == 0 else "candidate")
