@@ -333,27 +333,29 @@ TBT rose to 90 ms and TTI to 5.7 s, so visibility is the retained strategy.
 The remaining ~112 ms long task at ~5.45 s is the feed's deferred hydration;
 the rest of TTI is route/prefetch network work, not unused CSS.
 
-## Compression + no prefetch hints (final, 2026-12-12)
+## Compression + header-only intent prefetch (final, 2026-12-12)
 
 `nitro.compressPublicAssets` now emits gzip/brotli siblings for static JS/CSS,
 and a server `render:html` hook removes Nuxt's deferred prefetch template.
-The 44 route-chunk prefetches are gone; navigation still fetches its chunk on
-click (the pagination e2e covers interaction after hydration).
+Global `NuxtLink` visibility prefetch is off; only header links opt back in
+with `prefetch-on="interaction"`. The initial page loads 29 scripts instead of
+49; hovering `About` fetches exactly its route chunk before the click.
 
 Final Lighthouse run against the Node server (healthy FastAPI, production
 build, mobile defaults):
 
-| Metric         | Baseline | After lazy feed |           Final |
-| -------------- | -------: | --------------: | --------------: |
-| Performance    |       94 |              97 |          **99** |
-| TBT            |   190 ms |        40–70 ms |    **60–70 ms** |
-| TTI            |    5.7 s |       5.4–5.5 s |   **3.0–3.4 s** |
-| FCP / LCP      |    2.1 s |           2.1 s |       **1.5 s** |
-| CLS            |        0 |               0 |           **0** |
-| Accessibility  |      100 |             100 |         **100** |
-| SEO            |      100 |             100 |         **100** |
-| Total transfer |  717 KiB |         719 KiB | **305–315 KiB** |
-| Prefetch links |       44 |              44 |           **0** |
+| Metric          | Baseline | After lazy feed |       Final |
+| --------------- | -------: | --------------: | ----------: |
+| Performance     |       94 |              97 |     **100** |
+| TBT             |   190 ms |        40–70 ms |   **60 ms** |
+| TTI             |    5.7 s |       5.4–5.5 s |   **3.3 s** |
+| FCP / LCP       |    2.1 s |           2.1 s |   **1.5 s** |
+| CLS             |        0 |               0 |       **0** |
+| Accessibility   |      100 |             100 |     **100** |
+| SEO             |      100 |             100 |     **100** |
+| Total transfer  |  717 KiB |         719 KiB | **305 KiB** |
+| Prefetch links  |       44 |              44 |       **0** |
+| Initial scripts |       49 |              49 |      **29** |
 
 The remaining 111–120 ms long task is entry-script evaluation at ~2.9 s, not
 the feed hydrate; splitting Vue/Nuxt with `manualChunks` moved it to a 149 ms

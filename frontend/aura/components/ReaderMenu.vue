@@ -154,6 +154,8 @@ function onSignOut() {
 				<!-- Mini profile header → account settings. -->
 				<NuxtLink
 					to="/account"
+					prefetch
+					prefetch-on="interaction"
 					role="menuitem"
 					class="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
 					@click="closeMenu"
@@ -173,6 +175,8 @@ function onSignOut() {
 				<NuxtLink
 					v-if="reader?.id"
 					:to="`/readers/${reader.id}`"
+					prefetch
+					prefetch-on="interaction"
 					role="menuitem"
 					class="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
 					@click="closeMenu"
@@ -187,6 +191,8 @@ function onSignOut() {
 					v-for="link in links"
 					:key="link.to"
 					:to="link.to"
+					prefetch
+					prefetch-on="interaction"
 					role="menuitem"
 					class="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
 					@click="closeMenu"

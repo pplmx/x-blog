@@ -9,6 +9,7 @@
 
 ## [Unreleased]
 
+- 🧭 **仅 header 链接按意图预取**——全局 NuxtLink 可见性预取保持关闭，header 链接显式开启 `prefetch-on="interaction"`；首屏脚本 49 → 29，悬停 `About` 会预加载对应路由 chunk，Lighthouse 维持 100/60 ms/3.3 s。
 - ⚡ **静态资源压缩且移除路由预取提示**——Nitro 提供 gzip/brotli 版本，服务端 hook 删除 44 个延迟 prefetch 链接；Lighthouse 移动端 TTI 5.4–5.5 s → 3.0–3.4 s，JS 总传输 719 → 305–315 KiB，TBT 保持 60–70 ms；路由 chunk 仍在点击时加载。
 - ⚡ **首页文章流按可见性水合**——服务端渲染的文章列表等进入视口后才执行 Vue hydration；Lighthouse 移动端 TBT 190 ms → 40–70 ms，性能 94 → 97，TTI 5.7 s → 5.4–5.5 s，分页交互已端到端验证。
 - 🖼 **封面改为 CSS 绘制**——每张卡片不再携带 SVG data URI，也不需要 `<img>` 解码；首页 HTML 减少约 6 KB，页面图片请求为 0。打印/代码主题 CSS 改为按路由或非阻塞加载；Lighthouse 移动端性能 94，SEO 92 → 100，TBT 190 ms。

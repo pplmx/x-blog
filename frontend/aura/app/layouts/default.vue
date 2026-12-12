@@ -188,6 +188,8 @@ onMounted(initTheme);
 								v-for="link in contentLinks"
 								:key="link.to"
 								:to="link.to"
+								prefetch
+								prefetch-on="interaction"
 								:aria-current="route.path === link.to ? 'page' : undefined"
 								class="first:ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-2 rounded-lg text-sm font-medium transition-all duration-200"
 								:class="
@@ -214,6 +216,8 @@ onMounted(initTheme);
 						<NuxtLink
 							v-if="!isAuthenticated"
 							to="/login"
+							prefetch
+							prefetch-on="interaction"
 							class="shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200"
 						>
 							<Icon icon="lucide:log-in" class="w-4 h-4" />
@@ -243,6 +247,8 @@ onMounted(initTheme);
                one-tap path to the search landing. -->
 					<NuxtLink
 						to="/search"
+						prefetch
+						prefetch-on="interaction"
 						class="ml-auto xl:hidden p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
 						:aria-label="t('common.nav.search')"
 					>
@@ -314,6 +320,8 @@ onMounted(initTheme);
 							<NuxtLink
 								v-if="reader?.id"
 								:to="`/readers/${reader.id}`"
+								prefetch
+								prefetch-on="interaction"
 								class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
 								@click="mobileMenuOpen = false"
 							>
@@ -322,6 +330,8 @@ onMounted(initTheme);
 							</NuxtLink>
 							<NuxtLink
 								to="/account"
+								prefetch
+								prefetch-on="interaction"
 								class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
 								@click="mobileMenuOpen = false"
 							>
@@ -332,6 +342,8 @@ onMounted(initTheme);
 								v-for="link in myLinks"
 								:key="link.to"
 								:to="link.to"
+								prefetch
+								prefetch-on="interaction"
 								:aria-current="route.path === link.to ? 'page' : undefined"
 								class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
 								:class="
@@ -364,6 +376,8 @@ onMounted(initTheme);
 						<NuxtLink
 							v-else
 							to="/login"
+							prefetch
+							prefetch-on="interaction"
 							class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
 							@click="mobileMenuOpen = false"
 						>

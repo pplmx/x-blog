@@ -34,6 +34,7 @@ if (process.env.NUXT_API_URL && /^https?:\/\//.test(process.env.NUXT_API_URL)) {
 
 export default defineNuxtConfig({
 	compatibilityDate: "2025-07-15",
+	experimental: { defaults: { nuxtLink: { prefetch: false } } },
 	devtools: { enabled: true },
 	modules: [],
 	nitro: {
