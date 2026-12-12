@@ -281,6 +281,21 @@ async def test_recovery_code_cas_is_at_most_once(db_session):
     await db_session.commit()
 
 
+@PROP
+@given(attempts=st.integers(min_value=1, max_value=6))
+async def test_password_reset_cas_admits_at_most_one_winner(db_session, attempts):
+    """Concurrent confirmations of one reset link produce exactly one success."""
+    reader = auth.ReaderAccount(email=f"reset-cas-{uuid.uuid4().hex[:12]}@example.com", password="x")
+    db_session.add(reader)
+    await db_session.commit()
+    expected = reader.token_version or 0
+    new_hash = auth.get_password_hash("newpass456")
+
+    results = [await auth.consume_password_reset(db_session, reader.id, expected, new_hash) for _ in range(attempts)]
+    await db_session.commit()
+    assert sum(results) == 1
+
+
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(amount=st.integers(min_value=1, max_value=20), calls=st.integers(min_value=1, max_value=60))
 def test_local_rate_window_allows_at_most_amount(monkeypatch, amount, calls):

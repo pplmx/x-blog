@@ -16,7 +16,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError
 from pydantic import BaseModel
-from sqlalchemy import Boolean, Integer, String, Text, false, select, update
+from sqlalchemy import Boolean, Integer, String, Text, false, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -283,6 +283,33 @@ def create_password_reset_token(reader_id: int, token_version: int = 0) -> str:
     expire = datetime.now(UTC) + timedelta(minutes=PASSWORD_RESET_EXPIRE_MINUTES)
     to_encode["exp"] = expire
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+async def consume_password_reset(
+    db: AsyncSession,
+    reader_id: int,
+    expected_version: int,
+    new_password_hash: str,
+) -> bool:
+    """Redeem a reset link at most once via compare-and-swap.
+
+    The reset token carries the password epoch it was issued under. Two
+    confirmations can both read that epoch before either writes; an
+    unconditional UPDATE would let both succeed (the last password wins) even
+    though the link is meant to be single-use. This conditional UPDATE only
+    matches while the stored epoch is still the expected one, so exactly one
+    concurrent redeemer can win and bump it.
+    """
+    result = await db.execute(
+        update(ReaderAccount)
+        .where(
+            ReaderAccount.id == reader_id,
+            func.coalesce(ReaderAccount.token_version, 0) == expected_version,
+        )
+        .values(password=new_password_hash, token_version=expected_version + 1)
+        .execution_options(synchronize_session=False)
+    )
+    return bool(result.rowcount)  # ty: ignore[missing-attribute] — SQLAlchemy CursorResult.rowcount
 
 
 async def get_reader_for_password_reset(token: str, db: AsyncSession) -> ReaderAccount | None:

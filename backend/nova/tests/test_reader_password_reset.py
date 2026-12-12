@@ -291,3 +291,33 @@ class TestConfirm:
         assert too_short.status_code == 422
         too_long = await _confirm(client, reset_token, new_password="x" * 73)
         assert too_long.status_code == 422
+
+    async def test_reset_compare_and_swap_allows_one_winner(self, client, smtp_sink, db_session):
+        """Two confirmations that read the same epoch cannot both redeem."""
+        from app.auth import ReaderAccount, consume_password_reset, get_password_hash
+
+        await _register(client)
+        await _request(client, "reset@example.com")
+        reset_token = _token_from_link()
+        assert reset_token
+        reader = (
+            await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == "reset@example.com"))
+        ).scalar_one()
+        expected = reader.token_version or 0
+
+        assert await consume_password_reset(db_session, reader.id, expected, get_password_hash("firstpass456")) is True
+        # The second confirm read the same token_version before the first wrote.
+        assert (
+            await consume_password_reset(db_session, reader.id, expected, get_password_hash("secondpass456"))
+        ) is False
+        await db_session.commit()
+        await db_session.refresh(reader)
+
+        assert (
+            await client.post("/api/reader/login", json={"email": "reset@example.com", "password": "firstpass456"})
+        ).status_code == 200
+        assert (
+            await client.post("/api/reader/login", json={"email": "reset@example.com", "password": "secondpass456"})
+        ).status_code == 401
+        # The link itself is spent by the winning bump.
+        assert (await _confirm(client, reset_token, new_password="thirdpass456")).status_code == 400

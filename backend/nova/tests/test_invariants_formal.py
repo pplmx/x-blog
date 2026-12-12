@@ -316,3 +316,59 @@ def test_naive_slug_redirect_model_reaches_a_cycle():
     assert any(
         not {source for source, _ in state.rows}.isdisjoint({target for _, target in state.rows}) for state in seen
     )
+
+
+@dataclass(frozen=True)
+class _ResetState:
+    version: int
+    done1: bool
+    done2: bool
+    successes: int
+
+
+def _reset_steps(state: _ResetState, *, cas: bool):
+    # Both confirmations present the token's epoch 0. A confirmation can write
+    # at any time; CAS only matches while the stored epoch is still 0, and the
+    # winning write bumps it. A confirmation arriving after the bump is
+    # rejected by get_reader_for_password_reset before the update.
+    for which in ("done1", "done2"):
+        if getattr(state, which):
+            continue
+        if not cas or state.version == 0:
+            yield replace(
+                state,
+                version=state.version + 1,
+                **{which: True},
+                successes=state.successes + 1,
+            )
+        else:
+            yield replace(state, **{which: True})
+
+
+def _reset_closure(*, cas: bool) -> set[_ResetState]:
+    start = _ResetState(0, False, False, 0)
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        state = queue.popleft()
+        for nxt in _reset_steps(state, cas=cas):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return seen
+
+
+def test_password_reset_cas_allows_at_most_one_success():
+    """The conditional epoch UPDATE admits one redeemer of a reset link.
+
+    Mirrors ``app.auth.consume_password_reset``: the stored token_version is
+    the compare value and the winning write bumps it.
+    """
+    seen = _reset_closure(cas=True)
+    assert seen
+    assert all(state.successes <= 1 for state in seen)
+
+
+def test_password_reset_without_cas_reaches_two_successes():
+    """Two confirmations reading the same epoch both succeed without the CAS."""
+    assert any(state.successes == 2 for state in _reset_closure(cas=False))

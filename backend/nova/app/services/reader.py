@@ -678,8 +678,16 @@ async def confirm_password_reset(
     reader = await auth.get_reader_for_password_reset(token, db)
     if reader is None:
         raise ValueError("Invalid or expired reset link")
-    reader.password = auth.get_password_hash(new_password)
-    reader.token_version = (reader.token_version or 0) + 1
+    expected_version = reader.token_version or 0
+    if not await auth.consume_password_reset(
+        db,
+        reader.id,
+        expected_version,
+        auth.get_password_hash(new_password),
+    ):
+        # Another confirmation won the epoch race; this link is spent.
+        await db.rollback()
+        raise ValueError("Invalid or expired reset link")
     await db.commit()
     await db.refresh(reader)
 
