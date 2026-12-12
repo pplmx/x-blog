@@ -26,6 +26,7 @@ from app import auth, models, rate_limit
 from app.limiter import _xff_client, client_rate_key
 from app.repositories import (
     add_reader_post_like,
+    approve_comment,
     create_comment,
     create_post,
     delete_post,
@@ -379,6 +380,35 @@ async def test_reader_post_like_idempotency_bumps_the_counter_once(db_session, a
     await db_session.refresh(post)
     assert sum(flag for _like, flag in created) == 1
     assert (post.likes or 0) == 1
+
+
+@PROP
+@given(same_post=st.booleans(), parent_approved=st.booleans())
+async def test_reply_requires_an_approved_parent_on_the_same_post(db_session, same_post, parent_approved):
+    """A reply cannot attach to a pending parent or a parent on another post."""
+    post_a = await _make_post(db_session, "树 A", published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    post_b = await _make_post(db_session, "树 B", published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    parent = await create_comment(
+        db_session,
+        post_a.id if same_post else post_b.id,
+        CommentCreate(nickname="p", email="p@example.com", content="parent"),
+        "127.0.0.1",
+    )
+    if parent_approved:
+        assert await approve_comment(db_session, parent.id, approved=True) is not None
+
+    try:
+        reply = await create_comment(
+            db_session,
+            post_a.id,
+            CommentCreate(nickname="r", email="r@example.com", content="reply", parent_id=parent.id),
+            "127.0.0.1",
+        )
+    except ValueError:
+        assert not same_post or not parent_approved
+    else:
+        assert reply.parent_id == parent.id
+        assert same_post and parent_approved
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
