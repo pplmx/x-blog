@@ -223,7 +223,7 @@ sanitizer for every visible comment. The renderer now keeps a bounded
 256-entry LRU keyed by the sanitizer generation and the body.
 
 Reproduce with **`pnpm bench:comment`** (Vitest + happy-dom, 2,000 bodies,
-same host):
+same host); the range is from repeated runs, the latest measured 129.6x.
 
 | Path                    |       Time |
 | ----------------------- | ---------: |

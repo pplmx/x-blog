@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🔑 **a password-reset link is single-use even under concurrency** — redemption is now a compare-and-swap on the stored `token_version`; two confirmations that read the same epoch cannot both return a session and overwrite each other's password.
 - 🔔 **comment approval fans out once** — the `notified_at` stamp is claimed with a conditional UPDATE, so a moderator approval racing a verified-reader auto-approval cannot send duplicate reply, thread, mention, follower or guest emails/pushes.
 - 🚩 **a concurrent duplicate flag is reported as a duplicate** — losing the unique `(comment, source)` race now returns `is_new=False` (200) instead of claiming a new flag (201); the distinct-source count is unchanged.
-- ⚡ **comment lists re-render from a bounded HTML cache** — repeated reactive updates no longer re-run marked + the sanitizer for every visible comment; the 2,000-body benchmark drops from 195 ms to 1.4 ms (136x).
+- ⚡ **comment lists re-render from a bounded HTML cache** — repeated reactive updates no longer re-run marked + the sanitizer for every visible comment; the 2,000-body benchmark drops from ~195 ms to ~1.5 ms (about 130x).
 - 🛡 **CSP nonce detection ignores `data-*` lookalikes** — an inline `<script data-src="…">` now receives the request nonce instead of being treated as an external script and blocked.
 - 🔎 **short ASCII searches match on PostgreSQL too** — a query that
   `plainto_tsquery` reduces to an empty tsquery (a stopword like `the`, or a
