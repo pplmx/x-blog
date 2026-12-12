@@ -186,3 +186,31 @@ Scope: this is the slowest documented hot path, not an all-endpoint claim.
 ASCII search, post detail and feed queries were already single-digit
 milliseconds and are unchanged. The benchmark's best-of-three reports warm
 steady state; a cold first request is ~170 ms (compilation/planning).
+
+## Reproduction (2026-12-12, PostgreSQL 16.14)
+
+The 100x claim was re-measured on a freshly seeded 50k corpus on this host:
+PostgreSQL 16.14, synthetic dataset from `scripts/seed_perf_db.py`
+(`PERF_POSTS=50000`, 45,928 publicly visible posts), sidecar fully backfilled
+(`scripts/backfill_search_bigrams.py`), `scripts/bench_search_router.py`
+best-of-three in one session, `limit=10`.
+
+| Case       |  Router off |    Router on | Speedup |   Rows |
+| ---------- | ----------: | -----------: | ------: | -----: |
+| bucket 100 | 5,423.63 ms |  **4.97 ms** | 1091.1x |     94 |
+| bucket 1k  | 5,878.49 ms |  **9.64 ms** |  610.1x |    926 |
+| bucket 5k  | 5,883.37 ms | **33.12 ms** |  177.7x |  4,606 |
+| bucket 10k | 5,878.81 ms | **36.26 ms** |  162.1x |  9,192 |
+| bucket 20k | 6,020.69 ms | **38.69 ms** |  155.6x | 18,396 |
+| bucket 40k | 6,006.42 ms | **45.23 ms** |  132.8x | 36,733 |
+| common     | 4,296.39 ms | **37.48 ms** |  114.6x | 45,928 |
+| multi-term | 4,164.71 ms | **61.51 ms** |   67.7x | 41,362 |
+| one-char   | 5,164.41 ms |  5,141.54 ms |    1.0x | 45,928 |
+| mixed      |     1.47 ms |      1.54 ms |    1.0x |      0 |
+| ascii      |     2.60 ms |      2.68 ms |    1.0x |      0 |
+
+The common-term result is **114.6x** end to end on PostgreSQL 16.14; the
+synthetic buckets range from 132.8x to 1091.1x. The one-character and mixed
+terms are unchanged (the former is rejected at the API boundary, the latter
+uses `pg_trgm`), and ASCII stays single-digit milliseconds. This reproduces
+the >100x claim across the supported PostgreSQL major version.

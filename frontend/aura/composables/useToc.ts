@@ -51,10 +51,15 @@ export function slugify(text: string): string {
 // so the id the renderer writes into the HTML and the id extractToc derives
 // stay in lockstep.
 const seenHeadingIds = new Map<string, number>();
+// Every id handed out so far. The counter alone is not enough: a literal
+// heading "x-1" slugifies to the same id that a duplicate "x" generates
+// ("x-1"), so the generated suffix must be checked against assigned ids too.
+const assignedHeadingIds = new Set<string>();
 
 /** Reset the duplicate-heading counter at the start of a document. */
 export function beginHeadingIds(): void {
 	seenHeadingIds.clear();
+	assignedHeadingIds.clear();
 }
 
 /**
@@ -67,9 +72,18 @@ export function beginHeadingIds(): void {
 export function uniqueHeadingId(text: string): string {
 	const base = slugify(text);
 	if (!base) return base;
-	const used = seenHeadingIds.get(base) ?? 0;
+	let used = seenHeadingIds.get(base) ?? 0;
+	let id = used === 0 ? base : `${base}-${used}`;
+	// A generated "-N" suffix can equal another heading's literal slug (for
+	// example "x", "x", "x-1"). Skip any id already assigned so every heading
+	// in the document keeps a unique anchor.
+	while (assignedHeadingIds.has(id)) {
+		used += 1;
+		id = `${base}-${used}`;
+	}
 	seenHeadingIds.set(base, used + 1);
-	return used === 0 ? base : `${base}-${used}`;
+	assignedHeadingIds.add(id);
+	return id;
 }
 
 /**

@@ -217,12 +217,20 @@ async def record_slug_redirect(db: AsyncSession, kind: str, old_slug: str, new_s
     # superseded by the rename-back — the stale row is deleted rather than kept
     # (a kept self-loop, or an A->B + B->A pair, would loop a browser forever
     # once the entity is deleted or unpublished).
+    #
+    # A row whose OLD slug is the new slug is stale for the same reason: that
+    # slug is live again, so redirecting it elsewhere would send readers to a
+    # different entity (or chain C->A->B when an old slug is reused). Delete it
+    # before the upsert; this is what keeps old keys and new targets disjoint.
     for stale in list(
         (
             await db.execute(
                 select(models.SlugRedirect).where(
                     models.SlugRedirect.kind == kind,
-                    models.SlugRedirect.new_slug == old_slug,
+                    or_(
+                        models.SlugRedirect.new_slug == old_slug,
+                        models.SlugRedirect.old_slug == new_slug,
+                    ),
                 )
             )
         ).scalars()

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Annotated
 from urllib.parse import quote, urlparse
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape as _sax_escape
 
 import markdown as md
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -26,9 +26,39 @@ rss_router = APIRouter(prefix="", tags=["rss"])
 seo_router = APIRouter(tags=["seo"])
 
 
+# XML 1.0 forbids most C0 controls, lone surrogates and the two non-characters
+# U+FFFE/U+FFFF. A post/comment containing one made the entire feed
+# unparseable, so replace them before escaping or wrapping in CDATA.
+_XML_INVALID = {
+    **dict.fromkeys(range(0x00, 0x09), "\ufffd"),
+    0x0B: "\ufffd",
+    0x0C: "\ufffd",
+    **dict.fromkeys(range(0x0E, 0x20), "\ufffd"),
+    **dict.fromkeys(range(0xD800, 0xE000), "\ufffd"),
+    0xFFFE: "\ufffd",
+    0xFFFF: "\ufffd",
+}
+
+
+def _xml_text(value: str) -> str:
+    """Replace characters XML 1.0 cannot carry with U+FFFD."""
+    return value.translate(_XML_INVALID)
+
+
+def escape(value: str, entities: dict[str, str] | None = None) -> str:
+    """The saxutils escaper, after removing XML-invalid characters.
+
+    All feed/sitemap text and attribute values route through this name, so a
+    control character in a title, slug or URL cannot make the document
+    unparseable.
+    """
+    return _sax_escape(_xml_text(value), entities or {})
+
+
 def _cdata(value: str) -> str:
     """Wrap a value in a CDATA section, safely splitting any embedded ']]>'."""
-    return f"<![CDATA[{value.replace(']]>', ']]]]><![CDATA[>')}]]>"
+    text = _xml_text(value)
+    return f"<![CDATA[{text.replace(']]>', ']]]]><![CDATA[>')}]]>"
 
 
 def _feed_response(body: str, media_type: str, request: Request) -> Response:

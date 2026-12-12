@@ -14,18 +14,33 @@ import ipaddress
 import uuid
 from datetime import timedelta
 from html.parser import HTMLParser
+from types import SimpleNamespace
+from xml.etree import ElementTree
 
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from starlette.requests import Request
 
-from app import models, rate_limit
+from app import auth, models, rate_limit
 from app.limiter import _xff_client, client_rate_key
-from app.repositories import create_post, delete_post, get_posts, search_posts
+from app.repositories import (
+    create_post,
+    delete_post,
+    get_posts,
+    import_reader_history,
+    record_slug_redirect,
+    resolve_slug_redirect,
+    search_posts,
+)
 from app.repositories._base import utc_now_naive
 from app.routers.export import _csv_safe
-from app.routers.rss import _feed_content_html
+from app.routers.rss import (
+    _feed_content_html,
+    generate_comments_atom_feed,
+    generate_comments_rss_feed,
+    generate_rss_feed,
+)
 from app.schemas import PostCreate
 
 CJK = "评论缓存系统设计索引数据库并发性能"
@@ -197,7 +212,12 @@ class _Attrs(HTMLParser):
     handle_startendtag = handle_starttag
 
 
-@given(payload=st.text(alphabet="<script>alert(1) & \"' onerror=javascript:data:vbscript:\n", max_size=200))
+@given(
+    payload=st.text(
+        alphabet="<script>alert(1) & \"' onerror=javascript:data:vbscript:\n\t&#9;&#x6a;&colon;&Tab;&NewLine;",
+        max_size=200,
+    )
+)
 def test_feed_html_never_carries_active_content(payload):
     """Full-content feeds keep only inert tags/attributes (XSS regression class)."""
     rendered = _feed_content_html(payload)
@@ -282,3 +302,207 @@ def test_csv_formula_prefixes_are_neutralized(value):
     buffer = io.StringIO()
     csv.writer(buffer).writerow([safe])
     assert next(csv.reader(io.StringIO(buffer.getvalue())))[0] == safe
+
+
+@PROP
+@given(
+    flags=st.lists(st.booleans(), min_size=1, max_size=6),
+    limit=st.integers(min_value=1, max_value=4),
+)
+async def test_pagination_is_stable_when_timestamps_tie(db_session, flags, limit):
+    """Equal publish instants must not let the query plan reorder pages.
+
+    The old bug repeated/skipped rows when two posts shared a timestamp; the
+    ``id`` tiebreak in every order-by makes the concatenation a partition.
+    """
+    posts: list[models.Post] = []
+    try:
+        tied = utc_now_naive() - timedelta(days=1)
+        for index, published in enumerate(flags):
+            posts.append(await _make_post(db_session, f"并列分页 {index}", published=published, publish_at=tied))
+        everything, total = await get_posts(db_session, skip=0, limit=100)
+        ordered = [post.id for post in everything]
+        pages: list[int] = []
+        total_pages = (total + limit - 1) // limit
+        for current in range(1, total_pages + 1):
+            items, page_total = await get_posts(db_session, skip=(current - 1) * limit, limit=limit)
+            assert page_total == total
+            pages.extend(post.id for post in items)
+        assert pages == ordered
+        assert len(pages) == len(set(pages))
+    finally:
+        await _drop(db_session, posts)
+
+
+@PROP
+@given(
+    renames=st.lists(
+        st.tuples(
+            st.sampled_from(["a", "b", "c", "d"]),
+            st.sampled_from(["a", "b", "c", "d"]),
+        ),
+        min_size=0,
+        max_size=12,
+    )
+)
+async def test_slug_redirect_map_stays_acyclic_and_one_hop(db_session, renames):
+    """After any rename sequence, every old slug resolves in one hop.
+
+    The persisted map must never contain self-loops or chains: if ``x`` is a
+    key and also a value, a browser could loop. ``record_slug_redirect``
+    retargets incoming Edges and drops rename-back self-loops; this property
+    exercises that algorithm over arbitrary sequences.
+    """
+    for old, new in renames:
+        await record_slug_redirect(db_session, "post", old, new)
+    rows = list(
+        (await db_session.execute(select(models.SlugRedirect).where(models.SlugRedirect.kind == "post"))).scalars()
+    )
+    olds = {row.old_slug for row in rows}
+    news = {row.new_slug for row in rows}
+    assert olds.isdisjoint(news)
+    for row in rows:
+        assert row.old_slug != row.new_slug
+        assert await resolve_slug_redirect(db_session, "post", row.old_slug) == row.new_slug
+
+
+@PROP
+@given(
+    specs=st.lists(
+        st.tuples(st.integers(min_value=0, max_value=3), st.none() | st.integers(min_value=1, max_value=5_000)),
+        max_size=8,
+    )
+)
+async def test_history_import_is_idempotent_and_monotonic(db_session, specs):
+    """Device-trail import folds duplicates, never moves a read backwards, and
+    never leaks a non-public post.
+
+    The batch is replayed twice (same result) and then replayed with older
+    instants (no row regresses). Timestamp-less legacy rows land at "now", not
+    at an arbitrary epoch.
+    """
+    reader = auth.ReaderAccount(email=f"prop-{uuid.uuid4().hex[:12]}@example.com", password="x")
+    db_session.add(reader)
+    await db_session.commit()
+
+    now = utc_now_naive()
+    public = [
+        await _make_post(db_session, f"历史正文 {index}", published=True, publish_at=now - timedelta(days=1))
+        for index in range(2)
+    ]
+    draft = await _make_post(db_session, "历史草稿", published=False)
+    slugs = [post.slug for post in public] + [draft.slug, "missing-post"]
+    items = [(slugs[index], None if minutes is None else now - timedelta(minutes=minutes)) for index, minutes in specs]
+
+    before = utc_now_naive()
+    await import_reader_history(db_session, reader.id, items)
+    after = utc_now_naive()
+    rows = list(
+        (
+            await db_session.execute(
+                select(models.ReadingHistory, models.Post)
+                .join(models.Post, models.ReadingHistory.post_id == models.Post.id)
+                .where(models.ReadingHistory.reader_id == reader.id)
+            )
+        ).all()
+    )
+    by_slug = {post.slug: history.viewed_at for history, post in rows}
+    expected_slugs = {slug for slug, _ in items if slug in {p.slug for p in public}}
+    assert set(by_slug) == expected_slugs
+    for slug in expected_slugs:
+        instants = [instant for candidate, instant in items if candidate == slug and instant is not None]
+        if instants:
+            assert by_slug[slug] == max(instants)
+        else:
+            assert before <= by_slug[slug] <= after
+
+    snapshot = dict(by_slug)
+    await import_reader_history(db_session, reader.id, items)
+    replay = {
+        post.slug: history.viewed_at
+        for history, post in (
+            await db_session.execute(
+                select(models.ReadingHistory, models.Post)
+                .join(models.Post, models.ReadingHistory.post_id == models.Post.id)
+                .where(models.ReadingHistory.reader_id == reader.id)
+            )
+        ).all()
+    }
+    assert replay == snapshot
+
+    older = [(slug, now - timedelta(days=30)) for slug in expected_slugs]
+    await import_reader_history(db_session, reader.id, older)
+    after_older = {
+        post.slug: history.viewed_at
+        for history, post in (
+            await db_session.execute(
+                select(models.ReadingHistory, models.Post)
+                .join(models.Post, models.ReadingHistory.post_id == models.Post.id)
+                .where(models.ReadingHistory.reader_id == reader.id)
+            )
+        ).all()
+    }
+    for slug, viewed_at in snapshot.items():
+        assert after_older[slug] >= viewed_at
+
+
+def _feed_documents(title: str, content: str):
+    """The three feed generators over one title/content pair."""
+    now = utc_now_naive()
+    post = SimpleNamespace(
+        title=title,
+        slug="feed-slug",
+        content=content,
+        excerpt=content,
+        publish_at=now,
+        created_at=now,
+    )
+    comment = SimpleNamespace(
+        id=1,
+        content=content,
+        created_at=now,
+        nickname="n",
+        reader=None,
+        post=SimpleNamespace(title=title, slug="feed-slug"),
+    )
+    return (
+        generate_rss_feed([post], "https://example.com", title, content, full_content=True),
+        generate_comments_rss_feed(
+            [comment], "https://example.com", title, content, "https://example.com/comments.xml"
+        ),
+        generate_comments_atom_feed(
+            [comment], "https://example.com", title, content, "https://example.com/comments.xml"
+        ),
+    )
+
+
+@given(
+    title=st.text(alphabet="ab<>]&;\x00\x01\x0b\x0c\x1f\ufffe\uffff", max_size=40),
+    content=st.text(alphabet="ab<>]&;\x00\x01\x0b\x0c\x1f\ufffe\uffff", max_size=200),
+)
+def test_generated_feeds_are_well_formed_xml(title, content):
+    """RSS/Atom must stay parseable for any accepted title/content bytes.
+
+    XML 1.0 rejects most C0 controls and U+FFFE/U+FFFF; the old CDATA/escape
+    path copied them through and one such post broke the whole feed.
+    """
+    for feed in _feed_documents(title, content):
+        ElementTree.fromstring(feed)
+
+
+def test_every_xml_forbidden_character_is_filtered():
+    """Exhaustive over XML 1.0's forbidden character classes (no sampling)."""
+    codes = [
+        *range(0x00, 0x09),
+        0x0B,
+        0x0C,
+        *range(0x0E, 0x20),
+        0xD800,
+        0xDFFF,
+        0xFFFE,
+        0xFFFF,
+    ]
+    for code in codes:
+        char = chr(code)
+        for feed in _feed_documents(f"title{char}", f"content{char}"):
+            ElementTree.fromstring(feed)

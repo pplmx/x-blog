@@ -40,14 +40,19 @@ const ALLOWED_SCHEMES = ["https:", "http:", "mailto:"];
 
 export function sanitizeUrl(href: string, hostname = ""): string {
 	if (!href) return "#";
+	// An entity-encoded or control-split scheme is decoded by the HTML parser
+	// before the browser reads it, so reject it before treating the value as a
+	// relative URL. This closes ``java&#9;script:`` and ``&#106;avascript:``.
+	if (isUnsafeUrl(href)) return "#";
+	const decoded = normalizeUrlForScheme(href);
 	// Relative URLs without a scheme are passed through (same-origin).
 	// Absolute URLs are whitelisted by scheme and hostname.
 	try {
 		// If the string doesn't look absolute, treat as relative.
-		if (!href.match(/^[a-z][a-z0-9+.-]*:/i)) {
+		if (!decoded.match(/^[a-z][a-z0-9+.-]*:/i)) {
 			return href;
 		}
-		const url = new URL(href);
+		const url = new URL(decoded);
 		if (!ALLOWED_SCHEMES.includes(url.protocol)) return "#";
 		if (hostname && url.hostname !== hostname) return "#";
 		return url.href;
@@ -264,6 +269,63 @@ let purify: ((html: string) => string) | null = null;
 const UNSAFE_URL_SCHEMES = /^(javascript|vbscript|data):/i;
 
 /**
+ * Decode the character references an HTML parser would decode before a
+ * browser reads an attribute value. Numeric references can spell any ASCII
+ * letter (``&#106;avascript:``), and ``&colon;``/``&Tab;``/``&NewLine;``
+ * cover the separators URL parsing ignores. Full named-entity coverage is
+ * unnecessary here: only references that can produce a scheme character or
+ * scheme-ignored control matter, and numeric references reach all of them.
+ */
+function decodeUrlCharRefs(value: string): string {
+	const decodeCodePoint = (codePoint: number): string => {
+		// The HTML parser maps invalid references to U+FFFD; String.fromCodePoint
+		// would throw on an out-of-range or surrogate value and make sanitising
+		// attacker-controlled markup a crash surface.
+		if (!Number.isFinite(codePoint) || codePoint <= 0 || codePoint > 0x10ffff) return "\ufffd";
+		if (codePoint >= 0xd800 && codePoint <= 0xdfff) return "\ufffd";
+		return String.fromCodePoint(codePoint);
+	};
+	return value.replace(
+		/&(?:#(\d+)|#x([0-9a-f]+)|(colon|tab|newline|nbsp));?/gi,
+		(_match, decimal: string | undefined, hex: string | undefined, named: string | undefined) => {
+			if (decimal !== undefined) return decodeCodePoint(Number(decimal));
+			if (hex !== undefined) return decodeCodePoint(Number.parseInt(hex, 16));
+			switch (named?.toLowerCase()) {
+				case "colon":
+					return ":";
+				case "tab":
+					return "\t";
+				case "newline":
+					return "\n";
+				case "nbsp":
+					return "\u00a0";
+				default:
+					return _match;
+			}
+		},
+	);
+}
+
+/**
+ * URL parsing strips ASCII tab/newline anywhere and leading control/space
+ * characters before reading the scheme. Apply the same normalisation before
+ * testing, so ``java&#9;script:`` cannot slip past as a "relative" URL.
+ */
+function normalizeUrlForScheme(value: string): string {
+	const decoded = decodeUrlCharRefs(value).replace(/[\t\n\r]/g, "");
+	// URL parsing trims leading C0 controls and spaces. A loop avoids a
+	// control-character regex while matching that behaviour exactly.
+	let start = 0;
+	while (start < decoded.length && decoded.charCodeAt(start) <= 0x20) start += 1;
+	return decoded.slice(start);
+}
+
+/** Whether a browser would parse this value as a scriptable URL scheme. */
+export function isUnsafeUrl(value: string): boolean {
+	return UNSAFE_URL_SCHEMES.test(normalizeUrlForScheme(value));
+}
+
+/**
  * Empty out href/src/action/xlink:href attributes whose value starts with an
  * unsafe scheme (``javascript:``, ``vbscript:``, ``data:``). Runs ALWAYS (even
  * after DOMPurify) because some DOM harnesses fail to enforce DOMPurify's URI
@@ -275,7 +337,7 @@ export function stripUnsafeUrlAttrs(html: string): string {
 		/\s(href|src|action|xlink:href)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,
 		(match, attr: string, value: string) => {
 			const raw = value.replace(/^["']|["']$/g, "").trim();
-			return UNSAFE_URL_SCHEMES.test(raw) ? ` ${attr}=""` : match;
+			return isUnsafeUrl(raw) ? ` ${attr}=""` : match;
 		},
 	);
 }

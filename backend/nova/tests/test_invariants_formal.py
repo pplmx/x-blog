@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, replace
+from itertools import product
 
 from z3 import And, If, Implies, Int, Ints, Not, Or, Solver, unsat
 
@@ -212,3 +213,106 @@ def test_recovery_code_without_cas_reaches_two_successes():
                 seen.add(nxt)
                 queue.append(nxt)
     assert any(state.successes == 2 for state in seen)
+
+
+_HEADING_BASES = ("x", "x-1", "x-2", "y")
+
+
+def _heading_ids(sequence: tuple[str, ...], *, fixed: bool) -> list[str]:
+    """Mirror uniqueHeadingId in composables/useToc.ts.
+
+    ``fixed`` includes the assigned-id set; the old implementation counted only
+    base slugs.
+    """
+    seen: dict[str, int] = {}
+    assigned: set[str] = set()
+    ids: list[str] = []
+    for base in sequence:
+        used = seen.get(base, 0)
+        heading_id = base if used == 0 else f"{base}-{used}"
+        if fixed:
+            while heading_id in assigned:
+                used += 1
+                heading_id = f"{base}-{used}"
+            seen[base] = used + 1
+            assigned.add(heading_id)
+        else:
+            seen[base] = used + 1
+        ids.append(heading_id)
+    return ids
+
+
+def test_heading_ids_are_unique_even_when_a_suffix_is_a_literal_slug():
+    """Exhaustive proof over every heading sequence up to length 5.
+
+    The pre-fix algorithm fails on ("x", "x", "x-1"): it emits x, x-1, x-1.
+    """
+    for length in range(1, 6):
+        for sequence in product(_HEADING_BASES, repeat=length):
+            ids = _heading_ids(sequence, fixed=True)
+            assert len(ids) == len(set(ids)), sequence
+    old = _heading_ids(("x", "x", "x-1"), fixed=False)
+    assert len(old) != len(set(old)), "the model no longer expresses the collision"
+
+
+_SLUGS = ("a", "b", "c", "d")
+
+
+@dataclass(frozen=True)
+class _RedirectState:
+    rows: tuple[tuple[str, str], ...]
+
+
+def _record_redirect(rows: tuple[tuple[str, str], ...], old: str, new: str, *, collapse: bool) -> tuple:
+    """Mirror record_slug_redirect: retarget incoming edges, then upsert."""
+    if not old or old == new:
+        return rows
+    out: list[tuple[str, str]] = []
+    for source, target in rows:
+        if collapse and source == new:
+            # The new slug is live again; its old redirect is stale and the
+            # real code deletes it (also covers the rename-back self-loop).
+            continue
+        if collapse and target == old:
+            if source == new:
+                continue
+            out.append((source, new))
+        else:
+            out.append((source, target))
+    out = [(source, target) for source, target in out if source != old]
+    out.append((old, new))
+    return tuple(sorted(set(out)))
+
+
+def _redirect_closure(*, collapse: bool) -> set[_RedirectState]:
+    start = _RedirectState(())
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        state = queue.popleft()
+        for old in _SLUGS:
+            for new in _SLUGS:
+                nxt = _RedirectState(_record_redirect(state.rows, old, new, collapse=collapse))
+                if nxt not in seen:
+                    seen.add(nxt)
+                    queue.append(nxt)
+    return seen
+
+
+def test_slug_redirect_map_is_acyclic_and_one_hop_after_any_rename_sequence():
+    """Exhaustive BFS: no old slug is ever also a target, and no self-loop."""
+    seen = _redirect_closure(collapse=True)
+    assert seen
+    for state in seen:
+        olds = {source for source, _ in state.rows}
+        news = {target for _, target in state.rows}
+        assert olds.isdisjoint(news), state
+        assert all(source != target for source, target in state.rows), state
+
+
+def test_naive_slug_redirect_model_reaches_a_cycle():
+    """Without retargeting, A->B then B->A leaves both slugs as keys and values."""
+    seen = _redirect_closure(collapse=False)
+    assert any(
+        not {source for source, _ in state.rows}.isdisjoint({target for _, target in state.rows}) for state in seen
+    )

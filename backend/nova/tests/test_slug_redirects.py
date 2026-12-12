@@ -7,6 +7,8 @@ covers capture at re-slug time, resolution (with chain collapse when a slug
 moves more than once), and that an unknown slug carries no redirect.
 """
 
+from sqlalchemy import select
+
 from app import models
 from app.repositories import record_slug_redirect, resolve_slug_redirect
 
@@ -110,3 +112,21 @@ async def test_rename_back_back_to_origin_does_not_self_loop(db_session):
     # Both resolve forward (or nowhere) — never back at themselves.
     assert await resolve_slug_redirect(db_session, "post", "b") == "a"
     assert await resolve_slug_redirect(db_session, "post", "a") is None
+
+
+async def test_reusing_an_old_slug_drops_its_stale_redirect(db_session):
+    """A reused slug must not keep redirecting to the entity that left it.
+
+    ``a`` was renamed to ``b`` (a -> b), then a different entity was renamed to
+    ``a``. The old a -> b row would chain c -> a -> b; because ``a`` is live
+    again, the stale row is deleted and ``c`` resolves in one hop.
+    """
+    await record_slug_redirect(db_session, "post", "a", "b")
+    await db_session.commit()
+    await record_slug_redirect(db_session, "post", "c", "a")
+    await db_session.commit()
+
+    assert await resolve_slug_redirect(db_session, "post", "a") is None
+    assert await resolve_slug_redirect(db_session, "post", "c") == "a"
+    rows = list((await db_session.execute(select(models.SlugRedirect))).scalars())
+    assert {(row.old_slug, row.new_slug) for row in rows} == {("c", "a")}

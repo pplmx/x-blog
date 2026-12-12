@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 🔗 **reused slugs cannot leave redirect chains** — re-slugging an entity onto a previously used slug now drops the stale redirect for that slug, so old links resolve in one hop instead of chaining through a live URL.
+- 🪪 **heading anchors never collide** — a literal `x-1` heading no longer reuses the `x-1` id generated for the second `x`; every heading in a document gets a distinct anchor.
+- 🛡 **entity-encoded URL schemes are sanitized** — the always-on regex fallback now decodes numeric/named character references and strips URL-ignored controls before the scheme check, closing `java&#9;script:` and `&#106;avascript:` bypasses in SSR markup.
+- 🧪 **more invariants are executable** — properties now cover tied-timestamp pagination, slug-redirect acyclicity, and history-import idempotency; exhaustive BFS models prove the heading-id and redirect algorithms and retain their pre-fix counterexamples.
+- 📡 **feeds stay parseable with any post text** — XML-1.0-invalid characters (most C0 controls, lone surrogates, U+FFFE/U+FFFF) are replaced with U+FFFD before escaping/CDATA, so one such character can no longer invalidate the whole RSS or Atom document.
 - 🔎 **short ASCII searches match on PostgreSQL too** — a query that
   `plainto_tsquery` reduces to an empty tsquery (a stopword like `the`, or a
   single letter) matched nothing on PostgreSQL while SQLite found the literal
