@@ -36,6 +36,29 @@ Tracked source lines (`git ls-files`, `wc -l`):
   command (`app.digest_cli`, `app.worker_health`), or exercised by a migration
   or test.
 
+## Retirement slices (for a product decision)
+
+If the 50% target is a product-scope instruction, the largest removable
+slices are feature surfaces, not dead code. Approximate tracked lines
+(`git ls-files` + `wc -l`, app + UI + tests; boundaries overlap and are not
+additive):
+
+| Slice                  | Files |  Lines |
+| ---------------------- | ----: | -----: |
+| Admin console          |    34 | 16,064 |
+| Reader accounts/auth   |    22 | 12,358 |
+| Comments/threads       |    18 |  8,496 |
+| Newsletter/push/digest |    15 |  5,769 |
+| Series/taxonomy/pages  |    21 |  4,390 |
+| Search                 |     6 |  2,862 |
+| Uploads/media          |     4 |  1,305 |
+
+Their union is roughly **51k lines, ~26% of the ~197k tracked app/UI/test
+lines** — and retiring all of them would remove the blog's account, discussion,
+distribution and discovery surfaces. Reaching 50% requires deleting core
+plumbing (models, repositories, the generated contract) or most of the
+remaining product as well.
+
 ## Why 50% cannot be removed "without breaking anything"
 
 The repository enforces **80% line coverage** on both applications
