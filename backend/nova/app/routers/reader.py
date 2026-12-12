@@ -817,9 +817,14 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if remaining is not None:
-        reader.two_factor_recovery_hashes = remaining
-        await db.commit()
+    if remaining is not None and not await auth.consume_recovery_code(
+        db, auth.ReaderAccount, reader.id, reader.two_factor_recovery_hashes or "", remaining
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     reader.last_login_at = reader_service.utc_now_naive()
     await db.commit()
     access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)

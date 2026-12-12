@@ -7,7 +7,7 @@ import os
 import secrets
 import warnings
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 import bcrypt
 import jwt
@@ -16,7 +16,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError
 from pydantic import BaseModel
-from sqlalchemy import Boolean, Integer, String, Text, false, select
+from sqlalchemy import Boolean, Integer, String, Text, false, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -471,6 +472,39 @@ def verify_second_factor(
             remaining = hashes[:index] + hashes[index + 1 :]
             return True, json.dumps(remaining)
     return False, None
+
+
+async def consume_recovery_code(
+    db: AsyncSession,
+    model: type[User] | type[ReaderAccount],
+    entity_id: int,
+    expected_hashes: str,
+    remaining_hashes: str,
+) -> bool:
+    """Atomically consume one recovery code, at most once.
+
+    ``verify_second_factor`` reads the batch and computes the remainder in
+    Python; two concurrent logins presenting the SAME code would both pass that
+    check and both commit, breaking the one-time contract. This compare-and-swap
+    writes the remainder only while the stored batch is still the exact value
+    the caller verified. The second writer matches zero rows and is rejected.
+    """
+    result = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(model)
+            .where(model.id == entity_id, model.two_factor_recovery_hashes == expected_hashes)
+            .values(two_factor_recovery_hashes=remaining_hashes)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if result.rowcount != 1:
+        # No row changed, so there is nothing to undo. Do not roll back the
+        # caller's transaction: a rejected replay must not discard unrelated
+        # work (and the request layer will close the session anyway).
+        return False
+    await db.commit()
+    return True
 
 
 def _decode_payload(token: str, audience: str | None = None) -> dict | None:

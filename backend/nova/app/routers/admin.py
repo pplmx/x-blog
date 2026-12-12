@@ -205,9 +205,14 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if remaining is not None:
-        user.two_factor_recovery_hashes = remaining
-        await db.commit()
+    if remaining is not None and not await auth.consume_recovery_code(
+        db, auth.User, user.id, user.two_factor_recovery_hashes or "", remaining
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
     return {"access_token": access_token, "token_type": "bearer"}
 
