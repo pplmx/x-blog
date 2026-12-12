@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🧪 **more invariants are executable** — properties now cover tied-timestamp pagination, slug-redirect acyclicity, and history-import idempotency; exhaustive BFS models prove the heading-id and redirect algorithms and retain their pre-fix counterexamples.
 - 📡 **feeds stay parseable with any post text** — XML-1.0-invalid characters (most C0 controls, lone surrogates, U+FFFE/U+FFFF) are replaced with U+FFFD before escaping/CDATA, so one such character can no longer invalidate the whole RSS or Atom document.
 - 🔑 **a password-reset link is single-use even under concurrency** — redemption is now a compare-and-swap on the stored `token_version`; two confirmations that read the same epoch cannot both return a session and overwrite each other's password.
+- 🔔 **comment approval fans out once** — the `notified_at` stamp is claimed with a conditional UPDATE, so a moderator approval racing a verified-reader auto-approval cannot send duplicate reply, thread, mention, follower or guest emails/pushes.
 - 🔎 **short ASCII searches match on PostgreSQL too** — a query that
   `plainto_tsquery` reduces to an empty tsquery (a stopword like `the`, or a
   single letter) matched nothing on PostgreSQL while SQLite found the literal

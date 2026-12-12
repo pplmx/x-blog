@@ -25,6 +25,7 @@ from starlette.requests import Request
 from app import auth, models, rate_limit
 from app.limiter import _xff_client, client_rate_key
 from app.repositories import (
+    create_comment,
     create_post,
     delete_post,
     get_posts,
@@ -34,6 +35,7 @@ from app.repositories import (
     search_posts,
 )
 from app.repositories._base import utc_now_naive
+from app.repositories.comments import claim_comment_notification
 from app.routers.export import _csv_safe
 from app.routers.rss import (
     _feed_content_html,
@@ -41,7 +43,7 @@ from app.routers.rss import (
     generate_comments_rss_feed,
     generate_rss_feed,
 )
-from app.schemas import PostCreate
+from app.schemas import CommentCreate, PostCreate
 
 CJK = "评论缓存系统设计索引数据库并发性能"
 PROP = settings(
@@ -292,6 +294,28 @@ async def test_password_reset_cas_admits_at_most_one_winner(db_session, attempts
     new_hash = auth.get_password_hash("newpass456")
 
     results = [await auth.consume_password_reset(db_session, reader.id, expected, new_hash) for _ in range(attempts)]
+    await db_session.commit()
+    assert sum(results) == 1
+
+
+@PROP
+@given(attempts=st.integers(min_value=1, max_value=5))
+async def test_comment_notification_claim_admits_at_most_one_fanout(db_session, attempts):
+    """A comment's approval fan-out stamp is claimed exactly once."""
+    post = await _make_post(
+        db_session,
+        "通知正文",
+        published=True,
+        publish_at=utc_now_naive() - timedelta(days=1),
+    )
+    comment = await create_comment(
+        db_session,
+        post.id,
+        CommentCreate(nickname="n", email="n@example.com", content="通知正文"),
+        "127.0.0.1",
+    )
+    now = utc_now_naive()
+    results = [await claim_comment_notification(db_session, comment.id, now) for _ in range(attempts)]
     await db_session.commit()
     assert sum(results) == 1
 

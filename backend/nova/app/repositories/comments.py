@@ -256,6 +256,26 @@ async def delete_guest_comment(db: AsyncSession, token: str) -> bool:
     return True
 
 
+async def claim_comment_notification(db: AsyncSession, comment_id: int, now) -> bool:
+    """Claim the once-only approval fan-out stamp for a comment.
+
+    ``notified_at IS NULL`` is the compare value: a concurrent approve (or a
+    verified-reader auto-approve) that loaded the same pre-stamp row cannot
+    also claim it. The winner commits before any push/email/inbox work, so a
+    second claimant returns False and performs no channel work.
+    """
+    result = await db.execute(
+        update(models.Comment)
+        .where(
+            models.Comment.id == comment_id,
+            models.Comment.notified_at.is_(None),
+        )
+        .values(notified_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    return bool(result.rowcount)  # ty: ignore[missing-attribute] — SQLAlchemy CursorResult.rowcount
+
+
 async def approve_comment(db: AsyncSession, comment_id: int, approved: bool = True) -> models.Comment | None:
     """Approve or reject a comment. Idempotent: applying the state the comment
     already has is a no-op (no reviewed_at bump, no cache clear), so a re-approve

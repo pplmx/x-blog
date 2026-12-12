@@ -41,6 +41,7 @@ assumption is a bug in this document, not a stronger proof.
 | I19 | A CSV cell beginning with `=`, `+`, `-`, `@`, tab or CR is prefixed with a quote and survives a CSV round-trip.                                                                           | `app/routers/export.py:_csv_safe`                                                 | Property `test_csv_formula_prefixes_are_neutralized`                                                                                                                                                           | Property                               |
 | I20 | Every generated RSS/Atom feed is well-formed XML for any title/content/slug, including C0 controls, lone surrogates and U+FFFE/U+FFFF.                                                    | `app/routers/rss.py:_xml_text`/`escape`/`_cdata`                                  | Property `test_generated_feeds_are_well_formed_xml`                                                                                                                                                            | Property                               |
 | I21 | A password-reset link is redeemable at most once, even when two confirmations read the same `token_version` before either writes.                                                         | `app/auth.py:consume_password_reset`, `services/reader.py:confirm_password_reset` | BFS `test_password_reset_cas_allows_at_most_one_success`; property `test_password_reset_cas_admits_at_most_one_winner`; regression `test_reset_compare_and_swap_allows_one_winner`; counterexample without CAS | Proof + property + regression          |
+| I22 | A comment's approval fan-out runs at most once, even when an admin approve and a verified-reader auto-approve race on the same row.                                                       | `app/repositories/comments.py:claim_comment_notification`                         | Property `test_comment_notification_claim_admits_at_most_one_fanout`; regression `test_reapproving_an_approved_comment_does_not_re_fan_out`; same CAS protocol as I21                                          | Property + regression                  |
 
 ## Counterexamples found
 
@@ -93,6 +94,11 @@ These are real reachable states in the pre-fix models, not hypothetical:
   and bumped the epoch, so both returned 200 and the last password won. Fixed
   with a conditional UPDATE on the stored epoch; exactly one confirmation can
   match and bump it.
+- **Duplicate comment fan-out race (I22).** An admin approval and a concurrent
+  verified-reader auto-approval could both load the comment with
+  `notified_at = NULL`, both stamp it, and both send the reply/thread/mention/
+  follower/guest emails. Fixed with a conditional claim on `notified_at`;
+  the loser returns before any channel work.
 
 ## Bug-to-property map (representative)
 
@@ -114,6 +120,7 @@ one-off examples. Representative mappings:
 | Query sanitizer accepted entity-encoded schemes     | audit + generated properties        | I14                                                        |
 | RSS/Atom broke on an XML-invalid control character  | feed XML property                   | I20                                                        |
 | Concurrent password-reset confirmations both won    | formal CAS model + regression       | I21                                                        |
+| Concurrent comment approvals duplicated fan-out     | notification claim property         | I22                                                        |
 | CSV formula injection                               | `_csv_safe`                         | I19 (`test_csv_formula_prefixes_are_neutralized`)          |
 | Slug-change soft-404/redirect ordering              | `07653c00`                          | I15                                                        |
 | Duplicate heading ids                               | `aa058812`, `32be4209`              | I13                                                        |

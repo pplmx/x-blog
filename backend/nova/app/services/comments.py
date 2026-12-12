@@ -32,6 +32,7 @@ from app.repositories._base import (
 )
 from app.repositories.comments import (
     approve_comment,
+    claim_comment_notification,
     create_comment,
     delete_comment,
     delete_guest_comment,
@@ -409,7 +410,11 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
     """
     if comment.notified_at is not None:
         return
-    comment.notified_at = utc_now_naive()
+    now = utc_now_naive()
+    if not await claim_comment_notification(db, comment.id, now):
+        # Another approval/auto-approve claimed the stamp first.
+        return
+    comment.notified_at = now
     await db.commit()
     # NOTE: no db.refresh(comment) here — expire_on_commit=False keeps this
     # object's attributes (incl. the joinedloaded `reader`) without a reload,
