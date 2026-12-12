@@ -372,3 +372,55 @@ def test_password_reset_cas_allows_at_most_one_success():
 def test_password_reset_without_cas_reaches_two_successes():
     """Two confirmations reading the same epoch both succeed without the CAS."""
     assert any(state.successes == 2 for state in _reset_closure(cas=False))
+
+
+@dataclass(frozen=True)
+class _ThreadState:
+    parents: tuple[int | None, ...]
+
+
+def _thread_states(*, ordered: bool) -> set[_ThreadState]:
+    start = _ThreadState(())
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        state = queue.popleft()
+        if len(state.parents) >= 5:
+            continue
+        new_id = len(state.parents) + 1
+        choices = [None, *range(1, new_id + (0 if ordered else 1))]
+        for parent in choices:
+            nxt = _ThreadState((*state.parents, parent))
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    return seen
+
+
+def _has_cycle(parents: tuple[int | None, ...]) -> bool:
+    for start in range(1, len(parents) + 1):
+        seen: set[int] = set()
+        node: int | None = start
+        while node is not None:
+            if node in seen:
+                return True
+            seen.add(node)
+            node = parents[node - 1]
+    return False
+
+
+def test_reply_threads_cannot_cycle_when_a_parent_must_already_exist():
+    """Exhaustive BFS over every reply shape up to 5 comments.
+
+    Mirrors ``create_comment``: a reply may attach only to an existing parent,
+    and the database assigns increasing ids, so every edge points to an older
+    node.
+    """
+    seen = _thread_states(ordered=True)
+    assert seen
+    assert all(not _has_cycle(state.parents) for state in seen)
+
+
+def test_self_parent_model_reaches_a_cycle():
+    """The same model allowing the new node as its own parent finds a cycle."""
+    assert any(_has_cycle(state.parents) for state in _thread_states(ordered=False))
