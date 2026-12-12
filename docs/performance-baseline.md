@@ -382,3 +382,23 @@ enhancement (full-page navigation, different auth flows) or Islands for static
 subtrees while retaining the header runtime. The shipped build stays on the
 lazy-hydration + compression + no-prefetch path (performance 99, TBT 60–70 ms,
 TTI 3.0–3.4 s).
+
+## Islands experiment: hero block (not shipped)
+
+`HomeHero.server.vue` rendered through `<NuxtIsland>` (header/feed still
+client-owned) measured:
+
+| Metric                                             |                Value |
+| -------------------------------------------------- | -------------------: |
+| Performance / Accessibility / Best practices / SEO | 100 / 100 / 96 / 100 |
+| TBT                                                |                60 ms |
+| TTI                                                |                3.4 s |
+| Total transfer                                     |              310 KiB |
+| Entry long task                                    |     109 ms at ~3.3 s |
+
+Compared with the shipped path (99, 60–70 ms, 3.0–3.4 s, 305 KiB), the island
+did not reduce the entry long task: it removes child hydration only, while the
+Vue/Nuxt bootstrap remains in the entry script. The added island runtime and
+request bookkeeping even nudged TTI/transfer slightly. The experiment was
+reverted; islands are a reasonable direction only for a wholesale
+server-first page architecture, not as a bolt-on for the home hero.
