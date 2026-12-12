@@ -59,6 +59,25 @@ describe("addNonceToInlineScripts", () => {
 		const tag = "<script src='/x.js'/>";
 		expect(addNonceToInlineScripts(tag, NONCE)).toBe(tag);
 	});
+
+	it("does not mistake data-src/data-nonce for the real attributes", () => {
+		const tag = '<script data-src="/x" data-nonce="n">run()</script>';
+		expect(addNonceToInlineScripts(tag, NONCE)).toBe(
+			`<script data-src="/x" data-nonce="n" nonce="${NONCE}">run()</script>`,
+		);
+	});
+
+	it("never leaves a production policy with unsafe script sources", () => {
+		for (const options of [{}, { apiUrl: "https://api.example.com" }, { apiUrl: "not a url" }]) {
+			const csp = buildCspPolicy("production-nonce", options);
+			expect(csp).toContain("script-src 'self' 'nonce-production-nonce'");
+			expect(csp).not.toContain("'unsafe-eval'");
+			expect(csp.match(/'unsafe-inline'/g)?.length).toBe(1); // style-src only
+			expect(csp).toContain("object-src 'none'");
+			expect(csp).toContain("base-uri 'self'");
+			expect(csp).toContain("frame-ancestors 'none'");
+		}
+	});
 });
 
 describe("buildCspPolicy", () => {

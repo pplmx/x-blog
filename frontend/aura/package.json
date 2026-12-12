@@ -27,6 +27,7 @@
 		"test:e2e:visual": "playwright test e2e/theme-visual.spec.ts",
 		"test:e2e:budget": "playwright test e2e/bundle-budget.spec.ts",
 		"test:e2e:ui": "playwright test --ui",
+		"bench:comment": "vp test --config vite.bench.config.ts --reporter=verbose",
 		"test:e2e:headed": "playwright test --headed",
 		"gen:api": "sh api/gen-api.sh"
 	},

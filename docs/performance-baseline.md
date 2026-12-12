@@ -214,3 +214,25 @@ synthetic buckets range from 132.8x to 1091.1x. The one-character and mixed
 terms are unchanged (the former is rejected at the API boundary, the latter
 uses `pg_trgm`), and ASCII stays single-digit milliseconds. This reproduces
 the >100x claim across the supported PostgreSQL major version.
+
+## Frontend: comment body render cache (2026-12-12)
+
+Comment rows call `commentMarkdownToHtml` from the template, so a list re-render
+(opening the lightbox, toggling a reply form, ...) re-runs marked + the
+sanitizer for every visible comment. The renderer now keeps a bounded
+256-entry LRU keyed by the sanitizer generation and the body.
+
+Reproduce with **`pnpm bench:comment`** (Vitest + happy-dom, 2,000 bodies,
+same host):
+
+| Path                    |       Time |
+| ----------------------- | ---------: |
+| 2,000 cold renders      |  195.03 ms |
+| 2,000 cache-hit renders |    1.43 ms |
+| Speedup                 | **136.0x** |
+
+Scope: repeated renders of the same body; the first render is unchanged and
+the cache is bounded. A cache hit returns byte-identical sanitized HTML (see
+`serves the same sanitized HTML on a cache hit`), and the key includes the
+DOMPurify/regex-fallback generation so fallback output is never reused after
+the client sanitizer loads.

@@ -20,8 +20,13 @@
  * of scope for this policy (null threat model, recorded).
  */
 
-/** Matches an opening `<script>` tag that is inline (no `src=`) and not yet nonced. */
-const INLINE_SCRIPT_RE = /<script\b(?![^>]*\b(?:src|nonce)=)[^>]*>/gi;
+/** Matches every opening `<script>` tag; the attribute check is per-tag so `data-src` is not mistaken for `src`. */
+const SCRIPT_OPEN_RE = /<script\b[^>]*>/gi;
+
+function hasScriptAttribute(tag: string, name: "src" | "nonce"): boolean {
+	const attributes = tag.slice("<script".length, -1);
+	return new RegExp(`(?:^|\\s)${name}\\s*=`, "i").test(attributes);
+}
 
 /**
  * Add `nonce="<nonce>"` to every inline `<script>` opening tag in an HTML
@@ -29,9 +34,13 @@ const INLINE_SCRIPT_RE = /<script\b(?![^>]*\b(?:src|nonce)=)[^>]*>/gi;
  * allowed by `script-src 'self'`) or an existing `nonce` untouched.
  */
 export function addNonceToInlineScripts(fragment: string, nonce: string): string {
-	return fragment.replace(INLINE_SCRIPT_RE, (tag) =>
+	return fragment.replace(SCRIPT_OPEN_RE, (tag) =>
 		// `<script>` -> `<script nonce="…">`; self-closing tags stay untouched.
-		tag.endsWith("/>") ? tag : `${tag.slice(0, -1)} nonce="${nonce}">`,
+		tag.endsWith("/>")
+			? tag
+			: hasScriptAttribute(tag, "src") || hasScriptAttribute(tag, "nonce")
+				? tag
+				: `${tag.slice(0, -1)} nonce="${nonce}">`,
 	);
 }
 

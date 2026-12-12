@@ -627,14 +627,40 @@ export function markdownToHtml(md: string): string {
  * fallback beforehand — so a ``<script>``/event-handler comment can never
  * execute regardless of render timing.
  */
+// Comment bodies are rendered from the template on every reactive update of
+// the list (opening the lightbox, toggling a reply form, ...), and marked +
+// the sanitizer are the expensive part. A bounded LRU keeps the last 256
+// rendered bodies; the key includes the sanitizer generation because the
+// regex fallback and DOMPurify produce different (but both safe) HTML.
+const COMMENT_HTML_CACHE_LIMIT = 256;
+const commentHtmlCache = new Map<string, string>();
+
+function commentCacheKey(md: string): string {
+	return `${purify ? "purify" : "regex"}\u0000${md}`;
+}
+
 export function commentMarkdownToHtml(md: string): string {
-	beginHeadingIds(); // per-document duplicate-heading counter (see convertMarkdownToHtml)
-	try {
-		const html = String(marked.parse(md || "", { breaks: true }));
-		return sanitizeHtml(wrapTables(html));
-	} catch {
-		return sanitizeHtml(md || "");
+	const key = commentCacheKey(md);
+	const cached = commentHtmlCache.get(key);
+	if (cached !== undefined) {
+		// Refresh LRU position.
+		commentHtmlCache.delete(key);
+		commentHtmlCache.set(key, cached);
+		return cached;
 	}
+	beginHeadingIds(); // per-document duplicate-heading counter (see convertMarkdownToHtml)
+	let html: string;
+	try {
+		html = sanitizeHtml(wrapTables(String(marked.parse(md || "", { breaks: true }))));
+	} catch {
+		html = sanitizeHtml(md || "");
+	}
+	commentHtmlCache.set(key, html);
+	if (commentHtmlCache.size > COMMENT_HTML_CACHE_LIMIT) {
+		const oldest = commentHtmlCache.keys().next().value;
+		if (oldest !== undefined) commentHtmlCache.delete(oldest);
+	}
+	return html;
 }
 
 // --- Main composable ---

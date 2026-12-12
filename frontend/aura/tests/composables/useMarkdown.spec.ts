@@ -649,6 +649,14 @@ describe("commentMarkdownToHtml ", () => {
 		const out = commentMarkdownToHtml(Object("x"));
 		expect(typeof out).toBe("string");
 	});
+
+	it("serves the same sanitized HTML on a cache hit", () => {
+		const payload = "<script>alert(1)</script><p>cached body</p>";
+		const first = commentMarkdownToHtml(payload);
+		const second = commentMarkdownToHtml(payload);
+		expect(second).toBe(first);
+		expect(second).not.toContain("<script>");
+	});
 });
 
 describe("table wrapping", () => {
