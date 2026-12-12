@@ -42,6 +42,7 @@ assumption is a bug in this document, not a stronger proof.
 | I20 | Every generated RSS/Atom feed is well-formed XML for any title/content/slug, including C0 controls, lone surrogates and U+FFFE/U+FFFF.                                                    | `app/routers/rss.py:_xml_text`/`escape`/`_cdata`                                  | Property `test_generated_feeds_are_well_formed_xml`                                                                                                                                                            | Property                               |
 | I21 | A password-reset link is redeemable at most once, even when two confirmations read the same `token_version` before either writes.                                                         | `app/auth.py:consume_password_reset`, `services/reader.py:confirm_password_reset` | BFS `test_password_reset_cas_allows_at_most_one_success`; property `test_password_reset_cas_admits_at_most_one_winner`; regression `test_reset_compare_and_swap_allows_one_winner`; counterexample without CAS | Proof + property + regression          |
 | I22 | A comment's approval fan-out runs at most once, even when an admin approve and a verified-reader auto-approve race on the same row.                                                       | `app/repositories/comments.py:claim_comment_notification`                         | Property `test_comment_notification_claim_admits_at_most_one_fanout`; regression `test_reapproving_an_approved_comment_does_not_re_fan_out`; same CAS protocol as I21                                          | Property + regression                  |
+| I23 | A duplicate comment flag lost to the unique-pair race reports `is_new=False` and leaves the distinct-source count unchanged.                                                              | `app/repositories/comments.py:flag_comment`                                       | Regression `test_concurrent_duplicate_reports_not_new`; dedupe suite `test_distinct_sources_count_separately`                                                                                                  | Regression                             |
 
 ## Counterexamples found
 
@@ -99,6 +100,10 @@ These are real reachable states in the pre-fix models, not hypothetical:
   `notified_at = NULL`, both stamp it, and both send the reply/thread/mention/
   follower/guest emails. Fixed with a conditional claim on `notified_at`;
   the loser returns before any channel work.
+- **Concurrent flag reported as new (I23).** The unique `(comment, ip_key)`
+  race caught `IntegrityError` but still returned `existing is None` from the
+  pre-insert read, so the loser answered `is_new=True` (201). The handler now
+  records that the insert lost and answers `is_new=False`.
 
 ## Bug-to-property map (representative)
 
@@ -121,6 +126,7 @@ one-off examples. Representative mappings:
 | RSS/Atom broke on an XML-invalid control character  | feed XML property                   | I20                                                        |
 | Concurrent password-reset confirmations both won    | formal CAS model + regression       | I21                                                        |
 | Concurrent comment approvals duplicated fan-out     | notification claim property         | I22                                                        |
+| Concurrent duplicate comment flag answered 201      | unique-race regression              | I23                                                        |
 | CSV formula injection                               | `_csv_safe`                         | I19 (`test_csv_formula_prefixes_are_neutralized`)          |
 | Slug-change soft-404/redirect ordering              | `07653c00`                          | I15                                                        |
 | Duplicate heading ids                               | `aa058812`, `32be4209`              | I13                                                        |

@@ -78,6 +78,25 @@ class TestCrudDedup:
         assert (created2, total2) == (False, 1)  # same source -> idempotent
         assert (created3, total3) == (True, 2)  # distinct source -> counted
 
+    async def test_concurrent_duplicate_reports_not_new(self, db_session, monkeypatch):
+        """A unique-pair race must answer is_new=False, not claim creation."""
+        from sqlalchemy.exc import IntegrityError
+
+        from app import models
+
+        post = await _post(db_session, slug="flag-race")
+        comment = models.Comment(post_id=post.id, nickname="N", email="n@x", content="x", is_approved=False)
+        db_session.add(comment)
+        await db_session.commit()
+
+        async def duplicate_commit():
+            raise IntegrityError("INSERT", {}, Exception("unique pair"))
+
+        monkeypatch.setattr(db_session, "commit", duplicate_commit)
+        created, total = await flag_comment(db_session, comment.id, "ip-race")
+        assert created is False
+        assert total == 0
+
 
 class TestAdminFlagged:
     async def _flagged_comment(self, client, db_session, slug):

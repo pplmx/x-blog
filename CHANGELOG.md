@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 📡 **feeds stay parseable with any post text** — XML-1.0-invalid characters (most C0 controls, lone surrogates, U+FFFE/U+FFFF) are replaced with U+FFFD before escaping/CDATA, so one such character can no longer invalidate the whole RSS or Atom document.
 - 🔑 **a password-reset link is single-use even under concurrency** — redemption is now a compare-and-swap on the stored `token_version`; two confirmations that read the same epoch cannot both return a session and overwrite each other's password.
 - 🔔 **comment approval fans out once** — the `notified_at` stamp is claimed with a conditional UPDATE, so a moderator approval racing a verified-reader auto-approval cannot send duplicate reply, thread, mention, follower or guest emails/pushes.
+- 🚩 **a concurrent duplicate flag is reported as a duplicate** — losing the unique `(comment, source)` race now returns `is_new=False` (200) instead of claiming a new flag (201); the distinct-source count is unchanged.
 - 🔎 **short ASCII searches match on PostgreSQL too** — a query that
   `plainto_tsquery` reduces to an empty tsquery (a stopword like `the`, or a
   single letter) matched nothing on PostgreSQL while SQLite found the literal

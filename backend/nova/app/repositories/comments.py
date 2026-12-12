@@ -579,12 +579,16 @@ async def flag_comment(db: AsyncSession, comment_id: int, ip_key: str, reason: s
         .scalars()
         .first()
     )
-    if existing is None:
+    is_new = existing is None
+    if is_new:
         db.add(models.CommentFlag(comment_id=comment_id, ip_key=ip_key, reason=reason))
         try:
             await db.commit()
         except IntegrityError:
-            await db.rollback()  # concurrent duplicate → treat as idempotent no-op
+            # A concurrent duplicate won the unique-pair race: this request
+            # did not create a row, so the 201/200 answer must say so too.
+            await db.rollback()
+            is_new = False
     total = (
         await db.execute(
             select(func.count()).select_from(
@@ -592,7 +596,7 @@ async def flag_comment(db: AsyncSession, comment_id: int, ip_key: str, reason: s
             )
         )
     ).scalar() or 0
-    return existing is None, total
+    return is_new, total
 
 
 async def flag_counts_for_comments(db: AsyncSession, comment_ids: list[int]) -> dict[int, int]:
