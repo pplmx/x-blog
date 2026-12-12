@@ -126,8 +126,24 @@ async def _version(namespace: str) -> str:
         _trip(exc)
         return "0"
     version = str(token) if token else "0"
+    # A bump may have landed while the L2 GET was in flight. Never overwrite
+    # that newer local token with the older one we just read: doing so would
+    # reopen the previous namespace and could serve pre-invalidation data.
+    current = _VERSIONS.get(namespace)
+    if current is not None:
+        return current
     _VERSIONS[namespace] = version
     return version
+
+
+async def version(namespace: str) -> str:
+    """Capture the namespace token before producing a cache value.
+
+    Pass the returned token to ``set_value(..., expected_version=token)`` so a
+    fill that raced an invalidation is rejected instead of being published
+    under the new namespace.
+    """
+    return await _version(namespace)
 
 
 async def acquire_lock(namespace: str, key: Any, ttl_ms: int = 5_000) -> str | None:
@@ -229,20 +245,35 @@ async def get(namespace: str, key: Any) -> Any | None:
     return value
 
 
-async def set_value(namespace: str, key: Any, value: Any) -> None:
+async def set_value(namespace: str, key: Any, value: Any, *, expected_version: str | None = None) -> bool:
+    """Publish a value to L1/L2 and report whether it was still current.
+
+    ``expected_version`` must be the token captured *before* the value was
+    produced (``await version(namespace)``). If an invalidation bumped the
+    namespace in the meantime, the value is stale: publishing it under the new
+    token would resurrect pre-write data for the whole TTL, so the write is
+    rejected. Omitting the token is only safe for seeding a value that did not
+    come from a database read (tests, fixtures).
+    """
     entry = _L1.get(namespace)
     if entry is None:
-        return
+        return False
     cache, ttl = entry
+    if expected_version is None:
+        expected_version = await _version(namespace)
+    # No await between this check and the L1 assignment: an asyncio task cannot
+    # interleave a bump/clear in between, so a rejected fill never lands in L1.
+    if _VERSIONS.get(namespace, expected_version) != expected_version:
+        return False
     cache[key] = value
     client = get_client()
     if client is None or time.monotonic() < _DEAD_UNTIL:
-        return
-    version = await _version(namespace)
+        return True
     try:
-        await client.set(_l2_key(namespace, version, key), json.dumps(value), ex=ttl)
+        await client.set(_l2_key(namespace, expected_version, key), json.dumps(value), ex=ttl)
     except Exception as exc:  # noqa: BLE001 — L2 is best-effort
         _trip(exc)
+    return True
 
 
 async def delete(namespace: str, key: Any) -> None:

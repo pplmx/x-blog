@@ -43,6 +43,7 @@ async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, De
     if cached is not None:
         return conditional_json(cached, request)
 
+    cache_version = await shared_cache.version("series")
     series = await series_service.get_series_by_slug(db, slug)
     if not series:
         # Slug-change redirect: a re-slugged series' old URL points
@@ -71,7 +72,7 @@ async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, De
         }
     )
     serialized = detail.model_dump(mode="json")
-    await shared_cache.set_value("series", slug, serialized)
+    await shared_cache.set_value("series", slug, serialized, expected_version=cache_version)
     return conditional_json(serialized, request)
 
 

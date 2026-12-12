@@ -418,6 +418,7 @@ async def get_comments_rss_feed(
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
     site_url = getattr(settings, "site_url", "http://localhost:3000")
     site_title = getattr(settings, "site_title", "X-Blog")
@@ -431,7 +432,7 @@ async def get_comments_rss_feed(
         self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, rss)
+    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -446,6 +447,7 @@ async def get_comments_atom_feed(
     if cached is not None:
         return _feed_response(cached, "application/atom+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
     site_url = getattr(settings, "site_url", "http://localhost:3000")
     site_title = getattr(settings, "site_title", "X-Blog")
@@ -459,7 +461,7 @@ async def get_comments_atom_feed(
         self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, atom)
+    await shared_cache.set_value("feeds", key, atom, expected_version=cache_version)
     return _feed_response(atom, "application/atom+xml", request)
 
 
@@ -497,6 +499,7 @@ async def get_rss_feed(
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
         db, skip=0, limit=20, published=True, category_id=category_id, tag_id=tag_id, pinned_first=False
     )
@@ -516,7 +519,7 @@ async def get_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, rss_content)
+    await shared_cache.set_value("feeds", key, rss_content, expected_version=cache_version)
 
     return _feed_response(rss_content, "application/rss+xml", request)
 
@@ -540,6 +543,7 @@ async def get_atom_feed(
     if cached is not None:
         return _feed_response(cached, "application/atom+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
         db, skip=0, limit=20, published=True, category_id=category_id, tag_id=tag_id, pinned_first=False
     )
@@ -579,7 +583,7 @@ async def get_atom_feed(
     {"".join(items)}
 </feed>"""
 
-    await shared_cache.set_value("feeds", key, atom)
+    await shared_cache.set_value("feeds", key, atom, expected_version=cache_version)
     return _feed_response(atom, "application/atom+xml", request)
 
 
@@ -607,6 +611,7 @@ async def get_category_rss_feed(
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
         db, skip=0, limit=20, published=True, category_id=category.id, pinned_first=False
     )
@@ -627,7 +632,7 @@ async def get_category_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, rss)
+    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -654,6 +659,7 @@ async def get_series_rss_feed(
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     posts = (await rss_service.get_series_visible_posts(db, series))[:20]
 
     site_url = getattr(settings, "site_url", "http://localhost:3000")
@@ -672,7 +678,7 @@ async def get_series_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, rss)
+    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -702,6 +708,7 @@ async def get_author_rss_feed(
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
         db,
         skip=0,
@@ -727,7 +734,7 @@ async def get_author_rss_feed(
         self_url=self_url,
         language=settings.site_language,
     )
-    await shared_cache.set_value("feeds", key, rss)
+    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
 
 
@@ -750,6 +757,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     if cached is not None:
         return _feed_response(cached, "application/xml", request)
 
+    cache_version = await shared_cache.version("feeds")
     # Page through ALL published posts until a short page — no silent cap.
     posts: list = []
     offset = 0
@@ -933,7 +941,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     {"".join(urls)}
 </urlset>"""
 
-    await shared_cache.set_value("feeds", "sitemap", sitemap)
+    await shared_cache.set_value("feeds", "sitemap", sitemap, expected_version=cache_version)
     return _feed_response(sitemap, "application/xml", request)
 
 

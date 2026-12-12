@@ -344,6 +344,7 @@ async def search(
                 if phase == "stale":
                     schedule_refresh()
                 return payload
+            cache_version = await shared_cache.version("search")
             try:
                 response = await asyncio.wait_for(
                     _build_search_response(
@@ -368,6 +369,7 @@ async def search(
                 "search",
                 cache_key,
                 {"payload": response, "stored_at": time.time()},
+                expected_version=cache_version,
             )
             return response
     finally:
@@ -714,6 +716,7 @@ async def _refresh_search_cache(
         payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
         if payload is not None and phase == "fresh":
             return
+        cache_version = await shared_cache.version("search")
         async with AsyncSessionLocal() as refresh_db:
             response = await asyncio.wait_for(
                 _build_search_response(
@@ -734,6 +737,7 @@ async def _refresh_search_cache(
             "search",
             cache_key,
             {"payload": response, "stored_at": time.time()},
+            expected_version=cache_version,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("search_cache_refresh_failed", extra={"error": str(exc)})

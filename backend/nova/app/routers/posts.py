@@ -58,6 +58,7 @@ async def list_posts(
     if cached is not None:
         return conditional_json(cached, request)
 
+    cache_version = await shared_cache.version("posts")
     skip = (page - 1) * limit
     posts, total = await posts_service.get_posts(
         db,
@@ -86,7 +87,7 @@ async def list_posts(
         }
     )
     serialized = response.model_dump(mode="json")
-    await shared_cache.set_value("posts", cache_key, serialized)
+    await shared_cache.set_value("posts", cache_key, serialized, expected_version=cache_version)
     return conditional_json(serialized, request)
 
 

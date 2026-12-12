@@ -104,6 +104,38 @@ async def test_l2_write_failure_falls_back_to_l1(monkeypatch):
     assert await shared_cache.get("posts", ("p",)) == {"items": []}
 
 
+async def test_a_fill_that_raced_an_invalidation_is_not_published(monkeypatch):
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    try:
+        captured = await shared_cache.version("posts")
+        # The fill read the old DB snapshot, then an admin write committed and
+        # bumped the namespace before the fill called set_value.
+        shared_cache.bump(["posts"])
+        published = await shared_cache.set_value(
+            "posts", ("race-fill",), {"items": ["stale"]}, expected_version=captured
+        )
+        assert published is False
+        assert ("race-fill",) not in posts_list_cache
+        assert await shared_cache.get("posts", ("race-fill",)) is None
+    finally:
+        await fake.aclose()
+
+
+async def test_an_in_flight_version_read_cannot_regress_a_local_bump(monkeypatch):
+    class RacingVersion:
+        async def get(self, key):
+            assert key.startswith("xblog:cache:version:")
+            # The peer's bump lands while our GET is in flight; the GET returns
+            # the older token it read before that.
+            shared_cache._VERSIONS["posts"] = "new"
+            return "old"
+
+    monkeypatch.setattr(shared_cache, "get_client", lambda: RacingVersion())
+    assert await shared_cache.version("posts") == "new"
+    assert shared_cache._VERSIONS["posts"] == "new"
+
+
 async def test_an_in_flight_l2_read_cannot_repopulate_after_a_bump(monkeypatch):
     class Racing:
         async def get(self, key):
