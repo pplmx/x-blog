@@ -67,28 +67,28 @@ SEARCH_ROUTE_CANDIDATES = Histogram(
 WEB_VITAL_LCP = Histogram(
     "xblog_web_vital_lcp_milliseconds",
     "Browser LCP values reported by the web-vitals beacon.",
-    ["rating"],
+    ["rating", "route"],
     buckets=(250, 500, 1_000, 1_500, 2_500, 3_000, 4_000, 6_000, 10_000, 20_000, 60_000),
     registry=REGISTRY,
 )
 WEB_VITAL_INP = Histogram(
     "xblog_web_vital_inp_milliseconds",
     "Browser INP values reported by the web-vitals beacon.",
-    ["rating"],
+    ["rating", "route"],
     buckets=(25, 50, 100, 150, 200, 300, 500, 750, 1_000, 2_000, 5_000),
     registry=REGISTRY,
 )
 WEB_VITAL_CLS = Histogram(
     "xblog_web_vital_cls_score",
     "Browser CLS values reported by the web-vitals beacon.",
-    ["rating"],
+    ["rating", "route"],
     buckets=(0.01, 0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1, 2, 5),
     registry=REGISTRY,
 )
 WEB_VITAL_TTFB = Histogram(
     "xblog_web_vital_ttfb_milliseconds",
     "Browser TTFB values reported by the web-vitals beacon.",
-    ["rating"],
+    ["rating", "route"],
     buckets=(50, 100, 200, 400, 800, 1_200, 1_800, 3_000, 5_000, 10_000),
     registry=REGISTRY,
 )
@@ -105,11 +105,15 @@ def record_l2(namespace: str, result: str) -> None:
     L2_TOTAL.labels(namespace=namespace, result=result).inc()
 
 
-def record_web_vital(name: str, value: float, rating: str) -> None:
-    """Record one browser Core Web Vital without retaining page or reader data."""
+def record_web_vital(name: str, value: float, rating: str, route: str = "other") -> None:
+    """Record one browser Core Web Vital without retaining page or reader data.
+
+    ``route`` is a small fixed bucket (home/post/search/admin/reader/content/
+    other), never the full pathname, so label cardinality stays bounded.
+    """
     histogram = _WEB_VITAL_HISTOGRAMS.get(name)
     if histogram is not None:
-        histogram.labels(rating=rating).observe(max(0.0, value))
+        histogram.labels(rating=rating, route=route).observe(max(0.0, value))
 
 
 def record_search_route(route: str, reason: str, candidate_count: int | None, plan_ms: float) -> None:

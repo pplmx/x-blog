@@ -8234,6 +8234,20 @@
             "title": "Rating",
             "type": "string"
           },
+          "route": {
+            "default": "other",
+            "enum": [
+              "home",
+              "post",
+              "search",
+              "admin",
+              "reader",
+              "content",
+              "other"
+            ],
+            "title": "Route",
+            "type": "string"
+          },
           "value": {
             "maximum": 600000.0,
             "minimum": 0.0,

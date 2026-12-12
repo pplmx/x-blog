@@ -24,10 +24,14 @@ async def test_web_vital_metric_appears_in_scrape(client, monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "metrics_token", "vitals-secret")
-    await client.post("/api/vitals", json={"name": "INP", "value": 180, "rating": "good"})
+    await client.post(
+        "/api/vitals",
+        json={"name": "INP", "value": 180, "rating": "good", "route": "post"},
+    )
     response = await client.get("/metrics", headers={"Authorization": "Bearer vitals-secret"})
     assert response.status_code == 200
     assert "xblog_web_vital_inp_milliseconds_count" in response.text
+    assert 'route="post"' in response.text
 
 
 async def test_app_rejects_oversized_request_body(client):
@@ -38,3 +42,11 @@ async def test_app_rejects_oversized_request_body(client):
         headers={"content-type": "application/json"},
     )
     assert response.status_code == 413
+
+
+async def test_web_vital_rejects_an_unbounded_route(client):
+    response = await client.post(
+        "/api/vitals",
+        json={"name": "LCP", "value": 1200, "rating": "good", "route": "/posts/secret"},
+    )
+    assert response.status_code == 422

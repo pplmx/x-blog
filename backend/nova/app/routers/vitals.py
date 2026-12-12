@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api/vitals", tags=["observability"])
 
 VitalName = Literal["LCP", "INP", "CLS", "TTFB"]
 VitalRating = Literal["good", "needs-improvement", "poor"]
+VitalRoute = Literal["home", "post", "search", "admin", "reader", "content", "other"]
 
 
 class WebVitalReport(BaseModel):
@@ -22,6 +23,7 @@ class WebVitalReport(BaseModel):
     name: VitalName
     value: float = Field(ge=0, le=600_000, allow_inf_nan=False)
     rating: VitalRating
+    route: VitalRoute = "other"
 
 
 @router.post("", status_code=status.HTTP_204_NO_CONTENT)
@@ -32,5 +34,5 @@ async def report_web_vital(request: Request, payload: WebVitalReport) -> Respons
     The endpoint has no success body and stores no per-report rows. Invalid or
     non-finite values are rejected by Pydantic before they reach a histogram.
     """
-    record_web_vital(payload.name, payload.value, payload.rating)
+    record_web_vital(payload.name, payload.value, payload.rating, payload.route)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

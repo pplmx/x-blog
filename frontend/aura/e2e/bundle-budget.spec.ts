@@ -8,16 +8,17 @@
  * representative route and fails when a route starts eagerly pulling in a
  * heavy library.
  *
- * Budgets are deliberately a little above today's measured values; they are a
- * regression guard, not a target.
+ * Budgets are current decoded bytes + ~15% headroom; they are a regression
+ * guard, not a target. Re-measure after an intentional bundle change instead
+ * of silently widening them.
  */
 import { expect, test, type Page } from "@playwright/test";
 
 const BUDGETS = [
-	{ path: "/", name: "home", maxDecodedBytes: 1_000_000 },
-	{ path: "/search?q=评论", name: "search", maxDecodedBytes: 900_000 },
-	{ path: "/posts/welcome-to-x-blog", name: "post", maxDecodedBytes: 1_600_000 },
-	{ path: "/posts/prose-only-demo", name: "prose", maxDecodedBytes: 1_000_000 },
+	{ path: "/", name: "home", maxDecodedBytes: 510_000 },
+	{ path: "/search?q=评论", name: "search", maxDecodedBytes: 600_000 },
+	{ path: "/posts/welcome-to-x-blog", name: "post", maxDecodedBytes: 1_100_000 },
+	{ path: "/posts/prose-only-demo", name: "prose", maxDecodedBytes: 800_000 },
 ] as const;
 
 async function scriptBytes(page: Page) {

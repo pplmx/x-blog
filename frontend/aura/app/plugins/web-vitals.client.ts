@@ -6,7 +6,13 @@
  * Uses sendBeacon when available so a pagehide flush is not cancelled by SPA
  * navigation.
  */
-import { webVitalPayload, type WebVitalName } from "~~/utils/webVitals";
+import {
+	updateCls,
+	webVitalPayload,
+	webVitalRoute,
+	type ClsSession,
+	type WebVitalName,
+} from "~~/utils/webVitals";
 
 export default defineNuxtPlugin(() => {
 	if (typeof window === "undefined" || typeof PerformanceObserver === "undefined") return;
@@ -14,13 +20,13 @@ export default defineNuxtPlugin(() => {
 	const sent = new Set<WebVitalName>();
 	const observers: PerformanceObserver[] = [];
 	let lcp = 0;
-	let cls = 0;
 	let inp = 0;
+	let cls: ClsSession = { value: 0, session: 0, first: 0, last: 0 };
 
 	function send(name: WebVitalName, value: number): void {
 		if (sent.has(name)) return;
 		sent.add(name);
-		const body = JSON.stringify(webVitalPayload(name, value));
+		const body = JSON.stringify(webVitalPayload(name, value, webVitalRoute(location.pathname)));
 		try {
 			if (navigator.sendBeacon) {
 				navigator.sendBeacon("/api/vitals", new Blob([body], { type: "application/json" }));
@@ -54,13 +60,17 @@ export default defineNuxtPlugin(() => {
 	}
 
 	observe("largest-contentful-paint", (entry) => {
-		lcp = Math.max(lcp, Number(entry.startTime) || 0);
+		const value =
+			Number(entry.renderTime) || Number(entry.loadTime) || Number(entry.startTime) || 0;
+		lcp = Math.max(lcp, value);
 	});
 	observe("layout-shift", (entry) => {
-		if (!entry.hadRecentInput) cls += Number(entry.value) || 0;
+		if (!entry.hadRecentInput) {
+			cls = updateCls(cls, Number(entry.startTime) || 0, Number(entry.value) || 0);
+		}
 	});
 	observe("event", (entry) => {
-		inp = Math.max(inp, Number(entry.duration) || 0);
+		if (entry.interactionId) inp = Math.max(inp, Number(entry.duration) || 0);
 	});
 
 	const navigation = performance.getEntriesByType("navigation")[0] as
@@ -70,7 +80,7 @@ export default defineNuxtPlugin(() => {
 
 	const flush = () => {
 		if (lcp > 0) send("LCP", lcp);
-		send("CLS", cls);
+		send("CLS", cls.value);
 		if (inp > 0) send("INP", inp);
 		for (const observer of observers) observer.disconnect();
 		observers.length = 0;

@@ -404,3 +404,30 @@ Vue/Nuxt bootstrap remains in the entry script. The added island runtime and
 request bookkeeping even nudged TTI/transfer slightly. The experiment was
 reverted; islands are a reasonable direction only for a wholesale
 server-first page architecture, not as a bolt-on for the home hero.
+
+## Field RUM: route-bucketed Core Web Vitals
+
+The existing privacy-safe `POST /api/vitals` beacon is now route-bucketed:
+the client maps a pathname to `home`, `post`, `search`, `admin`, `reader`,
+`content` or `other`, never sending the full URL or query string. Prometheus
+series therefore expose `rating` and `route` labels:
+
+```promql
+histogram_quantile(
+  0.75,
+  sum by (le, route) (
+    rate(xblog_web_vital_lcp_milliseconds_bucket[1h])
+  )
+)
+```
+
+Measurement fixes in the same pass:
+
+- CLS uses the standard 1 s session window / 5 s gap instead of summing every
+  layout shift for the page lifetime.
+- INP only counts `PerformanceEventTiming` entries with an `interactionId`.
+- LCP prefers `renderTime`/`loadTime` over the element's `startTime`.
+
+Sampling is intentionally not enabled yet; with low traffic, collecting all
+beacons is more useful than guessing a 10–20% rate. The endpoint and fixed
+route vocabulary are ready for a sample-rate env var once volume justifies it.

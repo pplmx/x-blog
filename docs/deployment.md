@@ -369,8 +369,9 @@ job，失败 job 保留用于排查。
   目录聚合。
 - `xblog_web_vital_lcp_milliseconds` / `xblog_web_vital_inp_milliseconds` /
   `xblog_web_vital_cls_score` / `xblog_web_vital_ttfb_milliseconds`：浏览器
-  `POST /api/vitals` beacon 上报的 Core Web Vitals，按 `rating` 标签分桶；
-  请求不携带 URL、查询串或读者身份。
+  `POST /api/vitals` beacon 上报的 Core Web Vitals，按 `rating` 和固定
+  `route` bucket（`home`/`post`/`search`/`admin`/`reader`/`content`/`other`）
+  分桶；请求不携带完整 URL、查询串或读者身份。
 
 队列指标（仅 PostgreSQL）：
 

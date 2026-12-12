@@ -7903,6 +7903,12 @@ export interface components {
              * @enum {string}
              */
             rating: "good" | "needs-improvement" | "poor";
+            /**
+             * Route
+             * @default other
+             * @enum {string}
+             */
+            route: "home" | "post" | "search" | "admin" | "reader" | "content" | "other";
             /** Value */
             value: number;
         };
