@@ -1,28 +1,24 @@
-/**
- * Tests for the algorithmic SVG cover generator.
- *
- * Regression: a post title containing XML metacharacters (`& < >`) must be
- * escaped before it is interpolated into the SVG text node,
- * otherwise the data-URI <img> cover produces XML-invalid SVG and fails to
- * render in some browsers.
- */
-
 import { describe, expect, it } from "vite-plus/test";
 
-import { coverImageSrc } from "~~/composables/useCoverImage";
+import { coverGradient, coverTitle } from "~~/composables/useCoverImage";
 
-describe("coverImageSrc", () => {
-	it("returns a data URI for a plain title", () => {
-		const src = coverImageSrc("Hello World");
-		expect(src.startsWith("data:image/svg+xml;charset=UTF-8,")).toBe(true);
+describe("cover art", () => {
+	it("returns deterministic six-digit hex gradient endpoints", () => {
+		const first = coverGradient("Hello World");
+		const second = coverGradient("Hello World");
+		expect(first).toEqual(second);
+		expect(first.start).toMatch(/^#[0-9a-f]{6}$/);
+		expect(first.end).toMatch(/^#[0-9a-f]{6}$/);
+		expect(coverGradient("Another title").start).not.toBe(first.start);
 	});
 
-	it("escapes & < > in the title to keep the SVG XML well-formed ", () => {
-		// Short (under the 28-char truncation) so escaping is the only change.
-		const src = coverImageSrc("Rock & <Roll>");
-		const decoded = decodeURIComponent(src.split(",")[1]);
-		expect(decoded).toContain("Rock &amp; &lt;Roll&gt;");
-		expect(decoded).not.toContain("<Roll>");
-		expect(decoded).not.toContain("& "); // no bare ampersand
+	it("truncates only titles longer than the cover budget", () => {
+		expect(coverTitle("short")).toBe("short");
+		expect(coverTitle("x".repeat(28))).toBe("x".repeat(28));
+		expect(coverTitle("x".repeat(29))).toBe(`${"x".repeat(28)}...`);
+	});
+
+	it("keeps XML metacharacters as text for the Vue text node", () => {
+		expect(coverTitle("Rock & <Roll>")).toBe("Rock & <Roll>");
 	});
 });

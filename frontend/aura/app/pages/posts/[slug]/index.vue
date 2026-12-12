@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
+import CoverArt from "~~/components/CoverArt.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import {
 	likePost,
@@ -12,7 +13,6 @@ import {
 import { useSeriesBySlug } from "~~/api/public/series";
 import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
 import { parseApiDate } from "~~/composables/apiDate";
-import { coverImageSrc } from "~~/composables/useCoverImage";
 import { markdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReadingDensity } from "~~/composables/useReadingDensity";
@@ -83,13 +83,6 @@ watch(
 const toc = computed(() =>
 	post.value?.content ? extractToc(markdownToHtml(post.value.content)) : [],
 );
-
-// Display cover image: use algorithmic SVG data URI (no HTTP request, consistent style)
-// For OpenGraph og:image, usePostSeo uses buildCoverImageUrl (URL for social crawlers)
-const coverImageUrl = computed(() => {
-	if (!post.value) return "";
-	return coverImageSrc(post.value.title);
-});
 
 // Readers deciding whether an article is still current read the date as a
 // signal. Show the publish date always, and a separate "updated" stamp only
@@ -987,7 +980,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
              text verbatim. Decorative — an empty alt keeps screen readers from
              announcing the title twice. -->
 				<div class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden mb-10 shadow-lg">
-					<img :src="coverImageUrl" alt="" class="w-full h-full object-cover" />
+					<CoverArt :title="post.title" />
 					<div class="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
 				</div>
 

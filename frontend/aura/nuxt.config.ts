@@ -54,6 +54,9 @@ export default defineNuxtConfig({
 				// lets a reader "Add to Home Screen" a standalone app shell.
 				{ rel: "manifest", href: "/manifest.webmanifest" },
 				{ rel: "apple-touch-icon", href: "/icons/icon-192.png" },
+				// Print chrome is a non-blocking sheet; keeping it out of the
+				// critical entry CSS removes rules no screen ever matches.
+				{ rel: "stylesheet", href: "/print.css", media: "print" },
 			],
 			meta: [
 				// PWA installability: the browser theme-color bar matches the

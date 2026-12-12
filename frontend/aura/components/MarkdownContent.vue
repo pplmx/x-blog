@@ -819,3 +819,5 @@ function lineNumbers(code: string): number[] {
 	@apply my-6 overflow-x-auto;
 }
 </style>
+
+<style src="../assets/css/code-theme.pcss" global></style>

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 🖼 **covers are CSS art instead of image data** — no data-URI SVG or `<img>` decode per card; the home HTML drops by ~6 KB and the rendered page carries zero image requests. Print/CJK code-theme CSS is route-local/non-blocking; Lighthouse mobile stays 94 performance, SEO 92 → 100, TBT 190 ms.
 - ⚡ **first-screen JS drops by ~12%** — admin/account/page-specific translations now load only on the routes that use them; home gzip JS 168 KB → 148 KB, entry chunk −19.5%.
 - 🔗 **reused slugs cannot leave redirect chains** — re-slugging an entity onto a previously used slug now drops the stale redirect for that slug, so old links resolve in one hop instead of chaining through a live URL.
 - 🪪 **heading anchors never collide** — a literal `x-1` heading no longer reuses the `x-1` id generated for the second `x`; every heading in a document gets a distinct anchor.

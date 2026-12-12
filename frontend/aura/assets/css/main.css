@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "./theme.pcss";
-@import "./code-theme.pcss";
 
 /* The app toggles `.dark` on <html> (useTheme); make Tailwind's dark
    utilities follow that class instead of the OS media query. */
@@ -73,14 +72,6 @@
 
 	.md-table-scroll table {
 		margin: 0;
-	}
-
-	/* Printing must show the whole table, not a clipped scroll port. */
-	@media print {
-		.md-table-scroll {
-			overflow: visible;
-			border: 0;
-		}
 	}
 
 	::-webkit-scrollbar {
@@ -218,34 +209,6 @@
 	.dark mark {
 		background-color: rgb(250 204 21 / 0.28);
 		color: inherit;
-	}
-}
-
-/* Print / PDF view: hide the site chrome (header, footer,
- * sticky progress bar, admin chrome) and the screen-only toolbar when the
- * reader prints from the print route or the article page. The print page sets
- * its own page margins/shading via its scoped styles; this is the global
- * "chrome off for print" contract so any printed page stays clean and light.
- */
-@media print {
-	header,
-	footer,
-	nav,
-	.no-print {
-		display: none !important;
-	}
-
-	body {
-		background: #fff !important;
-		color: #000 !important;
-	}
-
-	main {
-		padding: 0 !important;
-	}
-
-	@page {
-		margin: 1.5cm;
 	}
 }
 

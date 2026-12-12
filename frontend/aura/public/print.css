@@ -1,0 +1,29 @@
+/* Print / PDF: hide site chrome and let wide tables expand instead of
+   clipping inside their screen-only scroll port. Loaded with media="print"
+   so these rules are not part of the render-blocking entry CSS. */
+@media print {
+	.md-table-scroll {
+		overflow: visible;
+		border: 0;
+	}
+
+	header,
+	footer,
+	nav,
+	.no-print {
+		display: none !important;
+	}
+
+	body {
+		background: #fff !important;
+		color: #000 !important;
+	}
+
+	main {
+		padding: 0 !important;
+	}
+
+	@page {
+		margin: 1.5cm;
+	}
+}

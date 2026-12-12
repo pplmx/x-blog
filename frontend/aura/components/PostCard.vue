@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PostList } from "~~/api/contracts/shared";
+import CoverArt from "~~/components/CoverArt.vue";
 import { effectivePublishTs, parseApiDate } from "~~/composables/apiDate";
-import { coverImageSrc } from "~~/composables/useCoverImage";
 
 interface Props {
 	post: PostList;
@@ -11,8 +11,6 @@ const props = withDefaults(defineProps<Props>(), {});
 const { post } = toRefs(props);
 
 const { locale, t } = useLang();
-
-const coverImageUrl = computed(() => coverImageSrc(post.value.title));
 
 // A card dates a post by when it went live (publish_at ?? created_at): the
 // feed now orders by effective publish time, so a scheduled post must show
@@ -44,12 +42,9 @@ const date = computed(
            is decorative next to its adjacent title, so alt="" (WCAG — the
            card's accessible name comes from the real heading text). -->
 			<div class="relative w-full aspect-[2/1] overflow-hidden" aria-hidden="true">
-				<img
-					:src="coverImageUrl"
-					alt=""
-					loading="lazy"
-					decoding="async"
-					class="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+				<CoverArt
+					:title="post.title"
+					class="group-hover:scale-105 transition-transform duration-500"
 				/>
 			</div>
 

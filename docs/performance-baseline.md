@@ -260,3 +260,48 @@ verified) on their own routes. The admin login page renders its Chinese
 strings through the middleware, and `tests/properties.spec.ts` proves every
 route-local namespace is reachable from the path map with segment-boundary
 matching.
+
+## Lighthouse: home first screen (2026-12-12)
+
+Mobile Lighthouse 13.8, production Nuxt build + FastAPI on localhost, default
+throttling. Baseline is the same app before the CSS-cover/print-CSS changes;
+final is after them. Command:
+
+```bash
+CHROME_PATH=/root/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome \
+npx lighthouse http://127.0.0.1:3999/ --output=json --output-path=/tmp/lh.json \
+  --only-categories=performance,accessibility,best-practices,seo --quiet \
+  --chrome-flags='--headless=new --no-sandbox --disable-gpu'
+```
+
+| Metric          |  Baseline |     Final |
+| --------------- | --------: | --------: |
+| Performance     |        94 |        94 |
+| Accessibility   |       100 |       100 |
+| Best practices  |        96 |        96 |
+| SEO             |        92 |       100 |
+| FCP             |     2.1 s |     2.1 s |
+| LCP             |     2.1 s |     2.1 s |
+| CLS             |         0 |         0 |
+| TBT             |    200 ms |    190 ms |
+| Speed Index     |     2.1 s |     2.1 s |
+| TTI             |     5.7 s |     5.7 s |
+| Total transfer  |   726 KiB |   717 KiB |
+| Home HTML       | 152,874 B | 146,578 B |
+| Data-URI images |        10 |         0 |
+| Entry CSS (raw) | 131,372 B | 130,386 B |
+
+What changed:
+
+- Algorithmic covers are CSS gradients with a text node instead of a
+  800×450 SVG data URI per card; the `<img>` and its decode work are gone.
+- Print rules moved to `public/print.css` with `media="print"` (494 B, 333 B
+  gzip), and the highlight.js theme moved to the route-local
+  `MarkdownContent` CSS chunk. Entry CSS is 986 B smaller.
+- Avatar `<img>` tags are `loading="lazy"`, `decoding="async"` with a 40×40
+  intrinsic box.
+
+Rejected experiment: `features.inlineStyles: true` inlined the 130 KB entry
+CSS into every HTML document; Lighthouse dropped to 92 with TBT 260 ms, so it
+was reverted. Remaining headroom is the 157 KiB of unused JS reported by
+Lighthouse (framework/entry code), not CSS or images.

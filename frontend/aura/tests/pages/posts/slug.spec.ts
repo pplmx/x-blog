@@ -614,27 +614,23 @@ describe("Post Detail Page", () => {
 		});
 	});
 
-	describe("Cover image", () => {
-		it("renders algorithmic SVG data URI even when cover image is provided", async () => {
+	describe("Cover art", () => {
+		it("renders CSS gradient art even when a cover image is provided", async () => {
 			const wrapper = await mountPostPage({
 				post: {
 					...mockPost,
 					cover_image: "https://example.com/cover.jpg",
 				} as any,
 			});
-			const img = wrapper.find("img[alt='']");
-			expect(img.exists()).toBe(true);
-			// The generated cover repeats the H1 text, so it is decorative.
-			expect(img.attributes("alt")).toBe("");
-			// All posts now render algorithmic SVG for display consistency
-			expect(img.attributes("src")).toContain("data:image/svg+xml");
+			const art = wrapper.find('div[style*="linear-gradient"]');
+			expect(art.exists()).toBe(true);
+			expect(wrapper.find("img").exists()).toBe(false);
 		});
 
-		it("renders an algorithmic SVG data URI when no cover image", async () => {
+		it("renders CSS gradient art when no cover image", async () => {
 			const wrapper = await mountPostPage();
-			const img = wrapper.find("img");
-			expect(img.exists()).toBe(true);
-			expect(img.attributes("src")).toContain("data:image/svg+xml");
+			expect(wrapper.find('div[style*="linear-gradient"]').exists()).toBe(true);
+			expect(wrapper.find("img").exists()).toBe(false);
 		});
 	});
 

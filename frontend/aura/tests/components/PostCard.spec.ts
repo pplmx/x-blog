@@ -158,34 +158,27 @@ describe("PostCard", () => {
 		});
 	});
 
-	describe("cover image", () => {
-		it("renders algorithmic SVG data URI when no cover image", () => {
+	describe("cover art", () => {
+		it("renders CSS gradient art instead of an image request", () => {
 			const wrapper = mountPostCard();
-			const img = wrapper.find("img");
-			expect(img.exists()).toBe(true);
-			expect(img.attributes("src")).toContain("data:image/svg+xml");
-			// Title is URL-encoded inside the data URI
-			expect(img.attributes("src")).toContain(encodeURIComponent("Test Post Title"));
+			const art = wrapper.find('div[style*="linear-gradient"]');
+			expect(art.exists()).toBe(true);
+			expect(wrapper.text()).toContain("Test Post Title");
+			expect(wrapper.find("img").exists()).toBe(false);
 		});
 
-		it("generates different colors for different titles", () => {
+		it("generates different gradients for different titles", () => {
 			const wrapper1 = mountPostCard();
 			const wrapper2 = mountPostCard({ ...mockPost, title: "Another Post Title" });
-			const src1 = wrapper1.find("img").attributes("src");
-			const src2 = wrapper2.find("img").attributes("src");
-			// Different titles should produce different color values in the SVG
-			expect(src1).not.toBe(src2);
+			expect(wrapper1.find('div[style*="linear-gradient"]').attributes("style")).not.toBe(
+				wrapper2.find('div[style*="linear-gradient"]').attributes("style"),
+			);
 		});
 
-		it("renders algorithmic SVG data URI even when cover image is provided", () => {
-			const postWithImage = {
-				...mockPost,
-				cover_image: "https://example.com/image.jpg",
-			};
-			const wrapper = mountPostCard(postWithImage);
-			expect(wrapper.find("img").exists()).toBe(true);
-			// All posts now render algorithmic SVG for display consistency
-			expect(wrapper.find("img").attributes("src")).toContain("data:image/svg+xml");
+		it("ignores a stored cover image for display consistency", () => {
+			const wrapper = mountPostCard({ ...mockPost, cover_image: "https://example.com/image.jpg" });
+			expect(wrapper.find('div[style*="linear-gradient"]').exists()).toBe(true);
+			expect(wrapper.find("img").exists()).toBe(false);
 		});
 	});
 

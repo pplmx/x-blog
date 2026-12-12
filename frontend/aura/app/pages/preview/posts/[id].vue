@@ -12,7 +12,6 @@ import type { AdminPostDetail } from "~~/api/admin/posts";
 import { getAdminPost } from "~~/api/admin/posts";
 import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
 import { parseApiDate } from "~~/composables/apiDate";
-import { coverImageSrc } from "~~/composables/useCoverImage";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useSeo } from "~~/composables/useSeo";
 
@@ -31,7 +30,6 @@ const tags = ref<Array<{ id: number; name: string }>>([]);
 useSeo(() => ({ title: t("preview.seoTitle"), path: "" }));
 
 const readingTime = computed(() => readingMinutes(post.value?.content));
-const coverImageUrl = computed(() => (post.value ? coverImageSrc(post.value.title) : ""));
 const categoryName = computed(
 	() => categories.value.find((c) => c.id === post.value?.category_id)?.name,
 );
@@ -155,7 +153,7 @@ async function load() {
 			</header>
 
 			<div class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden mb-10 shadow-lg">
-				<img :src="coverImageUrl" :alt="post.title" class="w-full h-full object-cover" />
+				<CoverArt :title="post.title" />
 				<div class="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
 			</div>
 
