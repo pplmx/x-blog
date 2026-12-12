@@ -1,18 +1,7 @@
 import { readerAuthHeaders } from "../auth";
 import type { PostList, PostListResponse } from "../contracts/shared";
-import { command, query } from "../transport";
+import { command } from "../transport";
 import type { Schema } from "../generated";
-
-/** A signed-in reader's liked-posts list: a paginated, publicly-
- *  visible, newest-like-first PostListResponse — the reader-owned surface
- *  that joins bookmarks (saved-to-read) and history (read) on the "posts I
- *  appreciated" axis. */
-export function useReaderLikes() {
-	return query<PostListResponse>("/api/reader/me/likes", {
-		headers: readerAuthHeaders(),
-		server: false,
-	});
-}
 
 /** Imperative liked-posts fetch for sync/merge handlers that need the data
  *  directly (bounded paging via the page/limit contract, like bookmarks).
