@@ -315,6 +315,10 @@ async def test_comment_notification_claim_admits_at_most_one_fanout(db_session, 
         "127.0.0.1",
     )
     now = utc_now_naive()
+    # A pending comment has no public notification to send.
+    assert await claim_comment_notification(db_session, comment.id, now) is False
+    comment.is_approved = True
+    await db_session.commit()
     results = [await claim_comment_notification(db_session, comment.id, now) for _ in range(attempts)]
     await db_session.commit()
     assert sum(results) == 1

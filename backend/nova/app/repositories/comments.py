@@ -269,6 +269,9 @@ async def claim_comment_notification(db: AsyncSession, comment_id: int, now) -> 
         .where(
             models.Comment.id == comment_id,
             models.Comment.notified_at.is_(None),
+            # A concurrent reject must win the race: never fan out for a
+            # comment that is no longer publicly approved at claim time.
+            models.Comment.is_approved.is_(True),
         )
         .values(notified_at=now)
         .execution_options(synchronize_session=False)
