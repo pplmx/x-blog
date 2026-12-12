@@ -332,3 +332,30 @@ An interaction-only variant was also measured: pagination still worked, but
 TBT rose to 90 ms and TTI to 5.7 s, so visibility is the retained strategy.
 The remaining ~112 ms long task at ~5.45 s is the feed's deferred hydration;
 the rest of TTI is route/prefetch network work, not unused CSS.
+
+## Compression + no prefetch hints (final, 2026-12-12)
+
+`nitro.compressPublicAssets` now emits gzip/brotli siblings for static JS/CSS,
+and a server `render:html` hook removes Nuxt's deferred prefetch template.
+The 44 route-chunk prefetches are gone; navigation still fetches its chunk on
+click (the pagination e2e covers interaction after hydration).
+
+Final Lighthouse run against the Node server (healthy FastAPI, production
+build, mobile defaults):
+
+| Metric         | Baseline | After lazy feed |           Final |
+| -------------- | -------: | --------------: | --------------: |
+| Performance    |       94 |              97 |          **99** |
+| TBT            |   190 ms |        40–70 ms |    **60–70 ms** |
+| TTI            |    5.7 s |       5.4–5.5 s |   **3.0–3.4 s** |
+| FCP / LCP      |    2.1 s |           2.1 s |       **1.5 s** |
+| CLS            |        0 |               0 |           **0** |
+| Accessibility  |      100 |             100 |         **100** |
+| SEO            |      100 |             100 |         **100** |
+| Total transfer |  717 KiB |         719 KiB | **305–315 KiB** |
+| Prefetch links |       44 |              44 |           **0** |
+
+The remaining 111–120 ms long task is entry-script evaluation at ~2.9 s, not
+the feed hydrate; splitting Vue/Nuxt with `manualChunks` moved it to a 149 ms
+task and TBT 90 ms, so that experiment was reverted. The feed hydrate itself
+is already below the long-task threshold after the lazy-hydration change.

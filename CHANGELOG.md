@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ⚡ **static assets compress and route prefetch hints are gone** — Nitro serves gzip/brotli siblings and a server hook drops the 44 deferred prefetch links; Lighthouse mobile TTI drops 5.4–5.5 s → 3.0–3.4 s, total JS transfer 719 → 305–315 KiB, TBT stays 60–70 ms; route chunks still load on click.
 - ⚡ **home post feed hydrates on visibility** — the server-rendered feed's Vue hydration is deferred until it enters the viewport; Lighthouse mobile TBT drops 190 ms → 40–70 ms, performance 94 → 97, TTI 5.7 s → 5.4–5.5 s, with pagination still verified end to end.
 - 🖼 **covers are CSS art instead of image data** — no data-URI SVG or `<img>` decode per card; the home HTML drops by ~6 KB and the rendered page carries zero image requests. Print/CJK code-theme CSS is route-local/non-blocking; Lighthouse mobile stays 94 performance, SEO 92 → 100, TBT 190 ms.
 - ⚡ **first-screen JS drops by ~12%** — admin/account/page-specific translations now load only on the routes that use them; home gzip JS 168 KB → 148 KB, entry chunk −19.5%.

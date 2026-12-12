@@ -38,6 +38,10 @@ export default defineNuxtConfig({
 	modules: [],
 	nitro: {
 		preset: "node-server",
+		// Serve pre-compressed JS/CSS/HTML when the proxy does not. Caddy
+		// already encodes zstd/gzip in production; this keeps the Node server
+		// (and Lighthouse against it) on the same transfer budget.
+		compressPublicAssets: { gzip: true, brotli: true },
 	},
 	// MarkdownContent imports katex.min.css itself. Keeping it out of the
 	// global css array makes the stylesheet route-local to post/print pages
