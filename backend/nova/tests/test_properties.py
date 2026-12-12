@@ -25,11 +25,14 @@ from starlette.requests import Request
 from app import auth, models, rate_limit
 from app.limiter import _xff_client, client_rate_key
 from app.repositories import (
+    add_reader_post_like,
     create_comment,
     create_post,
     delete_post,
+    flag_comment,
     get_posts,
     import_reader_history,
+    like_comment,
     record_slug_redirect,
     resolve_slug_redirect,
     search_posts,
@@ -322,6 +325,60 @@ async def test_comment_notification_claim_admits_at_most_one_fanout(db_session, 
     results = [await claim_comment_notification(db_session, comment.id, now) for _ in range(attempts)]
     await db_session.commit()
     assert sum(results) == 1
+
+
+@PROP
+@given(sources=st.lists(st.sampled_from(["a", "b", "c", "d"]), min_size=1, max_size=8))
+async def test_comment_flag_idempotency_is_per_source(db_session, sources):
+    """Repeated flags from one source are no-ops; distinct sources count once."""
+    post = await _make_post(db_session, "举报正文", published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    comment = await create_comment(
+        db_session,
+        post.id,
+        CommentCreate(nickname="n", email="n@example.com", content="举报正文"),
+        "127.0.0.1",
+    )
+    seen: set[str] = set()
+    for source in sources:
+        created, total = await flag_comment(db_session, comment.id, source)
+        assert created is (source not in seen)
+        seen.add(source)
+        assert total == len(seen)
+
+
+@PROP
+@given(sources=st.lists(st.sampled_from(["a", "b", "c", "d"]), min_size=1, max_size=8))
+async def test_comment_like_idempotency_is_per_source(db_session, sources):
+    """The comment like counter counts distinct sources, never clicks."""
+    post = await _make_post(db_session, "点赞正文", published=True, publish_at=utc_now_naive() - timedelta(days=1))
+    comment = await create_comment(
+        db_session,
+        post.id,
+        CommentCreate(nickname="n", email="n@example.com", content="点赞正文"),
+        "127.0.0.1",
+    )
+    seen: set[str] = set()
+    for source in sources:
+        created, updated = await like_comment(db_session, comment.id, source)
+        assert created is (source not in seen)
+        seen.add(source)
+        assert updated is not None
+        assert updated.likes == len(seen)
+
+
+@PROP
+@given(attempts=st.integers(min_value=1, max_value=5))
+async def test_reader_post_like_idempotency_bumps_the_counter_once(db_session, attempts):
+    """A repeated reader like is a no-op; the public badge moves exactly once."""
+    reader = auth.ReaderAccount(email=f"like-{uuid.uuid4().hex[:12]}@example.com", password="x")
+    db_session.add(reader)
+    await db_session.commit()
+    post = await _make_post(db_session, "点赞文章", published=True, publish_at=utc_now_naive() - timedelta(days=1))
+
+    created = [await add_reader_post_like(db_session, reader.id, post.id) for _ in range(attempts)]
+    await db_session.refresh(post)
+    assert sum(flag for _like, flag in created) == 1
+    assert (post.likes or 0) == 1
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
