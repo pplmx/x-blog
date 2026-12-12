@@ -21,7 +21,7 @@ import { isStaleSession } from "~~/composables/useReaderAuth";
  * discarded before refetching, so state can never leak across readers.
  */
 
-export interface TagFollowEntry {
+interface TagFollowEntry {
 	/** Whether new-post push is enabled for this follow. */
 	notify: boolean;
 }

@@ -2,12 +2,6 @@ import type { PostListResponse } from "../contracts/shared";
 import { command } from "../transport";
 import type { Schema } from "../generated";
 
-/** Public reader profile — no email, no last-login. */
-export type ReaderPublicProfile = Schema<"ReaderPublicProfile">;
-
-/** A comment on a reader's profile, with the post it was left on (navigation). */
-export type ProfileComment = Schema<"ProfileCommentItem">;
-
 export type ReaderProfilePage = Schema<"ReaderProfilePage">;
 
 /**

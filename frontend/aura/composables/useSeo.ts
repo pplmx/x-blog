@@ -57,12 +57,12 @@ export interface SeoPostData {
  *  the article — reporting the draft's created_at would mis-date it. Delegates
  *  to the shared apiDate helper so list cards, pages and SEO all draw the same
  * line. */
-export function effectivePublishAt(post: Pick<SeoPostData, "publish_at" | "created_at">): string {
+function effectivePublishAt(post: Pick<SeoPostData, "publish_at" | "created_at">): string {
 	return effectivePublishTs(post);
 }
 
 /** Article metadata for JSON-LD BlogPosting schema. */
-export interface ArticleMetadata {
+interface ArticleMetadata {
 	datePublished: string;
 	dateModified: string;
 	author: string;
@@ -75,7 +75,7 @@ export interface ArticleMetadata {
 }
 
 /** One crumb in a breadcrumb trail; `path` is site-relative. */
-export interface BreadcrumbCrumb {
+interface BreadcrumbCrumb {
 	name: string;
 	path: string;
 }
@@ -181,7 +181,7 @@ export function buildOgImageUrl(title: string, siteUrl?: string): string {
  * @param category  Optional category name (used for color scheme selection)
  * @param siteUrl  The base site URL (defaults to localhost)
  */
-export function buildCoverImageUrl(title: string, category?: string, siteUrl?: string): string {
+function buildCoverImageUrl(title: string, category?: string, siteUrl?: string): string {
 	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
 	const encodedTitle = encodeURIComponent(title);
 	const params = category

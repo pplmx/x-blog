@@ -4,7 +4,7 @@ import { command } from "../transport";
 import type { Schema } from "../generated";
 
 /** Moderation status of a reader's own comment. */
-export type MyCommentStatus = "pending" | "approved" | "rejected";
+type MyCommentStatus = "pending" | "approved" | "rejected";
 
 /** One of the caller's own comments, its moderation status, and the post it
  * was left on (for navigation back to the thread). */

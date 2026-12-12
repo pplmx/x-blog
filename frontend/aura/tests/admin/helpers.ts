@@ -62,7 +62,7 @@ export const NuxtLinkStub = {
 /**
  * Create an Icon stub that renders an SVG with data-icon attribute.
  */
-export const IconStub = {
+const IconStub = {
 	props: ["icon", "width", "height", "class"],
 	template: '<svg class="iconstub" :data-icon="icon" :data-width="width" :data-height="height" />',
 };

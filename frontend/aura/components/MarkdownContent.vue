@@ -29,7 +29,7 @@ import { loadPurify, sanitizeHtml, sanitizeUrl, useMarkdown } from "~~/composabl
 // image can't be scrutinised on mobile).
 import MarkdownLightbox, { type LightboxImage } from "./MarkdownLightbox.vue";
 
-export interface MarkdownContentProps {
+interface MarkdownContentProps {
 	/** Raw HTML content string from the backend. */
 	content: string;
 	/** Base URL for sanitising links (defaults to window.location.hostname on client). */

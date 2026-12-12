@@ -2,9 +2,6 @@ import { readerAuthHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
-/** The post a highlight belongs to (title/slug for deep-linking). */
-export type ReaderHighlightPost = Schema<"ReaderHighlightPost">;
-
 /** A reader's saved passage. */
 export type ReaderHighlight = Schema<"ReaderHighlightItem">;
 

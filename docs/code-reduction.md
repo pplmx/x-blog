@@ -28,13 +28,27 @@ Tracked source lines (`git ls-files`, `wc -l`):
 - `knip` over `frontend/aura`: after this cleanup it reports one "unused
   file", `public/sw.js`, which is registered dynamically by the service-worker
   plugin and is live. The dead type-only test
-  (`tests/nuxt/api/transport.types.ts`) is removed. The remaining "unused
-  exports" are used inside their module, by tests, or are public contract
-  types; the one genuinely unused hook (`useReaderLikes`) is removed.
+  (`tests/nuxt/api/transport.types.ts`) is removed. The one genuinely unused
+  hook (`useReaderLikes`) is removed.
+- The second frontend pass removed four dependencies with no source/config
+  references (`class-variance-authority`, `clsx`, `@testing-library/vue`,
+  `globals`), ten unused type aliases plus one re-export, and fourteen
+  unnecessary `export` markers where the symbol is only used inside its module. `knip`
+  still lists `@tailwindcss/postcss`/`autoprefixer`/`postcss-import` (read by
+  `nuxt.config.ts`), `@iconify-json/lucide` (read by
+  `scripts/generate-lucide-icons.mjs`), `h3` (provided by Nuxt), and generated
+  schema namespace types; those are retained deliberately.
 - No app module is unreachable: every file under `app/` is imported by a
   runtime entry point (`app.main`, `app.worker`), invoked as a `python -m`
   command (`app.digest_cli`, `app.worker_health`), or exercised by a migration
   or test.
+
+## Frontend pass (2026-12-12)
+
+`git diff --stat` for the dead-code change: **52 source/config lines deleted**
+and **623 lockfile lines deleted**, plus the new frontend property tests.
+No runtime/UI behavior was removed; `pnpm check`, `pnpm typecheck`, the full
+Vitest suite, and the Nuxt build are the verification.
 
 ## Retirement slices (for a product decision)
 

@@ -11,14 +11,8 @@ import type { Schema } from "../generated";
 
 export type PaginationInfo = Schema<"PaginationMeta">;
 
-/** Lightweight series reference embedded in a post payload. */
-export type SeriesBrief = Schema<"SeriesBrief">;
-
 /** A post's public author: id, pen name, and optional avatar. */
 export type AuthorBrief = Schema<"AuthorBrief">;
-
-/** A public author archive header: the slim byline plus a bio. */
-export type AuthorArchive = Schema<"AuthorArchive">;
 
 export type PostList = Schema<"PostList">;
 

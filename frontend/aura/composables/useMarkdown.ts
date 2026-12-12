@@ -321,7 +321,7 @@ function normalizeUrlForScheme(value: string): string {
 }
 
 /** Whether a browser would parse this value as a scriptable URL scheme. */
-export function isUnsafeUrl(value: string): boolean {
+function isUnsafeUrl(value: string): boolean {
 	return UNSAFE_URL_SCHEMES.test(normalizeUrlForScheme(value));
 }
 

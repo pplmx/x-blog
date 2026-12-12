@@ -1,5 +1,5 @@
 import { readerAuthHeaders } from "../auth";
-import type { PostList, PostListResponse } from "../contracts/shared";
+import type { PostListResponse } from "../contracts/shared";
 import { command } from "../transport";
 import type { Schema } from "../generated";
 
@@ -36,7 +36,3 @@ export function unlikeReaderPost(postId: number): Promise<void> {
 		headers: readerAuthHeaders(),
 	});
 }
-
-// Re-export the post-list response type so the liked-posts page can type its
-// fetched list without importing the transport layer directly.
-export type { PostList };

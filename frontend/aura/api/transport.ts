@@ -15,7 +15,7 @@ export type ApiQueryOptions<
 	Method extends AnyServerRouteMethod = AnyServerRouteMethod,
 > = UseFetchOptions<ResT, DataT, PickKeys, DefaultT, ReqT, Method>;
 export type ApiCommandOptions = Parameters<typeof $fetch>[1];
-export type QueryValue = string | number | boolean | null | undefined;
+type QueryValue = string | number | boolean | null | undefined;
 export type QueryParams = Record<string, QueryValue>;
 
 type KeysOf<T> = Array<T extends T ? (keyof T extends string ? keyof T : never) : never>;

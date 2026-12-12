@@ -2,9 +2,6 @@ import { adminAuthHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
-/** One static page as the admin manager lists it. */
-export type AdminPageRow = Schema<"AdminPageDetail">;
-
 /** Admin page detail: the row plus the full markdown body for editing. */
 export type AdminPageDetail = Schema<"AdminPageDetail">;
 

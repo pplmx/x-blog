@@ -25,7 +25,7 @@
 import { ref } from "vue";
 import { fetchBackendPublicKey, isSupported, urlBase64ToUint8Array } from "./usePushSubscription";
 
-export type AdminPushStatus =
+type AdminPushStatus =
 	| "unsupported"
 	| "unconfigured"
 	| "idle"

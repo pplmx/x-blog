@@ -17,7 +17,7 @@
 
 import { ref } from "vue";
 
-export type PushStatus =
+type PushStatus =
 	| "unsupported"
 	| "unconfigured"
 	| "idle"
@@ -34,7 +34,7 @@ const status = ref<PushStatus>("unsupported");
 // it wants new-post pushes and, if so, whether narrowed to one followed
 // category (null = all new posts). Kept in module scope so the category-page
 // follow button and later subscribes share one source of truth.
-export interface NewPostPrefs {
+interface NewPostPrefs {
 	want: boolean;
 	categoryId: number | null;
 }

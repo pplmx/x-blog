@@ -3,9 +3,6 @@ import type { PostList } from "../contracts/shared";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
-/** One history item — a viewed post summary plus when it was last read. */
-export type ReaderHistoryItem = Schema<"ReadingHistoryItem">;
-
 export type ReaderHistoryListResponse = Schema<"ReadingHistoryListResponse">;
 
 export type ReaderHistoryStats = Schema<"ReadingStatsResponse">;
@@ -107,10 +104,6 @@ export function getReaderHistoryStats(tz?: string): Promise<ReaderHistoryStats> 
 		headers: readerAuthHeaders(),
 	});
 }
-
-/** A category name plus how many distinct posts of it the reader has read
- *. */
-export type CategoryReadCount = Schema<"CategoryReadCount">;
 
 export type ReaderHistoryInsights = Schema<"ReadingInsightsResponse">;
 

@@ -12,8 +12,6 @@ export type AdminPostDetail = Schema<"AdminPostDetail">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
-export type PostRevisionDetail = Schema<"PostRevisionDetail">;
-
 export type PostCreate = Schema<"PostCreate">;
 
 export type PostUpdate = Schema<"PostUpdate">;

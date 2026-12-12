@@ -5,9 +5,6 @@ import { adminAuthHeaders } from "../auth";
 import { command, query, withQuery } from "../transport";
 import type { Schema } from "../generated";
 
-/** One newsletter subscriber as the admin list serializes it. */
-export type AdminNewsletterSubscriber = Schema<"AdminSubscriberItem">;
-
 export type AdminNewsletterSubscriberListResponse = Schema<"AdminSubscriberListResponse">;
 
 export type AdminNewsletterStatus = "all" | "confirmed" | "pending";
