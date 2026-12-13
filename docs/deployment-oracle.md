@@ -215,7 +215,7 @@ gh run rerun <run-id>
 
 `Deploy` 会：
 
-1. 构建并推送 `linux/amd64` + `linux/arm64` 两个架构的镜像到 GHCR；
+1. 在 GitHub 的 arm64 runner 上原生构建并推送 `linux/arm64` 镜像到 GHCR；
 2. SSH 到 `/opt/x-blog`，`git fetch origin main` 并拒绝部署过期 commit；
 3. `docker compose pull backend frontend`，`up -d --wait`；
 4. 预热搜索缓存。
@@ -324,7 +324,7 @@ df -h
 | 现象                                   | 处理                                                                     |
 | -------------------------------------- | ------------------------------------------------------------------------ |
 | `Out of host capacity`                 | 换可用性域/区域，或稍后重试                                              |
-| `no matching manifest for linux/arm64` | 镜像不是多架构构建；重新运行 `Deploy`                                    |
+| `no matching manifest for linux/arm64` | 镜像不是 arm64 构建；重新运行 `Deploy`                                   |
 | `Deploy` 秒过、日志说 `Deploy skipped` | 4 个 Actions secrets 未配齐                                              |
 | Caddy 申请证书失败                     | DNS 未生效、Cloudflare 橙云代理、80/443 未放行                           |
 | 502 Bad Gateway                        | `docker compose ps` 看容器是否健康；看 backend/frontend 日志             |

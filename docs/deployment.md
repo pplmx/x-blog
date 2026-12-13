@@ -177,8 +177,8 @@ docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql
 `Test` 工作流在 `main` 的 push 上全部通过后，`Deploy` 工作流会构建并推送后端、前端镜像，再按镜像 digest 部署该次测试对应的 commit。两个镜像同时由 `Test` 的 `docker-build` job 构建（`push: false`），所以 Dockerfile 出问题会在测试阶段就失败，而不是等到部署。
 
 > **Oracle Cloud Always Free（ARM64）**：从创建实例到备份的完整步骤见
-> [deployment-oracle.md](./deployment-oracle.md)。CI 会构建
-> `linux/amd64` 与 `linux/arm64` 两种架构，A1 实例拉取 arm64 版本。
+> [deployment-oracle.md](./deployment-oracle.md)。CI 在 GitHub 的 arm64
+> runner 上原生构建 `linux/arm64` 镜像，A1 实例直接拉取。
 
 服务器需要：
 
