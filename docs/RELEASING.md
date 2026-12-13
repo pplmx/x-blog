@@ -47,8 +47,9 @@ production only after a successful `Test`, so a red build stalls the pipeline.
    ```bash
    # backend/nova/pyproject.toml
    sed -i 's/^version = "0.1.0"/version = "0.2.0"/' backend/nova/pyproject.toml
-   # backend/nova/app/main.py
+   # backend/nova/app/main.py (FastAPI app + the startup log literal)
    sed -i 's/version="0.1.0"/version="0.2.0"/' backend/nova/app/main.py
+   sed -i 's/"version": "0.1.0"/"version": "0.2.0"/' backend/nova/app/main.py
    # backend/nova/app/routers/health.py
    sed -i 's/version: str = "0.1.0"/version: str = "0.2.0"/' backend/nova/app/routers/health.py
    ```

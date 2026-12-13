@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 - 📊 **真实 Web Vitals 按路由分桶**——`/api/vitals` 的 LCP/INP/CLS/TTFB 增加固定 `route` bucket（不含 URL/查询串），CLS 改用标准会话窗口，INP 忽略非交互事件，LCP 优先 render/load time；首屏 JS 预算收紧到实测 +15%。
 - 🧭 **仅 header 链接按意图预取**——全局 NuxtLink 可见性预取保持关闭，header 链接显式开启 `prefetch-on="interaction"`；首屏脚本 49 → 29，悬停 `About` 会预加载对应路由 chunk，Lighthouse 维持 100/60 ms/3.3 s。
 - ⚡ **静态资源压缩且移除路由预取提示**——Nitro 提供 gzip/brotli 版本，服务端 hook 删除 44 个延迟 prefetch 链接；Lighthouse 移动端 TTI 5.4–5.5 s → 3.0–3.4 s，JS 总传输 719 → 305–315 KiB，TBT 保持 60–70 ms；路由 chunk 仍在点击时加载。
@@ -1483,4 +1485,5 @@ X-Blog 的首个标记版本 — 一个基于 FastAPI + Nuxt 构建的现代化�
 - Nuxt 静态 SSR 缓存放于 nginx（`proxy_cache`）之后。
 - 针对待审数、信息流与仪表盘统计优化查询。
 
+[0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0
