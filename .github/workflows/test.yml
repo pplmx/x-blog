@@ -248,6 +248,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: arm64
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
@@ -311,6 +316,27 @@ jobs:
           curl -fsS http://127.0.0.1:18888/health
           curl -fsS http://127.0.0.1:34567/ >/dev/null
           docker compose ps
+
+      # The deploy target is an Oracle Ampere A1 instance (arm64). Build both
+      # images for arm64 here so an architecture-specific failure fails the
+      # Test gate instead of the post-merge Deploy.
+      - name: Build the backend image (arm64)
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./backend/nova
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=backend-arm64
+          cache-to: type=gha,scope=backend-arm64,mode=max
+
+      - name: Build the frontend image (arm64)
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./frontend/aura
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=frontend-arm64
+          cache-to: type=gha,scope=frontend-arm64,mode=max
 
   # Lockfile vulnerability scan and CycloneDX SBOM.
   security:
