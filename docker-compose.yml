@@ -88,6 +88,21 @@ services:
       # NUXT_PUBLIC_SITE_URL so both tiers always agree on the origin; set one
       # variable to configure the whole stack.
       SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
+      SITE_TITLE: ${SITE_TITLE:-X-Blog}
+      SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      # Outbound email and Web Push are backend-side features too (password
+      # reset, guest newsletter, comment replies). Without SMTP they fail
+      # closed; without VAPID the push endpoints answer 503.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
     volumes:
       - uploads:/app/static/uploads
     tmpfs:
@@ -126,6 +141,11 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      # Scheduled-post fan-out also dispatches Web Push, so the worker needs
+      # the same VAPID credentials as the backend.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Cron/zone knobs for the two periodic jobs (defaults: every minute for
       # crossed scheduled posts, Monday 08:00 Asia/Shanghai for the digest).
       SCHEDULED_POSTS_CRON: ${SCHEDULED_POSTS_CRON:-* * * * *}

@@ -29,11 +29,12 @@ x-blog.example.com {
 		max_size 6MB
 	}
 
-	# Uploaded files are served from disk, not through the backend.
-	handle_path /static/uploads/* {
-		root * /var/www/x-blog/uploads
+	# Uploads live in the backend container's named volume, so serve them
+	# through the backend's StaticFiles mount. A host-side file_server would
+	# need a bind mount that the base compose file does not provide.
+	handle /static/uploads/* {
 		header Cache-Control "public, max-age=2592000, immutable"
-		file_server
+		reverse_proxy 127.0.0.1:18888
 	}
 
 	# FastAPI's auto-generated docs (/docs, /redoc, /openapi.json) expose the
