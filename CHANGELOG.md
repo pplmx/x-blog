@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 - 📊 **field Web Vitals are route-bucketed** — `/api/vitals` now labels LCP/INP/CLS/TTFB with a fixed route bucket (no URL/query), CLS uses the standard session window, INP ignores non-interaction events, and LCP prefers render/load time. Initial-JS budgets are tightened to measured +15%.
 - 🧭 **header links prefetch on intent only** — global NuxtLink visibility prefetch stays off; header links opt in with `prefetch-on="interaction"`. Initial scripts drop 49 → 29, hovering `About` preloads its route chunk, and Lighthouse stays 100/60 ms/3.3 s.
 - ⚡ **static assets compress and route prefetch hints are gone** — Nitro serves gzip/brotli siblings and a server hook drops the 44 deferred prefetch links; Lighthouse mobile TTI drops 5.4–5.5 s → 3.0–3.4 s, total JS transfer 719 → 305–315 KiB, TBT stays 60–70 ms; route chunks still load on click.
@@ -2158,4 +2160,5 @@ tests, 93.5% backend coverage).
 - Static Nuxt SSR caching behind nginx (`proxy_cache`).
 - Optimized queries for pending-count, feed, and dashboard stats.
 
+[0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0
