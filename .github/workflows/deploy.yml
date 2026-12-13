@@ -39,10 +39,12 @@ jobs:
             echo "deployable=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Native arm64 runner: production is Oracle Ampere A1, and QEMU emulation
+  # crashes the Nuxt client build with SIGILL (exit 132).
   build-and-push:
     needs: preflight
     if: needs.preflight.outputs.deployable == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
@@ -53,11 +55,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4.4.0
-        with:
-          platforms: arm64
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
@@ -74,9 +71,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: ./backend/nova
-          # The Oracle Always Free target is Ampere A1 (arm64); amd64 keeps
-          # the release runnable on a conventional host.
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.event.workflow_run.head_sha }}
           cache-from: type=gha,scope=backend
@@ -86,7 +81,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: ./frontend/aura
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.event.workflow_run.head_sha }}
 
