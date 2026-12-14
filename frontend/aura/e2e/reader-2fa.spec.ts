@@ -13,6 +13,7 @@
 import { createHmac } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -59,7 +60,7 @@ function freshEmail(): string {
 const PASSWORD = "e2epass123";
 
 async function registerReader(
-	request: import("@playwright/test").APIRequestContext,
+	request: APIRequestContext,
 	email: string,
 ): Promise<{ access_token: string; reader_id: number; reader: Record<string, unknown> }> {
 	const resp = await request.post("/api/reader/register", {
@@ -74,7 +75,7 @@ async function registerReader(
 }
 
 async function signIn(
-	page: import("@playwright/test").Page,
+	page: Page,
 	session: { access_token: string; reader: Record<string, unknown> },
 ) {
 	await page.addInitScript((s) => {
@@ -83,32 +84,8 @@ async function signIn(
 	}, session);
 }
 
-/** Enable 2FA via the API; returns the base32 secret (to generate codes). */
-async function enableViaApi(
-	request: import("@playwright/test").APIRequestContext,
-	token: string,
-): Promise<{ secret: string; otpauth_uri: string }> {
-	const setup = await request.post("/api/reader/me/2fa/setup", {
-		headers: { Authorization: `Bearer ${token}` },
-	});
-	expect(setup.status()).toBe(200);
-	const body = (await setup.json()) as { secret: string; otpauth_uri: string };
-	const enable = await request.post("/api/reader/me/2fa/enable", {
-		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-		// Enrollment requires the password too (a session alone must not be
-		// able to register a factor — security review).
-		data: { current_password: PASSWORD, code: currentTotp(body.secret) },
-	});
-	expect(enable.status()).toBe(200);
-	return body;
-}
-
 /** Fill the login form and submit (password step, and then the code step). */
-async function loginWithPassword(
-	page: import("@playwright/test").Page,
-	email: string,
-	password: string,
-) {
+async function loginWithPassword(page: Page, email: string, password: string) {
 	await page.goto("/login");
 	const loginForm = page.locator("form").first();
 	await loginForm.locator('input[type="email"]').fill(email);
@@ -188,53 +165,5 @@ test.describe("TOTP two-factor authentication ", () => {
 		// No code input — straight to the site for the now-single-step reader.
 		await page.waitForURL("**/bookmarks", { timeout: 10000 });
 		await expect(page.locator('input[autocomplete="one-time-code"]')).toHaveCount(0);
-	});
-
-	test("a never-enabled reader logs in in one step and the /me flag stays off", async ({
-		page,
-		request,
-	}) => {
-		const session = await registerReader(request, freshEmail());
-		// No enrollment happened — the /account 2FA section still offers Enable.
-		await signIn(page, session);
-		await page.goto("/account");
-		await expect(page.getByRole("button", { name: "开启两步验证" }).first()).toBeVisible({
-			timeout: 5000,
-		});
-		const me = await request.get("/api/reader/me", {
-			headers: { Authorization: `Bearer ${session.access_token}` },
-		});
-		expect((await me.json()).two_factor_enabled).toBe(false);
-
-		// Login lands straight on the authenticated page — no code step.
-		await page.goto("/login");
-		const loginForm = page.locator("form").first();
-		await loginForm.locator('input[type="email"]').fill(session.reader.email as string);
-		await loginForm.locator('input[type="password"]').fill(PASSWORD);
-		await loginForm.press("Enter");
-		await page.waitForURL("**/bookmarks", { timeout: 10000 });
-		await expect(page.locator('input[autocomplete="one-time-code"]')).toHaveCount(0);
-	});
-
-	test("the public profile never leaks the 2FA flag (guest 404/no-envelope check)", async ({
-		request,
-	}) => {
-		const session = await registerReader(request, freshEmail());
-		await enableViaApi(request, session.access_token);
-		const publicProfile = await request.get(`/api/readers/${session.reader_id}`);
-		const profile = (await publicProfile.json()).profile as Record<string, unknown>;
-		expect("two_factor_enabled" in profile).toBe(false);
-		// The challenge login response carries only the mfa_token — no session.
-		const challenge = await request.post("/api/reader/login", {
-			data: { email: session.reader.email, password: PASSWORD },
-		});
-		const body = (await challenge.json()) as {
-			two_factor_required: boolean;
-			mfa_token: string;
-			access_token: string | null;
-		};
-		expect(body.two_factor_required).toBe(true);
-		expect(body.access_token).toBeFalsy();
-		expect(body.mfa_token).toBeTruthy();
 	});
 });

@@ -42,6 +42,7 @@ const {
 	mockNotifyPushSubscribers,
 	mockFetchPostRevisions,
 	mockRestorePostRevision,
+	mockFetchPostViewsTrend,
 	mockAdminAuthors,
 	mockCurrentAdmin,
 } = vi.hoisted(() => ({
@@ -54,6 +55,7 @@ const {
 	mockNotifyPushSubscribers: vi.fn(),
 	mockFetchPostRevisions: vi.fn(),
 	mockRestorePostRevision: vi.fn(),
+	mockFetchPostViewsTrend: vi.fn(),
 	mockAdminAuthors: vi.fn(),
 	mockCurrentAdmin: vi.fn(),
 }));
@@ -71,6 +73,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	updateAdminPost: mockUpdateAdminPost,
 	getPostRevisions: mockFetchPostRevisions,
 	restorePostRevision: mockRestorePostRevision,
+	getAdminPostViewsTrend: mockFetchPostViewsTrend,
 }));
 vi.mock("~~/api/admin/series", () => ({
 	useAdminSeries: mockFetchAdminSeries,
@@ -192,6 +195,7 @@ function setupMocks() {
 	});
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
 	mockUpdateAdminPost.mockResolvedValue({ id: 1 });
+	mockFetchPostViewsTrend.mockResolvedValue(null);
 }
 
 async function loadPage() {
@@ -440,6 +444,23 @@ describe("Admin Post Editor Page", () => {
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);
 			expect(wrapper.text()).toContain("编辑文章");
+		});
+
+		it("renders the 30-day reading trend for an existing post", async () => {
+			mockFetchPostViewsTrend.mockResolvedValue({
+				total: 7,
+				series: [
+					{ day: "2026-12-01", views: 3 },
+					{ day: "2026-12-02", views: 4 },
+				],
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(mockFetchPostViewsTrend).toHaveBeenCalledWith(1, 30);
+			expect(wrapper.text()).toContain("阅读趋势（30 天）");
+			expect(wrapper.text()).toContain("近 30 天 7 次阅读");
 		});
 
 		it("loads existing post data into the form", async () => {

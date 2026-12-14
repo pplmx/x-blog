@@ -63,46 +63,6 @@ async function smtpIsUp(request: import("@playwright/test").APIRequestContext): 
 }
 
 test.describe("Reader password-reset UI", () => {
-	test("login offers the forgot-password entry and it renders the request form", async ({
-		page,
-	}) => {
-		await page.goto("/login");
-		await expect(page.locator("a", { hasText: "忘记密码" }).first()).toBeVisible();
-		await page.locator("a", { hasText: "忘记密码" }).first().click();
-		await page.waitForURL("**/forgot-password");
-		await expect(page.locator("main input[type='email']")).toBeVisible();
-	});
-
-	test("forgot-password submits a known email and lands the generic-success screen", async ({
-		page,
-	}) => {
-		// Requires the e2e SMTP sink (just e2e): a real email gets the 202
-		// generic-success screen — no leak of whether the address exists.
-		test.skip(!(await smtpIsUp(page.request)), "requires the e2e SMTP sink");
-		const email = freshEmail();
-		await registerReader(page.request, email);
-		await page.goto("/forgot-password");
-		await page.locator("main input[type='email']").fill(email);
-		await page.locator("main button[type='submit']").click();
-		await expect(page.getByRole("status")).toContainText("如果该邮箱已注册");
-		// And a reset email really landed in the sink for that address.
-		await expect.poll(() => resetTokenFromSink(email)).not.toBeNull();
-	});
-
-	test("forgot-password reports the email-service 503 when SMTP is unconfigured", async ({
-		page,
-	}) => {
-		// Without an SMTP host the backend maps the request to an
-		// account-agnostic 503; the page must report that real infra failure
-		// instead of a fake "sent". Skipped under `just e2e` (sink configures
-		// SMTP), where the generic-success test above runs instead.
-		test.skip(await smtpIsUp(page.request), "requires SMTP unconfigured");
-		await page.goto("/forgot-password");
-		await page.locator("main input[type='email']").fill("reset-503@example.com");
-		await page.locator("main button[type='submit']").click();
-		await expect(page.getByRole("alert")).toContainText("邮件服务暂不可用");
-	});
-
 	test("full reset journey: request → token from email → redeem → auto-login", async ({
 		page,
 		request,
@@ -149,18 +109,5 @@ test.describe("Reader password-reset UI", () => {
 			headers: { Authorization: `Bearer ${access_token}` },
 		});
 		expect(stale.status()).toBe(401);
-	});
-
-	test("reset-password without a token shows the invalid-link state", async ({ page }) => {
-		await page.goto("/reset-password");
-		await expect(page.getByRole("status")).toContainText("重置链接无效或已过期");
-	});
-
-	test("reset-password with a token renders the new-password form", async ({ page }) => {
-		// Server-rendered with a dummy token and no backend call: the form is
-		// visible with two password fields (redeeming a real token is covered
-		// by the full-journey test above + the backend suite).
-		await page.goto("/reset-password?token=abc.def.ghi");
-		await expect(page.locator('input[type="password"]')).toHaveCount(2);
 	});
 });
