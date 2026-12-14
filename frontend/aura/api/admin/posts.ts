@@ -12,6 +12,8 @@ export type AdminPostDetail = Schema<"AdminPostDetail">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
+export type AdminPostImportPreview = Schema<"PostImportPreview">;
+
 export type PostCreate = Schema<"PostCreate">;
 
 export type PostUpdate = Schema<"PostUpdate">;
@@ -72,6 +74,30 @@ export function fetchAdminPostMarkdown(id: number): Promise<string> {
 	return command<string>(`/api/admin/posts/${id}/export`, {
 		headers: adminAuthHeaders(),
 		responseType: "text",
+	});
+}
+
+function markdownImportForm(file: File): FormData {
+	const form = new FormData();
+	form.append("file", file);
+	return form;
+}
+
+/** Validate a Markdown file and return the draft it would create. */
+export function previewAdminPostImport(file: File): Promise<AdminPostImportPreview> {
+	return command<AdminPostImportPreview>("/api/admin/posts/import/preview", {
+		method: "POST",
+		headers: adminAuthHeaders(),
+		body: markdownImportForm(file),
+	});
+}
+
+/** Create a draft from a validated Markdown file; the backend never publishes. */
+export function importAdminPost(file: File): Promise<{ id: number }> {
+	return command<{ id: number }>("/api/admin/posts/import", {
+		method: "POST",
+		headers: adminAuthHeaders(),
+		body: markdownImportForm(file),
 	});
 }
 

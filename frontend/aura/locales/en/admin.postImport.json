@@ -1,0 +1,23 @@
+{
+	"admin.postImport": {
+		"seoTitle": "Import Markdown - X-Blog",
+		"title": "Import Markdown",
+		"intro": "Upload a Markdown file with frontmatter. Import always creates a draft; it never publishes or copies media files.",
+		"backToPosts": "Back to posts",
+		"chooseFile": "Choose Markdown file",
+		"limitHint": "Supports .md / .markdown up to 2 MB. Category, tags, and series must already exist.",
+		"previewing": "Validating file…",
+		"working": "Working…",
+		"previewTitle": "Draft to be created",
+		"draftStatus": "Draft",
+		"articleTitle": "Title",
+		"slug": "Slug",
+		"category": "Category",
+		"tags": "Tags",
+		"series": "Series",
+		"bodyPreview": "Body preview",
+		"confirm": "Import as draft",
+		"previewFailed": "Couldn't validate this Markdown file",
+		"importFailed": "Import failed. Check the file and try again."
+	}
+}

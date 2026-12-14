@@ -4,6 +4,7 @@
 		"title": "文章管理",
 		"summary": "共 {n} 篇文章",
 		"newPost": "新建文章",
+		"importMarkdown": "导入 Markdown",
 		"searchPlaceholder": "搜索文章标题...",
 		"allStatus": "全部状态",
 		"published": "已发布",

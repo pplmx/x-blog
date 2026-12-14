@@ -5,6 +5,8 @@ import {
 	createAdminPost,
 	createPostPreviewLink,
 	fetchAdminPostMarkdown,
+	importAdminPost,
+	previewAdminPostImport,
 	deleteAdminPost,
 	getAdminPost,
 	getAdminPostViewsTrend,
@@ -147,6 +149,20 @@ describe("admin post command", () => {
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/export");
 		expect(commandCalls[0].options.responseType).toBe("text");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("previews and imports Markdown as multipart uploads", async () => {
+		const file = new File(["---\ntitle: X\n---\nbody"], "x.md", { type: "text/markdown" });
+		await previewAdminPostImport(file);
+		await importAdminPost(file);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/import/preview");
+		expect(commandCalls[1].path).toBe("/api/admin/posts/import");
+		for (const call of commandCalls) {
+			expect(call.options.method).toBe("POST");
+			expect(call.options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+			expect((call.options.body as FormData).get("file")).toBe(file);
+		}
 	});
 
 	it("creates a preview link with an admin POST", async () => {

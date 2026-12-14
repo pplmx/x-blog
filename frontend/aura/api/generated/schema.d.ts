@@ -575,6 +575,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Import Post Markdown
+         * @description Create a draft from a validated Markdown file; never publishes.
+         */
+        post: operations["admin_import_post_markdown_api_admin_posts_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/posts/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Preview Post Import
+         * @description Validate a Markdown file and show the draft it would create.
+         */
+        post: operations["admin_preview_post_import_api_admin_posts_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}": {
         parameters: {
             query?: never;
@@ -5083,6 +5123,22 @@ export interface components {
             /** Total Views */
             total_views: number;
         };
+        /** Body_admin_import_post_markdown_api_admin_posts_import_post */
+        Body_admin_import_post_markdown_api_admin_posts_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_admin_preview_post_import_api_admin_posts_import_preview_post */
+        Body_admin_preview_post_import_api_admin_posts_import_preview_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_login_api_admin_login_post */
         Body_login_api_admin_login_post: {
             /** Client Id */
@@ -6360,6 +6416,33 @@ export interface components {
             slug: string;
             /** Tags */
             tags?: string[];
+            /** Title */
+            title: string;
+        };
+        /**
+         * PostImportPreview
+         * @description Validated draft that a Markdown import will create.
+         */
+        PostImportPreview: {
+            /** Category */
+            category?: string | null;
+            /** Content */
+            content: string;
+            /** Series */
+            series?: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @default draft
+             * @constant
+             */
+            status: "draft";
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
             /** Title */
             title: string;
         };
@@ -8980,6 +9063,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPostIdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_import_post_markdown_api_admin_posts_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_admin_import_post_markdown_api_admin_posts_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_preview_post_import_api_admin_posts_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_admin_preview_post_import_api_admin_posts_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostImportPreview"];
                 };
             };
             /** @description Validation Error */

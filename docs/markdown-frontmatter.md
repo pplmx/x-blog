@@ -47,3 +47,20 @@ The body starts immediately after the closing `---` delimiter.
 - Category names, tag names, and series slugs are natural keys. Import must
   resolve them explicitly and reject unknown values rather than silently
   creating or dropping them.
+
+## Import
+
+- `POST /api/admin/posts/import/preview` validates a file and returns the
+  draft that would be created; it never writes.
+- `POST /api/admin/posts/import` creates that draft. Both endpoints are
+  admin-only, accept `.md`/`.markdown` files up to 2 MB, and use the same
+  parser and validation rules.
+- Category names, tag names, and series slugs must already exist; unknown
+  natural keys fail the import before any post is written.
+- A slug collision returns 409 with the conflicting slug; edit the frontmatter
+  and retry. A missing slug is derived with the editor's ASCII slug rule,
+  including its deterministic CJK fallback.
+- `status` and `published_at` are accepted for compatibility with exported
+  files but ignored: imports always create `draft` posts with no publication
+  timestamp.
+- Unknown frontmatter fields are rejected rather than silently dropped.

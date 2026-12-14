@@ -198,13 +198,22 @@ function displayDate(post: AdminPost): string {
 					{{ t("admin.postsList.summary", { n: total }) }}
 				</p>
 			</div>
-			<NuxtLink
-				to="/admin/posts/new"
-				class="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 shadow-md shadow-blue-500/20 transition-all"
-			>
-				<Icon icon="lucide:plus" class="w-4 h-4" />
-				{{ t("admin.postsList.newPost") }}
-			</NuxtLink>
+			<div class="flex flex-wrap items-center gap-2">
+				<NuxtLink
+					to="/admin/import"
+					class="inline-flex items-center gap-2 px-4 py-2.5 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+				>
+					<Icon icon="lucide:upload" class="w-4 h-4" />
+					{{ t("admin.postsList.importMarkdown") }}
+				</NuxtLink>
+				<NuxtLink
+					to="/admin/posts/new"
+					class="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 shadow-md shadow-blue-500/20 transition-all"
+				>
+					<Icon icon="lucide:plus" class="w-4 h-4" />
+					{{ t("admin.postsList.newPost") }}
+				</NuxtLink>
+			</div>
 		</div>
 
 		<div

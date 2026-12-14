@@ -1742,6 +1742,36 @@
         "title": "BlogStatsResponse",
         "type": "object"
       },
+      "Body_admin_import_post_markdown_api_admin_posts_import_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_admin_import_post_markdown_api_admin_posts_import_post",
+        "type": "object"
+      },
+      "Body_admin_preview_post_import_api_admin_posts_import_preview_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_admin_preview_post_import_api_admin_posts_import_preview_post",
+        "type": "object"
+      },
       "Body_login_api_admin_login_post": {
         "properties": {
           "client_id": {
@@ -4562,6 +4592,66 @@
           "content"
         ],
         "title": "PostCreate",
+        "type": "object"
+      },
+      "PostImportPreview": {
+        "description": "Validated draft that a Markdown import will create.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "const": "draft",
+            "default": "draft",
+            "title": "Status",
+            "type": "string"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "content"
+        ],
+        "title": "PostImportPreview",
         "type": "object"
       },
       "PostList": {
@@ -9923,6 +10013,100 @@
           }
         ],
         "summary": "Admin Create Post",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/import": {
+      "post": {
+        "description": "Create a draft from a validated Markdown file; never publishes.",
+        "operationId": "admin_import_post_markdown_api_admin_posts_import_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_import_post_markdown_api_admin_posts_import_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Import Post Markdown",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/import/preview": {
+      "post": {
+        "description": "Validate a Markdown file and show the draft it would create.",
+        "operationId": "admin_preview_post_import_api_admin_posts_import_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_preview_post_import_api_admin_posts_import_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostImportPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Preview Post Import",
         "tags": [
           "admin"
         ]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
@@ -561,6 +561,18 @@ class AuthorIndex(BaseModel):
     post_count: int = 0
     bio: str | None = None
     avatar_url: str | None = None
+
+
+class PostImportPreview(BaseModel):
+    """Validated draft that a Markdown import will create."""
+
+    title: str
+    slug: str
+    content: str
+    category: str | None = None
+    tags: list[str] = []
+    series: str | None = None
+    status: Literal["draft"] = "draft"
 
 
 class PostPreviewLinkResponse(BaseModel):

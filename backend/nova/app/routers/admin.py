@@ -28,13 +28,14 @@ from app.schemas import (
     PaginationMeta,
     Post,
     PostCreate,
+    PostImportPreview,
     PostPreviewLinkResponse,
     PostRevisionDetail,
     PostRevisionSummary,
     PostUpdate,
 )
 from app.services import admin as admin_service
-from app.services import markdown_export
+from app.services import markdown_export, markdown_import
 from app.services import posts as posts_service
 
 logger = logging.getLogger(__name__)
@@ -667,6 +668,117 @@ async def admin_get_post(
         "created_at": post.created_at.isoformat() if post.created_at else None,
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
     }
+
+
+async def _read_markdown_import(file: UploadFile) -> str:
+    """Enforce the upload boundary before any parsing or DB work."""
+    filename = (file.filename or "").lower()
+    content_type = (file.content_type or "").lower()
+    allowed_types = {"text/markdown", "text/plain", "application/octet-stream", ""}
+    if not (filename.endswith((".md", ".markdown")) or content_type in allowed_types):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Only Markdown files are supported",
+        )
+    raw = await file.read(markdown_import.MAX_IMPORT_BYTES + 1)
+    if len(raw) > markdown_import.MAX_IMPORT_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Markdown file is too large (max {markdown_import.MAX_IMPORT_BYTES} bytes)",
+        )
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="Markdown file must be UTF-8") from exc
+
+
+def _import_error_detail(error: markdown_import.ImportValidationError | str) -> str:
+    if isinstance(error, str):
+        return error
+    return "; ".join(f"{field}: {message}" for field, message in error.errors)
+
+
+async def _parse_and_resolve_import(
+    file: UploadFile,
+    db: AsyncSession,
+) -> tuple[markdown_import.ParsedImport, markdown_import.ResolvedImport]:
+    text = await _read_markdown_import(file)
+    parsed = markdown_import.parse_markdown_import(text)
+    resolved = await markdown_import.resolve_import(db, parsed)
+    return parsed, resolved
+
+
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@router.post("/posts/import/preview", response_model=PostImportPreview)
+async def admin_preview_post_import(
+    request: Request,  # noqa: ARG001
+    file: Annotated[UploadFile, File()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Validate a Markdown file and show the draft it would create."""
+    try:
+        parsed, _resolved = await _parse_and_resolve_import(file, db)
+    except markdown_import.ImportValidationError as exc:
+        raise HTTPException(status_code=422, detail=_import_error_detail(exc)) from exc
+    except markdown_import.ImportConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{exc}; edit the frontmatter slug and try again",
+        ) from exc
+    return PostImportPreview(
+        title=parsed.title,
+        slug=parsed.slug,
+        content=parsed.content,
+        category=parsed.category,
+        tags=parsed.tags,
+        series=parsed.series,
+    )
+
+
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@router.post(
+    "/posts/import",
+    response_model=AdminPostIdResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_import_post_markdown(
+    request: Request,  # noqa: ARG001
+    file: Annotated[UploadFile, File()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Create a draft from a validated Markdown file; never publishes."""
+    try:
+        parsed, resolved = await _parse_and_resolve_import(file, db)
+    except markdown_import.ImportValidationError as exc:
+        raise HTTPException(status_code=422, detail=_import_error_detail(exc)) from exc
+    except markdown_import.ImportConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{exc}; edit the frontmatter slug and try again",
+        ) from exc
+
+    post_data = PostCreate(
+        title=parsed.title,
+        slug=parsed.slug,
+        content=parsed.content,
+        published=False,
+        category_id=resolved.category_id,
+        series_id=resolved.series_id,
+        tags=resolved.tags,
+    )
+    try:
+        post = await posts_service.create_post(db, post_data, author_id=_current_user.id)
+    except ValueError as exc:
+        # A concurrent create can win the slug race after the pre-check.
+        if "already exists" in str(exc):
+            raise HTTPException(
+                status_code=409,
+                detail=f"{exc}; edit the frontmatter slug and try again",
+            ) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": post.id}
 
 
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")

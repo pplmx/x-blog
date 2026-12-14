@@ -25,6 +25,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.34",
     "pywebpush>=2.5.0",
+    "pyyaml>=6.0.4",
     "redis[hiredis]>=8.2.0",
     "sentry-sdk>=3.0.2",
     "slowapi>=0.1.10",
