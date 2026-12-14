@@ -60,7 +60,10 @@ jobs:
       - name: Backend tests with coverage
         run: |
           cd backend/nova
-          uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+          # xdist like the PostgreSQL job and `just test-backend`: conftest gives
+          # every worker its own SQLite file, so this is the same suite with the
+          # same coverage gate, just not on the critical path.
+          uv run pytest -n 8 --cov=app --cov-report=term-missing --cov-fail-under=80
 
   # Real deployment dialect; each xdist worker gets its own schema.
   backend-test-postgres:
