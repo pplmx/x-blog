@@ -252,7 +252,7 @@ jobs:
   # even without deploy credentials. The production target is Oracle Ampere
   # A1, and QEMU emulation crashes the Nuxt client build with SIGILL (exit 132).
   docker-build:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v7.0.1
 
