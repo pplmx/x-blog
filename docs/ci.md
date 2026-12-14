@@ -43,7 +43,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - The PostgreSQL job is the deployment-dialect gate. It exists because SQLite
   does not exercise tsvector, advisory locks, or the naive-UTC/String(N)
   behavior. `tests/conftest.py` gives each xdist worker its own schema, so `-n 8`
-  is safe and bounded.
+  is safe and bounded. Coverage is enforced once by the SQLite `backend-test`
+  job; this parity job runs `--no-cov` so the same 2k tests are not traced and
+  combined a second time.
 - E2E generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
   read/write rate limits, and polls `/health` after starting uvicorn. These are
   test-harness details, not production defaults.

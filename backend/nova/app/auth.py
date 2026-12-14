@@ -220,8 +220,16 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
 
 
+# Production keeps bcrypt's default cost (12). Tests lower it (see
+# tests/conftest.py) because the suite hashes the same fixture passwords
+# thousands of times; a lower test-only cost does not change the hash/verify
+# contract those tests assert. Clamp to bcrypt's valid range so a bad env value
+# fails loudly at import rather than at the first login.
+_BCRYPT_COST = max(4, min(31, int(os.environ.get("PASSWORD_HASH_COST", "12"))))
+
+
 def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=_BCRYPT_COST)).decode()
 
 
 def create_access_token(data: dict, token_version: int = 0) -> str:

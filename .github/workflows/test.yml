@@ -91,8 +91,11 @@ jobs:
       - name: Backend tests against PostgreSQL
         run: |
           cd backend/nova
+          # Dialect parity only: backend-test already enforces the coverage
+          # gate on the same suite, so tracing/combining a second coverage run
+          # here is pure overhead.
           TEST_DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
-          uv run pytest -n 8 --cov=app --cov-report=term-missing --cov-fail-under=80
+          uv run pytest -n 8 --no-cov
 
   valkey-integration:
     runs-on: ubuntu-latest

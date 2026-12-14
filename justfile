@@ -180,8 +180,10 @@ test-backend-seq:
 # Workers default to 8 (not -n auto): auto spawns one per core and can exceed
 # the server's max_connections on many-core boxes, e.g. 128 workers × 8 pooled
 # connections vs a 100-connection PostgreSQL. Override: just test-backend-postgres 16
+# Coverage is measured once by `just test-backend` (SQLite); this recipe is for
+# dialect parity, so --no-cov avoids tracing the same 2k tests a second time.
 test-backend-postgres WORKERS='8':
-    cd backend/nova && : "${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" && ./scripts/test_env.sh uv run pytest -n {{WORKERS}}
+    cd backend/nova && : "${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" && ./scripts/test_env.sh uv run pytest -n {{WORKERS}} --no-cov
 
 # Seed the scratch PostgreSQL perf database (PERF_DATABASE_URL, name ends _perf).
 perf-seed:

@@ -3,6 +3,9 @@ import os
 # Set test environment variables BEFORE importing app modules.
 # Rate limits must be raised before the limiter singleton is created.
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-testing-only")
+# Fixture users are hashed and verified in hundreds of tests; bcrypt cost 12
+# dominates setup time there. Cost 4 still exercises the real hash/verify path.
+os.environ["PASSWORD_HASH_COST"] = "4"
 os.environ.setdefault("RATE_LIMIT_AUTH_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_REGISTER_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_WRITE_PER_MINUTE", "9999")
@@ -183,6 +186,10 @@ def test_engine(worker_id: str) -> AsyncEngine | None:
         engine = create_async_engine(
             url,
             poolclass=NullPool,
+            # Tests do not need crash durability, and the suite's many small
+            # commits otherwise pay a WAL flush each time. JIT adds planning
+            # overhead to the short queries here. Both are test-engine-only.
+            connect_args={"server_settings": {"synchronous_commit": "off", "jit": "off"}},
         )
     else:
         db_name = f"test_{worker_id}.db" if worker_id else "test.db"
@@ -299,6 +306,15 @@ async def _purge_committed_rows(test_engine: AsyncEngine | None):
     yield
     if test_engine is None:
         return
+    if TEST_DATABASE_URL and "postgresql" in TEST_DATABASE_URL:
+        # One TRUNCATE round trip instead of one DELETE per table (~25): the
+        # per-table deletes dominated PG teardown and were pure network/parse
+        # overhead on an already-empty schema. No RESTART IDENTITY: the SQLite
+        # path preserved sequence values, so PG must too.
+        tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+        async with test_engine.begin() as conn:
+            await conn.execute(text(f"TRUNCATE TABLE {tables} CASCADE"))
+        return
     async with test_engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
@@ -318,7 +334,11 @@ async def pg_scratch_engine(worker_id: str) -> AsyncEngine | None:
         return
     schema = f"xblog_pgscratch_{(worker_id or 'master').lower()}"
     url = "postgresql+asyncpg://" + TEST_DATABASE_URL.split("://", 1)[1]
-    engine = create_async_engine(url, poolclass=NullPool)
+    engine = create_async_engine(
+        url,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"synchronous_commit": "off", "jit": "off"}},
+    )
 
     @event.listens_for(engine.sync_engine, "connect")
     def _pin_scratch(dbapi_connection, _connection_record):
