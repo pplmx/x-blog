@@ -4,6 +4,7 @@ import { ref } from "vue";
 import {
 	createAdminPost,
 	createPostPreviewLink,
+	fetchAdminPostMarkdown,
 	deleteAdminPost,
 	getAdminPost,
 	getAdminPostViewsTrend,
@@ -137,6 +138,14 @@ describe("admin post command", () => {
 
 		expect(commandCalls[0].path).toBe("/api/admin/posts/5");
 		expect(commandCalls[0].options.method).toBe("DELETE");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("downloads a post Markdown export as text", async () => {
+		await fetchAdminPostMarkdown(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/export");
+		expect(commandCalls[0].options.responseType).toBe("text");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 

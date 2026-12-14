@@ -67,6 +67,14 @@ export function getAdminPost(id: number): Promise<AdminPostDetail> {
 	});
 }
 
+/** Download one post as frontmatter + Markdown (text response). */
+export function fetchAdminPostMarkdown(id: number): Promise<string> {
+	return command<string>(`/api/admin/posts/${id}/export`, {
+		headers: adminAuthHeaders(),
+		responseType: "text",
+	});
+}
+
 /** A post's saved revision history (reactive setup read). */
 export function usePostRevisions(id: number) {
 	return query<PostRevisionSummary[]>(`/api/admin/posts/${id}/revisions`, {

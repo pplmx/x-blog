@@ -11,6 +11,7 @@ import type {
 import {
 	createAdminPost,
 	createPostPreviewLink,
+	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
 	getPostRevisions,
 	restorePostRevision,
@@ -107,6 +108,8 @@ const notifyMessage = ref<string | null>(null);
 const previewLinkLoading = ref(false);
 const previewLinkMessage = ref<string | null>(null);
 const previewLinkFailed = ref(false);
+const markdownExporting = ref(false);
+const markdownExportError = ref<string | null>(null);
 let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
 
 const previewable = computed(() => {
@@ -115,6 +118,29 @@ const previewable = computed(() => {
 	const at = parseApiDate(formData.value.publish_at ?? null);
 	return !!at && at.getTime() > Date.now();
 });
+
+async function exportMarkdown() {
+	const id = currentPostId.value;
+	if (!id || markdownExporting.value) return;
+	markdownExporting.value = true;
+	markdownExportError.value = null;
+	try {
+		const markdown = await fetchAdminPostMarkdown(id);
+		const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+		const url = URL.createObjectURL(blob);
+		const anchor = document.createElement("a");
+		anchor.href = url;
+		anchor.download = `${formData.value.slug || `post-${id}`}.md`;
+		document.body.appendChild(anchor);
+		anchor.click();
+		anchor.remove();
+		URL.revokeObjectURL(url);
+	} catch {
+		markdownExportError.value = t("admin.postEdit.exportMarkdownFailed");
+	} finally {
+		markdownExporting.value = false;
+	}
+}
 
 async function copyPreviewLink() {
 	const id = currentPostId.value;
@@ -1786,6 +1812,20 @@ function handleFileInput(e: Event) {
 				<button
 					v-if="currentPostId"
 					type="button"
+					:disabled="markdownExporting"
+					class="inline-flex items-center gap-2 px-6 py-3 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+					@click="exportMarkdown"
+				>
+					<Icon
+						:icon="markdownExporting ? 'lucide:loader-2' : 'lucide:download'"
+						class="w-4 h-4"
+						:class="{ 'animate-spin': markdownExporting }"
+					/>
+					{{ t("admin.postEdit.exportMarkdown") }}
+				</button>
+				<button
+					v-if="currentPostId"
+					type="button"
 					:disabled="previewLinkLoading || !previewable"
 					class="inline-flex items-center gap-2 px-6 py-3 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
 					:title="
@@ -1837,6 +1877,13 @@ function handleFileInput(e: Event) {
 					{{ t("common.action.cancel") }}
 				</button>
 			</div>
+			<p
+				v-if="markdownExportError"
+				role="alert"
+				class="mt-3 text-sm text-red-600 dark:text-red-400"
+			>
+				{{ markdownExportError }}
+			</p>
 			<p
 				v-if="previewLinkMessage"
 				:role="previewLinkFailed ? 'alert' : 'status'"

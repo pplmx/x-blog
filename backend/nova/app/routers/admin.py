@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
@@ -17,7 +17,7 @@ from app.auth import get_current_admin, get_current_superuser
 from app.database import get_db
 from app.exceptions import AppException
 from app.image_validation import MAX_SIZE
-from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_WRITE, client_rate_key, limiter
+from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_WRITE, client_rate_key, limiter
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
@@ -34,6 +34,7 @@ from app.schemas import (
     PostUpdate,
 )
 from app.services import admin as admin_service
+from app.services import markdown_export
 from app.services import posts as posts_service
 
 logger = logging.getLogger(__name__)
@@ -666,6 +667,31 @@ async def admin_get_post(
         "created_at": post.created_at.isoformat() if post.created_at else None,
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
     }
+
+
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+@router.get(
+    "/posts/{post_id}/export",
+    response_class=Response,
+    responses={200: {"content": {"text/markdown": {"schema": {"type": "string"}}}}},
+)
+async def admin_export_post_markdown(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Download one post as portable frontmatter + Markdown."""
+    post = await posts_service.get_post(db, post_id)
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+
+    filename = markdown_export.post_markdown_filename(post)
+    return Response(
+        content=markdown_export.render_post_markdown(post),
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")

@@ -82,6 +82,8 @@
 		"previewLinkCopied": "预览链接已复制，7 天内有效",
 		"previewLinkFailed": "无法生成预览链接，请稍后重试",
 		"previewLinkUnavailable": "仅草稿或定时发布的文章可生成预览链接",
+		"exportMarkdown": "导出 Markdown",
+		"exportMarkdownFailed": "导出失败，请稍后重试",
 		"readingTrend": {
 			"title": "阅读趋势（30 天）",
 			"total": "近 30 天 {total} 次阅读",

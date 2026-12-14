@@ -1,0 +1,61 @@
+"""Portable one-post Markdown export (the v0.3.0 frontmatter contract).
+
+The contract is intentionally small: stable natural keys and the exact stored
+Markdown body. Importing the file will resolve the category by name, tags by
+name, and series by slug; no database IDs or private admin fields belong in the
+file. JSON-encoded strings are valid YAML scalars, so we can emit safe YAML
+without adding a YAML serializer dependency.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+from app import models
+from app.repositories._base import post_status
+
+
+def _yaml_scalar(value: str) -> str:
+    """A JSON string is a valid YAML double-quoted scalar (and escapes newlines)."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _iso_utc(value: datetime) -> str:
+    """IANA-safe ISO 8601; SQLite stores UTC-naive datetimes."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.isoformat()
+
+
+def post_markdown_filename(post: models.Post) -> str:
+    """Stable download name; slugs are validated, but never trust path separators."""
+    return f"{post.slug.replace('/', '-')}.md"
+
+
+def render_post_markdown(post: models.Post) -> str:
+    """Frontmatter + the post's Markdown body, byte-for-byte after the delimiter.
+
+    Field rules:
+    - title/slug/status always present
+    - category by name when assigned
+    - tags by name, always present (empty list when none)
+    - series by slug when assigned
+    - published_at is the stored ``publish_at`` when present (ISO 8601 UTC)
+    """
+    lines = [
+        "---",
+        f"title: {_yaml_scalar(post.title)}",
+        f"slug: {_yaml_scalar(post.slug)}",
+        f"status: {_yaml_scalar(post_status(post))}",
+    ]
+    if post.category:
+        lines.append(f"category: {_yaml_scalar(post.category.name)}")
+    tags = sorted(tag.name for tag in post.tags)
+    lines.append(f"tags: [{', '.join(_yaml_scalar(tag) for tag in tags)}]")
+    if post.series:
+        lines.append(f"series: {_yaml_scalar(post.series.slug)}")
+    if post.publish_at:
+        lines.append(f"published_at: {_yaml_scalar(_iso_utc(post.publish_at))}")
+    lines.append("---")
+    return "\n".join(lines) + "\n" + post.content

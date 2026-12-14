@@ -39,6 +39,7 @@ const {
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
 	mockCreatePostPreviewLink,
+	mockFetchAdminPostMarkdown,
 	mockUpdateAdminPost,
 	mockNotifyPushSubscribers,
 	mockFetchPostRevisions,
@@ -53,6 +54,7 @@ const {
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
+	mockFetchAdminPostMarkdown: vi.fn(),
 	mockUpdateAdminPost: vi.fn(),
 	mockNotifyPushSubscribers: vi.fn(),
 	mockFetchPostRevisions: vi.fn(),
@@ -73,6 +75,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
 	createPostPreviewLink: mockCreatePostPreviewLink,
+	fetchAdminPostMarkdown: mockFetchAdminPostMarkdown,
 	updateAdminPost: mockUpdateAdminPost,
 	getPostRevisions: mockFetchPostRevisions,
 	restorePostRevision: mockRestorePostRevision,
@@ -452,6 +455,52 @@ describe("Admin Post Editor Page", () => {
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);
 			expect(wrapper.text()).toContain("编辑文章");
+		});
+
+		it("downloads a Markdown export for an existing post", async () => {
+			mockFetchAdminPostMarkdown.mockResolvedValue("---\ntitle: Export\n---\nbody");
+			const createObjectURL = vi.fn(() => "blob:markdown");
+			const revokeObjectURL = vi.fn();
+			const originalURL = globalThis.URL;
+			vi.stubGlobal("URL", { ...originalURL, createObjectURL, revokeObjectURL });
+			const click = vi
+				.spyOn(HTMLAnchorElement.prototype, "click")
+				.mockImplementation(() => undefined);
+			try {
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+
+				const exportButton = wrapper
+					.findAll("button")
+					.find((button) => button.text().includes("导出 Markdown"));
+				expect(exportButton).toBeDefined();
+				await exportButton?.trigger("click");
+				await flushPromises();
+
+				expect(mockFetchAdminPostMarkdown).toHaveBeenCalledWith(1);
+				expect(createObjectURL).toHaveBeenCalled();
+				expect(click).toHaveBeenCalled();
+				expect(revokeObjectURL).toHaveBeenCalledWith("blob:markdown");
+			} finally {
+				click.mockRestore();
+				vi.stubGlobal("URL", originalURL);
+			}
+		});
+
+		it("shows an inline error when the Markdown export fails", async () => {
+			mockFetchAdminPostMarkdown.mockRejectedValue(new Error("offline"));
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const exportButton = wrapper
+				.findAll("button")
+				.find((button) => button.text().includes("导出 Markdown"));
+			await exportButton?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("导出失败，请稍后重试");
 		});
 
 		it("copies a read-only preview link for a draft", async () => {
