@@ -202,7 +202,9 @@ unset ADMIN_PASSWORD
 | `SERVER_KNOWN_HOSTS` | `ssh-keyscan -H <公网 IP>` 的输出，先核对主机指纹         |
 
 然后在 `production` environment 上限制为 `main` 分支（可选加 required
-reviewers）。`main` 已有保护规则，必须 PR + Test 全绿才能合并。
+reviewers）。`main` 的保护规则：外部 PR 必须 Test 全绿；维护者可直接
+push（本地 pre-push 会跑 `just ci`）。禁止 merge commit，只允许 rebase 或
+squash，保持线性历史。
 
 设置 secrets 后，重新运行最近一次 `Deploy`（它会部署该次 `Test` 对应的
 commit；若该 commit 已不是 `origin/main`，远端脚本会跳过），或通过 PR

@@ -64,8 +64,10 @@ production only after a successful `Test`, so a red build stalls the pipeline.
    release log stays bilingual — the same English/中文 pairing as the READMEs.
    Both files must pass `rumdl`.
 
-5. **Open a release preparation PR** (`chore(release): prepare vx.y.z`) with the
-   version bump + CHANGELOG, and merge it once the `Test` workflow is green.
+5. **Land the release preparation on `main`.** Maintainers can commit and push
+   directly; the pre-push hook runs `just ci`. External contributions must open
+   a PR and pass the `Test` workflow. Only rebase or squash merges are allowed —
+   merge commits are disabled and `main` requires a linear history.
 
 6. **Tag and push.**
 
@@ -90,7 +92,12 @@ production only after a successful `Test`, so a red build stalls the pipeline.
 
 ## Branch protection & deploy requirements
 
-- `main` requires the `Test` workflow to pass before merge.
+- `main` requires the `Test` workflow for pull requests from non-admins.
+  Repository administrators can push directly; the installed pre-push hook runs
+  `just ci` before the push. Because that bypass is intentional, direct pushes
+  must stay linear and must never use `--no-verify`.
+- Merge commits are disabled at the repository level; only rebase and squash
+  merges are allowed, and `main` requires a linear history.
 - `production` is a protected environment restricted to `main`; the `Deploy`
   workflow builds and pushes `ghcr.io/.../backend|frontend@<sha>` images and
   rolls them via SSH to `/opt/x-blog` (`docker compose pull` + `up -d`).
@@ -99,10 +106,11 @@ production only after a successful `Test`, so a red build stalls the pipeline.
 
 ## Hotfixes
 
-For an urgent production fix, follow the same checklist on a branch cut from
-`main`, open a PR (the `Test` workflow runs), and merge it — production picks
-it up from the next green `main`. Do not tag from a hotfix branch; the release
-tag must be on `main`.
+For an urgent production fix, cut a branch from `main` and open a PR (the
+`Test` workflow runs), or commit directly on `main` as the maintainer and let
+the pre-push hook and post-push `Test` verify it. Production picks it up from
+the next green `main`. Do not tag from a hotfix branch; the release tag must be
+on `main`.
 
 ## References
 
