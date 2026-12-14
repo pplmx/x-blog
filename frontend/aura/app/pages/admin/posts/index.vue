@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { AdminPost } from "~~/api/admin/posts";
-import { cloneAdminPost, deleteAdminPost, useAdminPosts } from "~~/api/admin/posts";
+import {
+	batchUpdateAdminPostStatus,
+	cloneAdminPost,
+	deleteAdminPost,
+	useAdminPosts,
+} from "~~/api/admin/posts";
+import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
@@ -43,12 +49,61 @@ const isDeleting = ref(false);
 const isCloningId = ref<number | null>(null);
 const deleteError = ref<string | null>(null);
 const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+const selectedIds = ref<Set<number>>(new Set());
+const isBulkUpdating = ref(false);
+const bulkError = ref<string | null>(null);
+const bulkSuccess = ref<string | null>(null);
+
+function toggleSelect(id: number) {
+	const next = new Set(selectedIds.value);
+	if (next.has(id)) next.delete(id);
+	else next.add(id);
+	selectedIds.value = next;
+}
+
+function toggleSelectAll() {
+	if (selectedIds.value.size === posts.value.length && posts.value.length > 0) {
+		selectedIds.value = new Set();
+		return;
+	}
+	selectedIds.value = new Set(posts.value.map((post) => post.id));
+}
+
+function clearSelection() {
+	selectedIds.value = new Set();
+	bulkError.value = null;
+	bulkSuccess.value = null;
+}
+
+async function bulkSetStatus(status: "draft" | "published") {
+	if (isBulkUpdating.value || selectedIds.value.size === 0) return;
+	const ids = Array.from(selectedIds.value);
+	isBulkUpdating.value = true;
+	bulkError.value = null;
+	bulkSuccess.value = null;
+	try {
+		const result = await batchUpdateAdminPostStatus(ids, status);
+		selectedIds.value = new Set();
+		bulkSuccess.value =
+			status === "published"
+				? t("admin.postsList.bulkPublished", { n: result.updated })
+				: t("admin.postsList.bulkDrafted", { n: result.updated });
+		await refresh();
+	} catch (e) {
+		bulkError.value = apiErrorMessage(e, t("admin.postsList.bulkUpdateFailed"));
+	} finally {
+		isBulkUpdating.value = false;
+	}
+}
 
 // A failed delete's banner must not linger as a stale claim over a later,
 // unrelated filtered list — any search/status/page change clears it (deep-dive
 // finding; same hygiene rule as the comments page's resetFeedback).
 watch(queryParams, () => {
 	deleteError.value = null;
+	selectedIds.value = new Set();
+	bulkError.value = null;
+	bulkSuccess.value = null;
 });
 
 // Debounced search: typing updates searchInput immediately (the box stays
@@ -106,6 +161,9 @@ async function handleDelete(id: number) {
 	if (isDeleting.value) return; // single-flight
 	if (!confirm(t("admin.postsList.confirmDelete"))) return;
 	isDeleting.value = true;
+	const remaining = new Set(selectedIds.value);
+	remaining.delete(id);
+	selectedIds.value = remaining;
 	deleteError.value = null;
 	try {
 		await deleteAdminPost(id);
@@ -222,6 +280,57 @@ function displayDate(post: AdminPost): string {
 			class="mb-4 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-sm text-red-600 dark:text-red-400"
 		>
 			{{ deleteError }}
+		</div>
+
+		<div
+			v-if="selectedIds.size > 0"
+			class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-900/20 px-4 py-3"
+		>
+			<span class="text-sm text-blue-800 dark:text-blue-300">
+				{{ t("admin.postsList.selectedCount", { n: selectedIds.size }) }}
+			</span>
+			<button
+				type="button"
+				:disabled="isBulkUpdating"
+				class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+				@click="bulkSetStatus('published')"
+			>
+				{{ t("admin.postsList.publishSelected") }}
+			</button>
+			<button
+				type="button"
+				:disabled="isBulkUpdating"
+				class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-50 transition-colors"
+				@click="bulkSetStatus('draft')"
+			>
+				{{ t("admin.postsList.draftSelected") }}
+			</button>
+			<button
+				type="button"
+				:disabled="isBulkUpdating"
+				class="px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 rounded-lg hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50 transition-colors"
+				@click="clearSelection"
+			>
+				{{ t("common.action.cancel") }}
+			</button>
+			<span v-if="isBulkUpdating" class="text-xs text-blue-700 dark:text-blue-300">
+				{{ t("admin.postsList.bulkUpdating") }}
+			</span>
+		</div>
+
+		<div
+			v-if="bulkError"
+			role="alert"
+			class="mb-4 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-sm text-red-600 dark:text-red-400"
+		>
+			{{ bulkError }}
+		</div>
+		<div
+			v-if="bulkSuccess"
+			role="status"
+			class="mb-4 px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-sm text-emerald-700 dark:text-emerald-300"
+		>
+			{{ bulkSuccess }}
 		</div>
 
 		<div class="flex flex-col sm:flex-row gap-3 mb-4">
@@ -348,6 +457,18 @@ function displayDate(post: AdminPost): string {
 						<tr
 							class="bg-gradient-to-r from-gray-50 dark:from-gray-800 to-white dark:to-gray-950 border-b border-gray-100 dark:border-gray-800"
 						>
+							<th scope="col" class="px-4 py-4">
+								<input
+									type="checkbox"
+									class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+									:aria-label="t('admin.postsList.selectAll')"
+									:checked="
+										posts.length > 0 && selectedIds.size > 0 && selectedIds.size === posts.length
+									"
+									:indeterminate="selectedIds.size > 0 && selectedIds.size < posts.length"
+									@change="toggleSelectAll"
+								/>
+							</th>
 							<th
 								scope="col"
 								class="px-5 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider"
@@ -392,6 +513,15 @@ function displayDate(post: AdminPost): string {
 							:key="post.id"
 							class="hover:bg-gradient-to-r hover:from-blue-50/50 hover:to-indigo-50/50 dark:hover:from-blue-900/10 dark:hover:to-indigo-900/10 transition-colors"
 						>
+							<td class="px-4 py-4">
+								<input
+									type="checkbox"
+									class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+									:aria-label="t('admin.postsList.selectRow', { title: post.title })"
+									:checked="selectedIds.has(post.id)"
+									@change="toggleSelect(post.id)"
+								/>
+							</td>
 							<td class="px-5 py-4">
 								<NuxtLink
 									:to="`/admin/posts/${post.id}`"

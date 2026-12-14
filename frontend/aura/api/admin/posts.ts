@@ -14,6 +14,8 @@ export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
 export type AdminPostImportPreview = Schema<"PostImportPreview">;
 
+export type AdminPostBatchStatusResponse = Schema<"AdminPostBatchStatusResponse">;
+
 export type PostCreate = Schema<"PostCreate">;
 
 export type PostUpdate = Schema<"PostUpdate">;
@@ -159,6 +161,18 @@ export function deleteAdminPost(id: number): Promise<void> {
 	return command<void>(`/api/admin/posts/${id}`, {
 		method: "DELETE",
 		headers: adminAuthHeaders(),
+	});
+}
+
+/** Atomically publish or draft up to 100 selected posts. */
+export function batchUpdateAdminPostStatus(
+	ids: number[],
+	status: "draft" | "published",
+): Promise<AdminPostBatchStatusResponse> {
+	return command<AdminPostBatchStatusResponse>("/api/admin/posts/bulk/status", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { ids, status },
 	});
 }
 

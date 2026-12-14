@@ -501,6 +501,29 @@
         "title": "AdminPageDetail",
         "type": "object"
       },
+      "AdminPostBatchStatusResponse": {
+        "properties": {
+          "drafted": {
+            "title": "Drafted",
+            "type": "integer"
+          },
+          "published": {
+            "title": "Published",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated",
+          "published",
+          "drafted"
+        ],
+        "title": "AdminPostBatchStatusResponse",
+        "type": "object"
+      },
       "AdminPostDetail": {
         "description": "The editor's full post payload.",
         "properties": {
@@ -1622,6 +1645,33 @@
           "ids"
         ],
         "title": "BatchDeleteRequest",
+        "type": "object"
+      },
+      "BatchPostStatusRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "status"
+        ],
+        "title": "BatchPostStatusRequest",
         "type": "object"
       },
       "BlockedReaderItem": {
@@ -10013,6 +10063,53 @@
           }
         ],
         "summary": "Admin Create Post",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/bulk/status": {
+      "post": {
+        "description": "Publish or draft up to 100 selected posts atomically.",
+        "operationId": "admin_bulk_post_status_api_admin_posts_bulk_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchPostStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostBatchStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Bulk Post Status",
         "tags": [
           "admin"
         ]

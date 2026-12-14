@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import { ref } from "vue";
 
 import {
+	batchUpdateAdminPostStatus,
 	createAdminPost,
 	createPostPreviewLink,
 	fetchAdminPostMarkdown,
@@ -149,6 +150,18 @@ describe("admin post command", () => {
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/export");
 		expect(commandCalls[0].options.responseType).toBe("text");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("posts a bounded bulk status payload", async () => {
+		await batchUpdateAdminPostStatus([3, 4], "published");
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/bulk/status");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+		expect(commandCalls[0].options.body).toEqual({ ids: [3, 4], status: "published" });
 	});
 
 	it("previews and imports Markdown as multipart uploads", async () => {

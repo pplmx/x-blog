@@ -575,6 +575,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/bulk/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Bulk Post Status
+         * @description Publish or draft up to 100 selected posts atomically.
+         */
+        post: operations["admin_bulk_post_status_api_admin_posts_bulk_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/import": {
         parameters: {
             query?: never;
@@ -4638,6 +4658,15 @@ export interface components {
             /** Updated At */
             updated_at?: string | null;
         };
+        /** AdminPostBatchStatusResponse */
+        AdminPostBatchStatusResponse: {
+            /** Drafted */
+            drafted: number;
+            /** Published */
+            published: number;
+            /** Updated */
+            updated: number;
+        };
         /**
          * AdminPostDetail
          * @description The editor's full post payload.
@@ -5075,6 +5104,16 @@ export interface components {
         BatchDeleteRequest: {
             /** Ids */
             ids: number[];
+        };
+        /** BatchPostStatusRequest */
+        BatchPostStatusRequest: {
+            /** Ids */
+            ids: number[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published";
         };
         /**
          * BlockedReaderItem
@@ -9063,6 +9102,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPostIdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_bulk_post_status_api_admin_posts_bulk_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchPostStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostBatchStatusResponse"];
                 };
             };
             /** @description Validation Error */

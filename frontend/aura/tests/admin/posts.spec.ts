@@ -4,16 +4,19 @@ import { ref } from "vue";
 import { resetAdminPostListState } from "~~/composables/adminPostListState";
 import { mountWithSuspense } from "./helpers.ts";
 
-const { mockFetchAdminPosts, mockDeleteAdminPost, mockCloneAdminPost } = vi.hoisted(() => ({
-	mockFetchAdminPosts: vi.fn(),
-	mockDeleteAdminPost: vi.fn(),
-	mockCloneAdminPost: vi.fn(),
-}));
+const { mockFetchAdminPosts, mockDeleteAdminPost, mockCloneAdminPost, mockBatchUpdateStatus } =
+	vi.hoisted(() => ({
+		mockFetchAdminPosts: vi.fn(),
+		mockDeleteAdminPost: vi.fn(),
+		mockCloneAdminPost: vi.fn(),
+		mockBatchUpdateStatus: vi.fn(),
+	}));
 
 vi.mock("~~/api/admin/posts", () => ({
 	useAdminPosts: mockFetchAdminPosts,
 	deleteAdminPost: mockDeleteAdminPost,
 	cloneAdminPost: mockCloneAdminPost,
+	batchUpdateAdminPostStatus: mockBatchUpdateStatus,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -223,6 +226,72 @@ describe("Admin Posts Page", () => {
 			const wrapper = await mountWithSuspense(PostsPage);
 			expect(wrapper.text()).toContain("First Post");
 			expect(wrapper.text()).toContain("Draft Post");
+		});
+
+		it("selects a row and bulk publishes it", async () => {
+			mockBatchUpdateStatus.mockResolvedValue({ updated: 1, published: 1, drafted: 0 });
+			const refresh = vi.fn();
+			mockFetchAdminPosts.mockReturnValue({
+				data: ref(mockResponse),
+				pending: ref(false),
+				error: ref(null),
+				refresh,
+			});
+
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			expect(wrapper.text()).toContain("已选择 1 篇");
+
+			const publish = wrapper.findAll("button").find((button) => button.text() === "发布");
+			await publish?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateStatus).toHaveBeenCalledWith([1], "published");
+			expect(refresh).toHaveBeenCalled();
+			expect(wrapper.text()).toContain("已发布 1 篇文章");
+			expect(wrapper.text()).not.toContain("已选择 1 篇");
+		});
+
+		it("selects all rows on the page and bulk drafts them", async () => {
+			mockBatchUpdateStatus.mockResolvedValue({ updated: 4, published: 0, drafted: 4 });
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+
+			await wrapper.find('input[aria-label="全选本页"]').setValue(true);
+			expect(wrapper.text()).toContain("已选择 4 篇");
+			const draft = wrapper.findAll("button").find((button) => button.text() === "转为草稿");
+			await draft?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateStatus).toHaveBeenCalledWith([1, 2, 3, 4], "draft");
+			expect(wrapper.text()).toContain("已将 4 篇文章转为草稿");
+		});
+
+		it("clears the selection when the list filters change", async () => {
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			expect(wrapper.text()).toContain("已选择 1 篇");
+
+			await wrapper.find("select").setValue("draft");
+			await flushPromises();
+			expect(wrapper.text()).not.toContain("已选择 1 篇");
+		});
+
+		it("surfaces a bulk update error and keeps the selection", async () => {
+			mockBatchUpdateStatus.mockRejectedValue({
+				data: { error: { message: "Post(s) not found: [999]" } },
+			});
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			const publish = wrapper.findAll("button").find((button) => button.text() === "发布");
+			await publish?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("Post(s) not found: [999]");
+			expect(wrapper.text()).toContain("已选择 1 篇");
 		});
 
 		it("renders published status for published posts", async () => {

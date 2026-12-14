@@ -1116,6 +1116,17 @@ async def admin_list_comments(
     return await admin_service.list_comments(db, post_id, is_approved, q, date_from, date_to, flagged, page, limit)
 
 
+class BatchPostStatusRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=100)
+    status: Literal["draft", "published"]
+
+
+class AdminPostBatchStatusResponse(BaseModel):
+    updated: int
+    published: int
+    drafted: int
+
+
 class BatchApproveRequest(BaseModel):
     # Cap the batch so one request cannot touch an unbounded number of rows.
     ids: list[int] = Field(max_length=100)
@@ -1139,6 +1150,21 @@ async def admin_batch_approve_comments(
 class BatchDeleteRequest(BaseModel):
     # Cap the batch so one request cannot touch an unbounded number of rows.
     ids: list[int] = Field(max_length=100)
+
+
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@router.post("/posts/bulk/status", response_model=AdminPostBatchStatusResponse)
+async def admin_bulk_post_status(
+    request: Request,  # noqa: ARG001
+    body: BatchPostStatusRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Publish or draft up to 100 selected posts atomically."""
+    try:
+        return await admin_service.bulk_set_post_status(db, body.ids, body.status, logger)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")

@@ -90,6 +90,7 @@ __all__ = [
     "batch_approve_comments",
     "boolean_setting",
     "bulk_delete_comments",
+    "bulk_set_post_status",
     "change_password",
     "clone_post",
     "create_category",
@@ -139,6 +140,58 @@ async def notify_post_published(db, post, logger) -> None:
     await record_new_post_notifications(db, post)
     await dispatch_new_post(db, post, logger)
     await dispatch_newsletter_new_post(db, post, logger)
+
+
+async def bulk_set_post_status(
+    db: AsyncSession,
+    ids: list[int],
+    target: str,
+    logger: logging.Logger,
+) -> dict:
+    """Set many posts to draft/published in one all-or-nothing transaction.
+
+    Publishing is an immediate transition: a draft/scheduled post whose
+    publish_at is missing or in the future is stamped ``now`` so it becomes
+    visible (not silently scheduled). Drafting preserves the stored date, the
+    same contract as the single-post editor. Notifications run best-effort
+    after the commit so a fan-out failure cannot roll back a valid bulk write.
+    """
+    unique_ids = list(dict.fromkeys(ids))
+    posts = (await db.execute(select(models.Post).where(models.Post.id.in_(unique_ids)))).scalars().all()
+    found_ids = {post.id for post in posts}
+    missing = [post_id for post_id in unique_ids if post_id not in found_ids]
+    if missing:
+        raise ValueError(f"Post(s) not found: {missing}")
+
+    now = utc_now_naive()
+    newly_visible: list[models.Post] = []
+    if target == "published":
+        for post in posts:
+            was_visible = is_publicly_visible(post)
+            post.published = True
+            if not was_visible:
+                if post.publish_at is None or post.publish_at > now:
+                    post.publish_at = now
+                newly_visible.append(post)
+    else:
+        for post in posts:
+            post.published = False
+
+    await db.commit()
+    clear_posts_list_cache()
+
+    for post in newly_visible:
+        try:
+            await db.refresh(post)
+            await notify_post_published(db, post, logger)
+        except Exception:  # fan-out is best-effort after commit
+            logger.exception("bulk_post_publish_notify_failed", extra={"post_id": post.id})
+
+    return {
+        "updated": len(posts),
+        "published": len(posts) if target == "published" else 0,
+        "drafted": len(posts) if target == "draft" else 0,
+    }
 
 
 async def update_post(
