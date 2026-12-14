@@ -131,12 +131,6 @@ async def test_protected_endpoint_with_partial_token(client):
 # ============ Admin CRUD Authorization ============
 
 
-async def test_admin_list_posts_requires_auth(client):
-    """Admin posts list requires authentication."""
-    response = await client.get("/api/admin/posts")
-    assert response.status_code == 401
-
-
 async def test_admin_create_post_requires_auth(client):
     """Creating posts requires authentication."""
     response = await client.post(

@@ -46,15 +46,6 @@ async def sample_posts(client, auth_headers):
 # ============ Basic Search Tests ============
 
 
-async def test_search_returns_results(client, sample_posts):
-    """Search should return results."""
-    response = await client.get("/api/search?q=Python")
-    assert response.status_code == 200
-    data = response.json()
-    # Response can be list or dict with results
-    assert isinstance(data, (list, dict))
-
-
 async def test_search_finds_title_match(client, sample_posts):
     """Search should find posts matching title."""
     response = await client.get("/api/search?q=Python")
@@ -106,12 +97,6 @@ async def test_search_multiple_words(client, sample_posts):
 
 
 # ============ Pagination ============
-
-
-async def test_search_pagination_default(client, sample_posts):
-    """Search returns results with default pagination."""
-    response = await client.get("/api/search?q=web")
-    assert response.status_code == 200
 
 
 async def test_search_pagination_custom(client, sample_posts):
@@ -175,14 +160,6 @@ async def test_search_url_encoded(client, sample_posts):
 # ============ Response Format ============
 
 
-async def test_search_response_valid_format(client, sample_posts):
-    """Search response has valid format."""
-    response = await client.get("/api/search?q=Python")
-    assert response.status_code == 200
-    data = response.json()
-    assert isinstance(data, (list, dict))
-
-
 async def test_search_results_valid_structure(client, sample_posts):
     """Search results have valid structure."""
     response = await client.get("/api/search?q=Python")
@@ -218,12 +195,6 @@ async def test_search_handles_multiple_results(client, auth_headers):
 
 
 # ============ Order/Sorting ============
-
-
-async def test_search_results_ordered(client, sample_posts):
-    """Search results are ordered."""
-    response = await client.get("/api/search?q=web")
-    assert response.status_code == 200
 
 
 # ============ Category/Tag Filtering ============

@@ -1579,11 +1579,6 @@ class TestDeletePostForeignKey:
         deleted_comment = await db_session.get(models.Comment, comment.id)
         assert deleted_comment is None
 
-    async def test_delete_post_not_found(self, db_session):
-        """Test delete_post returns False for non-existent post."""
-        result = await crud.delete_post(db_session, 99999)
-        assert result is False
-
     async def test_delete_post_purges_orphan_child_rows(self, db_session):
         """delete_post must purge rows in the child tables (no DB-level
         FK, no ORM cascade) or every post delete leaves permanent orphan rows

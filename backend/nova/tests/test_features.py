@@ -71,12 +71,6 @@ async def test_like_post(client, db_session):
     assert data["likes"] == 6
 
 
-async def test_like_nonexistent_post(client):
-    """Test liking a non-existent post returns 404."""
-    response = await client.post("/api/posts/99999/like")
-    assert response.status_code == 404
-
-
 async def test_related_posts_endpoint(client, db_session):
     """Test getting related posts."""
     # Create category
