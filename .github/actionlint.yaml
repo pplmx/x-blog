@@ -1,0 +1,9 @@
+# ubuntu-26.04-arm is a GA GitHub-hosted runner:
+# https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+# actionlint 1.7.12's built-in label list predates it (rhysd/actionlint#743).
+# Ignore only that diagnostic until the pinned actionlint release knows the
+# label. This is not a general runner allowlist.
+paths:
+  ".github/workflows/*.{yml,yaml}":
+    ignore:
+      - 'label "ubuntu-26.04-arm" is unknown'
