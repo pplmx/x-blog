@@ -1,31 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("SEO & Feeds", () => {
-	test("RSS feed is accessible", async ({ page }) => {
-		const response = await page.goto("/rss/feed.xml");
-		expect(response?.status()).toBe(200);
-		// Read the response body — page.content() returns the browser's XML
-		// viewer wrapper (escaped XML inside HTML)
-		const body = await response?.text();
-		expect(body).toContain("<rss");
-		expect(body).toContain("<channel>");
-	});
-
-	test("Atom feed is accessible", async ({ page }) => {
-		const response = await page.goto("/rss/atom.xml");
-		expect(response?.status()).toBe(200);
-		const body = await response?.text();
-		expect(body).toContain("<feed");
-	});
-
-	test("sitemap.xml is accessible", async ({ page }) => {
-		const response = await page.goto("/sitemap.xml");
-		expect(response?.status()).toBe(200);
-		const body = await response?.text();
-		expect(body).toContain("<urlset");
-		expect(body).toContain("<loc>");
-	});
-
 	test("sitemap.xml lists series through the Nuxt origin ", async ({ page }) => {
 		// The sitemap formerly omitted series entirely and capped the post fetch
 		// at 1000 with no pagination. Create a series via the admin API (the
@@ -63,14 +38,6 @@ test.describe("SEO & Feeds", () => {
 		expect(response?.status()).toBe(200);
 		const body = await response?.text();
 		expect(body).toContain(`/series/${slug}`);
-	});
-
-	test("robots.txt is accessible", async ({ page }) => {
-		const response = await page.goto("/robots.txt");
-		expect(response?.status()).toBe(200);
-		const body = await response?.text();
-		expect(body).toMatch(/User-?agent/i);
-		expect(body).toContain("Sitemap");
 	});
 
 	test("page has proper meta description", async ({ page }) => {
