@@ -38,6 +38,7 @@ const {
 	mockFetchAdminPost,
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
+	mockCreatePostPreviewLink,
 	mockUpdateAdminPost,
 	mockNotifyPushSubscribers,
 	mockFetchPostRevisions,
@@ -51,6 +52,7 @@ const {
 	mockFetchAdminPost: vi.fn(),
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
+	mockCreatePostPreviewLink: vi.fn(),
 	mockUpdateAdminPost: vi.fn(),
 	mockNotifyPushSubscribers: vi.fn(),
 	mockFetchPostRevisions: vi.fn(),
@@ -70,6 +72,7 @@ vi.mock("~~/api/admin/push", () => ({
 vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
+	createPostPreviewLink: mockCreatePostPreviewLink,
 	updateAdminPost: mockUpdateAdminPost,
 	getPostRevisions: mockFetchPostRevisions,
 	restorePostRevision: mockRestorePostRevision,
@@ -194,6 +197,11 @@ function setupMocks() {
 		refresh: vi.fn(),
 	});
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
+	mockCreatePostPreviewLink.mockResolvedValue({
+		token: "preview-token",
+		path: "/preview/preview-token",
+		expires_at: "2026-12-21T00:00:00Z",
+	});
 	mockUpdateAdminPost.mockResolvedValue({ id: 1 });
 	mockFetchPostViewsTrend.mockResolvedValue(null);
 }
@@ -444,6 +452,37 @@ describe("Admin Post Editor Page", () => {
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);
 			expect(wrapper.text()).toContain("编辑文章");
+		});
+
+		it("copies a read-only preview link for a draft", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const writeText = vi.fn().mockResolvedValue(undefined);
+			Object.defineProperty(navigator, "clipboard", {
+				value: { writeText },
+				configurable: true,
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const previewButton = wrapper
+				.findAll("button")
+				.find((button) => button.text().includes("复制预览链接"));
+			expect(previewButton).toBeDefined();
+			expect(previewButton?.attributes("disabled")).toBeUndefined();
+			await previewButton?.trigger("click");
+			await flushPromises();
+
+			expect(mockCreatePostPreviewLink).toHaveBeenCalledWith(1);
+			expect(writeText).toHaveBeenCalledWith(
+				new URL("/preview/preview-token", window.location.origin).toString(),
+			);
+			expect(wrapper.text()).toContain("预览链接已复制");
 		});
 
 		it("renders the 30-day reading trend for an existing post", async () => {

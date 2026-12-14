@@ -3,6 +3,7 @@ import { ref } from "vue";
 
 import {
 	createAdminPost,
+	createPostPreviewLink,
 	deleteAdminPost,
 	getAdminPost,
 	getAdminPostViewsTrend,
@@ -136,6 +137,14 @@ describe("admin post command", () => {
 
 		expect(commandCalls[0].path).toBe("/api/admin/posts/5");
 		expect(commandCalls[0].options.method).toBe("DELETE");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("creates a preview link with an admin POST", async () => {
+		await createPostPreviewLink(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/preview-link");
+		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 

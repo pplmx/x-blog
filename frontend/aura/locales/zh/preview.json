@@ -3,6 +3,10 @@
 		"seoTitle": "文章预览 — X-Blog",
 		"back": "返回文章列表",
 		"badge": "预览（尚未发布）",
-		"loadFailed": "无法加载文章进行预览"
+		"loadFailed": "无法加载文章进行预览",
+		"readOnlyBadge": "只读预览",
+		"readOnlyNote": "这是私密预览链接，文章尚未发布，请勿分享。",
+		"linkInvalid": "预览链接无效或已过期",
+		"backHome": "返回首页"
 	}
 }

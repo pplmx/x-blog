@@ -67,6 +67,16 @@ export function usePosts(
 	);
 }
 
+export function usePreviewPost(
+	token: string | Getter<string>,
+	options: ApiQueryOptions<Post> = {},
+) {
+	const read = () => (typeof token === "function" ? token() : unref(token));
+	const path = () => `/api/preview/posts/${encodeURIComponent(read() ?? "")}`;
+	const hasToken = computed(() => String(read() ?? "").trim().length > 0);
+	return query<Post>(path, { enabled: hasToken, ...options });
+}
+
 export function usePost(
 	slugOrId: string | number | Getter<string | number>,
 	options: ApiQueryOptions<Post> = {},

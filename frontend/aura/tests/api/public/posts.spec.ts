@@ -8,6 +8,7 @@ import {
 	usePopularPosts,
 	usePost,
 	usePostArchive,
+	usePreviewPost,
 	usePostSearch,
 	usePosts,
 	useRelatedPosts,
@@ -58,6 +59,18 @@ describe("public posts queries", () => {
 		expect(path()).toBe("/api/search?q=vue+%26+nuxt&page=1&limit=5&sort=views");
 		q = "fast api";
 		expect(path()).toBe("/api/search?q=fast+api&page=1&limit=5&sort=views");
+	});
+
+	it("builds an encoded preview path and disables a blank token", () => {
+		const token = ref("abc/def");
+		usePreviewPost(() => token.value);
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/preview/posts/abc%2Fdef");
+		const enabled = queryCalls[0].options.enabled as { value: boolean };
+		expect(enabled.value).toBe(true);
+		token.value = "   ";
+		expect(enabled.value).toBe(false);
 	});
 
 	it("skips the post request when the slug is blank", () => {

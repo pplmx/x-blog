@@ -10,6 +10,7 @@ import type {
 } from "~~/api/admin/posts";
 import {
 	createAdminPost,
+	createPostPreviewLink,
 	getAdminPostViewsTrend,
 	getPostRevisions,
 	restorePostRevision,
@@ -103,6 +104,40 @@ let saveSuccessTimer: ReturnType<typeof setTimeout> | undefined;
 // backend's 403 if this account is an editor.
 const isNotifying = ref(false);
 const notifyMessage = ref<string | null>(null);
+const previewLinkLoading = ref(false);
+const previewLinkMessage = ref<string | null>(null);
+const previewLinkFailed = ref(false);
+let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
+
+const previewable = computed(() => {
+	if (!currentPostId.value) return false;
+	if (!formData.value.published) return true;
+	const at = parseApiDate(formData.value.publish_at ?? null);
+	return !!at && at.getTime() > Date.now();
+});
+
+async function copyPreviewLink() {
+	const id = currentPostId.value;
+	if (!id || !previewable.value || previewLinkLoading.value) return;
+	if (previewLinkTimer) clearTimeout(previewLinkTimer);
+	previewLinkMessage.value = null;
+	previewLinkFailed.value = false;
+	previewLinkLoading.value = true;
+	try {
+		const link = await createPostPreviewLink(id);
+		if (!navigator.clipboard) throw new Error("clipboard unavailable");
+		await navigator.clipboard.writeText(new URL(link.path, window.location.origin).toString());
+		previewLinkMessage.value = t("admin.postEdit.previewLinkCopied");
+		previewLinkTimer = setTimeout(() => {
+			previewLinkMessage.value = null;
+		}, 4000);
+	} catch {
+		previewLinkFailed.value = true;
+		previewLinkMessage.value = t("admin.postEdit.previewLinkFailed");
+	} finally {
+		previewLinkLoading.value = false;
+	}
+}
 // A message box must know whether it holds a success or a failure so it can be
 // styled accordingly — a fixed green box shipped failure strings in green
 // (deep-dive finding). True when the latest notify attempt failed.
@@ -1749,6 +1784,25 @@ function handleFileInput(e: Event) {
 
 			<div class="flex items-center gap-3 pt-4">
 				<button
+					v-if="currentPostId"
+					type="button"
+					:disabled="previewLinkLoading || !previewable"
+					class="inline-flex items-center gap-2 px-6 py-3 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 rounded-xl font-medium hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+					:title="
+						previewable
+							? t('admin.postEdit.copyPreviewLink')
+							: t('admin.postEdit.previewLinkUnavailable')
+					"
+					@click="copyPreviewLink"
+				>
+					<Icon
+						:icon="previewLinkLoading ? 'lucide:loader-2' : 'lucide:link'"
+						class="w-4 h-4"
+						:class="{ 'animate-spin': previewLinkLoading }"
+					/>
+					{{ t("admin.postEdit.copyPreviewLink") }}
+				</button>
+				<button
 					v-if="formData.published"
 					type="button"
 					:disabled="isNotifying"
@@ -1783,6 +1837,18 @@ function handleFileInput(e: Event) {
 					{{ t("common.action.cancel") }}
 				</button>
 			</div>
+			<p
+				v-if="previewLinkMessage"
+				:role="previewLinkFailed ? 'alert' : 'status'"
+				class="mt-3 text-sm"
+				:class="
+					previewLinkFailed
+						? 'text-red-600 dark:text-red-400'
+						: 'text-green-600 dark:text-green-400'
+				"
+			>
+				{{ previewLinkMessage }}
+			</p>
 		</form>
 	</div>
 </template>

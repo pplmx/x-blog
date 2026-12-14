@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from app.repositories._base import (
     is_publicly_visible,
+    post_status,
 )
 from app.repositories.notifications import (
     maybe_notify_due_scheduled_posts,
@@ -57,6 +58,7 @@ __all__ = [
     "increment_views",
     "is_publicly_visible",
     "maybe_notify_due_scheduled_posts",
+    "post_status",
     "remove_comment_subscription",
     "resolve_slug_redirect",
     "set_guest_thread_digest",

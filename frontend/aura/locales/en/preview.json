@@ -3,6 +3,10 @@
 		"seoTitle": "Post preview — X-Blog",
 		"back": "Back to posts",
 		"badge": "Preview (not yet live)",
-		"loadFailed": "Couldn't load this post for preview"
+		"loadFailed": "Couldn't load this post for preview",
+		"readOnlyBadge": "Read-only preview",
+		"readOnlyNote": "Private preview link — this post is not published yet. Do not share it.",
+		"linkInvalid": "This preview link is invalid or has expired",
+		"backHome": "Back to home"
 	}
 }

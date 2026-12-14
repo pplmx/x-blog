@@ -59,6 +59,12 @@ READER_TOKEN_EXPIRE_DAYS = int(os.getenv("READER_TOKEN_EXPIRE_DAYS", "30"))
 # reader JWT carries aud=x-blog-reader and the admin guard rejects it explicitly
 # (see get_current_user).
 READER_AUDIENCE = "x-blog-reader"
+# Post-preview links are their own purpose-scoped audience: a preview token
+# can never authenticate as an admin or a reader (get_current_user rejects any
+# audience-bearing token), and a leaked admin/reader token cannot be used as a
+# preview token.
+POST_PREVIEW_AUDIENCE = "x-blog-post-preview"
+POST_PREVIEW_EXPIRE_DAYS = float(os.getenv("POST_PREVIEW_EXPIRE_DAYS", "7"))
 
 
 def _load_secret_key() -> str:
@@ -540,6 +546,44 @@ async def consume_recovery_code(
         return False
     await db.commit()
     return True
+
+
+def post_preview_expires_at() -> datetime:
+    """Expiry stamped on a newly minted preview token."""
+    return datetime.now(UTC) + timedelta(days=POST_PREVIEW_EXPIRE_DAYS)
+
+
+def create_post_preview_token(post_id: int, status: str) -> str:
+    """Mint a short-lived, read-only token for one draft/scheduled post.
+
+    The status claim makes a status transition invalidate the link even though
+    the token is stateless: publishing, rescheduling, or moving back to draft
+    no longer matches and the preview route returns 404.
+    """
+    to_encode = {
+        "sub": str(post_id),
+        "status": status,
+        "aud": POST_PREVIEW_AUDIENCE,
+        "exp": post_preview_expires_at(),
+    }
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_post_preview_token(token: str) -> tuple[int, str] | None:
+    """Return ``(post_id, status)`` for a valid preview token, else ``None``.
+
+    Audience verification rejects admin/reader tokens; expiry, signature, and
+    malformed claims all collapse to the same failure so the route can answer
+    a uniform 404.
+    """
+    payload = _decode_payload(token, audience=POST_PREVIEW_AUDIENCE)
+    if payload is None:
+        return None
+    post_id = payload.get("sub")
+    preview_status = payload.get("status")
+    if not isinstance(post_id, int) or preview_status not in {"draft", "scheduled"}:
+        return None
+    return post_id, preview_status
 
 
 def _decode_payload(token: str, audience: str | None = None) -> dict | None:

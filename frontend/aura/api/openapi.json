@@ -4732,6 +4732,31 @@
         "title": "PostListResponse",
         "type": "object"
       },
+      "PostPreviewLinkResponse": {
+        "description": "Admin-issued share link for a draft/scheduled post preview.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "path",
+          "expires_at"
+        ],
+        "title": "PostPreviewLinkResponse",
+        "type": "object"
+      },
       "PostRevisionDetail": {
         "description": "A full snapshot of a post at a point in time.",
         "properties": {
@@ -10099,6 +10124,56 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/preview-link": {
+      "post": {
+        "description": "Mint a read-only preview link for a draft or scheduled post.",
+        "operationId": "admin_create_post_preview_link_api_admin_posts__post_id__preview_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPreviewLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Post Preview Link",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/posts/{post_id}/revisions": {
       "get": {
         "operationId": "admin_list_post_revisions_api_admin_posts__post_id__revisions_get",
@@ -13718,6 +13793,51 @@
         "summary": "Increment Views",
         "tags": [
           "posts"
+        ]
+      }
+    },
+    "/api/preview/posts/{token}": {
+      "get": {
+        "description": "Render a draft/scheduled post through a read-only preview token.\n\nEvery failure mode — expired, tampered, deleted, published, or a status\ntransition since minting — is the same 404 so callers cannot use this\nendpoint as a post-existence oracle.",
+        "operationId": "get_preview_post_api_preview_posts__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preview Post",
+        "tags": [
+          "preview"
         ]
       }
     },

@@ -28,11 +28,13 @@ from app.schemas import (
     PaginationMeta,
     Post,
     PostCreate,
+    PostPreviewLinkResponse,
     PostRevisionDetail,
     PostRevisionSummary,
     PostUpdate,
 )
 from app.services import admin as admin_service
+from app.services import posts as posts_service
 
 logger = logging.getLogger(__name__)
 
@@ -663,6 +665,32 @@ async def admin_get_post(
         "tag_ids": [t.id for t in post.tags],
         "created_at": post.created_at.isoformat() if post.created_at else None,
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
+    }
+
+
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@router.post("/posts/{post_id}/preview-link", response_model=PostPreviewLinkResponse)
+async def admin_create_post_preview_link(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Mint a read-only preview link for a draft or scheduled post."""
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    preview_status = posts_service.post_status(post)
+    if preview_status == "published":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only drafts and scheduled posts can be previewed",
+        )
+    token = auth.create_post_preview_token(post.id, preview_status)
+    return {
+        "token": token,
+        "path": f"/preview/{token}",
+        "expires_at": auth.post_preview_expires_at(),
     }
 
 

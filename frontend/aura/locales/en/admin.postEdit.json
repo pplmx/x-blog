@@ -78,6 +78,10 @@
 		"notifyRequiresSlug": "Save the post first to generate a slug, then notify subscribers.",
 		"notifyRequiresSave": "There are unsaved changes and the save didn't land. Save the post, then try notifying again.",
 		"saveSuccess": "Saved",
+		"copyPreviewLink": "Copy preview link",
+		"previewLinkCopied": "Preview link copied (valid for 7 days)",
+		"previewLinkFailed": "Couldn't create a preview link. Try again.",
+		"previewLinkUnavailable": "Only drafts and scheduled posts can have preview links",
 		"readingTrend": {
 			"title": "Reading trend (30 days)",
 			"total": "{total} views in the last 30 days",

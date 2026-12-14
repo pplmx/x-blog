@@ -563,6 +563,14 @@ class AuthorIndex(BaseModel):
     avatar_url: str | None = None
 
 
+class PostPreviewLinkResponse(BaseModel):
+    """Admin-issued share link for a draft/scheduled post preview."""
+
+    token: str
+    path: str
+    expires_at: datetime
+
+
 class PostList(BaseModel):
     id: int
     title: str

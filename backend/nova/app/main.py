@@ -36,6 +36,7 @@ from app.routers import (
     newsletter,
     pages,
     posts,
+    preview,
     push,
     reader,
     readers,
@@ -298,6 +299,7 @@ app.include_router(health_router)
 app.include_router(metrics_router)
 app.include_router(stats_router)
 app.include_router(posts.router)
+app.include_router(preview.router)
 app.include_router(authors.router)
 app.include_router(categories.router)
 app.include_router(tags.router)

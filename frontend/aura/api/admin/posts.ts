@@ -128,6 +128,16 @@ export function deleteAdminPost(id: number): Promise<void> {
 	});
 }
 
+/** A draft/scheduled post preview link (admin-issued, expiring). */
+export type PostPreviewLink = Schema<"PostPreviewLinkResponse">;
+
+export function createPostPreviewLink(id: number): Promise<PostPreviewLink> {
+	return command<PostPreviewLink>(`/api/admin/posts/${id}/preview-link`, {
+		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
 /** Duplicate a post into a fresh draft: same content + taxonomy,
  *  a new unique slug, publication metadata cleared. Returns the new draft's
  *  id so the list can jump straight into the editor. */

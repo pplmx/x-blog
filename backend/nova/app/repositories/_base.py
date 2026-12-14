@@ -90,6 +90,18 @@ def is_publicly_visible(post: models.Post) -> bool:
     return publish_at <= utc_now_naive()
 
 
+def post_status(post: models.Post) -> str:
+    """Return the editor-facing status: draft, scheduled, or published.
+
+    A future ``publish_at`` only means scheduled when the post is marked
+    published; an unpublished post with a future date is still a draft (the
+    same rule the admin list uses).
+    """
+    if is_publicly_visible(post):
+        return "published"
+    return "scheduled" if post.published else "draft"
+
+
 def effective_publish_ts(post: models.Post, fallback: datetime | None = None) -> datetime:
     """The timestamp at which readers actually got a post: its scheduled
     publish_at when set, else its created_at (created_at is an ORM default of
