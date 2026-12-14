@@ -41,7 +41,7 @@ valkey:
 # Run the live Valkey integration tests against :6380 (start `just valkey` first).
 # Override with VALKEY_URL=... just test-valkey.
 test-valkey:
-    cd backend/nova && VALKEY_URL="${VALKEY_URL:-redis://127.0.0.1:6380/0}" uv run pytest -o addopts="" tests/test_valkey_integration.py
+    cd backend/nova && ./scripts/test_env.sh env VALKEY_URL="${VALKEY_URL:-redis://127.0.0.1:6380/0}" uv run pytest -o addopts="" tests/test_valkey_integration.py
 
 # Run the Procrastinate periodic worker (requires a PostgreSQL DATABASE_URL;
 # it applies Procrastinate's own schema on first start).
@@ -166,11 +166,11 @@ test: test-backend test-nuxt
 # more than a handful rarely helps. Defaults to min(cpu_count, 8); override:
 # just test-backend 16
 test-backend WORKERS=`python3 -c 'import os; print(min(os.cpu_count() or 1, 8))'`:
-    cd backend/nova && env -u TEST_DATABASE_URL uv run pytest -n "{{WORKERS}}" --cov-fail-under=80
+    cd backend/nova && env -u TEST_DATABASE_URL ./scripts/test_env.sh uv run pytest -n "{{WORKERS}}" --cov-fail-under=80
 
 # Run backend tests sequentially (debug)
 test-backend-seq:
-    cd backend/nova && env -u TEST_DATABASE_URL uv run pytest
+    cd backend/nova && env -u TEST_DATABASE_URL ./scripts/test_env.sh uv run pytest
 
 # Run backend tests against a PostgreSQL database (the real deployment dialect —
 # conftest gives each xdist worker its own schema on the shared server).
@@ -181,7 +181,7 @@ test-backend-seq:
 # the server's max_connections on many-core boxes, e.g. 128 workers × 8 pooled
 # connections vs a 100-connection PostgreSQL. Override: just test-backend-postgres 16
 test-backend-postgres WORKERS='8':
-    cd backend/nova && TEST_DATABASE_URL="${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" uv run pytest -n {{WORKERS}}
+    cd backend/nova && : "${TEST_DATABASE_URL:?Set TEST_DATABASE_URL to a PostgreSQL URL}" && ./scripts/test_env.sh uv run pytest -n {{WORKERS}}
 
 # Seed the scratch PostgreSQL perf database (PERF_DATABASE_URL, name ends _perf).
 perf-seed:
