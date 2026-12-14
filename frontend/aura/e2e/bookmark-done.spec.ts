@@ -73,9 +73,27 @@ test.describe("Bookmarks To-read/Done queue ", () => {
 		await expect(group.locator("button", { hasText: "待读" })).toContainText("(2)");
 		await expect(group.locator("button", { hasText: "已读" })).toContainText("(0)");
 
-		// Mark the first post Done via its row toggle.
+		// Mark the first post Done via its row toggle. Wait for the row control,
+		// then wait for the row's own Done affordance and retry the idempotent
+		// toggle once: the row is re-keyed when done flips, and a click that
+		// lands during hydration can be swallowed (same guard as the second
+		// journey below).
 		const firstCard = page.locator(`a[href='${href1}']`).locator("..").locator("..");
-		await firstCard.locator("button[aria-label='标记为已读']").click();
+		const markRead = firstCard.locator("button[aria-label='标记为已读']");
+		await expect(markRead).toBeVisible();
+		await markRead.click();
+
+		const backToRead = page
+			.locator(`a[href='${href1}']`)
+			.locator("..")
+			.locator("..")
+			.locator("button[aria-label='移回待读']");
+		try {
+			await expect(backToRead).toBeVisible({ timeout: 5000 });
+		} catch {
+			await markRead.click();
+			await expect(backToRead).toBeVisible({ timeout: 5000 });
+		}
 
 		// The chips rebalance: To-read 1, Done 1, and a Done badge appears.
 		await expect(group.locator("button", { hasText: "待读" })).toContainText("(1)");
