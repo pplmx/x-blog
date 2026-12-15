@@ -1127,6 +1127,18 @@ class AdminPostBatchStatusResponse(BaseModel):
     drafted: int
 
 
+class BulkPostTaxonomyRequest(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=100)
+    # Omitted = leave category unchanged; explicit null = clear category.
+    category_id: int | None = None
+    add_tag_ids: list[int] = Field(default_factory=list)
+    remove_tag_ids: list[int] = Field(default_factory=list)
+
+
+class AdminPostBatchTaxonomyResponse(BaseModel):
+    updated: int
+
+
 class BatchApproveRequest(BaseModel):
     # Cap the batch so one request cannot touch an unbounded number of rows.
     ids: list[int] = Field(max_length=100)
@@ -1163,6 +1175,28 @@ async def admin_bulk_post_status(
     """Publish or draft up to 100 selected posts atomically."""
     try:
         return await admin_service.bulk_set_post_status(db, body.ids, body.status, logger)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@router.post("/posts/bulk/taxonomy", response_model=AdminPostBatchTaxonomyResponse)
+async def admin_bulk_post_taxonomy(
+    request: Request,  # noqa: ARG001
+    body: BulkPostTaxonomyRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Set category and add/remove tags on up to 100 posts atomically."""
+    try:
+        return await admin_service.bulk_update_post_taxonomy(
+            db,
+            body.ids,
+            category_provided="category_id" in body.model_fields_set,
+            category_id=body.category_id,
+            add_tag_ids=body.add_tag_ids,
+            remove_tag_ids=body.remove_tag_ids,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

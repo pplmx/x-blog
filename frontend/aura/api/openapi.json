@@ -524,6 +524,19 @@
         "title": "AdminPostBatchStatusResponse",
         "type": "object"
       },
+      "AdminPostBatchTaxonomyResponse": {
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "AdminPostBatchTaxonomyResponse",
+        "type": "object"
+      },
       "AdminPostDetail": {
         "description": "The editor's full post payload.",
         "properties": {
@@ -2158,6 +2171,49 @@
           "total"
         ],
         "title": "BookmarkListResponse",
+        "type": "object"
+      },
+      "BulkPostTaxonomyRequest": {
+        "properties": {
+          "add_tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Add Tag Ids",
+            "type": "array"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "remove_tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Remove Tag Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "BulkPostTaxonomyRequest",
         "type": "object"
       },
       "CacheStatsResponse": {
@@ -10110,6 +10166,53 @@
           }
         ],
         "summary": "Admin Bulk Post Status",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/bulk/taxonomy": {
+      "post": {
+        "description": "Set category and add/remove tags on up to 100 posts atomically.",
+        "operationId": "admin_bulk_post_taxonomy_api_admin_posts_bulk_taxonomy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPostTaxonomyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostBatchTaxonomyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Bulk Post Taxonomy",
         "tags": [
           "admin"
         ]

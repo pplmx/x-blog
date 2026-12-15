@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import type { AdminPost } from "~~/api/admin/posts";
+import type { AdminPost, AdminPostBatchTaxonomyRequest } from "~~/api/admin/posts";
 import {
 	batchUpdateAdminPostStatus,
+	batchUpdateAdminPostTaxonomy,
 	cloneAdminPost,
 	deleteAdminPost,
 	useAdminPosts,
 } from "~~/api/admin/posts";
+import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 
@@ -44,6 +46,10 @@ const { data, pending, error, refresh } = await useAdminPosts(queryParams);
 const posts = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.pagination?.total ?? 0);
 const totalPages = computed(() => Math.ceil(total.value / pageSize));
+const { data: categoriesData } = await useAdminCategories();
+const { data: tagsData } = await useAdminTags();
+const categories = computed(() => categoriesData.value ?? []);
+const tags = computed(() => tagsData.value ?? []);
 
 const isDeleting = ref(false);
 const isCloningId = ref<number | null>(null);
@@ -53,6 +59,9 @@ const selectedIds = ref<Set<number>>(new Set());
 const isBulkUpdating = ref(false);
 const bulkError = ref<string | null>(null);
 const bulkSuccess = ref<string | null>(null);
+const bulkCategoryChoice = ref<string>("keep");
+const bulkAddTagIds = ref<string[]>([]);
+const bulkRemoveTagIds = ref<string[]>([]);
 
 function toggleSelect(id: number) {
 	const next = new Set(selectedIds.value);
@@ -69,8 +78,15 @@ function toggleSelectAll() {
 	selectedIds.value = new Set(posts.value.map((post) => post.id));
 }
 
+function resetBulkTaxonomy() {
+	bulkCategoryChoice.value = "keep";
+	bulkAddTagIds.value = [];
+	bulkRemoveTagIds.value = [];
+}
+
 function clearSelection() {
 	selectedIds.value = new Set();
+	resetBulkTaxonomy();
 	bulkError.value = null;
 	bulkSuccess.value = null;
 }
@@ -84,10 +100,41 @@ async function bulkSetStatus(status: "draft" | "published") {
 	try {
 		const result = await batchUpdateAdminPostStatus(ids, status);
 		selectedIds.value = new Set();
+		resetBulkTaxonomy();
 		bulkSuccess.value =
 			status === "published"
 				? t("admin.postsList.bulkPublished", { n: result.updated })
 				: t("admin.postsList.bulkDrafted", { n: result.updated });
+		await refresh();
+	} catch (e) {
+		bulkError.value = apiErrorMessage(e, t("admin.postsList.bulkUpdateFailed"));
+	} finally {
+		isBulkUpdating.value = false;
+	}
+}
+
+async function bulkUpdateTaxonomy() {
+	if (isBulkUpdating.value || selectedIds.value.size === 0) return;
+	const payload: AdminPostBatchTaxonomyRequest = { ids: Array.from(selectedIds.value) };
+	if (bulkCategoryChoice.value === "clear") payload.category_id = null;
+	else if (bulkCategoryChoice.value !== "keep") {
+		payload.category_id = Number(bulkCategoryChoice.value);
+	}
+	if (bulkAddTagIds.value.length > 0) payload.add_tag_ids = bulkAddTagIds.value.map(Number);
+	if (bulkRemoveTagIds.value.length > 0)
+		payload.remove_tag_ids = bulkRemoveTagIds.value.map(Number);
+	if (payload.category_id === undefined && !payload.add_tag_ids && !payload.remove_tag_ids) {
+		bulkError.value = t("admin.postsList.bulkTaxonomyEmpty");
+		return;
+	}
+	isBulkUpdating.value = true;
+	bulkError.value = null;
+	bulkSuccess.value = null;
+	try {
+		const result = await batchUpdateAdminPostTaxonomy(payload);
+		selectedIds.value = new Set();
+		resetBulkTaxonomy();
+		bulkSuccess.value = t("admin.postsList.bulkTaxonomyUpdated", { n: result.updated });
 		await refresh();
 	} catch (e) {
 		bulkError.value = apiErrorMessage(e, t("admin.postsList.bulkUpdateFailed"));
@@ -102,6 +149,7 @@ async function bulkSetStatus(status: "draft" | "published") {
 watch(queryParams, () => {
 	deleteError.value = null;
 	selectedIds.value = new Set();
+	resetBulkTaxonomy();
 	bulkError.value = null;
 	bulkSuccess.value = null;
 });
@@ -284,38 +332,95 @@ function displayDate(post: AdminPost): string {
 
 		<div
 			v-if="selectedIds.size > 0"
-			class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-900/20 px-4 py-3"
+			class="mb-4 rounded-xl border border-blue-100 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-900/20 px-4 py-3 space-y-3"
 		>
-			<span class="text-sm text-blue-800 dark:text-blue-300">
-				{{ t("admin.postsList.selectedCount", { n: selectedIds.size }) }}
-			</span>
-			<button
-				type="button"
-				:disabled="isBulkUpdating"
-				class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
-				@click="bulkSetStatus('published')"
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="text-sm text-blue-800 dark:text-blue-300">
+					{{ t("admin.postsList.selectedCount", { n: selectedIds.size }) }}
+				</span>
+				<button
+					type="button"
+					:disabled="isBulkUpdating"
+					class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+					@click="bulkSetStatus('published')"
+				>
+					{{ t("admin.postsList.publishSelected") }}
+				</button>
+				<button
+					type="button"
+					:disabled="isBulkUpdating"
+					class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-50 transition-colors"
+					@click="bulkSetStatus('draft')"
+				>
+					{{ t("admin.postsList.draftSelected") }}
+				</button>
+				<button
+					type="button"
+					:disabled="isBulkUpdating"
+					class="px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 rounded-lg hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50 transition-colors"
+					@click="clearSelection"
+				>
+					{{ t("common.action.cancel") }}
+				</button>
+				<span v-if="isBulkUpdating" class="text-xs text-blue-700 dark:text-blue-300">
+					{{ t("admin.postsList.bulkUpdating") }}
+				</span>
+			</div>
+			<div
+				class="flex flex-wrap items-end gap-3 border-t border-blue-100 dark:border-blue-900 pt-3"
 			>
-				{{ t("admin.postsList.publishSelected") }}
-			</button>
-			<button
-				type="button"
-				:disabled="isBulkUpdating"
-				class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-50 transition-colors"
-				@click="bulkSetStatus('draft')"
-			>
-				{{ t("admin.postsList.draftSelected") }}
-			</button>
-			<button
-				type="button"
-				:disabled="isBulkUpdating"
-				class="px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 rounded-lg hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50 transition-colors"
-				@click="clearSelection"
-			>
-				{{ t("common.action.cancel") }}
-			</button>
-			<span v-if="isBulkUpdating" class="text-xs text-blue-700 dark:text-blue-300">
-				{{ t("admin.postsList.bulkUpdating") }}
-			</span>
+				<label class="flex flex-col gap-1 text-xs text-blue-900/80 dark:text-blue-200">
+					{{ t("admin.postsList.bulkCategoryLabel") }}
+					<select
+						v-model="bulkCategoryChoice"
+						name="bulk-category"
+						:disabled="isBulkUpdating"
+						class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-200"
+					>
+						<option value="keep">{{ t("admin.postsList.bulkCategoryKeep") }}</option>
+						<option value="clear">{{ t("admin.postsList.bulkCategoryClear") }}</option>
+						<option v-for="category in categories" :key="category.id" :value="String(category.id)">
+							{{ category.name }}
+						</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-blue-900/80 dark:text-blue-200">
+					{{ t("admin.postsList.bulkAddTags") }}
+					<select
+						v-model="bulkAddTagIds"
+						name="bulk-add-tags"
+						multiple
+						:disabled="isBulkUpdating"
+						class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-700 dark:text-gray-200 min-w-28 h-16"
+					>
+						<option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">
+							{{ tag.name }}
+						</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-blue-900/80 dark:text-blue-200">
+					{{ t("admin.postsList.bulkRemoveTags") }}
+					<select
+						v-model="bulkRemoveTagIds"
+						name="bulk-remove-tags"
+						multiple
+						:disabled="isBulkUpdating"
+						class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-sm text-gray-700 dark:text-gray-200 min-w-28 h-16"
+					>
+						<option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">
+							{{ tag.name }}
+						</option>
+					</select>
+				</label>
+				<button
+					type="button"
+					:disabled="isBulkUpdating"
+					class="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+					@click="bulkUpdateTaxonomy"
+				>
+					{{ t("admin.postsList.bulkApplyTaxonomy") }}
+				</button>
+			</div>
 		</div>
 
 		<div
@@ -350,6 +455,7 @@ function displayDate(post: AdminPost): string {
 			</div>
 			<select
 				v-model="statusFilter"
+				name="status-filter"
 				:aria-label="t('admin.postsList.allStatus')"
 				class="w-full sm:w-40 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
 				@change="onStatusChange"

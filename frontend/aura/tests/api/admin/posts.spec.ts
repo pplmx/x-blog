@@ -3,6 +3,7 @@ import { ref } from "vue";
 
 import {
 	batchUpdateAdminPostStatus,
+	batchUpdateAdminPostTaxonomy,
 	createAdminPost,
 	createPostPreviewLink,
 	fetchAdminPostMarkdown,
@@ -150,6 +151,28 @@ describe("admin post command", () => {
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/export");
 		expect(commandCalls[0].options.responseType).toBe("text");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("posts a bulk taxonomy payload", async () => {
+		await batchUpdateAdminPostTaxonomy({
+			ids: [3, 4],
+			category_id: null,
+			add_tag_ids: [10],
+			remove_tag_ids: [11],
+		});
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/bulk/taxonomy");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+		expect(commandCalls[0].options.body).toEqual({
+			ids: [3, 4],
+			category_id: null,
+			add_tag_ids: [10],
+			remove_tag_ids: [11],
+		});
 	});
 
 	it("posts a bounded bulk status payload", async () => {

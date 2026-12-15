@@ -91,6 +91,7 @@ __all__ = [
     "boolean_setting",
     "bulk_delete_comments",
     "bulk_set_post_status",
+    "bulk_update_post_taxonomy",
     "change_password",
     "clone_post",
     "create_category",
@@ -192,6 +193,92 @@ async def bulk_set_post_status(
         "published": len(posts) if target == "published" else 0,
         "drafted": len(posts) if target == "draft" else 0,
     }
+
+
+async def bulk_update_post_taxonomy(
+    db: AsyncSession,
+    ids: list[int],
+    *,
+    category_provided: bool,
+    category_id: int | None,
+    add_tag_ids: list[int],
+    remove_tag_ids: list[int],
+) -> dict:
+    """Set category and add/remove tags for many posts in one transaction.
+
+    ``category_provided`` distinguishes "leave the category unchanged" (field
+    omitted) from "clear the category" (explicit ``null``), matching the
+    editor's exclude_unset contract. Tag sets are deduplicated; an id in both
+    add and remove is a validation error. Every referenced category/tag/post
+    is validated before any mutation, so a bad id leaves all selected posts
+    untouched. Caches for posts/feeds, categories, and tags are cleared once
+    after the commit.
+    """
+    unique_ids = list(dict.fromkeys(ids))
+    add_ids = list(dict.fromkeys(add_tag_ids))
+    remove_ids = list(dict.fromkeys(remove_tag_ids))
+    if not category_provided and not add_ids and not remove_ids:
+        raise ValueError("taxonomy: no category or tag changes requested")
+    add_set = set(add_ids)
+    overlap = [tag_id for tag_id in remove_ids if tag_id in add_set]
+    if overlap:
+        raise ValueError(f"add_tag_ids: Tag id(s) {overlap} cannot be both added and removed")
+
+    posts = (
+        (
+            await db.execute(
+                select(models.Post).options(joinedload(models.Post.tags)).where(models.Post.id.in_(unique_ids))
+            )
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+    found_ids = {post.id for post in posts}
+    missing_posts = [post_id for post_id in unique_ids if post_id not in found_ids]
+    if missing_posts:
+        raise ValueError(f"ids: Post(s) not found: {missing_posts}")
+
+    if category_provided and category_id is not None:
+        category = (
+            await db.execute(select(models.Category).where(models.Category.id == category_id))
+        ).scalar_one_or_none()
+        if not category:
+            raise ValueError(f"category_id: Category with id {category_id} not found")
+
+    referenced_tag_ids = sorted(add_set | set(remove_ids))
+    tags_by_id: dict[int, models.Tag] = {}
+    if referenced_tag_ids:
+        tags = (await db.execute(select(models.Tag).where(models.Tag.id.in_(referenced_tag_ids)))).scalars().all()
+        tags_by_id = {tag.id: tag for tag in tags}
+        missing_add = [tag_id for tag_id in add_ids if tag_id not in tags_by_id]
+        if missing_add:
+            raise ValueError(f"add_tag_ids: Tag(s) with id {missing_add} not found")
+        missing_remove = [tag_id for tag_id in remove_ids if tag_id not in tags_by_id]
+        if missing_remove:
+            raise ValueError(f"remove_tag_ids: Tag(s) with id {missing_remove} not found")
+
+    for post in posts:
+        if category_provided:
+            post.category_id = category_id
+        if referenced_tag_ids:
+            existing = {tag.id: tag for tag in post.tags}
+            for tag_id in remove_ids:
+                existing.pop(tag_id, None)
+            for tag_id in add_ids:
+                existing.setdefault(tag_id, tags_by_id[tag_id])
+            post.tags = list(existing.values())
+
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ValueError("taxonomy: could not apply bulk update") from exc
+
+    clear_posts_list_cache()
+    clear_categories_cache()
+    clear_tags_cache()
+    return {"updated": len(posts)}
 
 
 async def update_post(

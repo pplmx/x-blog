@@ -16,6 +16,10 @@ export type AdminPostImportPreview = Schema<"PostImportPreview">;
 
 export type AdminPostBatchStatusResponse = Schema<"AdminPostBatchStatusResponse">;
 
+export type AdminPostBatchTaxonomyRequest = Schema<"BulkPostTaxonomyRequest">;
+
+export type AdminPostBatchTaxonomyResponse = Schema<"AdminPostBatchTaxonomyResponse">;
+
 export type PostCreate = Schema<"PostCreate">;
 
 export type PostUpdate = Schema<"PostUpdate">;
@@ -173,6 +177,17 @@ export function batchUpdateAdminPostStatus(
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { ids, status },
+	});
+}
+
+/** Atomically set category and add/remove tags on up to 100 posts. */
+export function batchUpdateAdminPostTaxonomy(
+	payload: AdminPostBatchTaxonomyRequest,
+): Promise<AdminPostBatchTaxonomyResponse> {
+	return command<AdminPostBatchTaxonomyResponse>("/api/admin/posts/bulk/taxonomy", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: payload,
 	});
 }
 

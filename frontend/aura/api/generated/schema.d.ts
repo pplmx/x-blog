@@ -595,6 +595,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/bulk/taxonomy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Bulk Post Taxonomy
+         * @description Set category and add/remove tags on up to 100 posts atomically.
+         */
+        post: operations["admin_bulk_post_taxonomy_api_admin_posts_bulk_taxonomy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/import": {
         parameters: {
             query?: never;
@@ -4667,6 +4687,11 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /** AdminPostBatchTaxonomyResponse */
+        AdminPostBatchTaxonomyResponse: {
+            /** Updated */
+            updated: number;
+        };
         /**
          * AdminPostDetail
          * @description The editor's full post payload.
@@ -5330,6 +5355,17 @@ export interface components {
              * @default 0
              */
             total_pages: number;
+        };
+        /** BulkPostTaxonomyRequest */
+        BulkPostTaxonomyRequest: {
+            /** Add Tag Ids */
+            add_tag_ids?: number[];
+            /** Category Id */
+            category_id?: number | null;
+            /** Ids */
+            ids: number[];
+            /** Remove Tag Ids */
+            remove_tag_ids?: number[];
         };
         /**
          * CacheStatsResponse
@@ -9135,6 +9171,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPostBatchStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_bulk_post_taxonomy_api_admin_posts_bulk_taxonomy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkPostTaxonomyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostBatchTaxonomyResponse"];
                 };
             };
             /** @description Validation Error */

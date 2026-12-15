@@ -4,19 +4,35 @@ import { ref } from "vue";
 import { resetAdminPostListState } from "~~/composables/adminPostListState";
 import { mountWithSuspense } from "./helpers.ts";
 
-const { mockFetchAdminPosts, mockDeleteAdminPost, mockCloneAdminPost, mockBatchUpdateStatus } =
-	vi.hoisted(() => ({
-		mockFetchAdminPosts: vi.fn(),
-		mockDeleteAdminPost: vi.fn(),
-		mockCloneAdminPost: vi.fn(),
-		mockBatchUpdateStatus: vi.fn(),
-	}));
+const {
+	mockFetchAdminPosts,
+	mockDeleteAdminPost,
+	mockCloneAdminPost,
+	mockBatchUpdateStatus,
+	mockBatchUpdateTaxonomy,
+	mockUseCategories,
+	mockUseTags,
+} = vi.hoisted(() => ({
+	mockFetchAdminPosts: vi.fn(),
+	mockDeleteAdminPost: vi.fn(),
+	mockCloneAdminPost: vi.fn(),
+	mockBatchUpdateStatus: vi.fn(),
+	mockBatchUpdateTaxonomy: vi.fn(),
+	mockUseCategories: vi.fn(),
+	mockUseTags: vi.fn(),
+}));
 
 vi.mock("~~/api/admin/posts", () => ({
 	useAdminPosts: mockFetchAdminPosts,
 	deleteAdminPost: mockDeleteAdminPost,
 	cloneAdminPost: mockCloneAdminPost,
 	batchUpdateAdminPostStatus: mockBatchUpdateStatus,
+	batchUpdateAdminPostTaxonomy: mockBatchUpdateTaxonomy,
+}));
+
+vi.mock("~~/api/admin/taxonomy", () => ({
+	useAdminCategories: mockUseCategories,
+	useAdminTags: mockUseTags,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -120,6 +136,25 @@ describe("Admin Posts Page", () => {
 		// The list state is a module singleton (round-trip through the editor);
 		// a test that searched/filtered/paged must not leak into the next mount.
 		resetAdminPostListState();
+		mockBatchUpdateTaxonomy.mockReset();
+		mockUseCategories.mockReturnValue({
+			data: ref([
+				{ id: 1, name: "Tech", post_count: 2 },
+				{ id: 2, name: "Design", post_count: 1 },
+			]),
+			pending: ref(false),
+			error: ref(null),
+			refresh: vi.fn(),
+		});
+		mockUseTags.mockReturnValue({
+			data: ref([
+				{ id: 10, name: "Python", post_count: 1 },
+				{ id: 11, name: "Rust", post_count: 1 },
+			]),
+			pending: ref(false),
+			error: ref(null),
+			refresh: vi.fn(),
+		});
 	});
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -274,7 +309,7 @@ describe("Admin Posts Page", () => {
 			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
 			expect(wrapper.text()).toContain("已选择 1 篇");
 
-			await wrapper.find("select").setValue("draft");
+			await wrapper.find('select[name="status-filter"]').setValue("draft");
 			await flushPromises();
 			expect(wrapper.text()).not.toContain("已选择 1 篇");
 		});
@@ -292,6 +327,105 @@ describe("Admin Posts Page", () => {
 
 			expect(wrapper.text()).toContain("Post(s) not found: [999]");
 			expect(wrapper.text()).toContain("已选择 1 篇");
+		});
+
+		it("sets category and adds/removes tags for selected posts", async () => {
+			mockBatchUpdateTaxonomy.mockResolvedValue({ updated: 2 });
+			const refresh = vi.fn();
+			mockFetchAdminPosts.mockReturnValue({
+				data: ref(mockResponse),
+				pending: ref(false),
+				error: ref(null),
+				refresh,
+			});
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			await wrapper.findAll('tbody input[type="checkbox"]')[1]?.setValue(true);
+
+			await wrapper.find('select[name="bulk-category"]').setValue("2");
+			await wrapper.find('select[name="bulk-add-tags"]').setValue(["10"]);
+			await wrapper.find('select[name="bulk-remove-tags"]').setValue(["11"]);
+			const apply = wrapper.findAll("button").find((button) => button.text() === "应用分类/标签");
+			await apply?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateTaxonomy).toHaveBeenCalledWith({
+				ids: [1, 2],
+				category_id: 2,
+				add_tag_ids: [10],
+				remove_tag_ids: [11],
+			});
+			expect(refresh).toHaveBeenCalled();
+			expect(wrapper.text()).toContain("已更新 2 篇文章的分类/标签");
+			expect(wrapper.text()).not.toContain("已选择 2 篇");
+		});
+
+		it("clears the category explicitly for selected posts", async () => {
+			mockBatchUpdateTaxonomy.mockResolvedValue({ updated: 1 });
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			await wrapper.find('select[name="bulk-category"]').setValue("clear");
+			const apply = wrapper.findAll("button").find((button) => button.text() === "应用分类/标签");
+			await apply?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateTaxonomy).toHaveBeenCalledWith({
+				ids: [1],
+				category_id: null,
+			});
+		});
+
+		it("requires at least one taxonomy change before sending", async () => {
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			const apply = wrapper.findAll("button").find((button) => button.text() === "应用分类/标签");
+			await apply?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateTaxonomy).not.toHaveBeenCalled();
+			expect(wrapper.text()).toContain("请选择分类操作或至少一个标签");
+		});
+
+		it("surfaces a backend taxonomy rejection and keeps the selection", async () => {
+			mockBatchUpdateTaxonomy.mockRejectedValue({
+				data: {
+					error: {
+						message: "add_tag_ids: Tag id(s) [10] cannot be both added and removed",
+					},
+				},
+			});
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			await wrapper.find('select[name="bulk-add-tags"]').setValue(["10"]);
+			await wrapper.find('select[name="bulk-remove-tags"]').setValue(["10"]);
+			const apply = wrapper.findAll("button").find((button) => button.text() === "应用分类/标签");
+			await apply?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("cannot be both added and removed");
+			expect(wrapper.text()).toContain("已选择 1 篇");
+		});
+
+		it("resets taxonomy controls when the list filters change", async () => {
+			mockBatchUpdateTaxonomy.mockResolvedValue({ updated: 1 });
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			await wrapper.find('select[name="bulk-category"]').setValue("2");
+
+			await wrapper.find('select[name="status-filter"]').setValue("draft");
+			await flushPromises();
+			await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true);
+			const apply = wrapper.findAll("button").find((button) => button.text() === "应用分类/标签");
+			await apply?.trigger("click");
+			await flushPromises();
+
+			expect(mockBatchUpdateTaxonomy).not.toHaveBeenCalled();
+			expect(wrapper.text()).toContain("请选择分类操作或至少一个标签");
 		});
 
 		it("renders published status for published posts", async () => {
@@ -396,13 +530,15 @@ describe("Admin Posts Page", () => {
 			const PostsPage = await loadPage();
 			const w1 = await mountWithSuspense(PostsPage);
 			await w1.find('input[type="text"]').setValue("nuxt");
-			await w1.find("select").setValue("published");
+			await w1.find('select[name="status-filter"]').setValue("published");
 			await flushPromises();
 			w1.unmount();
 
 			const w2 = await mountWithSuspense(PostsPage);
 			expect((w2.find('input[type="text"]').element as HTMLInputElement).value).toBe("nuxt");
-			expect((w2.find("select").element as HTMLSelectElement).value).toBe("published");
+			expect((w2.find('select[name="status-filter"]').element as HTMLSelectElement).value).toBe(
+				"published",
+			);
 		});
 
 		it("feeds the debounced search term into the reactive listing params", async () => {
@@ -447,7 +583,7 @@ describe("Admin Posts Page", () => {
 			const PostsPage = await loadPage();
 			const wrapper = await mountWithSuspense(PostsPage);
 
-			const statusSelect = wrapper.find("select");
+			const statusSelect = wrapper.find('select[name="status-filter"]');
 			await statusSelect.setValue("published");
 			await flushPromises();
 
