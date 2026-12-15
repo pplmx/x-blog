@@ -12997,6 +12997,26 @@
               "title": "Category Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -14230,6 +14250,26 @@
               ],
               "title": "Month"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -14308,6 +14348,28 @@
       "get": {
         "description": "Date-based archive index: (year, month, count) buckets newest-first.",
         "operationId": "get_archive_api_posts_archive_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -14322,6 +14384,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Archive",
@@ -19494,6 +19566,28 @@
               "title": "Sort",
               "type": "string"
             }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -19562,6 +19656,28 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
             }
           }
         ],
@@ -19632,6 +19748,28 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -19688,6 +19826,28 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
             }
           }
         ],
@@ -20017,6 +20177,26 @@
               "title": "Slug",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -20213,6 +20393,26 @@
               "minimum": 1,
               "title": "Tag Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
             }
           }
         ],
@@ -20720,6 +20920,28 @@
               ],
               "title": "Tag Id"
             }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
           }
         ],
         "responses": {
@@ -20773,6 +20995,28 @@
               "title": "Full",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
           }
         ],
         "responses": {
@@ -20823,6 +21067,28 @@
               "default": true,
               "title": "Full",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
             }
           }
         ],
@@ -20894,7 +21160,7 @@
     },
     "/rss/feed.xml": {
       "get": {
-        "description": "Get RSS 2.0 feed of published posts.\n\nArgs:\n    full: If True, include full post content instead of excerpt (default: True).\n    category_id: If given, restrict the feed to posts in this category\n        . Unknown id -> 404.\n    tag_id: If given, restrict the feed to posts with this tag\n        . Unknown id -> 404.\n\nRendered feed is cached (feed_cache, TTL 300s) with the scope in the key,\nand invalidated on post writes via clear_posts_list_cache, so repeated\npoller hits don't re-query the DB or re-render markdown per request\n.",
+        "description": "Get RSS 2.0 feed of published posts.\n\nArgs:\n    full: If True, include full post content instead of excerpt (default: True).\n    category_id: If given, restrict the feed to posts in this category\n        . Unknown id -> 404.\n    tag_id: If given, restrict the feed to posts with this tag\n        . Unknown id -> 404.\n    lang: If given, restrict the feed to posts in this content language.\n        Invalid values -> 422.\n\nRendered feed is cached (feed_cache, TTL 300s) with the scope in the key,\nand invalidated on post writes via clear_posts_list_cache, so repeated\npoller hits don't re-query the DB or re-render markdown per request\n.",
         "operationId": "get_rss_feed_rss_feed_xml_get",
         "parameters": [
           {
@@ -20937,6 +21203,28 @@
                 }
               ],
               "title": "Tag Id"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
             }
           }
         ],
@@ -20988,6 +21276,28 @@
               "default": true,
               "title": "Full",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
             }
           }
         ],

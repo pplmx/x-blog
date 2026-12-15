@@ -4507,6 +4507,8 @@ export interface paths {
          *             . Unknown id -> 404.
          *         tag_id: If given, restrict the feed to posts with this tag
          *             . Unknown id -> 404.
+         *         lang: If given, restrict the feed to posts in this content language.
+         *             Invalid values -> 422.
          *
          *     Rendered feed is cached (feed_cache, TTL 300s) with the scope in the key,
          *     and invalidated on post writes via clear_posts_list_cache, so repeated
@@ -10923,7 +10925,9 @@ export interface operations {
     };
     get_category_api_categories__category_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path: {
                 category_id: number;
@@ -11646,6 +11650,7 @@ export interface operations {
                 tag_id?: number | null;
                 year?: number | null;
                 month?: number | null;
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -11708,7 +11713,9 @@ export interface operations {
     };
     get_archive_api_posts_archive_get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11722,6 +11729,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -14964,6 +14980,8 @@ export interface operations {
                 date_to?: string | null;
                 /** @description relevance | newest | oldest | views */
                 sort?: string;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -14997,6 +15015,8 @@ export interface operations {
                 q: string;
                 page?: number;
                 limit?: number;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -15030,6 +15050,8 @@ export interface operations {
                 q: string;
                 page?: number;
                 limit?: number;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -15062,6 +15084,8 @@ export interface operations {
             query: {
                 q: string;
                 limit?: number;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -15274,7 +15298,9 @@ export interface operations {
     };
     get_series_api_series__slug__get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -15398,7 +15424,9 @@ export interface operations {
     };
     get_tag_api_tags__tag_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path: {
                 tag_id: number;
@@ -15762,6 +15790,8 @@ export interface operations {
             query?: {
                 category_id?: number | null;
                 tag_id?: number | null;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -15793,6 +15823,8 @@ export interface operations {
         parameters: {
             query?: {
                 full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
             };
             header?: never;
             path: {
@@ -15826,6 +15858,8 @@ export interface operations {
         parameters: {
             query?: {
                 full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
             };
             header?: never;
             path: {
@@ -15901,6 +15935,8 @@ export interface operations {
                 full?: boolean;
                 category_id?: number | null;
                 tag_id?: number | null;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -15932,6 +15968,8 @@ export interface operations {
         parameters: {
             query?: {
                 full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
             };
             header?: never;
             path: {

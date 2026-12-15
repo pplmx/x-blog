@@ -1480,10 +1480,13 @@ describe("Content-language filter", () => {
 	}
 
 	function searchRequestUrl(mode: "posts" | "comments" | "all"): string {
-		const useFetchMock = (globalThis as unknown as { useFetch: ReturnType<typeof vi.fn> })
-			.useFetch;
+		const useFetchMock = (globalThis as unknown as { useFetch: ReturnType<typeof vi.fn> }).useFetch;
 		const suffix =
-			mode === "comments" ? "/api/search/comments" : mode === "all" ? "/api/search/all" : "/api/search";
+			mode === "comments"
+				? "/api/search/comments"
+				: mode === "all"
+					? "/api/search/all"
+					: "/api/search";
 		const match = useFetchMock.mock.calls
 			.map(([url]) => (typeof url === "function" ? (url as () => string)() : String(url)))
 			.find((u) => {
@@ -1500,7 +1503,10 @@ describe("Content-language filter", () => {
 		expect(labels).toEqual(["全部", "中文", "English"]);
 		const active = group
 			.findAll("button")
-			.find((b: { attributes: (name: string) => string | undefined }) => b.attributes("aria-pressed") === "true");
+			.find(
+				(b: { attributes: (name: string) => string | undefined }) =>
+					b.attributes("aria-pressed") === "true",
+			);
 		expect(active?.text()).toBe("English");
 		expect(searchRequestUrl("posts")).toContain("language=en");
 	});
@@ -1560,7 +1566,10 @@ describe("Content-language filter", () => {
 		const group = languageGroup(wrapper);
 		const pressed = group
 			.findAll("button")
-			.filter((b: { attributes: (name: string) => string | undefined }) => b.attributes("aria-pressed") === "true");
+			.filter(
+				(b: { attributes: (name: string) => string | undefined }) =>
+					b.attributes("aria-pressed") === "true",
+			);
 		expect(pressed.map((b: { text: () => string }) => b.text())).toEqual(["全部"]);
 		expect(searchRequestUrl("posts")).not.toContain("language=");
 	});

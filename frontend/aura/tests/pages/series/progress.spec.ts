@@ -223,12 +223,16 @@ describe("Series reading progress ", () => {
 		expect(wrapper.text()).toContain("已关注新篇");
 
 		// Unfollow
-		await wrapper.find("button").trigger("click");
+		const followingBtn = wrapper.findAll("button").find((b) => b.text() === "已关注新篇");
+		expect(followingBtn).toBeDefined();
+		await followingBtn?.trigger("click");
 		expect(h.unfollowSeries).toHaveBeenCalledWith(1);
 		expect(wrapper.text()).toContain("有新篇时通知我");
 
 		// Follow again
-		await wrapper.find("button").trigger("click");
+		const followBtn = wrapper.findAll("button").find((b) => b.text() === "有新篇时通知我");
+		expect(followBtn).toBeDefined();
+		await followBtn?.trigger("click");
 		expect(h.followSeries).toHaveBeenCalledWith(1);
 	});
 
@@ -331,8 +335,9 @@ describe("Series reading progress ", () => {
 
 		// The reader follows while the stale GET is still in flight — the PUT
 		// commits and flips the button to following.
-		const followBtn = wrapper.find("button");
-		await followBtn.trigger("click");
+		const followBtn = wrapper.findAll("button").find((b) => b.text() === "有新篇时通知我");
+		expect(followBtn).toBeDefined();
+		await followBtn?.trigger("click");
 		await flushPromises();
 		expect(wrapper.text()).toContain("已关注新篇");
 

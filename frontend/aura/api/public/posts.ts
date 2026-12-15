@@ -21,7 +21,7 @@ export type PostDetail = Schema<"PostDetail">;
 
 export type AdjacentPosts = Schema<"AdjacentPosts">;
 
-export type ContentLanguage = "zh" | "en";
+export type { ContentLanguage } from "../contracts/shared";
 
 export interface PostFilters {
 	category_id?: number;
