@@ -14,6 +14,8 @@ os.environ.setdefault("RATE_LIMIT_SEARCH_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_COMMENT_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_EXPORT_PER_MINUTE", "9999")
 os.environ.setdefault("RATE_LIMIT_NEWSLETTER_PER_MINUTE", "9999")
+os.environ.setdefault("RATE_LIMIT_PREVIEW_MINT_PER_MINUTE", "9999")
+os.environ.setdefault("RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE", "9999")
 
 # Tests select their engine with TEST_DATABASE_URL. The app also builds its
 # runtime engine from DATABASE_URL at import time, so an ambient URL from the

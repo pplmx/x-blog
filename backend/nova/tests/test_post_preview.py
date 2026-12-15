@@ -43,8 +43,13 @@ async def test_draft_preview_link_renders_read_only_without_auth(client, auth_he
     minted = await _mint(client, auth_headers, post_id)
 
     assert minted["path"] == f"/preview/{minted['token']}"
+    assert isinstance(minted["id"], int)
     token = minted["token"]
-    assert auth.decode_post_preview_token(token) == (post_id, "draft")
+    claims = auth.decode_post_preview_token(token)
+    assert claims is not None
+    assert claims.post_id == post_id
+    assert claims.status == "draft"
+    assert claims.jti
     expires = datetime.fromisoformat(minted["expires_at"].replace("Z", "+00:00"))
     assert timedelta(days=6) < expires - datetime.now(UTC) <= timedelta(days=7, minutes=1)
 

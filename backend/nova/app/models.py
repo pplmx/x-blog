@@ -182,6 +182,37 @@ class PostRevision(Base):
     )
 
 
+class PostPreviewLink(Base):
+    """One issued shareable preview link for a draft/scheduled post.
+
+    The signed JWT carries the row's ``jti``; the row is the revocation and
+    lifecycle authority so a link can be listed, revoked individually or in
+    bulk, and bound to the creator's credential epoch (``token_version``) and
+    current admin role. New additive table, no DB-level FK (same convention
+    as post_revisions); post/user deletion purges rows explicitly.
+    """
+
+    __tablename__ = "post_preview_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    post_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    jti: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    # Post status at mint time (draft | scheduled); the token claim must match
+    # both the row and the current post status.
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_by_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    # Creator's users.token_version at mint time: a password change bumps it
+    # and invalidates outstanding links without needing a token scan.
+    creator_token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Category(Base):
     __tablename__ = "categories"
 

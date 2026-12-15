@@ -310,7 +310,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ## 限流与可信代理
 
-所有生产 API 端点都带速率限制（默认按端点区分：读 120/min、写 30/min、登录 10/min、**注册 5/min**、搜索 60/min、评论 20/min、导出 10/min）。每个值都可通过同名环境变量覆盖，例如 `RATE_LIMIT_WRITE_PER_MINUTE=60`。读者注册（`RATE_LIMIT_REGISTER_PER_MINUTE`）比登录更严，因为开放注册是典型的垃圾账号/滥用入口。
+所有生产 API 端点都带速率限制（默认按端点区分：读 120/min、写 30/min、登录 10/min、**注册 5/min**、搜索 60/min、评论 20/min、导出 10/min、预览链接签发 10/min/管理员、预览链接打开 60/min/token）。每个值都可通过同名环境变量覆盖，例如 `RATE_LIMIT_WRITE_PER_MINUTE=60`。读者注册（`RATE_LIMIT_REGISTER_PER_MINUTE`）比登录更严，因为开放注册是典型的垃圾账号/滥用入口。预览链接限流分别使用 `RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`（按管理员账号计数）和 `RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`（按预览 token 计数），一个管理员或一个链接的突发请求不会影响其他管理员或链接。
 
 > **注意**：`RATE_LIMIT_PER_MINUTE` 是历史遗留的无效变量，代码不读取它，请使用上面按端点的变量名。
 

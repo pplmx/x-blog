@@ -17,7 +17,15 @@ from app.auth import get_current_admin, get_current_superuser
 from app.database import get_db
 from app.exceptions import AppException
 from app.image_validation import MAX_SIZE
-from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_WRITE, client_rate_key, limiter
+from app.limiter import (
+    RATE_LIMIT_AUTH,
+    RATE_LIMIT_EXPORT,
+    RATE_LIMIT_PREVIEW_MINT,
+    RATE_LIMIT_WRITE,
+    admin_preview_mint_rate_key,
+    client_rate_key,
+    limiter,
+)
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
@@ -29,13 +37,17 @@ from app.schemas import (
     Post,
     PostCreate,
     PostImportPreview,
+    PostPreviewLinkListResponse,
     PostPreviewLinkResponse,
+    PostPreviewLinkRevokeAllResponse,
+    PostPreviewLinkSummary,
     PostRevisionDetail,
     PostRevisionSummary,
     PostUpdate,
 )
 from app.services import admin as admin_service
 from app.services import markdown_export, markdown_import
+from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
 
 logger = logging.getLogger(__name__)
@@ -806,30 +818,94 @@ async def admin_export_post_markdown(
     )
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts/{post_id}/preview-link", response_model=PostPreviewLinkResponse)
+@limiter.limit(
+    f"{RATE_LIMIT_PREVIEW_MINT}/minute",
+    key_func=admin_preview_mint_rate_key,
+)
 async def admin_create_post_preview_link(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Mint a read-only preview link for a draft or scheduled post."""
     post = await db.get(models.Post, post_id)
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
-    preview_status = posts_service.post_status(post)
-    if preview_status == "published":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only drafts and scheduled posts can be previewed",
-        )
-    token = auth.create_post_preview_token(post.id, preview_status)
+    try:
+        link, token, expires_at = await post_preview_service.create_preview_link(db, post, current_user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return {
+        "id": link.id,
         "token": token,
         "path": f"/preview/{token}",
-        "expires_at": auth.post_preview_expires_at(),
+        "expires_at": expires_at,
     }
+
+
+@router.get("/posts/{post_id}/preview-links", response_model=PostPreviewLinkListResponse)
+async def admin_list_post_preview_links(
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """List active preview links for one post (newest first)."""
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    links = await post_preview_service.list_active_preview_links(db, post)
+    return {
+        "items": [
+            PostPreviewLinkSummary(
+                id=link.id,
+                created_at=link.created_at,
+                expires_at=link.expires_at,
+            )
+            for link in links
+        ]
+    }
+
+
+@router.delete(
+    "/posts/{post_id}/preview-links/{link_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_revoke_post_preview_link(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    link_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Revoke one preview link; links of another post are uniformly 404."""
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    revoked = await post_preview_service.revoke_preview_link(db, post.id, link_id)
+    if not revoked:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preview link not found")
+
+
+@router.delete(
+    "/posts/{post_id}/preview-links",
+    response_model=PostPreviewLinkRevokeAllResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_revoke_all_post_preview_links(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Revoke every outstanding preview link for one post."""
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    revoked = await post_preview_service.revoke_all_preview_links(db, post.id)
+    return {"revoked": revoked}
 
 
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")

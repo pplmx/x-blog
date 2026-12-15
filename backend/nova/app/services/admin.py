@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pyotp
 from PIL import UnidentifiedImageError
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -741,6 +741,9 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     # later user (same orphan class as category/tag/series follows — deep-dive
     # finding).
     await db.execute(delete(models.AuthorFollow).where(models.AuthorFollow.author_id == user_id))
+    # Preview links are scoped to the issuing admin; deleting the account
+    # removes them (plus the public route's creator check fails closed).
+    await db.execute(delete(models.PostPreviewLink).where(models.PostPreviewLink.created_by_id == user_id))
     await db.delete(user)
     await db.commit()
 
@@ -765,6 +768,17 @@ async def change_password(
         raise ValueError("Current password is incorrect")
     current_user.password = auth.get_password_hash(new_password)
     current_user.token_version = (current_user.token_version or 0) + 1
+    # Invalidate every outstanding preview link issued by this admin in the
+    # same transaction as the credential change (the public route also checks
+    # creator_token_version, so this is defense-in-depth + clean audit state).
+    await db.execute(
+        update(models.PostPreviewLink)
+        .where(
+            models.PostPreviewLink.created_by_id == current_user.id,
+            models.PostPreviewLink.revoked_at.is_(None),
+        )
+        .values(revoked_at=utc_now_naive())
+    )
     await db.commit()
     return {"message": "Password updated"}
 

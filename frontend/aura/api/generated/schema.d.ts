@@ -738,6 +738,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/preview-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin List Post Preview Links
+         * @description List active preview links for one post (newest first).
+         */
+        get: operations["admin_list_post_preview_links_api_admin_posts__post_id__preview_links_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Admin Revoke All Post Preview Links
+         * @description Revoke every outstanding preview link for one post.
+         */
+        delete: operations["admin_revoke_all_post_preview_links_api_admin_posts__post_id__preview_links_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/posts/{post_id}/preview-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Revoke Post Preview Link
+         * @description Revoke one preview link; links of another post are uniformly 404.
+         */
+        delete: operations["admin_revoke_post_preview_link_api_admin_posts__post_id__preview_links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/revisions": {
         parameters: {
             query?: never;
@@ -2027,9 +2071,10 @@ export interface paths {
          * Get Preview Post
          * @description Render a draft/scheduled post through a read-only preview token.
          *
-         *     Every failure mode — expired, tampered, deleted, published, or a status
-         *     transition since minting — is the same 404 so callers cannot use this
-         *     endpoint as a post-existence oracle.
+         *     Every failure mode — expired, tampered, revoked, deleted, published,
+         *     creator credential/role change, or a status transition since minting — is
+         *     the same 404 so callers cannot use this endpoint as a post-existence
+         *     oracle. The limiter keys by the token hash before any DB lookup.
          */
         get: operations["get_preview_post_api_preview_posts__token__get"];
         put?: never;
@@ -6589,6 +6634,11 @@ export interface components {
             items: components["schemas"]["PostList"][];
             pagination: components["schemas"]["PaginationMeta"];
         };
+        /** PostPreviewLinkListResponse */
+        PostPreviewLinkListResponse: {
+            /** Items */
+            items: components["schemas"]["PostPreviewLinkSummary"][];
+        };
         /**
          * PostPreviewLinkResponse
          * @description Admin-issued share link for a draft/scheduled post preview.
@@ -6599,10 +6649,35 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Id */
+            id: number;
             /** Path */
             path: string;
             /** Token */
             token: string;
+        };
+        /** PostPreviewLinkRevokeAllResponse */
+        PostPreviewLinkRevokeAllResponse: {
+            /** Revoked */
+            revoked: number;
+        };
+        /**
+         * PostPreviewLinkSummary
+         * @description An active preview link shown in the editor's lifecycle list.
+         */
+        PostPreviewLinkSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
         };
         /**
          * PostRevisionDetail
@@ -9459,6 +9534,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PostPreviewLinkResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_post_preview_links_api_admin_posts__post_id__preview_links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPreviewLinkListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_revoke_all_post_preview_links_api_admin_posts__post_id__preview_links_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPreviewLinkRevokeAllResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_revoke_post_preview_link_api_admin_posts__post_id__preview_links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

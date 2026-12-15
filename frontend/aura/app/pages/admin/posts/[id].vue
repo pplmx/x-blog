@@ -4,6 +4,7 @@ import type {
 	AdminPostDetail,
 	PostCreate,
 	PostForm,
+	PostPreviewLinkSummary,
 	PostRevisionSummary,
 	PostUpdate,
 	PostViewsTrend,
@@ -14,7 +15,10 @@ import {
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
 	getPostRevisions,
+	listPostPreviewLinks,
 	restorePostRevision,
+	revokeAllPostPreviewLinks,
+	revokePostPreviewLink,
 	updateAdminPost,
 	useAdminPost,
 } from "~~/api/admin/posts";
@@ -112,12 +116,77 @@ const markdownExporting = ref(false);
 const markdownExportError = ref<string | null>(null);
 let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
 
+const previewLinks = ref<PostPreviewLinkSummary[]>([]);
+const previewLinksLoading = ref(false);
+const previewLinksError = ref<string | null>(null);
+const previewLinksMessage = ref<string | null>(null);
+const previewLinksBusy = ref(false);
+
 const previewable = computed(() => {
 	if (!currentPostId.value) return false;
 	if (!formData.value.published) return true;
 	const at = parseApiDate(formData.value.publish_at ?? null);
 	return !!at && at.getTime() > Date.now();
 });
+
+async function loadPreviewLinks() {
+	const id = currentPostId.value;
+	if (id == null) {
+		previewLinks.value = [];
+		previewLinksLoading.value = false;
+		previewLinksError.value = null;
+		return;
+	}
+	previewLinksLoading.value = true;
+	previewLinksError.value = null;
+	try {
+		const response = await listPostPreviewLinks(id);
+		previewLinks.value = response.items ?? [];
+	} catch {
+		previewLinks.value = [];
+		previewLinksError.value = t("admin.postEdit.previewLinksLoadFailed");
+	} finally {
+		previewLinksLoading.value = false;
+	}
+}
+
+watch(currentPostId, () => void loadPreviewLinks(), { immediate: true });
+
+async function revokePreviewLink(linkId: number) {
+	const id = currentPostId.value;
+	if (!id || previewLinksBusy.value) return;
+	previewLinksBusy.value = true;
+	previewLinksError.value = null;
+	previewLinksMessage.value = null;
+	try {
+		await revokePostPreviewLink(id, linkId);
+		previewLinksMessage.value = t("admin.postEdit.previewLinkRevoked");
+		await loadPreviewLinks();
+	} catch {
+		previewLinksError.value = t("admin.postEdit.previewLinksRevokeFailed");
+	} finally {
+		previewLinksBusy.value = false;
+	}
+}
+
+async function revokeAllPreviewLinks() {
+	const id = currentPostId.value;
+	if (!id || previewLinksBusy.value || previewLinks.value.length === 0) return;
+	previewLinksBusy.value = true;
+	previewLinksError.value = null;
+	previewLinksMessage.value = null;
+	try {
+		const result = await revokeAllPostPreviewLinks(id);
+		previewLinksMessage.value = t("admin.postEdit.previewLinksRevoked", {
+			n: result.revoked,
+		});
+		await loadPreviewLinks();
+	} catch {
+		previewLinksError.value = t("admin.postEdit.previewLinksRevokeFailed");
+	} finally {
+		previewLinksBusy.value = false;
+	}
+}
 
 async function exportMarkdown() {
 	const id = currentPostId.value;
@@ -157,6 +226,7 @@ async function copyPreviewLink() {
 		previewLinkTimer = setTimeout(() => {
 			previewLinkMessage.value = null;
 		}, 4000);
+		void loadPreviewLinks();
 	} catch {
 		previewLinkFailed.value = true;
 		previewLinkMessage.value = t("admin.postEdit.previewLinkFailed");
@@ -842,7 +912,7 @@ async function loadRevisions() {
 	}
 }
 
-function formatRevisionTime(iso: string): string {
+function formatApiTime(iso: string): string {
 	// Revision timestamps are naive-UTC (backend pins the PG session to UTC);
 	// the bare `new Date()` here parsed them as the browser's local wall-clock
 	// and showed every revision time shifted by the operator's offset.
@@ -1201,7 +1271,7 @@ function handleFileInput(e: Event) {
 									{{ rev.title }}
 								</p>
 								<p class="text-xs text-gray-500 dark:text-gray-400">
-									{{ formatRevisionTime(rev.created_at) }}
+									{{ formatApiTime(rev.created_at) }}
 								</p>
 							</div>
 							<button
@@ -1897,5 +1967,73 @@ function handleFileInput(e: Event) {
 				{{ previewLinkMessage }}
 			</p>
 		</form>
+
+		<section
+			v-if="currentPostId && previewable"
+			class="mt-6 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+				<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+					{{ t("admin.postEdit.previewLinksTitle") }}
+				</h2>
+				<button
+					v-if="previewLinks.length > 0"
+					type="button"
+					:disabled="previewLinksBusy"
+					class="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+					@click="revokeAllPreviewLinks"
+				>
+					{{ t("admin.postEdit.revokeAllPreviewLinks") }}
+				</button>
+			</div>
+
+			<p v-if="previewLinksLoading" class="text-sm text-gray-500 dark:text-gray-400">
+				{{ t("admin.postEdit.previewLinksLoading") }}
+			</p>
+			<template v-else>
+				<p v-if="previewLinksError" role="alert" class="text-sm text-red-600 dark:text-red-400">
+					{{ previewLinksError }}
+				</p>
+				<p v-else-if="previewLinks.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.postEdit.previewLinksEmpty") }}
+				</p>
+				<ul v-if="previewLinks.length > 0" class="space-y-2">
+					<li
+						v-for="link in previewLinks"
+						:key="link.id"
+						class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
+					>
+						<div class="text-xs text-gray-600 dark:text-gray-400">
+							<span>{{
+								t("admin.postEdit.previewLinkCreatedAt", {
+									time: formatApiTime(link.created_at),
+								})
+							}}</span>
+							<span class="mx-1">·</span>
+							<span>{{
+								t("admin.postEdit.previewLinkExpiresAt", {
+									time: formatApiTime(link.expires_at),
+								})
+							}}</span>
+						</div>
+						<button
+							type="button"
+							:disabled="previewLinksBusy"
+							class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+							@click="revokePreviewLink(link.id)"
+						>
+							{{ t("admin.postEdit.revokePreviewLink") }}
+						</button>
+					</li>
+				</ul>
+				<p
+					v-if="previewLinksMessage"
+					role="status"
+					class="mt-2 text-xs text-green-600 dark:text-green-400"
+				>
+					{{ previewLinksMessage }}
+				</p>
+			</template>
+		</section>
 	</div>
 </template>

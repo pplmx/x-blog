@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import os
 from functools import lru_cache
@@ -27,6 +28,10 @@ RATE_LIMIT_NEWSLETTER = os.getenv("RATE_LIMIT_NEWSLETTER_PER_MINUTE", "5")
 RATE_LIMIT_SEARCH = os.getenv("RATE_LIMIT_SEARCH_PER_MINUTE", "60")
 RATE_LIMIT_COMMENT = os.getenv("RATE_LIMIT_COMMENT_PER_MINUTE", "20")
 RATE_LIMIT_EXPORT = os.getenv("RATE_LIMIT_EXPORT_PER_MINUTE", "10")
+# Preview links are scoped per admin (minting) and per token (opening), so a
+# single noisy admin or shared link cannot exhaust another's bucket.
+RATE_LIMIT_PREVIEW_MINT = os.getenv("RATE_LIMIT_PREVIEW_MINT_PER_MINUTE", "10")
+RATE_LIMIT_PREVIEW_OPEN = os.getenv("RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE", "60")
 
 
 def _xff_client(xff: str) -> str | None:
@@ -139,6 +144,34 @@ def client_rate_key(request: Request) -> str:
     if _is_trusted_proxy(peer, trusted):
         return _xff_client(xff) or peer
     return peer
+
+
+def admin_preview_mint_rate_key(request: Request) -> str:
+    """Per-admin key for minting preview links.
+
+    The bearer admin token's verified subject is the bucket key, so one admin
+    hitting the limit cannot affect another admin behind the same proxy/IP.
+    Invalid/missing/foreign-audience tokens fall back to the client-IP bucket
+    so unauthenticated junk still shares a backstop (the endpoint still 401s).
+    """
+    from app import auth
+
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() == "bearer" and token:
+        user_id = auth.decode_admin_token_id(token)
+        if user_id is not None:
+            return f"preview-mint:admin:{user_id}"
+    return f"preview-mint:ip:{client_rate_key(request)}"
+
+
+def preview_open_rate_key(request: Request) -> str:
+    """Per-token key for opening preview links (token hashed, never stored raw)."""
+    token = request.path_params.get("token")
+    if isinstance(token, str) and token:
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        return f"preview-open:token:{digest}"
+    return f"preview-open:ip:{client_rate_key(request)}"
 
 
 # Slowapi's in-process limiter is a fast per-worker backstop. The shared

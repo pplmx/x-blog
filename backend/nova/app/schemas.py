@@ -578,9 +578,26 @@ class PostImportPreview(BaseModel):
 class PostPreviewLinkResponse(BaseModel):
     """Admin-issued share link for a draft/scheduled post preview."""
 
+    id: int
     token: str
     path: str
     expires_at: datetime
+
+
+class PostPreviewLinkSummary(BaseModel):
+    """An active preview link shown in the editor's lifecycle list."""
+
+    id: int
+    created_at: datetime
+    expires_at: datetime
+
+
+class PostPreviewLinkListResponse(BaseModel):
+    items: list[PostPreviewLinkSummary]
+
+
+class PostPreviewLinkRevokeAllResponse(BaseModel):
+    revoked: int
 
 
 class PostList(BaseModel):

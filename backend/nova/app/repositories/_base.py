@@ -50,6 +50,9 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     # accelerator rows behind (they would still be harmless candidates, but
     # the table would grow forever).
     (models.PostSearchBigram, models.PostSearchBigram.post_id),
+    # Preview links are scoped to the post and must not survive a delete
+    # (otherwise SQLite id reuse could revive a link against an unrelated post).
+    (models.PostPreviewLink, models.PostPreviewLink.post_id),
 ]
 
 

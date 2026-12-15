@@ -62,6 +62,9 @@ services:
       RATE_LIMIT_SEARCH_PER_MINUTE: ${RATE_LIMIT_SEARCH_PER_MINUTE:-60}
       RATE_LIMIT_COMMENT_PER_MINUTE: ${RATE_LIMIT_COMMENT_PER_MINUTE:-20}
       RATE_LIMIT_EXPORT_PER_MINUTE: ${RATE_LIMIT_EXPORT_PER_MINUTE:-10}
+      # Preview links: minting keyed per admin, opening keyed per token.
+      RATE_LIMIT_PREVIEW_MINT_PER_MINUTE: ${RATE_LIMIT_PREVIEW_MINT_PER_MINUTE:-10}
+      RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE: ${RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE:-60}
       # The backend port is published on loopback only (see ports above), so
       # trusting the local Caddy/Nuxt proxy is safe: an external client cannot
       # reach 18888 to forge X-Forwarded-For. If BACKEND_BIND is widened, set

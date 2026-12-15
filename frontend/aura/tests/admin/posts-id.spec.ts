@@ -39,6 +39,9 @@ const {
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
 	mockCreatePostPreviewLink,
+	mockListPostPreviewLinks,
+	mockRevokePostPreviewLink,
+	mockRevokeAllPostPreviewLinks,
 	mockFetchAdminPostMarkdown,
 	mockUpdateAdminPost,
 	mockNotifyPushSubscribers,
@@ -54,6 +57,9 @@ const {
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
+	mockListPostPreviewLinks: vi.fn(),
+	mockRevokePostPreviewLink: vi.fn(),
+	mockRevokeAllPostPreviewLinks: vi.fn(),
 	mockFetchAdminPostMarkdown: vi.fn(),
 	mockUpdateAdminPost: vi.fn(),
 	mockNotifyPushSubscribers: vi.fn(),
@@ -75,6 +81,9 @@ vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
 	createPostPreviewLink: mockCreatePostPreviewLink,
+	listPostPreviewLinks: mockListPostPreviewLinks,
+	revokePostPreviewLink: mockRevokePostPreviewLink,
+	revokeAllPostPreviewLinks: mockRevokeAllPostPreviewLinks,
 	fetchAdminPostMarkdown: mockFetchAdminPostMarkdown,
 	updateAdminPost: mockUpdateAdminPost,
 	getPostRevisions: mockFetchPostRevisions,
@@ -201,10 +210,14 @@ function setupMocks() {
 	});
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
 	mockCreatePostPreviewLink.mockResolvedValue({
+		id: 1,
 		token: "preview-token",
 		path: "/preview/preview-token",
 		expires_at: "2026-12-21T00:00:00Z",
 	});
+	mockListPostPreviewLinks.mockResolvedValue({ items: [] });
+	mockRevokePostPreviewLink.mockResolvedValue(undefined);
+	mockRevokeAllPostPreviewLinks.mockResolvedValue({ revoked: 0 });
 	mockUpdateAdminPost.mockResolvedValue({ id: 1 });
 	mockFetchPostViewsTrend.mockResolvedValue(null);
 }
@@ -532,6 +545,158 @@ describe("Admin Post Editor Page", () => {
 				new URL("/preview/preview-token", window.location.origin).toString(),
 			);
 			expect(wrapper.text()).toContain("预览链接已复制");
+		});
+
+		it("lists active preview links with creation and expiry times", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockListPostPreviewLinks.mockResolvedValue({
+				items: [
+					{
+						id: 7,
+						created_at: "2026-12-15T10:00:00",
+						expires_at: "2026-12-22T10:00:00",
+					},
+				],
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(mockListPostPreviewLinks).toHaveBeenCalledWith(1);
+			expect(wrapper.text()).toContain("有效预览链接");
+			expect(wrapper.text()).toContain("创建于");
+			expect(wrapper.text()).toContain("有效期至");
+			expect(wrapper.text()).toContain("撤销全部");
+		});
+
+		it("shows the empty preview-links state when there are none", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("暂无有效预览链接");
+			expect(wrapper.findAll("button").some((button) => button.text().trim() === "撤销全部")).toBe(
+				false,
+			);
+		});
+
+		it("revokes one preview link and refreshes the list", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockListPostPreviewLinks
+				.mockResolvedValueOnce({
+					items: [
+						{
+							id: 7,
+							created_at: "2026-12-15T10:00:00",
+							expires_at: "2026-12-22T10:00:00",
+						},
+					],
+				})
+				.mockResolvedValueOnce({ items: [] });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const revokeButton = wrapper
+				.findAll("button")
+				.find((button) => button.text().trim() === "撤销");
+			expect(revokeButton).toBeDefined();
+			await revokeButton?.trigger("click");
+			await flushPromises();
+
+			expect(mockRevokePostPreviewLink).toHaveBeenCalledWith(1, 7);
+			expect(mockListPostPreviewLinks).toHaveBeenCalledTimes(2);
+			expect(wrapper.text()).toContain("预览链接已撤销");
+			expect(wrapper.text()).toContain("暂无有效预览链接");
+		});
+
+		it("revokes all preview links and reports the count", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockListPostPreviewLinks
+				.mockResolvedValueOnce({
+					items: [
+						{
+							id: 7,
+							created_at: "2026-12-15T10:00:00",
+							expires_at: "2026-12-22T10:00:00",
+						},
+						{
+							id: 8,
+							created_at: "2026-12-15T11:00:00",
+							expires_at: "2026-12-22T11:00:00",
+						},
+					],
+				})
+				.mockResolvedValueOnce({ items: [] });
+			mockRevokeAllPostPreviewLinks.mockResolvedValue({ revoked: 2 });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const revokeAllButton = wrapper
+				.findAll("button")
+				.find((button) => button.text().trim() === "撤销全部");
+			await revokeAllButton?.trigger("click");
+			await flushPromises();
+
+			expect(mockRevokeAllPostPreviewLinks).toHaveBeenCalledWith(1);
+			expect(wrapper.text()).toContain("已撤销 2 个预览链接");
+		});
+
+		it("shows preview-link load and revoke errors", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockListPostPreviewLinks.mockRejectedValueOnce(new Error("offline"));
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			expect(wrapper.text()).toContain("无法加载预览链接");
+
+			mockListPostPreviewLinks.mockResolvedValueOnce({
+				items: [
+					{
+						id: 7,
+						created_at: "2026-12-15T10:00:00",
+						expires_at: "2026-12-22T10:00:00",
+					},
+				],
+			});
+			mockRevokePostPreviewLink.mockRejectedValueOnce(new Error("offline"));
+			const second = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			const revokeButton = second
+				.findAll("button")
+				.find((button) => button.text().trim() === "撤销");
+			await revokeButton?.trigger("click");
+			await flushPromises();
+
+			expect(second.text()).toContain("撤销预览链接失败，请稍后重试");
+			expect(second.text()).toContain("撤销全部");
 		});
 
 		it("renders the 30-day reading trend for an existing post", async () => {

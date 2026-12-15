@@ -13,7 +13,10 @@ import {
 	getAdminPost,
 	getAdminPostViewsTrend,
 	getPostRevisions,
+	listPostPreviewLinks,
 	restorePostRevision,
+	revokeAllPostPreviewLinks,
+	revokePostPreviewLink,
 	updateAdminPost,
 	useAdminPost,
 	useAdminPosts,
@@ -207,6 +210,22 @@ describe("admin post command", () => {
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/preview-link");
 		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("lists and revokes preview links with admin GET/DELETE", async () => {
+		await listPostPreviewLinks(42);
+		await revokePostPreviewLink(42, 7);
+		await revokeAllPostPreviewLinks(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/preview-links");
+		expect(commandCalls[0].options.method).toBe("GET");
+		expect(commandCalls[1].path).toBe("/api/admin/posts/42/preview-links/7");
+		expect(commandCalls[1].options.method).toBe("DELETE");
+		expect(commandCalls[2].path).toBe("/api/admin/posts/42/preview-links");
+		expect(commandCalls[2].options.method).toBe("DELETE");
+		for (const call of commandCalls) {
+			expect(call.options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		}
 	});
 
 	it("fetches the per-post views trend with an admin GET", async () => {

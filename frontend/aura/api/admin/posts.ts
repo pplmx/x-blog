@@ -193,10 +193,37 @@ export function batchUpdateAdminPostTaxonomy(
 
 /** A draft/scheduled post preview link (admin-issued, expiring). */
 export type PostPreviewLink = Schema<"PostPreviewLinkResponse">;
+export type PostPreviewLinkSummary = Schema<"PostPreviewLinkSummary">;
+export type PostPreviewLinkList = Schema<"PostPreviewLinkListResponse">;
+export type PostPreviewLinkRevokeAll = Schema<"PostPreviewLinkRevokeAllResponse">;
 
 export function createPostPreviewLink(id: number): Promise<PostPreviewLink> {
 	return command<PostPreviewLink>(`/api/admin/posts/${id}/preview-link`, {
 		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Active (unrevoked, unexpired) preview links for one post. */
+export function listPostPreviewLinks(id: number): Promise<PostPreviewLinkList> {
+	return command<PostPreviewLinkList>(`/api/admin/posts/${id}/preview-links`, {
+		method: "GET",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Revoke one preview link scoped to its post. */
+export function revokePostPreviewLink(id: number, linkId: number): Promise<void> {
+	return command<void>(`/api/admin/posts/${id}/preview-links/${linkId}`, {
+		method: "DELETE",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Revoke every outstanding preview link for one post. */
+export function revokeAllPostPreviewLinks(id: number): Promise<PostPreviewLinkRevokeAll> {
+	return command<PostPreviewLinkRevokeAll>(`/api/admin/posts/${id}/preview-links`, {
+		method: "DELETE",
 		headers: adminAuthHeaders(),
 	});
 }

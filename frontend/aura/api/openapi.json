@@ -4928,6 +4928,22 @@
         "title": "PostListResponse",
         "type": "object"
       },
+      "PostPreviewLinkListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostPreviewLinkSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PostPreviewLinkListResponse",
+        "type": "object"
+      },
       "PostPreviewLinkResponse": {
         "description": "Admin-issued share link for a draft/scheduled post preview.",
         "properties": {
@@ -4935,6 +4951,10 @@
             "format": "date-time",
             "title": "Expires At",
             "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
           },
           "path": {
             "title": "Path",
@@ -4946,11 +4966,51 @@
           }
         },
         "required": [
+          "id",
           "token",
           "path",
           "expires_at"
         ],
         "title": "PostPreviewLinkResponse",
+        "type": "object"
+      },
+      "PostPreviewLinkRevokeAllResponse": {
+        "properties": {
+          "revoked": {
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "PostPreviewLinkRevokeAllResponse",
+        "type": "object"
+      },
+      "PostPreviewLinkSummary": {
+        "description": "An active preview link shown in the editor's lifecycle list.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PostPreviewLinkSummary",
         "type": "object"
       },
       "PostRevisionDetail": {
@@ -10608,6 +10668,158 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/preview-links": {
+      "delete": {
+        "description": "Revoke every outstanding preview link for one post.",
+        "operationId": "admin_revoke_all_post_preview_links_api_admin_posts__post_id__preview_links_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPreviewLinkRevokeAllResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Revoke All Post Preview Links",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "List active preview links for one post (newest first).",
+        "operationId": "admin_list_post_preview_links_api_admin_posts__post_id__preview_links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPreviewLinkListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Post Preview Links",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/preview-links/{link_id}": {
+      "delete": {
+        "description": "Revoke one preview link; links of another post are uniformly 404.",
+        "operationId": "admin_revoke_post_preview_link_api_admin_posts__post_id__preview_links__link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Link Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Revoke Post Preview Link",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/posts/{post_id}/revisions": {
       "get": {
         "operationId": "admin_list_post_revisions_api_admin_posts__post_id__revisions_get",
@@ -14232,7 +14444,7 @@
     },
     "/api/preview/posts/{token}": {
       "get": {
-        "description": "Render a draft/scheduled post through a read-only preview token.\n\nEvery failure mode — expired, tampered, deleted, published, or a status\ntransition since minting — is the same 404 so callers cannot use this\nendpoint as a post-existence oracle.",
+        "description": "Render a draft/scheduled post through a read-only preview token.\n\nEvery failure mode — expired, tampered, revoked, deleted, published,\ncreator credential/role change, or a status transition since minting — is\nthe same 404 so callers cannot use this endpoint as a post-existence\noracle. The limiter keys by the token hash before any DB lookup.",
         "operationId": "get_preview_post_api_preview_posts__token__get",
         "parameters": [
           {

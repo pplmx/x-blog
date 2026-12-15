@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import warnings
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, cast
 
@@ -553,37 +554,75 @@ def post_preview_expires_at() -> datetime:
     return datetime.now(UTC) + timedelta(days=POST_PREVIEW_EXPIRE_DAYS)
 
 
-def create_post_preview_token(post_id: int, status: str) -> str:
+@dataclass(frozen=True)
+class PostPreviewClaims:
+    """Verified claims of a preview token (still needs DB revocation checks)."""
+
+    post_id: int
+    status: str
+    jti: str
+
+
+def create_post_preview_token(
+    post_id: int,
+    status: str,
+    *,
+    jti: str,
+    expires_at: datetime | None = None,
+) -> str:
     """Mint a short-lived, read-only token for one draft/scheduled post.
 
-    The status claim makes a status transition invalidate the link even though
-    the token is stateless: publishing, rescheduling, or moving back to draft
-    no longer matches and the preview route returns 404.
+    ``jti`` identifies the server-side ``post_preview_links`` row so admins
+    can list/revoke links and so creator credential/role changes invalidate
+    them. The status claim still invalidates the link on publish/reschedule/
+    draft transitions; the row carries the same status for listing.
     """
     to_encode = {
         "sub": str(post_id),
         "status": status,
+        "jti": jti,
         "aud": POST_PREVIEW_AUDIENCE,
-        "exp": post_preview_expires_at(),
+        "exp": expires_at or post_preview_expires_at(),
     }
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_post_preview_token(token: str) -> tuple[int, str] | None:
-    """Return ``(post_id, status)`` for a valid preview token, else ``None``.
+def decode_post_preview_token(token: str) -> PostPreviewClaims | None:
+    """Return verified preview claims, else ``None``.
 
     Audience verification rejects admin/reader tokens; expiry, signature, and
     malformed claims all collapse to the same failure so the route can answer
-    a uniform 404.
+    a uniform 404. The caller must still check the link row (revocation,
+    expiry, creator access) and current post state.
     """
     payload = _decode_payload(token, audience=POST_PREVIEW_AUDIENCE)
     if payload is None:
         return None
     post_id = payload.get("sub")
     preview_status = payload.get("status")
-    if not isinstance(post_id, int) or preview_status not in {"draft", "scheduled"}:
+    jti = payload.get("jti")
+    if (
+        not isinstance(post_id, int)
+        or preview_status not in {"draft", "scheduled"}
+        or not isinstance(jti, str)
+        or not jti
+    ):
         return None
-    return post_id, preview_status
+    return PostPreviewClaims(post_id=post_id, status=preview_status, jti=jti)
+
+
+def decode_admin_token_id(token: str) -> int | None:
+    """Verified admin session subject, or None for invalid/foreign-audience tokens.
+
+    Used by per-admin rate-limit keying (no DB lookup): audience-bearing tokens
+    (reader/password-reset/2FA/preview) are rejected, matching
+    ``get_current_user``'s separation rules.
+    """
+    payload = _decode_payload(token)
+    if payload is None or payload.get("aud") is not None:
+        return None
+    sub = payload.get("sub")
+    return sub if isinstance(sub, int) else None
 
 
 def _decode_payload(token: str, audience: str | None = None) -> dict | None:
