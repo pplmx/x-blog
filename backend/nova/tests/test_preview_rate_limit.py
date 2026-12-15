@@ -102,3 +102,14 @@ async def test_preview_open_rate_limit_is_per_token(rate_client, auth_headers):
         assert (await rate_client.get(bad_url)).status_code == 429
     finally:
         _restore_limit_amount(OPEN_ROUTE, previous)
+
+
+async def test_preview_open_rotating_invalid_tokens_share_ip_bucket(rate_client):
+    """Unverified garbage tokens must not mint a fresh rate-limit bucket each."""
+    previous = _set_limit_amount(OPEN_ROUTE, 2)
+    try:
+        assert (await rate_client.get("/api/preview/posts/garbage-one")).status_code == 404
+        assert (await rate_client.get("/api/preview/posts/garbage-two")).status_code == 404
+        assert (await rate_client.get("/api/preview/posts/garbage-three")).status_code == 429
+    finally:
+        _restore_limit_amount(OPEN_ROUTE, previous)

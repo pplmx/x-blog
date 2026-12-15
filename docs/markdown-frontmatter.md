@@ -36,10 +36,11 @@ The body starts immediately after the closing `---` delimiter.
 
 - Frontmatter is a single YAML document delimited by `---` lines.
 - Values are emitted as JSON-encoded strings/arrays, which are valid YAML
-  scalars. Importers may parse the file with any YAML parser.
+  scalars. Importers may parse the file with any YAML parser. YAML-incompatible
+  control characters are escaped while non-ASCII/astral text stays readable.
 - The body after the closing delimiter is **byte-for-byte** the stored
-  Markdown, including its trailing newline and media references such as
-  `/static/uploads/...`.
+  Markdown, including its trailing newline, an empty draft body, and media
+  references such as `/static/uploads/...`.
 - The file contains no database IDs, author credentials, admin tokens, or
   other private fields.
 - `status` and `published_at` describe the post at export time; importing the
@@ -59,7 +60,12 @@ The body starts immediately after the closing `---` delimiter.
   natural keys fail the import before any post is written.
 - A slug collision returns 409 with the conflicting slug; edit the frontmatter
   and retry. A missing slug is derived with the editor's ASCII slug rule,
-  including its deterministic CJK fallback.
+  including its deterministic fallback for pure-CJK and all-digit titles.
+  Explicit all-digit slugs are rejected (the public route treats them as ids).
+- Frontmatter is capped at 64,000 characters; files with NUL characters,
+  non-string/null tag entries, or unknown/non-string keys are rejected with a
+  422 field-level error. Both upload endpoints validate the final draft through
+  the same post schema, so preview and creation agree.
 - `status` and `published_at` are accepted for compatibility with exported
   files but ignored: imports always create `draft` posts with no publication
   timestamp.

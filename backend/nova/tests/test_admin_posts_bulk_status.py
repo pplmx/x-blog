@@ -1,5 +1,9 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
+
+from app import models
 from app.services import admin as admin_service
 
 
@@ -39,8 +43,10 @@ async def _noop_notify(*_args, **_kwargs):
 
 
 async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, auth_headers, monkeypatch):
-    calls: list[bool] = []
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: calls.append(True))
+    calls: list[str] = []
+    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: calls.append("posts"))
+    monkeypatch.setattr(admin_service, "clear_categories_cache", lambda: calls.append("categories"))
+    monkeypatch.setattr(admin_service, "clear_tags_cache", lambda: calls.append("tags"))
     monkeypatch.setattr(admin_service, "notify_post_published", _noop_notify)
 
     category = await client.post("/api/categories", json={"name": "AI"}, headers=auth_headers)
@@ -65,7 +71,7 @@ async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, 
     response = await _bulk(client, auth_headers, [draft_id, published_id, scheduled_id], "published")
     assert response.status_code == 200, response.json()
     assert response.json() == {"updated": 3, "published": 3, "drafted": 0}
-    assert calls == [True]
+    assert calls == ["posts", "categories", "tags"]
 
     draft = await _detail(client, auth_headers, draft_id)
     assert draft["published"] is True
@@ -79,6 +85,44 @@ async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, 
     assert scheduled["published"] is True
     assert scheduled["publish_at"] != future
     assert datetime.fromisoformat(scheduled["publish_at"]).timestamp() <= datetime.now(UTC).timestamp()
+
+
+async def test_bulk_publish_delivers_inbox_notification_to_tag_follower(client, auth_headers, db_session):
+    registration = await client.post(
+        "/api/reader/register",
+        json={
+            "email": f"bulk-fanout-{uuid.uuid4().hex}@example.com",
+            "password": "readerpass123",
+            "display_name": "BulkFollower",
+        },
+    )
+    assert registration.status_code == 201, registration.text
+    reader_id = registration.json()["reader"]["id"]
+    reader_headers = {"Authorization": f"Bearer {registration.json()['access_token']}"}
+
+    tag = await client.post("/api/tags", json={"name": "Preload"}, headers=auth_headers)
+    follow = await client.put(
+        f"/api/reader/me/tags/{tag.json()['id']}/follow",
+        headers=reader_headers,
+    )
+    assert follow.status_code in (200, 201), follow.text
+    db_session.add(models.ReaderNotificationPref(reader_id=reader_id))
+    await db_session.commit()
+
+    post_id = await _create_post(client, auth_headers, slug="bulk-notify-real", tags=["Preload"])
+    response = await _bulk(client, auth_headers, [post_id], "published")
+    assert response.status_code == 200, response.json()
+
+    rows = (
+        (
+            await db_session.execute(
+                select(models.ReaderNotification).where(models.ReaderNotification.reader_id == reader_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [(row.kind, row.url) for row in rows] == [("new_post", "/posts/bulk-notify-real")]
 
 
 async def test_bulk_draft_preserves_content_and_taxonomy(client, auth_headers, monkeypatch):
@@ -123,6 +167,7 @@ async def test_bulk_status_rejects_empty_over_limit_and_requires_auth(client, au
     assert (await _bulk(client, auth_headers, [], "published")).status_code == 422
     assert (await _bulk(client, auth_headers, list(range(1, 102)), "published")).status_code == 422
     assert (await _bulk(client, auth_headers, [1], "scheduled")).status_code == 422
+    assert (await _bulk(client, auth_headers, [10**30], "published")).status_code == 422
     assert (
         await client.post(
             "/api/admin/posts/bulk/status",

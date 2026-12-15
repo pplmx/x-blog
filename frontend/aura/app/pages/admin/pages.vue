@@ -43,14 +43,16 @@ function getErrorMessage(e: unknown): string {
 function generateSlug(title: string): string {
 	let slug = title
 		.toLowerCase()
-		.replace(/[^\w\s-]/g, "")
+		.replace(/[^a-z0-9\s-]/g, "")
 		.replace(/\s+/g, "-")
 		.replace(/-+/g, "-")
 		.replace(/^-+|-+$/g, "")
 		.trim();
-	if (!slug) {
+	if (!slug || /^\d+$/.test(slug)) {
 		let hash = 0;
-		for (const ch of title) hash = (hash * 31 + ch.charCodeAt(0)) & 0x7fffffff;
+		for (let i = 0; i < title.length; i += 1) {
+			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
+		}
 		slug = `page-${hash.toString(36)}`;
 	}
 	return slug;

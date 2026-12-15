@@ -1664,6 +1664,8 @@
         "properties": {
           "ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
             "maxItems": 100,
@@ -2177,14 +2179,19 @@
         "properties": {
           "add_tag_ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
+            "maxItems": 100,
             "title": "Add Tag Ids",
             "type": "array"
           },
           "category_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2195,6 +2202,8 @@
           },
           "ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
             "maxItems": 100,
@@ -2204,8 +2213,11 @@
           },
           "remove_tag_ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
+            "maxItems": 100,
             "title": "Remove Tag Ids",
             "type": "array"
           }

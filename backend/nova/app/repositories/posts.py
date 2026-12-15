@@ -33,6 +33,8 @@ from ._base import (
     _reload_post_eager,
     is_publicly_visible,
     logger,
+    post_status,
+    revoke_post_preview_links,
     utc_now_naive,
 )
 from .notifications import record_new_post_notifications
@@ -660,6 +662,7 @@ async def restore_post_revision(
     # Every other publish path fires it; restore was the silent miss, leaving
     # followers un-notified on a legitimate republish.
     was_visible = is_publicly_visible(db_post)
+    old_status = post_status(db_post)
 
     await _snapshot_revision(db, db_post)
     db_post.title = target.title
@@ -674,6 +677,8 @@ async def restore_post_revision(
     db_post.pinned = bool(target.pinned)
     db_post.published = bool(target.published)
     try:
+        if post_status(db_post) != old_status:
+            await revoke_post_preview_links(db, [db_post.id])
         await replace_post_search_bigrams(db, db_post)
         await db.commit()
         await db.refresh(db_post)

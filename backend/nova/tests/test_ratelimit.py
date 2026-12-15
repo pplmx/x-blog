@@ -148,6 +148,32 @@ class TestAdminWriteEndpointsRateLimited:
         ):
             assert f"app.routers.admin.{fn_name}" in registered
 
+    def test_limiter_wraps_registered_admin_endpoints(self):
+        """@limiter.limit must be applied *below* @router.* so slowapi wraps routes.
+
+        Registry presence alone is not enough: with the decorators reversed,
+        FastAPI registers the undecorated function while the limiter wrapper
+        is assigned to the module name, so ``limiter._route_limits`` has the
+        route but no request ever reaches ``_check_request_limit`` (the
+        per-worker MemoryStorage backstop silently disappears).
+        """
+        from app.limiter import limiter
+        from app.routers import push
+        from app.routers.admin import router as admin_router
+
+        admin_names = {
+            name.rsplit(".", 1)[-1] for name in limiter._route_limits if name.startswith("app.routers.admin.")
+        }
+        assert admin_names, "admin routes should be registered with the limiter"
+        for router, names in ((admin_router, admin_names), (push.router, {"unsubscribe"})):
+            routes = {getattr(route, "name", None): route for route in router.routes}
+            for name in sorted(names):
+                route = routes.get(name)
+                assert route is not None, f"missing route for {name}"
+                assert getattr(route.endpoint, "__wrapped__", None) is not None, (
+                    f"{name} has @limiter.limit above @router.*; the slowapi per-worker wrapper is bypassed"
+                )
+
     def test_admin_misc_writes_are_rate_limited(self):
         """Every remaining admin write route carries the WRITE bucket.
 
@@ -178,6 +204,14 @@ class TestAdminWriteEndpointsRateLimited:
             assert f"{fn.__module__}.{fn.__name__}" in registered, (
                 f"admin write endpoint {fn.__name__} is not rate-limited"
             )
+
+
+def test_preview_token_paths_are_redacted_in_logs():
+    from app.middleware.logging import redact_sensitive_path
+
+    assert redact_sensitive_path("/preview/secret.jwt.token") == "/preview/<redacted>"
+    assert redact_sensitive_path("/api/preview/posts/secret.jwt.token") == "/api/preview/posts/<redacted>"
+    assert redact_sensitive_path("/posts/hello-world") == "/posts/hello-world"
 
 
 class TestReaderWriteEndpointsRateLimited:

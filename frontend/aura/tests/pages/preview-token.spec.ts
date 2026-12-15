@@ -97,6 +97,7 @@ describe("Token preview page", () => {
 			meta: Array<{ name: string; content: string }>;
 		};
 		expect(head().meta).toContainEqual({ name: "robots", content: "noindex, nofollow" });
+		expect(head().meta).toContainEqual({ name: "referrer", content: "no-referrer" });
 		expect(mockSetResponseStatus).not.toHaveBeenCalled();
 	});
 

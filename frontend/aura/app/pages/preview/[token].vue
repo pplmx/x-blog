@@ -18,13 +18,22 @@ const token = computed(() => String(route.params.token ?? ""));
 const { data: post, pending, error, refresh } = await usePreviewPost(() => token.value);
 const failed = computed(() => !pending.value && (!!error.value || !post.value));
 
-if (import.meta.server && failed.value) {
-	setResponseStatus(404);
+if (import.meta.server) {
+	// The URL carries the preview token: never cache the rendered page, keep
+	// it out of indexes, and stop the token leaking through Referer when a
+	// reader clicks an external link in the previewed post.
+	useResponseHeader("Cache-Control").value = "no-store";
+	useResponseHeader("X-Robots-Tag").value = "noindex, nofollow";
+	useResponseHeader("Referrer-Policy").value = "no-referrer";
+	if (failed.value) setResponseStatus(404);
 }
 
 useHead(() => ({
 	title: post.value ? `${post.value.title} — ${t("preview.seoTitle")}` : t("preview.seoTitle"),
-	meta: [{ name: "robots", content: "noindex, nofollow" }],
+	meta: [
+		{ name: "robots", content: "noindex, nofollow" },
+		{ name: "referrer", content: "no-referrer" },
+	],
 }));
 
 const publishedAt = computed(() =>

@@ -257,8 +257,8 @@ async def subscribe(
     return sub
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/unsubscribe", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def unsubscribe(
     request: Request,  # noqa: ARG001
     data: PushSubscriptionCreate,

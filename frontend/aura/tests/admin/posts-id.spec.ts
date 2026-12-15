@@ -357,6 +357,32 @@ describe("Admin Post Editor Page", () => {
 			expect(wrapper.text()).toContain("Slug");
 		});
 
+		it("generates slugs matching the backend for astral, underscore and numeric titles", async () => {
+			const cases: Array<[string, string]> = [
+				["🚀", "post-1202r"],
+				["foo_bar", "foobar"],
+				["2026", "post-wy6a"],
+			];
+			for (const [title, expected] of cases) {
+				mockCreateAdminPost.mockClear();
+				setupRoute("new");
+				setupMocks();
+				mockCreateAdminPost.mockResolvedValue({ id: 9 });
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+
+				await wrapper.find('input[type="text"]').setValue(title);
+				await wrapper.find("textarea").setValue("# body");
+				await wrapper.find("form").trigger("submit.prevent");
+				await flushPromises();
+
+				const payload = mockCreateAdminPost.mock.calls[0]?.[0] as { slug?: string } | undefined;
+				expect(payload?.slug).toBe(expected);
+				wrapper.unmount();
+			}
+		});
+
 		it("auto-generates a VALID ASCII slug for a Chinese-only title on submit ", async () => {
 			// ASCII-only \w strips CJK, so a Chinese-only title previously
 			// produced "" or "-" -> backend 422 -> new post could not be saved.
@@ -623,6 +649,43 @@ describe("Admin Post Editor Page", () => {
 			expect(mockRevokePostPreviewLink).toHaveBeenCalledWith(1, 7);
 			expect(mockListPostPreviewLinks).toHaveBeenCalledTimes(2);
 			expect(wrapper.text()).toContain("预览链接已撤销");
+			expect(wrapper.text()).toContain("暂无有效预览链接");
+		});
+
+		it("refreshes active preview links after a status-transition save", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					published: true,
+					publish_at: "2099-01-01T00:00:00Z",
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockListPostPreviewLinks
+				.mockResolvedValueOnce({
+					items: [
+						{
+							id: 7,
+							created_at: "2026-12-15T10:00:00",
+							expires_at: "2026-12-22T10:00:00",
+						},
+					],
+				})
+				.mockResolvedValueOnce({ items: [] });
+			mockUpdateAdminPost.mockResolvedValue({ id: 1 });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			expect(wrapper.text()).toContain("撤销全部");
+
+			await wrapper.find("#published").setChecked(false);
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+
+			expect(mockUpdateAdminPost).toHaveBeenCalled();
+			expect(mockListPostPreviewLinks).toHaveBeenCalledTimes(2);
 			expect(wrapper.text()).toContain("暂无有效预览链接");
 		});
 

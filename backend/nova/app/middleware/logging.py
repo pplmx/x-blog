@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
+
+_PREVIEW_TOKEN_PATH = re.compile(r"(/api/preview/posts/|/preview/)([^/?#]+)")
+
+
+def redact_sensitive_path(path: str) -> str:
+    """Hide preview tokens (and preview post ids) in request logs."""
+    return _PREVIEW_TOKEN_PATH.sub(r"\1<redacted>", path)
 
 
 def setup_logging() -> None:
@@ -58,7 +66,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         extra = {
             "request_id": request_id,
             "method": request.method,
-            "path": request.url.path,
+            "path": redact_sensitive_path(request.url.path),
             "client_ip": request.client.host if request.client else "unknown",
         }
         adapter = StructuredLogAdapter(logger, extra)

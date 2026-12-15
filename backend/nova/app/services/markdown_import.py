@@ -19,6 +19,10 @@ from app import models, schemas
 from app.repositories import posts as posts_repo
 
 MAX_IMPORT_BYTES = 2_000_000
+# Frontmatter is metadata only; cap it before YAML parsing so a 2 MB metadata
+# blob cannot burn CPU/memory in the event loop (import is admin-only, but one
+# request should never pin a worker).
+MAX_FRONTMATTER_CHARS = 64_000
 MAX_TAGS = 50
 MAX_TAG_LEN = 50
 MAX_TITLE_LEN = 200
@@ -75,11 +79,15 @@ def _base36(value: int) -> str:
 
 
 def derive_slug(title: str) -> str:
-    """Match the editor's ASCII slug rule, with a deterministic CJK fallback."""
+    """Match the editor's ASCII slug rule, with a deterministic fallback.
+
+    All-digit slugs are rejected by the post schema (the public route treats
+    them as ids), so a numeric-only result falls back to the hash slug too.
+    """
     slug = re.sub(r"[^a-z0-9\s-]", "", title.lower())
     slug = re.sub(r"\s+", "-", slug)
     slug = re.sub(r"-+", "-", slug).strip("-")
-    if slug:
+    if slug and not (slug.isdigit() and slug.isascii()):
         return slug
     # JS charCodeAt iterates UTF-16 code units; use the same unit sequence so
     # the fallback matches the admin editor's generateSlug().
@@ -92,15 +100,16 @@ def derive_slug(title: str) -> str:
 
 
 def _split_frontmatter(text: str) -> tuple[str, str]:
-    if not text.startswith("---\n"):
+    # Accept LF and CRLF delimiters without normalizing line endings: the body
+    # is preserved byte-for-byte (a Windows-edited file still round-trips).
+    opening = re.match(r"---\r?\n", text)
+    if opening is None:
         raise ImportValidationError([("frontmatter", "file must start with a YAML frontmatter block")])
-    rest = text[4:]
-    closing = rest.find("\n---\n")
-    if closing >= 0:
-        return rest[:closing], rest[closing + 5 :]
-    if rest.endswith("\n---"):
-        return rest[:-4], ""
-    raise ImportValidationError([("frontmatter", "frontmatter is missing its closing --- delimiter")])
+    rest = text[opening.end() :]
+    closing = re.search(r"\r?\n---(?:\r?\n|$)", rest)
+    if closing is None:
+        raise ImportValidationError([("frontmatter", "frontmatter is missing its closing --- delimiter")])
+    return rest[: closing.start()], rest[closing.end() :]
 
 
 def _as_string(value: object, field: str, errors: list[tuple[str, str]], *, max_len: int) -> str | None:
@@ -108,6 +117,9 @@ def _as_string(value: object, field: str, errors: list[tuple[str, str]], *, max_
         return None
     if not isinstance(value, str):
         errors.append((field, "must be a string"))
+        return None
+    if "\x00" in value:
+        errors.append((field, "must not contain NUL characters"))
         return None
     value = value.strip()
     if not value:
@@ -121,36 +133,40 @@ def _as_string(value: object, field: str, errors: list[tuple[str, str]], *, max_
 
 def parse_markdown_import(text: str) -> ParsedImport:
     frontmatter, body = _split_frontmatter(text)
+    if len(frontmatter) > MAX_FRONTMATTER_CHARS:
+        raise ImportValidationError([("frontmatter", f"must be at most {MAX_FRONTMATTER_CHARS} characters")])
     try:
         raw = yaml.safe_load(frontmatter)
     except yaml.YAMLError as exc:
         raise ImportValidationError([("frontmatter", f"invalid YAML: {exc}")]) from exc
     if not isinstance(raw, dict):
         raise ImportValidationError([("frontmatter", "must be a YAML mapping")])
-    if set(raw) - _ALLOWED_FRONTMATTER_KEYS:
-        # Unknown keys are not silently imported; they are likely typos in a
-        # hand-edited file. The exported contract never emits extra keys.
-        unknown = ", ".join(sorted(set(raw) - _ALLOWED_FRONTMATTER_KEYS))
-        raise ImportValidationError([("frontmatter", f"unknown field(s): {unknown}")])
+    # Unknown keys are not silently imported (likely typos in a hand-edited
+    # file); non-string YAML keys are rejected too rather than crashing sorting.
+    unknown = [key for key in raw if not isinstance(key, str) or key not in _ALLOWED_FRONTMATTER_KEYS]
+    if unknown:
+        labels = ", ".join(sorted(str(key) for key in unknown))
+        raise ImportValidationError([("frontmatter", f"unknown field(s): {labels}")])
 
     errors: list[tuple[str, str]] = []
-    title = _as_string(raw.get("title"), "title", errors, max_len=MAX_TITLE_LEN)
-    if title is None and "title" not in raw:
+    raw_title = raw.get("title")
+    title = _as_string(raw_title, "title", errors, max_len=MAX_TITLE_LEN)
+    if raw_title is None:
         errors.append(("title", "is required"))
-    elif title is None and raw.get("title") is not None:
-        pass  # _as_string already recorded the field error
 
     raw_slug = raw.get("slug")
     slug: str | None = None
     if raw_slug is not None:
         slug = _as_string(raw_slug, "slug", errors, max_len=MAX_SLUG_LEN)
-    if slug is not None and not schemas.SLUG_PATTERN.fullmatch(slug):
-        errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
-        slug = None
-    if slug is None and title is not None:
+        if slug is not None:
+            if not schemas.SLUG_PATTERN.fullmatch(slug):
+                errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
+                slug = None
+            elif slug.isdigit() and slug.isascii():
+                errors.append(("slug", "must contain at least one non-digit character"))
+                slug = None
+    elif title is not None:
         slug = derive_slug(title)
-    elif slug is None and "slug" not in raw and title is None:
-        pass
 
     category = _as_string(raw.get("category"), "category", errors, max_len=50)
     series = _as_string(raw.get("series"), "series", errors, max_len=MAX_SLUG_LEN)
@@ -160,16 +176,24 @@ def parse_markdown_import(text: str) -> ParsedImport:
     if raw_tags is not None:
         if not isinstance(raw_tags, list):
             errors.append(("tags", "must be a list"))
+        elif len(raw_tags) > MAX_TAGS:
+            errors.append(("tags", f"must contain at most {MAX_TAGS} entries"))
         else:
+            seen_tags: set[str] = set()
             for item in raw_tags:
+                if item is None:
+                    errors.append(("tags", "must contain only non-empty strings"))
+                    continue
                 tag = _as_string(item, "tags", errors, max_len=MAX_TAG_LEN)
-                if tag is not None and tag not in tags:
+                if tag is not None and tag not in seen_tags:
+                    seen_tags.add(tag)
                     tags.append(tag)
-            if len(tags) > MAX_TAGS:
-                errors.append(("tags", f"must contain at most {MAX_TAGS} entries"))
 
-    if not body.strip():
-        errors.append(("content", "body must not be empty"))
+    # Empty/whitespace bodies are valid drafts (matching PostCreate and the
+    # editor autosave path), so export -> import round-trips them. NUL bytes
+    # are rejected by schemas.NonNulStr and by PostgreSQL text columns.
+    if "\x00" in body:
+        errors.append(("content", "must not contain NUL characters"))
     if errors or title is None or slug is None:
         raise ImportValidationError(errors or [("frontmatter", "title and slug are required")])
     return ParsedImport(

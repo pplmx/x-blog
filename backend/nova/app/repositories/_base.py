@@ -93,6 +93,26 @@ def is_publicly_visible(post: models.Post) -> bool:
     return publish_at <= utc_now_naive()
 
 
+async def revoke_post_preview_links(db: AsyncSession, post_ids: list[int]) -> None:
+    """Revoke outstanding preview links for posts whose status changed.
+
+    The caller owns the transaction (no commit) so revocation lands atomically
+    with the status-changing write. Links stay revoked permanently: a later
+    draft round-trip must not revive a link shared before publication.
+    """
+    ids = list(dict.fromkeys(post_ids))
+    if not ids:
+        return
+    await db.execute(
+        update(models.PostPreviewLink)
+        .where(
+            models.PostPreviewLink.post_id.in_(ids),
+            models.PostPreviewLink.revoked_at.is_(None),
+        )
+        .values(revoked_at=utc_now_naive())
+    )
+
+
 def post_status(post: models.Post) -> str:
     """Return the editor-facing status: draft, scheduled, or published.
 

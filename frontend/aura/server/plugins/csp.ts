@@ -13,7 +13,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { addNonceToInlineScripts, buildCspPolicy, HTML_SECURITY_HEADERS } from "../utils/csp";
+import { addNonceToInlineScripts, buildCspPolicy, securityHeadersForPath } from "../utils/csp";
 
 function makeNonce(): string {
 	return randomBytes(18).toString("base64url");
@@ -41,7 +41,7 @@ export default defineNitroPlugin((nitroApp) => {
 			"Content-Security-Policy",
 			buildCspPolicy(nonce, { apiUrl: pub.apiUrl, dev: import.meta.dev }),
 		);
-		for (const [name, value] of Object.entries(HTML_SECURITY_HEADERS)) {
+		for (const [name, value] of Object.entries(securityHeadersForPath(event.path))) {
 			setResponseHeader(event, name, value);
 		}
 	});

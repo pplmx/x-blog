@@ -9,6 +9,7 @@ import {
 	addNonceToInlineScripts,
 	buildCspPolicy,
 	HTML_SECURITY_HEADERS,
+	securityHeadersForPath,
 } from "~~/server/utils/csp";
 
 describe("addNonceToInlineScripts", () => {
@@ -148,5 +149,13 @@ describe("HTML_SECURITY_HEADERS", () => {
 		expect(HTML_SECURITY_HEADERS["X-Frame-Options"]).toBe("DENY");
 		expect(HTML_SECURITY_HEADERS["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
 		expect(HTML_SECURITY_HEADERS["Permissions-Policy"]).toContain("geolocation=()");
+	});
+
+	it("uses no-referrer for preview pages and the global policy elsewhere", () => {
+		expect(securityHeadersForPath("/preview/token")["Referrer-Policy"]).toBe("no-referrer");
+		expect(securityHeadersForPath("/preview/posts/1?x=1")["Referrer-Policy"]).toBe("no-referrer");
+		expect(securityHeadersForPath("/posts/hello")["Referrer-Policy"]).toBe(
+			"strict-origin-when-cross-origin",
+		);
 	});
 });

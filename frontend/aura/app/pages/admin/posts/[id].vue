@@ -471,19 +471,20 @@ watch(
 function generateSlug(title: string): string {
 	let slug = title
 		.toLowerCase()
-		.replace(/[^\w\s-]/g, "")
+		.replace(/[^a-z0-9\s-]/g, "")
 		.replace(/\s+/g, "-")
 		.replace(/-+/g, "-")
 		.replace(/^-+|-+$/g, "")
 		.trim();
-	// ASCII-only `\w` (regex without the `u` flag) strips CJK characters, so a
-	// Chinese-only title collapses to "" (or a bare "-"), which violates the
-	// backend slug pattern ^[a-z0-9]+(?:-[a-z0-9]+)*$ and 422s new-post saves.
-	// Fall back to a deterministic ASCII slug so a pure-CJK "fill title +
-	// content, save" flow always works.
-	if (!slug) {
+	// Pure-CJK titles (and all-digit titles, which the post schema rejects
+	// because /posts/{segment} treats them as ids) fall back to a deterministic
+	// ASCII hash slug. Iterate UTF-16 code units so non-BMP characters hash
+	// identically to the backend derive_slug().
+	if (!slug || /^\d+$/.test(slug)) {
 		let hash = 0;
-		for (const ch of title) hash = (hash * 31 + ch.charCodeAt(0)) & 0x7fffffff;
+		for (let i = 0; i < title.length; i += 1) {
+			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
+		}
 		slug = `post-${hash.toString(36)}`;
 	}
 	return slug;
@@ -623,6 +624,9 @@ async function runAutosave() {
 		// the unload guards stay armed. The queued re-run then flips the status.
 		isDirty.value = snapshot() !== startedSnapshot;
 		autoSaveStatus.value = isDirty.value ? "saving" : "saved";
+		// A saved status/publish_at change revokes or re-scopes preview links;
+		// refresh the active-link list instead of leaving stale entries.
+		void loadPreviewLinks();
 	} catch (err) {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
 		autoSaveError.value = typeof detail === "string" ? detail : t("admin.postEdit.autoSaveError");
@@ -747,6 +751,7 @@ async function handleSubmit(e: Event) {
 				autosavedId = created.id;
 				hydratedId.value = created.id;
 			}
+			void loadPreviewLinks();
 			// New post saved → keep editing it rather than dropping back to the
 			// list page 1 (where a fresh draft isn't even visible under
 			// created_at-desc ordering). Landing on its editor (via /new's SPA
@@ -754,6 +759,9 @@ async function handleSubmit(e: Event) {
 			navigateTo(`/admin/posts/${created.id}`, { replace: true });
 		} else {
 			await updateAdminPost(targetId, payload);
+			// A status/publish_at change revokes preview links server-side; refresh
+			// the list so no stale live-looking link remains on screen.
+			void loadPreviewLinks();
 			// Existing post saved → STAY in the editor. The old always-navigate
 			// dropped the operator on list page 1 with no confirmation the save
 			// landed, and an older post (created_at-desc) wasn't even visible

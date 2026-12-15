@@ -180,6 +180,16 @@ async def test_bulk_taxonomy_limits_and_permission(client, auth_headers):
     assert (await _taxonomy(client, auth_headers, {"ids": [], "add_tag_ids": [1]})).status_code == 422
     over_limit = await _taxonomy(client, auth_headers, {"ids": list(range(1, 102)), "add_tag_ids": [1]})
     assert over_limit.status_code == 422
+    huge_id = await _taxonomy(client, auth_headers, {"ids": [1], "category_id": 10**30})
+    assert huge_id.status_code == 422
+    huge_tag = await _taxonomy(client, auth_headers, {"ids": [1], "add_tag_ids": [10**30]})
+    assert huge_tag.status_code == 422
+    too_many_tags = await _taxonomy(
+        client,
+        auth_headers,
+        {"ids": [1], "remove_tag_ids": list(range(1, 102))},
+    )
+    assert too_many_tags.status_code == 422
 
     anonymous = await client.post(
         "/api/admin/posts/bulk/taxonomy",

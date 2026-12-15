@@ -108,6 +108,23 @@ async def test_export_scheduled_and_published_status_fields(client, auth_headers
     assert published_fields["tags"] == []
 
 
+async def test_export_controls_and_astral_characters_round_trip(client, auth_headers):
+    from app.services.markdown_import import parse_markdown_import
+
+    title = "a\x7fb\u0085c\u2028🚀"
+    post_id = await _create_post(client, auth_headers, slug="export-control-chars", title=title)
+
+    response = await _export(client, auth_headers, post_id)
+    assert response.status_code == 200
+    fields, body = _parse_export(response.text)
+    assert fields["title"] == title
+    assert body.startswith("![pic]")
+
+    parsed = parse_markdown_import(response.text)
+    assert parsed.title == title
+    assert parsed.slug == "export-control-chars"
+
+
 async def test_export_requires_admin_and_missing_post_404(client, auth_headers):
     post_id = await _create_post(client, auth_headers, slug="export-auth")
 

@@ -156,6 +156,18 @@ async def resolve_preview_link(db: AsyncSession, token: str) -> models.Post | No
         or creator.role not in auth.ADMIN_ROLES
         or (creator.token_version or 0) != link.creator_token_version
     ):
+        # The issuing admin lost access (role removed / credential epoch
+        # changed / account gone). Revoke this creator's outstanding links
+        # permanently so restoring the role later cannot revive them.
+        await db.execute(
+            update(models.PostPreviewLink)
+            .where(
+                models.PostPreviewLink.created_by_id == link.created_by_id,
+                models.PostPreviewLink.revoked_at.is_(None),
+            )
+            .values(revoked_at=utc_now_naive())
+        )
+        await db.commit()
         return None
     post = await posts_service.get_post(db, link.post_id)
     if post is None or post_status(post) != link.status:

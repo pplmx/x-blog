@@ -218,6 +218,14 @@ async def test_removing_admin_role_invalidates_creator_links(
     assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 404
     assert (await _list(client, auth_headers, post_id)).json()["items"] == []
 
+    # Restoring the admin role must not revive a link already invalidated by
+    # the access removal.
+    editor.role = auth.ROLE_EDITOR
+    editor.is_superuser = False
+    await db_session.commit()
+    assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 404
+    assert (await _list(client, auth_headers, post_id)).json()["items"] == []
+
 
 async def test_role_change_within_admin_roles_keeps_link_valid(
     client, auth_headers, editor_headers, editor_user, db_session
@@ -233,6 +241,49 @@ async def test_role_change_within_admin_roles_keeps_link_valid(
 
     assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 200
     assert len((await _list(client, auth_headers, post_id)).json()["items"]) == 1
+
+
+async def test_status_round_trip_permanently_revokes_preview_link(client, auth_headers):
+    post_id = await _create_post(client, auth_headers, slug="preview-status-roundtrip")
+    link = await _mint(client, auth_headers, post_id)
+    assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 200
+
+    publish = await client.put(
+        f"/api/admin/posts/{post_id}",
+        json={"published": True},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert publish.status_code == 200, publish.text
+    assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 404
+
+    draft = await client.put(
+        f"/api/admin/posts/{post_id}",
+        json={"published": False},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert draft.status_code == 200, draft.text
+    # Returning to the original draft status must not revive the old link.
+    assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 404
+    assert (await _list(client, auth_headers, post_id)).json()["items"] == []
+
+    fresh = await _mint(client, auth_headers, post_id)
+    assert (await client.get(f"/api/preview/posts/{fresh['token']}")).status_code == 200
+
+
+async def test_bulk_status_transition_permanently_revokes_preview_link(client, auth_headers):
+    post_id = await _create_post(client, auth_headers, slug="preview-bulk-status-roundtrip")
+    link = await _mint(client, auth_headers, post_id)
+    assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 200
+
+    for target in ("published", "draft"):
+        response = await client.post(
+            "/api/admin/posts/bulk/status",
+            json={"ids": [post_id], "status": target},
+            headers={**auth_headers, "Content-Type": "application/json"},
+        )
+        assert response.status_code == 200, response.text
+        assert (await client.get(f"/api/preview/posts/{link['token']}")).status_code == 404
+    assert (await _list(client, auth_headers, post_id)).json()["items"] == []
 
 
 async def test_deleting_creator_admin_purges_and_invalidates_links(

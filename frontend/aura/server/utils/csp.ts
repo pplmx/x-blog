@@ -104,3 +104,16 @@ export const HTML_SECURITY_HEADERS: Record<string, string> = {
 	"Cross-Origin-Opener-Policy": "same-origin",
 	"Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 };
+
+/**
+ * HTML security headers for one request path. Preview URLs carry a bearer-like
+ * token in the path, so they must never leak it through a same-origin Referer
+ * (the global policy is origin-only cross-origin but full-path same-origin).
+ */
+export function securityHeadersForPath(pathname: string): Record<string, string> {
+	const path = pathname.split("?", 1)[0] ?? "";
+	if (path === "/preview" || path.startsWith("/preview/")) {
+		return { ...HTML_SECURITY_HEADERS, "Referrer-Policy": "no-referrer" };
+	}
+	return HTML_SECURITY_HEADERS;
+}

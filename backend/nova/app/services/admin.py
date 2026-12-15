@@ -48,6 +48,8 @@ from app.image_validation import (
 from app.repositories._base import (
     escape_like_pattern,
     is_publicly_visible,
+    post_status,
+    revoke_post_preview_links,
     utc_now_naive,
 )
 from app.repositories.categories import (
@@ -158,7 +160,19 @@ async def bulk_set_post_status(
     after the commit so a fan-out failure cannot roll back a valid bulk write.
     """
     unique_ids = list(dict.fromkeys(ids))
-    posts = (await db.execute(select(models.Post).where(models.Post.id.in_(unique_ids)))).scalars().all()
+    # joinedload(tags): notify_post_published fans out to tag followers through
+    # post.tags; a lazy load inside that async path would raise MissingGreenlet
+    # (swallowed as best-effort), silently skipping inbox/push/email fan-out.
+    posts = (
+        (
+            await db.execute(
+                select(models.Post).options(joinedload(models.Post.tags)).where(models.Post.id.in_(unique_ids))
+            )
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
     found_ids = {post.id for post in posts}
     missing = [post_id for post_id in unique_ids if post_id not in found_ids]
     if missing:
@@ -166,24 +180,36 @@ async def bulk_set_post_status(
 
     now = utc_now_naive()
     newly_visible: list[models.Post] = []
+    changed_status_ids: list[int] = []
     if target == "published":
         for post in posts:
+            before_status = post_status(post)
             was_visible = is_publicly_visible(post)
             post.published = True
             if not was_visible:
                 if post.publish_at is None or post.publish_at > now:
                     post.publish_at = now
                 newly_visible.append(post)
+            if post_status(post) != before_status:
+                changed_status_ids.append(post.id)
     else:
         for post in posts:
+            before_status = post_status(post)
             post.published = False
+            if post_status(post) != before_status:
+                changed_status_ids.append(post.id)
 
+    if changed_status_ids:
+        await revoke_post_preview_links(db, changed_status_ids)
     await db.commit()
     clear_posts_list_cache()
+    clear_categories_cache()
+    clear_tags_cache()
 
     for post in newly_visible:
         try:
-            await db.refresh(post)
+            # No db.refresh here: the session has expire_on_commit=False and
+            # refresh would drop the joinedloaded tags the fan-out needs.
             await notify_post_published(db, post, logger)
         except Exception:  # fan-out is best-effort after commit
             logger.exception("bulk_post_publish_notify_failed", extra={"post_id": post.id})
@@ -310,6 +336,7 @@ async def update_post(
     # skip every reader's durable inbox row + Web Push for editor-published
     # posts — surfacing as "published but no one got notified").
     was_visible = is_publicly_visible(post)
+    old_status = post_status(post)
 
     if data.get("title") is not None:
         post.title = data["title"]
@@ -407,6 +434,11 @@ async def update_post(
 
     if "publish_at" in data:
         post.publish_at = data["publish_at"]
+
+    if post_status(post) != old_status:
+        # A preview link minted before a publish/schedule/draft transition must
+        # not become valid again if the post later returns to the old status.
+        await revoke_post_preview_links(db, [post.id])
 
     try:
         await replace_post_search_bigrams(db, post)

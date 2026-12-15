@@ -10,6 +10,7 @@ without adding a YAML serializer dependency.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 
 from app import models
@@ -17,8 +18,23 @@ from app.repositories._base import post_status
 
 
 def _yaml_scalar(value: str) -> str:
-    """A JSON string is a valid YAML double-quoted scalar (and escapes newlines)."""
-    return json.dumps(value, ensure_ascii=False)
+    """A JSON string is a valid YAML double-quoted scalar (and escapes newlines).
+
+    JSON leaves C1 controls (U+007F to U+009F) raw and YAML either rejects them
+    (U+007F) or normalizes them (U+0085 NEL); U+2028/U+2029 are YAML line
+    breaks. ASCII-escaping everything would split astral characters into
+    surrogate escapes that PyYAML does not recombine, so escape only the
+    characters YAML cannot carry literally.
+    """
+    encoded = json.dumps(value, ensure_ascii=False)
+    out: list[str] = []
+    for ch in encoded:
+        code = ord(ch)
+        if 0x7F <= code <= 0x9F or code in (0x2028, 0x2029) or 0xD800 <= code <= 0xDFFF:
+            out.append(f"\\u{code:04x}")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def _iso_utc(value: datetime) -> str:
@@ -29,8 +45,9 @@ def _iso_utc(value: datetime) -> str:
 
 
 def post_markdown_filename(post: models.Post) -> str:
-    """Stable download name; slugs are validated, but never trust path separators."""
-    return f"{post.slug.replace('/', '-')}.md"
+    """Stable download name; never trust a stored slug for header/path safety."""
+    safe = re.sub(r"[^a-z0-9._-]+", "-", post.slug.lower()).strip("-.")
+    return f"{safe or f'post-{post.id}'}.md"
 
 
 def render_post_markdown(post: models.Post) -> str:

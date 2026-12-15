@@ -166,15 +166,27 @@ def admin_preview_mint_rate_key(request: Request) -> str:
 
 
 def preview_open_rate_key(request: Request) -> str:
-    """Per-token key for opening preview links (token hashed, never stored raw)."""
+    """Per-token key for opening preview links (token hashed, never stored raw).
+
+    Only a verifiably signed preview token gets its own bucket. An attacker
+    could otherwise rotate arbitrary garbage tokens to mint fresh per-token
+    buckets and send unlimited 404/JWT-parse traffic; invalid/tampered/expired
+    tokens therefore share the client-IP bucket.
+    """
     token = request.path_params.get("token")
     if isinstance(token, str) and token:
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        return f"preview-open:token:{digest}"
+        from app import auth
+
+        if auth.decode_post_preview_token(token) is not None:
+            digest = hashlib.sha256(token.encode()).hexdigest()
+            return f"preview-open:token:{digest}"
     return f"preview-open:ip:{client_rate_key(request)}"
 
 
 # Slowapi's in-process limiter is a fast per-worker backstop. The shared
 # Valkey limiter is an async FastAPI dependency (app/rate_limit.py); keeping
 # this one on MemoryStorage avoids a synchronous Redis call in the event loop.
-limiter = Limiter(key_func=client_rate_key)
+# key_style="endpoint" keeps URL paths (which may carry preview JWTs) out of
+# slowapi's memory keys and its "ratelimit exceeded" log line; the custom key
+# functions still carry the admin/token identity.
+limiter = Limiter(key_func=client_rate_key, key_style="endpoint")

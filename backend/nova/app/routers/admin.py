@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -313,8 +313,8 @@ async def regenerate_recovery_codes(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/users", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def create_user(
     request: Request,  # noqa: ARG001
     user_data: UserCreate,
@@ -360,8 +360,8 @@ class UserUpdate(BaseModel):
         return stripped or None
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.patch("/users/{user_id}", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def update_user(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
@@ -384,8 +384,8 @@ async def update_user(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/users/{user_id}/avatar", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def upload_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
@@ -417,8 +417,8 @@ async def upload_user_avatar(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/users/{user_id}/avatar", response_model=UserResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def remove_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
@@ -463,8 +463,8 @@ async def list_pennamed_authors(
     return users
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def delete_user(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
@@ -684,10 +684,13 @@ async def admin_get_post(
 
 async def _read_markdown_import(file: UploadFile) -> str:
     """Enforce the upload boundary before any parsing or DB work."""
-    filename = (file.filename or "").lower()
-    content_type = (file.content_type or "").lower()
-    allowed_types = {"text/markdown", "text/plain", "application/octet-stream", ""}
-    if not (filename.endswith((".md", ".markdown")) or content_type in allowed_types):
+    filename = (file.filename or "").strip().lower()
+    # Browsers append parameters (``text/markdown; charset=utf-8``); compare the
+    # media type alone. Both the extension and the declared type must be
+    # Markdown-compatible (a .md file mislabeled as an image is rejected).
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    allowed_types = {"text/markdown", "text/x-markdown", "text/plain", "application/octet-stream", ""}
+    if not filename.endswith((".md", ".markdown")) or content_type not in allowed_types:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Only Markdown files are supported",
@@ -695,7 +698,7 @@ async def _read_markdown_import(file: UploadFile) -> str:
     raw = await file.read(markdown_import.MAX_IMPORT_BYTES + 1)
     if len(raw) > markdown_import.MAX_IMPORT_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"Markdown file is too large (max {markdown_import.MAX_IMPORT_BYTES} bytes)",
         )
     try:
@@ -720,8 +723,36 @@ async def _parse_and_resolve_import(
     return parsed, resolved
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+def _validate_import_post(
+    parsed: markdown_import.ParsedImport,
+    resolved: markdown_import.ResolvedImport,
+) -> PostCreate:
+    """Validate the draft through PostCreate so preview and import agree.
+
+    The parser checks the frontmatter contract, but PostCreate owns the final
+    schema rules (NonNulStr, PostSlug's non-numeric rule, tag length caps).
+    Converting any ValidationError to a 422 field message keeps preview and
+    import on identical validation instead of letting POST /import 500.
+    """
+    try:
+        return PostCreate(
+            title=parsed.title,
+            slug=parsed.slug,
+            content=parsed.content,
+            published=False,
+            category_id=resolved.category_id,
+            series_id=resolved.series_id,
+            tags=resolved.tags,
+        )
+    except ValidationError as exc:
+        detail = "; ".join(
+            f"{'.'.join(str(part) for part in err['loc']) or 'frontmatter'}: {err['msg']}" for err in exc.errors()
+        )
+        raise HTTPException(status_code=422, detail=detail) from exc
+
+
 @router.post("/posts/import/preview", response_model=PostImportPreview)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_preview_post_import(
     request: Request,  # noqa: ARG001
     file: Annotated[UploadFile, File()],
@@ -730,7 +761,7 @@ async def admin_preview_post_import(
 ):
     """Validate a Markdown file and show the draft it would create."""
     try:
-        parsed, _resolved = await _parse_and_resolve_import(file, db)
+        parsed, resolved = await _parse_and_resolve_import(file, db)
     except markdown_import.ImportValidationError as exc:
         raise HTTPException(status_code=422, detail=_import_error_detail(exc)) from exc
     except markdown_import.ImportConflictError as exc:
@@ -738,6 +769,7 @@ async def admin_preview_post_import(
             status_code=409,
             detail=f"{exc}; edit the frontmatter slug and try again",
         ) from exc
+    _validate_import_post(parsed, resolved)
     return PostImportPreview(
         title=parsed.title,
         slug=parsed.slug,
@@ -748,12 +780,12 @@ async def admin_preview_post_import(
     )
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post(
     "/posts/import",
     response_model=AdminPostIdResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_import_post_markdown(
     request: Request,  # noqa: ARG001
     file: Annotated[UploadFile, File()],
@@ -771,15 +803,7 @@ async def admin_import_post_markdown(
             detail=f"{exc}; edit the frontmatter slug and try again",
         ) from exc
 
-    post_data = PostCreate(
-        title=parsed.title,
-        slug=parsed.slug,
-        content=parsed.content,
-        published=False,
-        category_id=resolved.category_id,
-        series_id=resolved.series_id,
-        tags=resolved.tags,
-    )
+    post_data = _validate_import_post(parsed, resolved)
     try:
         post = await posts_service.create_post(db, post_data, author_id=_current_user.id)
     except ValueError as exc:
@@ -793,12 +817,12 @@ async def admin_import_post_markdown(
     return {"id": post.id}
 
 
-@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 @router.get(
     "/posts/{post_id}/export",
     response_class=Response,
     responses={200: {"content": {"text/markdown": {"schema": {"type": "string"}}}}},
 )
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def admin_export_post_markdown(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -908,8 +932,8 @@ async def admin_revoke_all_post_preview_links(
     return {"revoked": revoked}
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts", response_model=AdminPostIdResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_create_post(
     request: Request,  # noqa: ARG001
     post_data: PostCreate,
@@ -925,8 +949,8 @@ async def admin_create_post(
     return {"id": post.id}
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts/{post_id}/clone", response_model=AdminPostIdResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_clone_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -965,8 +989,8 @@ async def admin_clone_post(
     return {"id": post.id}
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.put("/posts/{post_id}", response_model=AdminPostIdResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_update_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -982,8 +1006,8 @@ async def admin_update_post(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_delete_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -1026,8 +1050,8 @@ async def admin_get_post_revision(
     return revision
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts/{post_id}/revisions/{revision_id}/restore", response_model=Post)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_restore_post_revision(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
@@ -1060,8 +1084,8 @@ async def admin_list_categories(
     return [{"id": c.id, "name": c.name, "post_count": counts.get(c.id, 0)} for c in categories]
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/categories", response_model=dict)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_create_category(
     request: Request,  # noqa: ARG001
     body: NameRequest,
@@ -1074,8 +1098,8 @@ async def admin_create_category(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.put("/categories/{category_id}", response_model=dict)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_update_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
@@ -1091,8 +1115,8 @@ async def admin_update_category(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_delete_category(
     request: Request,  # noqa: ARG001
     category_id: IdInt,
@@ -1124,8 +1148,8 @@ async def admin_list_tags(
     return [{"id": t.id, "name": t.name, "post_count": counts.get(t.id, 0)} for t in tags]
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/tags", response_model=dict)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_create_tag(
     request: Request,  # noqa: ARG001
     body: NameRequest,
@@ -1138,8 +1162,8 @@ async def admin_create_tag(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.put("/tags/{tag_id}", response_model=dict)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_update_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
@@ -1155,8 +1179,8 @@ async def admin_update_tag(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_delete_tag(
     request: Request,  # noqa: ARG001
     tag_id: IdInt,
@@ -1193,7 +1217,7 @@ async def admin_list_comments(
 
 
 class BatchPostStatusRequest(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=100)
+    ids: list[IdInt] = Field(min_length=1, max_length=100)
     status: Literal["draft", "published"]
 
 
@@ -1204,11 +1228,11 @@ class AdminPostBatchStatusResponse(BaseModel):
 
 
 class BulkPostTaxonomyRequest(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=100)
+    ids: list[IdInt] = Field(min_length=1, max_length=100)
     # Omitted = leave category unchanged; explicit null = clear category.
-    category_id: int | None = None
-    add_tag_ids: list[int] = Field(default_factory=list)
-    remove_tag_ids: list[int] = Field(default_factory=list)
+    category_id: IdInt | None = None
+    add_tag_ids: list[IdInt] = Field(default_factory=list, max_length=100)
+    remove_tag_ids: list[IdInt] = Field(default_factory=list, max_length=100)
 
 
 class AdminPostBatchTaxonomyResponse(BaseModel):
@@ -1221,8 +1245,8 @@ class BatchApproveRequest(BaseModel):
     approved: bool = True
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/comments/batch-approve", response_model=AdminCommentBatchApproveResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_batch_approve_comments(
     request: Request,  # noqa: ARG001
     body: BatchApproveRequest,
@@ -1240,8 +1264,8 @@ class BatchDeleteRequest(BaseModel):
     ids: list[int] = Field(max_length=100)
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts/bulk/status", response_model=AdminPostBatchStatusResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_bulk_post_status(
     request: Request,  # noqa: ARG001
     body: BatchPostStatusRequest,
@@ -1255,8 +1279,8 @@ async def admin_bulk_post_status(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/posts/bulk/taxonomy", response_model=AdminPostBatchTaxonomyResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_bulk_post_taxonomy(
     request: Request,  # noqa: ARG001
     body: BulkPostTaxonomyRequest,
@@ -1277,8 +1301,8 @@ async def admin_bulk_post_taxonomy(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/comments/batch-delete", response_model=AdminCommentBatchDeleteResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_batch_delete_comments(
     request: Request,  # noqa: ARG001
     body: BatchDeleteRequest,
@@ -1303,8 +1327,8 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(min_length=8, description="New password must be at least 8 characters")
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/comments/{comment_id}/flags", response_model=AdminCommentFlagsDismissResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def dismiss_comment_flags(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
@@ -1334,8 +1358,8 @@ async def change_password(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_delete_comment(
     request: Request,  # noqa: ARG001
     comment_id: IdInt,
@@ -1426,8 +1450,8 @@ async def get_site_setting_ep(
     return SettingRead(key=key, value="true" if effective else "false")
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.put("/settings/{key}", response_model=SettingRead)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def put_site_setting_ep(
     request: Request,  # noqa: ARG001
     key: str,
@@ -1518,8 +1542,8 @@ async def admin_list_readers(
     return data
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/readers/{reader_id}/deactivate", response_model=AdminReaderStatusResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_deactivate_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
@@ -1547,8 +1571,8 @@ async def admin_deactivate_reader(
     )
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/readers/{reader_id}/activate", response_model=AdminReaderStatusResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_activate_reader(
     request: Request,  # noqa: ARG001
     reader_id: IdInt,
@@ -1573,8 +1597,8 @@ async def admin_activate_reader(
     )
 
 
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 @router.post("/digests/send-weekly", response_model=AdminDigestSendResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_send_weekly_digest(
     request: Request,  # noqa: ARG001
     _current_user: Annotated[auth.User, Depends(get_current_superuser)],

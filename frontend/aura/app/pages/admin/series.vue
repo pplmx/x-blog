@@ -123,16 +123,18 @@ function getErrorMessage(e: unknown): string {
 function generateSlug(title: string): string {
 	let slug = title
 		.toLowerCase()
-		.replace(/[^\w\s-]/g, "")
+		.replace(/[^a-z0-9\s-]/g, "")
 		.replace(/\s+/g, "-")
 		.replace(/-+/g, "-")
 		.replace(/^-+|-+$/g, "")
 		.trim();
-	// ASCII-only `\w` strips CJK — fall back to a deterministic ASCII slug so
-	// a pure-CJK series title still saves (mirrors the post editor).
-	if (!slug) {
+	// Pure-CJK/numeric titles fall back to a deterministic ASCII hash slug
+	// (mirrors the post editor, including UTF-16 charCodeAt iteration).
+	if (!slug || /^\d+$/.test(slug)) {
 		let hash = 0;
-		for (const ch of title) hash = (hash * 31 + ch.charCodeAt(0)) & 0x7fffffff;
+		for (let i = 0; i < title.length; i += 1) {
+			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
+		}
 		slug = `series-${hash.toString(36)}`;
 	}
 	return slug;

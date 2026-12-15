@@ -66,7 +66,15 @@ function normalizeClickUrl(data) {
  * never cached.
  */
 function isCacheablePath(pathname) {
-	if (pathname.startsWith("/api/") || pathname.startsWith("/admin")) return false;
+	if (
+		pathname.startsWith("/api/") ||
+		pathname.startsWith("/admin") ||
+		// Preview URLs contain a bearer-like token and render unpublished draft
+		// bodies; a revoked/expired link must never be served from Cache Storage.
+		pathname.startsWith("/preview")
+	) {
+		return false;
+	}
 	if (pathname.startsWith("/rss/") || pathname === "/feed.xml" || pathname === "/sitemap.xml") {
 		return false;
 	}

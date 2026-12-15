@@ -199,6 +199,8 @@ describe("service worker offline cache ", () => {
 		const targets = [
 			`${origin}/api/posts`,
 			`${origin}/admin/posts`,
+			`${origin}/preview/some-preview-token`,
+			`${origin}/preview/posts/1`,
 			`${origin}/rss/feed.xml`,
 			`${origin}/feed.xml`,
 			`${origin}/sitemap.xml`,
