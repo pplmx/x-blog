@@ -9,6 +9,65 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+内容运营版本：可分享草稿预览、可移植 Markdown 导入导出，以及安全的后台
+批量编辑。
+
+### 新增
+
+- **可分享草稿预览**——管理员可在编辑器为草稿/定时文章生成 7 天有效的只读
+  预览链接，查看有效链接的创建与到期时间，并撤销单个或全部链接。预览页面与
+  API 发送 `no-store`、`noindex, nofollow`、`no-referrer`，`/preview` 从
+  Service Worker 缓存中排除。
+- **Markdown 导出**——任意文章可导出为 `<slug>.md`，frontmatter 包含
+  `title`、`slug`、`status`、`category`、`tags`、`series` 与可选的
+  `published_at`，分隔线后的 Markdown 正文与存储内容逐字节一致。
+- **Markdown 导入**——上传 `.md`/`.markdown`（最大 2 MB），服务端校验并预览
+  即将创建的草稿，确认后只创建草稿、不发布。未知分类/标签/系列/字段在写入前
+  返回 422，slug 冲突返回 409，不复制媒体文件。
+- **批量文章编辑**——后台列表支持勾选文章（每次 1–100 篇）原子切换发布/草稿，
+  或设置/清除分类与添加/移除标签；全量校验后才写库，统一失效缓存，并显示
+  本地化结果与错误。
+- **frontmatter 契约文档**——`docs/markdown-frontmatter.md` 定义 v1 字段与
+  导入导出规则。
+
+### 安全
+
+- 预览链接是受众隔离的 JWT 并由服务端记录：已撤销、过期、状态变化或创建者
+  失去权限的链接统一返回 404；修改密码会撤销该管理员创建的链接，删除文章或
+  用户会清理记录。
+- 生成链接按管理员限流，打开按有效预览 token 限流（无效/篡改 token 共享客户端
+  IP 桶）；限流键中的 token 会哈希，请求日志会脱敏。
+- 批量请求与 Markdown frontmatter/标签数量有上限；上传同时校验 Markdown 扩展名
+  与允许的 MIME 类型；admin/push 写路由的 SlowAPI 每 worker 限流包装现已真正生效。
+
+### 变更
+
+- GitHub Actions 运行器升级到 Ubuntu 26.04（含 arm64），为 actionlint 暂未识别
+  的 runner label 添加精确的临时忽略（上游发布后删除）。
+- 后端测试环境隔离（`scripts/test_env.sh`）；刷新后端/前端依赖（Python 3.15.3、
+  FastAPI 0.168.0、satori 0.65.0、vue-router 5.7.1）；更新 Oracle ARM64 部署
+  清单与 compose 接线，CD 仍暂停。
+- 发布流程文档明确维护者可直推 `main`，并保持线性历史（仅允许 rebase/squash）。
+
+### 修复
+
+- 批量发布预加载文章标签，关注者收件箱通知可正常送达；同时清除文章/分类/标签
+  缓存。状态切换会永久撤销旧预览链接，编辑器保存后刷新有效链接列表。
+- 导入预览与正式导入共用 `PostCreate` 校验；数字 slug、CRLF 文件、空正文草稿、
+  NUL/控制字符/emoji、null/非字符串标签项与非字符串 YAML 键行为一致。后端与
+  各后台 slug 生成器在 CJK、emoji、纯数字与下划线标题上保持一致。
+- 预览 SSR 响应与 CSP 头携带 `no-store`/`noindex`/`no-referrer`；修正 admin
+  路由限流装饰器顺序，确保包装实际执行。
+
+### 性能
+
+- 测试金字塔重构：e2e 从 334 个缩减为 88 个真实浏览器旅程（约 6.5 分钟 →
+  约 3 分钟），展示/表单用例下沉到前端单测；PostgreSQL 方言测试本地耗时减半
+  （136 秒 → 62 秒），SQLite 后端 CI 使用 8 个 xdist worker，覆盖率门禁只由
+  SQLite job 强制一次。
+
 ## [0.2.0] - 2026-12-13
 
 - 📊 **真实 Web Vitals 按路由分桶**——`/api/vitals` 的 LCP/INP/CLS/TTFB 增加固定 `route` bucket（不含 URL/查询串），CLS 改用标准会话窗口，INP 忽略非交互事件，LCP 优先 render/load time；首屏 JS 预算收紧到实测 +15%。
@@ -1485,5 +1544,6 @@ X-Blog 的首个标记版本 — 一个基于 FastAPI + Nuxt 构建的现代化�
 - Nuxt 静态 SSR 缓存放于 nginx（`proxy_cache`）之后。
 - 针对待审数、信息流与仪表盘统计优化查询。
 
+[0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0

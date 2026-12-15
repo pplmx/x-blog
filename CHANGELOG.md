@@ -9,6 +9,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+Content Operations release: shareable draft previews, portable Markdown
+import/export, and safe bulk post editing.
+
+### Added
+
+- **Shareable draft previews** — admins can mint 7-day read-only preview links
+  for draft or scheduled posts from the editor, view active links with
+  creation/expiry times, and revoke one or all links. Preview pages and APIs
+  send `no-store`, `noindex, nofollow`, and `no-referrer`; `/preview` is
+  excluded from the service-worker cache.
+- **Portable Markdown export** — download any post as `<slug>.md` with
+  documented YAML frontmatter (`title`, `slug`, `status`, `category`, `tags`,
+  `series`, optional `published_at`) and a byte-exact Markdown body.
+- **Markdown import** — upload a `.md`/`.markdown` file (2 MB max), preview
+  the validated draft, then create it without publishing. Unknown taxonomy or
+  fields fail before writes, slug collisions return 409, and media files are
+  never copied.
+- **Bulk post editing** — select posts in the admin list to publish/draft
+  atomically (1–100 per request) or set/clear a category and add/remove tags
+  with all-or-nothing validation, cache invalidation, and localized feedback.
+- **Frontmatter contract** — `docs/markdown-frontmatter.md` documents the v1
+  fields and import/export rules.
+
+### Security
+
+- Preview links are audience-scoped JWTs backed by server-side records:
+  revoked, expired, status-changed, or creator-access-lost links return a
+  uniform 404; password changes revoke a creator's links and post/user
+  deletion purges them.
+- Minting is rate-limited per admin and opening per valid preview token
+  (invalid/tampered tokens share the client-IP bucket); preview tokens are
+  hashed in rate-limit keys and redacted from request logs.
+- Bulk payloads and Markdown frontmatter/tag lists are bounded; uploads
+  require a Markdown extension and an allowed MIME type; admin/push write
+  routes now run behind the SlowAPI per-worker limiter.
+
+### Changed
+
+- GitHub Actions runners upgraded to Ubuntu 26.04 (including arm64), with a
+  narrow temporary actionlint ignore for the newer runner label (remove once
+  actionlint ships support).
+- Backend test env isolation (`scripts/test_env.sh`); refreshed backend and
+  frontend dependencies (Python 3.15.3, FastAPI 0.168.0, satori 0.65.0,
+  vue-router 5.7.1); updated Oracle ARM64 deployment checklist and compose
+  wiring while CD remains paused.
+- Release process docs clarify maintainer direct pushes and linear history
+  (rebase/squash only).
+
+### Fixed
+
+- Bulk publish now preloads post tags so follower inbox notifications are
+  delivered, and clears post/category/tag caches. Status transitions revoke
+  preview links permanently; editor saves refresh the active-link list.
+- Import preview and import share the same `PostCreate` validation; numeric
+  slugs, CRLF files, empty draft bodies, NUL/control/astral characters,
+  null/non-string tag entries, and non-string YAML keys are handled
+  consistently. Slug derivation matches across the backend and admin editors
+  for CJK, emoji, numeric, and underscore titles.
+- Preview SSR responses and CSP headers carry
+  `no-store`/`noindex`/`no-referrer`; admin rate-limit decorators are ordered
+  so the wrapper actually runs.
+
+### Performance
+
+- Test suite rebalanced: e2e reduced from 334 to 88 browser-only journeys
+  (~6.5m → ~3m), with display/form cases moved to frontend unit tests;
+  PostgreSQL parity suite halved locally (136 s → 62 s), SQLite backend CI
+  runs with 8 xdist workers, and coverage is enforced once by the SQLite job.
+
 ## [0.2.0] - 2026-12-13
 
 - 📊 **field Web Vitals are route-bucketed** — `/api/vitals` now labels LCP/INP/CLS/TTFB with a fixed route bucket (no URL/query), CLS uses the standard session window, INP ignores non-interaction events, and LCP prefers render/load time. Initial-JS budgets are tightened to measured +15%.
@@ -2160,5 +2231,6 @@ tests, 93.5% backend coverage).
 - Static Nuxt SSR caching behind nginx (`proxy_cache`).
 - Optimized queries for pending-count, feed, and dashboard stats.
 
+[0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0
