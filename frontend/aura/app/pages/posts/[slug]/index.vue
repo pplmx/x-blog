@@ -136,6 +136,12 @@ const moreByAuthorVisible = computed(
 const { data: seriesDetail, pending: seriesPending } = await useSeriesBySlug(
 	() => post.value?.series?.slug ?? null,
 );
+const translations = computed(() => post.value?.translations ?? []);
+
+function translationLanguageLabel(language: string | undefined): string {
+	return language === "zh" ? t("post.languageZh") : t("post.languageEn");
+}
+
 const seriesNav = computed(() => {
 	if (!post.value?.series || !seriesDetail.value?.posts) return null;
 	const idx = seriesDetail.value.posts.findIndex((p) => p.id === post.value?.id);
@@ -238,7 +244,9 @@ async function flipLike(op: "like" | "unlike") {
 			// to refresh the rendered count instead of a discarded refetch.
 			const liked = await likePost(targetId);
 			if (liked) {
-				if (post.value?.id === targetId) post.value = liked;
+				// /like returns the plain Post shape; keep the detail page's
+				// translations field when merging the refreshed counters.
+				if (post.value?.id === targetId) post.value = { ...post.value, ...liked };
 			} else if (post.value?.id === targetId) {
 				await refreshPost();
 			}
@@ -870,6 +878,27 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							<Icon icon="lucide:folder" class="w-3 h-3" />
 							{{ post.category.name }}
 						</NuxtLink>
+						<div
+							v-if="translations.length > 0"
+							class="inline-flex items-center gap-0.5 rounded-full bg-gray-100 dark:bg-gray-800 p-0.5 text-xs"
+							:aria-label="t('post.languageLabel')"
+						>
+							<span
+								class="px-2 py-1 rounded-full bg-white dark:bg-gray-700 font-medium text-gray-900 dark:text-gray-100"
+								aria-current="page"
+							>
+								{{ translationLanguageLabel(post.language) }}
+							</span>
+							<NuxtLink
+								v-for="translation in translations"
+								:key="translation.slug"
+								:to="`/posts/${translation.slug}`"
+								:hreflang="translation.language"
+								class="px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+							>
+								{{ translationLanguageLabel(translation.language) }}
+							</NuxtLink>
+						</div>
 						<NuxtLink
 							v-if="post.series"
 							:to="`/series/${post.series.slug}`"

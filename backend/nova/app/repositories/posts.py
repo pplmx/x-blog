@@ -22,6 +22,7 @@ from app.emailer import (
     dispatch_newsletter_new_post,
 )
 from app.search_index import replace_post_search_bigrams
+from app.services import translations as translations_service
 from app.webpush import dispatch_new_post
 
 from ._base import (
@@ -298,6 +299,13 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         if not series:
             raise ValueError(f"Series with id {post.series_id} not found")
 
+    translation_group_key: str | None = None
+    if post.translation_of_id is not None:
+        source = await db.get(models.Post, post.translation_of_id)
+        if not source:
+            raise translations_service.TranslationError("Translation source post not found", 404)
+        translation_group_key = await translations_service.prepare_translation_for_new_post(db, source, post.language)
+
     # Resolve every tag in one query: the old per-tag SELECT issued N
     # round-trips for an N-tag post, and a per-new-tag flush meant another
     # write per novel tag. Missing tags join the session and are flushed once
@@ -323,6 +331,7 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         title=post.title,
         slug=post.slug,
         language=post.language,
+        translation_group_key=translation_group_key,
         content=post.content,
         excerpt=post.excerpt,
         published=post.published,
@@ -456,6 +465,18 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
     # not on every edit of an already-published post.
     was_visible = is_publicly_visible(db_post)
     update_data = post.model_dump(exclude_unset=True)
+
+    if (
+        "language" in update_data
+        and update_data["language"]
+        and update_data["language"] != db_post.language
+        and db_post.translation_group_key
+    ):
+        # A language edit can collide with an existing translation in the
+        # group; validate before mutating anything so the write is atomic.
+        await translations_service.ensure_language_available(
+            db, db_post.translation_group_key, update_data["language"], {db_post.id}
+        )
 
     if "category_id" in update_data and update_data["category_id"] is not None:
         category = (
@@ -709,6 +730,7 @@ async def delete_post(db: AsyncSession, post_id: int) -> bool:
     db_post = await db.get(models.Post, post_id)
     if not db_post:
         return False
+    group_key = db_post.translation_group_key
     # Dependent tables carry post_id as a plain integer with no DB-level FK and
     # no ORM cascade from Post (the additive-table convention, enforced
     # at the API layer) — delete them explicitly so a post delete never leaves
@@ -718,6 +740,7 @@ async def delete_post(db: AsyncSession, post_id: int) -> bool:
     for model, _col in _POST_CHILD_TABLES:
         await db.execute(delete(model).where(_col == post_id))
     await db.delete(db_post)
+    await translations_service.cleanup_group_after_delete(db, group_key, post_id)
     try:
         await db.commit()
     except IntegrityError as exc:

@@ -40,6 +40,9 @@ const {
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
 	mockCreatePostPreviewLink,
+	mockCreateTranslationDraft,
+	mockLinkPostTranslation,
+	mockUnlinkPostTranslation,
 	mockListPostPreviewLinks,
 	mockRevokePostPreviewLink,
 	mockRevokeAllPostPreviewLinks,
@@ -59,6 +62,9 @@ const {
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
+	mockCreateTranslationDraft: vi.fn(),
+	mockLinkPostTranslation: vi.fn(),
+	mockUnlinkPostTranslation: vi.fn(),
 	mockListPostPreviewLinks: vi.fn(),
 	mockRevokePostPreviewLink: vi.fn(),
 	mockRevokeAllPostPreviewLinks: vi.fn(),
@@ -86,6 +92,9 @@ vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
 	createPostPreviewLink: mockCreatePostPreviewLink,
+	createTranslationDraft: mockCreateTranslationDraft,
+	linkPostTranslation: mockLinkPostTranslation,
+	unlinkPostTranslation: mockUnlinkPostTranslation,
 	listPostPreviewLinks: mockListPostPreviewLinks,
 	revokePostPreviewLink: mockRevokePostPreviewLink,
 	revokeAllPostPreviewLinks: mockRevokeAllPostPreviewLinks,
@@ -221,6 +230,20 @@ function setupMocks() {
 		refresh: vi.fn(),
 	});
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
+	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
+	mockLinkPostTranslation.mockResolvedValue({
+		translation_group_key: "group-key",
+		translations: [
+			{
+				id: 2,
+				title: "Linked Translation",
+				slug: "linked-translation",
+				language: "en",
+				status: "draft",
+			},
+		],
+	});
+	mockUnlinkPostTranslation.mockResolvedValue(undefined);
 	mockCreatePostPreviewLink.mockResolvedValue({
 		id: 1,
 		token: "preview-token",
@@ -247,6 +270,140 @@ describe("Admin Post Editor Page", () => {
 		// unmounted wrappers here are safe no-ops.
 		for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
 		vi.restoreAllMocks();
+	});
+
+	describe("Translations", () => {
+		beforeEach(() => {
+			setupRoute("1");
+			setupMocks();
+			vi.stubGlobal(
+				"navigateTo",
+				vi.fn(() => Promise.resolve()),
+			);
+		});
+
+		it("lists linked translations and unlinks the post from its group", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: "group-1",
+					translations: [
+						{
+							id: 2,
+							title: "English Version",
+							slug: "english-version",
+							language: "en",
+							status: "published",
+						},
+					],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("English Version");
+			expect(wrapper.text()).toContain("已发布");
+			expect(
+				wrapper.findAll("button").some((button) => button.text().includes("创建English翻译草稿")),
+			).toBe(false);
+
+			const unlink = wrapper
+				.findAll("button")
+				.find((button) => button.text().trim() === "取消关联");
+			await unlink?.trigger("click");
+			await flushPromises();
+
+			expect(mockUnlinkPostTranslation).toHaveBeenCalledWith(1);
+			expect(wrapper.text()).toContain("还没有关联的翻译文章");
+		});
+
+		it("links an existing post by slug and shows the returned translation", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			await wrapper.find("#translation-link-slug").setValue("linked-translation");
+			const link = wrapper
+				.findAll("button")
+				.find((button) => button.text().trim() === "关联已有文章");
+			await link?.trigger("click");
+			await flushPromises();
+
+			expect(mockLinkPostTranslation).toHaveBeenCalledWith(1, "linked-translation");
+			expect(wrapper.text()).toContain("Linked Translation");
+		});
+
+		it("creates a translation draft in the opposite language and navigates to it", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const create = wrapper
+				.findAll("button")
+				.find((button) => button.text().includes("创建English翻译草稿"));
+			expect(create).toBeDefined();
+			await create?.trigger("click");
+			await flushPromises();
+
+			expect(mockCreateTranslationDraft).toHaveBeenCalledWith(1, "en");
+			expect(navigateTo).toHaveBeenCalledWith("/admin/posts/9");
+		});
+
+		it("shows the backend error when linking fails", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			mockLinkPostTranslation.mockRejectedValue({
+				data: { detail: "Translations must use different content languages" },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			await wrapper.find("#translation-link-slug").setValue("same-language");
+			const link = wrapper
+				.findAll("button")
+				.find((button) => button.text().trim() === "关联已有文章");
+			await link?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("Translations must use different content languages");
+		});
 	});
 
 	describe("Content language", () => {

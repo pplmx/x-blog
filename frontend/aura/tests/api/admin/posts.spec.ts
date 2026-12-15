@@ -6,7 +6,10 @@ import {
 	batchUpdateAdminPostTaxonomy,
 	createAdminPost,
 	createPostPreviewLink,
+	createTranslationDraft,
 	fetchAdminPostMarkdown,
+	linkPostTranslation,
+	unlinkPostTranslation,
 	importAdminPost,
 	previewAdminPostImport,
 	deleteAdminPost,
@@ -202,6 +205,23 @@ describe("admin post command", () => {
 			expect(call.options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 			expect((call.options.body as FormData).get("file")).toBe(file);
 		}
+	});
+
+	it("creates, links, and unlinks translations with admin calls", async () => {
+		await createTranslationDraft(42, "en");
+		await linkPostTranslation(42, "english-slug");
+		await linkPostTranslation(42, 7);
+		await unlinkPostTranslation(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/translations/new");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.body).toEqual({ language: "en" });
+		expect(commandCalls[1].path).toBe("/api/admin/posts/42/translations");
+		expect(commandCalls[1].options.body).toEqual({ target_slug: "english-slug" });
+		expect(commandCalls[2].options.body).toEqual({ target_post_id: 7 });
+		expect(commandCalls[3].path).toBe("/api/admin/posts/42/translations");
+		expect(commandCalls[3].options.method).toBe("DELETE");
+		expect(commandCalls[3].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
 	it("creates a preview link with an admin POST", async () => {

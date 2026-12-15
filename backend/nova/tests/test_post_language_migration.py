@@ -71,3 +71,48 @@ async def test_language_migration_defaults_to_zh_and_is_idempotent(tmp_path: Pat
     cols = [row[1] for row in _query(url, "PRAGMA table_info(posts)")]
     assert cols.count("language") == 1
     assert _query(url, "SELECT language FROM post_revisions") == [("zh",)]
+
+
+def test_translation_group_migration_unique_index_and_idempotency(tmp_path: Path):
+    db_path = tmp_path / "translation-group-migration.db"
+    url = f"sqlite:///{db_path}"
+    _upgrade_to(url, "e1a2b3c4d5f6")
+    conn = sqlite3.connect(db_path)
+    try:
+        for slug in ("legacy-one", "legacy-two"):
+            conn.execute(
+                "INSERT INTO posts (title, slug, language, content, published, created_at, updated_at) "
+                "VALUES (?, ?, 'zh', 'body', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+                (slug, slug),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    run_migrations(db_url=url)
+    run_migrations(db_url=url)
+
+    indexes = {row[1]: row for row in _query(url, "PRAGMA index_list(posts)")}
+    assert "uq_posts_translation_group_language" in indexes
+    assert indexes["uq_posts_translation_group_language"][2] == 1  # unique
+
+    conn = sqlite3.connect(db_path)
+    try:
+        # Multiple ungrouped rows in the same language remain valid (NULL keys).
+        assert conn.execute("SELECT COUNT(*) FROM posts WHERE translation_group_key IS NULL").fetchone()[0] == 2
+        insert_sql = (
+            "INSERT INTO posts "
+            "(title, slug, language, translation_group_key, content, published, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, 'body', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+        )
+        conn.execute(insert_sql, ("A", "group-zh", "zh", "group-1"))
+        conn.execute(insert_sql, ("B", "group-en", "en", "group-1"))
+        conn.commit()
+        try:
+            conn.execute(insert_sql, ("C", "group-zh-2", "zh", "group-1"))
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError("unique index allowed a duplicate language in one group")
+    finally:
+        conn.close()

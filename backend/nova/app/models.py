@@ -64,6 +64,11 @@ class Post(Base):
         server_default="zh",
         index=True,
     )
+    # Translation pairing: posts in the same group are language variants of
+    # one article. NULL = not linked; a unique index on (group, language)
+    # enforces at most one post per language per group (NULL groups repeat
+    # freely under SQLite and PostgreSQL unique semantics).
+    translation_group_key: Mapped[str | None] = mapped_column(String(36), nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     published: Mapped[bool | None] = mapped_column(Boolean, default=False, index=True)
@@ -147,6 +152,15 @@ class Post(Base):
         # series_id relationship above.
         primaryjoin="Post.id == PostRevision.post_id",
         foreign_keys="PostRevision.post_id",
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_posts_translation_group_language",
+            "translation_group_key",
+            "language",
+            unique=True,
+        ),
     )
 
 

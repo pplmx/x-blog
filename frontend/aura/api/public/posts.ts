@@ -17,6 +17,8 @@ export type ArchiveEntry = Schema<"ArchiveEntry">;
 
 export type Post = Schema<"Post">;
 
+export type PostDetail = Schema<"PostDetail">;
+
 export type AdjacentPosts = Schema<"AdjacentPosts">;
 
 export interface PostFilters {
@@ -79,7 +81,7 @@ export function usePreviewPost(
 
 export function usePost(
 	slugOrId: string | number | Getter<string | number>,
-	options: ApiQueryOptions<Post> = {},
+	options: ApiQueryOptions<PostDetail> = {},
 ) {
 	const read = () => (typeof slugOrId === "function" ? slugOrId() : unref(slugOrId));
 	const path =
@@ -93,7 +95,7 @@ export function usePost(
 		const value = read();
 		return typeof value === "number" ? value >= 1 : String(value ?? "").trim().length > 0;
 	});
-	return query<Post>(path, { enabled: hasSlug, ...options });
+	return query<PostDetail>(path, { enabled: hasSlug, ...options });
 }
 
 export function usePostSearch(

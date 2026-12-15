@@ -10,6 +10,10 @@ export type AdminPostListResponse = Schema<"AdminPostListResponse">;
 
 export type AdminPostDetail = Schema<"AdminPostDetail">;
 
+export type AdminPostTranslationItem = Schema<"AdminPostTranslationItem">;
+
+export type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
+
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
 export type AdminPostImportPreview = Schema<"PostImportPreview">;
@@ -223,6 +227,36 @@ export function revokePostPreviewLink(id: number, linkId: number): Promise<void>
 /** Revoke every outstanding preview link for one post. */
 export function revokeAllPostPreviewLinks(id: number): Promise<PostPreviewLinkRevokeAll> {
 	return command<PostPreviewLinkRevokeAll>(`/api/admin/posts/${id}/preview-links`, {
+		method: "DELETE",
+		headers: adminAuthHeaders(),
+	});
+}
+
+export function createTranslationDraft(
+	id: number,
+	language?: "zh" | "en",
+): Promise<AdminPostIdResponse> {
+	return command<AdminPostIdResponse>(`/api/admin/posts/${id}/translations/new`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: language ? { language } : {},
+	});
+}
+
+export function linkPostTranslation(
+	id: number,
+	target: string | number,
+): Promise<AdminPostTranslationsResponse> {
+	const body = typeof target === "number" ? { target_post_id: target } : { target_slug: target };
+	return command<AdminPostTranslationsResponse>(`/api/admin/posts/${id}/translations`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body,
+	});
+}
+
+export function unlinkPostTranslation(id: number): Promise<void> {
+	return command<void>(`/api/admin/posts/${id}/translations`, {
 		method: "DELETE",
 		headers: adminAuthHeaders(),
 	});

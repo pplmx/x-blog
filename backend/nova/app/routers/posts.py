@@ -16,6 +16,7 @@ from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE
 from app.middleware import get_logger
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
 from app.services import posts as posts_service
+from app.services import translations as translations_service
 
 logger = get_logger(__name__)
 
@@ -91,7 +92,7 @@ async def list_posts(
     return conditional_json(serialized, request)
 
 
-@router.get("/{post_id}", response_model=schemas.Post)
+@router.get("/{post_id}", response_model=schemas.PostDetail)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_post(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
@@ -142,7 +143,12 @@ async def get_post(
         # without breaking old links.
         response.headers["Deprecation"] = "true"
         response.headers["Link"] = f'</api/posts/{post.slug}>; rel="canonical"'
-    return post
+    detail = schemas.PostDetail.model_validate(post)
+    detail.translations = [
+        schemas.PublicTranslationLink.model_validate(translation)
+        for translation in await translations_service.public_translations(db, post)
+    ]
+    return detail
 
 
 @router.post("", response_model=schemas.Post, status_code=status.HTTP_201_CREATED)
@@ -161,6 +167,8 @@ async def create_post(
         # the same semantics as the admin-posts route — never a post silently
         # without an author when the writer is known.
         return await posts_service.create_post(db, post, author_id=post.author_id or _current_user.id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -176,6 +184,8 @@ async def update_post(
 ):
     try:
         db_post = await posts_service.update_post(db, post_id, post)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     if not db_post:

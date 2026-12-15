@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -50,6 +50,7 @@ from app.services import admin as admin_service
 from app.services import markdown_export, markdown_import
 from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
+from app.services import translations as translations_service
 
 logger = logging.getLogger(__name__)
 
@@ -522,6 +523,39 @@ class AdminPostListResponse(BaseModel):
     pagination: AdminPostListPagination
 
 
+class AdminPostTranslationItem(BaseModel):
+    id: int
+    title: str
+    slug: str
+    language: ContentLanguage
+    status: Literal["draft", "scheduled", "published"]
+
+
+class AdminPostTranslationsResponse(BaseModel):
+    translation_group_key: str | None = None
+    translations: list[AdminPostTranslationItem] = []
+
+
+class PostTranslationLinkRequest(BaseModel):
+    target_post_id: int | None = Field(default=None, ge=1)
+    target_slug: str | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_target(self) -> PostTranslationLinkRequest:
+        has_id = self.target_post_id is not None
+        slug = self.target_slug.strip() if self.target_slug is not None else ""
+        has_slug = bool(slug)
+        if has_id == has_slug:
+            raise ValueError("Provide exactly one of target_post_id or target_slug")
+        if has_slug:
+            self.target_slug = slug
+        return self
+
+
+class CreateTranslationDraftRequest(BaseModel):
+    language: ContentLanguage | None = None
+
+
 class AdminPostDetail(BaseModel):
     """The editor's full post payload."""
 
@@ -545,6 +579,8 @@ class AdminPostDetail(BaseModel):
     tag_ids: list[int]
     created_at: str | None = None
     updated_at: str | None = None
+    translation_group_key: str | None = None
+    translations: list[AdminPostTranslationItem] = []
 
 
 class AdminCalendarItem(BaseModel):
@@ -657,6 +693,7 @@ async def admin_get_post(
     )
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
+    translations = await translations_service.admin_translations(db, post)
     return {
         "id": post.id,
         "title": post.title,
@@ -684,6 +721,8 @@ async def admin_get_post(
         "tag_ids": [t.id for t in post.tags],
         "created_at": post.created_at.isoformat() if post.created_at else None,
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
+        "translation_group_key": post.translation_group_key,
+        "translations": translations,
     }
 
 
@@ -949,6 +988,8 @@ async def admin_create_post(
         # Author attribution: default to the writing admin;
         # an editor may explicitly attribute the post to another admin.
         post = await admin_service.create_post(db, post_data, author_id=post_data.author_id or _current_user.id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": post.id, "language": post.language}
@@ -1009,6 +1050,99 @@ async def admin_update_post(
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post(
+    "/posts/{post_id}/translations/new",
+    response_model=AdminPostIdResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_create_translation_draft(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    body: CreateTranslationDraftRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Create a draft in the source post's translation group."""
+    source = await posts_service.get_post(db, post_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Post not found")
+    target_language = body.language or ("en" if source.language == "zh" else "zh")
+    if target_language == source.language:
+        raise HTTPException(
+            status_code=422,
+            detail="A translation must use a different content language than its source",
+        )
+    slug = await translations_service.unique_translation_slug(db, source.slug, target_language)
+    payload = PostCreate(
+        title=source.title,
+        slug=slug,
+        language=target_language,
+        content=source.content,
+        excerpt=source.excerpt or None,
+        published=False,
+        pinned=False,
+        publish_at=None,
+        category_id=source.category_id,
+        series_id=source.series_id,
+        series_order=source.series_order,
+        cover_image=source.cover_image or None,
+        tags=[tag.name for tag in source.tags],
+        translation_of_id=source.id,
+    )
+    try:
+        post = await admin_service.create_post(db, payload, author_id=source.author_id or _current_user.id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": post.id, "language": post.language}
+
+
+@router.post("/posts/{post_id}/translations", response_model=AdminPostTranslationsResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_link_post_translation(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    body: PostTranslationLinkRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    source = await db.get(models.Post, post_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if body.target_post_id is not None:
+        target = await db.get(models.Post, body.target_post_id)
+    else:
+        target = (
+            await db.execute(select(models.Post).where(models.Post.slug == body.target_slug))
+        ).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="Target post not found")
+    try:
+        group_key = await translations_service.link_existing_translation(db, source, target)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
+    return {
+        "translation_group_key": group_key,
+        "translations": await translations_service.admin_translations(db, source),
+    }
+
+
+@router.delete("/posts/{post_id}/translations", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_unlink_post_translation(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    await translations_service.unlink_translation(db, post)
 
 
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)

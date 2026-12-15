@@ -360,6 +360,9 @@ class PostCreate(PostBase):
     # The writing admin: defaults to the authenticated admin
     # at create; an editor may attribute to another admin via the UI.
     author_id: int | None = None
+    # Creating a translation draft: join the source post's translation group
+    # (creating one if needed) while keeping a different content language.
+    translation_of_id: int | None = Field(default=None, ge=1)
 
     @field_validator("cover_image")
     @classmethod
@@ -473,6 +476,20 @@ class Post(PostBase):
         if value is None or getattr(value, "display_name", None) is None:
             return None
         return value
+
+
+class PublicTranslationLink(BaseModel):
+    """A published language variant of the current post."""
+
+    language: ContentLanguage
+    slug: str
+    title: str
+
+
+class PostDetail(Post):
+    """Public article detail: the post plus its published translations."""
+
+    translations: list[PublicTranslationLink] = []
 
 
 # CJK ranges (Han unified ideographs + extension A + compatibility) count as one

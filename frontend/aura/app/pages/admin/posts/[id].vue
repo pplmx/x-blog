@@ -2,6 +2,7 @@
 import { onBeforeRouteLeave } from "vue-router";
 import type {
 	AdminPostDetail,
+	AdminPostTranslationItem,
 	PostCreate,
 	PostForm,
 	PostPreviewLinkSummary,
@@ -12,13 +13,16 @@ import type {
 import {
 	createAdminPost,
 	createPostPreviewLink,
+	createTranslationDraft,
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
 	getPostRevisions,
+	linkPostTranslation,
 	listPostPreviewLinks,
 	restorePostRevision,
 	revokeAllPostPreviewLinks,
 	revokePostPreviewLink,
+	unlinkPostTranslation,
 	updateAdminPost,
 	useAdminPost,
 } from "~~/api/admin/posts";
@@ -128,6 +132,100 @@ const previewLinksLoading = ref(false);
 const previewLinksError = ref<string | null>(null);
 const previewLinksMessage = ref<string | null>(null);
 const previewLinksBusy = ref(false);
+
+const translations = ref<AdminPostTranslationItem[]>([]);
+const translationGroupKey = ref<string | null>(null);
+const translationBusy = ref(false);
+const translationError = ref<string | null>(null);
+const linkTranslationSlug = ref("");
+
+function translationLanguageLabel(language: string): string {
+	return language === "zh" ? t("admin.postEdit.languageZh") : t("admin.postEdit.languageEn");
+}
+
+function translationStatusLabel(status: string): string {
+	if (status === "published") return t("admin.postEdit.translationStatusPublished");
+	if (status === "scheduled") return t("admin.postEdit.translationStatusScheduled");
+	return t("admin.postEdit.translationStatusDraft");
+}
+
+const targetTranslationLanguage = computed<ContentLanguage>(() =>
+	(formData.value.language ?? defaultLanguage.value) === "zh" ? "en" : "zh",
+);
+
+const hasTargetTranslation = computed(() =>
+	translations.value.some((item) => item.language === targetTranslationLanguage.value),
+);
+
+function translationErrorDetail(err: unknown, fallback: string): string {
+	const detail = (err as { data?: { detail?: unknown } } | null)?.data?.detail;
+	return typeof detail === "string" ? detail : fallback;
+}
+
+async function linkTranslationAction() {
+	const id = currentPostId.value;
+	const slug = linkTranslationSlug.value.trim();
+	if (!id || !slug || translationBusy.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		const result = await linkPostTranslation(id, slug);
+		translationGroupKey.value = result.translation_group_key ?? null;
+		translations.value = result.translations ?? [];
+		linkTranslationSlug.value = "";
+	} catch (err) {
+		translationError.value = translationErrorDetail(err, t("admin.postEdit.translationLinkFailed"));
+	} finally {
+		translationBusy.value = false;
+	}
+}
+
+async function unlinkTranslationAction() {
+	const id = currentPostId.value;
+	if (!id || translationBusy.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		await unlinkPostTranslation(id);
+		translations.value = [];
+		translationGroupKey.value = null;
+	} catch (err) {
+		translationError.value = translationErrorDetail(
+			err,
+			t("admin.postEdit.translationUnlinkFailed"),
+		);
+	} finally {
+		translationBusy.value = false;
+	}
+}
+
+async function createTranslationAction() {
+	const id = currentPostId.value;
+	if (!id || translationBusy.value || hasTargetTranslation.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		if (isDirty.value) {
+			if ((autosaveInFlight || autosaveQueued) && (postId ?? autosavedId) === null) {
+				await waitForAutosaveIdle();
+			}
+			await runAutosave();
+			if (isDirty.value) {
+				translationError.value = t("admin.postEdit.translationSaveFirst");
+				return;
+			}
+		}
+		const created = await createTranslationDraft(id, targetTranslationLanguage.value);
+		await navigateTo(`/admin/posts/${created.id}`);
+	} catch (err) {
+		translationError.value = translationErrorDetail(
+			err,
+			t("admin.postEdit.createTranslationFailed"),
+		);
+	} finally {
+		translationBusy.value = false;
+	}
+}
 
 const previewable = computed(() => {
 	if (!currentPostId.value) return false;
@@ -450,6 +548,8 @@ watch(
 	(val) => {
 		if (val) {
 			existingPost.value = val;
+			translations.value = val.translations ?? [];
+			translationGroupKey.value = val.translation_group_key ?? null;
 			formData.value = {
 				title: val.title || "",
 				slug: val.slug || "",
@@ -2074,6 +2174,92 @@ function handleFileInput(e: Event) {
 					{{ previewLinksMessage }}
 				</p>
 			</template>
+		</section>
+
+		<section
+			v-if="currentPostId"
+			class="mt-6 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+				<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+					{{ t("admin.postEdit.translationsTitle") }}
+				</h2>
+			</div>
+			<p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
+				{{ t("admin.postEdit.translationsHint") }}
+			</p>
+			<p v-if="translations.length === 0" class="text-sm text-gray-500 dark:text-gray-400 mb-3">
+				{{ t("admin.postEdit.translationsEmpty") }}
+			</p>
+			<ul v-else class="space-y-2 mb-3">
+				<li
+					v-for="translation in translations"
+					:key="translation.id"
+					class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
+				>
+					<div class="flex flex-wrap items-center gap-2 text-sm">
+						<NuxtLink
+							:to="`/admin/posts/${translation.id}`"
+							class="font-medium text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400"
+						>
+							{{ translation.title }}
+						</NuxtLink>
+						<span
+							class="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+						>
+							{{ translationLanguageLabel(translation.language) }}
+						</span>
+						<span class="text-xs text-gray-500 dark:text-gray-400">
+							{{ translationStatusLabel(translation.status) }}
+						</span>
+					</div>
+					<button
+						type="button"
+						:disabled="translationBusy"
+						class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+						@click="unlinkTranslationAction"
+					>
+						{{ t("admin.postEdit.translationUnlink") }}
+					</button>
+				</li>
+			</ul>
+			<div class="flex flex-wrap items-center gap-2">
+				<label for="translation-link-slug" class="sr-only">
+					{{ t("admin.postEdit.translationSlugPlaceholder") }}
+				</label>
+				<input
+					id="translation-link-slug"
+					v-model="linkTranslationSlug"
+					type="text"
+					:placeholder="t('admin.postEdit.translationSlugPlaceholder')"
+					class="flex-1 min-w-48 px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+				/>
+				<button
+					type="button"
+					:disabled="translationBusy || !linkTranslationSlug.trim()"
+					class="px-4 py-2 text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+					@click="linkTranslationAction"
+				>
+					{{ t("admin.postEdit.linkTranslation") }}
+				</button>
+			</div>
+			<div v-if="!hasTargetTranslation" class="mt-3">
+				<button
+					type="button"
+					:disabled="translationBusy"
+					class="px-4 py-2 text-sm font-medium rounded-xl bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
+					@click="createTranslationAction"
+				>
+					{{
+						t("admin.postEdit.createTranslation", {
+							language: translationLanguageLabel(targetTranslationLanguage),
+						})
+					}}
+				</button>
+			</div>
+			<p v-if="translationError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
+				{{ translationError }}
+			</p>
 		</section>
 	</div>
 </template>

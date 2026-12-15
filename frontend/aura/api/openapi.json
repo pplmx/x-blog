@@ -687,6 +687,25 @@
             "title": "Title",
             "type": "string"
           },
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdminPostTranslationItem"
+            },
+            "title": "Translations",
+            "type": "array"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -939,6 +958,73 @@
           "pagination"
         ],
         "title": "AdminPostListResponse",
+        "type": "object"
+      },
+      "AdminPostTranslationItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "scheduled",
+              "published"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "language",
+          "status"
+        ],
+        "title": "AdminPostTranslationItem",
+        "type": "object"
+      },
+      "AdminPostTranslationsResponse": {
+        "properties": {
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdminPostTranslationItem"
+            },
+            "title": "Translations",
+            "type": "array"
+          }
+        },
+        "title": "AdminPostTranslationsResponse",
         "type": "object"
       },
       "AdminPushSubscriptionCreate": {
@@ -3071,6 +3157,27 @@
         "title": "CommentSearchResponse",
         "type": "object"
       },
+      "CreateTranslationDraftRequest": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "CreateTranslationDraftRequest",
+        "type": "object"
+      },
       "DataExportResponse": {
         "description": "A reader's portable data bundle (completed).\n\nNow covers every reader-owned dataset: profile, bookmarks, comments,\nhistory, likes, follows (category/tag/series),\nnotification preferences, the durable inbox rows, and push-subscription\ndevice summaries (endpoints + created_at only — never the cryptographic\nkeys). Nothing cross-reader.",
         "properties": {
@@ -4742,6 +4849,18 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "translation_of_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Of Id"
           }
         },
         "required": [
@@ -4750,6 +4869,193 @@
           "content"
         ],
         "title": "PostCreate",
+        "type": "object"
+      },
+      "PostDetail": {
+        "description": "Public article detail: the post plus its published translations.",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Category"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "comments_enabled": {
+            "default": true,
+            "title": "Comments Enabled",
+            "type": "boolean"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "likes": {
+            "default": 0,
+            "title": "Likes",
+            "type": "integer"
+          },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "series_order": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Series Order",
+            "type": "integer"
+          },
+          "slug": {
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublicTranslationLink"
+            },
+            "title": "Translations",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "views": {
+            "default": 0,
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "content",
+          "id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PostDetail",
         "type": "object"
       },
       "PostImportPreview": {
@@ -5249,6 +5555,35 @@
         "title": "PostSubscriptionStatus",
         "type": "object"
       },
+      "PostTranslationLinkRequest": {
+        "properties": {
+          "target_post_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Post Id"
+          },
+          "target_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Slug"
+          }
+        },
+        "title": "PostTranslationLinkRequest",
+        "type": "object"
+      },
       "PostUpdate": {
         "properties": {
           "author_id": {
@@ -5580,6 +5915,34 @@
           "created_at"
         ],
         "title": "ProfileCommentItem",
+        "type": "object"
+      },
+      "PublicTranslationLink": {
+        "description": "A published language variant of the current post.",
+        "properties": {
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "slug",
+          "title"
+        ],
+        "title": "PublicTranslationLink",
         "type": "object"
       },
       "PushNotifyResponse": {
@@ -11118,6 +11481,165 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/translations": {
+      "delete": {
+        "operationId": "admin_unlink_post_translation_api_admin_posts__post_id__translations_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Unlink Post Translation",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "admin_link_post_translation_api_admin_posts__post_id__translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostTranslationLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostTranslationsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Link Post Translation",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/translations/new": {
+      "post": {
+        "description": "Create a draft in the source post's translation group.",
+        "operationId": "admin_create_translation_draft_api_admin_posts__post_id__translations_new_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTranslationDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Translation Draft",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/push/subscribe": {
       "post": {
         "description": "Register (or update) this admin's browser for moderation pushes.",
@@ -14099,7 +14621,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Post"
+                  "$ref": "#/components/schemas/PostDetail"
                 }
               }
             },

@@ -81,6 +81,7 @@ from app.repositories.settings import (
     upsert_site_setting,
 )
 from app.search_index import replace_post_search_bigrams
+from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
 )
@@ -337,6 +338,14 @@ async def update_post(
     # posts — surfacing as "published but no one got notified").
     was_visible = is_publicly_visible(post)
     old_status = post_status(post)
+
+    if data.get("language") is not None and data["language"] != post.language and post.translation_group_key:
+        try:
+            await translations_service.ensure_language_available(
+                db, post.translation_group_key, data["language"], {post.id}
+            )
+        except translations_service.TranslationError as exc:
+            raise AppException(ErrorCode.INVALID_INPUT, str(exc), status_code=422) from exc
 
     if data.get("title") is not None:
         post.title = data["title"]

@@ -38,6 +38,8 @@ const mockPost = {
 	id: 1,
 	title: "Test Article Post",
 	slug: "test-article-post",
+	language: "zh",
+	translations: [] as Array<{ language: string; slug: string; title: string }>,
 	excerpt: "This is a test excerpt for the article.",
 	content: "# Introduction\n\nThis is the post content.",
 	published: true,
@@ -2415,6 +2417,35 @@ describe("Post Detail Page", () => {
 			const wrapper = await mountPostPage({ post: mockPost, authorArchive: archive });
 			expect(wrapper.text()).not.toContain("Riki 的更多文章");
 			expect(wrapper.text()).not.toContain("Older Post One");
+		});
+	});
+
+	describe("Language switcher", () => {
+		it("shows the current language and links published translations", async () => {
+			const wrapper = await mountPostPage({
+				post: {
+					...mockPost,
+					language: "zh",
+					translations: [
+						{ language: "en", slug: "test-article-post-en", title: "Test Article Post EN" },
+					],
+				},
+			});
+
+			expect(wrapper.text()).toContain("中文");
+			const translationLink = wrapper
+				.findAll("a")
+				.find((a) => a.attributes("href") === "/posts/test-article-post-en");
+			expect(translationLink).toBeDefined();
+			expect(translationLink?.text()).toContain("English");
+		});
+
+		it("hides the switcher when the post has no published translations", async () => {
+			const wrapper = await mountPostPage({ post: mockPost });
+			expect(
+				wrapper.findAll("a").some((a) => a.attributes("href") === "/posts/test-article-post-en"),
+			).toBe(false);
+			expect(wrapper.text()).not.toContain("English");
 		});
 	});
 });

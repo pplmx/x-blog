@@ -833,6 +833,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Link Post Translation */
+        post: operations["admin_link_post_translation_api_admin_posts__post_id__translations_post"];
+        /** Admin Unlink Post Translation */
+        delete: operations["admin_unlink_post_translation_api_admin_posts__post_id__translations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/posts/{post_id}/translations/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Create Translation Draft
+         * @description Create a draft in the source post's translation group.
+         */
+        post: operations["admin_create_translation_draft_api_admin_posts__post_id__translations_new_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/push/subscribe": {
         parameters: {
             query?: never;
@@ -4806,6 +4844,13 @@ export interface components {
             tag_ids: number[];
             /** Title */
             title: string;
+            /** Translation Group Key */
+            translation_group_key?: string | null;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["AdminPostTranslationItem"][];
             /** Updated At */
             updated_at?: string | null;
         };
@@ -4892,6 +4937,35 @@ export interface components {
             /** Items */
             items: components["schemas"]["AdminPostListItem"][];
             pagination: components["schemas"]["AdminPostListPagination"];
+        };
+        /** AdminPostTranslationItem */
+        AdminPostTranslationItem: {
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "zh" | "en";
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "scheduled" | "published";
+            /** Title */
+            title: string;
+        };
+        /** AdminPostTranslationsResponse */
+        AdminPostTranslationsResponse: {
+            /** Translation Group Key */
+            translation_group_key?: string | null;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["AdminPostTranslationItem"][];
         };
         /** AdminPushSubscriptionCreate */
         AdminPushSubscriptionCreate: {
@@ -5798,6 +5872,11 @@ export interface components {
             items: components["schemas"]["CommentSearchItem"][];
             pagination: components["schemas"]["PaginationMeta"];
         };
+        /** CreateTranslationDraftRequest */
+        CreateTranslationDraftRequest: {
+            /** Language */
+            language?: ("zh" | "en") | null;
+        };
         /**
          * DataExportResponse
          * @description A reader's portable data bundle (completed).
@@ -6583,6 +6662,90 @@ export interface components {
             tags?: string[];
             /** Title */
             title: string;
+            /** Translation Of Id */
+            translation_of_id?: number | null;
+        };
+        /**
+         * PostDetail
+         * @description Public article detail: the post plus its published translations.
+         */
+        PostDetail: {
+            author?: components["schemas"]["AuthorBrief"] | null;
+            category?: components["schemas"]["Category"] | null;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Comments Enabled
+             * @default true
+             */
+            comments_enabled: boolean;
+            /** Content */
+            content: string;
+            /** Cover Image */
+            cover_image?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
+             * Likes
+             * @default 0
+             */
+            likes: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /** Publish At */
+            publish_at?: string | null;
+            /**
+             * Published
+             * @default false
+             */
+            published: boolean;
+            series?: components["schemas"]["SeriesBrief"] | null;
+            /** Series Id */
+            series_id?: number | null;
+            /**
+             * Series Order
+             * @default 0
+             */
+            series_order: number;
+            /** Slug */
+            slug: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: components["schemas"]["Tag"][];
+            /** Title */
+            title: string;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["PublicTranslationLink"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Views
+             * @default 0
+             */
+            views: number;
         };
         /**
          * PostImportPreview
@@ -6815,6 +6978,13 @@ export interface components {
             /** Subscribed */
             subscribed: boolean;
         };
+        /** PostTranslationLinkRequest */
+        PostTranslationLinkRequest: {
+            /** Target Post Id */
+            target_post_id?: number | null;
+            /** Target Slug */
+            target_slug?: string | null;
+        };
         /** PostUpdate */
         PostUpdate: {
             /** Author Id */
@@ -6910,6 +7080,21 @@ export interface components {
             /** Post Id */
             post_id: number;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
+        };
+        /**
+         * PublicTranslationLink
+         * @description A published language variant of the current post.
+         */
+        PublicTranslationLink: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "zh" | "en";
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
         };
         /**
          * PushNotifyResponse
@@ -9816,6 +10001,105 @@ export interface operations {
             };
         };
     };
+    admin_link_post_translation_api_admin_posts__post_id__translations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostTranslationLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostTranslationsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_unlink_post_translation_api_admin_posts__post_id__translations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_translation_draft_api_admin_posts__post_id__translations_new_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTranslationDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_subscribe_api_admin_push_subscribe_post: {
         parameters: {
             query?: never;
@@ -11621,7 +11905,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Post"];
+                    "application/json": components["schemas"]["PostDetail"];
                 };
             };
             /** @description Validation Error */
