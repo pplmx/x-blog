@@ -6,11 +6,22 @@
 
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ref } from "vue";
 
 import App from "~/app.vue";
+import { useLang } from "~~/composables/useLang";
+
+// Shared Nuxt-mode locale singleton so a test can switch the active UI locale
+// and observe app.vue's reactive feed head links.
+const localeRef = ref<"zh" | "en">("zh");
+const cookieRef = ref<"zh" | "en" | null>(null);
 
 // app.vue syncs <html lang> via useHead; stub it so mounting doesn't throw.
 beforeEach(() => {
+	localeRef.value = "zh";
+	cookieRef.value = null;
+	vi.stubGlobal("useState", () => localeRef);
+	vi.stubGlobal("useCookie", () => cookieRef);
 	vi.stubGlobal("useHead", vi.fn());
 	// app.vue resolves the site-default og/WebSite tags from the runtime site
 	// URL — pin a deterministic value for the assertion below.
@@ -56,21 +67,53 @@ describe("App Root", () => {
 	});
 
 	describe("Feed auto-discovery", () => {
-		it("emits RSS and Atom alternate link tags via useHead", () => {
-			mountApp();
+		function feedLinks(): Array<Record<string, string>> {
 			const calls = vi.mocked(useHead).mock.calls;
-			const linkArgs = calls.flatMap(([arg]) =>
-				arg && Array.isArray((arg as Record<string, unknown>).link)
-					? ((arg as Record<string, unknown>).link as Array<Record<string, string>>)
-					: [],
-			);
-			const rss = linkArgs.find((l) => l.href === "/rss/feed.xml");
-			const atom = linkArgs.find((l) => l.href === "/rss/atom.xml");
+			return calls.flatMap(([arg]) => {
+				const resolved =
+					typeof arg === "function"
+						? (arg as () => Record<string, unknown> | undefined)()
+						: (arg as Record<string, unknown> | undefined);
+				return resolved && Array.isArray(resolved.link)
+					? (resolved.link as Array<Record<string, string>>)
+					: [];
+			});
+		}
+
+		it("emits global and locale-scoped RSS/Atom alternate link tags via useHead", () => {
+			mountApp();
+			const links = feedLinks();
+			const rss = links.find((l) => l.href === "/rss/feed.xml");
+			const atom = links.find((l) => l.href === "/rss/atom.xml");
 			expect(rss).toBeTruthy();
 			expect(rss?.type).toBe("application/rss+xml");
 			expect(rss?.rel).toBe("alternate");
 			expect(atom).toBeTruthy();
 			expect(atom?.type).toBe("application/atom+xml");
+
+			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=zh");
+			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=zh");
+			expect(scopedRss).toBeTruthy();
+			expect(scopedRss?.type).toBe("application/rss+xml");
+			expect(scopedRss?.rel).toBe("alternate");
+			expect(scopedRss?.title).toBe("RSS（中文）");
+			expect(scopedAtom).toBeTruthy();
+			expect(scopedAtom?.type).toBe("application/atom+xml");
+			expect(scopedAtom?.title).toBe("Atom（中文）");
+		});
+
+		it("matches the active UI locale and localizes the scoped feed titles", () => {
+			mountApp();
+			useLang().setLocale("en");
+			const links = feedLinks();
+			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=en");
+			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=en");
+			expect(scopedRss?.title).toBe("RSS (English)");
+			expect(scopedAtom?.title).toBe("Atom (English)");
+			// Global mixed feeds remain advertised alongside the scoped pair.
+			expect(links.some((l) => l.href === "/rss/feed.xml")).toBe(true);
+			expect(links.some((l) => l.href === "/rss/atom.xml")).toBe(true);
+			expect(links.some((l) => l.href === "/rss/feed.xml?lang=zh")).toBe(false);
 		});
 	});
 

@@ -24,6 +24,16 @@
 			"close": "关闭菜单"
 		},
 		"skipToContent": "跳到正文",
+		"feed": {
+			"rss": "RSS",
+			"atom": "Atom",
+			"rssLanguage": "RSS（{language}）",
+			"atomLanguage": "Atom（{language}）",
+			"languages": {
+				"zh": "中文",
+				"en": "英文"
+			}
+		},
 		"footer": {
 			"madeWith": "用",
 			"forDevelopers": "为开发者打造",

@@ -24,6 +24,16 @@
 			"close": "Close menu"
 		},
 		"skipToContent": "Skip to content",
+		"feed": {
+			"rss": "RSS",
+			"atom": "Atom",
+			"rssLanguage": "RSS ({language})",
+			"atomLanguage": "Atom ({language})",
+			"languages": {
+				"zh": "Chinese",
+				"en": "English"
+			}
+		},
 		"footer": {
 			"madeWith": "Made with",
 			"forDevelopers": "for developers",

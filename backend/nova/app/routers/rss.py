@@ -7,14 +7,14 @@ from urllib.parse import quote, urlparse
 from xml.sax.saxutils import escape as _sax_escape
 
 import markdown as md
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, shared_cache
 from app.conditional import PUBLIC_CACHE_CONTROL, conditional_response
-from app.config import settings
+from app.config import ContentLanguage, settings
 from app.database import get_db
 from app.schemas import IdInt
 from app.services import rss as rss_service
@@ -113,7 +113,13 @@ def _scoped_feed_meta(
     return site_title, site_description
 
 
-def _feed_self_url(site_url: str, kind: str, category_id: int | None, tag_id: int | None) -> str:
+def _feed_self_url(
+    site_url: str,
+    kind: str,
+    category_id: int | None,
+    tag_id: int | None,
+    language: str | None = None,
+) -> str:
     """The rel=self URL of a (possibly scoped) feed, mirroring its query params."""
     path = {"rss": "/rss/feed.xml", "atom": "/rss/atom.xml"}[kind]
     params = []
@@ -121,8 +127,15 @@ def _feed_self_url(site_url: str, kind: str, category_id: int | None, tag_id: in
         params.append(f"category_id={category_id}")
     if tag_id is not None:
         params.append(f"tag_id={tag_id}")
+    if language is not None:
+        params.append(f"lang={language}")
     suffix = f"?{'&'.join(params)}" if params else ""
     return f"{site_url}{path}{suffix}"
+
+
+def _language_query(url: str, language: str | None) -> str:
+    """Append the language filter to a path-form scoped feed URL."""
+    return f"{url}?lang={language}" if language is not None else url
 
 
 # Elements stripped from feed content (can never appear) — the allow-list of
@@ -269,7 +282,7 @@ def generate_rss_feed(
     description: str,
     full_content: bool = False,
     self_url: str | None = None,
-    language: str = "zh-CN",
+    language: str | None = None,
 ) -> str:
     """Generate RSS 2.0 feed.
 
@@ -282,7 +295,8 @@ def generate_rss_feed(
         self_url: The feed's own URL for atom:link rel=self; defaults to the
             global feed URL. Scoped feeds pass their scoped URL so feed readers
             validate the subscription.
-        language: RSS <language> tag (defaults to the deployment's site_language).
+        language: RSS <language> tag for a single-language feed; None (the
+            default, used by mixed-language feeds) omits the declaration.
     """
     items = []
     for post in posts:
@@ -315,13 +329,13 @@ def generate_rss_feed(
     </item>""")
 
     rss_self = self_url or f"{site_url}/rss/feed.xml"
+    language_tag = f"\n    <language>{escape(language)}</language>" if language else ""
     rss = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
 <channel>
     <title>{escape(title)}</title>
     <link>{escape(site_url)}</link>
-    <description>{escape(description)}</description>
-    <language>{escape(language)}</language>
+    <description>{escape(description)}</description>{language_tag}
     <lastBuildDate>{datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")}</lastBuildDate>
     <atom:link href="{escape(rss_self)}" rel="self" type="application/rss+xml"/>
     {"".join(items)}
@@ -502,6 +516,7 @@ async def get_rss_feed(
     full: bool = True,
     category_id: int | None = None,
     tag_id: int | None = None,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
     """Get RSS 2.0 feed of published posts.
 
@@ -511,6 +526,8 @@ async def get_rss_feed(
             . Unknown id -> 404.
         tag_id: If given, restrict the feed to posts with this tag
             . Unknown id -> 404.
+        lang: If given, restrict the feed to posts in this content language.
+            Invalid values -> 422.
 
     Rendered feed is cached (feed_cache, TTL 300s) with the scope in the key,
     and invalidated on post writes via clear_posts_list_cache, so repeated
@@ -524,21 +541,28 @@ async def get_rss_feed(
     # write-time trigger to announce it. Cheap indexed no-op when nothing
     # crossed; exactly-once per post by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("feed", full, category_id, tag_id)
+    key = ("feed", full, category_id, tag_id, lang)
     cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
     cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
-        db, skip=0, limit=20, published=True, category_id=category_id, tag_id=tag_id, pinned_first=False
+        db,
+        skip=0,
+        limit=20,
+        published=True,
+        category_id=category_id,
+        tag_id=tag_id,
+        language=lang,
+        pinned_first=False,
     )
 
     site_url = getattr(settings, "site_url", "http://localhost:3000")
     site_title = getattr(settings, "site_title", "X-Blog")
     site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
     title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-    self_url = _feed_self_url(site_url, "rss", category_id, tag_id)
+    self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang)
 
     rss_content = generate_rss_feed(
         posts,
@@ -547,7 +571,7 @@ async def get_rss_feed(
         description,
         full_content=full,
         self_url=self_url,
-        language=settings.site_language,
+        language=lang,
     )
     await shared_cache.set_value("feeds", key, rss_content, expected_version=cache_version)
 
@@ -560,6 +584,7 @@ async def get_atom_feed(
     db: Annotated[AsyncSession, Depends(get_db)],
     category_id: int | None = None,
     tag_id: int | None = None,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
     """Get Atom feed of published posts, optionally scoped to a category/tag
     (same semantics as the RSS feed)."""
@@ -568,21 +593,28 @@ async def get_atom_feed(
     # no write-time trigger, so the Atom read path
     # is one of the surfaces that notice it. Exactly-once by durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("atom", category_id, tag_id)
+    key = ("atom", category_id, tag_id, lang)
     cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/atom+xml", request)
 
     cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
-        db, skip=0, limit=20, published=True, category_id=category_id, tag_id=tag_id, pinned_first=False
+        db,
+        skip=0,
+        limit=20,
+        published=True,
+        category_id=category_id,
+        tag_id=tag_id,
+        language=lang,
+        pinned_first=False,
     )
 
     site_url = getattr(settings, "site_url", "http://localhost:3000")
     site_title = getattr(settings, "site_title", "X-Blog")
     site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
     title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-    self_url = _feed_self_url(site_url, "atom", category_id, tag_id)
+    self_url = _feed_self_url(site_url, "atom", category_id, tag_id, lang)
 
     items = []
     for post in posts:
@@ -602,8 +634,9 @@ async def get_atom_feed(
         <content type="html">{_cdata(content)}</content>
     </entry>""")
 
+    lang_attr = f' xml:lang="{escape(lang)}"' if lang else ""
     atom = f"""<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{escape(settings.site_language)}">
+<feed xmlns="http://www.w3.org/2005/Atom"{lang_attr}>
     <title>{escape(title)}</title>
     <link href="{escape(site_url)}"/>
     <link href="{escape(self_url)}" rel="self"/>
@@ -623,6 +656,7 @@ async def get_category_rss_feed(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
     """RSS 2.0 feed scoped to a category (by its unique name).
 
@@ -636,14 +670,20 @@ async def get_category_rss_feed(
     # a polled surface that surfaces crossed posts — fire the exactly-once
     # sweep like the sitewide feeds. Cheap indexed no-op when nothing crossed.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-category", name, full)
+    key = ("rss-category", name, full, lang)
     cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
     cache_version = await shared_cache.version("feeds")
     posts, _ = await rss_service.get_posts(
-        db, skip=0, limit=20, published=True, category_id=category.id, pinned_first=False
+        db,
+        skip=0,
+        limit=20,
+        published=True,
+        category_id=category.id,
+        language=lang,
+        pinned_first=False,
     )
 
     site_url = getattr(settings, "site_url", "http://localhost:3000")
@@ -651,7 +691,7 @@ async def get_category_rss_feed(
     site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
     title = f"{category.name} — {site_title}"
     description = f"{site_description} · category: {category.name}"
-    self_url = f"{site_url}/rss/category/{quote(name)}.xml"
+    self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.xml", lang)
 
     rss = generate_rss_feed(
         posts,
@@ -660,7 +700,7 @@ async def get_category_rss_feed(
         description,
         full_content=full,
         self_url=self_url,
-        language=settings.site_language,
+        language=lang,
     )
     await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
@@ -672,6 +712,7 @@ async def get_series_rss_feed(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
     """RSS 2.0 feed scoped to a series (by its slug).
 
@@ -684,20 +725,20 @@ async def get_series_rss_feed(
     # other polled feed surfaces; a series feed poller is a reliable crossing
     # trigger. Exactly-once by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-series", slug, full)
+    key = ("rss-series", slug, full, lang)
     cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
 
     cache_version = await shared_cache.version("feeds")
-    posts = (await rss_service.get_series_visible_posts(db, series))[:20]
+    posts = (await rss_service.get_series_visible_posts(db, series, language=lang))[:20]
 
     site_url = getattr(settings, "site_url", "http://localhost:3000")
     site_title = getattr(settings, "site_title", "X-Blog")
     site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
     title = f"{series.title} — {site_title}"
     description = f"{site_description} · series: {series.title}"
-    self_url = f"{site_url}/rss/series/{quote(slug)}.xml"
+    self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.xml", lang)
 
     rss = generate_rss_feed(
         posts,
@@ -706,7 +747,7 @@ async def get_series_rss_feed(
         description,
         full_content=full,
         self_url=self_url,
-        language=settings.site_language,
+        language=lang,
     )
     await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)
@@ -718,6 +759,7 @@ async def get_author_rss_feed(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
     """RSS 2.0 feed scoped to one public writer.
 
@@ -733,7 +775,7 @@ async def get_author_rss_feed(
     # Scheduled-post publish-time fan-out: a scoped feed is
     # a polled surface — fire the exactly-once sweep like the other feeds.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-author", author_id, full)
+    key = ("rss-author", author_id, full, lang)
     cached = await shared_cache.get("feeds", key)
     if cached is not None:
         return _feed_response(cached, "application/rss+xml", request)
@@ -745,6 +787,7 @@ async def get_author_rss_feed(
         limit=20,
         published=True,
         author_id=author_id,
+        language=lang,
         pinned_first=False,
     )
 
@@ -753,7 +796,7 @@ async def get_author_rss_feed(
     site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
     title = f"{author.display_name} — {site_title}"
     description = f"{site_description} · author: {author.display_name}"
-    self_url = f"{site_url}/rss/authors/{author_id}.xml"
+    self_url = _language_query(f"{site_url}/rss/authors/{author_id}.xml", lang)
 
     rss = generate_rss_feed(
         posts,
@@ -762,7 +805,7 @@ async def get_author_rss_feed(
         description,
         full_content=full,
         self_url=self_url,
-        language=settings.site_language,
+        language=lang,
     )
     await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
     return _feed_response(rss, "application/rss+xml", request)

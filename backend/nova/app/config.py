@@ -57,8 +57,10 @@ class Settings(BaseSettings):
     site_url: str = "http://localhost:3000"
     site_title: str = "X-Blog"
     site_description: str = "A modern blog built with FastAPI and Nuxt"
-    # Feed language tag (RSS <language> + Atom xml:lang). zh-CN preserves the
-    # long-standing default; an English-configured site can set SITE_LANGUAGE.
+    # Language tag for site-wide discussion comment feeds (RSS <language> +
+    # Atom xml:lang). zh-CN preserves the long-standing default; an
+    # English-configured site can set SITE_LANGUAGE. Post feeds instead declare
+    # the post content language when scoped with ?lang=zh|en.
     site_language: str = "zh-CN"
     # Content language assigned to new/imported posts that do not specify one
     # (and backfilled onto pre-language posts by the migration).

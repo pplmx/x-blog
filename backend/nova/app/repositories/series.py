@@ -67,16 +67,18 @@ async def get_series_visible_posts(
     scheduled-future posts are excluded, mirroring the public post list filter.
     """
     now = utc_now_naive()
+    conditions = [
+        models.Post.series_id == series.id,
+        models.Post.published.is_(True),
+        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+    ]
+    if language:
+        conditions.append(models.Post.language == language)
     posts = list(
         (
             await db.execute(
                 select(models.Post)
-                .where(
-                    models.Post.series_id == series.id,
-                    models.Post.published.is_(True),
-                    or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
-                    *([models.Post.language == language] if language else []),
-                )
+                .where(*conditions)
                 .options(
                     joinedload(models.Post.category),
                     joinedload(models.Post.tags),

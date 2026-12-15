@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { locale } = useLang();
+const { locale, t } = useLang();
 
 // A tiny hydration marker for e2e synchronization; production behavior is unchanged.
 onMounted(() => {
@@ -10,12 +10,39 @@ onMounted(() => {
 useHead({ htmlAttrs: { lang: () => locale.value } });
 
 // Feed auto-discovery: let browsers and feed readers detect the RSS/Atom
-// feeds (proxied by the Nuxt server to /rss/*.xml on the backend).
-useHead({
-	link: [
-		{ rel: "alternate", type: "application/rss+xml", title: "RSS", href: "/rss/feed.xml" },
-		{ rel: "alternate", type: "application/atom+xml", title: "Atom", href: "/rss/atom.xml" },
-	],
+// feeds (proxied by the Nuxt server to /rss/*.xml on the backend). Alongside
+// the mixed-language global feeds, advertise the language-scoped feeds that
+// match the active UI locale, with localized titles.
+useHead(() => {
+	const languageLabel = t(`common.feed.languages.${locale.value}`);
+	return {
+		link: [
+			{
+				rel: "alternate",
+				type: "application/rss+xml",
+				title: t("common.feed.rss"),
+				href: "/rss/feed.xml",
+			},
+			{
+				rel: "alternate",
+				type: "application/atom+xml",
+				title: t("common.feed.atom"),
+				href: "/rss/atom.xml",
+			},
+			{
+				rel: "alternate",
+				type: "application/rss+xml",
+				title: t("common.feed.rssLanguage", { language: languageLabel }),
+				href: `/rss/feed.xml?lang=${locale.value}`,
+			},
+			{
+				rel: "alternate",
+				type: "application/atom+xml",
+				title: t("common.feed.atomLanguage", { language: languageLabel }),
+				href: `/rss/atom.xml?lang=${locale.value}`,
+			},
+		],
+	};
 });
 
 // Site-default URL-dependent head tags. The nuxt.config global head is baked

@@ -670,7 +670,7 @@ async def test_rss_feed_etag_and_304(client, auth_headers):
 
 
 async def _make_published_post(client, auth_headers, title, slug, **extra):
-    """Create a published post (plus optional category_id/tags) via the API."""
+    """Create a published post (plus optional category_id/tags/language) via the API."""
     payload = {
         "title": title,
         "slug": slug,
@@ -681,6 +681,7 @@ async def _make_published_post(client, auth_headers, title, slug, **extra):
     }
     resp = await client.post("/api/posts", json=payload, headers=auth_headers)
     assert resp.status_code == 201, resp.text
+    return resp.json()
 
 
 async def test_rss_feed_scoped_by_category(client, auth_headers):
@@ -784,30 +785,159 @@ async def test_global_feed_unaffected_by_scope_support(client, auth_headers):
 
 
 # ---------------------------------------------------------------------------
-# Feed language (DEC-…, deployment-config parity): <language> / xml:lang must
-# follow the configured site_language, not a hardcoded zh-CN.
+# Language-scoped feeds: ?lang=zh|en filters posts to one content language,
+# declares accurate language metadata, and keeps the filter in rel=self.
+# Unscoped feeds stay mixed and must not declare a single language.
 # ---------------------------------------------------------------------------
 
 
-async def test_rss_language_follows_configured_site_language(client, monkeypatch):
-    """RSS <language> reflects site_language (default zh-CN, configurable)."""
+async def test_mixed_post_feeds_omit_language_declaration(client, monkeypatch):
+    """Unscoped post feeds are mixed-language; a single <language>/xml:lang
+    would falsely tell readers the whole feed is one language."""
     monkeypatch.setattr("app.routers.rss.settings.site_language", "en-gb")
-    response = await client.get("/rss/feed.xml")
-    assert response.status_code == 200
-    assert "<language>en-gb</language>" in response.text
+    rss = await client.get("/rss/feed.xml")
+    assert rss.status_code == 200
+    assert "<language>" not in rss.text
+    atom = await client.get("/rss/atom.xml")
+    assert atom.status_code == 200
+    assert "xml:lang=" not in atom.text
 
 
-async def test_rss_language_default_is_zh_cn(client):
-    """Without configuration the feed keeps the previous zh-CN default."""
-    response = await client.get("/rss/feed.xml")
-    assert response.status_code == 200
-    assert "<language>zh-CN</language>" in response.text
+async def test_comments_feeds_keep_configured_site_language(client, monkeypatch):
+    """Comment feeds are site-wide conversation streams, not post-language
+    filtered; they keep reporting site_language."""
+    monkeypatch.setattr("app.routers.rss.settings.site_language", "en-gb")
+    rss = await client.get("/rss/comments.xml")
+    assert rss.status_code == 200
+    assert "<language>en-gb</language>" in rss.text
+    atom = await client.get("/rss/comments.atom.xml")
+    assert atom.status_code == 200
+    assert 'xml:lang="en-gb"' in atom.text
 
 
-async def test_atom_xml_lang_follows_configuration(client, monkeypatch):
-    """Atom feed carries xml:lang from site_language on the <feed> element."""
-    monkeypatch.setattr("app.routers.rss.settings.site_language", "en")
-    response = await client.get("/rss/atom.xml")
-    assert response.status_code == 200
-    assert 'xmlns="http://www.w3.org/2005/Atom"' in response.text
-    assert 'xml:lang="en"' in response.text
+async def test_global_rss_language_filter_orders_and_declares_language(client, auth_headers):
+    await _make_published_post(
+        client, auth_headers, "Older ZH", "older-zh", language="zh", publish_at="2024-01-01T00:00:00Z"
+    )
+    await _make_published_post(
+        client, auth_headers, "Newer ZH", "newer-zh", language="zh", publish_at="2024-06-01T00:00:00Z"
+    )
+    await _make_published_post(
+        client, auth_headers, "Only EN", "only-en", language="en", publish_at="2024-03-01T00:00:00Z"
+    )
+
+    mixed = await client.get("/rss/feed.xml")
+    assert mixed.status_code == 200
+    assert "Older ZH" in mixed.text and "Newer ZH" in mixed.text and "Only EN" in mixed.text
+    assert "<language>" not in mixed.text
+    assert "lang=" not in mixed.text
+
+    zh = await client.get("/rss/feed.xml?lang=zh")
+    assert zh.status_code == 200
+    assert "<language>zh</language>" in zh.text
+    assert "Newer ZH" in zh.text and "Older ZH" in zh.text
+    assert "Only EN" not in zh.text
+    assert zh.text.index("Newer ZH") < zh.text.index("Older ZH")
+    assert 'href="http://localhost:3000/rss/feed.xml?lang=zh"' in zh.text
+
+    en = await client.get("/rss/feed.xml?lang=en")
+    assert en.status_code == 200
+    assert "<language>en</language>" in en.text
+    assert "Only EN" in en.text
+    assert "Older ZH" not in en.text and "Newer ZH" not in en.text
+    assert 'href="http://localhost:3000/rss/feed.xml?lang=en"' in en.text
+
+
+async def test_global_atom_language_filter_sets_xml_lang_and_self_link(client, auth_headers):
+    await _make_published_post(client, auth_headers, "ZH Atom", "zh-atom", language="zh")
+    await _make_published_post(client, auth_headers, "EN Atom", "en-atom", language="en")
+
+    mixed = await client.get("/rss/atom.xml")
+    assert mixed.status_code == 200
+    assert "ZH Atom" in mixed.text and "EN Atom" in mixed.text
+    assert "xml:lang=" not in mixed.text
+    assert "lang=" not in mixed.text
+
+    en = await client.get("/rss/atom.xml?lang=en")
+    assert en.status_code == 200
+    assert 'xml:lang="en"' in en.text
+    assert "EN Atom" in en.text
+    assert "ZH Atom" not in en.text
+    assert 'href="http://localhost:3000/rss/atom.xml?lang=en" rel="self"' in en.text
+
+    zh = await client.get("/rss/atom.xml?lang=zh")
+    assert zh.status_code == 200
+    assert 'xml:lang="zh"' in zh.text
+    assert "ZH Atom" in zh.text
+    assert "EN Atom" not in zh.text
+    assert 'href="http://localhost:3000/rss/atom.xml?lang=zh" rel="self"' in zh.text
+
+
+async def test_tag_scoped_feed_language_filter_preserves_scope_in_self_link(client, auth_headers):
+    tag = await client.post("/api/tags", json={"name": "langtag", "slug": "langtag"}, headers=auth_headers)
+    assert tag.status_code == 201
+    tag_id = tag.json()["id"]
+    await _make_published_post(client, auth_headers, "Tag ZH", "tag-zh", tags=["langtag"], language="zh")
+    await _make_published_post(client, auth_headers, "Tag EN", "tag-en", tags=["langtag"], language="en")
+    await _make_published_post(client, auth_headers, "Untagged EN", "untagged-en", language="en")
+
+    mixed = await client.get(f"/rss/feed.xml?tag_id={tag_id}")
+    assert mixed.status_code == 200
+    assert "Tag ZH" in mixed.text and "Tag EN" in mixed.text
+    assert "Untagged EN" not in mixed.text
+    assert "<language>" not in mixed.text
+
+    en = await client.get(f"/rss/feed.xml?tag_id={tag_id}&lang=en")
+    assert en.status_code == 200
+    assert "<language>en</language>" in en.text
+    assert "Tag EN" in en.text
+    assert "Tag ZH" not in en.text and "Untagged EN" not in en.text
+    assert f'href="http://localhost:3000/rss/feed.xml?tag_id={tag_id}&amp;lang=en"' in en.text
+
+
+async def test_feed_language_invalid_values_return_422(client):
+    for path in ("/rss/feed.xml", "/rss/atom.xml"):
+        response = await client.get(f"{path}?lang=fr")
+        assert response.status_code == 422, f"{path}: {response.text}"
+
+
+async def test_feed_cache_and_etag_are_isolated_per_language_and_invalidated(client, auth_headers):
+    zh_post = await _make_published_post(client, auth_headers, "Cache ZH", "cache-zh", language="zh")
+    await _make_published_post(client, auth_headers, "Cache EN", "cache-en", language="en")
+
+    # Warm the zh cache, then request en: the cached zh body must never leak.
+    zh_first = await client.get("/rss/feed.xml?lang=zh")
+    assert zh_first.status_code == 200
+    en_first = await client.get("/rss/feed.xml?lang=en")
+    assert en_first.status_code == 200
+    assert "Cache ZH" in zh_first.text and "Cache EN" not in zh_first.text
+    assert "Cache EN" in en_first.text and "Cache ZH" not in en_first.text
+
+    zh_etag = zh_first.headers["etag"]
+    en_etag = en_first.headers["etag"]
+    assert zh_etag != en_etag
+    # A validator from the other language must not satisfy this language (200).
+    cross = await client.get("/rss/feed.xml?lang=en", headers={"If-None-Match": zh_etag})
+    assert cross.status_code == 200
+    same = await client.get("/rss/feed.xml?lang=en", headers={"If-None-Match": en_etag})
+    assert same.status_code == 304
+
+    # Atom has its own cache namespace/keys: same isolation guarantee.
+    atom_zh = await client.get("/rss/atom.xml?lang=zh")
+    atom_en = await client.get("/rss/atom.xml?lang=en")
+    assert "Cache ZH" in atom_zh.text and "Cache EN" not in atom_zh.text
+    assert "Cache EN" in atom_en.text and "Cache ZH" not in atom_en.text
+    assert atom_zh.headers["etag"] != atom_en.headers["etag"]
+
+    # A language change is a post write: it must invalidate every language's
+    # cached feed rather than leave the old language partition stale.
+    updated = await client.put(
+        f"/api/admin/posts/{zh_post['id']}",
+        json={"language": "en"},
+        headers=auth_headers,
+    )
+    assert updated.status_code == 200, updated.text
+    zh_after = await client.get("/rss/feed.xml?lang=zh")
+    en_after = await client.get("/rss/feed.xml?lang=en")
+    assert "Cache ZH" not in zh_after.text
+    assert "Cache ZH" in en_after.text

@@ -24,7 +24,7 @@ async def _category(db, name):
 _slug_counter = 0
 
 
-async def _post(db, title, category=None):
+async def _post(db, title, category=None, *, language="zh"):
     from app.repositories import create_post
     from app.schemas import PostCreate
 
@@ -37,6 +37,7 @@ async def _post(db, title, category=None):
             slug=f"scoped-{_slug_counter}",
             content="# Hello\n\nWorld",
             category_id=category.id if category else None,
+            language=language,
             published=True,
         ),
     )
@@ -79,6 +80,29 @@ class TestCategoryFeed:
         resp = await client.get("/rss/category/Deep%20Dive.xml")
         assert resp.status_code == 200, resp.text
 
+    async def test_language_filter_declares_metadata_and_self_link(self, client, db_session):
+        cat = await _category(db_session, "Bilingual")
+        zh = await _post(db_session, "Bilingual ZH", category=cat, language="zh")
+        en = await _post(db_session, "Bilingual EN", category=cat, language="en")
+
+        mixed = await client.get("/rss/category/Bilingual.xml")
+        assert mixed.status_code == 200, mixed.text
+        assert "Bilingual ZH" in mixed.text and "Bilingual EN" in mixed.text
+        assert "<language>" not in mixed.text
+        assert "lang=" not in mixed.text
+
+        en_resp = await client.get("/rss/category/Bilingual.xml?lang=en")
+        assert en_resp.status_code == 200, en_resp.text
+        assert f"<![CDATA[{en.title}]]>" in en_resp.text
+        assert f"<![CDATA[{zh.title}]]>" not in en_resp.text
+        assert "<language>en</language>" in en_resp.text
+        assert 'href="http://localhost:3000/rss/category/Bilingual.xml?lang=en"' in en_resp.text
+
+    async def test_invalid_language_returns_422(self, client, db_session):
+        await _category(db_session, "InvalidLang")
+        resp = await client.get("/rss/category/InvalidLang.xml?lang=fr")
+        assert resp.status_code == 422
+
 
 class TestSeriesFeed:
     async def test_returns_only_series_posts_and_scoped_title(self, client, db_session):
@@ -99,6 +123,145 @@ class TestSeriesFeed:
 
     async def test_unknown_series_404(self, client):
         assert (await client.get("/rss/series/nope.xml")).status_code == 404
+
+    async def test_language_filter_preserves_series_order_and_self_link(self, client, db_session):
+        series = await _series(db_session, "lang-series")
+        s_en1 = await _post(db_session, "EN One", language="en")
+        s_zh = await _post(db_session, "ZH Two", language="zh")
+        s_en3 = await _post(db_session, "EN Three", language="en")
+        await _add_to_series(db_session, s_en1, series, 0)
+        await _add_to_series(db_session, s_zh, series, 1)
+        await _add_to_series(db_session, s_en3, series, 2)
+
+        mixed = await client.get("/rss/series/lang-series.xml")
+        assert mixed.status_code == 200, mixed.text
+        assert s_en1.title in mixed.text and s_zh.title in mixed.text and s_en3.title in mixed.text
+        assert "<language>" not in mixed.text
+
+        en = await client.get("/rss/series/lang-series.xml?lang=en")
+        assert en.status_code == 200, en.text
+        assert s_en1.title in en.text and s_en3.title in en.text
+        assert s_zh.title not in en.text
+        # Series order (not recency) is preserved within the language subset.
+        assert en.text.index(s_en1.title) < en.text.index(s_en3.title)
+        assert "<language>en</language>" in en.text
+        assert 'href="http://localhost:3000/rss/series/lang-series.xml?lang=en"' in en.text
+
+    async def test_invalid_language_returns_422(self, client, db_session):
+        await _series(db_session, "invalid-lang-series")
+        resp = await client.get("/rss/series/invalid-lang-series.xml?lang=fr")
+        assert resp.status_code == 422
+
+
+class TestAuthorFeed:
+    async def test_language_filter_declares_metadata_and_self_link(self, client, db_session):
+        from app import auth, models
+
+        author = auth.User(username="lang-feed-author", password="x", role="editor")
+        author.display_name = "Lang Feed Author"
+        db_session.add(author)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                models.Post(
+                    title="Author ZH",
+                    slug="author-feed-zh",
+                    content="body",
+                    excerpt="zh",
+                    published=True,
+                    language="zh",
+                    author_id=author.id,
+                ),
+                models.Post(
+                    title="Author EN",
+                    slug="author-feed-en",
+                    content="body",
+                    excerpt="en",
+                    published=True,
+                    language="en",
+                    author_id=author.id,
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        mixed = await client.get(f"/rss/authors/{author.id}.xml")
+        assert mixed.status_code == 200, mixed.text
+        assert "Author ZH" in mixed.text and "Author EN" in mixed.text
+        assert "<language>" not in mixed.text
+
+        zh = await client.get(f"/rss/authors/{author.id}.xml?lang=zh")
+        assert zh.status_code == 200, zh.text
+        assert "Author ZH" in zh.text and "Author EN" not in zh.text
+        assert "<language>zh</language>" in zh.text
+        assert f'href="http://localhost:3000/rss/authors/{author.id}.xml?lang=zh"' in zh.text
+
+    async def test_invalid_language_returns_422(self, client):
+        resp = await client.get("/rss/authors/1.xml?lang=fr")
+        assert resp.status_code == 422
+
+
+async def test_category_feed_cache_isolated_and_invalidated_on_language_change(client, auth_headers):
+    cat = await client.post(
+        "/api/categories", json={"name": "Cache Category", "slug": "cache-category"}, headers=auth_headers
+    )
+    assert cat.status_code == 201
+    cat_id = cat.json()["id"]
+    zh_post = await client.post(
+        "/api/posts",
+        json={
+            "title": "Scoped Cache ZH",
+            "slug": "scoped-cache-zh",
+            "content": "body",
+            "published": True,
+            "category_id": cat_id,
+            "language": "zh",
+        },
+        headers=auth_headers,
+    )
+    assert zh_post.status_code == 201, zh_post.text
+    zh_post_id = zh_post.json()["id"]
+    en_post = await client.post(
+        "/api/posts",
+        json={
+            "title": "Scoped Cache EN",
+            "slug": "scoped-cache-en",
+            "content": "body",
+            "published": True,
+            "category_id": cat_id,
+            "language": "en",
+        },
+        headers=auth_headers,
+    )
+    assert en_post.status_code == 201, en_post.text
+
+    url = "/rss/category/Cache%20Category.xml"
+    zh_first = await client.get(f"{url}?lang=zh")
+    en_first = await client.get(f"{url}?lang=en")
+    assert zh_first.status_code == 200 and en_first.status_code == 200
+    assert "Scoped Cache ZH" in zh_first.text and "Scoped Cache EN" not in zh_first.text
+    assert "Scoped Cache EN" in en_first.text and "Scoped Cache ZH" not in en_first.text
+    assert 'href="http://localhost:3000/rss/category/Cache%20Category.xml?lang=zh"' in zh_first.text
+    assert 'href="http://localhost:3000/rss/category/Cache%20Category.xml?lang=en"' in en_first.text
+
+    zh_etag = zh_first.headers["etag"]
+    en_etag = en_first.headers["etag"]
+    assert zh_etag != en_etag
+    cross = await client.get(f"{url}?lang=en", headers={"If-None-Match": zh_etag})
+    assert cross.status_code == 200
+    same = await client.get(f"{url}?lang=en", headers={"If-None-Match": en_etag})
+    assert same.status_code == 304
+
+    updated = await client.put(
+        f"/api/admin/posts/{zh_post_id}",
+        json={"language": "en"},
+        headers=auth_headers,
+    )
+    assert updated.status_code == 200, updated.text
+    zh_after = await client.get(f"{url}?lang=zh")
+    en_after = await client.get(f"{url}?lang=en")
+    assert "Scoped Cache ZH" not in zh_after.text
+    assert "Scoped Cache ZH" in en_after.text
 
 
 async def _add_to_series(db, post, series, order):
