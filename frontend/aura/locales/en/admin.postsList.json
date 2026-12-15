@@ -15,8 +15,11 @@
 		"duplicate": "Duplicate",
 		"delete": "Delete",
 		"confirmDelete": "Delete this post?",
+		"languageZh": "中文",
+		"languageEn": "English",
 		"columns": {
 			"title": "Title",
+			"language": "Language",
 			"category": "Category",
 			"status": "Status",
 			"views": "Views",

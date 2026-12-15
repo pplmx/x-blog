@@ -607,6 +607,14 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "pinned": {
             "title": "Pinned",
             "type": "boolean"
@@ -705,11 +713,19 @@
         "type": "object"
       },
       "AdminPostIdResponse": {
-        "description": "The id-only result of create/clone/update.",
+        "description": "The id and content language result of create/clone/update/import.",
         "properties": {
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           }
         },
         "required": [
@@ -773,6 +789,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           },
           "pinned": {
             "title": "Pinned",
@@ -4492,6 +4516,14 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "likes": {
             "default": 0,
             "title": "Likes",
@@ -4643,6 +4675,14 @@
               }
             ],
             "title": "Excerpt"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           },
           "pinned": {
             "default": false,
@@ -4829,6 +4869,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           },
           "likes": {
             "default": 0,
@@ -5074,6 +5122,14 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "pinned": {
             "default": false,
             "title": "Pinned",
@@ -5147,6 +5203,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           },
           "published": {
             "default": false,
@@ -5254,6 +5318,21 @@
               }
             ],
             "title": "Excerpt"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           },
           "pinned": {
             "anyOf": [
@@ -7135,6 +7214,14 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "likes": {
             "default": 0,
             "title": "Likes",
@@ -7707,6 +7794,24 @@
         "title": "SettingUpdate",
         "type": "object"
       },
+      "SiteInfoResponse": {
+        "description": "Public site metadata the frontend needs before rendering forms.",
+        "properties": {
+          "default_post_language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Default Post Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "default_post_language"
+        ],
+        "title": "SiteInfoResponse",
+        "type": "object"
+      },
       "SubscribedThreadItem": {
         "description": "A followed comment thread as serialized to the reader's account list.\n\nSame navigation-list shape as BookmarkItem (title/slug/cover/taxonomy,\nno full content dump) — the reader needs to identify and open the post,\nnot re-read it here.",
         "properties": {
@@ -7993,6 +8098,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
           },
           "likes": {
             "default": 0,
@@ -19409,6 +19522,28 @@
         "summary": "Get Series",
         "tags": [
           "series"
+        ]
+      }
+    },
+    "/api/site": {
+      "get": {
+        "description": "Public site metadata needed before rendering content forms.",
+        "operationId": "get_site_info_api_site_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteInfoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Site Info",
+        "tags": [
+          "site"
         ]
       }
     },

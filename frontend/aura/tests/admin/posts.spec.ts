@@ -50,6 +50,7 @@ const mockResponse = {
 			id: 1,
 			title: "First Post",
 			slug: "first-post",
+			language: "en",
 			published: true,
 			pinned: false,
 			publish_at: null,
@@ -64,6 +65,7 @@ const mockResponse = {
 			id: 2,
 			title: "Draft Post",
 			slug: "draft-post",
+			language: "zh",
 			published: false,
 			pinned: false,
 			publish_at: null,
@@ -113,6 +115,7 @@ function makePost(id: number, overrides: Record<string, unknown> = {}) {
 		id,
 		title: `Post ${id}`,
 		slug: `post-${id}`,
+		language: "zh",
 		published: true,
 		pinned: false,
 		publish_at: null,
@@ -235,6 +238,15 @@ describe("Admin Posts Page", () => {
 
 		afterEach(() => {
 			vi.clearAllMocks();
+		});
+
+		it("shows each post's content language", async () => {
+			const PostsPage = await loadPage();
+			const wrapper = await mountWithSuspense(PostsPage);
+			expect(wrapper.text()).toContain("语言");
+			const rows = wrapper.findAll("tbody tr");
+			expect(rows[0]?.text()).toContain("English");
+			expect(rows[1]?.text()).toContain("中文");
 		});
 
 		it("renders the page heading", async () => {

@@ -26,11 +26,17 @@ import { notifyPushSubscribers } from "~~/api/admin/push";
 import { useAdminSeries } from "~~/api/admin/series";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
+import type { ContentLanguage } from "~~/api/contracts/shared";
+import { useSiteInfo } from "~~/api/site";
 import { parseApiDate } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
+const { data: siteInfo } = await useSiteInfo();
+const defaultLanguage = computed<ContentLanguage>(
+	() => siteInfo.value?.default_post_language ?? "zh",
+);
 
 useHead({ title: computed(() => t("admin.postEdit.seoTitle")) });
 
@@ -78,6 +84,7 @@ const trendMax = computed(() =>
 const formData = ref<PostForm>({
 	title: "",
 	slug: "",
+	language: defaultLanguage.value,
 	content: "",
 	excerpt: "",
 	published: false,
@@ -446,6 +453,7 @@ watch(
 			formData.value = {
 				title: val.title || "",
 				slug: val.slug || "",
+				language: val.language ?? defaultLanguage.value,
 				content: val.content || "",
 				excerpt: val.excerpt || "",
 				published: val.published,
@@ -1354,6 +1362,30 @@ function handleFileInput(e: Event) {
 					/>
 					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
 						{{ t("admin.postEdit.urlPreview", { slug: formData.slug || "slug" }) }}
+					</p>
+				</div>
+
+				<div>
+					<label
+						for="post-language"
+						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2"
+					>
+						<Icon icon="lucide:languages" class="w-4 h-4 text-emerald-500" />
+						{{ t("admin.postEdit.language") }}
+					</label>
+					<select
+						id="post-language"
+						v-model="formData.language"
+						name="language"
+						required
+						aria-required="true"
+						class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2.5 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
+					>
+						<option value="zh">{{ t("admin.postEdit.languageZh") }}</option>
+						<option value="en">{{ t("admin.postEdit.languageEn") }}</option>
+					</select>
+					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+						{{ t("admin.postEdit.languageHint") }}
 					</p>
 				</div>
 

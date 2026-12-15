@@ -19,6 +19,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.config import ContentLanguage, default_content_language
+
 # Bounded integer alias for path/query id + pagination params (deep-dive,
 # Post/Comment id columns are 32-bit autoincrement integers;
 # SQLite holds 64-bit but no real id ever exceeds 2^31-1. An unbounded
@@ -142,6 +144,12 @@ def _validate_cover_image_url(value: str | None) -> str | None:
     if parsed.scheme and parsed.scheme not in _ALLOWED_COVER_SCHEMES:
         raise ValueError("cover_image must be an absolute http(s) URL or a /static/... path")
     return value
+
+
+class SiteInfoResponse(BaseModel):
+    """Public site metadata the frontend needs before rendering forms."""
+
+    default_post_language: ContentLanguage
 
 
 class TagBase(BaseModel):
@@ -312,6 +320,7 @@ class PostBase(BaseModel):
     # empty RSS/Atom channel title.
     title: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
     slug: Annotated[PostSlug, Field(max_length=200, pattern=SLUG_PATTERN.pattern)]
+    language: ContentLanguage = Field(default_factory=default_content_language)
     content: Annotated[NonNulStr, Field(...)]  # required markdown body
     excerpt: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
     published: bool = False
@@ -363,6 +372,7 @@ class PostUpdate(BaseModel):
     # Same pattern as PostBase.slug so updates can't introduce broken
     # feed/sitemap URLs (issue debt #7). None = "don't update the field".
     slug: Annotated[PostSlug | None, Field(default=None, max_length=200, pattern=SLUG_PATTERN.pattern)]
+    language: ContentLanguage | None = None
     content: NonNulStr | None = None
     excerpt: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
     published: bool | None = None
@@ -604,6 +614,7 @@ class PostList(BaseModel):
     id: int
     title: str
     slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     excerpt: str | None
     snippet: str | None = None
     published: bool
@@ -700,6 +711,7 @@ class PostRevisionSummary(BaseModel):
     id: int
     created_at: datetime
     title: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     published: bool = False
     model_config = ConfigDict(from_attributes=True)
 
@@ -712,6 +724,7 @@ class PostRevisionDetail(BaseModel):
     created_at: datetime
     title: str
     slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     content: str
     excerpt: str | None = None
     cover_image: str | None = None

@@ -340,6 +340,8 @@ async def update_post(
 
     if data.get("title") is not None:
         post.title = data["title"]
+    if data.get("language") is not None:
+        post.language = data["language"]
     slug = data.get("slug")
     if slug is not None and slug != post.slug:
         # Slug-change redirect: an old URL that was shared/indexed
@@ -466,7 +468,7 @@ async def update_post(
         # checks — otherwise the first public read of a crossed scheduled post
         # edited here would re-announce it.
         await notify_post_published(db, post, logger)
-    return {"id": post.id}
+    return {"id": post.id, "language": post.language}
 
 
 async def list_comments(
@@ -1220,6 +1222,7 @@ async def list_posts(
                 "id": p.id,
                 "title": p.title,
                 "slug": p.slug,
+                "language": p.language,
                 "published": p.published,
                 # Coalesce raw-import NULLs parity: the
                 # public API reads these as false/0, so the admin list must not

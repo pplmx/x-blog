@@ -32,6 +32,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.config import default_content_language
 from app.database import Base
 from app.database import NaiveUTCDateTime as DateTime
 
@@ -56,6 +57,13 @@ class Post(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(200), unique=True, index=True, nullable=False)
+    language: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default=default_content_language,
+        server_default="zh",
+        index=True,
+    )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     published: Mapped[bool | None] = mapped_column(Boolean, default=False, index=True)
@@ -159,6 +167,12 @@ class PostRevision(Base):
     post_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    language: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default=default_content_language,
+        server_default="zh",
+    )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     cover_image: Mapped[str | None] = mapped_column(String(500))

@@ -245,6 +245,12 @@ function isScheduled(post: AdminPost): boolean {
 	);
 }
 
+function languageLabel(language: string | undefined): string {
+	if (language === "en") return t("admin.postsList.languageEn");
+	if (language === "zh") return t("admin.postsList.languageZh");
+	return "-";
+}
+
 function statusLabel(post: AdminPost): string {
 	if (isScheduled(post)) return t("admin.postsList.scheduled");
 	if (post.published) return t("admin.postsList.published");
@@ -583,6 +589,12 @@ function displayDate(post: AdminPost): string {
 							</th>
 							<th
 								scope="col"
+								class="px-5 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+							>
+								{{ t("admin.postsList.columns.language") }}
+							</th>
+							<th
+								scope="col"
 								class="px-5 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden md:table-cell"
 							>
 								{{ t("admin.postsList.columns.category") }}
@@ -635,6 +647,13 @@ function displayDate(post: AdminPost): string {
 								>
 									{{ post.title }}
 								</NuxtLink>
+							</td>
+							<td class="px-5 py-4">
+								<span
+									class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+								>
+									{{ languageLabel(post.language) }}
+								</span>
 							</td>
 							<td class="px-5 py-4 hidden md:table-cell">
 								<span class="text-xs text-gray-500 dark:text-gray-400">{{

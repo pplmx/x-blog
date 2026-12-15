@@ -4038,6 +4038,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Site Info
+         * @description Public site metadata needed before rendering content forms.
+         */
+        get: operations["get_site_info_api_site_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats": {
         parameters: {
             query?: never;
@@ -4758,6 +4778,11 @@ export interface components {
             excerpt?: string | null;
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Pinned */
             pinned: boolean;
             /** Publish At */
@@ -4786,11 +4811,16 @@ export interface components {
         };
         /**
          * AdminPostIdResponse
-         * @description The id-only result of create/clone/update.
+         * @description The id and content language result of create/clone/update/import.
          */
         AdminPostIdResponse: {
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
         };
         /**
          * AdminPostListItem
@@ -4812,6 +4842,11 @@ export interface components {
             created_at?: string | null;
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Pinned */
             pinned: boolean;
             /** Publish At */
@@ -6452,6 +6487,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
              * Likes
              * @default 0
              */
@@ -6513,6 +6553,11 @@ export interface components {
             cover_image?: string | null;
             /** Excerpt */
             excerpt?: string | null;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /**
              * Pinned
              * @default false
@@ -6586,6 +6631,11 @@ export interface components {
             excerpt: string | null;
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /**
              * Likes
              * @default 0
@@ -6700,6 +6750,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
              * Pinned
              * @default false
              */
@@ -6738,6 +6793,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
              * Published
              * @default false
              */
@@ -6769,6 +6829,8 @@ export interface components {
             cover_image?: string | null;
             /** Excerpt */
             excerpt?: string | null;
+            /** Language */
+            language?: ("zh" | "en") | null;
             /** Pinned */
             pinned?: boolean | null;
             /** Publish At */
@@ -7588,6 +7650,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
              * Likes
              * @default 0
              */
@@ -7847,6 +7914,17 @@ export interface components {
             value: string;
         };
         /**
+         * SiteInfoResponse
+         * @description Public site metadata the frontend needs before rendering forms.
+         */
+        SiteInfoResponse: {
+            /**
+             * Default Post Language
+             * @enum {string}
+             */
+            default_post_language: "zh" | "en";
+        };
+        /**
          * SubscribedThreadItem
          * @description A followed comment thread as serialized to the reader's account list.
          *
@@ -7978,6 +8056,11 @@ export interface components {
             excerpt: string | null;
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /**
              * Likes
              * @default 0
@@ -14932,6 +15015,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_site_info_api_site_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteInfoResponse"];
                 };
             };
         };

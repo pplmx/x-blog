@@ -322,6 +322,7 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
     db_post = models.Post(
         title=post.title,
         slug=post.slug,
+        language=post.language,
         content=post.content,
         excerpt=post.excerpt,
         published=post.published,
@@ -402,6 +403,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
     db_post = models.Post(
         title=source.title,
         slug=slug,
+        language=source.language,
         content=source.content,
         excerpt=source.excerpt,
         published=False,
@@ -566,6 +568,7 @@ async def _snapshot_revision(db: AsyncSession, db_post: models.Post) -> None:
         post_id=db_post.id,
         title=db_post.title,
         slug=db_post.slug,
+        language=db_post.language,
         content=db_post.content,
         excerpt=db_post.excerpt,
         cover_image=db_post.cover_image,
@@ -667,6 +670,7 @@ async def restore_post_revision(
     await _snapshot_revision(db, db_post)
     db_post.title = target.title
     db_post.slug = target.slug
+    db_post.language = target.language
     db_post.content = target.content
     db_post.excerpt = target.excerpt
     db_post.cover_image = target.cover_image

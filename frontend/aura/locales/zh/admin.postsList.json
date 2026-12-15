@@ -15,8 +15,11 @@
 		"duplicate": "复制",
 		"delete": "删除",
 		"confirmDelete": "确定要删除这篇文章吗？",
+		"languageZh": "中文",
+		"languageEn": "English",
 		"columns": {
 			"title": "标题",
+			"language": "语言",
 			"category": "分类",
 			"status": "状态",
 			"views": "浏览",

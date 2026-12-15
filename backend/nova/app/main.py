@@ -42,6 +42,7 @@ from app.routers import (
     readers,
     search,
     series,
+    site,
     tags,
     upload,
     vitals,
@@ -296,6 +297,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(health_router)
+app.include_router(site.router)
 app.include_router(metrics_router)
 app.include_router(stats_router)
 app.include_router(posts.router)

@@ -11,6 +11,9 @@ import type { Schema } from "../generated";
 
 export type PaginationInfo = Schema<"PaginationMeta">;
 
+/** Content language a post is written in. */
+export type ContentLanguage = "zh" | "en";
+
 /** A post's public author: id, pen name, and optional avatar. */
 export type AuthorBrief = Schema<"AuthorBrief">;
 

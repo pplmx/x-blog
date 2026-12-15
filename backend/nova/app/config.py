@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ContentLanguage = Literal["zh", "en"]
+SUPPORTED_CONTENT_LANGUAGES: tuple[str, ...] = ("zh", "en")
 
 # Single env-config point: load.env INTO the process
 # environment so the direct os.getenv readers agree with pydantic-settings.
@@ -55,6 +60,9 @@ class Settings(BaseSettings):
     # Feed language tag (RSS <language> + Atom xml:lang). zh-CN preserves the
     # long-standing default; an English-configured site can set SITE_LANGUAGE.
     site_language: str = "zh-CN"
+    # Content language assigned to new/imported posts that do not specify one
+    # (and backfilled onto pre-language posts by the migration).
+    default_post_language: ContentLanguage = "zh"
     sentry_dsn: str | None = None
     # When set, /metrics serves Procrastinate queue gauges to a scraper that
     # presents "Authorization: Bearer <token>". Unset keeps the endpoint off.
@@ -80,5 +88,18 @@ class Settings(BaseSettings):
     # SMTP/SITE_LANGUAGE, auth JWT, is_development APP_ENV).
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    @field_validator("default_post_language", mode="before")
+    @classmethod
+    def normalize_default_post_language(cls, value: object) -> str:
+        normalized = str(value).strip().lower()
+        if normalized not in SUPPORTED_CONTENT_LANGUAGES:
+            raise ValueError("DEFAULT_POST_LANGUAGE must be one of: zh, en")
+        return normalized
+
 
 settings = Settings()
+
+
+def default_content_language() -> ContentLanguage:
+    """The configured default content language for new/imported posts."""
+    return settings.default_post_language

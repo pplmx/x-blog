@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
+from app.config import ContentLanguage, default_content_language
 from app.database import get_db
 from app.exceptions import AppException
 from app.image_validation import MAX_SIZE
@@ -480,9 +481,10 @@ async def delete_user(
 
 
 class AdminPostIdResponse(BaseModel):
-    """The id-only result of create/clone/update."""
+    """The id and content language result of create/clone/update/import."""
 
     id: int
+    language: ContentLanguage = Field(default_factory=default_content_language)
 
 
 class AdminPostListItem(BaseModel):
@@ -491,6 +493,7 @@ class AdminPostListItem(BaseModel):
     id: int
     title: str
     slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     published: bool
     pinned: bool
     publish_at: str | None = None
@@ -525,6 +528,7 @@ class AdminPostDetail(BaseModel):
     id: int
     title: str
     slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     content: str
     excerpt: str | None = None
     published: bool
@@ -657,6 +661,7 @@ async def admin_get_post(
         "id": post.id,
         "title": post.title,
         "slug": post.slug,
+        "language": post.language,
         "content": post.content,
         "excerpt": post.excerpt,
         "published": post.published,
@@ -814,7 +819,7 @@ async def admin_import_post_markdown(
                 detail=f"{exc}; edit the frontmatter slug and try again",
             ) from exc
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"id": post.id}
+    return {"id": post.id, "language": post.language}
 
 
 @router.get(
@@ -946,7 +951,7 @@ async def admin_create_post(
         post = await admin_service.create_post(db, post_data, author_id=post_data.author_id or _current_user.id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    return {"id": post.id}
+    return {"id": post.id, "language": post.language}
 
 
 @router.post("/posts/{post_id}/clone", response_model=AdminPostIdResponse)
@@ -986,7 +991,7 @@ async def admin_clone_post(
         post = await admin_service.clone_post(db, source)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    return {"id": post.id}
+    return {"id": post.id, "language": post.language}
 
 
 @router.put("/posts/{post_id}", response_model=AdminPostIdResponse)

@@ -14,6 +14,7 @@ from app.cache import (
     clear_posts_list_cache,
     clear_tags_cache,
 )
+from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.search_index import replace_post_search_bigrams
 
 from ._base import _from_iso, _iso, utc_now_naive
@@ -65,6 +66,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
             {
                 "slug": post.slug,
                 "title": post.title,
+                "language": post.language,
                 "content": post.content,
                 "excerpt": post.excerpt,
                 "published": bool(post.published),
@@ -192,6 +194,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if not slug:
                 continue
             post = post_by_slug.get(slug)
+            created = post is None
             if post is None:
                 post = models.Post(slug=slug)
                 db.add(post)
@@ -200,6 +203,14 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             else:
                 counts["posts_updated"] += 1
             post.title = (item.get("title") or "Untitled")[:200]
+            language = item.get("language")
+            if language is None:
+                if created:
+                    post.language = default_content_language()
+            elif isinstance(language, str) and language in SUPPORTED_CONTENT_LANGUAGES:
+                post.language = language
+            else:
+                raise ValueError(f"Unsupported language: {language!r}")
             post.content = item.get("content") or ""
             post.excerpt = item.get("excerpt")
             post.published = bool(item.get("published", True))

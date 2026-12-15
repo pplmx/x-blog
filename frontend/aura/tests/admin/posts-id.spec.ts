@@ -33,6 +33,7 @@ async function mountWithSuspense(PageComponent: any, stubs: Record<string, any> 
 }
 
 const {
+	mockFetchSiteInfo,
 	mockFetchAdminCategories,
 	mockFetchAdminTags,
 	mockFetchAdminPost,
@@ -51,6 +52,7 @@ const {
 	mockAdminAuthors,
 	mockCurrentAdmin,
 } = vi.hoisted(() => ({
+	mockFetchSiteInfo: vi.fn(),
 	mockFetchAdminCategories: vi.fn(),
 	mockFetchAdminTags: vi.fn(),
 	mockFetchAdminPost: vi.fn(),
@@ -70,6 +72,9 @@ const {
 	mockCurrentAdmin: vi.fn(),
 }));
 
+vi.mock("~~/api/site", () => ({
+	useSiteInfo: mockFetchSiteInfo,
+}));
 vi.mock("~~/api/admin/taxonomy", () => ({
 	useAdminCategories: mockFetchAdminCategories,
 	useAdminTags: mockFetchAdminTags,
@@ -129,6 +134,7 @@ const mockExistingPost = {
 	id: 1,
 	title: "Existing Post",
 	slug: "existing-post",
+	language: "en",
 	content: "# Existing Content",
 	excerpt: "Existing excerpt",
 	published: true,
@@ -164,6 +170,12 @@ function setupRoute(id = "new") {
 }
 
 function setupMocks() {
+	mockFetchSiteInfo.mockReturnValue({
+		data: ref({ default_post_language: "zh" }),
+		pending: ref(false),
+		error: ref(null),
+		refresh: vi.fn(),
+	});
 	mockFetchAdminCategories.mockReturnValue({
 		data: ref(mockCategories),
 		pending: ref(false),
@@ -235,6 +247,53 @@ describe("Admin Post Editor Page", () => {
 		// unmounted wrappers here are safe no-ops.
 		for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
 		vi.restoreAllMocks();
+	});
+
+	describe("Content language", () => {
+		beforeEach(() => {
+			setupRoute("new");
+			setupMocks();
+		});
+
+		it("defaults a new post to the configured default language and submits it", async () => {
+			mockFetchSiteInfo.mockReturnValue({
+				data: ref({ default_post_language: "en" }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const languageSelect = wrapper.find("#post-language");
+			expect((languageSelect.element as HTMLSelectElement).value).toBe("en");
+			await wrapper.find("#post-title").setValue("Configured Default");
+			await wrapper.find("#post-slug").setValue("configured-default");
+			await wrapper.find("textarea").setValue("# Body");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+
+			const [payload] = mockCreateAdminPost.mock.calls.at(-1) as any[];
+			expect(payload.language).toBe("en");
+		});
+
+		it("preserves the stored language on edit and sends the selected value", async () => {
+			setupRoute("1");
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const languageSelect = wrapper.find("#post-language");
+			expect((languageSelect.element as HTMLSelectElement).value).toBe("en");
+			await languageSelect.setValue("zh");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+
+			const [id, payload] = mockUpdateAdminPost.mock.calls.at(-1) as any[];
+			expect(id).toBe(1);
+			expect(payload.language).toBe("zh");
+		});
 	});
 
 	describe('Create Mode (id = "new")', () => {
