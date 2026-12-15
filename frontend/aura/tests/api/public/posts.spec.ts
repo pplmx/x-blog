@@ -61,6 +61,13 @@ describe("public posts queries", () => {
 		expect(path()).toBe("/api/search?q=fast+api&page=1&limit=5&sort=views");
 	});
 
+	it("forwards the optional language filter to post search", () => {
+		usePostSearch({ q: "vue", language: "zh" });
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/search?q=vue&language=zh");
+	});
+
 	it("builds an encoded preview path and disables a blank token", () => {
 		const token = ref("abc/def");
 		usePreviewPost(() => token.value);

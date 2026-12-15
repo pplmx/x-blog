@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models
-from app.config import settings
+from app.config import ContentLanguage, settings
 from app.observability import record_search_route
 from app.search_index import RouteDecision, decide_term_route, is_routeable_term
 
@@ -115,6 +115,7 @@ async def search_posts(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     sort: str = "relevance",
+    language: ContentLanguage | None = None,
 ) -> tuple[list[models.Post], int]:
     offset = (page - 1) * limit
     is_postgres = db.get_bind().dialect.name == "postgresql"
@@ -212,6 +213,7 @@ async def search_posts(
                         and tag is None
                         and date_from is None
                         and date_to is None
+                        and language is None
                     ):
                         reusable_total = candidate_count
             else:
@@ -247,6 +249,8 @@ async def search_posts(
         filters.append(_effective_publish_col() >= date_from)
     if date_to is not None:
         filters.append(_effective_publish_col() <= date_to)
+    if language is not None:
+        filters.append(models.Post.language == language)
     filters.extend(candidate_conditions)
 
     # Sort applied below per dialect branch (tsvector relevance is a real

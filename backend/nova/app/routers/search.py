@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import shared_cache
-from app.config import settings
+from app.config import ContentLanguage, settings
 from app.database import AsyncSessionLocal, get_db
 from app.middleware import get_logger
 from app.services import search as search_service
@@ -260,6 +260,7 @@ async def search(
         ),
     ] = None,
     sort: Annotated[str, Query(description="relevance | newest | oldest | views")] = "relevance",
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
 ):
     if not q.strip():
         # A whitespace-only q passes min_length=1 but tokenizes to an empty
@@ -284,7 +285,7 @@ async def search(
     date_to = date_to and inclusive_end_of_day(date_to)
     parsed_from = parse_bound(date_from)
     parsed_to = parse_bound(date_to)
-    cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort)
+    cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort, language)
 
     def schedule_refresh() -> None:
         if cache_key in _SEARCH_REFRESH_KEYS:
@@ -301,6 +302,7 @@ async def search(
                 parsed_from=parsed_from,
                 parsed_to=parsed_to,
                 sort=sort,
+                language=language,
                 is_postgres=is_postgres,
             )
         )
@@ -357,6 +359,7 @@ async def search(
                         parsed_from=parsed_from,
                         parsed_to=parsed_to,
                         sort=sort,
+                        language=language,
                         is_postgres=is_postgres,
                     ),
                     timeout=settings.search_timeout_seconds,
@@ -457,6 +460,7 @@ async def search_all(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
 ):
     """Combined search across posts, series, published static pages and authors.
 
@@ -495,7 +499,11 @@ async def search_all(
     series, series_total = await search_service.search_series(db, q, limit=window)
     pages, pages_total = await search_service.search_pages(db, q, limit=window)
     authors, authors_total = await search_service.search_authors(db, q, limit=window)
-    posts, posts_total = await search_service.search_posts(db, q, page=1, limit=window, sort="newest")
+    # Language is a post attribute: posts are narrowed by it, while series,
+    # pages, and authors have no content language and stay language-neutral.
+    posts, posts_total = await search_service.search_posts(
+        db, q, page=1, limit=window, sort="newest", language=language
+    )
 
     # Post snippets: batch the Postgres ts_headline in ONE query (mirrors
     # /search) rather than one round-trip per merged post. CJK/pure-
@@ -544,6 +552,7 @@ async def search_comments(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
 ):
     """Find a discussion: approved comments on public posts whose content
     matches every term.
@@ -566,7 +575,7 @@ async def search_comments(
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     _reject_single_cjk(q)
     _reject_too_many_terms(q)
-    comments, total = await search_service.search_comments(db, query=q, page=page, limit=limit)
+    comments, total = await search_service.search_comments(db, query=q, page=page, limit=limit, language=language)
 
     items = []
     for c in comments:
@@ -601,6 +610,7 @@ async def search_suggest(
     q: Annotated[NonNulStr, Query(min_length=1, max_length=MAX_QUERY_LENGTH)],
     db: Annotated[AsyncSession, Depends(get_db)],
     limit: Annotated[int, Query(ge=1, le=6)] = SUGGEST_LIMIT,
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
 ):
     """Search-term suggestions for a zero-hit query ("did you mean").
 
@@ -616,7 +626,7 @@ async def search_suggest(
     """
     if not q.strip():
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
-    return {"query": q, "suggestions": await suggest_terms(db, query=q, limit=limit)}
+    return {"query": q, "suggestions": await suggest_terms(db, query=q, limit=limit, language=language)}
 
 
 def _search_cache_phase(entry: object) -> tuple[dict | None, str]:
@@ -647,6 +657,7 @@ async def _build_search_response(
     parsed_to,
     sort: str,
     is_postgres: bool,
+    language: ContentLanguage | None = None,
 ) -> dict:
     """Build one public search payload without touching the response cache."""
     posts, total = await search_posts(
@@ -659,6 +670,7 @@ async def _build_search_response(
         date_from=parsed_from,
         date_to=parsed_to,
         sort=sort,
+        language=language,
     )
 
     # ts_headline is only useful for ASCII queries — CJK/mixed (and
@@ -708,6 +720,7 @@ async def _refresh_search_cache(
     parsed_to,
     sort: str,
     is_postgres: bool,
+    language: ContentLanguage | None = None,
 ) -> None:
     token = await shared_cache.acquire_lock("search", cache_key, ttl_ms=15_000)
     if token == "":
@@ -729,6 +742,7 @@ async def _refresh_search_cache(
                     parsed_from=parsed_from,
                     parsed_to=parsed_to,
                     sort=sort,
+                    language=language,
                     is_postgres=is_postgres,
                 ),
                 timeout=settings.search_timeout_seconds,

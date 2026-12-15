@@ -57,6 +57,13 @@ describe("useCommentSearch ", () => {
 		const path = queryCalls[0].path as () => string;
 		expect(path()).toBe("/api/search/comments?q=found");
 	});
+
+	it("forwards the optional language filter", () => {
+		useCommentSearch({ q: "found", language: "en" });
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/search/comments?q=found&language=en");
+	});
 });
 
 describe("useAllSearch (combined search — posts/series/pages/authors)", () => {
@@ -83,5 +90,12 @@ describe("useAllSearch (combined search — posts/series/pages/authors)", () => 
 
 		const path = queryCalls[0].path as () => string;
 		expect(path()).toBe("/api/search/all?q=authors");
+	});
+
+	it("forwards the optional language filter", () => {
+		useAllSearch({ q: "fables", language: "zh" });
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/search/all?q=fables&language=zh");
 	});
 });

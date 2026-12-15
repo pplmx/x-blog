@@ -1473,3 +1473,152 @@ describe("Combined search mode (?type=all) — series / pages / authors", () => 
 		expect(wrapper.text()).toContain("没有找到相关文章");
 	});
 });
+
+describe("Content-language filter", () => {
+	function languageGroup(wrapper: { find: (selector: string) => any }) {
+		return wrapper.find('[role="group"]');
+	}
+
+	function searchRequestUrl(mode: "posts" | "comments" | "all"): string {
+		const useFetchMock = (globalThis as unknown as { useFetch: ReturnType<typeof vi.fn> })
+			.useFetch;
+		const suffix =
+			mode === "comments" ? "/api/search/comments" : mode === "all" ? "/api/search/all" : "/api/search";
+		const match = useFetchMock.mock.calls
+			.map(([url]) => (typeof url === "function" ? (url as () => string)() : String(url)))
+			.find((u) => {
+				const value = String(u);
+				return value.includes(suffix) && !value.includes("/api/search/suggest");
+			});
+		return String(match ?? "");
+	}
+
+	it("renders All / 中文 / English and marks the URL language active", async () => {
+		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", language: "en" } });
+		const group = languageGroup(wrapper);
+		const labels = group.findAll("button").map((b: { text: () => string }) => b.text());
+		expect(labels).toEqual(["全部", "中文", "English"]);
+		const active = group
+			.findAll("button")
+			.find((b: { attributes: (name: string) => string | undefined }) => b.attributes("aria-pressed") === "true");
+		expect(active?.text()).toBe("English");
+		expect(searchRequestUrl("posts")).toContain("language=en");
+	});
+
+	it("navigates with the selected language, preserves query/filters, and resets page to 1", async () => {
+		const wrapper = await mountSearchPage({
+			routeQuery: {
+				q: "test query",
+				category: "Tech",
+				tag: "React",
+				sort: "newest",
+				date_from: "2026-01-01",
+				page: "2",
+			},
+			taxonomy: { categories: [{ id: 1, name: "Tech" }], tags: [{ id: 1, name: "React" }] },
+		});
+		const navigateToMock = vi.fn();
+		vi.stubGlobal("navigateTo", navigateToMock);
+		const english = languageGroup(wrapper)
+			.findAll("button")
+			.find((b: { text: () => string }) => b.text() === "English");
+		expect(english).toBeDefined();
+		await english?.trigger("click");
+		await flushPromises();
+		expect(navigateToMock).toHaveBeenLastCalledWith({
+			query: {
+				q: "test query",
+				category: "Tech",
+				tag: "React",
+				sort: "newest",
+				date_from: "2026-01-01",
+				language: "en",
+				page: "1",
+			},
+		});
+	});
+
+	it("selecting All removes the language param and resets page to 1", async () => {
+		const wrapper = await mountSearchPage({
+			routeQuery: { q: "test query", language: "zh", page: "3" },
+		});
+		const navigateToMock = vi.fn();
+		vi.stubGlobal("navigateTo", navigateToMock);
+		const allBtn = languageGroup(wrapper)
+			.findAll("button")
+			.find((b: { text: () => string }) => b.text() === "全部");
+		expect(allBtn).toBeDefined();
+		await allBtn?.trigger("click");
+		await flushPromises();
+		expect(navigateToMock).toHaveBeenLastCalledWith({
+			query: { q: "test query", page: "1" },
+		});
+	});
+
+	it("ignores an invalid share-link language and never forwards it", async () => {
+		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", language: "fr" } });
+		const group = languageGroup(wrapper);
+		const pressed = group
+			.findAll("button")
+			.filter((b: { attributes: (name: string) => string | undefined }) => b.attributes("aria-pressed") === "true");
+		expect(pressed.map((b: { text: () => string }) => b.text())).toEqual(["全部"]);
+		expect(searchRequestUrl("posts")).not.toContain("language=");
+	});
+
+	it.each([
+		["comments", "comments"],
+		["all", "all"],
+	] as const)("forwards language to %s search", async (mode, routeType) => {
+		await mountSearchPage({ routeQuery: { q: "test query", type: routeType, language: "zh" } });
+		expect(searchRequestUrl(mode)).toContain("language=zh");
+	});
+
+	it("keeps the language filter when switching search modes", async () => {
+		const wrapper = await mountSearchPage({ routeQuery: { q: "nuxt", language: "en" } });
+		const navigateToMock = vi.fn();
+		vi.stubGlobal("navigateTo", navigateToMock);
+		const commentsTab = wrapper
+			.findAll('[role="tab"]')
+			.find((t: { text: () => string }) => t.text().includes("评论"));
+		await commentsTab?.trigger("click");
+		await flushPromises();
+		expect(navigateToMock).toHaveBeenCalledWith({
+			query: { q: "nuxt", type: "comments", page: "1", language: "en" },
+		});
+	});
+
+	it("renders a localized no-results state for the selected language", async () => {
+		const wrapper = await mountSearchPage({
+			routeQuery: { q: "zzz", language: "en" },
+			searchResult: mockEmptyResult,
+		});
+		expect(wrapper.text()).toContain("没有找到English内容");
+		expect(wrapper.text()).toContain("试试切换内容语言或更换关键词");
+		expect(wrapper.text()).not.toContain("试试其他关键词吧");
+	});
+
+	it("passes the language to suggestions and re-requests when it changes", async () => {
+		const routeQuery = reactive({ q: "tyop", language: "zh" });
+		const suggestCalls: string[] = [];
+		await mountSearchPage({
+			routeQuery,
+			searchResult: mockEmptyResult,
+			suggestResult: { query: "tyop", suggestions: [] },
+		});
+		vi.stubGlobal(
+			"$fetch",
+			vi.fn(async (url: string) => {
+				const u = String(url);
+				if (u.includes("/api/search/suggest")) {
+					suggestCalls.push(u);
+					return { query: "tyop", suggestions: [] };
+				}
+				if (u.includes("/api/categories") || u.includes("/api/tags")) return [];
+				throw new Error(`Unexpected $fetch: ${u}`);
+			}),
+		);
+		routeQuery.language = "en";
+		await flushPromises();
+		expect(suggestCalls.some((u) => u.includes("language=en"))).toBe(true);
+	});
+});

@@ -17,6 +17,12 @@
 			"clear": "Clear"
 		},
 		"error": "Failed to load",
+		"language": {
+			"label": "Content language",
+			"all": "All",
+			"zh": "中文",
+			"en": "English"
+		},
 		"mode": {
 			"label": "What to search",
 			"posts": "Articles",
@@ -45,6 +51,8 @@
 			"title": "No matching articles found",
 			"hint": "Try different keywords",
 			"tryAdjustFilters": "No articles match these filters — try adjusting or clearing them",
+			"languageTitle": "No {language} results found",
+			"languageHint": "Try another content language or different keywords",
 			"searchPostsInstead": "No matching comments — try these in articles"
 		},
 		"posts": {

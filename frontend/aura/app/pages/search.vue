@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import type { PostList } from "~~/api/contracts/shared";
+import type { ContentLanguage, PostList } from "~~/api/contracts/shared";
 import { usePostSearch } from "~~/api/public/posts";
 import {
 	type AllSearchItem,
@@ -71,6 +71,22 @@ const mode = computed<SearchMode>(() =>
 	route.query.type === "comments" ? "comments" : route.query.type === "all" ? "all" : "posts",
 );
 
+// Content-language filter: All (absent) / 中文 (zh) / English (en). Lives in the
+// URL so SSR, sharing, pagination, and every search mode keep it. Invalid
+// share-link values are ignored (the API would 422 on them).
+const LANGUAGE_OPTIONS: { value: ContentLanguage | ""; labelKey: string }[] = [
+	{ value: "", labelKey: "search.language.all" },
+	{ value: "zh", labelKey: "search.language.zh" },
+	{ value: "en", labelKey: "search.language.en" },
+];
+function sanitizeLanguage(raw: unknown): ContentLanguage | "" {
+	return raw === "zh" || raw === "en" ? raw : "";
+}
+const filterLanguage = computed<ContentLanguage | "">(() => sanitizeLanguage(route.query.language));
+const languageLabel = computed(() =>
+	filterLanguage.value ? t(`search.language.${filterLanguage.value}`) : "",
+);
+
 // Filter state lives in the URL query so a filtered search is shareable and
 // survives reload: category/tag by name, sort, and an effective
 // publish-time date range (publish_at ?? created_at, matching the feed).
@@ -120,12 +136,18 @@ const filterSort = computed(() => sanitizeSort(route.query.sort));
 const filterDateFrom = computed(() => sanitizeDateFilter(route.query.date_from));
 const filterDateTo = computed(() => sanitizeDateFilter(route.query.date_to));
 
+function setLanguage(value: ContentLanguage | ""): void {
+	if (value === filterLanguage.value) return;
+	setFilter("language", value);
+}
+
 function setFilter(key: string, value: string): void {
 	const merged: Record<string, string> = {};
 	for (const [k, v] of Object.entries(route.query)) {
 		if (typeof v === "string" && v) {
 			if (k === "sort" && sanitizeSort(v) !== v) continue;
 			if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
+			if (k === "language" && !sanitizeLanguage(v)) continue;
 			merged[k] = v;
 		}
 	}
@@ -159,6 +181,7 @@ const activeFilters = computed(() => {
 		// defaults.
 		if (k === "sort" && sanitizeSort(v) !== v) continue;
 		if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
+		if (k === "language" && !sanitizeLanguage(v)) continue;
 		// A default `relevance` sort is not a narrowing filter: it is what the
 		// API does anyway (searchParams omits it too), so it must not light up
 		// the "clear filters" button or survive a clear. (search-filters e2e)
@@ -193,7 +216,11 @@ function clearFilters(): void {
 function setMode(next: SearchMode): void {
 	if (next === mode.value) return;
 	if (next === "comments" || next === "all") {
-		navigateTo({ query: { q: query.value, type: next, page: "1" } });
+		// The content-language filter applies to every mode, so it survives a
+		// mode switch (unlike the posts-only taxonomy/sort/date filters).
+		const q: Record<string, string | undefined> = { q: query.value, type: next, page: "1" };
+		if (filterLanguage.value) q.language = filterLanguage.value;
+		navigateTo({ query: q });
 	} else {
 		const q: Record<string, string | undefined> = {
 			q: query.value,
@@ -249,6 +276,7 @@ const searchParams = computed(() => ({
 	sort: filterSort.value !== "relevance" ? filterSort.value : undefined,
 	date_from: filterDateFrom.value,
 	date_to: filterDateTo.value,
+	language: filterLanguage.value || undefined,
 	page: page.value,
 	limit: 10,
 }));
@@ -291,6 +319,7 @@ function retrySearch() {
 // to usePostSearch — a computed params object refetches on q/page/mode change.
 const commentSearchParams = computed(() => ({
 	q: query.value,
+	language: filterLanguage.value || undefined,
 	page: page.value,
 	limit: 10,
 }));
@@ -316,6 +345,7 @@ function retryComments() {
 // path. Same reactive URL contract as the other two modes.
 const allSearchParams = computed(() => ({
 	q: query.value,
+	language: filterLanguage.value || undefined,
 	page: page.value,
 	limit: 10,
 }));
@@ -405,7 +435,7 @@ watch(
 	// stick under the box, wrong for the new term (deep-dive finding). Watching
 	// the term too re-requests suggestions on every committed query change while
 	// the state stays zero-hit.
-	[shouldSuggest, () => query.value],
+	[shouldSuggest, () => query.value, () => filterLanguage.value],
 	async ([now]) => {
 		const seq = ++suggestSeq;
 		if (!now) {
@@ -415,9 +445,12 @@ watch(
 			return;
 		}
 		try {
-			const resp = await $fetch<SearchSuggestResponse>(
-				`/api/search/suggest?q=${encodeURIComponent(query.value)}&limit=${SUGGEST_LIMIT}`,
-			);
+			const params = new URLSearchParams({
+				q: query.value,
+				limit: String(SUGGEST_LIMIT),
+			});
+			if (filterLanguage.value) params.set("language", filterLanguage.value);
+			const resp = await $fetch<SearchSuggestResponse>(`/api/search/suggest?${params.toString()}`);
 			if (seq !== suggestSeq) return; // a newer watch fired; drop the stale reply
 			// `?? []` guards a malformed/empty payload — the render reads
 			// `suggestions.length`, so an undefined here would crash it.
@@ -511,7 +544,11 @@ const pageAnnouncement = computed(() => {
 				? "search.results.allSummary"
 				: "search.results.summary";
 	const summary =
-		count === 0 ? t("search.noResults.title") : t(summaryKey, { query: query.value, count });
+		count === 0
+			? filterLanguage.value
+				? t("search.noResults.languageTitle", { language: languageLabel.value })
+				: t("search.noResults.title")
+			: t(summaryKey, { query: query.value, count });
 	const page =
 		(pagination.total_pages ?? 1) > 1
 			? ` — ${t("common.state.pageAnnounce", { page: pagination.page ?? 1 })}`
@@ -819,6 +856,35 @@ function goToPage(pg: number | string) {
 				</button>
 			</div>
 
+			<!-- Content-language filter: All / 中文 / English. Shown in every mode
+           because posts, comments, combined search, and suggestions all honor it. -->
+			<div
+				role="group"
+				:aria-label="t('search.language.label')"
+				class="mb-6 flex flex-wrap items-center gap-2"
+			>
+				<span class="text-xs font-medium text-gray-600 dark:text-gray-300">
+					{{ t("search.language.label") }}
+				</span>
+				<div class="inline-flex items-center gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-900">
+					<button
+						v-for="option in LANGUAGE_OPTIONS"
+						:key="option.value || 'all'"
+						type="button"
+						:aria-pressed="filterLanguage === option.value"
+						class="rounded-lg px-3 py-1 text-sm font-medium transition-colors"
+						:class="
+							filterLanguage === option.value
+								? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-300 shadow-sm'
+								: 'text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200'
+						"
+						@click="setLanguage(option.value)"
+					>
+						{{ t(option.labelKey) }}
+					</button>
+				</div>
+			</div>
+
 			<!-- Header -->
 			<div class="mb-8">
 				<h1
@@ -992,7 +1058,11 @@ function goToPage(pg: number | string) {
 					<Icon icon="lucide:search-x" class="w-8 h-8 text-gray-400" />
 				</div>
 				<h3 class="text-lg font-medium text-gray-700 dark:text-gray-300 mb-1">
-					{{ t("search.noResults.title") }}
+					{{
+						filterLanguage
+							? t("search.noResults.languageTitle", { language: languageLabel })
+							: t("search.noResults.title")
+					}}
 				</h3>
 				<!-- A negative result caused by a category/tag/date filter must not be
              blamed on the keywords — narrow a filter far enough and "try
@@ -1000,7 +1070,11 @@ function goToPage(pg: number | string) {
              . Name the filter and offer the one-click reset. -->
 				<p class="text-sm text-gray-600 dark:text-gray-300">
 					{{
-						hasActiveFilters ? t("search.noResults.tryAdjustFilters") : t("search.noResults.hint")
+						filterLanguage
+							? t("search.noResults.languageHint")
+							: hasActiveFilters
+								? t("search.noResults.tryAdjustFilters")
+								: t("search.noResults.hint")
 					}}
 				</p>
 				<button

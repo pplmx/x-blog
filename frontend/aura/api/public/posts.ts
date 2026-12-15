@@ -1,5 +1,5 @@
 import { type Ref, computed, unref } from "vue";
-import type { PostList, PostListResponse } from "../contracts/shared";
+import type { ContentLanguage, PostList, PostListResponse } from "../contracts/shared";
 import type { Schema } from "../generated";
 import {
 	type ApiQueryOptions,
@@ -46,6 +46,7 @@ export interface PostSearchParams {
 	date_to?: string;
 	page?: number;
 	limit?: number;
+	language?: ContentLanguage;
 }
 
 function queryPath(path: string, params: MaybeGetter<QueryParams>): string | Getter<string> {

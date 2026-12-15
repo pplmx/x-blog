@@ -17,6 +17,12 @@
 			"clear": "清除"
 		},
 		"error": "加载失败",
+		"language": {
+			"label": "内容语言",
+			"all": "全部",
+			"zh": "中文",
+			"en": "English"
+		},
 		"mode": {
 			"label": "搜索范围",
 			"posts": "文章",
@@ -45,6 +51,8 @@
 			"title": "没有找到相关文章",
 			"hint": "试试其他关键词吧",
 			"tryAdjustFilters": "没有文章符合当前筛选条件，试试调整或清除筛选条件",
+			"languageTitle": "没有找到{language}内容",
+			"languageHint": "试试切换内容语言或更换关键词",
 			"searchPostsInstead": "没有匹配的评论 — 试试在文章中搜索这些"
 		},
 		"posts": {

@@ -1,4 +1,5 @@
 import { type Ref, unref } from "vue";
+import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
 import { type ApiQueryOptions, type QueryParams, query, withQuery } from "../transport";
 
@@ -19,6 +20,7 @@ export interface CommentSearchParams {
 	q?: string;
 	page?: number;
 	limit?: number;
+	language?: ContentLanguage;
 }
 
 /**
@@ -35,6 +37,7 @@ export interface AllSearchParams {
 	q?: string;
 	page?: number;
 	limit?: number;
+	language?: ContentLanguage;
 }
 
 /**

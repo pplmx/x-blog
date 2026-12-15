@@ -15,6 +15,7 @@ from app import auth, models, schemas
 from app.cache import (
     clear_posts_list_cache,
 )
+from app.config import ContentLanguage
 
 from ._base import escape_like_pattern, utc_now_naive
 
@@ -831,6 +832,7 @@ async def search_comments(
     query: str,
     page: int = 1,
     limit: int = 20,
+    language: ContentLanguage | None = None,
 ) -> tuple[list[models.Comment], int]:
     """Public comment search.
 
@@ -856,6 +858,7 @@ async def search_comments(
         models.Comment.is_approved.is_(True),
         models.Post.published.is_(True),
         or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        *([models.Post.language == language] if language is not None else []),
         # Escape LIKE metacharacters per term (search_posts precedent):
         # a reader searching "%" or "_" must find them literally, not match
         # every comment / treat _ as a single-char wildcard.
