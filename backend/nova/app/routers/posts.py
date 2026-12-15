@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, models, schemas, shared_cache
 from app.auth import User, get_current_admin
 from app.conditional import conditional_json
+from app.config import ContentLanguage
 from app.database import get_db
 from app.emailer import send_guest_thread_confirm_email
 from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
@@ -31,9 +32,13 @@ class PostSubscriptionStatus(BaseModel):
 
 
 @router.get("/archive", response_model=list[schemas.ArchiveEntry])
-async def get_archive(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_archive(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
     """Date-based archive index: (year, month, count) buckets newest-first."""
-    rows = await posts_service.get_archive(db)
+    rows = await posts_service.get_archive(db, language=language)
     entries = [schemas.ArchiveEntry(year=y, month=m, count=c) for y, m, c in rows]
     return conditional_json([e.model_dump(mode="json") for e in entries], request)
 
@@ -48,13 +53,14 @@ async def list_posts(
     tag_id: IdInt | None = None,
     year: Annotated[int | None, Query(ge=2000, le=2100)] = None,
     month: Annotated[int | None, Query(ge=1, le=12)] = None,
+    language: ContentLanguage | None = None,
 ):
     # Fire the scheduled-post publish-time fan-out even on
     # a cache hit: the crossing has no write-time trigger, so the list read is
     # one of the first public surfaces to notice it. Cheap indexed no-op when
     # nothing crossed; exactly-once per post by the durable stamp.
     await posts_service.maybe_notify_due_scheduled_posts(db)
-    cache_key = (page, limit, category_id, tag_id, year, month)
+    cache_key = (page, limit, category_id, tag_id, year, month, language)
     cached = await shared_cache.get("posts", cache_key)
     if cached is not None:
         return conditional_json(cached, request)
@@ -69,6 +75,7 @@ async def list_posts(
         tag_id=tag_id,
         year=year,
         month=month,
+        language=language,
     )
 
     total_pages = (total + limit - 1) // limit

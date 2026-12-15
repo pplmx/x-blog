@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.auth import User, get_current_admin
 from app.conditional import conditional_json
+from app.config import ContentLanguage
 from app.database import get_db
 from app.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
@@ -23,14 +24,19 @@ async def list_tags(request: Request, db: Annotated[AsyncSession, Depends(get_db
 
 
 @router.get("/{tag_id}", response_model=schemas.Tag)
-async def get_tag(request: Request, tag_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_tag(
+    request: Request,
+    tag_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
     tag = await tags_service.get_tag(db, tag_id)
     if not tag:
         raise HTTPException(status_code=404, detail="Tag not found")
     # post_count is derived (not a column); validating the bare ORM object
     # would leave the schema default 0 even for tags with many posts.
     data = schemas.Tag.model_validate(tag).model_dump(mode="json")
-    data["post_count"] = await tags_service.tag_visible_post_count(db, tag_id)
+    data["post_count"] = await tags_service.tag_visible_post_count(db, tag_id, language=language)
     return conditional_json(data, request)
 
 

@@ -10,12 +10,15 @@ import {
 } from "~~/api/reader/follows";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { paginationPages } from "~~/composables/usePagination";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 // Reactive sources so SPA navigation that changes only query params
 // (tag_id / page) refetches — the computed URL drives useFetch.
 // A shared link may carry a non-positive id (?tag_id=-1): the API validates
@@ -32,6 +35,7 @@ const page = computed(() => (route.query.page ? Number.parseInt(String(route.que
 const postsFilters = computed(() => ({
 	tag_id: tagId.value,
 	page: page.value > 1 ? page.value : undefined,
+	language: language.value,
 }));
 
 // Only fetch posts when a tag is actually selected — the all-tags view renders
@@ -72,10 +76,18 @@ function retryPosts() {
 // feed established for its pagination).
 function goToPage(pg: number | string) {
 	navigateTo({
-		query: { tag_id: tagId.value ? String(tagId.value) : undefined, page: pg },
+		query: {
+			tag_id: tagId.value ? String(tagId.value) : undefined,
+			page: pg,
+			...(language.value ? { lang: language.value } : {}),
+		},
 	});
 	scrollToPageTop();
 }
+
+const postsEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("tags.postsEmpty"),
+);
 
 // Windowed, ellipsis-aware pagination buttons.
 const paginationTokens = computed(() =>
@@ -99,7 +111,14 @@ watch(
 		if (!p || Number.isNaN(requested) || requested < 2) return;
 		const last = p.total_pages ?? 1;
 		if (requested > last && last >= 1 && tagId.value) {
-			navigateTo({ query: { tag_id: String(tagId.value), page: String(last) }, replace: true });
+			navigateTo({
+				query: {
+					tag_id: String(tagId.value),
+					page: String(last),
+					...(language.value ? { lang: language.value } : {}),
+				},
+				replace: true,
+			});
 		}
 	},
 );
@@ -136,6 +155,7 @@ const tagName = computed(() =>
 function tagPagePath(pg: number): string {
 	const parts: string[] = [];
 	if (tagId.value) parts.push(`tag_id=${tagId.value}`);
+	if (language.value) parts.push(`lang=${language.value}`);
 	if (pg > 1) parts.push(`page=${pg}`);
 	return parts.length > 0 ? `/tags?${parts.join("&")}` : "/tags";
 }
@@ -428,6 +448,7 @@ onUnmounted(() => {
 						</p>
 					</div>
 					<div class="flex flex-wrap items-center gap-2">
+						<LanguageFilter />
 						<button
 							v-if="tagSignedIn && !sessionExpired"
 							type="button"
@@ -564,7 +585,7 @@ onUnmounted(() => {
 
 			<!-- Empty posts -->
 			<div v-else class="text-center py-12 text-gray-500">
-				{{ t("tags.postsEmpty") }}
+				{{ postsEmptyText }}
 			</div>
 		</div>
 	</div>

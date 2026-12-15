@@ -55,6 +55,7 @@ const mockEmptyPosts = {
 
 /** Posts-fetch invocations, so tests can assert the request was gated off. */
 const fetchCalls: { url: string; enabled: boolean }[] = [];
+let lastArchiveUrl = "";
 
 async function mountArchivePage({
 	archive = mockArchive,
@@ -76,6 +77,7 @@ async function mountArchivePage({
 	routeQuery?: Record<string, string>;
 } = {}) {
 	fetchCalls.length = 0;
+	lastArchiveUrl = "";
 
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: {
@@ -113,6 +115,7 @@ async function mountArchivePage({
 					fetchCalls.push({ url: urlStr, enabled: options?.enabled?.value ?? true });
 				}
 				if (urlStr.includes("/api/posts/archive")) {
+					lastArchiveUrl = urlStr;
 					return {
 						data: ref(archive),
 						pending: ref(archivePending),
@@ -607,6 +610,30 @@ describe("Archive Page", () => {
 			});
 			expect(wrapper.text()).toContain("Archived Post");
 			expect(wrapper.text()).toContain("42 次阅读");
+		});
+	});
+
+	describe("Content language filter", () => {
+		it("passes ?lang to the archive and posts fetches on SSR", async () => {
+			await mountArchivePage({ routeQuery: { lang: "en", year: "2024", month: "3" } });
+			expect(lastArchiveUrl).toContain("language=en");
+			expect(fetchCalls.at(-1)?.url).toContain("language=en");
+		});
+
+		it("renders a localized filtered empty state for a period", async () => {
+			const wrapper = await mountArchivePage({
+				posts: mockEmptyPosts,
+				routeQuery: { lang: "zh", year: "2024", month: "3" },
+			});
+			expect(wrapper.text()).toContain("暂无中文文章");
+		});
+
+		it("renders a localized filtered empty state for the archive index", async () => {
+			const wrapper = await mountArchivePage({
+				archive: [],
+				routeQuery: { lang: "en" },
+			});
+			expect(wrapper.text()).toContain("暂无英文文章");
 		});
 	});
 

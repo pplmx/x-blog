@@ -21,6 +21,8 @@ export type PostDetail = Schema<"PostDetail">;
 
 export type AdjacentPosts = Schema<"AdjacentPosts">;
 
+export type ContentLanguage = "zh" | "en";
+
 export interface PostFilters {
 	category_id?: number;
 	tag_id?: number;
@@ -28,6 +30,11 @@ export interface PostFilters {
 	month?: number;
 	page?: number;
 	limit?: number;
+	language?: ContentLanguage;
+}
+
+export interface ArchiveFilters {
+	language?: ContentLanguage;
 }
 
 export interface PostSearchParams {
@@ -108,8 +115,14 @@ export function usePostSearch(
 	);
 }
 
-export function usePostArchive(options: ApiQueryOptions<ArchiveEntry[]> = {}) {
-	return query<ArchiveEntry[]>("/api/posts/archive", options);
+export function usePostArchive(
+	filters: MaybeGetter<ArchiveFilters> = {},
+	options: ApiQueryOptions<ArchiveEntry[]> = {},
+) {
+	return query<ArchiveEntry[]>(
+		queryPath("/api/posts/archive", filters as MaybeGetter<QueryParams>),
+		options,
+	);
 }
 
 export function recordPostView(postId: number): Promise<Post> {

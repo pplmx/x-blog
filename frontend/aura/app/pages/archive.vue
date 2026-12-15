@@ -3,11 +3,14 @@ import { computed, ref } from "vue";
 import { type ArchiveEntry, usePostArchive, usePosts } from "~~/api/public/posts";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { paginationPages } from "~~/composables/usePagination";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 // Reactive sources so SPA navigation that changes only query params
 // (year / month / page) refetches — the computed URL drives useFetch.
 const year = computed(() =>
@@ -51,14 +54,16 @@ const postsFilters = computed(() => ({
 	year: year.value,
 	month: month.value,
 	page: page.value > 1 ? page.value : undefined,
+	language: language.value,
 }));
+const archiveFilters = computed(() => ({ language: language.value }));
 
 const {
 	data: archive,
 	pending: archivePending,
 	error: archiveError,
 	refresh: refreshArchive,
-} = await usePostArchive();
+} = await usePostArchive(archiveFilters);
 const {
 	data: posts,
 	pending: postsPending,
@@ -88,10 +93,24 @@ function goToPage(pg: number | string) {
 		query: {
 			...(year.value ? { year: String(year.value) } : {}),
 			...(month.value ? { month: String(month.value) } : {}),
+			...(language.value ? { lang: language.value } : {}),
 			page: pg,
 		},
 	});
 	scrollToPageTop();
+}
+
+const archiveEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("archive.empty"),
+);
+const archivePostsEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("archive.postsEmpty"),
+);
+const archiveIndexHref = computed(() =>
+	language.value ? `/archive?lang=${language.value}` : "/archive",
+);
+function archiveLinkQuery(extra: Record<string, string>): Record<string, string> {
+	return { ...extra, ...(language.value ? { lang: language.value } : {}) };
 }
 
 // Group flat (year, month, count) buckets into years, newest first.
@@ -226,6 +245,7 @@ watch(
 				query: {
 					...(year.value ? { year: String(year.value) } : {}),
 					...(month.value ? { month: String(month.value) } : {}),
+					...(language.value ? { lang: language.value } : {}),
 					page: String(last),
 				},
 				replace: true,
@@ -242,6 +262,7 @@ function archivePagePath(pg: number): string {
 	const parts: string[] = [];
 	if (year.value) parts.push(`year=${year.value}`);
 	if (month.value) parts.push(`month=${month.value}`);
+	if (language.value) parts.push(`lang=${language.value}`);
 	if (pg > 1) parts.push(`page=${pg}`);
 	return parts.length > 0 ? `/archive?${parts.join("&")}` : "/archive";
 }
@@ -253,7 +274,7 @@ useSeo(() => ({
 	description: hasPeriod.value
 		? t("archive.monthDesc", { year: year.value ?? "", month: monthLabel.value })
 		: t("archive.desc"),
-	path: hasPeriod.value ? archivePagePath(page.value || 1) : "/archive",
+	path: archivePagePath(page.value || 1),
 	locale: locale.value,
 	pagination: hasPeriod.value
 		? {
@@ -299,11 +320,14 @@ useSeo(() => ({
 
 			<div v-else class="space-y-8">
 				<div>
-					<h1
-						class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent mb-2"
-					>
-						{{ t("archive.title") }}
-					</h1>
+					<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+						<h1
+							class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
+						>
+							{{ t("archive.title") }}
+						</h1>
+						<LanguageFilter />
+					</div>
 					<p class="text-gray-500 dark:text-gray-400">
 						{{ t("archive.desc") }}
 					</p>
@@ -347,7 +371,9 @@ useSeo(() => ({
 							<NuxtLink
 								v-for="m in y.months"
 								:key="m.month"
-								:to="{ query: { year: String(m.year), month: String(m.month) } }"
+								:to="{
+									query: archiveLinkQuery({ year: String(m.year), month: String(m.month) }),
+								}"
 								:aria-label="`${monthName(m.month)} · ${t('archive.countLabel', { count: m.count })}`"
 								class="group flex items-center gap-4 rounded-xl border border-gray-100 px-4 py-3 transition-colors hover:border-purple-200 hover:bg-purple-50/60 dark:border-gray-800 dark:hover:border-purple-900 dark:hover:bg-purple-950/30"
 							>
@@ -380,7 +406,7 @@ useSeo(() => ({
 				</div>
 
 				<div v-else class="text-center py-12 text-gray-500">
-					{{ t("archive.empty") }}
+					{{ archiveEmptyText }}
 				</div>
 			</div>
 		</div>
@@ -394,7 +420,7 @@ useSeo(() => ({
 			<div class="mb-8">
 				<div class="flex items-center justify-between gap-3 mb-4">
 					<NuxtLink
-						to="/archive"
+						:to="archiveIndexHref"
 						class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-purple-600 transition-colors"
 					>
 						<Icon icon="lucide:arrow-left" class="w-4 h-4" />
@@ -407,7 +433,10 @@ useSeo(() => ({
 						<NuxtLink
 							v-if="prevAdjacent"
 							:to="{
-								query: { year: String(prevAdjacent.year), month: String(prevAdjacent.month) },
+								query: archiveLinkQuery({
+									year: String(prevAdjacent.year),
+									month: String(prevAdjacent.month),
+								}),
 							}"
 							class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-purple-600 transition-colors"
 						>
@@ -417,7 +446,10 @@ useSeo(() => ({
 						<NuxtLink
 							v-if="nextAdjacent"
 							:to="{
-								query: { year: String(nextAdjacent.year), month: String(nextAdjacent.month) },
+								query: archiveLinkQuery({
+									year: String(nextAdjacent.year),
+									month: String(nextAdjacent.month),
+								}),
 							}"
 							class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-purple-600 transition-colors text-right"
 						>
@@ -426,11 +458,14 @@ useSeo(() => ({
 						</NuxtLink>
 					</div>
 				</div>
-				<h1
-					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
-				>
-					{{ t("archive.monthTitle", { year: year ?? "", month: monthLabel }) }}
-				</h1>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h1
+						class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
+					>
+						{{ t("archive.monthTitle", { year: year ?? "", month: monthLabel }) }}
+					</h1>
+					<LanguageFilter />
+				</div>
 				<p class="text-gray-500 dark:text-gray-400 mt-1">
 					{{ t("archive.countLabel", { count: posts?.pagination?.total ?? 0 }) }}
 				</p>
@@ -454,7 +489,7 @@ useSeo(() => ({
            only 2000–2100 / 1–12, so this is not a load failure — show the empty
            period with the period view's back-to-archive link above. -->
 			<div v-else-if="!periodIsValid" class="text-center py-12 text-gray-500 dark:text-gray-400">
-				{{ t("archive.postsEmpty") }}
+				{{ archivePostsEmptyText }}
 			</div>
 
 			<!-- Posts load failed — distinct from "empty": never tell the reader this
@@ -521,7 +556,7 @@ useSeo(() => ({
 
 			<!-- Empty posts -->
 			<div v-else class="text-center py-12 text-gray-500">
-				{{ t("archive.postsEmpty") }}
+				{{ archivePostsEmptyText }}
 			</div>
 		</div>
 	</div>

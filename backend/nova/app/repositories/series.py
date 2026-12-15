@@ -57,7 +57,9 @@ async def visible_series_post_counts(db: AsyncSession) -> dict[int, int]:
     return counts
 
 
-async def get_series_visible_posts(db: AsyncSession, series: models.Series) -> list[models.Post]:
+async def get_series_visible_posts(
+    db: AsyncSession, series: models.Series, language: str | None = None
+) -> list[models.Post]:
     """Ordered, publicly visible posts of a series (self-controlled order).
 
     Order is ``series_order`` then ``id`` (see Series.posts relationship) so
@@ -73,6 +75,7 @@ async def get_series_visible_posts(db: AsyncSession, series: models.Series) -> l
                     models.Post.series_id == series.id,
                     models.Post.published.is_(True),
                     or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                    *([models.Post.language == language] if language else []),
                 )
                 .options(
                     joinedload(models.Post.category),

@@ -31,6 +31,21 @@ describe("public series", () => {
 		expect(queryCalls[0].options.baseURL).toBe("https://api.example.test");
 	});
 
+	it("passes the content-language filter to the series detail URL", () => {
+		let language: "zh" | "en" | undefined = "zh";
+		useSeriesBySlug(
+			() => "nuxt-deep-dive",
+			() => language,
+		);
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/series/nuxt-deep-dive?language=zh");
+		language = "en";
+		expect(path()).toBe("/api/series/nuxt-deep-dive?language=en");
+		language = undefined;
+		expect(path()).toBe("/api/series/nuxt-deep-dive");
+	});
+
 	it("skips the series request until the slug has content", () => {
 		const slug = ref<string | null>(null);
 		useSeriesBySlug(() => slug.value);

@@ -55,7 +55,7 @@ async def get_tags(db: AsyncSession) -> list[dict]:
     return result
 
 
-async def tag_visible_post_count(db: AsyncSession, tag_id: int) -> int:
+async def tag_visible_post_count(db: AsyncSession, tag_id: int, language: str | None = None) -> int:
     """Count of publicly visible posts with a tag (published + effective publish
     time passed), for the single-item /api/tags/{id} endpoint. Same rationale as
     category_visible_post_count: post_count is derived, and the item endpoint
@@ -69,6 +69,7 @@ async def tag_visible_post_count(db: AsyncSession, tag_id: int) -> int:
                 models.post_tags.c.tag_id == tag_id,
                 models.Post.published.is_(True),
                 or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                *([models.Post.language == language] if language else []),
             )
         )
     ).scalar() or 0

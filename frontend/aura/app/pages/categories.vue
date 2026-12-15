@@ -10,13 +10,16 @@ import {
 } from "~~/api/reader/follows";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { paginationPages } from "~~/composables/usePagination";
 import { usePushSubscription } from "~~/composables/usePushSubscription";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 // Reactive sources so SPA navigation that changes only query params
 // (category_id / page) refetches — the computed URL drives useFetch.
 // A shared link may carry a non-positive id (?category_id=-1): the API
@@ -35,6 +38,7 @@ const page = computed(() => (route.query.page ? Number.parseInt(String(route.que
 const postsFilters = computed(() => ({
 	category_id: categoryId.value,
 	page: page.value > 1 ? page.value : undefined,
+	language: language.value,
 }));
 
 // Only fetch posts when a category is actually selected — the all-categories
@@ -75,10 +79,18 @@ function retryPosts() {
 // feed established for its pagination).
 function goToPage(pg: number | string) {
 	navigateTo({
-		query: { category_id: categoryId.value ? String(categoryId.value) : undefined, page: pg },
+		query: {
+			category_id: categoryId.value ? String(categoryId.value) : undefined,
+			page: pg,
+			...(language.value ? { lang: language.value } : {}),
+		},
 	});
 	scrollToPageTop();
 }
+
+const postsEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("categories.postsEmpty"),
+);
 
 // Windowed, ellipsis-aware pagination buttons.
 const paginationTokens = computed(() =>
@@ -105,7 +117,11 @@ watch(
 		const last = p.total_pages ?? 1;
 		if (requested > last && last >= 1 && categoryId.value) {
 			navigateTo({
-				query: { category_id: String(categoryId.value), page: String(last) },
+				query: {
+					category_id: String(categoryId.value),
+					page: String(last),
+					...(language.value ? { lang: language.value } : {}),
+				},
 				replace: true,
 			});
 		}
@@ -143,6 +159,7 @@ const categoryName = computed(() =>
 function categoryPagePath(pg: number): string {
 	const parts: string[] = [];
 	if (categoryId.value) parts.push(`category_id=${categoryId.value}`);
+	if (language.value) parts.push(`lang=${language.value}`);
 	if (pg > 1) parts.push(`page=${pg}`);
 	return parts.length > 0 ? `/categories?${parts.join("&")}` : "/categories";
 }
@@ -489,6 +506,7 @@ onUnmounted(() => {
 						</p>
 					</div>
 					<div class="flex flex-wrap items-center gap-2">
+						<LanguageFilter />
 						<button
 							v-if="catSignedIn && !sessionExpired"
 							type="button"
@@ -639,7 +657,7 @@ onUnmounted(() => {
 
 			<!-- Empty posts -->
 			<div v-else class="text-center py-12 text-gray-500">
-				{{ t("categories.postsEmpty") }}
+				{{ postsEmptyText }}
 			</div>
 		</div>
 	</div>

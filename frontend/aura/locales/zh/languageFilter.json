@@ -1,0 +1,12 @@
+{
+	"languageFilter": {
+		"label": "按内容语言筛选",
+		"all": "全部",
+		"zh": "中文",
+		"en": "English",
+		"empty": {
+			"zh": "暂无中文文章",
+			"en": "暂无英文文章"
+		}
+	}
+}

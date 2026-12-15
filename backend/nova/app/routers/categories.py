@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.auth import User, get_current_admin
 from app.conditional import conditional_json
+from app.config import ContentLanguage
 from app.database import get_db
 from app.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
@@ -23,7 +24,12 @@ async def list_categories(request: Request, db: Annotated[AsyncSession, Depends(
 
 
 @router.get("/{category_id}", response_model=schemas.Category)
-async def get_category(request: Request, category_id: IdInt, db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_category(
+    request: Request,
+    category_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
     category = await categories_service.get_category(db, category_id)
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -31,7 +37,7 @@ async def get_category(request: Request, category_id: IdInt, db: Annotated[Async
     # grouped query, and validating the bare ORM object here would leave the
     # schema default 0 even for categories with many publicly visible posts.
     data = schemas.Category.model_validate(category).model_dump(mode="json")
-    data["post_count"] = await categories_service.category_visible_post_count(db, category_id)
+    data["post_count"] = await categories_service.category_visible_post_count(db, category_id, language=language)
     return conditional_json(data, request)
 
 

@@ -1,8 +1,10 @@
-import { computed } from "vue";
+import { type Ref, computed, unref } from "vue";
 import type { Schema } from "../generated";
-import { query } from "../transport";
+import { query, withQuery } from "../transport";
+import type { ContentLanguage } from "./posts";
 
 type Getter<T> = () => T;
+type MaybeGetter<T> = T | Getter<T> | Ref<T>;
 
 export type SeriesPublic = Schema<"SeriesPublic">;
 
@@ -12,15 +14,20 @@ export function useSeries() {
 	return query<SeriesPublic[]>("/api/series");
 }
 
-export function useSeriesBySlug(slug: string | Getter<string | null | undefined>) {
-	const read = () => (typeof slug === "function" ? slug() : slug);
+export function useSeriesBySlug(
+	slug: string | Getter<string | null | undefined>,
+	language?: MaybeGetter<ContentLanguage | undefined>,
+) {
+	const read = () => (typeof slug === "function" ? slug() : unref(slug));
+	const readLanguage = () => (typeof language === "function" ? language() : unref(language));
 	// A blank slug (/series/%20) must not become `/api/series/`, which resolves
 	// to the LIST endpoint and hands the page a series row where it expects a
 	// detail. Skip the request so the page renders its not-found state.
 	const hasSlug = computed(() => Boolean(read()?.trim()));
-	const path =
-		typeof slug === "function"
-			? () => `/api/series/${encodeURIComponent(read() ?? "")}`
-			: `/api/series/${encodeURIComponent(slug)}`;
+	const path = () => {
+		const base = `/api/series/${encodeURIComponent(read() ?? "")}`;
+		const selected = readLanguage();
+		return selected ? withQuery(base, { language: selected }) : base;
+	};
 	return query<SeriesDetail>(path, { enabled: hasSlug });
 }

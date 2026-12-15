@@ -91,9 +91,9 @@ describe("public posts queries", () => {
 		useRelatedPosts(7, 4);
 		useAdjacentPosts(7);
 
-		expect(queryCalls.map((call) => call.path)).toEqual([
-			"/api/posts/hello-world",
-			"/api/posts/archive",
+		expect(queryCalls[0].path).toBe("/api/posts/hello-world");
+		expect((queryCalls[1].path as () => string)()).toBe("/api/posts/archive");
+		expect(queryCalls.slice(2).map((call) => call.path)).toEqual([
 			"/api/posts/popular/list",
 			"/api/posts/7/related",
 			"/api/posts/7/adjacent",
@@ -101,6 +101,22 @@ describe("public posts queries", () => {
 		expect(queryCalls[0].options.server).toBe(true);
 		expect(queryCalls[2].options.query).toEqual({ limit: 8 });
 		expect(queryCalls[3].options.query).toEqual({ limit: 4 });
+	});
+
+	it("passes the content-language filter to posts and archive queries", () => {
+		let language: "zh" | "en" | undefined = "zh";
+		usePosts(() => ({ language, page: 1 }));
+		usePostArchive(() => ({ language }));
+
+		const postsPath = queryCalls[0].path as () => string;
+		const archivePath = queryCalls[1].path as () => string;
+		expect(postsPath()).toBe("/api/posts?language=zh&page=1");
+		expect(archivePath()).toBe("/api/posts/archive?language=zh");
+		language = "en";
+		expect(postsPath()).toBe("/api/posts?language=en&page=1");
+		expect(archivePath()).toBe("/api/posts/archive?language=en");
+		language = undefined;
+		expect(archivePath()).toBe("/api/posts/archive");
 	});
 
 	it("keeps reactive post-dependent paths nullable until an id exists", () => {

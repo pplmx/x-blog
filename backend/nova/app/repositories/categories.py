@@ -57,7 +57,7 @@ async def get_categories(db: AsyncSession) -> list[dict]:
     return result
 
 
-async def category_visible_post_count(db: AsyncSession, category_id: int) -> int:
+async def category_visible_post_count(db: AsyncSession, category_id: int, language: str | None = None) -> int:
     """Count of publicly visible posts in a category (published + effective
     publish time passed), for the single-item /api/categories/{id} endpoint.
     get_categories computes the same number in one grouped query for the list
@@ -70,6 +70,7 @@ async def category_visible_post_count(db: AsyncSession, category_id: int) -> int
                 models.Post.category_id == category_id,
                 models.Post.published.is_(True),
                 or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                *([models.Post.language == language] if language else []),
             )
         )
     ).scalar() or 0

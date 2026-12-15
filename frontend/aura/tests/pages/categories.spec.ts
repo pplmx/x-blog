@@ -81,8 +81,9 @@ vi.mock("~~/composables/usePushSubscription", () => ({
 
 // Captured by the useFetch mock for the /api/posts URL — assert the
 // enabled-gate (no posts fetch on the all-categories view; fire once a category
-// is picked).
+// is picked) and the language query.
 let lastPostsEnabled: unknown;
+let lastPostsUrl = "";
 
 async function mountCategoriesPage({
 	categories = mockCategories,
@@ -151,6 +152,7 @@ async function mountCategoriesPage({
 				};
 			}
 			if (urlStr.includes("/api/posts")) {
+				lastPostsUrl = urlStr;
 				// enabled arrives as a Vue computed ref (the page passes
 				// { enabled: hasCategory }) — resolve it to its boolean value.
 				lastPostsEnabled = Boolean(
@@ -206,6 +208,7 @@ describe("Categories Page", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		lastPostsEnabled = undefined;
+		lastPostsUrl = "";
 		pushStatus.value = "unsupported";
 		newPostPrefs.value = { want: false, categoryId: null };
 		window.localStorage.removeItem("reader_token");
@@ -1124,6 +1127,25 @@ describe("Categories Page", () => {
 			expect(wrapper.text()).toContain("关注操作失败，请检查网络后重试。");
 
 			window.localStorage.removeItem("reader_token");
+		});
+	});
+
+	describe("Content language filter", () => {
+		it("passes ?lang to the posts API and marks the option active", async () => {
+			const wrapper = await mountCategoriesPage({
+				routeQuery: { category_id: "1", lang: "en" },
+			});
+			expect(lastPostsUrl).toContain("language=en");
+			const english = wrapper.findAll("button").find((b) => b.text() === "English");
+			expect(english?.attributes("aria-pressed")).toBe("true");
+		});
+
+		it("renders a localized filtered empty state", async () => {
+			const wrapper = await mountCategoriesPage({
+				posts: mockEmptyPosts,
+				routeQuery: { category_id: "1", lang: "zh" },
+			});
+			expect(wrapper.text()).toContain("暂无中文文章");
 		});
 	});
 

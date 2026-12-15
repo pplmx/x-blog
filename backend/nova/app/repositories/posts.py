@@ -52,6 +52,7 @@ async def get_posts(
     year: int | None = None,
     month: int | None = None,
     pinned_first: bool = True,
+    language: str | None = None,
 ) -> tuple[list[models.Post], int]:
     query = select(models.Post)
 
@@ -70,6 +71,9 @@ async def get_posts(
 
     if author_id:
         query = query.where(models.Post.author_id == author_id)
+
+    if language:
+        query = query.where(models.Post.language == language)
 
     # Year/month filters key off the effective publish time, matching the
     # archive buckets and feed ordering — a scheduled post appears under the
@@ -125,7 +129,7 @@ async def get_posts(
     return posts, total
 
 
-async def get_archive(db: AsyncSession) -> list[tuple[int, int, int]]:
+async def get_archive(db: AsyncSession, language: str | None = None) -> list[tuple[int, int, int]]:
     """Group publicly-visible posts by (year, month) of their effective
     publish time (scheduled publish_at when set, else created_at).
 
@@ -147,6 +151,7 @@ async def get_archive(db: AsyncSession) -> list[tuple[int, int, int]]:
             .where(
                 models.Post.published.is_(True),
                 or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                *([models.Post.language == language] if language else []),
             )
             .group_by("year", "month")
             .order_by(

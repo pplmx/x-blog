@@ -60,15 +60,20 @@ const emptySeries = {
 	posts: [],
 };
 
+let lastSeriesUrl = "";
+
 async function mountSeriesDetailPage({
 	series = mockSeries,
 	pending = false,
 	error = null,
+	query = {},
 }: {
 	series?: typeof mockSeries | null;
 	pending?: boolean;
 	error?: { message: string; statusCode?: number } | null;
+	query?: Record<string, string>;
 } = {}) {
+	lastSeriesUrl = "";
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: {
 			apiUrl: "http://localhost:18888",
@@ -77,7 +82,7 @@ async function mountSeriesDetailPage({
 	vi.stubGlobal("useHead", vi.fn());
 	vi.stubGlobal("useRoute", () => ({
 		params: { slug: "fastapi-deep-dive" },
-		query: {},
+		query,
 	}));
 	vi.stubGlobal("navigateTo", vi.fn());
 	vi.stubGlobal("computed", computed);
@@ -87,6 +92,7 @@ async function mountSeriesDetailPage({
 			const urlStr =
 				typeof url === "function" ? url() : typeof url === "string" ? url : (url.value ?? "");
 			if (typeof urlStr === "string" && urlStr.includes("/api/series/")) {
+				lastSeriesUrl = urlStr;
 				return {
 					data: ref(series),
 					pending: ref(pending),
@@ -229,5 +235,20 @@ describe("Series Detail Page", () => {
 		// title and posts still render; no description paragraph
 		expect(wrapper.text()).toContain("FastAPI Deep Dive");
 		expect(wrapper.text()).not.toContain("A complete guided tour of FastAPI.");
+	});
+
+	it("passes ?lang to the series detail API on SSR", async () => {
+		const wrapper = await mountSeriesDetailPage({ query: { lang: "en" } });
+		expect(lastSeriesUrl).toContain("language=en");
+		const english = wrapper.findAll("button").find((b) => b.text() === "English");
+		expect(english?.attributes("aria-pressed")).toBe("true");
+	});
+
+	it("renders a localized filtered empty state", async () => {
+		const wrapper = await mountSeriesDetailPage({
+			series: emptySeries,
+			query: { lang: "zh" },
+		});
+		expect(wrapper.text()).toContain("暂无中文文章");
 	});
 });

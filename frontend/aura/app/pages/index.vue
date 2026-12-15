@@ -13,12 +13,15 @@ import {
 } from "~~/api/reader/history";
 import { paginationPages } from "~~/composables/usePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 import { LazyHydration } from "@vercube/vue-lazy-hydration";
 
 const { t, locale } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 
 // Plain ref for current page — gives us explicit control over re-fetching.
 // Synced from route.query.page on init and when browser back/forward runs.
@@ -54,11 +57,12 @@ const postsFilters = computed(() => ({
 	limit: 10,
 	category_id: categoryId.value,
 	tag_id: tagId.value,
+	language: language.value,
 }));
 
-// Reset to page 1 when the active category/tag filter changes, so we don't
-// land past the end of a newly filtered result set.
-watch([categoryId, tagId], () => {
+// Reset to page 1 when the active category/tag/language filter changes, so we
+// don't land past the end of a newly filtered result set.
+watch([categoryId, tagId, language], () => {
 	if (page.value !== 1) page.value = 1;
 });
 
@@ -99,6 +103,7 @@ watch(
 			const query: Record<string, string> = { page: String(totalPages) };
 			if (categoryId.value) query.category_id = String(categoryId.value);
 			if (tagId.value) query.tag_id = String(tagId.value);
+			if (language.value) query.lang = language.value;
 			void navigateTo({ query }, { replace: true });
 		}
 	},
@@ -264,6 +269,7 @@ function homePagePath(pg: number): string {
 	const parts: string[] = [];
 	if (categoryId.value) parts.push(`category_id=${categoryId.value}`);
 	if (tagId.value) parts.push(`tag_id=${tagId.value}`);
+	if (language.value) parts.push(`lang=${language.value}`);
 	if (pg > 1) parts.push(`page=${pg}`);
 	return parts.length > 0 ? `/?${parts.join("&")}` : "/";
 }
@@ -332,6 +338,7 @@ function fetchPosts(pageNum: number) {
 	const query: Record<string, string> = { page: String(pageNum) };
 	if (categoryId.value) query.category_id = String(categoryId.value);
 	if (tagId.value) query.tag_id = String(tagId.value);
+	if (language.value) query.lang = language.value;
 	navigateTo({ query });
 	// Paging from the bottom of the feed re-renders in place; return the reader
 	// to the top so the new page is visible above the fold (else the swap looked
@@ -351,6 +358,16 @@ watch(
 	},
 );
 
+const postsEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("home.empty.posts"),
+);
+
+function clearBrowseFilter() {
+	void navigateTo({
+		query: { page: "1", ...(language.value ? { lang: language.value } : {}) },
+	});
+}
+
 // Hero/global stats — sourced from the real /api/stats aggregates (site-wide),
 // not the current page's items. Summing the first page's 10 items presented a
 // per-page number as a site total and changed with pagination.
@@ -363,11 +380,12 @@ function formatCount(value: number): string {
 const stats = computed(() => {
 	// The stats endpoint is the source of the site-wide total. Falling back to
 	// `posts.pagination.total` under an ACTIVE filter (?category_id=X /
-	// ?tag_id=Y) re-introduces the original bug: the filtered feed's total (a
-	// handful of rows) would masquerade as the whole site's post count. The
-	// fallback is only legitimate on the UNFILTERED feed, where page-1's total
-	// IS the site total (deep-dive finding).
-	const hasFilter = categoryId.value !== undefined || tagId.value !== undefined;
+	// ?tag_id=Y / ?lang=zh|en) re-introduces the original bug: the filtered
+	// feed's total (a handful of rows) would masquerade as the whole site's post
+	// count. The fallback is only legitimate on the UNFILTERED feed, where
+	// page-1's total IS the site total (deep-dive finding).
+	const hasFilter =
+		categoryId.value !== undefined || tagId.value !== undefined || language.value !== undefined;
 	const total =
 		statsData.value?.total_posts ?? (hasFilter ? 0 : (posts.value?.pagination?.total ?? 0));
 	return [
@@ -737,20 +755,23 @@ const sidebarStats = computed(() => [
 						{{ t("home.sections.latest") }}
 					</h2>
 
-					<!-- Active filter indicator (deep-link /?category_id= or /?tag_id=) -->
-					<div
-						v-if="hasActiveFilter"
-						class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-900/40 text-sm text-blue-700 dark:text-blue-300"
-					>
-						{{ filterIndicatorText }}
-						<button
-							type="button"
-							class="text-blue-500 hover:text-blue-700 dark:hover:text-blue-200 transition-colors font-semibold"
-							:aria-label="t('home.sections.clearFilter')"
-							@click="navigateTo({ query: { page: '1' } })"
+					<div class="flex items-center gap-2 flex-wrap">
+						<LanguageFilter />
+						<!-- Active filter indicator (deep-link /?category_id= or /?tag_id=) -->
+						<div
+							v-if="hasActiveFilter"
+							class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-900/40 text-sm text-blue-700 dark:text-blue-300"
 						>
-							{{ t("home.sections.clearFilter") }}
-						</button>
+							{{ filterIndicatorText }}
+							<button
+								type="button"
+								class="text-blue-500 hover:text-blue-700 dark:hover:text-blue-200 transition-colors font-semibold"
+								:aria-label="t('home.sections.clearFilter')"
+								@click="clearBrowseFilter"
+							>
+								{{ t("home.sections.clearFilter") }}
+							</button>
+						</div>
 					</div>
 				</div>
 
@@ -818,7 +839,7 @@ const sidebarStats = computed(() => [
 
 				<div v-else class="text-center py-16 text-gray-500 dark:text-gray-400">
 					<Icon icon="lucide:file-text" class="w-12 h-12 mx-auto mb-3 text-gray-300" />
-					<p>{{ t("home.empty.posts") }}</p>
+					<p>{{ postsEmptyText }}</p>
 				</div>
 			</div>
 
@@ -886,7 +907,13 @@ const sidebarStats = computed(() => [
 							<NuxtLink
 								v-for="cat in categories"
 								:key="cat.id"
-								:to="{ query: { category_id: String(cat.id), page: '1' } }"
+								:to="{
+									query: {
+										category_id: String(cat.id),
+										page: '1',
+										...(language ? { lang: language } : {}),
+									},
+								}"
 								class="px-3 py-1 rounded-full text-xs font-medium transition-all duration-200"
 								:class="
 									categoryId === cat.id
@@ -927,7 +954,13 @@ const sidebarStats = computed(() => [
 							<NuxtLink
 								v-for="tag in tags"
 								:key="tag.id"
-								:to="{ query: { tag_id: String(tag.id), page: '1' } }"
+								:to="{
+									query: {
+										tag_id: String(tag.id),
+										page: '1',
+										...(language ? { lang: language } : {}),
+									},
+								}"
 								class="px-3 py-1 rounded-full text-xs font-medium transition-all duration-200"
 								:class="
 									tagId === tag.id

@@ -45,8 +45,10 @@ const mockTagPosts = {
 };
 
 // Captured by the useFetch mock for the /api/posts URL — assert the
-// enabled-gate (no posts fetch on the all-tags view; fire once a tag is picked).
+// enabled-gate (no posts fetch on the all-tags view; fire once a tag is picked)
+// and the language query.
 let lastPostsEnabled: unknown;
+let lastPostsUrl = "";
 
 const mockEmptyPosts = {
 	items: [],
@@ -106,6 +108,7 @@ async function mountTagsPage({
 				};
 			}
 			if (urlStr.includes("/api/posts")) {
+				lastPostsUrl = urlStr;
 				// enabled arrives as a Vue computed ref (the page passes
 				// { enabled: hasTag }) — resolve it to its boolean value.
 				lastPostsEnabled = Boolean(
@@ -162,6 +165,7 @@ describe("Tags Page", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		lastPostsEnabled = undefined;
+		lastPostsUrl = "";
 	});
 
 	describe("Posts fetch gating ", () => {
@@ -894,6 +898,25 @@ describe("Tags Page", () => {
 			expect(wrapper.text()).toContain("操作失败，请重试");
 
 			window.localStorage.removeItem("reader_token");
+		});
+	});
+
+	describe("Content language filter", () => {
+		it("passes ?lang to the posts API and marks the option active", async () => {
+			const wrapper = await mountTagsPage({
+				routeQuery: { tag_id: "1", lang: "en" },
+			});
+			expect(lastPostsUrl).toContain("language=en");
+			const english = wrapper.findAll("button").find((b) => b.text() === "English");
+			expect(english?.attributes("aria-pressed")).toBe("true");
+		});
+
+		it("renders a localized filtered empty state", async () => {
+			const wrapper = await mountTagsPage({
+				posts: mockEmptyPosts,
+				routeQuery: { tag_id: "1", lang: "zh" },
+			});
+			expect(wrapper.text()).toContain("暂无中文文章");
 		});
 	});
 

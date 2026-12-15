@@ -1078,4 +1078,62 @@ describe("Index Page", () => {
 			expect(wrapper.text()).toContain("暂无标签");
 		});
 	});
+
+	describe("Content language filtering", () => {
+		beforeEach(() => {
+			mockState.posts = mockPostsData;
+		});
+
+		it("honors ?lang on SSR and forwards it to the posts API", async () => {
+			const wrapper = await mountIndexPage({ query: { lang: "en" } });
+			expect(lastFetchUrl).toContain("language=en");
+			const english = wrapper.findAll("button").find((b) => b.text() === "English");
+			expect(english?.attributes("aria-pressed")).toBe("true");
+		});
+
+		it("ignores an invalid ?lang value", async () => {
+			await mountIndexPage({ query: { lang: "fr" } });
+			expect(lastFetchUrl).not.toContain("language=");
+		});
+
+		it("renders a localized filtered empty state", async () => {
+			mockState.posts = {
+				items: [],
+				pagination: { total: 0, page: 1, limit: 10, total_pages: 0 },
+			};
+			const wrapper = await mountIndexPage({ query: { lang: "zh" } });
+			expect(wrapper.text()).toContain("暂无中文文章");
+			expect(wrapper.text()).not.toContain("暂无文章");
+		});
+
+		it("preserves lang when paging through the filtered feed", async () => {
+			mockState.posts = {
+				...mockPostsData,
+				pagination: { total: 20, page: 1, limit: 10, total_pages: 2 },
+			};
+			const wrapper = await mountIndexPage({ query: { lang: "zh" } });
+			const navigateToMock = vi.fn();
+			vi.stubGlobal("navigateTo", navigateToMock);
+			const pageTwo = wrapper.findAll("button").find((b) => b.text() === "2");
+			await pageTwo?.trigger("click");
+			expect(navigateToMock).toHaveBeenCalledWith({ query: { page: "2", lang: "zh" } });
+		});
+
+		it("resets pagination to page 1 while preserving other filters on language change", async () => {
+			mockState.posts = {
+				...mockPostsData,
+				pagination: { total: 30, page: 3, limit: 10, total_pages: 3 },
+			};
+			const wrapper = await mountIndexPage({
+				query: { lang: "zh", category_id: "1", page: "3" },
+			});
+			const navigateToMock = vi.fn();
+			vi.stubGlobal("navigateTo", navigateToMock);
+			const english = wrapper.findAll("button").find((b) => b.text() === "English");
+			await english?.trigger("click");
+			expect(navigateToMock).toHaveBeenCalledWith({
+				query: { category_id: "1", lang: "en" },
+			});
+		});
+	});
 });

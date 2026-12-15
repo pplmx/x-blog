@@ -1,0 +1,12 @@
+{
+	"languageFilter": {
+		"label": "Filter by content language",
+		"all": "All",
+		"zh": "中文",
+		"en": "English",
+		"empty": {
+			"zh": "No Chinese articles yet",
+			"en": "No English articles yet"
+		}
+	}
+}

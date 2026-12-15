@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas, shared_cache
 from app.auth import User, get_current_admin
+from app.cache import clear_series_cache
 from app.conditional import conditional_json
+from app.config import ContentLanguage
 from app.database import get_db
 from app.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
@@ -38,8 +40,14 @@ async def list_series(request: Request, db: Annotated[AsyncSession, Depends(get_
 
 
 @router.get("/{slug}", response_model=schemas.SeriesDetail)
-async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, Depends(get_db)]):
-    cached = await shared_cache.get("series", slug)
+async def get_series(
+    request: Request,
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
+    cache_key = (slug, language)
+    cached = await shared_cache.get("series", cache_key)
     if cached is not None:
         return conditional_json(cached, request)
 
@@ -57,7 +65,7 @@ async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, De
             )
         raise HTTPException(status_code=404, detail="Series not found")
 
-    posts = await series_service.get_series_visible_posts(db, series)
+    posts = await series_service.get_series_visible_posts(db, series, language=language)
     # model_validate (not __init__) applies from_attributes, so the ORM Post
     # objects become PostList models; dump to a plain dict for the cache so no
     # live ORM objects survive across the per-request Session (post cache).
@@ -72,7 +80,7 @@ async def get_series(request: Request, slug: str, db: Annotated[AsyncSession, De
         }
     )
     serialized = detail.model_dump(mode="json")
-    await shared_cache.set_value("series", slug, serialized, expected_version=cache_version)
+    await shared_cache.set_value("series", cache_key, serialized, expected_version=cache_version)
     return conditional_json(serialized, request)
 
 
@@ -183,7 +191,7 @@ async def reorder_series_episodes(
         episodes = await series_service.reorder_series_episodes(db, series, body.post_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    await shared_cache.delete("series", series.slug)
+    clear_series_cache()
     return [
         SeriesEpisodeItem(
             id=p.id,

@@ -10,11 +10,14 @@ import {
 import type { SeriesProgress } from "~~/api/reader/history";
 import { getReaderSeriesProgress } from "~~/api/reader/history";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 // Reactive getter so useFetch refetches when the slug changes via SPA
 // navigation between series (mirrors the posts/[slug] pattern).
 const {
@@ -22,7 +25,7 @@ const {
 	pending,
 	error,
 	refresh: refreshSeries,
-} = await useSeriesBySlug(() => route.params.slug as string);
+} = await useSeriesBySlug(() => route.params.slug as string, language);
 // Slug-change redirect: a re-slugged series' old URL must 301.
 const slugRedirect = useSlugRedirect(error.value);
 function retryLoad() {
@@ -40,9 +43,13 @@ const seriesNotFound = computed(
 useSeo(() => ({
 	title: series.value?.title ? `${series.value.title} — ${t("series.all")}` : t("series.all"),
 	description: series.value?.description || t("series.allDesc"),
-	path: `/series/${route.params.slug}`,
+	path: `/series/${route.params.slug}${language.value ? `?lang=${language.value}` : ""}`,
 	locale: locale.value,
 }));
+
+const postsEmptyText = computed(() =>
+	language.value ? t(`languageFilter.empty.${language.value}`) : t("series.postsEmpty"),
+);
 
 // A deleted series slug must answer 404, not 200 with an in-page notice
 // (soft 404s get indexed). Only SSR can write the status.
@@ -324,11 +331,14 @@ onUnmounted(() => {
 					<Icon icon="lucide:arrow-left" class="w-4 h-4" />
 					{{ t("series.backToAll") }}
 				</NuxtLink>
-				<h1
-					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
-				>
-					{{ series.title }}
-				</h1>
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					<h1
+						class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
+					>
+						{{ series.title }}
+					</h1>
+					<LanguageFilter />
+				</div>
 				<div class="flex items-center gap-3 mt-3 text-sm text-gray-500 dark:text-gray-400">
 					<span class="inline-flex items-center gap-1">
 						<Icon icon="lucide:layers" class="w-4 h-4" />
@@ -519,7 +529,7 @@ onUnmounted(() => {
 			</div>
 
 			<div v-else class="text-center py-12 text-gray-500">
-				{{ t("series.postsEmpty") }}
+				{{ postsEmptyText }}
 			</div>
 		</div>
 	</div>
