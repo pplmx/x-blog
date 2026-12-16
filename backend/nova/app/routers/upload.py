@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from contextlib import suppress
@@ -21,6 +22,15 @@ from app.database import get_db
 # Image validation/optimization shared with the reader avatar uploader
 # — the security surface lives in one place (app/image_validation.py).
 # Private-name aliases keep the module's pre-existing API (used by tests) stable.
+from app.image_derivatives import (
+    DerivativeFile,
+    generate_derivatives,
+    is_derivative_filename,
+    list_derivative_files,
+    remove_derivatives,
+    scaled_height,
+    scan_derivatives,
+)
 from app.image_validation import (
     ALLOWED_EXTENSIONS,
     ALLOWED_TYPES,
@@ -41,10 +51,14 @@ from app.schemas import (
     PageInt,
     PaginationMeta,
     UploadBatchDeleteRequest,
+    UploadDerivativeInfo,
     UploadFileInfo,
+    UploadImageResponse,
     UploadListResponse,
     UploadPostRef,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/upload", tags=["upload"])
 
@@ -60,7 +74,7 @@ _UPLOAD_URL_RE = re.compile(r"/static/uploads/(\d{4})/(\d{2})/([0-9a-f-]{36}\.[a
 STATIC_DIR = Path(__file__).parent.parent.parent / "static"
 
 
-@router.post("")
+@router.post("", response_model=UploadImageResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def upload_image(
     request: Request,  # noqa: ARG001
@@ -103,6 +117,14 @@ async def upload_image(
     filepath = upload_dir / filename
     filepath.write_bytes(contents)
 
+    # Width-bounded WebP/AVIF derivatives live beside the original. This is
+    # strictly best-effort: the original was already validated and written, so
+    # an encoder failure (or an animated source) cannot fail the upload.
+    try:
+        generate_derivatives(filepath)
+    except Exception:
+        logger.warning("image_derivative_generation_failed path=%s", filepath, exc_info=True)
+
     # Return dimensions alongside the bare URL. The editor appends ?w=&h= to
     # the markdown URL so MarkdownContent can reserve the image box; the media
     # library and delete API keep using the bare canonical URL.
@@ -112,11 +134,13 @@ async def upload_image(
             width, height = image.size
     except OSError, ValueError:
         pass
-    return {
-        "url": f"/static/uploads/{now.year}/{now.month:02d}/{filename}",
-        "width": width,
-        "height": height,
-    }
+    year, month = str(now.year), f"{now.month:02d}"
+    return UploadImageResponse(
+        url=f"/static/uploads/{year}/{month}/{filename}",
+        width=width,
+        height=height,
+        derivatives=_derivative_infos(filepath, year, month, width, height),
+    )
 
 
 async def _collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
@@ -182,7 +206,43 @@ async def _referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]
     return [(post_id, title) for post_id, title in result.all()]
 
 
-def _upload_file_info(full_path: Path, refs: dict[str, list[tuple[int, str]]]) -> UploadFileInfo:
+def _derivative_infos(
+    full_path: Path,
+    year: str,
+    month: str,
+    width: int | None,
+    height: int | None,
+    derivatives: list[DerivativeFile] | None = None,
+) -> list[UploadDerivativeInfo]:
+    """Describe the derivatives stored beside one upload (filesystem-derived)."""
+    infos: list[UploadDerivativeInfo] = []
+    for derivative in derivatives if derivatives is not None else list_derivative_files(full_path):
+        derivative_height: int | None = None
+        if width and height:
+            derivative_height = scaled_height(width, height, derivative.width)
+        else:
+            try:
+                with Image.open(derivative.path) as image:
+                    derivative_height = image.height
+            except OSError:
+                pass
+        infos.append(
+            UploadDerivativeInfo(
+                url=f"/static/uploads/{year}/{month}/{derivative.path.name}",
+                format=derivative.format,
+                width=derivative.width,
+                height=derivative_height,
+                size=derivative.size,
+            )
+        )
+    return infos
+
+
+def _upload_file_info(
+    full_path: Path,
+    refs: dict[str, list[tuple[int, str]]],
+    derivatives: list[DerivativeFile] | None = None,
+) -> UploadFileInfo:
     """Derive the media-library row for one stored upload."""
     year, month, filename = full_path.parent.parent.name, full_path.parent.name, full_path.name
     url = f"/static/uploads/{year}/{month}/{filename}"
@@ -209,6 +269,7 @@ def _upload_file_info(full_path: Path, refs: dict[str, list[tuple[int, str]]]) -
         size=size,
         width=width,
         height=height,
+        derivatives=_derivative_infos(full_path, year, month, width, height, derivatives),
         uploaded_at=uploaded_at,
         referenced=bool(post_refs),
         referencing_posts=post_refs,
@@ -241,17 +302,25 @@ async def list_uploaded_files(
     needle = q.lower() if q else None
 
     files: list[tuple[datetime, Path]] = []
+    derivatives_by_original: dict[Path, list[DerivativeFile]] = {}
     for year_dir in uploads_root.iterdir():
         if not year_dir.is_dir():
             continue
         for month_dir in year_dir.iterdir():
             if not month_dir.is_dir():
                 continue
+            by_stem = scan_derivatives(month_dir)
             for path in month_dir.iterdir():
-                if path.is_file() and (needle is None or needle in path.name.lower()):
+                if (
+                    path.is_file()
+                    and not path.name.startswith(".")
+                    and not is_derivative_filename(path.name)
+                    and (needle is None or needle in path.name.lower())
+                ):
                     # Same naive-UTC interpretation as _upload_file_info (round
                     # 276): the mtime epoch is UTC, not the server's local clock.
                     files.append((datetime.fromtimestamp(path.stat().st_mtime, UTC).replace(tzinfo=None), path))
+                    derivatives_by_original[path] = by_stem.get(path.stem, [])
     # Deterministic tiebreak: two uploads created in the same second (a batch
     # insert, or filesystem mtime granularity) share st_mtime; with only mtime
     # as the sort key, offset pages could skip/duplicate a file at page
@@ -261,7 +330,9 @@ async def list_uploaded_files(
     total = len(files)
     total_pages = (total + page_size - 1) // page_size
     start = (page - 1) * page_size
-    items = [_upload_file_info(path, refs) for _, path in files[start : start + page_size]]
+    items = [
+        _upload_file_info(path, refs, derivatives_by_original.get(path)) for _, path in files[start : start + page_size]
+    ]
     return UploadListResponse(
         items=items,
         pagination=PaginationMeta(total=total, page=page, limit=page_size, total_pages=total_pages),
@@ -300,6 +371,8 @@ async def delete_uploaded_file(
     filepath = STATIC_DIR / "uploads" / year / month / filename
     if not filepath.is_file():
         raise HTTPException(status_code=404, detail="File not found")
+    # Delete the original and every responsive derivative stored beside it.
+    remove_derivatives(filepath)
     filepath.unlink()
     # Prune now-empty month/year directories so the listing stays tidy.
     for dir_ in (filepath.parent, filepath.parent.parent):
@@ -376,6 +449,7 @@ async def delete_uploaded_files_batch(
         filepath = STATIC_DIR / "uploads" / year / month / filename
         if not filepath.is_file():
             continue  # already gone — keep the batch idempotent
+        remove_derivatives(filepath)
         filepath.unlink()
         for dir_ in (filepath.parent, filepath.parent.parent):
             with suppress(OSError):

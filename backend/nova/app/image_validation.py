@@ -38,7 +38,8 @@ MAX_SIZE = 5 * 1024 * 1024  # 5MB
 # threshold: a small file can still declare a huge pixel grid, and decoding it
 # is exactly the memory-spike an upload must not trigger. An image above this
 # cap is rejected as invalid (HTTP 400), never decoded.
-Image.MAX_IMAGE_PIXELS = 40_000_000  # ~8000x5000
+MAX_IMAGE_PIXELS = 40_000_000  # ~8000x5000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 # Magic bytes for each allowed image type — the Content-Type header alone is
 # client-controlled and must not be trusted (issue #20).
@@ -109,6 +110,11 @@ def optimize_image(image_bytes: bytes, content_type: str) -> bytes:
     try:
         out = BytesIO()
         with Image.open(BytesIO(image_bytes)) as image:
+            if getattr(image, "is_animated", False):
+                # Animated WebP (and APNG) must keep every frame: the
+                # single-frame re-encode below would flatten it. Preserve the
+                # original bytes, matching the GIF fallback.
+                return image_bytes
             image.load()  # ensure pixel data is available before re-encode
             # JPEG has no alpha channel: any transparency must be flattened (to
             # a white background, not black) or the re-encode would silently

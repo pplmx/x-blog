@@ -8658,10 +8658,28 @@ export interface components {
             urls?: string[];
         };
         /**
+         * UploadDerivativeInfo
+         * @description One width-bounded WebP/AVIF derivative stored beside an original upload.
+         */
+        UploadDerivativeInfo: {
+            /** Format */
+            format: string;
+            /** Height */
+            height?: number | null;
+            /** Size */
+            size: number;
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+        };
+        /**
          * UploadFileInfo
          * @description One uploaded image in the admin media library.
          */
         UploadFileInfo: {
+            /** Derivatives */
+            derivatives?: components["schemas"]["UploadDerivativeInfo"][];
             /** Filename */
             filename: string;
             /** Height */
@@ -8688,6 +8706,20 @@ export interface components {
             width?: number | null;
             /** Year */
             year: number;
+        };
+        /**
+         * UploadImageResponse
+         * @description Result of uploading one image: canonical original plus available derivatives.
+         */
+        UploadImageResponse: {
+            /** Derivatives */
+            derivatives?: components["schemas"]["UploadDerivativeInfo"][];
+            /** Height */
+            height?: number | null;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
         };
         /** UploadListResponse */
         UploadListResponse: {
@@ -15928,7 +15960,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["UploadImageResponse"];
                 };
             };
             /** @description Validation Error */

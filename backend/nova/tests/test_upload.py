@@ -28,6 +28,35 @@ JPEG_BYTES = _image_bytes("JPEG")
 WEBP_BYTES = _image_bytes("WEBP")
 
 
+def _sized_image_bytes(width: int, height: int, image_format: str = "PNG") -> bytes:
+    """Return a decodable image with a deliberate pixel size."""
+    buf = BytesIO()
+    Image.new("RGB", (width, height), (40, 120, 200)).save(buf, format=image_format)
+    return buf.getvalue()
+
+
+def _animated_image_bytes(image_format: str, width: int = 600, height: int = 300) -> bytes:
+    """Return a genuinely animated GIF/WebP with two frames."""
+    frames = [
+        Image.new("RGB", (width, height), (200, 40, 40)),
+        Image.new("RGB", (width, height), (40, 200, 40)),
+    ]
+    buf = BytesIO()
+    frames[0].save(buf, format=image_format, save_all=True, append_images=frames[1:], duration=50, loop=0)
+    return buf.getvalue()
+
+
+def _stored_path(url: str) -> Path:
+    parts = url.split("/")
+    return Path(upload_module.STATIC_DIR) / "uploads" / parts[-3] / parts[-2] / parts[-1]
+
+
+def _derivative_files_for(url: str) -> list[Path]:
+    """All stored derivative files beside the original serving ``url``."""
+    original = _stored_path(url)
+    return sorted(p for p in original.parent.iterdir() if p.name.startswith(f"{original.stem}-w"))
+
+
 async def test_upload_image_success(client, auth_headers):
     """Should successfully upload a valid image file."""
     response = await client.post(
@@ -313,6 +342,246 @@ class TestIngestOptimization:
         with Image.open(BytesIO(optimized)) as image:
             assert image.mode == "RGB"
             assert image.convert("RGB").getpixel((1, 1)) == (255, 255, 255)
+
+
+# ---------------------------------------------------------------------------
+# Responsive WebP/AVIF derivatives (issue #137)
+# ---------------------------------------------------------------------------
+
+
+class TestImageDerivatives:
+    @pytest.mark.parametrize(
+        ("content_type", "ext", "fmt"),
+        [
+            ("image/png", "png", "PNG"),
+            ("image/jpeg", "jpg", "JPEG"),
+            ("image/webp", "webp", "WEBP"),
+        ],
+    )
+    async def test_upload_generates_webp_and_avif_for_source_widths(self, client, auth_headers, content_type, ext, fmt):
+        """JPEG/PNG/WebP uploads get 480/960 derivatives (source 1000px wide)."""
+        source = _sized_image_bytes(1000, 500, fmt)
+        response = await client.post(
+            "/api/upload",
+            files={"file": (f"photo.{ext}", source, content_type)},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["width"] == 1000
+        assert data["height"] == 500
+        assert data["url"].endswith(f".{ext}")
+        assert len(data["derivatives"]) == 4
+        assert {d["format"] for d in data["derivatives"]} == {"webp", "avif"}
+        assert [d["width"] for d in data["derivatives"]] == [480, 480, 960, 960]
+        assert sorted({d["width"] for d in data["derivatives"]}) == [480, 960]
+
+        original = _stored_path(data["url"])
+        assert original.is_file()
+        for derivative in data["derivatives"]:
+            path = _stored_path(derivative["url"])
+            assert path.is_file()
+            assert path.name == f"{original.stem}-w{derivative['width']}.{derivative['format']}"
+            assert path != original
+            assert derivative["height"] == round(500 * derivative["width"] / 1000)
+            assert derivative["size"] == path.stat().st_size
+            with Image.open(path) as image:
+                assert image.size == (derivative["width"], derivative["height"])
+                assert image.format == derivative["format"].upper()
+        try:
+            listing = (await client.get("/api/upload/files", headers=auth_headers)).json()
+            item = next(i for i in listing["items"] if i["url"] == data["url"])
+            assert item["width"] == 1000 and item["height"] == 500
+            assert item["derivatives"] == data["derivatives"]
+            # Derivative files are metadata, never separate media-library rows.
+            listed_urls = {i["url"] for i in listing["items"]}
+            assert not (listed_urls & {d["url"] for d in data["derivatives"]})
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    async def test_upload_never_upscales_small_original(self, client, auth_headers):
+        """A 600px source gets only the 480px targets, never 960/1600."""
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("small.png", _sized_image_bytes(600, 300), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert {d["width"] for d in data["derivatives"]} == {480}
+        assert len(data["derivatives"]) == 2
+        try:
+            for derivative in data["derivatives"]:
+                assert derivative["width"] <= 600
+                with Image.open(_stored_path(derivative["url"])) as image:
+                    assert image.width == 480
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    async def test_upload_too_narrow_has_no_derivatives(self, client, auth_headers):
+        """A 400px-wide original is smaller than every responsive target."""
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("tiny-width.png", _sized_image_bytes(400, 200), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["derivatives"] == []
+        try:
+            assert _derivative_files_for(data["url"]) == []
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    async def test_upload_large_original_gets_1600_width(self, client, auth_headers):
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("large.png", _sized_image_bytes(2000, 1000), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert sorted({d["width"] for d in data["derivatives"]}) == [480, 960, 1600]
+        assert len(data["derivatives"]) == 6
+        try:
+            for derivative in data["derivatives"]:
+                assert derivative["format"] in {"webp", "avif"}
+                with Image.open(_stored_path(derivative["url"])) as image:
+                    assert image.width == derivative["width"]
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    @pytest.mark.parametrize(
+        ("image_format", "content_type", "ext"),
+        [
+            ("GIF", "image/gif", "gif"),
+            ("WEBP", "image/webp", "webp"),
+        ],
+    )
+    async def test_animated_upload_keeps_original_without_derivatives(
+        self, client, auth_headers, image_format, content_type, ext
+    ):
+        """Animated GIF/WebP stays byte-identical and uses the original fallback."""
+        source = _animated_image_bytes(image_format)
+        response = await client.post(
+            "/api/upload",
+            files={"file": (f"anim.{ext}", source, content_type)},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["derivatives"] == []
+        try:
+            original = _stored_path(data["url"])
+            assert original.read_bytes() == source
+            assert _derivative_files_for(data["url"]) == []
+            with Image.open(original) as image:
+                assert image.is_animated and image.n_frames == 2
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    async def test_derivative_encode_failure_keeps_upload_working(self, client, auth_headers, monkeypatch):
+        """An encoder failure must not fail the upload or leave partial files."""
+        from app import image_derivatives
+
+        real_encode = image_derivatives._encode_image
+
+        def flaky_encode(image, image_format):
+            if image_format == "avif":
+                raise RuntimeError("encoder unavailable")
+            return real_encode(image, image_format)
+
+        monkeypatch.setattr(image_derivatives, "_encode_image", flaky_encode)
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("encoding-fail.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert {d["format"] for d in data["derivatives"]} == {"webp"}
+        try:
+            original = _stored_path(data["url"])
+            assert original.is_file()
+            with Image.open(original) as image:
+                image.load()
+                assert image.size == (1000, 500)
+            # No half-written AVIF or temp files remain beside the original.
+            names = {p.name for p in original.parent.iterdir()}
+            assert not any(name.endswith(".avif") or name.endswith(".tmp") for name in names)
+        finally:
+            await _delete_file(client, auth_headers, data["url"])
+
+    async def test_single_delete_removes_original_and_derivatives(self, client, auth_headers):
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("delete.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        original = _stored_path(data["url"])
+        derivatives = _derivative_files_for(data["url"])
+        assert len(derivatives) == 4
+
+        resp = await _delete_file(client, auth_headers, data["url"])
+        assert resp.status_code == 204, resp.text
+        assert not original.exists()
+        assert all(not path.exists() for path in derivatives)
+        assert not original.parent.exists() or not any(
+            path.name.startswith(original.stem) for path in original.parent.iterdir()
+        )
+
+    async def test_batch_delete_removes_originals_and_derivatives(self, client, auth_headers):
+        urls = []
+        for _ in range(2):
+            response = await client.post(
+                "/api/upload",
+                files={"file": ("batch.png", _sized_image_bytes(1000, 500), "image/png")},
+                headers=auth_headers,
+            )
+            assert response.status_code == 200, response.text
+            urls.append(response.json()["url"])
+        originals = [_stored_path(url) for url in urls]
+        derivatives = [_derivative_files_for(url) for url in urls]
+        assert all(len(files) == 4 for files in derivatives)
+
+        resp = await _batch_delete(client, auth_headers, urls)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"deleted": 2}
+        for original, files in zip(originals, derivatives, strict=True):
+            assert not original.exists()
+            assert all(not path.exists() for path in files)
+
+    async def test_referenced_upload_409_keeps_derivatives(self, client, auth_headers, db_session):
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("referenced.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        url = response.json()["url"]
+        original = _stored_path(url)
+        derivatives = _derivative_files_for(url)
+        assert len(derivatives) == 4
+        db_session.add(
+            models.Post(
+                title="Embeds derivatives source",
+                slug="embeds-derivatives-source",
+                content=f"![x]({url})",
+                published=False,
+            )
+        )
+        await db_session.commit()
+        try:
+            single = await _delete_file(client, auth_headers, url)
+            assert single.status_code == 409, single.text
+            batch = await _batch_delete(client, auth_headers, [url])
+            assert batch.status_code == 409, batch.text
+            assert original.exists()
+            assert all(path.exists() for path in derivatives)
+        finally:
+            await _delete_file(client, auth_headers, url)
 
 
 # ---------------------------------------------------------------------------

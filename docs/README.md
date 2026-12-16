@@ -21,6 +21,7 @@ than copying it elsewhere.
 | [translations.md](./translations.md)                           | Translation-group invariants, admin health report thresholds and findings        | Current (authoritative)    |
 | [content-health.md](./content-health.md)                       | Admin content health audit checks, thresholds, caps, and navigation links        | Current (authoritative)    |
 | [search-router-integration.md](./search-router-integration.md) | Implemented CJK search routing, sidecar backfill, observability                  | Current (authoritative)    |
+| [media-derivatives.md](./media-derivatives.md)                 | Responsive image derivative storage/API contract and backfill command            | Current (authoritative)    |
 | [verification.md](./verification.md)                           | Invariants, property tests, proofs, and regression evidence                      | Current (authoritative)    |
 | [code-reduction.md](./code-reduction.md)                       | Code-reduction audit and current line measurements                               | Current audit snapshot     |
 | [agents/domain.md](./agents/domain.md)                         | How engineering skills consume domain docs                                       | Current (agent workflow)   |

@@ -218,6 +218,11 @@ search-index-backfill:
 search-cache-warm:
     cd backend/nova && uv run python scripts/warm_search_cache.py
 
+# Generate missing responsive WebP/AVIF derivatives for existing uploads
+# (idempotent, filesystem-only; see scripts/backfill_image_derivatives.py).
+media-backfill:
+    cd backend/nova && uv run python scripts/backfill_image_derivatives.py
+
 # Run Nuxt unit tests with coverage (mirrors CI's `pnpm test --coverage`: the
 # coverage provider must match the vitest vite-plus bundles, so CI exercises a
 # path a plain `pnpm test` never touches).

@@ -9278,9 +9278,56 @@
         "title": "UploadBatchDeleteRequest",
         "type": "object"
       },
+      "UploadDerivativeInfo": {
+        "description": "One width-bounded WebP/AVIF derivative stored beside an original upload.",
+        "properties": {
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "url",
+          "format",
+          "width",
+          "size"
+        ],
+        "title": "UploadDerivativeInfo",
+        "type": "object"
+      },
       "UploadFileInfo": {
         "description": "One uploaded image in the admin media library.",
         "properties": {
+          "derivatives": {
+            "items": {
+              "$ref": "#/components/schemas/UploadDerivativeInfo"
+            },
+            "title": "Derivatives",
+            "type": "array"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -9351,6 +9398,49 @@
           "referenced"
         ],
         "title": "UploadFileInfo",
+        "type": "object"
+      },
+      "UploadImageResponse": {
+        "description": "Result of uploading one image: canonical original plus available derivatives.",
+        "properties": {
+          "derivatives": {
+            "items": {
+              "$ref": "#/components/schemas/UploadDerivativeInfo"
+            },
+            "title": "Derivatives",
+            "type": "array"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "UploadImageResponse",
         "type": "object"
       },
       "UploadListResponse": {
@@ -21295,7 +21385,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/UploadImageResponse"
+                }
               }
             },
             "description": "Successful Response"

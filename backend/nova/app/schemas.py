@@ -535,6 +535,25 @@ class UploadPostRef(BaseModel):
     title: str
 
 
+class UploadDerivativeInfo(BaseModel):
+    """One width-bounded WebP/AVIF derivative stored beside an original upload."""
+
+    url: str
+    format: str
+    width: int
+    height: int | None = None
+    size: int
+
+
+class UploadImageResponse(BaseModel):
+    """Result of uploading one image: canonical original plus available derivatives."""
+
+    url: str
+    width: int | None = None
+    height: int | None = None
+    derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
+
+
 class UploadFileInfo(BaseModel):
     """One uploaded image in the admin media library."""
 
@@ -545,6 +564,7 @@ class UploadFileInfo(BaseModel):
     size: int
     width: int | None = None
     height: int | None = None
+    derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
     uploaded_at: datetime
     referenced: bool
     referencing_posts: list[UploadPostRef] = []
