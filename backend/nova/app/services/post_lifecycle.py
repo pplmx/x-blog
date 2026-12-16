@@ -13,8 +13,9 @@ drift between endpoints:
 - slug renames record the old->new redirect;
 - public caches (posts, feeds, series, search, upload refs, taxonomy) are
   invalidated once after the commit;
-- the new-post fan-out runs at most once per post via the durable
-  ``new_post_notified_at`` stamp.
+- the new-post fan-out runs at most once per publish transition via the
+  durable ``new_post_notified_at`` stamp (the stamp also suppresses the
+  fire-on-read sweep for a post already announced by its write path);
 """
 
 from __future__ import annotations
@@ -173,12 +174,14 @@ async def announce_published_posts(
     posts: Sequence[models.Post],
     log: logging.Logger | None = None,
 ) -> None:
-    """Fire the new-post fan-out at most once per publicly visible post.
+    """Fire the new-post fan-out once for a post that just became visible.
 
-    The exactly-once ``new_post_notified_at`` stamp is committed before any
-    dispatch so the fire-on-read sweep and concurrent write paths can never
-    announce the same post twice. Best-effort fan-out helpers never fail the
-    publish.
+    Callers pass only posts crossing from non-visible to visible (or a newly
+    created visible post), so a draft -> published -> draft -> published cycle
+    notifies followers for each legitimate publish transition. The durable
+    ``new_post_notified_at`` stamp is committed before dispatch so the
+    fire-on-read sweep and concurrent sweep workers cannot announce the same
+    transition twice. Best-effort fan-out helpers never fail the publish.
     """
     active_logger = log or logger
     seen: set[int] = set()
@@ -186,7 +189,7 @@ async def announce_published_posts(
         if post.id in seen:
             continue
         seen.add(post.id)
-        if post.new_post_notified_at is not None or not is_publicly_visible(post):
+        if not is_publicly_visible(post):
             continue
         post.new_post_notified_at = utc_now_naive()
         await db.commit()

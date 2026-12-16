@@ -689,7 +689,7 @@ async def test_lifecycle_invalidation_publishes_versions_and_clears_peer_caches(
     shared_cache._VERSIONS.update(original_versions)
 
 
-async def test_publish_fanout_runs_once_across_single_bulk_restore_and_republish(client, auth_headers, db_session):
+async def test_publish_fanout_runs_once_per_visibility_transition(client, auth_headers, db_session):
     fx = await _fixtures(client, auth_headers)
     registration = await client.post(
         "/api/reader/register",
@@ -782,7 +782,8 @@ async def test_publish_fanout_runs_once_across_single_bulk_restore_and_republish
     )
     assert restored_rev.status_code == 200, restored_rev.text
 
-    # Draft + republish must not fan out a second time for the same post.
+    # Draft + republish is a new visibility transition, so it fans out once
+    # more (matching every existing publish path's republish contract).
     assert (
         await client.put(
             f"/api/admin/posts/{single_id}",
@@ -822,5 +823,6 @@ async def test_publish_fanout_runs_once_across_single_bulk_restore_and_republish
         .all()
     )
     urls = [row.url for row in rows]
-    for slug in ("fan-single", "fan-bulk", "fan-restore", "fan-revision"):
-        assert urls.count(f"/posts/{slug}") == 1, (slug, urls)
+    expected = {"fan-single": 2, "fan-bulk": 2, "fan-restore": 1, "fan-revision": 1}
+    for slug, count in expected.items():
+        assert urls.count(f"/posts/{slug}") == count, (slug, urls)
