@@ -73,6 +73,7 @@
 			"redirects": "Redirects",
 			"settings": "Settings",
 			"mediaMetadata": "Media metadata",
+			"blockRules": "Block rules",
 			"updated": "updated {count}",
 			"commentsCreated": "Comments +{count}",
 			"skipped": "({count} skipped)",

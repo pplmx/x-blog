@@ -363,6 +363,9 @@ function backupCounts(counts: AdminBackupRestoreCounts): string {
 		...((counts.media_metadata_restored ?? 0) > 0
 			? [`${t("admin.dashboard.backup.mediaMetadata")} ${counts.media_metadata_restored}`]
 			: []),
+		...((counts.block_rules_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.blockRules")} ${counts.block_rules_restored}`]
+			: []),
 		t("admin.dashboard.backup.commentsCreated", { count: counts.comments_created ?? 0 }) +
 			((counts.comments_skipped ?? 0) > 0
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`

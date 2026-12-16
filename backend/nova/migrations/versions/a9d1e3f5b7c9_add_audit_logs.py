@@ -7,7 +7,7 @@ Audit rows are independent of content/auth tables and excluded from content
 backup snapshots.
 
 Revision ID: a9d1e3f5b7c9
-Revises: z7d2c4e6f8a0, g2b3c4d5e6f7
+Revises: h3c5d7e9f1a3
 Create Date: 2026-12-16 00:00:00.000000
 
 """
@@ -19,7 +19,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "a9d1e3f5b7c9"
-down_revision: str | Sequence[str] | None = ("z7d2c4e6f8a0", "g2b3c4d5e6f7")
+down_revision: str | Sequence[str] | None = "h3c5d7e9f1a3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

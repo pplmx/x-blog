@@ -1356,6 +1356,8 @@ class TestBackupPreview:
             "redirects_created": 1,
             "redirects_updated": 1,
             "settings_restored": 1,
+            "media_metadata_restored": 0,
+            "block_rules_restored": 0,
             "posts_created": 1,
             "posts_updated": 1,
             "comments_created": 2,

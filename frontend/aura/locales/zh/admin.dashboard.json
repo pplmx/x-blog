@@ -73,6 +73,7 @@
 			"redirects": "重定向",
 			"settings": "设置",
 			"mediaMetadata": "媒体信息",
+			"blockRules": "过滤规则",
 			"updated": "更新 {count}",
 			"commentsCreated": "评论 +{count}",
 			"skipped": "（跳过 {count}）",
