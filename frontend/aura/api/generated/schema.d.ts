@@ -1265,6 +1265,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/redirects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slug Redirects */
+        get: operations["list_slug_redirects_api_admin_redirects_get"];
+        put?: never;
+        /** Create Slug Redirect */
+        post: operations["create_slug_redirect_api_admin_redirects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/redirects/{redirect_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Slug Redirect */
+        get: operations["get_slug_redirect_api_admin_redirects__redirect_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Slug Redirect */
+        delete: operations["delete_slug_redirect_api_admin_redirects__redirect_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Slug Redirect */
+        patch: operations["update_slug_redirect_api_admin_redirects__redirect_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/redirects/{redirect_id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggle Slug Redirect */
+        post: operations["toggle_slug_redirect_api_admin_redirects__redirect_id__toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/{key}": {
         parameters: {
             query?: never;
@@ -9090,6 +9144,63 @@ export interface components {
              */
             default_post_language: "zh" | "en";
         };
+        /** SlugRedirectCreate */
+        SlugRedirectCreate: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "series" | "page";
+            /** New Slug */
+            new_slug: string;
+            /** Old Slug */
+            old_slug: string;
+        };
+        /** SlugRedirectListResponse */
+        SlugRedirectListResponse: {
+            /** Items */
+            items: components["schemas"]["SlugRedirectRead"][];
+            pagination: components["schemas"]["PaginationMeta"];
+        };
+        /**
+         * SlugRedirectRead
+         * @description One slug redirect row, automatic or manual (admin-only surface).
+         */
+        SlugRedirectRead: {
+            /** Created At */
+            created_at?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Is Manual */
+            is_manual: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "series" | "page";
+            /** New Slug */
+            new_slug: string;
+            /** Old Slug */
+            old_slug: string;
+        };
+        /** SlugRedirectUpdate */
+        SlugRedirectUpdate: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Kind */
+            kind?: ("post" | "series" | "page") | null;
+            /** New Slug */
+            new_slug?: string | null;
+            /** Old Slug */
+            old_slug?: string | null;
+        };
         /**
          * SubscribedThreadItem
          * @description A followed comment thread as serialized to the reader's account list.
@@ -11905,6 +12016,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminReaderStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_slug_redirects_api_admin_redirects_get: {
+        parameters: {
+            query?: {
+                /** @description Filter by redirect kind */
+                kind?: ("post" | "series" | "page") | null;
+                /** @description Case-insensitive search over old and new slugs */
+                q?: string | null;
+                /** @description Exact target slug filter */
+                target?: string | null;
+                /** @description Filter by enabled state */
+                enabled?: boolean | null;
+                /** @description Filter by manual vs automatic origin */
+                is_manual?: boolean | null;
+                page?: number;
+                /** @description Page size (1-100) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlugRedirectListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_slug_redirect_api_admin_redirects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlugRedirectCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlugRedirectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_slug_redirect_api_admin_redirects__redirect_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redirect_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlugRedirectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_slug_redirect_api_admin_redirects__redirect_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redirect_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_slug_redirect_api_admin_redirects__redirect_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redirect_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlugRedirectUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlugRedirectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_slug_redirect_api_admin_redirects__redirect_id__toggle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redirect_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlugRedirectRead"];
                 };
             };
             /** @description Validation Error */

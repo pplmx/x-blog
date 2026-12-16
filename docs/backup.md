@@ -46,6 +46,8 @@ All three endpoints are superuser-only and rate-limited like the admin export.
       "kind": "page",
       "old_slug": "privacy-old",
       "new_slug": "privacy",
+      "is_manual": true,
+      "enabled": true,
       "created_at": "2026-01-02T00:00:00"
     }
   ],
@@ -105,18 +107,18 @@ All three endpoints are superuser-only and rate-limited like the admin export.
 Timestamps are naive UTC ISO 8601 strings. `exported_at` is informational.
 Collections are sorted deterministically by natural key:
 
-| Entity         | Natural key          | Fields                                                                                    |
-| -------------- | -------------------- | ----------------------------------------------------------------------------------------- |
-| Category       | `name`               | `name`                                                                                    |
-| Tag            | `name`               | `name`                                                                                    |
-| Series         | `slug`               | `title`, `slug`, `description`                                                            |
-| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                  |
-| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `created_at`                     |
-| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                               |
-| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                |
-| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                           |
-| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps |
-| Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                        |
+| Entity         | Natural key          | Fields                                                                                        |
+| -------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| Category       | `name`               | `name`                                                                                        |
+| Tag            | `name`               | `name`                                                                                        |
+| Series         | `slug`               | `title`, `slug`, `description`                                                                |
+| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                      |
+| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `is_manual`, `enabled`, `created_at` |
+| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                   |
+| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                    |
+| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                               |
+| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps     |
+| Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                            |
 
 ## Excluded data
 
@@ -159,8 +161,8 @@ writes.
   a mid-import error rolls back all changes, and the full import commits before
   the response is returned.
 - Categories and tags upsert by name; series by slug; pages by slug; slug
-  redirects by `(kind, old_slug)`; site settings by key; comment block rules by
-  `(kind, value)`; posts by slug.
+  redirects by `(kind, old_slug)` (preserving `is_manual` and `enabled`); site
+  settings by key; comment block rules by `(kind, value)`; posts by slug.
   Existing posts are updated in place and their tag list is rebuilt to match
   the snapshot. Existing pages, redirects, settings, and block rules are
   updated in place.
@@ -185,8 +187,11 @@ writes.
   `slug`/`title`/`content`/`published` plus an optional supported `language`
   and canonical translation-group key; they reject NUL/invalid slugs, bad
   timestamps, and duplicate page slugs; redirects must use valid slugs, be one
-  hop without cycles, and
-  must not use a live or restored entity slug as `old_slug`; setting keys/values
+  hop without cycles, and must not use a live or restored entity slug as
+  `old_slug`. Redirect `is_manual`/`enabled` flags are optional for older v2
+  snapshots (defaulting to automatic + enabled) and must be booleans when
+  present; disabled redirects keep their status without being treated as active
+  hops; setting keys/values
   use the shared whitelist and boolean canonicalizer. `media_metadata` entries
   require a canonical original upload URL (not a derivative or external URL),
   unique URLs, and trimmed plain-text `alt_text`/`caption` within their length

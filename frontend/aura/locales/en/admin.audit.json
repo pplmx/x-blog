@@ -71,6 +71,12 @@
 			},
 			"site_setting": {
 				"update": "Updated site setting"
+			},
+			"slug_redirect": {
+				"create": "Created slug redirect",
+				"update": "Updated slug redirect",
+				"toggle": "Toggled slug redirect",
+				"delete": "Deleted slug redirect"
 			}
 		}
 	}

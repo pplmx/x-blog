@@ -1226,6 +1226,10 @@ class SlugRedirect(Base):
     ``kind`` scopes the map (post | series | page); ``(kind, old_slug)`` is
     unique — one canonical redirect per old URL. Additive table, no DB-level
     FK.
+
+    ``is_manual`` marks rows created by an admin (automatic re-slug rows keep
+    the default False); ``enabled`` lets an admin disable a row without losing
+    it. Both default to preserving the original auto-redirect behavior.
     """
 
     __tablename__ = "slug_redirects"
@@ -1235,6 +1239,8 @@ class SlugRedirect(Base):
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     old_slug: Mapped[str] = mapped_column(String(200), nullable=False)
     new_slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    is_manual: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )

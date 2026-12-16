@@ -1,0 +1,72 @@
+{
+	"admin.redirects": {
+		"seoTitle": "Slug 重定向 - X-Blog 管理后台",
+		"title": "Slug 重定向",
+		"description": "管理文章、页面和系列的手动永久 Slug 重定向，与自动改 Slug 产生的重定向并存。",
+		"loading": "正在加载重定向…",
+		"loadFailed": "加载重定向列表失败，请重试。",
+		"empty": "没有符合条件的 Slug 重定向。",
+		"total": "共 {count} 条重定向",
+		"operationFailed": "操作失败，请重试。",
+		"requiredError": "请填写旧 Slug 和目标 Slug。",
+		"createTitle": "新建手动重定向",
+		"create": "创建重定向",
+		"creating": "创建中…",
+		"edit": "编辑",
+		"save": "保存",
+		"cancel": "取消",
+		"pending": "处理中…",
+		"delete": "删除",
+		"enable": "启用",
+		"disable": "禁用",
+		"confirmDelete": "删除 {kind} 重定向 {old} → {new}？旧链接将不再跳转。",
+		"confirmEnable": "启用 {kind} 重定向 {old} → {new}？",
+		"confirmDisable": "禁用 {kind} 重定向 {old} → {new}？旧链接将停止跳转，直到重新启用。",
+		"fields": {
+			"kind": "类型",
+			"oldSlug": "旧 Slug",
+			"newSlug": "目标 Slug",
+			"enabled": "启用"
+		},
+		"placeholders": {
+			"oldSlug": "old-slug",
+			"newSlug": "current-slug",
+			"target": "精确目标 Slug"
+		},
+		"kinds": {
+			"post": "文章",
+			"page": "页面",
+			"series": "系列"
+		},
+		"origin": {
+			"manual": "手动",
+			"automatic": "自动"
+		},
+		"status": {
+			"enabled": "已启用",
+			"disabled": "已禁用"
+		},
+		"filters": {
+			"search": "搜索旧 Slug 或目标 Slug",
+			"allKinds": "全部类型",
+			"statusLabel": "状态",
+			"allStatuses": "全部状态",
+			"originLabel": "来源",
+			"allOrigins": "全部来源",
+			"targetLabel": "目标 Slug",
+			"reset": "重置筛选"
+		},
+		"columns": {
+			"kind": "类型",
+			"oldSlug": "旧 Slug",
+			"newSlug": "目标 Slug",
+			"origin": "来源",
+			"status": "状态",
+			"createdAt": "创建时间",
+			"actions": "操作"
+		},
+		"prevPage": "上一页",
+		"nextPage": "下一页",
+		"pageOf": "第 {page} / {total} 页"
+	}
+}

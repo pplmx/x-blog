@@ -308,6 +308,7 @@ const navItems = computed(() => {
 		{ href: "/admin/newsletter", labelKey: "admin.nav.newsletter", icon: "lucide:mail" },
 		// Static pages CMS: content curation, available to every role.
 		{ href: "/admin/pages", labelKey: "admin.nav.pages", icon: "lucide:scroll-text" },
+		{ href: "/admin/redirects", labelKey: "admin.nav.redirects", icon: "lucide:corner-up-right" },
 	];
 	if (currentRole.value === "superuser") {
 		items.push({ href: "/admin/users", labelKey: "admin.nav.users", icon: "lucide:users" });

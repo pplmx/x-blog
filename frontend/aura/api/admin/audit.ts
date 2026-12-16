@@ -28,6 +28,10 @@ export const AUDIT_ACTIONS = [
 	"admin_user.delete",
 	"admin_user.role_change",
 	"site_setting.update",
+	"slug_redirect.create",
+	"slug_redirect.update",
+	"slug_redirect.toggle",
+	"slug_redirect.delete",
 ] as const;
 
 export interface AdminAuditLogQuery {

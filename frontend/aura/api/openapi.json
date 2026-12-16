@@ -9387,6 +9387,178 @@
         "title": "SiteInfoResponse",
         "type": "object"
       },
+      "SlugRedirectCreate": {
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "series",
+              "page"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_slug": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "New Slug",
+            "type": "string"
+          },
+          "old_slug": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Old Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "old_slug",
+          "new_slug"
+        ],
+        "title": "SlugRedirectCreate",
+        "type": "object"
+      },
+      "SlugRedirectListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SlugRedirectRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "SlugRedirectListResponse",
+        "type": "object"
+      },
+      "SlugRedirectRead": {
+        "description": "One slug redirect row, automatic or manual (admin-only surface).",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_manual": {
+            "title": "Is Manual",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "series",
+              "page"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_slug": {
+            "title": "New Slug",
+            "type": "string"
+          },
+          "old_slug": {
+            "title": "Old Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "old_slug",
+          "new_slug",
+          "is_manual",
+          "enabled"
+        ],
+        "title": "SlugRedirectRead",
+        "type": "object"
+      },
+      "SlugRedirectUpdate": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "post",
+                  "series",
+                  "page"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "new_slug": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Slug"
+          },
+          "old_slug": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Slug"
+          }
+        },
+        "title": "SlugRedirectUpdate",
+        "type": "object"
+      },
       "SubscribedThreadItem": {
         "description": "A followed comment thread as serialized to the reader's account list.\n\nSame navigation-list shape as BookmarkItem (title/slug/cover/taxonomy,\nno full content dump) — the reader needs to identify and open the post,\nnot re-read it here.",
         "properties": {
@@ -14486,6 +14658,406 @@
           }
         ],
         "summary": "Admin Deactivate Reader",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/redirects": {
+      "get": {
+        "operationId": "list_slug_redirects_api_admin_redirects_get",
+        "parameters": [
+          {
+            "description": "Filter by redirect kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "post",
+                    "series",
+                    "page"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by redirect kind",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Case-insensitive search over old and new slugs",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive search over old and new slugs",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Exact target slug filter",
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact target slug filter",
+              "title": "Target"
+            }
+          },
+          {
+            "description": "Filter by enabled state",
+            "in": "query",
+            "name": "enabled",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by enabled state",
+              "title": "Enabled"
+            }
+          },
+          {
+            "description": "Filter by manual vs automatic origin",
+            "in": "query",
+            "name": "is_manual",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by manual vs automatic origin",
+              "title": "Is Manual"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size (1-100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size (1-100)",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugRedirectListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Slug Redirects",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "create_slug_redirect_api_admin_redirects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlugRedirectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugRedirectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Slug Redirect",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/redirects/{redirect_id}": {
+      "delete": {
+        "operationId": "delete_slug_redirect_api_admin_redirects__redirect_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "redirect_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Redirect Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Slug Redirect",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "get_slug_redirect_api_admin_redirects__redirect_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "redirect_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Redirect Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugRedirectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Slug Redirect",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "update_slug_redirect_api_admin_redirects__redirect_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "redirect_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Redirect Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlugRedirectUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugRedirectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Slug Redirect",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/redirects/{redirect_id}/toggle": {
+      "post": {
+        "operationId": "toggle_slug_redirect_api_admin_redirects__redirect_id__toggle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "redirect_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Redirect Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugRedirectRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Toggle Slug Redirect",
         "tags": [
           "admin"
         ]

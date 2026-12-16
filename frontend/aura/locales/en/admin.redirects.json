@@ -1,0 +1,72 @@
+{
+	"admin.redirects": {
+		"seoTitle": "Slug redirects - X-Blog Admin",
+		"title": "Slug redirects",
+		"description": "Manage permanent slug redirects for posts, pages, and series alongside automatic re-slug redirects.",
+		"loading": "Loading redirects…",
+		"loadFailed": "Failed to load redirects. Please try again.",
+		"empty": "No slug redirects match these filters.",
+		"total": "{count} redirect(s)",
+		"operationFailed": "Operation failed. Please try again.",
+		"requiredError": "Enter both the old slug and the target slug.",
+		"createTitle": "Create manual redirect",
+		"create": "Create redirect",
+		"creating": "Creating…",
+		"edit": "Edit",
+		"save": "Save",
+		"cancel": "Cancel",
+		"pending": "Working…",
+		"delete": "Delete",
+		"enable": "Enable",
+		"disable": "Disable",
+		"confirmDelete": "Delete redirect {kind} {old} → {new}? The old URL will stop redirecting.",
+		"confirmEnable": "Enable redirect {kind} {old} → {new}?",
+		"confirmDisable": "Disable redirect {kind} {old} → {new}? The old URL will stop redirecting until re-enabled.",
+		"fields": {
+			"kind": "Kind",
+			"oldSlug": "Old slug",
+			"newSlug": "Target slug",
+			"enabled": "Enabled"
+		},
+		"placeholders": {
+			"oldSlug": "old-slug",
+			"newSlug": "current-slug",
+			"target": "Exact target slug"
+		},
+		"kinds": {
+			"post": "Post",
+			"page": "Page",
+			"series": "Series"
+		},
+		"origin": {
+			"manual": "Manual",
+			"automatic": "Automatic"
+		},
+		"status": {
+			"enabled": "Enabled",
+			"disabled": "Disabled"
+		},
+		"filters": {
+			"search": "Search old or target slug",
+			"allKinds": "All kinds",
+			"statusLabel": "Status",
+			"allStatuses": "All statuses",
+			"originLabel": "Origin",
+			"allOrigins": "All origins",
+			"targetLabel": "Target slug",
+			"reset": "Reset filters"
+		},
+		"columns": {
+			"kind": "Kind",
+			"oldSlug": "Old slug",
+			"newSlug": "Target slug",
+			"origin": "Origin",
+			"status": "Status",
+			"createdAt": "Created",
+			"actions": "Actions"
+		},
+		"prevPage": "Previous",
+		"nextPage": "Next",
+		"pageOf": "Page {page} of {total}"
+	}
+}

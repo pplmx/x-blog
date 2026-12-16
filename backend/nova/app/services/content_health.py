@@ -270,7 +270,7 @@ async def scan_content_health(
         slug: (page_id, bool(published)) for page_id, _title, slug, _content, published in page_rows
     }
     series_by_slug = {slug: series_id for series_id, slug in series_rows}
-    redirect_map = {(row.kind, row.old_slug): row for row in redirect_rows}
+    redirect_map = {(row.kind, row.old_slug): row for row in redirect_rows if row.enabled}
 
     sources: list[_ContentSource] = [
         _ContentSource(
@@ -412,6 +412,8 @@ async def scan_content_health(
     }
     invalid_redirects: list[schemas.ContentHealthInvalidRedirect] = []
     for row in redirect_rows:
+        if not row.enabled:
+            continue
         kind_entities = live_entities.get(row.kind)
         target_entity = kind_entities.get(row.new_slug) if kind_entities is not None else None
         target_id = target_entity[0] if target_entity is not None else None

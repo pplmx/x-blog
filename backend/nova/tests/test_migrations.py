@@ -547,3 +547,27 @@ async def test_scheduled_fanout_migration_stamps_only_due_posts(tmp_path: Path):
     rows = dict(_query(url, "SELECT slug, new_post_notified_at FROM posts"))
     assert rows["migration-due"] is not None
     assert rows["migration-future"] is None
+
+
+async def test_slug_redirect_flags_migration_preserves_existing_auto_rows(tmp_path: Path):
+    """Existing slug_redirects rows become automatic + enabled after upgrade."""
+    db_path = tmp_path / "redirect-flags.db"
+    url = f"sqlite:///{db_path}"
+    _upgrade_to(url, "a9d1e3f5b7c9")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO slug_redirects (kind, old_slug, new_slug, created_at) "
+            "VALUES ('post', 'existing-old', 'existing-new', '2026-01-01 00:00:00')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    _upgrade_to(url, "head")
+    _upgrade_to(url, "head")
+
+    columns = {row[1] for row in _query(url, "PRAGMA table_info(slug_redirects)")}
+    assert {"is_manual", "enabled"} <= columns
+    assert _query(url, "SELECT old_slug, is_manual, enabled FROM slug_redirects") == [("existing-old", 0, 1)]

@@ -908,6 +908,42 @@ class AuditLogListResponse(BaseModel):
     pagination: PaginationMeta
 
 
+RedirectKind = Literal["post", "series", "page"]
+
+
+class SlugRedirectRead(BaseModel):
+    """One slug redirect row, automatic or manual (admin-only surface)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: RedirectKind
+    old_slug: str
+    new_slug: str
+    is_manual: bool
+    enabled: bool
+    created_at: datetime | None = None
+
+
+class SlugRedirectListResponse(BaseModel):
+    items: list[SlugRedirectRead]
+    pagination: PaginationMeta
+
+
+class SlugRedirectCreate(BaseModel):
+    kind: RedirectKind
+    old_slug: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
+    new_slug: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
+    enabled: bool = True
+
+
+class SlugRedirectUpdate(BaseModel):
+    kind: RedirectKind | None = None
+    old_slug: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=200)] = None
+    new_slug: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=200)] = None
+    enabled: bool | None = None
+
+
 class TrendingPost(PostList):
     """A public top-post by in-window views.
 

@@ -71,6 +71,12 @@
 			},
 			"site_setting": {
 				"update": "更新了站点设置"
+			},
+			"slug_redirect": {
+				"create": "创建了 Slug 重定向",
+				"update": "更新了 Slug 重定向",
+				"toggle": "切换了 Slug 重定向状态",
+				"delete": "删除了 Slug 重定向"
 			}
 		}
 	}

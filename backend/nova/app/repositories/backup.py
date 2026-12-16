@@ -25,12 +25,14 @@ from app.media_metadata import (
 from app.search_index import replace_post_search_bigrams
 from app.services import page_translations, post_lifecycle
 from app.services import translations as translations_service
+from app.services.redirects import redirect_map_problem, valid_redirect_slug
 
 from ._base import _from_iso, _iso, utc_now_naive
 from .settings import canonical_boolean_setting, upsert_site_setting
 
 _RESTORE_UNSET = object()
 _REDIRECT_KINDS = frozenset({"post", "series", "page"})
+_REDIRECT_RESTORE_VALUE = tuple[str, str, str, bool, bool, tuple[bool, datetime | None]]
 
 
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
@@ -96,27 +98,13 @@ def _validated_pages(
     return validated
 
 
-def _valid_redirect_slug(kind: str, value: object) -> bool:
-    if not isinstance(value, str) or len(value) > 200:
-        return False
-    if schemas.SLUG_PATTERN.fullmatch(value) is None:
-        return False
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
-        return False
-    return not (kind == "post" and value.isascii() and value.isdigit())
-
-
-def _redirect_map_problem(mapping: dict[str, str], start: str) -> str | None:
-    seen: set[str] = set()
-    hops = 0
-    current = start
-    while current in mapping:
-        if current in seen:
-            return "cycle"
-        seen.add(current)
-        hops += 1
-        current = mapping[current]
-    return "chain" if hops > 1 else None
+def _snapshot_bool_field(item: dict, key: str, default: bool, context: str) -> bool:
+    if key not in item:
+        return default
+    value = item.get(key)
+    if not isinstance(value, bool):
+        raise ValueError(f"{context}.{key} must be a boolean")
+    return value
 
 
 def _validated_slug_redirects(
@@ -126,7 +114,7 @@ def _validated_slug_redirects(
     live_slugs: dict[str, set[str]],
     snapshot_live_slugs: dict[str, set[str]],
 ) -> tuple[
-    list[tuple[str, str, str, tuple[bool, datetime | None]]],
+    list[_REDIRECT_RESTORE_VALUE],
     dict[tuple[str, str], models.SlugRedirect],
 ]:
     if not isinstance(raw_redirects, list):
@@ -134,11 +122,11 @@ def _validated_slug_redirects(
     existing_map = {(row.kind, row.old_slug): row for row in existing_rows}
     existing_by_kind: dict[str, dict[str, str]] = {kind: {} for kind in _REDIRECT_KINDS}
     for row in existing_rows:
-        if row.kind in _REDIRECT_KINDS:
+        if row.kind in _REDIRECT_KINDS and row.enabled:
             existing_by_kind[row.kind][row.old_slug] = row.new_slug
     seen: set[tuple[str, str]] = set()
     snapshot_by_kind: dict[str, set[str]] = {kind: set() for kind in _REDIRECT_KINDS}
-    validated: list[tuple[str, str, str, tuple[bool, datetime | None]]] = []
+    validated: list[_REDIRECT_RESTORE_VALUE] = []
     for index, item in enumerate(raw_redirects):
         if not isinstance(item, dict):
             raise ValueError(f"slug_redirects[{index}] must be an object")
@@ -148,7 +136,7 @@ def _validated_slug_redirects(
         if not isinstance(kind, str) or kind not in _REDIRECT_KINDS:
             raise ValueError(f"slug_redirects[{index}] has unsupported kind: {kind!r}")
         for field_name, value in (("old_slug", old_slug), ("new_slug", new_slug)):
-            if not _valid_redirect_slug(kind, value):
+            if not valid_redirect_slug(kind, value):
                 raise ValueError(f"slug_redirects[{index}].{field_name} is invalid")
         assert isinstance(old_slug, str) and isinstance(new_slug, str)
         if old_slug == new_slug:
@@ -161,12 +149,17 @@ def _validated_slug_redirects(
                 f"slug_redirects[{index}].old_slug conflicts with a live or restored {kind} slug: {old_slug}"
             )
         seen.add(key)
-        snapshot_by_kind[kind].add(old_slug)
+        is_manual = _snapshot_bool_field(item, "is_manual", False, f"slug_redirects[{index}]")
+        enabled = _snapshot_bool_field(item, "enabled", True, f"slug_redirects[{index}]")
+        if enabled:
+            snapshot_by_kind[kind].add(old_slug)
         validated.append(
             (
                 kind,
                 old_slug,
                 new_slug,
+                is_manual,
+                enabled,
                 _snapshot_datetime_field(item, "created_at", f"slug_redirects[{index}]"),
             )
         )
@@ -183,17 +176,18 @@ def _validated_slug_redirects(
             )
 
     final_by_kind = {kind: dict(mapping) for kind, mapping in existing_by_kind.items()}
-    for kind, old_slug, new_slug, _created in validated:
-        final_by_kind[kind][old_slug] = new_slug
+    for kind, old_slug, new_slug, _is_manual, enabled, _created in validated:
+        if enabled:
+            final_by_kind[kind][old_slug] = new_slug
 
     for kind in _REDIRECT_KINDS:
         existing_mapping = existing_by_kind[kind]
         final_mapping = final_by_kind[kind]
         for start in final_mapping:
-            problem = _redirect_map_problem(final_mapping, start)
+            problem = redirect_map_problem(final_mapping, start)
             if problem is None:
                 continue
-            if start in snapshot_by_kind[kind] or _redirect_map_problem(existing_mapping, start) is None:
+            if start in snapshot_by_kind[kind] or redirect_map_problem(existing_mapping, start) is None:
                 raise ValueError(f"Slug redirect {problem} detected for kind {kind}: {start}")
     return validated, existing_map
 
@@ -323,7 +317,7 @@ def _validate_series_entries(raw_entries: object) -> None:
         if raw_slug is not None:
             if not isinstance(raw_slug, str):
                 raise ValueError(f"series[{index}].slug must be a string")
-            if raw_slug.strip() and not _valid_redirect_slug("series", raw_slug.strip()):
+            if raw_slug.strip() and not valid_redirect_slug("series", raw_slug.strip()):
                 raise ValueError(f"series[{index}].slug is invalid")
         if item.get("title") is not None:
             _checked_snapshot_text(item.get("title"), f"series[{index}].title", max_len=200)
@@ -382,7 +376,7 @@ def _validate_post_entries(raw_posts: object) -> None:
         if raw_slug is not None and not isinstance(raw_slug, str):
             raise ValueError(f"posts[{index}].slug must be a string")
         slug = raw_slug.strip() if isinstance(raw_slug, str) else ""
-        if slug and not _valid_redirect_slug("post", slug):
+        if slug and not valid_redirect_slug("post", slug):
             raise ValueError(f"posts[{index}].slug is invalid")
         if item.get("title") is not None:
             _checked_snapshot_text(item.get("title"), f"posts[{index}].title", max_len=200)
@@ -465,6 +459,8 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
             "kind": row.kind,
             "old_slug": row.old_slug,
             "new_slug": row.new_slug,
+            "is_manual": bool(row.is_manual),
+            "enabled": bool(row.enabled),
             "created_at": _iso(row.created_at),
         }
         for row in list(
@@ -590,7 +586,7 @@ class _RestorePlan:
     prepared_posts: list[tuple[dict, str, str | None]]
     post_by_slug: dict[str, models.Post]
     snapshot_post_slugs: set[str]
-    validated_redirects: list[tuple[str, str, str, tuple[bool, datetime | None]]]
+    validated_redirects: list[_REDIRECT_RESTORE_VALUE]
     redirect_by_key: dict[tuple[str, str], models.SlugRedirect]
     affected_page_group_keys: set[str]
     affected_group_keys: set[str]
@@ -708,7 +704,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         if existing_post is not None and existing_post.translation_group_key:
             affected_group_keys.add(existing_post.translation_group_key)
 
-    validated_redirects: list[tuple[str, str, str, tuple[bool, datetime | None]]] = []
+    validated_redirects: list[_REDIRECT_RESTORE_VALUE] = []
     redirect_by_key: dict[tuple[str, str], models.SlugRedirect] = {}
     if is_v2:
         existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
@@ -774,7 +770,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             counts["pages_updated"] += 1
         else:
             counts["pages_created"] += 1
-    for kind, old_slug, _new_slug, _created in validated_redirects:
+    for kind, old_slug, _new_slug, _is_manual, _enabled, _created in validated_redirects:
         if (kind, old_slug) in redirect_by_key:
             counts["redirects_updated"] += 1
         else:
@@ -969,15 +965,23 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if has_updated:
                 page.updated_at = updated_at
 
-        for kind, old_slug, new_slug, created_field in validated_redirects:
+        for kind, old_slug, new_slug, is_manual, enabled, created_field in validated_redirects:
             key = (kind, old_slug)
             redirect = redirect_by_key.get(key)
             if redirect is None:
-                redirect = models.SlugRedirect(kind=kind, old_slug=old_slug, new_slug=new_slug)
+                redirect = models.SlugRedirect(
+                    kind=kind,
+                    old_slug=old_slug,
+                    new_slug=new_slug,
+                    is_manual=is_manual,
+                    enabled=enabled,
+                )
                 db.add(redirect)
                 redirect_by_key[key] = redirect
             else:
                 redirect.new_slug = new_slug
+                redirect.is_manual = is_manual
+                redirect.enabled = enabled
             has_created, created_at = created_field
             if has_created:
                 redirect.created_at = created_at

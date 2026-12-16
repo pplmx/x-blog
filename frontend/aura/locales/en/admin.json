@@ -18,6 +18,7 @@
 			"readers": "Readers",
 			"newsletter": "Newsletter",
 			"pages": "Pages",
+			"redirects": "Slug redirects",
 			"security": "Security"
 		},
 		"settings": {

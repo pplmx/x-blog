@@ -267,7 +267,15 @@ async def record_slug_redirect(db: AsyncSession, kind: str, old_slug: str, new_s
     if row is not None:
         row.new_slug = new_slug
     else:
-        db.add(models.SlugRedirect(kind=kind, old_slug=old_slug, new_slug=new_slug))
+        db.add(
+            models.SlugRedirect(
+                kind=kind,
+                old_slug=old_slug,
+                new_slug=new_slug,
+                is_manual=False,
+                enabled=True,
+            )
+        )
     await db.flush()
 
 
@@ -283,7 +291,9 @@ async def resolve_slug_redirect(db: AsyncSession, kind: str, old_slug: str) -> s
         (
             await db.execute(
                 select(models.SlugRedirect).where(
-                    models.SlugRedirect.kind == kind, models.SlugRedirect.old_slug == old_slug
+                    models.SlugRedirect.kind == kind,
+                    models.SlugRedirect.old_slug == old_slug,
+                    models.SlugRedirect.enabled.is_(True),
                 )
             )
         )

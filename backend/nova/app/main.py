@@ -42,6 +42,7 @@ from app.routers import (
     push,
     reader,
     readers,
+    redirects,
     search,
     series,
     site,
@@ -318,6 +319,7 @@ app.include_router(vitals.router)
 app.include_router(admin.router)
 app.include_router(audit.router)
 app.include_router(content_health.router)
+app.include_router(redirects.router)
 app.include_router(upload.router)
 app.include_router(push.router)
 app.include_router(admin_push.router)
