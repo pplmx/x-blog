@@ -108,7 +108,7 @@ function printPage() {
 				</header>
 
 				<div :lang="post.language" class="prose-config print-content">
-					<MarkdownContent :content="post.content" />
+					<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
 				</div>
 			</article>
 		</div>

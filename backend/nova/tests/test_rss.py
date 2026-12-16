@@ -145,6 +145,36 @@ async def test_rss_full_feed_keeps_tags_balanced_with_void_elements(client, auth
     assert rendered.count("<p>") == rendered.count("</p>"), rendered
 
 
+async def test_full_feeds_keep_absolute_original_images_without_srcset(client, auth_headers, monkeypatch):
+    """Full-content feeds keep the original uploaded image URL, absolutized for
+    standalone readers, and never emit derivative-only srcset markup."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "site_url", "https://blog.example.com")
+    url = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.jpg"
+    await client.post(
+        "/api/posts",
+        json={
+            "title": "Responsive Feed Image",
+            "slug": "responsive-feed-image",
+            "content": f"![Diagram]({url})",
+            "published": True,
+        },
+        headers=auth_headers,
+    )
+
+    rss = await client.get("/rss/feed.xml?full=true")
+    assert rss.status_code == 200
+    assert f'src="https://blog.example.com{url}"' in rss.text
+    assert "srcset" not in rss.text
+    assert "-w480" not in rss.text
+
+    atom = await client.get("/rss/atom.xml")
+    assert atom.status_code == 200
+    assert f'src="https://blog.example.com{url}"' in atom.text
+    assert "srcset" not in atom.text
+
+
 async def test_atom_feed_renders_markdown_as_html(client, auth_headers):
     """Atom full-content feed also renders markdown to sanitized HTML."""
     await client.post(

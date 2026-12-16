@@ -120,7 +120,7 @@ useHead(() =>
 			</p>
 			<!-- Page bodies go through the same markdown pipeline as posts, so
            code/math/mermaid/images all render consistently. -->
-			<MarkdownContent :content="page?.content ?? ''" />
+			<MarkdownContent :content="page?.content ?? ''" :image-metadata="page?.image_metadata" />
 		</article>
 	</div>
 </template>

@@ -158,7 +158,7 @@ async function load() {
 			</div>
 
 			<div v-if="post.content" class="prose-config">
-				<MarkdownContent :content="post.content" />
+				<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
 			</div>
 
 			<footer

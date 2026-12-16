@@ -15,6 +15,7 @@ from app.database import get_db
 from app.emailer import send_guest_thread_confirm_email
 from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.middleware import get_logger
+from app.routers import upload as upload_module
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
 from app.services import posts as posts_service
 from app.services import translations as translations_service
@@ -153,6 +154,7 @@ async def get_post(
         response.headers["Deprecation"] = "true"
         response.headers["Link"] = f'</api/posts/{post.slug}>; rel="canonical"'
     detail = schemas.PostDetail.model_validate(post)
+    detail.image_metadata = upload_module.image_metadata_for_content(post.content)
     detail.translations = [
         schemas.PublicTranslationLink.model_validate(translation)
         for translation in await translations_service.public_translations(db, post)

@@ -21,7 +21,14 @@
 import "katex/dist/katex.min.css";
 import { type ComponentPublicInstance, computed, nextTick, onMounted, ref, watch } from "vue";
 import { escapeHtml, highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
-import { loadPurify, sanitizeHtml, sanitizeUrl, useMarkdown } from "~~/composables/useMarkdown";
+import {
+	type ImageMetadataMap,
+	loadPurify,
+	resolveResponsiveImage,
+	sanitizeHtml,
+	sanitizeUrl,
+	useMarkdown,
+} from "~~/composables/useMarkdown";
 
 // Image-lightbox wiring: every `<img>` the post body
 // renders becomes a click target for MarkdownLightbox, so readers can inspect
@@ -34,10 +41,13 @@ interface MarkdownContentProps {
 	content: string;
 	/** Base URL for sanitising links (defaults to window.location.hostname on client). */
 	baseUrl?: string;
+	/** Responsive metadata for local uploaded images, keyed by original URL. */
+	imageMetadata?: ImageMetadataMap;
 }
 
 const props = withDefaults(defineProps<MarkdownContentProps>(), {
 	baseUrl: "",
+	imageMetadata: () => ({}),
 });
 
 // Re-process whenever content changes.
@@ -50,7 +60,18 @@ const purifyReady = ref(false);
 const segments = computed(() => {
 	void purifyReady.value;
 	const { segments: raw } = useMarkdown(props.content);
-	return raw.map((s) => (s.type === "html" ? { ...s, html: sanitizeHtml(s.html) } : s));
+	return raw.map((s) => {
+		if (s.type === "html") return { ...s, html: sanitizeHtml(s.html) };
+		if (s.type === "image") {
+			const resolved = resolveResponsiveImage(
+				s.src,
+				{ width: s.width, height: s.height },
+				props.imageMetadata,
+			);
+			return { ...s, width: resolved.width, height: resolved.height, sources: resolved.sources };
+		}
+		return s;
+	});
 });
 
 onMounted(async () => {
@@ -614,7 +635,27 @@ function lineNumbers(code: string): number[] {
 				data-testid="markdown-image-trigger"
 				@click="openLightbox(seg.key)"
 			>
+				<picture v-if="seg.sources.length" class="block">
+					<source
+						v-for="source in seg.sources"
+						:key="source.type"
+						:type="source.type"
+						:srcset="source.srcset"
+						:sizes="source.sizes"
+					/>
+					<img
+						:src="sanitizeUrl(seg.src)"
+						:alt="seg.alt ?? ''"
+						:width="seg.width"
+						:height="seg.height"
+						class="bg-gray-100 dark:bg-gray-800"
+						loading="lazy"
+						decoding="async"
+						referrerpolicy="no-referrer"
+					/>
+				</picture>
 				<img
+					v-else
 					:src="sanitizeUrl(seg.src)"
 					:alt="seg.alt ?? ''"
 					:width="seg.width"
@@ -785,6 +826,10 @@ function lineNumbers(code: string): number[] {
 
 .markdown-content :deep(img) {
 	@apply rounded-xl my-8 mx-auto max-w-full h-auto shadow-md;
+}
+
+.markdown-content :deep(picture) {
+	@apply block;
 }
 
 .markdown-content :deep(hr) {

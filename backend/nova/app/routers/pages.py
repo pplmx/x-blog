@@ -30,6 +30,7 @@ from app.conditional import conditional_json
 from app.config import ContentLanguage
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.routers import upload as upload_module
 from app.schemas import IdInt
 from app.services import page_translations
 from app.services import series as series_service
@@ -44,6 +45,7 @@ def _admin_page_detail(
 ) -> schemas.AdminPageDetail:
     detail = schemas.AdminPageDetail.model_validate(page)
     detail.translations = [schemas.AdminPageTranslationItem.model_validate(item) for item in translations]
+    detail.image_metadata = upload_module.image_metadata_for_content(page.content)
     return detail
 
 
@@ -93,6 +95,7 @@ async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depe
                 )
         raise HTTPException(status_code=404, detail="Page not found")
     detail = schemas.PagePublic.model_validate(page)
+    detail.image_metadata = upload_module.image_metadata_for_content(page.content)
     detail.translations = [
         schemas.PublicTranslationLink.model_validate(translation)
         for translation in await page_translations.public_page_translations(db, page)

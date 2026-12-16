@@ -151,7 +151,7 @@ function retry() {
 			</div>
 
 			<div v-if="post.content" :lang="post.language" class="prose-config">
-				<MarkdownContent :content="post.content" />
+				<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
 			</div>
 
 			<footer

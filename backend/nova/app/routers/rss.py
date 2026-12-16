@@ -208,12 +208,29 @@ class _FeedSanitizer(HTMLParser):
 
     `convert_charrefs=False` keeps entity references intact so character
     refs in the source content aren't double-escaped.
+
+    ``site_url`` rewrites root-relative image ``src`` values to absolute URLs
+    for feed readers (which have no page origin to resolve them against). The
+    original upload URL is kept intact; responsive ``srcset`` attributes are
+    not allowed through.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, site_url: str | None = None) -> None:
         super().__init__(convert_charrefs=False)
         self.out: list[str] = []
         self._stack: list[str] = []
+        self._site_url = site_url.rstrip("/") if site_url else None
+
+    def _attrs(self, attrs: list) -> list:
+        allowed = _safe_attrs(attrs)
+        if not self._site_url:
+            return allowed
+        absolute = []
+        for key, value in allowed:
+            if key == "src" and value.startswith("/") and not value.startswith("//"):
+                value = f"{self._site_url}{value}"
+            absolute.append((key, value))
+        return absolute
 
     # Void (empty) elements have no closing tag per HTML5. HTMLParser reports
     # `<br>`/`<hr>`/`<img>` as handle_starttag (not handle_startendtag), so
@@ -226,7 +243,7 @@ class _FeedSanitizer(HTMLParser):
         if tag in _ALLOWED_TAGS:
             if tag not in self._VOID_TAGS:
                 self._stack.append(tag)
-            allowed = _safe_attrs(attrs)
+            allowed = self._attrs(attrs)
             attr_str = "".join(f' {k}="{escape(v, {"&": "&amp;", '"': "&quot;"})}"' for k, v in allowed)
             self.out.append(f"<{tag}{attr_str}>")
         else:
@@ -240,7 +257,7 @@ class _FeedSanitizer(HTMLParser):
 
     def handle_startendtag(self, tag: str, attrs: list) -> None:
         if tag in _ALLOWED_TAGS:
-            allowed = _safe_attrs(attrs)
+            allowed = self._attrs(attrs)
             attr_str = "".join(f' {k}="{escape(v, {"&": "&amp;", '"': "&quot;"})}"' for k, v in allowed)
             self.out.append(f"<{tag}{attr_str}/>")
 
@@ -263,13 +280,18 @@ class _FeedSanitizer(HTMLParser):
         pass
 
 
-def _feed_content_html(content: str) -> str:
-    """Render a post's Markdown to sanitized HTML for full-content feeds."""
+def _feed_content_html(content: str, site_url: str | None = None) -> str:
+    """Render a post's Markdown to sanitized HTML for full-content feeds.
+
+    Feeds keep the original image URL (never derivative-only ``srcset``
+    output); when ``site_url`` is supplied, root-relative image sources are
+    made absolute so standalone feed readers can load them.
+    """
     # "footnotes": an author's [^1]/[^1]: citation markers render as
     # a backlinked reference list instead of leaking literal [^1] text into the
     # feed (mirrors the frontend marked footnote extension in useMarkdown.ts).
     html = md.markdown(content, extensions=["fenced_code", "tables", "nl2br", "footnotes"])
-    sanitizer = _FeedSanitizer()
+    sanitizer = _FeedSanitizer(site_url)
     sanitizer.feed(html)
     sanitizer.close()
     return "".join(sanitizer.out)
@@ -309,7 +331,7 @@ def generate_rss_feed(
         if full_content:
             # Full content RSS — render markdown to sanitized HTML so feed
             # readers show the article, not literal markdown syntax.
-            content = f"<content:encoded>{_cdata(_feed_content_html(post.content))}</content:encoded>"
+            content = f"<content:encoded>{_cdata(_feed_content_html(post.content, site_url))}</content:encoded>"
             items.append(f"""<item>
         <title>{_cdata(post.title)}</title>
         <link>{escape(link)}</link>
@@ -622,7 +644,7 @@ async def get_atom_feed(
         # Same policy as the RSS pubDate: a scheduled post's <published> is its
         # publish_at, never the draft's created_at.
         published = rss_service.effective_publish_ts(post).strftime("%Y-%m-%dT%H:%M:%SZ")
-        content = _feed_content_html(post.content)
+        content = _feed_content_html(post.content, site_url)
         link = f"{site_url}/posts/{post.slug}"
         items.append(f"""<entry>
         <title>{escape(post.title)}</title>

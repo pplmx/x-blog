@@ -28,6 +28,7 @@ from app.limiter import (
     limiter,
 )
 from app.repositories.settings import KNOWN_BOOLEAN_SETTINGS, canonical_boolean_setting
+from app.routers import upload as upload_module
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
@@ -46,6 +47,7 @@ from app.schemas import (
     PostRevisionDetail,
     PostRevisionSummary,
     PostUpdate,
+    UploadImageMetadata,
 )
 from app.services import admin as admin_service
 from app.services import markdown_export, markdown_import
@@ -624,6 +626,7 @@ class AdminPostDetail(BaseModel):
     updated_at: str | None = None
     translation_group_key: str | None = None
     translations: list[AdminPostTranslationItem] = []
+    image_metadata: dict[str, UploadImageMetadata] = {}
 
 
 class AdminCalendarItem(BaseModel):
@@ -780,6 +783,7 @@ async def admin_get_post(
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
         "translation_group_key": post.translation_group_key,
         "translations": translations,
+        "image_metadata": upload_module.image_metadata_for_content(post.content),
     }
 
 

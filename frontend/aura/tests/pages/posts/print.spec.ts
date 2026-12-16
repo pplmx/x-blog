@@ -94,8 +94,9 @@ async function mountPrintPage({
 					props: ["icon"],
 				},
 				MarkdownContent: {
+					name: "MarkdownContent",
 					template: '<div class="markdown-content"><div v-html="content"></div></div>',
-					props: ["content"],
+					props: ["content", "imageMetadata"],
 				},
 			},
 		},
@@ -142,6 +143,22 @@ describe("Print / PDF view", () => {
 		const content = wrapper.find(".markdown-content");
 		expect(content.exists()).toBe(true);
 		expect(content.text()).toContain("Introduction");
+	});
+
+	it("forwards image metadata to the markdown renderer", async () => {
+		const image_metadata = {
+			"/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.png": {
+				url: "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.png",
+				width: 1000,
+				height: 500,
+				derivatives: [],
+			},
+		};
+		const wrapper = await mountPrintPage({
+			post: { ...mockPost, image_metadata } as typeof mockPost,
+		});
+		const markdown = wrapper.findComponent({ name: "MarkdownContent" });
+		expect(markdown.props("imageMetadata")).toEqual(image_metadata);
 	});
 
 	it("shows the CJK-aware reading time", async () => {

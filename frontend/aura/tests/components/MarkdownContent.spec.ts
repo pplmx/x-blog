@@ -76,9 +76,9 @@ vi.mock("~/components/Icon.vue", () => ({
 import MarkdownContent from "~~/components/MarkdownContent.vue";
 
 // --- Helper: mount component with given content ---
-function mountMarkdown(content: string) {
+function mountMarkdown(content: string, props: Record<string, unknown> = {}) {
 	return mount(MarkdownContent, {
-		props: { content },
+		props: { content, ...props },
 		global: {
 			stubs: {
 				Icon: {
@@ -680,6 +680,94 @@ describe("MarkdownContent", () => {
 			const lineNumberDivs = lineNumberContainer.findAll("div");
 			expect(lineNumberDivs.length).toBe(1);
 			expect(lineNumberDivs[0].text().trim()).toBe("1");
+		});
+	});
+
+	describe("Responsive local images", () => {
+		const upload = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.jpg";
+		const webp480 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w480.webp";
+		const webp960 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w960.webp";
+		const avif480 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w480.avif";
+		const imageMetadata = {
+			[upload]: {
+				url: upload,
+				width: 1000,
+				height: 500,
+				derivatives: [
+					{ url: webp480, format: "webp", width: 480, height: 240, size: 40 },
+					{ url: avif480, format: "avif", width: 480, height: 240, size: 30 },
+					{ url: webp960, format: "webp", width: 960, height: 480, size: 80 },
+				],
+			},
+		};
+
+		it("renders picture sources, sizes, dimensions and preserves the original fallback", async () => {
+			const wrapper = mountMarkdown(`![Diagram](${upload}?w=1000&h=500)`, { imageMetadata });
+			await flushPromises();
+			const picture = wrapper.find("picture");
+			expect(picture.exists()).toBe(true);
+			const sources = wrapper.findAll("picture source");
+			expect(sources.map((s) => s.attributes("type"))).toEqual(["image/avif", "image/webp"]);
+			expect(sources[0]?.attributes("srcset")).toBe(`${avif480} 480w`);
+			expect(sources[1]?.attributes("srcset")).toBe(`${webp480} 480w, ${webp960} 960w`);
+			for (const source of sources) {
+				expect(source.attributes("sizes")).toBe("(max-width: 896px) calc(100vw - 2rem), 896px");
+			}
+			const img = wrapper.find("img");
+			expect(img.attributes("src")).toBe(`${upload}?w=1000&h=500`);
+			expect(img.attributes("width")).toBe("1000");
+			expect(img.attributes("height")).toBe("500");
+			expect(img.attributes("alt")).toBe("Diagram");
+			expect(img.attributes("loading")).toBe("lazy");
+			expect(img.attributes("decoding")).toBe("async");
+		});
+
+		it("emits intrinsic dimensions from metadata when the URL carries none", async () => {
+			const wrapper = mountMarkdown(`![Diagram](${upload})`, { imageMetadata });
+			await flushPromises();
+			const img = wrapper.find("img");
+			expect(img.attributes("width")).toBe("1000");
+			expect(img.attributes("height")).toBe("500");
+		});
+
+		it("keeps the lightbox on the full original image", async () => {
+			const wrapper = mountMarkdown(`![Diagram](${upload}?w=1000&h=500)`, { imageMetadata });
+			await flushPromises();
+			await wrapper.find('[data-testid="markdown-image-trigger"]').trigger("click");
+			await flushPromises();
+			expect(document.querySelector('[data-testid="lightbox-image"]')?.getAttribute("src")).toBe(
+				`${upload}?w=1000&h=500`,
+			);
+			document.body.innerHTML = "";
+			document.body.style.overflow = "";
+		});
+
+		it("falls back to the original img when metadata or derivatives are absent", async () => {
+			const withoutMeta = mountMarkdown(`![Diagram](${upload}?w=1000&h=500)`);
+			await flushPromises();
+			expect(withoutMeta.find("picture").exists()).toBe(false);
+			expect(withoutMeta.find("source").exists()).toBe(false);
+			expect(withoutMeta.find("img").attributes("src")).toBe(`${upload}?w=1000&h=500`);
+			expect(withoutMeta.find("img").attributes("width")).toBe("1000");
+
+			const missingDerivatives = mountMarkdown(`![Diagram](${upload})`, {
+				imageMetadata: { [upload]: { ...imageMetadata[upload], derivatives: [] } },
+			});
+			await flushPromises();
+			expect(missingDerivatives.find("picture").exists()).toBe(false);
+			expect(missingDerivatives.find("source").exists()).toBe(false);
+		});
+
+		it("leaves external images unchanged even when metadata is supplied", async () => {
+			const wrapper = mountMarkdown("![Ext](https://cdn.example.com/ext.jpg)", {
+				imageMetadata,
+			});
+			await flushPromises();
+			expect(wrapper.find("picture").exists()).toBe(false);
+			expect(wrapper.find("source").exists()).toBe(false);
+			const img = wrapper.find("img");
+			expect(img.attributes("src")).toBe("https://cdn.example.com/ext.jpg");
+			expect(img.attributes("width")).toBeUndefined();
 		});
 	});
 

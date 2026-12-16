@@ -49,6 +49,20 @@ and the available derivative metadata.
 - **Metadata source**: dimensions, derivatives, and storage totals are derived
   from the files beside the original (no database migration).
 
+## Rendered Markdown
+
+Read payloads that carry Markdown bodies (`/api/posts/{slug}`,
+`/api/pages/{slug}`, previews and admin post details) include an
+`image_metadata` map keyed by the canonical original upload URL. The frontend
+renderer uses it to emit `<picture>` AVIF/WebP `srcset` sources with `sizes`
+matched to the article column while keeping the original URL as the `<img>`
+fallback and lightbox target. Only derivatives listed by the backend are
+advertised, so missing/deleted derivatives and external URLs fall back to the
+original image without broken candidates. Width/height attributes come from
+the explicit `?w=&h=` markup when present, otherwise from the original file's
+dimensions. Feeds keep the original image URL (absolutized against `SITE_URL`)
+and never emit `srcset`; print and preview pages share the same renderer.
+
 ## Backfill command
 
 Existing uploads can be backfilled idempotently with the filesystem-only CLI:

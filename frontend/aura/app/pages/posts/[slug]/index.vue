@@ -1031,7 +1031,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					class="prose-config"
 					@mouseup="highlight.onMouseUp"
 				>
-					<MarkdownContent :content="post.content" />
+					<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
 				</div>
 
 				<!-- Select-to-highlight toolbar: appears at the

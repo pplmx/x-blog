@@ -4859,6 +4859,10 @@ export interface components {
             created_at?: string | null;
             /** Id */
             id: number;
+            /** Image Metadata */
+            image_metadata?: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
             /**
              * Language
              * @enum {string}
@@ -4957,6 +4961,13 @@ export interface components {
             excerpt?: string | null;
             /** Id */
             id: number;
+            /**
+             * Image Metadata
+             * @default {}
+             */
+            image_metadata: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
             /**
              * Language
              * @enum {string}
@@ -6836,6 +6847,10 @@ export interface components {
         PagePublic: {
             /** Content */
             content: string;
+            /** Image Metadata */
+            image_metadata?: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
             /**
              * Language
              * @enum {string}
@@ -6920,6 +6935,10 @@ export interface components {
             excerpt?: string | null;
             /** Id */
             id: number;
+            /** Image Metadata */
+            image_metadata?: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
             /**
              * Language
              * @enum {string}
@@ -7047,6 +7066,10 @@ export interface components {
             excerpt?: string | null;
             /** Id */
             id: number;
+            /** Image Metadata */
+            image_metadata?: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
             /**
              * Language
              * @enum {string}
@@ -8850,6 +8873,24 @@ export interface components {
             width?: number | null;
             /** Year */
             year: number;
+        };
+        /**
+         * UploadImageMetadata
+         * @description Responsive sources and intrinsic size for one local uploaded image.
+         *
+         *     Keyed in read payloads by the original's canonical ``/static/uploads/...``
+         *     path so the Markdown renderer can emit ``<picture>`` sources without
+         *     guessing at derivative existence or original dimensions.
+         */
+        UploadImageMetadata: {
+            /** Derivatives */
+            derivatives?: components["schemas"]["UploadDerivativeInfo"][];
+            /** Height */
+            height?: number | null;
+            /** Url */
+            url: string;
+            /** Width */
+            width?: number | null;
         };
         /**
          * UploadImageResponse

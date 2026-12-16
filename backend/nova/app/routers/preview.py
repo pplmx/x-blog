@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.database import get_db
 from app.limiter import RATE_LIMIT_PREVIEW_OPEN, limiter, preview_open_rate_key
+from app.routers import upload as upload_module
 from app.services import post_preview as post_preview_service
 
 router = APIRouter(prefix="/api/preview", tags=["preview"])
@@ -35,4 +36,6 @@ async def get_preview_post(
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Referrer-Policy"] = "no-referrer"
-    return post
+    detail = schemas.Post.model_validate(post)
+    detail.image_metadata = upload_module.image_metadata_for_content(post.content)
+    return detail

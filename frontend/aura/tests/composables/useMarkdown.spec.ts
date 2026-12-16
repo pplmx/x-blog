@@ -2,8 +2,11 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
 	addSafeLinkAttrs,
 	commentMarkdownToHtml,
+	type ImageMetadataMap,
 	markdownToHtml,
 	regexSanitize,
+	RESPONSIVE_IMAGE_SIZES,
+	resolveResponsiveImage,
 	type Segment,
 	sanitizeHtml,
 	sanitizeUrl,
@@ -656,6 +659,111 @@ describe("commentMarkdownToHtml ", () => {
 		const second = commentMarkdownToHtml(payload);
 		expect(second).toBe(first);
 		expect(second).not.toContain("<script>");
+	});
+});
+
+describe("responsive local images", () => {
+	const upload = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.jpg";
+	const webp480 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w480.webp";
+	const webp960 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w960.webp";
+	const avif480 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w480.avif";
+	const avif960 = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001-w960.avif";
+
+	function metadata(overrides: Partial<ImageMetadataMap[string]> = {}): ImageMetadataMap {
+		return {
+			[upload]: {
+				url: upload,
+				width: 1000,
+				height: 500,
+				derivatives: [
+					{ url: webp960, format: "webp", width: 960, height: 480, size: 100 },
+					{ url: avif480, format: "avif", width: 480, height: 240, size: 50 },
+					{ url: webp480, format: "webp", width: 480, height: 240, size: 40 },
+					{ url: avif960, format: "avif", width: 960, height: 480, size: 90 },
+				],
+				...overrides,
+			},
+		};
+	}
+
+	it("maps available derivatives into sorted AVIF/WebP sources with sizes", () => {
+		const result = resolveResponsiveImage(
+			`${upload}?w=1000&h=500`,
+			{ width: 1000, height: 500 },
+			metadata(),
+		);
+		expect(result.width).toBe(1000);
+		expect(result.height).toBe(500);
+		expect(result.sources).toEqual([
+			{
+				type: "image/avif",
+				srcset: `${avif480} 480w, ${avif960} 960w`,
+				sizes: RESPONSIVE_IMAGE_SIZES,
+			},
+			{
+				type: "image/webp",
+				srcset: `${webp480} 480w, ${webp960} 960w`,
+				sizes: RESPONSIVE_IMAGE_SIZES,
+			},
+		]);
+	});
+
+	it("never advertises a derivative wider than the original", () => {
+		const result = resolveResponsiveImage(
+			upload,
+			{},
+			{
+				[upload]: {
+					...metadata()[upload],
+					width: 800,
+					height: 400,
+				},
+			},
+		);
+		const srcsets = result.sources.map((s) => s.srcset).join(" ");
+		expect(srcsets).toContain("480w");
+		expect(srcsets).not.toContain("960w");
+		expect(result.width).toBe(800);
+		expect(result.height).toBe(400);
+	});
+
+	it("falls back to the original when derivatives are missing or partial", () => {
+		const noDerivatives = resolveResponsiveImage(
+			upload,
+			{ width: 1000, height: 500 },
+			metadata({
+				derivatives: [],
+			}),
+		);
+		expect(noDerivatives).toEqual({ width: 1000, height: 500, sources: [] });
+
+		const onlyWebp = resolveResponsiveImage(
+			upload,
+			{ width: 1000, height: 500 },
+			metadata({
+				derivatives: [{ url: webp480, format: "webp", width: 480, height: 240, size: 40 }],
+			}),
+		);
+		expect(onlyWebp.sources).toHaveLength(1);
+		expect(onlyWebp.sources[0]?.type).toBe("image/webp");
+	});
+
+	it("returns no metadata sources when the map is absent or the URL is external", () => {
+		const withoutMeta = resolveResponsiveImage(`${upload}?w=1000&h=500`, {
+			width: 1000,
+			height: 500,
+		});
+		expect(withoutMeta).toEqual({ width: 1000, height: 500, sources: [] });
+
+		const external = "https://cdn.example.com/photo.jpg";
+		const result = resolveResponsiveImage(
+			external,
+			{},
+			{
+				[external]: metadata()[upload]!,
+			},
+		);
+		expect(result).toEqual({ width: undefined, height: undefined, sources: [] });
 	});
 });
 

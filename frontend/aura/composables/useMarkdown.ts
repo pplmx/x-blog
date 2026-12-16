@@ -189,6 +189,111 @@ function imageUrlDimensions(src: string): { width?: number; height?: number } {
 	}
 }
 
+// --- Responsive local uploads ---
+
+/**
+ * Source sizes for the article reading column (Tailwind max-w-4xl = 896px),
+ * leaving a 1rem gutter on each side of narrow viewports.
+ */
+export const RESPONSIVE_IMAGE_SIZES = "(max-width: 896px) calc(100vw - 2rem), 896px";
+
+const LOCAL_UPLOAD_PATH_RE = /^\/static\/uploads\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.[a-z]+$/;
+
+export interface ImageDerivative {
+	url: string;
+	format: string;
+	width: number;
+	height?: number | null;
+	size?: number;
+}
+
+export interface ImageMetadata {
+	url?: string;
+	width?: number | null;
+	height?: number | null;
+	derivatives?: ImageDerivative[] | null;
+}
+
+export type ImageMetadataMap = Record<string, ImageMetadata>;
+
+export interface ResponsiveImageSource {
+	type: "image/avif" | "image/webp";
+	srcset: string;
+	sizes: string;
+}
+
+export interface ResolvedImage {
+	width?: number;
+	height?: number;
+	sources: ResponsiveImageSource[];
+}
+
+function positiveDimension(value: unknown): number | undefined {
+	if (value === null || value === undefined || value === "") return undefined;
+	const parsed = Number(value);
+	if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+	return Math.round(parsed);
+}
+
+/** Canonical local upload path (query/hash stripped), or null for anything else. */
+export function localUploadPath(src: string): string | null {
+	const path = (src.split(/[?#]/, 1)[0] ?? "").trim();
+	return LOCAL_UPLOAD_PATH_RE.test(path) ? path : null;
+}
+
+/**
+ * Map one image segment to responsive sources using backend metadata.
+ *
+ * External images and local images without metadata return no sources, so the
+ * caller keeps the original `<img>` unchanged. Derivatives flagged wider than
+ * the original are dropped defensively (uploads should never emit them), and
+ * dimensions fall back from authored/URL values to metadata.
+ */
+export function resolveResponsiveImage(
+	src: string,
+	dimensions: { width?: number; height?: number } = {},
+	metadata?: ImageMetadataMap | null,
+): ResolvedImage {
+	const explicitWidth = positiveDimension(dimensions.width);
+	const explicitHeight = positiveDimension(dimensions.height);
+	const path = localUploadPath(src);
+	const meta = path && metadata ? (metadata[path] ?? metadata[src]) : undefined;
+	const metadataWidth = positiveDimension(meta?.width);
+	const metadataHeight = positiveDimension(meta?.height);
+	const width = explicitWidth ?? metadataWidth;
+	const height = explicitHeight ?? metadataHeight;
+	if (!path || !meta?.derivatives?.length) return { width, height, sources: [] };
+
+	const originalWidth = metadataWidth ?? explicitWidth;
+	const byFormat = new Map<"avif" | "webp", Map<number, string>>();
+	for (const derivative of meta.derivatives) {
+		const format = derivative.format?.toLowerCase();
+		if (format !== "avif" && format !== "webp") continue;
+		const derivativeWidth = positiveDimension(derivative.width);
+		if (!derivativeWidth) continue;
+		if (originalWidth !== undefined && derivativeWidth > originalWidth) continue;
+		const url = sanitizeUrl(derivative.url);
+		if (url === "#" || !url.startsWith("/static/uploads/")) continue;
+		const formats = byFormat.get(format) ?? new Map<number, string>();
+		if (!formats.has(derivativeWidth)) formats.set(derivativeWidth, url);
+		byFormat.set(format, formats);
+	}
+
+	const sources: ResponsiveImageSource[] = [];
+	for (const format of ["avif", "webp"] as const) {
+		const entries = [...(byFormat.get(format) ?? new Map<number, string>()).entries()].sort(
+			(a, b) => a[0] - b[0],
+		);
+		if (entries.length === 0) continue;
+		sources.push({
+			type: `image/${format}`,
+			srcset: entries.map(([entryWidth, url]) => `${url} ${entryWidth}w`).join(", "),
+			sizes: RESPONSIVE_IMAGE_SIZES,
+		});
+	}
+	return { width, height, sources };
+}
+
 function extractImages(
 	content: string,
 	keygen: { v: number },

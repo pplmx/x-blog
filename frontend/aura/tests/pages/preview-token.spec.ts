@@ -42,7 +42,8 @@ const stubs = {
 	CoverArt: { template: '<div class="cover-stub" />' },
 	NuxtLink: { template: "<a><slot /></a>" },
 	MarkdownContent: {
-		props: ["content"],
+		name: "MarkdownContent",
+		props: ["content", "imageMetadata"],
 		template: '<div class="markdown-stub">{{ content }}</div>',
 	},
 };
@@ -102,6 +103,27 @@ describe("Token preview page", () => {
 		expect(head().meta).toContainEqual({ name: "robots", content: "noindex, nofollow" });
 		expect(head().meta).toContainEqual({ name: "referrer", content: "no-referrer" });
 		expect(mockSetResponseStatus).not.toHaveBeenCalled();
+	});
+
+	it("forwards image metadata to the markdown renderer", async () => {
+		const image_metadata = {
+			"/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.png": {
+				url: "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.png",
+				width: 1000,
+				height: 500,
+				derivatives: [],
+			},
+		};
+		mockUsePreviewPost.mockReturnValue({
+			data: ref({ ...post, image_metadata }),
+			pending: ref(false),
+			error: ref(null),
+			refresh: vi.fn(),
+		});
+
+		const wrapper = await mountPreview();
+		const markdown = wrapper.findComponent({ name: "MarkdownContent" });
+		expect(markdown.props("imageMetadata")).toEqual(image_metadata);
 	});
 
 	it("shows the invalid/expired state when the token cannot be resolved", async () => {

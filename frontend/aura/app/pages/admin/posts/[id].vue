@@ -1800,7 +1800,10 @@ function handleFileInput(e: Event) {
                    editor shows raw markdown source and misleads the author.
                    MarkdownContent (auto-imported) is exactly the component
                    /posts/[slug] uses. -->
-							<MarkdownContent :content="formData.content || ''" />
+							<MarkdownContent
+								:content="formData.content || ''"
+								:image-metadata="existingPost?.image_metadata"
+							/>
 						</div>
 					</div>
 					<textarea

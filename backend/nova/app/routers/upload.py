@@ -53,6 +53,7 @@ from app.schemas import (
     UploadBatchDeleteRequest,
     UploadDerivativeInfo,
     UploadFileInfo,
+    UploadImageMetadata,
     UploadImageResponse,
     UploadListResponse,
     UploadPostRef,
@@ -236,6 +237,43 @@ def _derivative_infos(
             )
         )
     return infos
+
+
+def image_metadata_for_content(content: str | None) -> dict[str, UploadImageMetadata]:
+    """Resolve local uploaded-image metadata for Markdown content.
+
+    Read payloads (posts, pages, previews) carry this map so the renderer can
+    emit responsive ``<picture>`` sources from derivatives that actually exist
+    on disk — without exposing nonexistent URLs or guessing original
+    dimensions. Only strict upload paths under ``STATIC_DIR/uploads`` are
+    resolved; external URLs never appear and simply fall back to the original
+    image in the renderer.
+    """
+    if not content:
+        return {}
+    metadata: dict[str, UploadImageMetadata] = {}
+    for year, month, filename in _UPLOAD_URL_RE.findall(content):
+        if not (_YEAR_RE.match(year) and _MONTH_RE.match(month) and _FILENAME_RE.match(filename)):
+            continue
+        url = f"/static/uploads/{year}/{month}/{filename}"
+        if url in metadata:
+            continue
+        filepath = STATIC_DIR / "uploads" / year / month / filename
+        if not filepath.is_file():
+            continue
+        width = height = None
+        try:
+            with Image.open(filepath) as image:
+                width, height = image.size
+        except OSError, ValueError:
+            pass  # best-effort dimensions; still expose any derivatives on disk
+        metadata[url] = UploadImageMetadata(
+            url=url,
+            width=width,
+            height=height,
+            derivatives=_derivative_infos(filepath, year, month, width, height),
+        )
+    return metadata
 
 
 def _upload_file_info(

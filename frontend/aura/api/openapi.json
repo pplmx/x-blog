@@ -467,6 +467,13 @@
             "title": "Id",
             "type": "integer"
           },
+          "image_metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UploadImageMetadata"
+            },
+            "title": "Image Metadata",
+            "type": "object"
+          },
           "language": {
             "enum": [
               "zh",
@@ -721,6 +728,14 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "image_metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UploadImageMetadata"
+            },
+            "default": {},
+            "title": "Image Metadata",
+            "type": "object"
           },
           "language": {
             "enum": [
@@ -4967,6 +4982,13 @@
             "title": "Content",
             "type": "string"
           },
+          "image_metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UploadImageMetadata"
+            },
+            "title": "Image Metadata",
+            "type": "object"
+          },
           "language": {
             "enum": [
               "zh",
@@ -5242,6 +5264,13 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "image_metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UploadImageMetadata"
+            },
+            "title": "Image Metadata",
+            "type": "object"
           },
           "language": {
             "enum": [
@@ -5566,6 +5595,13 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "image_metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UploadImageMetadata"
+            },
+            "title": "Image Metadata",
+            "type": "object"
           },
           "language": {
             "enum": [
@@ -9651,6 +9687,49 @@
           "referenced"
         ],
         "title": "UploadFileInfo",
+        "type": "object"
+      },
+      "UploadImageMetadata": {
+        "description": "Responsive sources and intrinsic size for one local uploaded image.\n\nKeyed in read payloads by the original's canonical ``/static/uploads/...``\npath so the Markdown renderer can emit ``<picture>`` sources without\nguessing at derivative existence or original dimensions.",
+        "properties": {
+          "derivatives": {
+            "items": {
+              "$ref": "#/components/schemas/UploadDerivativeInfo"
+            },
+            "title": "Derivatives",
+            "type": "array"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "UploadImageMetadata",
         "type": "object"
       },
       "UploadImageResponse": {

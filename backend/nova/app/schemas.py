@@ -270,6 +270,30 @@ class PublicTranslationLink(BaseModel):
     title: str
 
 
+class UploadDerivativeInfo(BaseModel):
+    """One width-bounded WebP/AVIF derivative stored beside an original upload."""
+
+    url: str
+    format: str
+    width: int
+    height: int | None = None
+    size: int
+
+
+class UploadImageMetadata(BaseModel):
+    """Responsive sources and intrinsic size for one local uploaded image.
+
+    Keyed in read payloads by the original's canonical ``/static/uploads/...``
+    path so the Markdown renderer can emit ``<picture>`` sources without
+    guessing at derivative existence or original dimensions.
+    """
+
+    url: str
+    width: int | None = None
+    height: int | None = None
+    derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
+
+
 class PageLink(BaseModel):
     """Public page list row (footer/links): identity + language, no body."""
 
@@ -285,6 +309,7 @@ class PagePublic(PageLink):
     content: str
     updated_at: datetime | None = None
     translations: list[PublicTranslationLink] = []
+    image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -312,6 +337,7 @@ class AdminPageDetail(AdminPageRow):
     """Admin page detail: the row plus the full markdown body for editing."""
 
     content: str = ""
+    image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -551,6 +577,7 @@ class Post(PostBase):
     tags: list[Tag] = []
     series: SeriesBrief | None = None
     author: AuthorBrief | None = None
+    image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
     model_config = ConfigDict(from_attributes=True)
 
     @field_validator("author", mode="before")
@@ -600,16 +627,6 @@ class UploadPostRef(BaseModel):
 
     id: int
     title: str
-
-
-class UploadDerivativeInfo(BaseModel):
-    """One width-bounded WebP/AVIF derivative stored beside an original upload."""
-
-    url: str
-    format: str
-    width: int
-    height: int | None = None
-    size: int
 
 
 class UploadImageResponse(BaseModel):
