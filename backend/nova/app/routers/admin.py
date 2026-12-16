@@ -27,6 +27,7 @@ from app.limiter import (
     client_rate_key,
     limiter,
 )
+from app.repositories.settings import KNOWN_BOOLEAN_SETTINGS, canonical_boolean_setting
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
@@ -1573,9 +1574,6 @@ async def admin_reply_comment(
 # A persisted value wins over the env fallback read by the comment-create path;
 # GET returns the effective value for display. Keys are whitelisted so clients
 # can't enumerate or write arbitrary rows (404 for unknown keys).
-KNOWN_BOOLEAN_SETTINGS = {"auto_approve_reader_comments"}
-
-
 class SettingRead(BaseModel):
     key: str
     value: str
@@ -1614,10 +1612,10 @@ async def put_site_setting_ep(
     """Persist a runtime site setting (admin only). Unknown keys / bad values 404/422."""
     if key not in KNOWN_BOOLEAN_SETTINGS:
         raise HTTPException(status_code=404, detail="Unknown setting")
-    normalized = body.value.strip().lower()
-    if normalized not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
-        raise HTTPException(status_code=422, detail="value must be a boolean string")
-    canonical = "true" if normalized in {"1", "true", "yes", "on"} else "false"
+    try:
+        canonical = canonical_boolean_setting(key, body.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     await admin_service.upsert_site_setting(db, key, canonical)
     return SettingRead(key=key, value=canonical)
 

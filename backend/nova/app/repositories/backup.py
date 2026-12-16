@@ -2,34 +2,167 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app import models
+from app import models, schemas
+from app.cache import clear_counter_caches
 from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.search_index import replace_post_search_bigrams
 from app.services import post_lifecycle
 from app.services import translations as translations_service
 
 from ._base import _from_iso, _iso, utc_now_naive
+from .settings import canonical_boolean_setting, upsert_site_setting
 
 _RESTORE_UNSET = object()
+_REDIRECT_KINDS = frozenset({"post", "series", "page"})
+
+
+def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
+    """Strict ISO-8601 parser for new v2 snapshot entities."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be an ISO 8601 string or null")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be a valid ISO 8601 datetime") from exc
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+    return parsed
+
+
+def _snapshot_datetime_field(item: dict, key: str, context: str) -> tuple[bool, datetime | None]:
+    if key not in item:
+        return False, None
+    return True, _parse_snapshot_datetime(item.get(key), f"{context} {key}")
+
+
+def _validated_pages(
+    raw_pages: object,
+) -> list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]:
+    if not isinstance(raw_pages, list):
+        raise ValueError("pages must be a list")
+    seen: set[str] = set()
+    validated: list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]] = []
+    for index, item in enumerate(raw_pages):
+        if not isinstance(item, dict):
+            raise ValueError(f"pages[{index}] must be an object")
+        try:
+            page = schemas.PageCreate.model_validate(item)
+        except ValidationError as exc:
+            message = exc.errors()[0].get("msg", "validation error")
+            raise ValueError(f"pages[{index}] invalid: {message}") from exc
+        if page.slug in seen:
+            raise ValueError(f"Duplicate page slug in snapshot: {page.slug}")
+        seen.add(page.slug)
+        validated.append(
+            (
+                page,
+                _snapshot_datetime_field(item, "created_at", f"pages[{index}]"),
+                _snapshot_datetime_field(item, "updated_at", f"pages[{index}]"),
+            )
+        )
+    return validated
+
+
+def _validated_slug_redirects(
+    raw_redirects: object,
+    existing_rows: list[models.SlugRedirect],
+) -> tuple[
+    list[tuple[str, str, str, tuple[bool, datetime | None]]],
+    dict[tuple[str, str], models.SlugRedirect],
+]:
+    if not isinstance(raw_redirects, list):
+        raise ValueError("slug_redirects must be a list")
+    existing_map = {(row.kind, row.old_slug): row for row in existing_rows}
+    final_map = {(row.kind, row.old_slug): row.new_slug for row in existing_rows}
+    seen: set[tuple[str, str]] = set()
+    validated: list[tuple[str, str, str, tuple[bool, datetime | None]]] = []
+    for index, item in enumerate(raw_redirects):
+        if not isinstance(item, dict):
+            raise ValueError(f"slug_redirects[{index}] must be an object")
+        kind = item.get("kind")
+        old_slug = item.get("old_slug")
+        new_slug = item.get("new_slug")
+        if not isinstance(kind, str) or kind not in _REDIRECT_KINDS:
+            raise ValueError(f"slug_redirects[{index}] has unsupported kind: {kind!r}")
+        for field_name, value in (("old_slug", old_slug), ("new_slug", new_slug)):
+            if not isinstance(value, str) or not value or value.strip() != value or len(value) > 200 or "\x00" in value:
+                raise ValueError(f"slug_redirects[{index}].{field_name} is invalid")
+        if old_slug == new_slug:
+            raise ValueError(f"slug_redirects[{index}] would create a self-redirect")
+        key = (kind, old_slug)
+        if key in seen:
+            raise ValueError(f"Duplicate slug redirect in snapshot: {kind}:{old_slug}")
+        seen.add(key)
+        validated.append(
+            (
+                kind,
+                old_slug,
+                new_slug,
+                _snapshot_datetime_field(item, "created_at", f"slug_redirects[{index}]"),
+            )
+        )
+        final_map[key] = new_slug
+
+    for kind in _REDIRECT_KINDS:
+        mapping = {old: new for (row_kind, old), new in final_map.items() if row_kind == kind}
+        for start in mapping:
+            seen_nodes: set[str] = set()
+            current = start
+            while current in mapping:
+                if current in seen_nodes:
+                    raise ValueError(f"Slug redirect cycle detected for kind {kind}")
+                seen_nodes.add(current)
+                current = mapping[current]
+    return validated, existing_map
+
+
+def _validated_site_settings(raw_settings: object) -> list[tuple[str, str]]:
+    if not isinstance(raw_settings, list):
+        raise ValueError("site_settings must be a list")
+    seen: set[str] = set()
+    validated: list[tuple[str, str]] = []
+    for index, item in enumerate(raw_settings):
+        if not isinstance(item, dict):
+            raise ValueError(f"site_settings[{index}] must be an object")
+        key = item.get("key")
+        value = item.get("value")
+        if not isinstance(key, str):
+            raise ValueError(f"site_settings[{index}].key must be a string")
+        if not isinstance(value, str):
+            raise ValueError(f"site_settings[{index}].value must be a boolean string")
+        try:
+            canonical = canonical_boolean_setting(key, value)
+        except ValueError as exc:
+            raise ValueError(f"site_settings[{index}] invalid: {exc}") from exc
+        if key in seen:
+            raise ValueError(f"Duplicate site setting key in snapshot: {key}")
+        seen.add(key)
+        validated.append((key, canonical))
+    return validated
 
 
 async def build_backup_snapshot(db: AsyncSession) -> dict:
     """Serialize the whole blog into a portable JSON snapshot.
 
-    Content only: categories, tags, series, posts (with their category/tags/
-    series links, view/like counters) and each post's comment threads, parents
-    referenced by their export ordinal. Deliberately EXCLUDES auth data —
-    admin users, reader accounts and their password hashes, browser push
-    subscriptions — so a backup never carries a credential. Reader-attributed
-    comments are exported with a ``reader`` marker; on restore they degrade to
-    anonymous because reader accounts don't round-trip.
+    Content and runtime configuration: categories, tags, series, pages, slug
+    redirects, site settings, posts (with their category/tags/series links,
+    view/like counters) and each post's comment threads, parents referenced by
+    their export ordinal. Deliberately EXCLUDES auth/private data — admin and
+    reader credentials, password resets, 2FA secrets, push subscriptions,
+    newsletter subscriber tokens, preview/session tokens, and uploaded media
+    files — so a backup never carries a credential. Reader-attributed comments
+    are exported with a ``reader`` marker; on restore they degrade to anonymous
+    because reader accounts don't round-trip.
     """
     categories = [
         {"name": c.name}
@@ -39,6 +172,36 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
     series = [
         {"title": s.title, "slug": s.slug, "description": s.description}
         for s in list((await db.execute(select(models.Series).order_by(models.Series.slug))).scalars())
+    ]
+    pages = [
+        {
+            "slug": page.slug,
+            "title": page.title,
+            "content": page.content,
+            "published": bool(page.published),
+            "created_at": _iso(page.created_at),
+            "updated_at": _iso(page.updated_at),
+        }
+        for page in list((await db.execute(select(models.Page).order_by(models.Page.slug))).scalars())
+    ]
+    slug_redirects = [
+        {
+            "kind": row.kind,
+            "old_slug": row.old_slug,
+            "new_slug": row.new_slug,
+            "created_at": _iso(row.created_at),
+        }
+        for row in list(
+            (
+                await db.execute(
+                    select(models.SlugRedirect).order_by(models.SlugRedirect.kind, models.SlugRedirect.old_slug)
+                )
+            ).scalars()
+        )
+    ]
+    site_settings = [
+        {"key": row.key, "value": row.value}
+        for row in list((await db.execute(select(models.SiteSetting).order_by(models.SiteSetting.key))).scalars())
     ]
     posts_out: list[dict] = []
     for post in list(
@@ -101,7 +264,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         )
     return {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         # Naive UTC, matching every other timestamp in the bundle:
         # an aware "+00:00" exported_at next to zone-less created_at/viewed_at
         # made a client that parses datetimes uniformly see mixed semantics.
@@ -110,6 +273,9 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "categories": categories,
         "tags": tags,
         "series": series,
+        "pages": pages,
+        "slug_redirects": slug_redirects,
+        "site_settings": site_settings,
         "posts": posts_out,
     }
 
@@ -117,7 +283,8 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
 async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     """Import an ``x-blog-backup`` snapshot via natural-key upserts.
 
-    Categories/tags by name, series by slug, posts by slug (existing post:
+    Categories/tags by name, series by slug, pages by slug, slug redirects by
+    (kind, old_slug), site settings by key, posts by slug (existing post:
     content fields are updated, comment threads merged under ``import_key``;
     unknown slug: created). Post tags are rebuilt to match the snapshot.
     Comments upsert on (post_id, import_key) so a second import of the same
@@ -125,22 +292,43 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     may precede their parent in the export). Reader-attributed comments restore
     as anonymous (reader accounts don't round-trip).
 
+    v2 snapshots carry pages, slug redirects, and site settings; v1 snapshots
+    omit them and leave those tables untouched (while preserving existing
+    post language/translation fields).
+
     Raises ``ValueError`` for an unrecognized format or an invariant conflict
-    so the route can 422. Translation-group language assignments are validated
-    through the shared translation service before any write, and singleton
-    groups are normalized before commit.
+    so the route can 422. Every new entity is validated before any write;
+    translation-group language assignments are validated through the shared
+    translation service; pages redirects/settings use shared validation and
+    mutation helpers; singleton groups are normalized before commit.
     """
-    if payload.get("format") != "x-blog-backup" or payload.get("version") != 1:
-        raise ValueError("Unsupported backup format (expected x-blog-backup v1)")
+    version = payload.get("version")
+    if payload.get("format") != "x-blog-backup" or version not in (1, 2):
+        raise ValueError("Unsupported backup format (expected x-blog-backup v1 or v2)")
     counts = {
         "categories": 0,
         "tags": 0,
         "series": 0,
+        "pages_created": 0,
+        "pages_updated": 0,
+        "redirects_created": 0,
+        "redirects_updated": 0,
+        "settings_restored": 0,
         "posts_created": 0,
         "posts_updated": 0,
         "comments_created": 0,
         "comments_skipped": 0,
     }
+
+    # Validate the v2 entity collections before touching any table. A crafted
+    # snapshot with a valid page followed by an invalid setting must fail with
+    # no partial page/setting writes.
+    validated_pages = _validated_pages(payload.get("pages", []))
+    existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
+    validated_redirects, redirect_by_key = _validated_slug_redirects(
+        payload.get("slug_redirects", []), existing_redirects
+    )
+    validated_settings = _validated_site_settings(payload.get("site_settings", []))
 
     # Pre-validate every post's language/translation-group assignment against
     # the existing blog and the rest of the snapshot before mutating anything.
@@ -228,6 +416,52 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 counts["series"] += 1
             series.title = item.get("title") or series.title
             series.description = item.get("description")
+
+        # Pages, redirects, and runtime settings (v2 entities). All values were
+        # validated above; updates and creates share the transaction below.
+        page_by_slug = {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
+        for page_in, created_field, updated_field in validated_pages:
+            page = page_by_slug.get(page_in.slug)
+            if page is None:
+                page = models.Page(
+                    slug=page_in.slug,
+                    title=page_in.title,
+                    content=page_in.content,
+                    published=page_in.published,
+                )
+                db.add(page)
+                page_by_slug[page_in.slug] = page
+                counts["pages_created"] += 1
+            else:
+                page.title = page_in.title
+                page.content = page_in.content
+                page.published = page_in.published
+                counts["pages_updated"] += 1
+            has_created, created_at = created_field
+            if has_created:
+                page.created_at = created_at
+            has_updated, updated_at = updated_field
+            if has_updated:
+                page.updated_at = updated_at
+
+        for kind, old_slug, new_slug, created_field in validated_redirects:
+            key = (kind, old_slug)
+            redirect = redirect_by_key.get(key)
+            if redirect is None:
+                redirect = models.SlugRedirect(kind=kind, old_slug=old_slug, new_slug=new_slug)
+                db.add(redirect)
+                redirect_by_key[key] = redirect
+                counts["redirects_created"] += 1
+            else:
+                redirect.new_slug = new_slug
+                counts["redirects_updated"] += 1
+            has_created, created_at = created_field
+            if has_created:
+                redirect.created_at = created_at
+
+        for key, canonical_value in validated_settings:
+            await upsert_site_setting(db, key, canonical_value, commit=False)
+            counts["settings_restored"] += 1
 
         await db.flush()
 
@@ -371,8 +605,11 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         raise
     # Restored content is live immediately, so every public cache the restore
     # could have changed is invalidated through the shared post lifecycle
-    # boundary, and every newly visible restored post gets the exactly-once
-    # publish fan-out the same as a freshly authored post.
+    # boundary (posts, feeds/sitemap, series, search, upload refs, categories,
+    # tags) plus the view/like counter caches (restore rewinds those counters),
+    # and every newly visible restored post gets the publish fan-out the same
+    # as a freshly authored post.
     post_lifecycle.invalidate_post_caches()
+    clear_counter_caches()
     await post_lifecycle.announce_published_posts(db, announce_candidates)
     return counts

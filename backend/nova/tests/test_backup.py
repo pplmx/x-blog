@@ -16,14 +16,16 @@ Covers:
 - Unknown format / too many posts are rejected with 422.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import joinedload
 
 from app import models
 from app.repositories import create_post
 from app.schemas import PostCreate
+from app.services import translations as translations_service
 
 
 async def _create_post(db_session, slug, *, category=None, tags=None, series=None, published=True):
@@ -87,6 +89,9 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.Series))
     await db_session.execute(delete(models.Tag))
     await db_session.execute(delete(models.Category))
+    await db_session.execute(delete(models.Page))
+    await db_session.execute(delete(models.SlugRedirect))
+    await db_session.execute(delete(models.SiteSetting))
     await db_session.flush()
 
 
@@ -132,7 +137,10 @@ class TestBackupSnapshot:
         assert response.status_code == 200
         snap = response.json()
         assert snap["format"] == "x-blog-backup"
-        assert snap["version"] == 1
+        assert snap["version"] == 2
+        assert snap["pages"] == []
+        assert snap["slug_redirects"] == []
+        assert snap["site_settings"] == []
         assert [c["name"] for c in snap["categories"]] == ["技术"]
         assert {t["name"] for t in snap["tags"]} == {"python", "nuxt"}
         assert [s["slug"] for s in snap["series"]] == ["series-one"]
@@ -159,7 +167,18 @@ class TestBackupSnapshot:
         # Auth data must never leak into the snapshot. (`import_key` is part of
         # the format — the restore idempotency anchor — so it's expected.)
         raw = response.text
-        for forbidden in ("password", "want_new_posts", "reader_accounts", "token_version"):
+        for forbidden in (
+            "password",
+            "want_new_posts",
+            "reader_accounts",
+            "token_version",
+            "two_factor",
+            "reset_token",
+            "push_subscription",
+            "newsletter",
+            "preview_token",
+            "uploads",
+        ):
             assert forbidden not in raw, f"backup must not contain {forbidden!r} (leaked auth/impl data)"
 
 
@@ -389,3 +408,313 @@ async def test_restore_rejects_unbounded_comment_arrays(client, auth_headers, mo
     assert response.status_code == 422
     # FastAPI's HTTPException is mapped to the app's error envelope.
     assert "Too many comments" in response.json()["error"]["message"]
+
+
+class TestBackupV2:
+    async def test_v2_export_includes_pages_redirects_settings_and_exclusions(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="privacy",
+                    title="Privacy",
+                    content="# Privacy",
+                    published=True,
+                    created_at=datetime(2026, 1, 2, 3, 4, 5),
+                    updated_at=datetime(2026, 2, 3, 4, 5, 6),
+                ),
+                models.Page(slug="terms", title="Terms", content="Terms body", published=False),
+                models.SlugRedirect(
+                    kind="page",
+                    old_slug="privacy-old",
+                    new_slug="privacy",
+                    created_at=datetime(2026, 1, 3, 0, 0, 0),
+                ),
+                models.SlugRedirect(
+                    kind="post",
+                    old_slug="old-post",
+                    new_slug="hello-world",
+                    created_at=datetime(2026, 1, 4, 0, 0, 0),
+                ),
+                models.SiteSetting(key="auto_approve_reader_comments", value="true"),
+            ]
+        )
+        await db_session.flush()
+
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        assert set(snap) == {
+            "format",
+            "version",
+            "exported_at",
+            "categories",
+            "tags",
+            "series",
+            "pages",
+            "slug_redirects",
+            "site_settings",
+            "posts",
+        }
+        assert snap["version"] == 2
+        assert [p["slug"] for p in snap["pages"]] == ["privacy", "terms"]
+        privacy = snap["pages"][0]
+        assert privacy == {
+            "slug": "privacy",
+            "title": "Privacy",
+            "content": "# Privacy",
+            "published": True,
+            "created_at": "2026-01-02T03:04:05",
+            "updated_at": "2026-02-03T04:05:06",
+        }
+        assert [(r["kind"], r["old_slug"], r["new_slug"]) for r in snap["slug_redirects"]] == [
+            ("page", "privacy-old", "privacy"),
+            ("post", "old-post", "hello-world"),
+        ]
+        assert snap["site_settings"] == [{"key": "auto_approve_reader_comments", "value": "true"}]
+        # Deterministic ordering: a second export has no drift apart from time.
+        second = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        first_stable = {**snap, "exported_at": None}
+        second_stable = {**second, "exported_at": None}
+        assert first_stable == second_stable
+
+    async def test_v2_round_trip_and_idempotent_reimport(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        group_key = translations_service.new_translation_group_key()
+        zh = await _create_post(db_session, "v2-zh")
+        en = await _create_post(db_session, "v2-en")
+        zh.language = "zh"
+        en.language = "en"
+        zh.translation_group_key = group_key
+        en.translation_group_key = group_key
+        page_created = datetime(2026, 3, 1, 1, 2, 3)
+        page_updated = datetime(2026, 3, 2, 4, 5, 6)
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="privacy",
+                    title="Privacy",
+                    content="# Privacy",
+                    published=True,
+                    created_at=page_created,
+                    updated_at=page_updated,
+                ),
+                models.Page(slug="terms", title="Terms", content="Terms body", published=False),
+                models.SlugRedirect(kind="page", old_slug="privacy-old", new_slug="privacy"),
+                models.SlugRedirect(kind="post", old_slug="old-hello", new_slug="hello-world"),
+                models.SiteSetting(key="auto_approve_reader_comments", value="true"),
+            ]
+        )
+        await db_session.flush()
+
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        await _wipe_content(db_session)
+        # Warm the sitemap feed cache with the now-empty page set so restore
+        # must invalidate feeds (not serve the cached empty sitemap).
+        assert "/pages/privacy" not in (await client.get("/sitemap.xml")).text
+
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        counts = restored.json()
+        assert counts["pages_created"] == 2
+        assert counts["pages_updated"] == 0
+        assert counts["redirects_created"] == 2
+        assert counts["redirects_updated"] == 0
+        assert counts["settings_restored"] == 1
+        assert counts["posts_created"] == 4
+
+        page = (await client.get("/api/pages/privacy")).json()
+        assert page["title"] == "Privacy"
+        assert page["content"] == "# Privacy"
+        assert (await client.get("/api/pages/terms")).status_code == 404
+        redirect = await client.get("/api/pages/privacy-old")
+        assert redirect.status_code == 404
+        assert redirect.headers.get("x-redirect-to") == "/pages/privacy"
+        assert "/pages/privacy" in (await client.get("/sitemap.xml")).text
+
+        setting = await client.get("/api/admin/settings/auto_approve_reader_comments", headers=auth_headers)
+        assert setting.json() == {"key": "auto_approve_reader_comments", "value": "true"}
+
+        zh_public = (await client.get("/api/posts/v2-zh")).json()
+        en_public = (await client.get("/api/posts/v2-en")).json()
+        assert zh_public["language"] == "zh"
+        assert zh_public["translations"][0]["slug"] == "v2-en"
+        assert en_public["translations"][0]["slug"] == "v2-zh"
+        restored_page = (
+            (await db_session.execute(select(models.Page).where(models.Page.slug == "privacy"))).scalars().one()
+        )
+        assert restored_page.created_at == page_created
+        assert restored_page.updated_at == page_updated
+        zh_row = (await db_session.execute(select(models.Post).where(models.Post.slug == "v2-zh"))).scalars().one()
+        assert zh_row.translation_group_key == group_key
+
+        # Re-importing the exact snapshot is idempotent: no duplicate pages,
+        # redirects, settings, posts, or comments.
+        again = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert again.status_code == 200, again.text
+        counts2 = again.json()
+        assert counts2["pages_created"] == 0
+        assert counts2["pages_updated"] == 2
+        assert counts2["redirects_created"] == 0
+        assert counts2["redirects_updated"] == 2
+        assert counts2["settings_restored"] == 1
+        assert counts2["posts_created"] == 0
+        assert counts2["posts_updated"] == 4
+        assert counts2["comments_created"] == 0
+        assert counts2["comments_skipped"] == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 1
+
+    async def test_v1_restore_preserves_language_groups_and_v2_entities(self, client, db_session, auth_headers):
+        group_key = translations_service.new_translation_group_key()
+        zh = await _create_post(db_session, "legacy-zh")
+        en = await _create_post(db_session, "legacy-en")
+        zh.language = "zh"
+        en.language = "en"
+        zh.translation_group_key = group_key
+        en.translation_group_key = group_key
+        db_session.add_all(
+            [
+                models.Page(slug="privacy", title="Privacy", content="body", published=True),
+                models.SlugRedirect(kind="page", old_slug="old-privacy", new_slug="privacy"),
+                models.SiteSetting(key="auto_approve_reader_comments", value="true"),
+            ]
+        )
+        await db_session.flush()
+
+        legacy_payload = {
+            "format": "x-blog-backup",
+            "version": 1,
+            "posts": [
+                {
+                    "slug": "legacy-en",
+                    "title": "Legacy Updated",
+                    "content": "updated",
+                    "published": True,
+                }
+            ],
+        }
+        response = await client.post("/api/admin/backup/restore", json=legacy_payload, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        counts = response.json()
+        assert counts["pages_created"] == counts["pages_updated"] == 0
+        assert counts["redirects_created"] == counts["redirects_updated"] == 0
+        assert counts["settings_restored"] == 0
+
+        en_after = (
+            (await db_session.execute(select(models.Post).where(models.Post.slug == "legacy-en"))).scalars().one()
+        )
+        assert en_after.title == "Legacy Updated"
+        assert en_after.language == "en"
+        assert en_after.translation_group_key == group_key
+        assert (await client.get("/api/pages/privacy")).status_code == 200
+        redirect = await client.get("/api/pages/old-privacy")
+        assert redirect.status_code == 404
+        assert redirect.headers.get("x-redirect-to") == "/pages/privacy"
+        setting = await client.get("/api/admin/settings/auto_approve_reader_comments", headers=auth_headers)
+        assert setting.json()["value"] == "true"
+
+    @pytest.mark.parametrize(
+        "patch",
+        [
+            {"version": 3},
+            {
+                "pages": [
+                    {"slug": "valid-page", "title": "Valid", "content": "body", "published": True},
+                    {"slug": "valid-page", "title": "Duplicate", "content": "body", "published": True},
+                ]
+            },
+            {"pages": [{"slug": "Bad Slug", "title": "Bad", "content": "body"}]},
+            {"pages": [{"slug": "blank-title", "title": "   ", "content": "body"}]},
+            {
+                "pages": [
+                    {
+                        "slug": "bad-timestamp",
+                        "title": "Bad TS",
+                        "content": "body",
+                        "created_at": "not-a-date",
+                    }
+                ]
+            },
+            {
+                "slug_redirects": [
+                    {"kind": "page", "old_slug": "old", "new_slug": "new"},
+                    {"kind": "page", "old_slug": "old", "new_slug": "other"},
+                ]
+            },
+            {"slug_redirects": [{"kind": "page", "old_slug": "same", "new_slug": "same"}]},
+            {
+                "slug_redirects": [
+                    {"kind": "page", "old_slug": "a", "new_slug": "b"},
+                    {"kind": "page", "old_slug": "b", "new_slug": "a"},
+                ]
+            },
+            {"slug_redirects": [{"kind": "tag", "old_slug": "old", "new_slug": "new"}]},
+            {"site_settings": [{"key": "unknown_setting", "value": "true"}]},
+            {"site_settings": [{"key": "auto_approve_reader_comments", "value": "banana"}]},
+            {
+                "site_settings": [
+                    {"key": "auto_approve_reader_comments", "value": "true"},
+                    {"key": "auto_approve_reader_comments", "value": "false"},
+                ]
+            },
+        ],
+    )
+    async def test_v2_restore_validation_fails_before_partial_writes(self, client, db_session, auth_headers, patch):
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "pages": [{"slug": "valid-page", "title": "Valid", "content": "body", "published": True}],
+            "slug_redirects": [{"kind": "page", "old_slug": "old-page", "new_slug": "valid-page"}],
+            "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
+            "posts": [],
+        }
+        payload.update(patch)
+        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert response.status_code == 422, response.text
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 0
+
+    @pytest.mark.parametrize(
+        ("kind", "limit_attr", "entries"),
+        [
+            (
+                "pages",
+                "MAX_RESTORE_PAGES",
+                [
+                    {"slug": "page-one", "title": "One", "content": "a"},
+                    {"slug": "page-two", "title": "Two", "content": "b"},
+                ],
+            ),
+            (
+                "slug_redirects",
+                "MAX_RESTORE_REDIRECTS",
+                [
+                    {"kind": "page", "old_slug": "old-one", "new_slug": "new-one"},
+                    {"kind": "page", "old_slug": "old-two", "new_slug": "new-two"},
+                ],
+            ),
+            (
+                "site_settings",
+                "MAX_RESTORE_SETTINGS",
+                [
+                    {"key": "auto_approve_reader_comments", "value": "true"},
+                    {"key": "auto_approve_reader_comments", "value": "false"},
+                ],
+            ),
+        ],
+    )
+    async def test_v2_restore_enforces_collection_caps(
+        self, client, auth_headers, monkeypatch, kind, limit_attr, entries
+    ):
+        from app.routers import backup as backup_router
+
+        monkeypatch.setattr(backup_router, limit_attr, 1)
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            kind: entries,
+        }
+        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert response.status_code == 422, response.text
+        assert "Too many" in response.json()["error"]["message"]

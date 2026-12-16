@@ -7,20 +7,20 @@ document records what is actually removable, what was removed, and why the
 ## Measurements (2026-12-16)
 
 Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`),
-re-measured at current HEAD after the post-lifecycle and translation-invariant
-changes:
+re-measured at current HEAD after the post-lifecycle, translation-invariant,
+and backup-v2 changes:
 
 | Area                                                            |   Lines |
 | --------------------------------------------------------------- | ------: |
-| Backend application (`backend/nova/app`)                        |  31,747 |
-| Backend tests (`backend/nova/tests`)                            |  43,057 |
-| Frontend app/components/composables/utils/api (excl. generated) |  43,343 |
-| Frontend tests (`frontend/aura/tests`)                          |  54,361 |
+| Backend application (`backend/nova/app`)                        |  32,038 |
+| Backend tests (`backend/nova/tests`)                            |  43,386 |
+| Frontend app/components/composables/utils/api (excl. generated) |  43,357 |
+| Frontend tests (`frontend/aura/tests`)                          |  54,398 |
 | Frontend e2e (`frontend/aura/e2e`)                              |   3,264 |
-| Generated OpenAPI + TS contract                                 |  37,501 |
+| Generated OpenAPI + TS contract                                 |  37,540 |
 | Migrations                                                      |   4,496 |
-| Locales                                                         |   4,170 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 203,305 |
+| Locales                                                         |   4,178 |
+| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 203,991 |
 
 The frontend source row excludes `frontend/aura/api/generated/**` and
 `frontend/aura/api/openapi.json`, which are counted in the generated contract

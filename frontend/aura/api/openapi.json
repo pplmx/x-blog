@@ -1670,7 +1670,7 @@
         "type": "object"
       },
       "BackupRestoreRequest": {
-        "description": "The ``x-blog-backup`` v1 snapshot (extra keys tolerated).",
+        "description": "The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).",
         "properties": {
           "categories": {
             "items": {
@@ -1695,6 +1695,14 @@
             "title": "Format",
             "type": "string"
           },
+          "pages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
           "posts": {
             "items": {
               "additionalProperties": true,
@@ -1709,6 +1717,22 @@
               "type": "object"
             },
             "title": "Series",
+            "type": "array"
+          },
+          "site_settings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Site Settings",
+            "type": "array"
+          },
+          "slug_redirects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Slug Redirects",
             "type": "array"
           },
           "tags": {
@@ -9124,7 +9148,7 @@
     },
     "/api/admin/backup": {
       "get": {
-        "description": "The whole blog as a portable ``x-blog-backup`` v1 JSON snapshot.",
+        "description": "The whole blog as a portable ``x-blog-backup`` v2 JSON snapshot.",
         "operationId": "get_backup_api_admin_backup_get",
         "responses": {
           "200": {
@@ -9149,7 +9173,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, posts by slug, comments by\n(post, import_key). Returns per-entity created/updated/skipped counts.",
+        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, posts by slug, comments by\n(post, import_key). v2 snapshots include pages/redirects/settings; v1\nsnapshots still restore and leave those tables untouched. Returns\nper-entity created/updated/skipped/restored counts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {

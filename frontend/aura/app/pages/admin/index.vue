@@ -318,11 +318,25 @@ const backupError = ref("");
 const restoreSummary = ref("");
 
 function backupCounts(counts: Record<string, number>): string {
-	// Compact "分类 +1 · 标签 +2 · 文章 +2 · 评论 +2 (跳过 0)" summary.
+	// Compact "分类 +1 · 标签 +2 · 文章 +2 · 页面 +2 · 重定向 +1 · 设置 +1 · 评论 +2 (跳过 0)".
+	const withUpdated = (base: string, created: number, updated: number) =>
+		`${base} +${created}` +
+		(updated > 0 ? ` ${t("admin.dashboard.backup.updated", { count: updated })}` : "");
 	return [
 		`${t("admin.dashboard.stats.categories")} +${counts.categories ?? 0}`,
 		`${t("admin.dashboard.stats.tags")} +${counts.tags ?? 0}`,
 		`${t("admin.dashboard.stats.posts")} +${counts.posts_created ?? 0}`,
+		withUpdated(
+			t("admin.dashboard.backup.pages"),
+			counts.pages_created ?? 0,
+			counts.pages_updated ?? 0,
+		),
+		withUpdated(
+			t("admin.dashboard.backup.redirects"),
+			counts.redirects_created ?? 0,
+			counts.redirects_updated ?? 0,
+		),
+		`${t("admin.dashboard.backup.settings")} +${counts.settings_restored ?? 0}`,
 		t("admin.dashboard.backup.commentsCreated", { count: counts.comments_created ?? 0 }) +
 			((counts.comments_skipped ?? 0) > 0
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`

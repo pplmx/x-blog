@@ -2,13 +2,15 @@
 
 The admin CSV export is reporting-oriented (one filtered table per request).
 This module exposes the whole blog as ONE portable JSON snapshot — categories,
-tags, series, posts (with links + counts) and comment threads — and restores a
-snapshot into a fresh or existing instance via natural-key upserts.
+tags, series, pages, slug redirects, site settings, posts (with links +
+counts) and comment threads — and restores a snapshot into a fresh or existing
+instance via natural-key upserts.
 
 Both endpoints are superuser-only (restore is a bulk write and export carries
 commenter PII), rate-limited like the CSV export, and deliberately never touch
-auth data: reader accounts / admin users / password hashes / browser push
-subscriptions do not round-trip.
+auth/private data: admin/reader credentials, password resets, 2FA secrets,
+push subscriptions, newsletter subscriber tokens, preview/session tokens, and
+uploaded media files do not round-trip.
 """
 
 from __future__ import annotations
@@ -34,10 +36,13 @@ MAX_RESTORE_POSTS = 20_000
 # sneak an arbitrary number of comment rows into a single import. Cap at the
 # same order as the CSV export cap; real blogs never get close.
 MAX_RESTORE_COMMENTS = 100_000
+MAX_RESTORE_PAGES = 2_000
+MAX_RESTORE_REDIRECTS = 20_000
+MAX_RESTORE_SETTINGS = 500
 
 
 class BackupRestoreRequest(BaseModel):
-    """The ``x-blog-backup`` v1 snapshot (extra keys tolerated)."""
+    """The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated)."""
 
     format: str
     version: int
@@ -45,6 +50,9 @@ class BackupRestoreRequest(BaseModel):
     categories: list[dict] = Field(default_factory=list)
     tags: list[dict] = Field(default_factory=list)
     series: list[dict] = Field(default_factory=list)
+    pages: list[dict] = Field(default_factory=list)
+    slug_redirects: list[dict] = Field(default_factory=list)
+    site_settings: list[dict] = Field(default_factory=list)
     posts: list[dict] = Field(default_factory=list)
 
 
@@ -55,7 +63,7 @@ async def get_backup(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_superuser)],
 ):
-    """The whole blog as a portable ``x-blog-backup`` v1 JSON snapshot."""
+    """The whole blog as a portable ``x-blog-backup`` v2 JSON snapshot."""
     return await backup_service.build_backup_snapshot(db)
 
 
@@ -69,14 +77,29 @@ async def restore_backup(
 ):
     """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
 
-    Categories/tags by name, series by slug, posts by slug, comments by
-    (post, import_key). Returns per-entity created/updated/skipped counts.
+    Categories/tags by name, series by slug, pages by slug, redirects by
+    (kind, old_slug), settings by key, posts by slug, comments by
+    (post, import_key). v2 snapshots include pages/redirects/settings; v1
+    snapshots still restore and leave those tables untouched. Returns
+    per-entity created/updated/skipped/restored counts.
     """
     if len(data.posts) > MAX_RESTORE_POSTS:
         raise HTTPException(status_code=422, detail=f"Too many posts (max {MAX_RESTORE_POSTS})")
     total_comments = sum(len(p.get("comments") or []) for p in data.posts)
     if total_comments > MAX_RESTORE_COMMENTS:
         raise HTTPException(status_code=422, detail=f"Too many comments (max {MAX_RESTORE_COMMENTS})")
+    if len(data.pages) > MAX_RESTORE_PAGES:
+        raise HTTPException(status_code=422, detail=f"Too many pages (max {MAX_RESTORE_PAGES})")
+    if len(data.slug_redirects) > MAX_RESTORE_REDIRECTS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many slug redirects (max {MAX_RESTORE_REDIRECTS})",
+        )
+    if len(data.site_settings) > MAX_RESTORE_SETTINGS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many site settings (max {MAX_RESTORE_SETTINGS})",
+        )
     try:
         return await backup_service.restore_backup(db, data.model_dump())
     except ValueError as e:

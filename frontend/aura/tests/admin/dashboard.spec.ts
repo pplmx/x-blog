@@ -1316,7 +1316,17 @@ describe("Admin Dashboard Page", () => {
 		it("restores only after the operator confirms the destructive overwrite", async () => {
 			window.confirm = vi.fn(() => true);
 			const restoreFetch = vi.fn(() =>
-				Promise.resolve({ posts_created: 0, categories: 0, tags: 0, comments_created: 0 }),
+				Promise.resolve({
+					posts_created: 0,
+					categories: 0,
+					tags: 0,
+					comments_created: 0,
+					pages_created: 2,
+					pages_updated: 1,
+					redirects_created: 1,
+					redirects_updated: 0,
+					settings_restored: 1,
+				}),
 			);
 			globalThis.$fetch = restoreFetch;
 
@@ -1336,6 +1346,33 @@ describe("Admin Dashboard Page", () => {
 				expect.objectContaining({ method: "POST" }),
 			);
 			expect(wrapper.text()).toContain("恢复完成");
+			expect(wrapper.text()).toContain("页面 +2 更新 1");
+			expect(wrapper.text()).toContain("重定向 +1");
+			expect(wrapper.text()).toContain("设置 +1");
+			wrapper.unmount();
+		});
+
+		it("surfaces a restore validation error from the backend clearly", async () => {
+			window.confirm = vi.fn(() => true);
+			globalThis.$fetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/restore")) {
+					return Promise.reject({
+						data: { error: { message: "site_settings[0] invalid: Unknown setting" } },
+					});
+				}
+				return Promise.resolve({});
+			}) as unknown as typeof $fetch;
+
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+			const input = driveRestoreFileInput(
+				wrapper,
+				JSON.stringify({ format: "x-blog-backup", version: 2, posts: [] }),
+			);
+			await input.trigger("change");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("site_settings[0] invalid: Unknown setting");
 			wrapper.unmount();
 		});
 

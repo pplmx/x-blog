@@ -2,7 +2,7 @@ import { adminAuthHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command } from "../transport";
 
-/** The portable `x-blog-backup` v1 snapshot. */
+/** The portable `x-blog-backup` v2 snapshot (v1 restore is supported). */
 export type AdminBackupSnapshot = Schema<"BackupRestoreRequest">;
 
 /** Per-entity created/updated/skipped counts returned by restore. */

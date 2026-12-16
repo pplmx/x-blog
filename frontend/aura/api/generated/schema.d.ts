@@ -58,7 +58,7 @@ export interface paths {
         };
         /**
          * Get Backup
-         * @description The whole blog as a portable ``x-blog-backup`` v1 JSON snapshot.
+         * @description The whole blog as a portable ``x-blog-backup`` v2 JSON snapshot.
          */
         get: operations["get_backup_api_admin_backup_get"];
         put?: never;
@@ -82,8 +82,11 @@ export interface paths {
          * Restore Backup
          * @description Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
          *
-         *     Categories/tags by name, series by slug, posts by slug, comments by
-         *     (post, import_key). Returns per-entity created/updated/skipped counts.
+         *     Categories/tags by name, series by slug, pages by slug, redirects by
+         *     (kind, old_slug), settings by key, posts by slug, comments by
+         *     (post, import_key). v2 snapshots include pages/redirects/settings; v1
+         *     snapshots still restore and leave those tables untouched. Returns
+         *     per-entity created/updated/skipped/restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -5245,7 +5248,7 @@ export interface components {
         };
         /**
          * BackupRestoreRequest
-         * @description The ``x-blog-backup`` v1 snapshot (extra keys tolerated).
+         * @description The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).
          */
         BackupRestoreRequest: {
             /** Categories */
@@ -5256,12 +5259,24 @@ export interface components {
             exported_at?: string | null;
             /** Format */
             format: string;
+            /** Pages */
+            pages?: {
+                [key: string]: unknown;
+            }[];
             /** Posts */
             posts?: {
                 [key: string]: unknown;
             }[];
             /** Series */
             series?: {
+                [key: string]: unknown;
+            }[];
+            /** Site Settings */
+            site_settings?: {
+                [key: string]: unknown;
+            }[];
+            /** Slug Redirects */
+            slug_redirects?: {
                 [key: string]: unknown;
             }[];
             /** Tags */
