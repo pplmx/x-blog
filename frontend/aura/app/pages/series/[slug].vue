@@ -116,7 +116,11 @@ function isEpisodeNext(post: { slug: string }): boolean {
 }
 
 // Scoped RSS feed: subscribe to just this series.
-const feedUrl = computed(() => (series.value?.slug ? `/rss/series/${series.value.slug}.xml` : ""));
+const feedUrl = computed(() => {
+	if (!series.value?.slug) return "";
+	const base = `/rss/series/${series.value.slug}.xml`;
+	return language.value ? `${base}?lang=${language.value}` : base;
+});
 // Reading budget for the whole series, summed from the per-post estimates the
 // API already returns — lets a reader judge whether to start a long series.
 const totalReadingMinutes = computed(() =>

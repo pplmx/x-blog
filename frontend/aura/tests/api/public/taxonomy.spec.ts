@@ -38,6 +38,22 @@ describe("public taxonomy", () => {
 		expect(queryCalls[1].options.baseURL).toBe("https://api.example.test");
 	});
 
+	it("scopes category and tag list requests to the active content language", () => {
+		let language: "zh" | "en" | undefined = "en";
+		useCategories(() => language);
+		useTags(() => language);
+
+		const categoryPath = queryCalls[0].path as () => string;
+		const tagPath = queryCalls[1].path as () => string;
+		expect(categoryPath()).toBe("/api/categories?language=en");
+		expect(tagPath()).toBe("/api/tags?language=en");
+		language = "zh";
+		expect(categoryPath()).toBe("/api/categories?language=zh");
+		language = undefined;
+		expect(categoryPath()).toBe("/api/categories");
+		expect(tagPath()).toBe("/api/tags");
+	});
+
 	it("gets categories as a plain awaitable command", async () => {
 		await expect(getCategories()).resolves.toEqual([{ id: 1, name: "Tech" }]);
 		expect(commandCalls[0]).toEqual({

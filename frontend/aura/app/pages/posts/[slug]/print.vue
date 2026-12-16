@@ -83,6 +83,7 @@ function printPage() {
 			<article v-else class="print-article">
 				<header class="mb-8">
 					<h1
+						:lang="post.language"
 						class="text-3xl sm:text-4xl font-bold text-gray-900 dark:text-gray-100 leading-tight mb-4 text-balance"
 					>
 						{{ post.title }}
@@ -99,13 +100,14 @@ function printPage() {
 					</div>
 					<p
 						v-if="post.excerpt"
+						:lang="post.language"
 						class="mt-5 text-base text-gray-600 dark:text-gray-400 leading-relaxed"
 					>
 						{{ post.excerpt }}
 					</p>
 				</header>
 
-				<div class="prose-config print-content">
+				<div :lang="post.language" class="prose-config print-content">
 					<MarkdownContent :content="post.content" />
 				</div>
 			</article>

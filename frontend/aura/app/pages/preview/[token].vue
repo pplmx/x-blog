@@ -130,6 +130,7 @@ function retry() {
 				</div>
 
 				<h1
+					:lang="post.language"
 					class="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-gray-100 leading-tight mb-6 text-balance"
 				>
 					{{ post.title }}
@@ -137,6 +138,7 @@ function retry() {
 
 				<p
 					v-if="post.excerpt"
+					:lang="post.language"
 					class="mt-6 text-lg text-gray-600 dark:text-gray-400 leading-relaxed border-l-4 border-blue-200 dark:border-blue-800 pl-4 italic"
 				>
 					{{ post.excerpt }}
@@ -148,7 +150,7 @@ function retry() {
 				<div class="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
 			</div>
 
-			<div v-if="post.content" class="prose-config">
+			<div v-if="post.content" :lang="post.language" class="prose-config">
 				<MarkdownContent :content="post.content" />
 			</div>
 

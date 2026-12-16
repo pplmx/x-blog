@@ -16,9 +16,11 @@ from app.cache import (
 from ._base import utc_now_naive
 
 
-async def get_categories(db: AsyncSession) -> list[dict]:
-    # Check cache first
-    cache_key = "all_categories"
+async def get_categories(db: AsyncSession, language: str | None = None) -> list[dict]:
+    # Check cache first. The unfiltered key stays "all_categories" for
+    # backwards compatibility with callers/tests; language views get their own
+    # key so counts never bleed across filters.
+    cache_key = "all_categories" if language is None else f"all_categories:{language}"
     if cache_key in categories_cache:
         return categories_cache[cache_key]
 
@@ -41,6 +43,7 @@ async def get_categories(db: AsyncSession) -> list[dict]:
                 models.Post.category_id.isnot(None),
                 models.Post.published.is_(True),
                 or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                *([models.Post.language == language] if language else []),
             )
             .group_by(models.Post.category_id)
         )

@@ -10884,7 +10884,9 @@ export interface operations {
     };
     list_categories_api_categories_get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10898,6 +10900,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Category"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -15383,7 +15394,9 @@ export interface operations {
     };
     list_tags_api_tags_get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15397,6 +15410,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Tag"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

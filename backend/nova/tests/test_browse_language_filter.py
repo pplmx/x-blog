@@ -175,6 +175,20 @@ async def test_tag_detail_count_filtered_by_language(client, db_session):
     assert (await client.get(f"/api/tags/{tag.id}?language=fr")).status_code == 422
 
 
+async def test_category_and_tag_list_counts_filtered_by_language(client, db_session):
+    category, tag, _ = await _seed_posts(db_session)
+
+    for language, expected in ((None, 4), ("zh", 3), ("en", 1)):
+        suffix = "" if language is None else f"?language={language}"
+        categories = (await client.get(f"/api/categories{suffix}")).json()
+        tags = (await client.get(f"/api/tags{suffix}")).json()
+        assert next(c for c in categories if c["id"] == category.id)["post_count"] == expected
+        assert next(t for t in tags if t["id"] == tag.id)["post_count"] == expected
+
+    assert (await client.get("/api/categories?language=fr")).status_code == 422
+    assert (await client.get("/api/tags?language=fr")).status_code == 422
+
+
 async def test_series_cache_invalidated_per_language_on_post_write(client, db_session, auth_headers):
     _, _, series = await _seed_posts(db_session)
 

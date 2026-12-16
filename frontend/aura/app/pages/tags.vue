@@ -51,7 +51,7 @@ const {
 	pending: tagsPending,
 	error: tagsError,
 	refresh: refreshTags,
-} = await useTags();
+} = await useTags(() => language.value);
 const {
 	data: posts,
 	pending: postsPending,
@@ -177,9 +177,13 @@ useSeo(() => ({
 // Scoped RSS feed: on a selected tag, autodiscovery emits
 // <link rel="alternate" type="application/rss+xml"> and the visible button
 // shares the tag-scoped feed URL.
-const feedUrl = computed(() =>
-	tagId.value ? `/rss/feed.xml?tag_id=${tagId.value}` : "/rss/feed.xml",
-);
+const feedUrl = computed(() => {
+	const params = new URLSearchParams();
+	if (tagId.value) params.set("tag_id", String(tagId.value));
+	if (language.value) params.set("lang", language.value);
+	const query = params.toString();
+	return query ? `/rss/feed.xml?${query}` : "/rss/feed.xml";
+});
 useHead(() => ({
 	link: tagId.value
 		? [

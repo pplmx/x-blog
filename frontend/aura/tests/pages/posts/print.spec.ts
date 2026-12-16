@@ -19,6 +19,7 @@ const mockPost = {
 	id: 1,
 	title: "Printable Article",
 	slug: "printable-article",
+	language: "zh",
 	excerpt: "A clean, archive-friendly excerpt.",
 	content: "# Introduction\n\nThis is the post content.",
 	published: true,
@@ -126,6 +127,14 @@ describe("Print / PDF view", () => {
 	it("renders the post excerpt", async () => {
 		const wrapper = await mountPrintPage();
 		expect(wrapper.text()).toContain("A clean, archive-friendly excerpt.");
+	});
+
+	it("marks article content with the post's content language", async () => {
+		const wrapper = await mountPrintPage({
+			post: { ...mockPost, language: "en" },
+		});
+		expect(wrapper.find("h1").attributes("lang")).toBe("en");
+		expect(wrapper.find(".print-content").attributes("lang")).toBe("en");
 	});
 
 	it("renders the sanitized markdown content via MarkdownContent", async () => {

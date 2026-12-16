@@ -657,5 +657,28 @@ describe("Archive Page", () => {
 			expect(wrapper.exists()).toBe(true);
 			expect(seoTitle()).toBe("归档");
 		});
+
+		it("omits a stray page query from the archive index canonical", async () => {
+			await mountArchivePage({ routeQuery: { page: "2" } });
+			const useHeadMock = (
+				globalThis as unknown as { useHead: { mock: { calls: Array<[unknown]> } } }
+			).useHead;
+			const heads = useHeadMock.mock.calls.map(([arg]) => {
+				const maybeRef = arg as { value?: unknown } | undefined;
+				return maybeRef && typeof maybeRef === "object" && "value" in maybeRef
+					? maybeRef.value
+					: typeof arg === "function"
+						? (arg as () => unknown)()
+						: arg;
+			}) as Array<{
+				link?: Array<{ rel?: string; href?: string }>;
+				meta?: Array<{ property?: string; content?: string }>;
+			}>;
+			const seo = heads.find((head) => head?.link?.some((link) => link.rel === "canonical"));
+			const canonical = seo?.link?.find((link) => link.rel === "canonical");
+			const ogUrl = seo?.meta?.find((meta) => meta.property === "og:url");
+			expect(canonical?.href).toBe("http://localhost:3000/archive");
+			expect(ogUrl?.content).toBe("http://localhost:3000/archive");
+		});
 	});
 });

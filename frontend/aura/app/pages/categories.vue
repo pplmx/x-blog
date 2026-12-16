@@ -54,7 +54,7 @@ const {
 	pending: categoriesPending,
 	error: categoriesError,
 	refresh: refreshCategories,
-} = await useCategories();
+} = await useCategories(() => language.value);
 const {
 	data: posts,
 	pending: postsPending,
@@ -189,11 +189,12 @@ useSeo(() => ({
 // Scoped RSS feed: use the stable per-category feed URL
 // (category has no slug — unique name is the path segment) when a category is
 // selected; fall back to the global feed on the all-categories view.
-const feedUrl = computed(() =>
-	categoryName.value
+const feedUrl = computed(() => {
+	const base = categoryName.value
 		? `/rss/category/${encodeURIComponent(categoryName.value)}.xml`
-		: "/rss/feed.xml",
-);
+		: "/rss/feed.xml";
+	return language.value ? `${base}?lang=${language.value}` : base;
+});
 useHead(() => ({
 	link: categoryId.value
 		? [

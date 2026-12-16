@@ -9,6 +9,7 @@ the admin editor and public article detail.
 
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -18,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models
 from app.cache import clear_posts_list_cache
 from app.repositories._base import is_publicly_visible, post_status
+
+TRANSLATION_GROUP_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
 class TranslationError(ValueError):

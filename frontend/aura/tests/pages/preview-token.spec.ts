@@ -51,6 +51,7 @@ const post = {
 	id: 5,
 	title: "Draft Post",
 	slug: "draft-post",
+	language: "en",
 	content: "# Heading\n\nbody text",
 	excerpt: "preview excerpt",
 	published: false,
@@ -92,6 +93,8 @@ describe("Token preview page", () => {
 		expect(wrapper.text()).toContain("rust");
 		expect(wrapper.text()).toContain("只读预览");
 		expect(wrapper.text()).toContain("这是私密预览链接");
+		expect(wrapper.find("h1").attributes("lang")).toBe("en");
+		expect(wrapper.find(".prose-config").attributes("lang")).toBe("en");
 
 		const head = mockUseHead.mock.calls[0]?.[0] as () => {
 			meta: Array<{ name: string; content: string }>;

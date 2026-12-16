@@ -16,9 +16,10 @@ from app.cache import (
 from ._base import utc_now_naive
 
 
-async def get_tags(db: AsyncSession) -> list[dict]:
-    # Check cache first
-    cache_key = "all_tags"
+async def get_tags(db: AsyncSession, language: str | None = None) -> list[dict]:
+    # Check cache first. Unfiltered uses the historical key; language scopes
+    # get distinct entries so filtered counts never bleed across filters.
+    cache_key = "all_tags" if language is None else f"all_tags:{language}"
     if cache_key in tags_cache:
         return tags_cache[cache_key]
 
@@ -39,6 +40,7 @@ async def get_tags(db: AsyncSession) -> list[dict]:
             .where(
                 models.Post.published.is_(True),
                 or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                *([models.Post.language == language] if language else []),
             )
             .group_by(models.post_tags.c.tag_id)
         )

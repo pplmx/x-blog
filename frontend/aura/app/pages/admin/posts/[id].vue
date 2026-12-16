@@ -27,6 +27,7 @@ import {
 	useAdminPost,
 } from "~~/api/admin/posts";
 import { notifyPushSubscribers } from "~~/api/admin/push";
+import { apiErrorMessage } from "~~/api/errors";
 import { useAdminSeries } from "~~/api/admin/series";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
@@ -157,11 +158,6 @@ const hasTargetTranslation = computed(() =>
 	translations.value.some((item) => item.language === targetTranslationLanguage.value),
 );
 
-function translationErrorDetail(err: unknown, fallback: string): string {
-	const detail = (err as { data?: { detail?: unknown } } | null)?.data?.detail;
-	return typeof detail === "string" ? detail : fallback;
-}
-
 async function linkTranslationAction() {
 	const id = currentPostId.value;
 	const slug = linkTranslationSlug.value.trim();
@@ -174,7 +170,7 @@ async function linkTranslationAction() {
 		translations.value = result.translations ?? [];
 		linkTranslationSlug.value = "";
 	} catch (err) {
-		translationError.value = translationErrorDetail(err, t("admin.postEdit.translationLinkFailed"));
+		translationError.value = apiErrorMessage(err, t("admin.postEdit.translationLinkFailed"));
 	} finally {
 		translationBusy.value = false;
 	}
@@ -190,10 +186,7 @@ async function unlinkTranslationAction() {
 		translations.value = [];
 		translationGroupKey.value = null;
 	} catch (err) {
-		translationError.value = translationErrorDetail(
-			err,
-			t("admin.postEdit.translationUnlinkFailed"),
-		);
+		translationError.value = apiErrorMessage(err, t("admin.postEdit.translationUnlinkFailed"));
 	} finally {
 		translationBusy.value = false;
 	}
@@ -206,10 +199,10 @@ async function createTranslationAction() {
 	translationError.value = null;
 	try {
 		if (isDirty.value) {
-			if ((autosaveInFlight || autosaveQueued) && (postId ?? autosavedId) === null) {
-				await waitForAutosaveIdle();
+			await waitForAutosaveIdle();
+			if (isDirty.value) {
+				await runAutosave();
 			}
-			await runAutosave();
 			if (isDirty.value) {
 				translationError.value = t("admin.postEdit.translationSaveFirst");
 				return;
@@ -218,10 +211,7 @@ async function createTranslationAction() {
 		const created = await createTranslationDraft(id, targetTranslationLanguage.value);
 		await navigateTo(`/admin/posts/${created.id}`);
 	} catch (err) {
-		translationError.value = translationErrorDetail(
-			err,
-			t("admin.postEdit.createTranslationFailed"),
-		);
+		translationError.value = apiErrorMessage(err, t("admin.postEdit.createTranslationFailed"));
 	} finally {
 		translationBusy.value = false;
 	}

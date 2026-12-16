@@ -369,7 +369,7 @@ async def create_post(
         await db.refresh(db_post)
     except IntegrityError as exc:
         await db.rollback()
-        if translation_group_key and "translation_group" in str(exc.orig).lower():
+        if group_key and "translation_group" in str(exc.orig).lower():
             raise ValueError("Translation group already contains a post in this language") from exc
         raise ValueError(f"Slug '{post.slug}' already exists") from exc
     except Exception:

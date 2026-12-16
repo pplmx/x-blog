@@ -49,6 +49,7 @@ const mockTagPosts = {
 // and the language query.
 let lastPostsEnabled: unknown;
 let lastPostsUrl = "";
+let lastTagsUrl = "";
 
 const mockEmptyPosts = {
 	items: [],
@@ -100,6 +101,7 @@ async function mountTagsPage({
 			const urlStr =
 				typeof url === "function" ? url() : typeof url === "string" ? url : (url.value ?? "");
 			if (urlStr.includes("/api/tags") && !urlStr.includes("/posts")) {
+				lastTagsUrl = urlStr;
 				return {
 					data: ref(tags),
 					pending: ref(tagsPending),
@@ -390,6 +392,22 @@ describe("Tags Page", () => {
 			await mountTagsPage();
 			const links = alternateLinksFromHead();
 			expect(links.some((l) => l.rel === "alternate")).toBe(false);
+		});
+
+		it("keeps the active language filter on the tag subscribe link", async () => {
+			const wrapper = await mountTagsPage({
+				routeQuery: { tag_id: "1", lang: "en" },
+			});
+			expect(wrapper.find('a[href="/rss/feed.xml?tag_id=1&lang=en"]').exists()).toBe(true);
+			const links = alternateLinksFromHead();
+			expect(
+				links.some(
+					(l) =>
+						l.rel === "alternate" &&
+						l.href === "/rss/feed.xml?tag_id=1&lang=en" &&
+						l.type === "application/rss+xml",
+				),
+			).toBe(true);
 		});
 	});
 
@@ -907,6 +925,7 @@ describe("Tags Page", () => {
 				routeQuery: { tag_id: "1", lang: "en" },
 			});
 			expect(lastPostsUrl).toContain("language=en");
+			expect(lastTagsUrl).toContain("language=en");
 			const english = wrapper.findAll("button").find((b) => b.text() === "English");
 			expect(english?.attributes("aria-pressed")).toBe("true");
 		});

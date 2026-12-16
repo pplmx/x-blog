@@ -84,6 +84,7 @@ vi.mock("~~/composables/usePushSubscription", () => ({
 // is picked) and the language query.
 let lastPostsEnabled: unknown;
 let lastPostsUrl = "";
+let lastCategoriesUrl = "";
 
 async function mountCategoriesPage({
 	categories = mockCategories,
@@ -144,6 +145,7 @@ async function mountCategoriesPage({
 			const urlStr =
 				typeof url === "function" ? url() : typeof url === "string" ? url : (url.value ?? "");
 			if (urlStr.includes("/api/categories") && !urlStr.includes("/posts")) {
+				lastCategoriesUrl = urlStr;
 				return {
 					data: ref(categories),
 					pending: ref(categoriesPending),
@@ -417,6 +419,22 @@ describe("Categories Page", () => {
 			await mountCategoriesPage();
 			const links = alternateLinksFromHead();
 			expect(links.some((l) => l.rel === "alternate")).toBe(false);
+		});
+
+		it("keeps the active language filter on the category subscribe link", async () => {
+			const wrapper = await mountCategoriesPage({
+				routeQuery: { category_id: "1", lang: "en" },
+			});
+			expect(wrapper.find('a[href="/rss/category/Tech.xml?lang=en"]').exists()).toBe(true);
+			const links = alternateLinksFromHead();
+			expect(
+				links.some(
+					(l) =>
+						l.rel === "alternate" &&
+						l.href === "/rss/category/Tech.xml?lang=en" &&
+						l.type === "application/rss+xml",
+				),
+			).toBe(true);
 		});
 	});
 
@@ -1136,6 +1154,7 @@ describe("Categories Page", () => {
 				routeQuery: { category_id: "1", lang: "en" },
 			});
 			expect(lastPostsUrl).toContain("language=en");
+			expect(lastCategoriesUrl).toContain("language=en");
 			const english = wrapper.findAll("button").find((b) => b.text() === "English");
 			expect(english?.attributes("aria-pressed")).toBe("true");
 		});

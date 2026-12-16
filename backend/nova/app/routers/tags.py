@@ -18,9 +18,13 @@ router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 
 @router.get("", response_model=list[schemas.Tag])
-async def list_tags(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+async def list_tags(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
     # tags_service.get_tags returns cached plain dicts (see cache.py).
-    return conditional_json(await tags_service.get_tags(db), request)
+    return conditional_json(await tags_service.get_tags(db, language=language), request)
 
 
 @router.get("/{tag_id}", response_model=schemas.Tag)

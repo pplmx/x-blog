@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -16,8 +17,11 @@ from app.cache import (
 )
 from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.search_index import replace_post_search_bigrams
+from app.services.translations import TRANSLATION_GROUP_KEY_RE
 
 from ._base import _from_iso, _iso, utc_now_naive
+
+_RESTORE_UNSET = object()
 
 
 async def build_backup_snapshot(db: AsyncSession) -> dict:
@@ -67,6 +71,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "slug": post.slug,
                 "title": post.title,
                 "language": post.language,
+                "translation_group_key": post.translation_group_key,
                 "content": post.content,
                 "excerpt": post.excerpt,
                 "published": bool(post.published),
@@ -211,6 +216,17 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 post.language = language
             else:
                 raise ValueError(f"Unsupported language: {language!r}")
+            raw_group = item.get("translation_group_key", _RESTORE_UNSET)
+            if raw_group is _RESTORE_UNSET:
+                # Old snapshots predate translation groups: preserve any
+                # existing pairing instead of silently ungrouping the post.
+                pass
+            elif raw_group is None:
+                post.translation_group_key = None
+            elif isinstance(raw_group, str) and TRANSLATION_GROUP_KEY_RE.fullmatch(raw_group):
+                post.translation_group_key = raw_group
+            else:
+                raise ValueError(f"Invalid translation_group_key: {raw_group!r}")
             post.content = item.get("content") or ""
             post.excerpt = item.get("excerpt")
             post.published = bool(item.get("published", True))
@@ -284,11 +300,15 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         # "tracks forward only, no backfill" trend.
         if restored_post_ids:
             await db.execute(delete(models.PostViewsDaily).where(models.PostViewsDaily.post_id.in_(restored_post_ids)))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "translation_group" in str(exc.orig).lower():
+            raise ValueError("Restore conflicts with an existing translation group and language pairing") from exc
+        raise
     except Exception:
         await db.rollback()
         raise
-
-    await db.commit()
     # Restored content is live immediately, so every public cache the restore
     # could have changed must be invalidated: posts lists + feeds + series
     # (clear_posts_list_cache) and the category/tag enumeration (30-min TTL,

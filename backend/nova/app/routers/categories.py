@@ -18,9 +18,13 @@ router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 @router.get("", response_model=list[schemas.Category])
-async def list_categories(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+async def list_categories(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: ContentLanguage | None = None,
+):
     # categories_service.get_categories returns cached plain dicts (see cache.py).
-    return conditional_json(await categories_service.get_categories(db), request)
+    return conditional_json(await categories_service.get_categories(db, language=language), request)
 
 
 @router.get("/{category_id}", response_model=schemas.Category)

@@ -376,6 +376,49 @@ describe("Admin Post Editor Page", () => {
 			expect(navigateTo).toHaveBeenCalledWith("/admin/posts/9");
 		});
 
+		it("waits for an in-flight autosave before creating a translation draft", async () => {
+			vi.useFakeTimers();
+			try {
+				mockFetchAdminPost.mockReturnValue({
+					data: ref({
+						...mockExistingPost,
+						language: "zh",
+						translation_group_key: null,
+						translations: [],
+					}),
+					pending: ref(false),
+					error: ref(null),
+					refresh: vi.fn(),
+				});
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+
+				const updateGate = Promise.withResolvers<{ id: number }>();
+				mockUpdateAdminPost.mockImplementation(() => updateGate.promise);
+
+				await wrapper.find("#post-title").setValue("Edited Title");
+				await vi.advanceTimersByTimeAsync(1000);
+				await flushPromises();
+				expect(mockUpdateAdminPost).toHaveBeenCalledTimes(1);
+
+				const create = wrapper
+					.findAll("button")
+					.find((button) => button.text().includes("创建English翻译草稿"));
+				await create?.trigger("click");
+				await flushPromises();
+				expect(mockCreateTranslationDraft).not.toHaveBeenCalled();
+
+				updateGate.resolve({ id: 1 });
+				await flushPromises();
+				expect(mockCreateTranslationDraft).toHaveBeenCalledWith(1, "en");
+				expect(navigateTo).toHaveBeenCalledWith("/admin/posts/9");
+			} finally {
+				for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
+				vi.useRealTimers();
+			}
+		});
+
 		it("shows the backend error when linking fails", async () => {
 			mockFetchAdminPost.mockReturnValue({
 				data: ref({
@@ -389,7 +432,7 @@ describe("Admin Post Editor Page", () => {
 				refresh: vi.fn(),
 			});
 			mockLinkPostTranslation.mockRejectedValue({
-				data: { detail: "Translations must use different content languages" },
+				data: { error: { message: "Translations must use different content languages" } },
 			});
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);
@@ -2576,7 +2619,9 @@ describe("Admin Post Editor Page", () => {
 			mockFetchPostRevisions.mockResolvedValue([
 				{ id: 2, created_at: "2026-01-02T00:00:00Z", title: "existing-post", published: false },
 			]);
-			mockRestorePostRevision.mockRejectedValue({ data: { detail: "Restore blocked" } });
+			mockRestorePostRevision.mockRejectedValue({
+				data: { detail: "Restore blocked" },
+			});
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);
 			await flushPromises();

@@ -75,8 +75,8 @@ watch([categoryId, tagId, language], () => {
 const postsQuery = usePosts(postsFilters);
 const popularPostsQuery = usePopularPosts();
 const trendingPostsQuery = useTrendingPosts();
-const categoriesQuery = useCategories();
-const tagsQuery = useTags();
+const categoriesQuery = useCategories(() => language.value);
+const tagsQuery = useTags(() => language.value);
 const statsQuery = useBlogStats();
 
 const { data: posts, pending, error, refresh: refreshPosts } = await postsQuery;

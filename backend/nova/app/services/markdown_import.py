@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models, schemas
 from app.config import ContentLanguage, default_content_language
 from app.repositories import posts as posts_repo
+from app.services.translations import TRANSLATION_GROUP_KEY_RE
 
 MAX_IMPORT_BYTES = 2_000_000
 # Frontmatter is metadata only; cap it before YAML parsing so a 2 MB metadata
@@ -29,7 +30,6 @@ MAX_TAGS = 50
 MAX_TAG_LEN = 50
 MAX_TITLE_LEN = 200
 MAX_SLUG_LEN = 200
-TRANSLATION_GROUP_RE = re.compile(r"^[0-9a-f]{32}$")
 _SUPPORTED_LANGUAGES = set(get_args(ContentLanguage))
 _ALLOWED_FRONTMATTER_KEYS = {
     "title",
@@ -204,7 +204,7 @@ def parse_markdown_import(text: str) -> ParsedImport:
             errors.append(("translation_group", "must be a string"))
         else:
             candidate_group = raw_group.strip()
-            if not TRANSLATION_GROUP_RE.fullmatch(candidate_group):
+            if not TRANSLATION_GROUP_KEY_RE.fullmatch(candidate_group):
                 errors.append(("translation_group", "must be a 32-character lowercase hex key"))
             else:
                 translation_group = candidate_group

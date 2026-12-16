@@ -244,6 +244,11 @@ describe("Series Detail Page", () => {
 		expect(english?.attributes("aria-pressed")).toBe("true");
 	});
 
+	it("keeps the active language filter on the series feed link", async () => {
+		const wrapper = await mountSeriesDetailPage({ query: { lang: "en" } });
+		expect(wrapper.find('a[href="/rss/series/fastapi-deep-dive.xml?lang=en"]').exists()).toBe(true);
+	});
+
 	it("renders a localized filtered empty state", async () => {
 		const wrapper = await mountSeriesDetailPage({
 			series: emptySeries,

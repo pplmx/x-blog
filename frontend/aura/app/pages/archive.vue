@@ -263,7 +263,7 @@ function archivePagePath(pg: number): string {
 	if (year.value) parts.push(`year=${year.value}`);
 	if (month.value) parts.push(`month=${month.value}`);
 	if (language.value) parts.push(`lang=${language.value}`);
-	if (pg > 1) parts.push(`page=${pg}`);
+	if (hasPeriod.value && pg > 1) parts.push(`page=${pg}`);
 	return parts.length > 0 ? `/archive?${parts.join("&")}` : "/archive";
 }
 
