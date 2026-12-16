@@ -9,6 +9,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+Bilingual Publishing release: per-post content language, explicit translation
+pairing, language-aware browsing/search/feeds/SEO, and Markdown frontmatter v2.
+
+### Added
+
+- **Per-post content language** — posts and revisions carry `zh`/`en`;
+  `DEFAULT_POST_LANGUAGE` controls new/imported posts and the migration backfill;
+  `/api/site` exposes the configured default, and the admin editor/list plus
+  public APIs surface each post's content language.
+- **Translation pairing and language switcher** — posts in a
+  `translation_group_key` form a translation group with at most one post per
+  language. Admins can create translation drafts, link existing posts by ID or
+  slug, and unlink translations; public article detail and the article page
+  expose only published translations.
+- **Language-aware browsing** — public post lists, archive, category/tag/series
+  detail, category/tag list counts, search, comment search, and suggestions
+  accept `language=zh|en` with filtered totals, pagination, localized empty
+  states, and isolated caches. Home, archive, categories, tags, series, and
+  search pages expose an All / 中文 / English filter that syncs `lang` in the URL.
+- **Language-aware SEO** — article title/excerpt/body carry their content
+  language; article pages emit self canonical, published `hreflang` alternates,
+  and `x-default` (configured default language or the only available
+  translation); Open Graph locale/alternates and sitemap `xhtml:link` entries
+  follow the same rules without disclosing drafts or scheduled translations.
+- **Language-scoped RSS and Atom** — global and scoped feeds accept
+  `lang=zh|en` with language-specific caches, ETags, self links, and matching
+  feed-discovery links in the active UI locale.
+- **Markdown frontmatter v2** — export always writes `language` and writes
+  `translation_group` only for paired posts. Import validates both fields,
+  keeps v1 files working with the configured default language, joins or creates
+  translation groups in either order, returns a 409 on same-language group
+  conflicts, and shows the resolved language/group state in the import preview.
+  Contract docs live in `docs/markdown-frontmatter.md`.
+
+### Fixed
+
+- Backup snapshots now round-trip `translation_group_key`; restoring older
+  snapshots preserves existing pairings, while invalid keys and
+  group/language conflicts return 422 instead of an uncaught 500.
+- Category/tag list post counts follow the active language filter with
+  per-language cache keys, and home/categories/tags pages pass the filter.
+- Translation conflict classification uses the resolved group key for
+  `translation_of_id` creates; editor translation actions surface the backend
+  error envelope and wait for an in-flight autosave before creating a draft.
+- Category/tag/series feed subscribe and autodiscovery links keep the active
+  language filter; the non-period archive canonical no longer carries a stray
+  `page` query; print and token-preview article content carry its content
+  language.
+
 ## [0.3.0] - 2026-12-15
 
 Content Operations release: shareable draft previews, portable Markdown
@@ -2231,6 +2282,7 @@ tests, 93.5% backend coverage).
 - Static Nuxt SSR caching behind nginx (`proxy_cache`).
 - Optimized queries for pending-count, feed, and dashboard stats.
 
+[0.4.0]: https://github.com/pplmx/x-blog/releases/tag/v0.4.0
 [0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0

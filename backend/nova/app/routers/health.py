@@ -18,7 +18,7 @@ class HealthResponse(BaseModel):
     """Health check response model."""
 
     status: str
-    version: str = "0.3.0"
+    version: str = "0.4.0"
     checks: dict[str, str] | None = None
 
 

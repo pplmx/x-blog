@@ -9,6 +9,47 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+双语发布版本：文章内容语言、显式翻译配对、按语言筛选的浏览/搜索/订阅/SEO，
+以及 Markdown frontmatter v2。
+
+### 新增
+
+- **文章内容语言**——文章与版本历史支持 `zh`/`en`；`DEFAULT_POST_LANGUAGE`
+  控制新文章、导入文章与迁移回填；`/api/site` 暴露配置的默认语言，后台
+  编辑器/列表与公开 API 均返回内容语言。
+- **翻译配对与语言切换**——同一 `translation_group_key` 内的文章组成翻译组，
+  每种语言最多一篇。管理员可创建翻译草稿、按 ID 或 slug 关联已有文章、
+  取消关联；公开文章详情与文章页仅展示已发布译文。
+- **按语言筛选的浏览**——公开文章列表、归档、分类/标签/系列详情、分类/标签
+  列表计数、搜索、评论搜索与建议支持 `language=zh|en`，统计、分页、本地化
+  空状态与缓存均按语言隔离。首页、归档、分类、标签、系列与搜索页提供
+  All / 中文 / English 筛选并同步 URL 的 `lang`。
+- **按语言生成 SEO 元数据**——文章标题、摘要与正文标记内容语言；文章页输出
+  self canonical、已发布译文的 `hreflang` 及 `x-default`（配置的默认语言或
+  唯一可用译文）；Open Graph locale/alternate 与 sitemap 的 `xhtml:link`
+  遵循同样规则，不泄露草稿或定时译文。
+- **按语言过滤的 RSS / Atom**——全局与限定范围订阅源支持 `lang=zh|en`，
+  缓存、ETag、self 链接按语言隔离，界面按当前 UI locale 输出匹配的订阅发现
+  链接。
+- **Markdown frontmatter v2**——导出始终写入 `language`，仅在文章已配对时写入
+  `translation_group`。导入校验两个字段，旧 v1 文件继续按配置的默认语言导入，
+  按任意顺序导入两份译文可重建翻译组，同语言加入已有翻译组返回 409，导入预览
+  展示解析后的语言与翻译组状态。契约文档见 `docs/markdown-frontmatter.md`。
+
+### 修复
+
+- 备份快照现可正确往返 `translation_group_key`；恢复旧快照会保留已有配对，
+  非法 key 与翻译组语言冲突返回 422，不再出现未捕获的 500。
+- 分类/标签列表的文章计数随语言筛选变化并使用按语言隔离的缓存；首页、
+  分类页与标签页会把当前语言筛选传给列表接口。
+- `translation_of_id` 创建翻译时按实际解析的翻译组 key 分类冲突；后台翻译操作
+  使用统一 API 错误信封，并在创建翻译前等待进行中的自动保存。
+- 分类/标签/系列的订阅按钮与 RSS 自动发现链接保留当前语言筛选；非按年月
+  查看的归档 canonical 不再携带多余的 `page` 参数；打印页与 token 预览页的
+  文章内容标记其内容语言。
+
 ## [0.3.0] - 2026-12-15
 
 内容运营版本：可分享草稿预览、可移植 Markdown 导入导出，以及安全的后台
@@ -1544,6 +1585,7 @@ X-Blog 的首个标记版本 — 一个基于 FastAPI + Nuxt 构建的现代化�
 - Nuxt 静态 SSR 缓存放于 nginx（`proxy_cache`）之后。
 - 针对待审数、信息流与仪表盘统计优化查询。
 
+[0.4.0]: https://github.com/pplmx/x-blog/releases/tag/v0.4.0
 [0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
 [0.1.0]: https://github.com/pplmx/x-blog/releases/tag/v0.1.0

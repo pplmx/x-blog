@@ -6224,7 +6224,7 @@ export interface components {
             status: string;
             /**
              * Version
-             * @default 0.3.0
+             * @default 0.4.0
              */
             version: string;
         };
