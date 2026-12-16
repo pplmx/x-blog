@@ -22,13 +22,32 @@ and the available derivative metadata.
   itself never fails because of derivative generation.
 - **Deletion** (single and batch) removes the original and every derivative
   stored beside it. The existing 409 reference guard still blocks deleting an
-  original embedded in a post's content or cover image.
+  original embedded in a post's content or cover image; batch delete is
+  fail-closed, so one referenced image rejects the whole batch before any file
+  (original or derivative) is removed. The admin library's confirm messages
+  state that originals and their variants are both removed.
 - **API fields**: `POST /api/upload` returns `url`, `width`, `height`, and
   `derivatives`; each `UploadFileInfo` in `GET /api/upload/files` exposes the
-  same `width`/`height` plus `derivatives`. Every derivative entry carries
-  `url`, `format` (`webp`/`avif`), `width`, `height`, and `size`. Metadata is
-  derived from the files beside the original (no database migration), and
-  derivative files are never listed as separate media-library items.
+  same `width`/`height` plus:
+    - `size` — original file bytes; `total_size` — original + all its
+      derivatives;
+    - `derivatives` — one entry per stored variant with `url`, `format`
+      (`webp`/`avif`), `width`, `height`, and `size`;
+    - `available_widths` — sorted unique derivative widths (for example
+      `[480, 960]`), and `available_formats` — sorted unique formats (`avif`,
+      `webp`); both are empty when the original has no variants.
+- **Library-wide storage**: `GET /api/upload/files` returns
+  `total_storage_bytes`, the sum of every original plus its stored derivatives
+  across the media library. It is independent of `q` and pagination. The
+  listing walks only `static/uploads/YYYY/MM/` (never `static/avatars/` or
+  malformed/unrelated directories), ignores hidden files and atomic-write temp
+  files, never lists derivatives as separate items, and keeps the existing
+  reference/`referenced` status from the cached post scan. The admin media
+  page shows each item's original size, variant widths/formats and per-variant
+  sizes, per-item total, and the library-wide total, with missing/unreadable
+  metadata degrading to an em dash or "original only".
+- **Metadata source**: dimensions, derivatives, and storage totals are derived
+  from the files beside the original (no database migration).
 
 ## Backfill command
 

@@ -65,6 +65,13 @@ const { data, pending, error, refresh } = await useAdminMedia(currentPage, pageS
 const items = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.pagination?.total ?? 0);
 const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
+// Library-wide storage total (originals + derivatives, independent of search
+// and pagination). Older/mocked responses may omit it — hide the line instead
+// of rendering "NaN" storage.
+const libraryStorage = computed<number | null>(() => {
+	const value = data.value?.total_storage_bytes;
+	return typeof value === "number" && Number.isFinite(value) ? value : null;
+});
 
 // Tear down the debounce + copied-flash timers with the page:
 // an in-flight timer firing after SPA navigation mutates refs on a dead
@@ -136,10 +143,73 @@ function imageUrl(item: UploadFileInfo): string {
 	return `${config.public.apiUrl}${item.url}`;
 }
 
-function formatSize(bytes: number): string {
+function formatSize(bytes: number | null | undefined): string {
+	if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return "—";
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+type MediaDerivative = NonNullable<UploadFileInfo["derivatives"]>[number];
+
+function itemDerivatives(item: UploadFileInfo): MediaDerivative[] {
+	return item.derivatives ?? [];
+}
+
+// API supplies available_widths/available_formats, but fall back to deriving
+// them from the derivative rows so older/missing metadata still renders.
+function itemFormats(item: UploadFileInfo): string[] {
+	const declared = (item.available_formats ?? []).filter(Boolean);
+	if (declared.length > 0) return declared;
+	return [
+		...new Set(
+			itemDerivatives(item)
+				.map((d) => d.format)
+				.filter(Boolean),
+		),
+	];
+}
+
+function itemWidths(item: UploadFileInfo): number[] {
+	const declared = (item.available_widths ?? []).filter((w) => typeof w === "number");
+	if (declared.length > 0) return [...declared].sort((a, b) => a - b);
+	return [
+		...new Set(
+			itemDerivatives(item)
+				.map((d) => d.width)
+				.filter((w): w is number => typeof w === "number"),
+		),
+	].sort((a, b) => a - b);
+}
+
+function hasVariants(item: UploadFileInfo): boolean {
+	return (
+		itemDerivatives(item).length > 0 || itemFormats(item).length > 0 || itemWidths(item).length > 0
+	);
+}
+
+function variantLabel(derivative: MediaDerivative): string {
+	const parts: string[] = [];
+	if (derivative.format) parts.push(derivative.format.toUpperCase());
+	if (typeof derivative.width === "number" && Number.isFinite(derivative.width)) {
+		parts.push(`${derivative.width}px`);
+	}
+	const size = formatSize(derivative.size);
+	if (size !== "—") parts.push(size);
+	return parts.length > 0 ? parts.join(" · ") : "—";
+}
+
+function itemTotal(item: UploadFileInfo): number | null {
+	if (typeof item.total_size === "number" && Number.isFinite(item.total_size)) {
+		return item.total_size;
+	}
+	const derivativeSizes = itemDerivatives(item).map((d) => d.size);
+	const knownDerivativeSizes = derivativeSizes.filter(
+		(size): size is number => typeof size === "number" && Number.isFinite(size),
+	);
+	if (typeof item.size !== "number" && knownDerivativeSizes.length === 0) return null;
+	const original = typeof item.size === "number" && Number.isFinite(item.size) ? item.size : 0;
+	return original + knownDerivativeSizes.reduce((sum, size) => sum + size, 0);
 }
 
 async function copyUrl(item: UploadFileInfo) {
@@ -228,6 +298,13 @@ function goToPage(page: number) {
 			</h1>
 			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
 				{{ t("admin.media.summary", { n: total }) }}
+			</p>
+			<p
+				v-if="libraryStorage !== null"
+				class="text-sm text-gray-500 dark:text-gray-400 mt-0.5"
+				data-testid="library-storage"
+			>
+				{{ t("admin.media.libraryStorage", { size: formatSize(libraryStorage) }) }}
 			</p>
 		</div>
 
@@ -359,6 +436,31 @@ function goToPage(page: number) {
 								: ""
 						}}
 						{{ formatSize(item.size) }}
+					</div>
+					<div class="text-[11px] text-gray-500 dark:text-gray-400 space-y-0.5">
+						<template v-if="hasVariants(item)">
+							<div>
+								{{
+									t("admin.media.variantsSummary", {
+										formats: itemFormats(item)
+											.map((f) => f.toUpperCase())
+											.join(" / "),
+										widths: itemWidths(item)
+											.map((w) => `${w}px`)
+											.join(" / "),
+									})
+								}}
+							</div>
+							<ul v-if="itemDerivatives(item).length > 0" class="space-y-0.5">
+								<li v-for="(derivative, idx) in itemDerivatives(item)" :key="derivative.url ?? idx">
+									{{ variantLabel(derivative) }}
+								</li>
+							</ul>
+						</template>
+						<div v-else>{{ t("admin.media.noVariants") }}</div>
+					</div>
+					<div class="text-[11px] font-medium text-gray-600 dark:text-gray-300">
+						{{ t("admin.media.itemTotal", { size: formatSize(itemTotal(item)) }) }}
 					</div>
 					<div class="text-[11px] text-gray-500 dark:text-gray-400">
 						{{ t("admin.media.uploadedAt", { date: formatDate(item.uploaded_at) }) }}

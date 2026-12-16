@@ -622,15 +622,24 @@ class UploadImageResponse(BaseModel):
 
 
 class UploadFileInfo(BaseModel):
-    """One uploaded image in the admin media library."""
+    """One uploaded image in the admin media library.
+
+    ``size`` is the original file's bytes; each derivative carries its own
+    ``size`` and ``total_size`` is the original plus every stored derivative.
+    ``available_widths``/``available_formats`` are sorted summaries derived from
+    those derivatives (empty when the original has no variants).
+    """
 
     url: str
     year: int
     month: int
     filename: str
     size: int
+    total_size: int = 0
     width: int | None = None
     height: int | None = None
+    available_widths: list[int] = Field(default_factory=list)
+    available_formats: list[str] = Field(default_factory=list)
     derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
     uploaded_at: datetime
     referenced: bool
@@ -640,6 +649,9 @@ class UploadFileInfo(BaseModel):
 class UploadListResponse(BaseModel):
     items: list[UploadFileInfo]
     pagination: PaginationMeta
+    # Sum of every stored original and its derivatives across the whole media
+    # library (uploads only) — independent of ``q`` and pagination.
+    total_storage_bytes: int = 0
 
 
 class UploadBatchDeleteRequest(BaseModel):

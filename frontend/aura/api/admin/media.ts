@@ -42,7 +42,8 @@ export function useAdminMedia(
 // 2026/8/... would 400 the backend's strict path regex (e2e caught it).
 const UPLOAD_URL_RE = /^\/static\/uploads\/(\d{4})\/(\d{2})\/([0-9a-f-]{36}\.[a-z]+)$/;
 
-/** Delete one uploaded image. Rejects with 409 while posts still embed it. */
+/** Delete one uploaded image and every derivative stored beside it.
+ * Rejects with 409 while posts still embed the original. */
 export function deleteAdminMediaFile(
 	urlOrItem: UploadFileInfo | string,
 ): Promise<{ message: string }> {
@@ -59,10 +60,11 @@ export function deleteAdminMediaFile(
 }
 
 /**
- * Delete many uploaded images at once (media bulk delete). The backend
- * is fail-closed: if any listed URL is still referenced by a post it 409s the
- * whole batch. Only unreferenced cards are selectable in the UI, so a real
- * batch is always clean — but referenced URLs stay a valid defensive 409.
+ * Delete many uploaded images and all of their derivatives at once (media
+ * bulk delete). The backend is fail-closed: if any listed URL is still
+ * referenced by a post it 409s the whole batch before deleting anything. Only
+ * unreferenced cards are selectable in the UI, so a real batch is always
+ * clean — but referenced URLs stay a valid defensive 409.
  */
 export function batchDeleteAdminMediaFiles(urls: string[]): Promise<{ deleted: number }> {
 	return command<{ deleted: number }>("/api/upload/files/batch-delete", {

@@ -242,34 +242,56 @@ def _upload_file_info(
     full_path: Path,
     refs: dict[str, list[tuple[int, str]]],
     derivatives: list[DerivativeFile] | None = None,
+    *,
+    size: int | None = None,
+    uploaded_at: datetime | None = None,
 ) -> UploadFileInfo:
-    """Derive the media-library row for one stored upload."""
+    """Derive the media-library row for one stored upload.
+
+    Filesystem metadata is best-effort: an unreadable/corrupt original still
+    yields a row with null dimensions and its on-disk size, while a vanished
+    file degrades to zero bytes rather than failing the whole listing.
+    """
     year, month, filename = full_path.parent.parent.name, full_path.parent.name, full_path.name
     url = f"/static/uploads/{year}/{month}/{filename}"
-    size = full_path.stat().st_size if full_path.exists() else 0
-    width = height = None
-    try:
-        with Image.open(full_path) as image:
-            width, height = image.size
-    except OSError:
-        pass  # filesystem metadata only; dims are best-effort
-    # uploaded_at falls back to the file's mtime when the read/decoded size is
-    # unavailable — the month directory is the upload's authoritative date.
+    derivative_files = derivatives if derivatives is not None else list_derivative_files(full_path)
     # mtime is a UTC epoch; fromtimestamp without tz would render the server's
     # LOCAL wall clock (a UTC+8 host shows uploads 8h off from every other
     # timestamp in the same dashboard). Convert to naive UTC, matching the
     # app-wide naive-UTC wire contract deep-dive.
-    uploaded_at = datetime.fromtimestamp(full_path.stat().st_mtime, UTC).replace(tzinfo=None)
+    if size is None or uploaded_at is None:
+        try:
+            stat = full_path.stat()
+            if size is None:
+                size = stat.st_size
+            if uploaded_at is None:
+                uploaded_at = datetime.fromtimestamp(stat.st_mtime, UTC).replace(tzinfo=None)
+        except OSError:
+            if size is None:
+                size = 0
+            if uploaded_at is None:
+                uploaded_at = datetime.fromtimestamp(0, UTC).replace(tzinfo=None)
+    width = height = None
+    try:
+        with Image.open(full_path) as image:
+            width, height = image.size
+    except OSError, ValueError:
+        pass  # filesystem metadata only; dims are best-effort
     post_refs = [UploadPostRef(id=post_id, title=title) for post_id, title in refs.get(url, [])]
+    derivative_infos = _derivative_infos(full_path, year, month, width, height, derivative_files)
+    derivative_bytes = sum(derivative.size for derivative in derivative_files)
     return UploadFileInfo(
         url=url,
         year=int(year),
         month=int(month),
         filename=filename,
         size=size,
+        total_size=size + derivative_bytes,
         width=width,
         height=height,
-        derivatives=_derivative_infos(full_path, year, month, width, height, derivatives),
+        available_widths=sorted({derivative.width for derivative in derivative_files}),
+        available_formats=sorted({derivative.format for derivative in derivative_files}),
+        derivatives=derivative_infos,
         uploaded_at=uploaded_at,
         referenced=bool(post_refs),
         referencing_posts=post_refs,
@@ -295,47 +317,68 @@ async def list_uploaded_files(
     uploads_root = STATIC_DIR / "uploads"
     if not uploads_root.is_dir():
         return UploadListResponse(
-            items=[], pagination=PaginationMeta(total=0, page=page, limit=page_size, total_pages=0)
+            items=[],
+            pagination=PaginationMeta(total=0, page=page, limit=page_size, total_pages=0),
+            total_storage_bytes=0,
         )
 
     refs = await _get_upload_references(db)
     needle = q.lower() if q else None
 
-    files: list[tuple[datetime, Path]] = []
-    derivatives_by_original: dict[Path, list[DerivativeFile]] = {}
+    # One walk of static/uploads/YYYY/MM only: unrelated directories under
+    # static/ (avatars) or malformed year/month entries are never scanned, and
+    # hidden files/temp writes/derivatives are never listed as originals. The
+    # library-wide storage total covers every original + its derivatives,
+    # independent of the filename filter and pagination.
+    files: list[tuple[datetime, Path, int, list[DerivativeFile]]] = []
+    total_storage_bytes = 0
     for year_dir in uploads_root.iterdir():
-        if not year_dir.is_dir():
+        if not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
             continue
-        for month_dir in year_dir.iterdir():
-            if not month_dir.is_dir():
+        try:
+            month_dirs = list(year_dir.iterdir())
+        except OSError:
+            continue
+        for month_dir in month_dirs:
+            if not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
                 continue
             by_stem = scan_derivatives(month_dir)
-            for path in month_dir.iterdir():
-                if (
-                    path.is_file()
-                    and not path.name.startswith(".")
-                    and not is_derivative_filename(path.name)
-                    and (needle is None or needle in path.name.lower())
-                ):
-                    # Same naive-UTC interpretation as _upload_file_info (round
-                    # 276): the mtime epoch is UTC, not the server's local clock.
-                    files.append((datetime.fromtimestamp(path.stat().st_mtime, UTC).replace(tzinfo=None), path))
-                    derivatives_by_original[path] = by_stem.get(path.stem, [])
+            try:
+                entries = list(month_dir.iterdir())
+            except OSError:
+                continue
+            for path in entries:
+                if not path.is_file() or path.name.startswith(".") or is_derivative_filename(path.name):
+                    continue
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                derivatives = by_stem.get(path.stem, [])
+                total_storage_bytes += stat.st_size + sum(derivative.size for derivative in derivatives)
+                if needle is not None and needle not in path.name.lower():
+                    continue
+                # Same naive-UTC interpretation as _upload_file_info (round
+                # 276): the mtime epoch is UTC, not the server's local clock.
+                uploaded_at = datetime.fromtimestamp(stat.st_mtime, UTC).replace(tzinfo=None)
+                files.append((uploaded_at, path, stat.st_size, derivatives))
     # Deterministic tiebreak: two uploads created in the same second (a batch
     # insert, or filesystem mtime granularity) share st_mtime; with only mtime
     # as the sort key, offset pages could skip/duplicate a file at page
     # boundaries, and equal-mtime files would flip order between requests.
-    files.sort(key=lambda pair: (pair[0], pair[1].name), reverse=True)
+    files.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
 
     total = len(files)
     total_pages = (total + page_size - 1) // page_size
     start = (page - 1) * page_size
     items = [
-        _upload_file_info(path, refs, derivatives_by_original.get(path)) for _, path in files[start : start + page_size]
+        _upload_file_info(path, refs, derivatives, size=size, uploaded_at=uploaded_at)
+        for uploaded_at, path, size, derivatives in files[start : start + page_size]
     ]
     return UploadListResponse(
         items=items,
         pagination=PaginationMeta(total=total, page=page, limit=page_size, total_pages=total_pages),
+        total_storage_bytes=total_storage_bytes,
     )
 
 

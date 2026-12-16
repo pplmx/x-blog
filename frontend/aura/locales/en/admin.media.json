@@ -19,19 +19,23 @@
 		"copyUrl": "Copy URL",
 		"copied": "URL copied",
 		"delete": "Delete",
-		"confirmDelete": "Delete this image?",
+		"confirmDelete": "Delete this image and all of its responsive variants (original + derivatives)?",
 		"select": "Select",
 		"selectedCount": "{n} selected",
 		"deleteSelected": "Delete selected",
-		"confirmBatchDelete": "Delete {n} selected images? (referenced images are excluded)",
+		"confirmBatchDelete": "Delete {n} selected images and all of their responsive variants (originals + derivatives)? Referenced images are excluded and block the whole batch.",
 		"referencedTitle": "This image is used by {n} post(s) and cannot be deleted",
 		"referenced": "In use",
 		"unreferenced": "Unused",
-		"deleteFailed": "Failed to delete image",
+		"deleteFailed": "Failed to delete image and its variants",
 		"loadFailed": "Failed to load media",
 		"pagination": {
 			"prev": "Previous",
 			"next": "Next"
-		}
+		},
+		"libraryStorage": "Library storage: {size}",
+		"variantsSummary": "Variants: {formats} · {widths}",
+		"noVariants": "No variants (original only)",
+		"itemTotal": "Total: {size}"
 	}
 }

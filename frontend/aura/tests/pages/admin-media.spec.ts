@@ -51,11 +51,17 @@ const unreferenced = {
 	referencing_posts: [],
 };
 
-function fakeListing(items: unknown[], refreshImpl?: () => Promise<void>) {
-	const state = mockFetchResult({
+function fakeListing(
+	items: unknown[],
+	refreshImpl?: () => Promise<void>,
+	totalStorageBytes?: number,
+) {
+	const payload: Record<string, unknown> = {
 		items,
 		pagination: { total: items.length, page: 1, limit: 60, total_pages: 1 },
-	});
+	};
+	if (totalStorageBytes !== undefined) payload.total_storage_bytes = totalStorageBytes;
+	const state = mockFetchResult(payload);
 	return { ...state, refresh: refreshImpl ?? state.refresh };
 }
 
@@ -120,6 +126,9 @@ describe("Admin Media page", () => {
 			await deleteBtn.trigger("click");
 			await flushPromises();
 
+			expect(window.confirm).toHaveBeenCalledWith(
+				"确认删除这张图片及其所有响应式衍生文件（原图 + 衍生版本）？",
+			);
 			expect(deleteMock).toHaveBeenCalledWith(unreferenced);
 			expect(refresh).toHaveBeenCalled();
 		} finally {
@@ -306,6 +315,9 @@ describe("Admin Media page", () => {
 			await batchBtn.trigger("click");
 			await flushPromises();
 
+			expect(window.confirm).toHaveBeenCalledWith(
+				"确定删除选中的 1 张图片及其所有响应式衍生文件（原图 + 衍生版本）？被引用的图片已排除，且任一被引用都会阻止整批删除。",
+			);
 			expect(batchDeleteMock).toHaveBeenCalledWith([unreferenced.url]);
 			expect(refresh).toHaveBeenCalled();
 		} finally {
@@ -358,6 +370,112 @@ describe("Admin Media page", () => {
 		expect(wrapper.text()).toContain("没有匹配的图片");
 	});
 
+	it("shows variants, available widths/formats, per-item total, and library-wide storage", async () => {
+		const variantItem = {
+			...unreferenced,
+			size: 4096,
+			total_size: 4096 + 1024 + 2048,
+			available_widths: [480, 960],
+			available_formats: ["avif", "webp"],
+			derivatives: [
+				{
+					url: "/static/uploads/2026/07/11111111-2222-4444-8888-000000000002-w480.webp",
+					format: "webp",
+					width: 480,
+					height: 240,
+					size: 1024,
+				},
+				{
+					url: "/static/uploads/2026/07/11111111-2222-4444-8888-000000000002-w960.avif",
+					format: "avif",
+					width: 960,
+					height: 480,
+					size: 2048,
+				},
+			],
+		};
+		listMock.mockReturnValue(fakeListing([variantItem, referenced], undefined, 10240));
+		const wrapper = await mountPage();
+		const text = wrapper.text();
+
+		expect(text).toContain("衍生版本：AVIF / WEBP · 480px / 960px");
+		expect(text).toContain("WEBP · 480px · 1.0 KB");
+		expect(text).toContain("AVIF · 960px · 2.0 KB");
+		expect(text).toContain("合计：7.0 KB");
+		expect(text).toContain("媒体库总占用：10.0 KB");
+		expect(wrapper.find('[data-testid="library-storage"]').exists()).toBe(true);
+		// Referenced/unreferenced badges remain distinct alongside variant info.
+		expect(text).toContain("未使用");
+		expect(text).toContain("使用中");
+	});
+
+	it("handles missing variant and storage metadata cleanly", async () => {
+		const sparse = {
+			...unreferenced,
+			url: "/static/uploads/2026/07/11111111-2222-4444-8888-000000000004.png",
+			filename: "11111111-2222-4444-8888-000000000004.png",
+			size: null,
+			width: null,
+			height: null,
+			derivatives: undefined,
+			available_widths: undefined,
+			available_formats: undefined,
+			total_size: undefined,
+		};
+		const derivativeOnly = {
+			...unreferenced,
+			url: "/static/uploads/2026/07/11111111-2222-4444-8888-000000000005.png",
+			filename: "11111111-2222-4444-8888-000000000005.png",
+			size: 2048,
+			total_size: undefined,
+			available_widths: undefined,
+			available_formats: undefined,
+			derivatives: [
+				{
+					url: "/static/uploads/2026/07/11111111-2222-4444-8888-000000000005-w480.webp",
+					format: "webp",
+					width: 480,
+					height: 240,
+					size: 1024,
+				},
+			],
+		};
+		listMock.mockReturnValue(fakeListing([sparse, derivativeOnly]));
+		const wrapper = await mountPage();
+		const text = wrapper.text();
+
+		// Sparse metadata degrades to dashes/original-only and hides the library
+		// storage line instead of rendering NaN/undefined.
+		expect(text).toContain("无衍生版本（仅原图）");
+		expect(text).toContain("合计：—");
+		expect(wrapper.find('[data-testid="library-storage"]').exists()).toBe(false);
+		// Missing API summary fields fall back to the derivative rows.
+		expect(text).toContain("衍生版本：WEBP · 480px");
+		expect(text).toContain("合计：3.0 KB");
+	});
+
+	it("surfaces a fail-closed 409 envelope from the backend", async () => {
+		listMock.mockReturnValue(fakeListing([unreferenced]));
+		deleteMock.mockRejectedValue({
+			status: 409,
+			message: "technical fetch error",
+			data: { error: { message: "Cannot delete image: referenced by post(s): Locked Post" } },
+		});
+		const originalConfirm = window.confirm;
+		window.confirm = vi.fn(() => true);
+		try {
+			const wrapper = await mountPage();
+			const deleteBtn = wrapper.findAll("button").find((b) => b.text().trim() === "删除");
+			await deleteBtn?.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[role="alert"]').text()).toContain(
+				"Cannot delete image: referenced by post(s): Locked Post",
+			);
+		} finally {
+			window.confirm = originalConfirm;
+		}
+	});
+
 	describe("Branch-gap coverage", () => {
 		it("deselects an image when its select button is clicked again", async () => {
 			listMock.mockReturnValue(fakeListing([{ ...unreferenced }]));
@@ -381,7 +499,9 @@ describe("Admin Media page", () => {
 				const deleteBtn = wrapper.findAll("button").find((b) => b.text().trim() === "删除");
 				await deleteBtn?.trigger("click");
 				await flushPromises();
-				expect(window.confirm).toHaveBeenCalledWith("确认删除这张图片？");
+				expect(window.confirm).toHaveBeenCalledWith(
+					"确认删除这张图片及其所有响应式衍生文件（原图 + 衍生版本）？",
+				);
 				expect(deleteMock).not.toHaveBeenCalled();
 			} finally {
 				window.confirm = originalConfirm;

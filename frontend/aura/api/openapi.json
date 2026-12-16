@@ -9553,8 +9553,22 @@
         "type": "object"
       },
       "UploadFileInfo": {
-        "description": "One uploaded image in the admin media library.",
+        "description": "One uploaded image in the admin media library.\n\n``size`` is the original file's bytes; each derivative carries its own\n``size`` and ``total_size`` is the original plus every stored derivative.\n``available_widths``/``available_formats`` are sorted summaries derived from\nthose derivatives (empty when the original has no variants).",
         "properties": {
+          "available_formats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Formats",
+            "type": "array"
+          },
+          "available_widths": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Available Widths",
+            "type": "array"
+          },
           "derivatives": {
             "items": {
               "$ref": "#/components/schemas/UploadDerivativeInfo"
@@ -9595,6 +9609,11 @@
           },
           "size": {
             "title": "Size",
+            "type": "integer"
+          },
+          "total_size": {
+            "default": 0,
+            "title": "Total Size",
             "type": "integer"
           },
           "uploaded_at": {
@@ -9688,6 +9707,11 @@
           },
           "pagination": {
             "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "total_storage_bytes": {
+            "default": 0,
+            "title": "Total Storage Bytes",
+            "type": "integer"
           }
         },
         "required": [

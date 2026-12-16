@@ -983,3 +983,134 @@ async def test_referencing_posts_matches_content_and_cover_only(db_session):
     assert (
         await _referencing_posts(db_session, "/static/uploads/2026/07/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png") == []
     )
+
+
+# ---------------------------------------------------------------------------
+# Media storage/variant totals: per-item totals, available widths/formats,
+# library-wide total, hidden/temp/unrelated-dir exclusion, reference status.
+# ---------------------------------------------------------------------------
+
+
+class TestMediaStorageTotals:
+    async def test_item_and_library_storage_totals_include_originals_and_derivatives(self, client, auth_headers):
+        """Per-item total = original + variants; library total sums all items
+        and stays library-wide when search/pagination narrows the listing."""
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("totals.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        uploaded = resp.json()
+        assert {d["width"] for d in uploaded["derivatives"]} == {480, 960}
+        original_size = _stored_path(uploaded["url"]).stat().st_size
+        expected_total = original_size + sum(d["size"] for d in uploaded["derivatives"])
+
+        listing = await client.get("/api/upload/files", headers=auth_headers)
+        assert listing.status_code == 200, listing.text
+        body = listing.json()
+        item = next(i for i in body["items"] if i["url"] == uploaded["url"])
+        assert item["total_size"] == expected_total
+        assert item["size"] + sum(d["size"] for d in item["derivatives"]) == item["total_size"]
+        assert item["available_widths"] == [480, 960]
+        assert item["available_formats"] == ["avif", "webp"]
+        assert body["total_storage_bytes"] == expected_total
+
+        # Narrowed search returns no items/pagination but still the whole
+        # library's storage total.
+        narrowed = (await client.get("/api/upload/files?q=zzzz-no-such-file", headers=auth_headers)).json()
+        assert narrowed["items"] == []
+        assert narrowed["pagination"]["total"] == 0
+        assert narrowed["total_storage_bytes"] == expected_total
+
+        # Pagination does not shrink the library-wide total either.
+        paged = (await client.get("/api/upload/files?page=1&page_size=1", headers=auth_headers)).json()
+        assert paged["total_storage_bytes"] == expected_total
+
+    async def test_item_without_derivatives_reports_zero_variants_and_total_equals_original(self, client, auth_headers):
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("small.png", _sized_image_bytes(400, 200), "image/png")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        uploaded = resp.json()
+        assert uploaded["derivatives"] == []
+        body = (await client.get("/api/upload/files", headers=auth_headers)).json()
+        item = next(i for i in body["items"] if i["url"] == uploaded["url"])
+        assert item["derivatives"] == []
+        assert item["available_widths"] == []
+        assert item["available_formats"] == []
+        assert item["total_size"] == item["size"]
+        assert body["total_storage_bytes"] == item["size"]
+
+    async def test_library_total_ignores_temp_files_unrelated_dirs_and_keeps_reference_status(
+        self, client, auth_headers, db_session
+    ):
+        """The storage walk stays inside static/uploads/YYYY/MM, skips hidden
+        temp writes and unrelated trees (avatars/scratch), and reference status
+        still comes from the cached post scan."""
+        uploads_root = Path(upload_module.STATIC_DIR) / "uploads"
+        static_root = Path(upload_module.STATIC_DIR)
+        month_dir = uploads_root / "2026" / "06"
+        month_dir.mkdir(parents=True, exist_ok=True)
+        # Unrelated trees/directories that must never contribute to totals.
+        (uploads_root / "scratch").mkdir(parents=True, exist_ok=True)
+        (uploads_root / "scratch" / "ignored.png").write_bytes(b"x" * 4096)
+        (uploads_root / "2026" / "junk").mkdir(parents=True, exist_ok=True)
+        (uploads_root / "2026" / "junk" / "ignored.png").write_bytes(b"x" * 2048)
+        (static_root / "avatars").mkdir(parents=True, exist_ok=True)
+        (static_root / "avatars" / "face.png").write_bytes(b"x" * 8192)
+        # Hidden temp files in the upload month (atomic derivative writes and
+        # partial uploads) must not be listed or counted.
+        (month_dir / ".upload.tmp").write_bytes(b"x" * 1024)
+        (month_dir / ".orphan-w480.webp.tmp").write_bytes(b"x" * 1024)
+        (month_dir / ".hidden-w480.webp").write_bytes(b"x" * 1024)
+
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("real.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        uploaded = resp.json()
+        original_size = _stored_path(uploaded["url"]).stat().st_size
+        expected_total = original_size + sum(d["size"] for d in uploaded["derivatives"])
+        # Sanity: the hidden derivative-looking file is not part of the item.
+        assert all("/.hidden" not in d["url"] for d in uploaded["derivatives"])
+
+        post = models.Post(
+            title="References real upload",
+            slug="references-real-upload",
+            content=f"![x]({uploaded['url']})",
+            published=False,
+        )
+        db_session.add(post)
+        await db_session.commit()
+
+        body = (await client.get("/api/upload/files", headers=auth_headers)).json()
+        assert body["total_storage_bytes"] == expected_total
+        assert [i["url"] for i in body["items"]] == [uploaded["url"]]
+        item = body["items"][0]
+        assert item["referenced"] is True
+        assert [p["id"] for p in item["referencing_posts"]] == [post.id]
+        assert item["total_size"] == expected_total
+        assert item["available_widths"] == [480, 960]
+        assert item["available_formats"] == ["avif", "webp"]
+
+    async def test_corrupt_original_missing_dimensions_still_lists_and_totals(self, client, auth_headers):
+        """Unreadable image metadata degrades cleanly: null dims, no variants,
+        original bytes still counted in its total and the library total."""
+        month_dir = Path(upload_module.STATIC_DIR) / "uploads" / "2026" / "07"
+        month_dir.mkdir(parents=True, exist_ok=True)
+        original = month_dir / "broken.png"
+        original.write_bytes(b"\x89PNG\r\n\x1a\nnot-really-an-image")
+        (month_dir / "broken-w480.webp").write_bytes(b"variant-bytes")
+
+        body = (await client.get("/api/upload/files", headers=auth_headers)).json()
+        item = next(i for i in body["items"] if i["filename"] == "broken.png")
+        assert item["width"] is None and item["height"] is None
+        assert item["available_widths"] == [480]
+        assert item["available_formats"] == ["webp"]
+        assert item["total_size"] == original.stat().st_size + len(b"variant-bytes")
+        assert body["total_storage_bytes"] == item["total_size"]

@@ -8806,8 +8806,17 @@ export interface components {
         /**
          * UploadFileInfo
          * @description One uploaded image in the admin media library.
+         *
+         *     ``size`` is the original file's bytes; each derivative carries its own
+         *     ``size`` and ``total_size`` is the original plus every stored derivative.
+         *     ``available_widths``/``available_formats`` are sorted summaries derived from
+         *     those derivatives (empty when the original has no variants).
          */
         UploadFileInfo: {
+            /** Available Formats */
+            available_formats?: string[];
+            /** Available Widths */
+            available_widths?: number[];
             /** Derivatives */
             derivatives?: components["schemas"]["UploadDerivativeInfo"][];
             /** Filename */
@@ -8825,6 +8834,11 @@ export interface components {
             referencing_posts: components["schemas"]["UploadPostRef"][];
             /** Size */
             size: number;
+            /**
+             * Total Size
+             * @default 0
+             */
+            total_size: number;
             /**
              * Uploaded At
              * Format: date-time
@@ -8856,6 +8870,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["UploadFileInfo"][];
             pagination: components["schemas"]["PaginationMeta"];
+            /**
+             * Total Storage Bytes
+             * @default 0
+             */
+            total_storage_bytes: number;
         };
         /**
          * UploadPostRef
