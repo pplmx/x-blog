@@ -1,5 +1,11 @@
 # PostgreSQL performance baseline
 
+> **Historical snapshot (2026-12-06 – 2026-12-12).** This document records
+> point-in-time benchmarks and experiments, not current operating guidance or
+> an SLO. Current CJK search behavior lives in
+> [search-router-integration.md](./search-router-integration.md); the full
+> guide map is [docs/README.md](./README.md).
+
 A local baseline for the hot read paths, measured against the scratch
 `xblog_perf` database seeded with representative volume. This is a **point of
 comparison**, not an SLO: the numbers are single-host, single-process minima of

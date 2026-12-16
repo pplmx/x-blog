@@ -15,7 +15,7 @@ release checklist, and how releases relate to deployment.
 
 X-Blog follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
-- **MAJOR** — breaking API/behavior changes or a stability declaration (0.1.0 → 1.0.0).
+- **MAJOR** — breaking API/behavior changes or a stability declaration (0.x.y → 1.0.0).
 - **MINOR** — backward-compatible features.
 - **PATCH** — backward-compatible bug fixes.
 
@@ -49,18 +49,22 @@ secrets.
    `e2e-test` must pass for the target commit. Locally, `just ci` runs the same
    gates (lint, format, typecheck, tests, coverage ≥80%, PostgreSQL parity).
 
-2. **Choose a version** per the policy above (e.g. `v0.2.0`).
+2. **Choose a version** per the policy above (for example, `vx.y.z`).
 
-3. **Update the version** (replace `0.1.0` everywhere):
+3. **Update the version** (replace the current version, today `0.4.0`, with the
+   chosen `x.y.z` everywhere):
 
    ```bash
+   OLD=0.4.0   # current version in the files
+   NEW=x.y.z   # replace x.y.z with the version being cut
+
    # backend/nova/pyproject.toml
-   sed -i 's/^version = "0.1.0"/version = "0.2.0"/' backend/nova/pyproject.toml
+   sed -i "s/^version = \"$OLD\"/version = \"$NEW\"/" backend/nova/pyproject.toml
    # backend/nova/app/main.py (FastAPI app + the startup log literal)
-   sed -i 's/version="0.1.0"/version="0.2.0"/' backend/nova/app/main.py
-   sed -i 's/"version": "0.1.0"/"version": "0.2.0"/' backend/nova/app/main.py
+   sed -i "s/version=\"$OLD\"/version=\"$NEW\"/" backend/nova/app/main.py
+   sed -i "s/\"version\": \"$OLD\"/\"version\": \"$NEW\"/" backend/nova/app/main.py
    # backend/nova/app/routers/health.py
-   sed -i 's/version: str = "0.1.0"/version: str = "0.2.0"/' backend/nova/app/routers/health.py
+   sed -i "s/version: str = \"$OLD\"/version: str = \"$NEW\"/" backend/nova/app/routers/health.py
    ```
 
 4. **Update `CHANGELOG.md`** (Keep a Changelog format):
@@ -81,9 +85,10 @@ secrets.
 6. **Tag and push.**
 
    ```bash
+   VERSION=vx.y.z   # replace x.y.z with the chosen version
    git checkout main && git pull --ff-only
-   git tag -a v0.1.0 -m "X-Blog v0.1.0"
-   git push origin v0.1.0
+   git tag -a "$VERSION" -m "X-Blog $VERSION"
+   git push origin "$VERSION"
    ```
 
 7. **Create the GitHub Release** with **bilingual notes** (English section +
@@ -92,7 +97,7 @@ secrets.
    ```bash
    # extract the changelog body for this version into a bilingual notes file
    # (English entries first, then the Chinese section) and paste via --notes-file
-   gh release create v0.1.0 --title "X-Blog v0.1.0" --notes-file /tmp/release-notes.md
+   gh release create "$VERSION" --title "X-Blog $VERSION" --notes-file /tmp/release-notes.md
    ```
 
    Tagging and pushing the release does **not** deploy. The `Deploy` workflow

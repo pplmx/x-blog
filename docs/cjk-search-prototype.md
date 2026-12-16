@@ -1,5 +1,11 @@
 # CJK search prototype (50k posts)
 
+> **Historical snapshot — exploratory prototype (not shipped).** This is a
+> point-in-time experiment against the scratch `xblog_50k_perf` database. The
+> implemented behavior lives in
+> [search-router-integration.md](./search-router-integration.md); see the
+> [documentation map](./README.md).
+
 An experiment against the scratch `xblog_50k_perf` database. It is **not a
 production migration**: no app schema or query path changes yet.
 

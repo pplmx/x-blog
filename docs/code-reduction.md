@@ -6,22 +6,25 @@ document records what is actually removable, what was removed, and why the
 
 ## Measurements (2026-12-16)
 
-Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`):
+Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`),
+re-measured at current HEAD after the post-lifecycle changes:
 
 | Area                                                            |   Lines |
 | --------------------------------------------------------------- | ------: |
-| Backend application (`backend/nova/app`)                        |  31,433 |
-| Backend tests                                                   |  42,005 |
-| Frontend app/components/composables/utils/api (excl. generated) |  43,288 |
-| Frontend tests                                                  |  54,066 |
+| Backend application (`backend/nova/app`)                        |  31,600 |
+| Backend tests (`backend/nova/tests`)                            |  42,841 |
+| Frontend app/components/composables/utils/api (excl. generated) |  43,343 |
+| Frontend tests (`frontend/aura/tests`)                          |  54,361 |
+| Frontend e2e (`frontend/aura/e2e`)                              |   3,264 |
 | Generated OpenAPI + TS contract                                 |  37,501 |
-| Migrations                                                      |   4,445 |
+| Migrations                                                      |   4,496 |
 | Locales                                                         |   4,170 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 201,538 |
+| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 202,942 |
 
 The frontend source row excludes `frontend/aura/api/generated/**` and
 `frontend/aura/api/openapi.json`, which are counted in the generated contract
-row.
+row. The e2e row includes tracked snapshot files under
+`frontend/aura/e2e/theme-visual.spec.ts-snapshots/`.
 
 ## Dead-code scans (2026-12-16)
 
@@ -94,7 +97,7 @@ additive):
 | Search                 |     6 |  2,862 |
 | Uploads/media          |     4 |  1,305 |
 
-Their union is roughly **51k lines, ~26% of the ~197k tracked app/UI/test
+Their union is roughly **51k lines, ~26% of the ~199k tracked app/UI/test
 lines** — and retiring all of them would remove the blog's account, discussion,
 distribution and discovery surfaces. Reaching 50% requires deleting core
 plumbing (models, repositories, the generated contract) or most of the
@@ -113,13 +116,13 @@ exercise**.
 
 Concrete counterexamples:
 
-- `app/models.py` (1,210 lines) is imported by the routers, repositories,
+- `app/models.py` (1,274 lines) is imported by the routers, repositories,
   services, migrations and tests; removing it fails collection before a single
   request runs.
 - `app/routers/search.py` is three public endpoints and dozens of contract
   tests; removing it changes the API, so the OpenAPI drift gate and the
   frontend contract both fail.
-- The generated OpenAPI/TS files (34,560 lines) are build artifacts, not
+- The generated OpenAPI/TS files (37,501 lines) are build artifacts, not
   optional code: deleting them breaks the frontend type gate and `api-check`.
 
 A 50% cut is a **product-scope** decision (drop search, comments, reader

@@ -3,11 +3,11 @@
 <div align="center">
 
 ![Nuxt](https://img.shields.io/badge/Nuxt-4-0F172A?style=for-the-badge&logo=nuxt)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009989?style=for-the-badge&logo=fastapi)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009989?style=for-the-badge&logo=fastapi)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?style=for-the-badge&logo=typescript)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python)
 
-A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nuxt 4 + Vue** frontend, driven end-to-end by `just`. Highlights: an installable PWA with offline reading of saved posts, cloud-synced reader data, a full notification stack, and a hermetic local CI gate.
+A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nuxt 4 + Vue** frontend, driven end-to-end by `just`. Highlights: bilingual publishing with translation pairing, content operations (preview links, Markdown import/export, bulk edits), an installable PWA with offline reading of saved posts, cloud-synced reader data, a full notification stack, and a hermetic local CI gate.
 
 [English](./README.md) · [中文](./README.zh-CN.md)
 
@@ -19,6 +19,8 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 
 - Markdown posts with code highlighting, Mermaid diagrams, and KaTeX math
 - Tags, categories, **series** (ordered multi-part), pinned posts, and a static-pages CMS
+- **Bilingual publishing** — per-post content language (`zh`/`en`), translation pairing with a published-language switcher, language-aware browsing/search/comments/RSS/Atom, and `hreflang` / Open Graph locale / sitemap language metadata
+- **Content operations** — shareable draft preview links, portable Markdown export/import with frontmatter v2, and bulk post publish/draft or taxonomy editing
 - Editorial calendar with scheduled publishing and exactly-once fan-out; one-click duplicate-post seeding; per-post comment control
 - Slug-change **301 redirects**, so re-slugging never orphans an old URL
 
@@ -39,11 +41,23 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 - Reader accounts with **2FA (TOTP)**, password reset, email change, and GDPR-style data export
 - Public reader profiles, avatars, bios, opt-in public liked/saved lists, and reader blocks
 
-**Admin, SEO & PWA**
+**Admin, search & SEO**
 
 - Admin dashboard, media library, JSON backup/restore, CSV export
-- Full-text + comment search, RSS/Atom feeds, sitemap, Open Graph / JSON-LD
+- Full-text + comment search (CJK-aware), language-scoped RSS/Atom feeds, sitemap, Open Graph / JSON-LD
 - **Installable PWA** with offline reading of saved posts (service worker)
+
+## 📚 Documentation
+
+The [documentation map](./docs/README.md) lists every guide with its authority
+and status (current vs historical snapshot). Long-lived facts have one owner:
+
+- [Architecture](./docs/architecture.md) — system shape, diagrams, project structure, tech stack
+- [Deployment](./docs/deployment.md) and [Oracle Cloud runbook](./docs/deployment-oracle.md) — options, manual deployment, server operations
+- [Release process](./docs/RELEASING.md) — versioning and release checklist; CD is paused and production deploys are manual
+- [CI and local gates](./docs/ci.md) — workflows, hooks, and Docker rationale
+- [Security](./docs/security.md) — headers/CSP, auth boundaries, HTTP caching
+- [Backup/restore](./docs/backup.md) and [Markdown frontmatter](./docs/markdown-frontmatter.md) — portable data contracts
 
 ## 🚀 Getting Started
 
@@ -77,159 +91,70 @@ just dev       # both — on Windows run the two in separate terminals
 just e2e       # Playwright e2e against a production Nuxt preview (backend + preview)
 ```
 
+## 🛠️ Commands
+
+The root [`justfile`](./justfile) is the single authority for the command
+surface — run `just --list` for everything. The quick start above covers the
+main dev loop; CI and tooling rationale live in [docs/ci.md](./docs/ci.md).
+Other current recipe groups:
+
+- Workers & shared state: `just worker`, `just valkey`, `just test-valkey`
+- Tests & gates: `just test-backend`, `just test-backend-postgres [N]`,
+  `just test-backend-seq`, `just test-nuxt`, `just lint`, `just fmt-check`,
+  `just fix`, `just typecheck`, `just frontend-typecheck`, `just audit`,
+  `just ci`, `just ci-full`
+- API & database: `just openapi`, `just gen-api`, `just api-check`,
+  `just migration`, `just migrate`, `just migrate-check`,
+  `just migration-history`
+- Operations & performance: `just load-test`, `just search-index-backfill`,
+  `just search-cache-warm`, `just perf-seed`, `just bench`,
+  `just cjk-prototype`, `just cjk-router`, `just search-selectivity`,
+  `just bench-search-router`, `just rumdl`, `just rumdl-check`,
+  `just frontend-build`, `just clean`, `just reset-admin-2fa USERNAME`
+
 ## 🔒 Development & Quality Gates
 
-- **`just e2e`** includes the axe accessibility gate over public pages, admin
-  lists, both themes, and a 390px mobile viewport (plus the password dialog and
-  mobile drawer). Theme visual snapshots cover desktop/mobile. Run a single scan with
-  `cd frontend/aura && pnpm test:e2e:a11y`, `pnpm test:e2e:visual`, or
-  `pnpm test:e2e:budget` while the e2e backend is up. The pixel baseline is
-  Linux/CI-only; the computed-style snapshots run on every platform. The JS
-  budget measures only scripts each route really requests, so lazy Mermaid/KaTeX
-  chunks do not count against unrelated pages.
 - **`just ci`** is the hermetic local CI gate:
   `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`.
-  The network-bound dependency audit and Playwright e2e are enforced in CI; run `just ci-full` locally
-  when you want to include it.
-- The backend suite is gated at **80% app coverage** (`just test-backend` →
-  `pytest -n <min(cpu,8)> --cov-fail-under=80`); don't weaken it.
+  The network-bound dependency audit and Playwright e2e are enforced in CI; run
+  `just ci-full` locally when you want to include them. See
+  [docs/ci.md](./docs/ci.md) for workflow and Docker rationale.
+- The backend suite is gated at **80% app coverage** (`just test-backend`); don't
+  weaken it. PostgreSQL parity runs via `just test-backend-postgres [workers]`
+  with `TEST_DATABASE_URL`.
 - Git hooks (`just hooks`): **pre-commit** runs ruff / ty / rumdl / uv-lock /
   frontend-lint; **pre-push** runs the hermetic `just ci`.
-- `ty` (type-checking), `ruff`, and `rumdl` are **global `uv tool` installs**, not
-  project dependencies.
-- PostgreSQL parity is verified via `just test-backend-postgres [workers]` with
-  `TEST_DATABASE_URL`.
-
-## 🛠️ Common Commands
-
-| Command                                                  | Description                                                                   |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `just install` / `just hooks`                            | Install deps / git hooks                                                      |
-| `just backend` / `just nuxt` (`dev`)                     | Dev servers (:18888 / :34567)                                                 |
-| `just init-db`                                           | Seed dev DB (admin/admin123)                                                  |
-| `just e2e`                                               | Playwright e2e against a live server                                          |
-| `just test-backend` / `just test-nuxt`                   | Backend (80% coverage gate) / frontend tests (with coverage)                  |
-| `just lint` / `just fmt-check` / `fix`                   | Ruff+Oxlint lint / Ruff+Oxfmt+Oxlint check / auto-fix                         |
-| `just typecheck`                                         | `ty` type checking                                                            |
-| `just audit`                                             | `uv audit` — dependency vulnerabilities                                       |
-| `just migration` / `just migrate` / `just migrate-check` | Alembic autogenerate / upgrade / drift check                                  |
-| `just perf-seed` / `just bench`                          | Seed the scratch perf DB / benchmark hot repository queries                   |
-| `just cjk-prototype`                                     | Compare CJK search index strategies on the 50k perf DB                        |
-| `just cjk-router`                                        | Measure selectivity-aware CJK routing on the 50k perf DB                      |
-| `just search-selectivity`                                | Sample real search logs and sweep CJK router thresholds                       |
-| `just search-index-backfill`                             | Rebuild the post-search bigram sidecar for the app database                   |
-| `just bench-search-router`                               | Benchmark the integrated CJK route on the 50k perf DB                         |
-| `just rumdl` / `just rumdl-check`                        | Format / check markdown                                                       |
-| `just frontend-build`                                    | Nuxt `pnpm build`                                                             |
-| `just ci` / `just ci-full`                               | Hermetic local CI gate / same plus remote dependency audit and Playwright e2e |
-
-Also available: `just test-backend-postgres [N]`,
-`just test-backend-seq`, `just perf-seed`, `just bench`, `just cjk-prototype`, `just cjk-router`, `just clean`,
-`just migration-history`. Run `just --list`
-for everything.
+- `ty`, `ruff`, and `rumdl` are **global `uv tool` installs**, not project
+  dependencies.
+- **`just e2e`** includes the axe accessibility gate, theme visual snapshots,
+  and route JS budgets; pixel baselines are Linux/CI-only.
 
 ## 📡 API Reference
 
-Core routes are summarized below; the full contract lives in
-`backend/nova/app/routers/`.
-
-| Method | Endpoint                          | Description                         |
-| ------ | --------------------------------- | ----------------------------------- |
-| GET    | `/api/posts`                      | List posts (paginated)              |
-| GET    | `/api/posts/{slug}`               | Get post by slug                    |
-| POST   | `/api/posts`                      | Create post (admin)                 |
-| PUT    | `/api/posts/{id}`                 | Update post (admin)                 |
-| DELETE | `/api/posts/{id}`                 | Delete post (admin)                 |
-| POST   | `/api/posts/{id}/like`            | Like a post                         |
-| POST   | `/api/posts/{id}/view`            | Increment view count                |
-| GET    | `/api/series`                     | List series (with post counts)      |
-| GET    | `/api/series/{slug}`              | Series detail with ordered posts    |
-| POST   | `/api/series`                     | Create series (admin)               |
-| GET    | `/api/comments/post/{id}`         | Approved comments for a post        |
-| POST   | `/api/comments/post/{id}`         | Create a comment (moderation-gated) |
-| DELETE | `/api/comments/{id}`              | Delete comment (admin)              |
-| PATCH  | `/api/comments/{id}/approve`      | Approve / reject (admin)            |
-| GET    | `/rss/feed.xml` / `/rss/atom.xml` | Site-wide RSS / Atom feeds          |
-| GET    | `/rss/comments.xml` / `.atom.xml` | Latest discussion feeds             |
-| GET    | `/sitemap.xml` / `/robots.txt`    | SEO                                 |
-| GET    | `/health`                         | Health check                        |
-
-Comments are moderation-gated (new comments must be approved). A signed-in
-reader comments under their verified account identity — the backend stamps the
-account's display name (client-supplied identity is ignored), and anonymous
-commenters keep the free-text nickname/email path.
-
-### Reader & admin
-
-| Method               | Endpoint                            | Description                                        |
-| -------------------- | ----------------------------------- | -------------------------------------------------- |
-| POST                 | `/api/reader/register`              | Create a reader account (returns a reader JWT)     |
-| POST                 | `/api/reader/login`                 | Reader login (email + password)                    |
-| GET                  | `/api/reader/me`                    | Current reader profile                             |
-| GET                  | `/api/reader/me/bookmarks`          | Cloud-synced bookmarks (optional `done` filter)    |
-| PUT / PATCH / DELETE | `/api/reader/me/bookmarks/{id}`     | Add / set done / remove a bookmark                 |
-| GET                  | `/api/reader/me/comments`           | Reader's comments (optional `q` content filter)    |
-| GET                  | `/api/reader/me/notifications`      | Durable notification inbox (read/unread)           |
-| GET                  | `/api/reader/me/history/{post_id}`  | Saved resume position for a post                   |
-| POST                 | `/api/reader/me/history/{post_id}`  | Record a view / save the scroll offset             |
-| POST                 | `/api/admin/login`                  | Admin login                                        |
-| GET                  | `/api/admin/stats`                  | Dashboard analytics                                |
-| GET                  | `/api/admin/calendar?month=YYYY-MM` | Editorial calendar                                 |
-| POST                 | `/api/upload`                       | Upload an image                                    |
-| GET                  | `/api/upload/files`                 | Media library — list uploads with reference status |
-| GET                  | `/api/search?q=`                    | Full-text search (CJK-aware)                       |
-| GET                  | `/api/export/posts.csv`             | Export posts (admin)                               |
+The HTTP contract is owned by the FastAPI routers in
+`backend/nova/app/routers/` and the generated OpenAPI artifacts
+(`frontend/aura/api/openapi.json` and `frontend/aura/api/generated/schema.d.ts`;
+`just openapi` / `just gen-api` refresh them). At runtime the live schema and
+docs are served at `/docs` and `/openapi.json`. Route groups cover public
+posts/comments/feeds/sitemap, reader accounts/bookmarks/history/notifications,
+and admin auth/posts/media/search/backup/Markdown import-export/CSV export.
 
 Web push is opt-in and off until `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are set
 (see `backend/nova/.env.example`); without them push endpoints fail closed with 503.
 
 ## 🏗️ Architecture
 
-![Architecture Diagram](./docs/x-blog-architecture.png)
-
-> 📁 [Interactive HTML version](./docs/x-blog-architecture.html) — open locally in a
-> browser for zoom/pan. Covers the Nuxt 4/Vue frontend, FastAPI backend, PostgreSQL
-> (SQLite for dev/tests), Valkey shared state, the Procrastinate worker, auth, admin,
-> and DevOps tooling.
-
-## 🗂️ Project Structure
-
-```text
-x-blog/
-├── backend/nova/            # FastAPI backend (Python 3.14, uv)
-│   ├── app/                 # main.py, config, models, schemas
-│   │   ├── repositories/    # data-access layer (async SQLAlchemy)
-│   │   ├── services/        # business-orchestration layer
-│   │   └── routers/         # thin HTTP shells (validation, rate limits)
-│   ├── migrations/          # Alembic migrations
-│   ├── tests/               # pytest suite
-│   └── pyproject.toml       # Python config
-├── frontend/aura/           # Nuxt 4 + Vue app (pnpm)
-│   ├── app/                 # pages, layouts, plugins
-│   ├── components/          # Vue components
-│   ├── composables/         # composables (useApi, useI18n, useOfflineBookmarks, …)
-│   ├── server/              # server routes (RSS, sitemap, …)
-│   ├── public/              # static assets + service worker (sw.js)
-│   ├── tests/               # unit tests
-│   ├── e2e/                 # Playwright e2e tests
-│   └── package.json
-├── docs/                    # guides (deployment, security, …)
-├── justfile                 # task runner (recommended entry point)
-└── .rumdl.toml              # markdown lint config
-```
-
-## 🧰 Tech Stack
-
-- **Backend**: [FastAPI](https://fastapi.tiangolo.com/) · [SQLAlchemy 2](https://www.sqlalchemy.org/) (async) · [Pydantic](https://docs.pydantic.dev/) · [pytest](https://pytest.org/)
-- **Frontend**: [Nuxt 4](https://nuxt.com/) + [Vue 3](https://vuejs.org/) · [Tailwind CSS v4](https://tailwindcss.com/) · [Vitest](https://vitest.dev/) · [Playwright](https://playwright.dev/)
-- **Tooling**: [uv](https://github.com/astral-sh/uv) · [pnpm](https://pnpm.io/) · [just](https://github.com/casey/just) · [ruff](https://docs.astral.sh/ruff/) · `ty` · [rumdl](https://github.com/astral-sh/rumdl)
+See [docs/architecture.md](./docs/architecture.md) for the authoritative
+architecture overview, diagrams ([PNG](./docs/x-blog-architecture.png),
+[interactive HTML](./docs/x-blog-architecture.html)), project structure, and
+tech stack.
 
 ## 🗄️ Docker Deployment
 
 ```bash
 git clone https://github.com/pplmx/x-blog.git && cd x-blog
 cp backend/nova/.env.example backend/nova/.env
-docker-compose up -d
+docker compose up -d
 ```
 
 See [docs/deployment.md](./docs/deployment.md) for full deployment options.

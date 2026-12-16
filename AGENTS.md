@@ -1,8 +1,12 @@
 # AGENTS.md
 
 Engineering conventions for X-Blog — the working knowledge a landed agent needs
-to be productive. Workflow notes live in `docs/agents/` (`issue-tracker.md`,
-`triage-labels.md`, `domain.md`); do not duplicate or contradict them.
+to be productive. The authoritative documentation map is
+[`docs/README.md`](docs/README.md); it names the single owner for architecture,
+CI, deployment status, security, backup/import contracts, release process, and
+historical notes. Link there instead of copying long-lived facts into this file.
+Workflow notes live in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`,
+`domain.md`); do not duplicate or contradict them.
 
 ## Repo layout & run commands
 
@@ -19,29 +23,28 @@ Monorepo with two apps:
   outside (workflows, justfile, compose file, Dockerfiles, per-tool configs)
   because moving those breaks discovery rather than tidying the tree.
 
-CI action pinning and workflow/Docker rationale live in `docs/ci.md`.
+Architecture is owned by [`docs/architecture.md`](docs/architecture.md). CI
+action pinning and workflow/Docker rationale live in [`docs/ci.md`](docs/ci.md),
+deployment status/manual deploy in [`docs/RELEASING.md`](docs/RELEASING.md) and
+[`docs/deployment-oracle.md`](docs/deployment-oracle.md), security in
+[`docs/security.md`](docs/security.md), backup/import contracts in
+[`docs/backup.md`](docs/backup.md) and
+[`docs/markdown-frontmatter.md`](docs/markdown-frontmatter.md), and the full
+guide map in [`docs/README.md`](docs/README.md).
 
-All canonical commands go through `just` (see the root `justfile`):
+All canonical commands go through `just`; the root `justfile` (`just --list`) is
+the single authoritative recipe list. Key entry points:
 
-| Command                            | Meaning / gotchas                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `just install`                     | `cd backend/nova && uv sync`; also installs git hooks                                                                                                                                                                                                                                                                                                                                                                         |
-| `just backend`                     | uvicorn dev server on :18888 (`APP_ENV=development`)                                                                                                                                                                                                                                                                                                                                                                          |
-| `just worker`                      | Procrastinate periodic worker (`python -m app.worker`); PostgreSQL-only, applies its own job schema on first start                                                                                                                                                                                                                                                                                                            |
-| `just valkey` / `just test-valkey` | local Valkey on :6380 / live integration tests against it (CI runs the same tests with a `valkey:9-alpine` service)                                                                                                                                                                                                                                                                                                           |
-| `just nuxt`                        | Nuxt dev server on :34567 (Windows: run the two in separate terminals)                                                                                                                                                                                                                                                                                                                                                        |
-| `just init-db`                     | seeds dev DB with sample data (admin/admin123)                                                                                                                                                                                                                                                                                                                                                                                |
-| `just test-backend`                | `uv run pytest -n <min(cpu,8)> --cov-fail-under=80` — **enforces the 80% app-coverage gate; the suite fails if coverage drops below it**                                                                                                                                                                                                                                                                                      |
-| `just test-backend-seq`            | sequential pytest (debug)                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `just test-backend-postgres <N>`   | pytest against a real PostgreSQL (`TEST_DATABASE_URL`); conftest gives each xdist worker its own schema and runs `--no-cov` (the 80% gate belongs to `just test-backend`). Workers default to 8, not `-n auto` (auto can exceed the server's `max_connections`)                                                                                                                                                               |
-| `just test-nuxt`                   | `pnpm test:coverage` (`vp test --coverage`) — coverage is always on: the provider must match the vitest vite-plus bundles, and a plain `pnpm test` would never check that                                                                                                                                                                                                                                                     |
-| `just lint` / `just fmt-check`     | `ruff check .` (strict, no `--fix`) + `vp lint` + `rumdl check .` / `ruff format --check .` + `vp check` (Oxfmt **and** Oxlint in one pass) + `rumdl check .` — use `just fix` (`ruff --fix`, `vp check --fix`) for auto-fix. Because the frontend half is `vp check`, `just fmt-check` lints too, which is why `just ci` no longer runs `lint` separately.                                                                   |
-| `just typecheck`                   | `ty` (Astral type checker, global `uv tool`; config in `backend/nova/ty.toml`, runs on `app/` only)                                                                                                                                                                                                                                                                                                                           |
-| `just ci`                          | **`ci: fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build`** — the hermetic local CI gate (format+lint, backend `ty` + frontend `tsc`/content-mapper type checks, OpenAPI drift, alembic drift check, Caddyfile validation, backend+frontend tests, Nuxt build). Remote `uv audit` + `pnpm audit` run in CI; use `just ci-full` locally when online; it also runs Playwright e2e. |
-| `just openapi` / `just gen-api`    | export the backend OpenAPI JSON / regenerate `frontend/aura/api/generated/schema.d.ts`; run after any route, request model, or response model change                                                                                                                                                                                                                                                                          |
-| `just api-check`                   | part of `just ci`: re-exports and regenerates in a temp dir, then diffs both artifacts; a stale schema or generated type fails the gate                                                                                                                                                                                                                                                                                       |
-| `just e2e`                         | Playwright against a production Nuxt build served by `nuxt preview` (the config builds first, then starts backend + preview). Do NOT start a second Nuxt — it poisons the module cache and causes `nuxt.lock` conflicts                                                                                                                                                                                                       |
-| `just migration` / `just migrate`  | `alembic revision --autogenerate` / `alembic upgrade head`                                                                                                                                                                                                                                                                                                                                                                    |
+- Dev: `just install` / `just hooks`, `just backend` (:18888),
+  `just nuxt` (:34567, alias `just frontend`), `just dev`, `just init-db`
+  (admin/admin123), `just worker`, `just valkey` / `just test-valkey`
+- Tests & gates: `just test-backend`, `just test-backend-seq`,
+  `just test-backend-postgres <N>`, `just test-nuxt`, `just lint`,
+  `just fmt-check`, `just fix`, `just typecheck`, `just frontend-typecheck`,
+  `just e2e`, `just audit`, `just ci`, `just ci-full`
+- Contracts & database: `just openapi` / `just gen-api`, `just api-check`,
+  `just migration` / `just migrate` / `just migrate-check`,
+  `just migration-history`
 
 Gotchas:
 
@@ -60,6 +63,10 @@ Gotchas:
   `ruff.toml` (ruff lint/format — the nearest config, so it governs every run
   started inside the backend). `pyproject.toml` holds packaging metadata and
   dependencies only; put new tool settings in the tool's own file.
+- `just test-backend-postgres <N>` gives each xdist worker its own PostgreSQL
+  schema and runs `--no-cov` (the 80% gate belongs to `just test-backend`).
+  Workers default to 8 rather than `-n auto`, which can exceed the server's
+  `max_connections`.
 
 ## Git / commit conventions
 
@@ -247,11 +254,10 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   only passes after such a change, find and fix the real root cause (or mark
   the associated hypothesis refuted with evidence).
 
-## Recent feature work pointer (preferred delivery pattern)
+## Reference vertical slice (preferred delivery pattern)
 
-The **installable PWA + offline reading of saved posts** vertical slice was
-delivered end-to-end as the reference pattern for how user-visible features
-land here:
+The **installable PWA + offline reading of saved posts** vertical slice is a
+reference pattern for how user-visible features land here:
 
 - Web app manifest + generated 192/512 icons + `theme-color` wired into the app
   head (`manifest.webmanifest`, `nuxt.config.ts`) for "Add to Home Screen".

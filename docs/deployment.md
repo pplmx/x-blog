@@ -74,7 +74,7 @@ just dev
 # 终端 1 - 后端
 cd backend/nova
 uv sync
-uv run uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --reload --port 18888
 
 # 终端 2 - 前端
 cd frontend/aura
@@ -276,7 +276,7 @@ uv sync
 uv run uvicorn app.main:app --host 0.0.0.0 --port 18888
 ```
 
-FastAPI 0.166 的 CLI 也可用：entrypoint 已在 `backend/nova/pyproject.toml` 配置为
+FastAPI CLI（0.166+）也可用：entrypoint 已在 `backend/nova/pyproject.toml` 配置为
 `app.main:app`，因此在 backend 目录执行 `uv run fastapi dev` 或 `uv run fastapi run`
 即可；现有 `just backend` 的 uvicorn 路径保持不变。应用层还设置了 6MB 的
 `max_body_size`，与 Caddy/Nuxt proxy 的上限一致，作为直连后端时的兜底；上传接口仍有
@@ -497,53 +497,19 @@ just init-db
 
 ## 项目结构
 
-```text
-x-blog/
-├── backend/               # 后端实现
-│   └── nova/              # FastAPI (Python)
-│       ├── app/
-│       │   ├── routers/  # API 路由
-│       │   ├── models.py # 数据模型
-│       │   └── main.py   # 入口
-│       └── pyproject.toml
-├── frontend/              # 前端实现
-│   └── aura/              # Nuxt 4 (Vue 3)
-│       ├── app/
-│       └── pages/
-├── docker-compose.yml     # Docker 编排 (PostgreSQL + Backend + Frontend)
-├── justfile               # 任务脚本
-└── README.md
-```
+项目布局、架构图与技术栈由 [architecture.md](./architecture.md) 统一维护；本文只负责部署相关配置。
 
 ---
 
 ## 可用命令
 
-```bash
-just install          # 安装所有依赖
-just dev              # 启动开发服务器
-just backend          # 仅启动后端
-just frontend         # 仅启动前端
-just test             # 运行所有测试
-just lint             # 代码检查
-just format           # 代码格式化
-just init-db          # 初始化数据库
-just clean            # 清理缓存
-```
+所有规范命令都定义在根目录 `justfile` 中（运行 `just --list` 查看完整列表）；开发与 CI 门槛说明见 [README.md](../README.md) 与 [ci.md](./ci.md)，文档总览见 [docs/README.md](./README.md)。
 
 ---
 
 ## 功能特性
 
-- ✅ Markdown 文章支持
-- ✅ 分类与标签管理
-- ✅ 评论系统
-- ✅ 阅读量统计
-- ✅ RSS 订阅
-- ✅ Sitemap
-- ✅ SEO 优化
-- ✅ 响应式设计
-- ✅ 管理后台
+当前功能集由项目入口 [README.md](../README.md) 维护；本文档不重复维护特性清单。
 
 ---
 

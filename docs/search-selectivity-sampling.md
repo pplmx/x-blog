@@ -1,5 +1,11 @@
 # Search-log sampling and threshold validation
 
+> **Historical snapshot — exploratory sampling (2026-12-09).** This records a
+> sampling attempt and its data-availability limits, not current operating
+> guidance. Implemented search routing lives in
+> [search-router-integration.md](./search-router-integration.md); see the
+> [documentation map](./README.md).
+
 This is the real-query step after the CJK router prototype. The tool
 `backend/nova/scripts/analyze_search_selectivity.py` reads actual
 `search_logs` rows, samples the most frequent CJK whitespace terms, measures

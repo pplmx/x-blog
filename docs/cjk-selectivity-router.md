@@ -1,5 +1,11 @@
 # Selectivity-aware CJK search router (50k posts)
 
+> **Historical snapshot — exploratory prototype (pre-integration).** This is a
+> point-in-time experiment against the scratch `xblog_50k_perf` database. The
+> implemented behavior lives in
+> [search-router-integration.md](./search-router-integration.md); see the
+> [documentation map](./README.md).
+
 A second prototype on the scratch `xblog_50k_perf` database. It routes a
 single CJK term between three paths:
 

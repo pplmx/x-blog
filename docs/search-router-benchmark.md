@@ -1,5 +1,11 @@
 # Integrated CJK search-router benchmark
 
+> **Historical benchmark snapshot (2026-12-10 / 2026-12-12).** These
+> measurements supported the router integration decision; they are not current
+> operating instructions. Implemented behavior lives in
+> [search-router-integration.md](./search-router-integration.md); see the
+> [documentation map](./README.md).
+
 This benchmark runs the real `repositories.search_posts` path against the 50k
 scratch corpus after the bigram sidecar is fully backfilled. It is the
 integration check for [`search-router-integration.md`](./search-router-integration.md),
