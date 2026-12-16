@@ -1,0 +1,52 @@
+{
+	"admin.contentHealth": {
+		"seoTitle": "内容健康检查 - X-Blog",
+		"title": "内容健康检查",
+		"subtitle": "离线扫描站内断链、缺失媒体文件、缺少替代文本的图片、未引用上传、过期草稿和失效重定向。",
+		"refresh": "刷新",
+		"refreshing": "刷新中…",
+		"loading": "正在扫描内容健康…",
+		"loadFailed": "内容健康检查加载失败，请重试。",
+		"empty": {
+			"title": "内容状态良好",
+			"hint": "本次扫描未发现任何问题。"
+		},
+		"summary": {
+			"total": "发现问题",
+			"brokenLinks": "失效内部链接",
+			"missingMedia": "缺失的媒体文件",
+			"missingAltText": "缺少替代文本的图片",
+			"unreferencedUploads": "未引用的上传文件",
+			"staleDrafts": "过期草稿",
+			"invalidRedirects": "失效的重定向"
+		},
+		"reasons": {
+			"missing": "目标不存在",
+			"unpublished": "目标未发布",
+			"self_loop": "重定向指向自身",
+			"shadowed": "旧链接已有内容占用",
+			"chain": "重定向链未合并",
+			"target_missing": "重定向目标不存在",
+			"target_unpublished": "重定向目标未发布"
+		},
+		"sections": {
+			"brokenLinks": "失效内部链接",
+			"missingMedia": "缺失的媒体文件",
+			"missingAltText": "缺少替代文本的图片",
+			"unreferencedUploads": "未引用的上传文件",
+			"staleDrafts": "超过 {days} 天未更新的草稿",
+			"invalidRedirects": "失效的重定向"
+		},
+		"fields": {
+			"openMedia": "打开媒体库",
+			"openAffected": "前往管理",
+			"ageDays": "{n} 天未更新"
+		},
+		"kinds": {
+			"post": "文章",
+			"page": "页面",
+			"series": "系列"
+		},
+		"showingFirst": "仅显示前 {shown} 项，共 {total} 项。"
+	}
+}

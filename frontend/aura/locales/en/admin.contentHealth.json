@@ -1,0 +1,52 @@
+{
+	"admin.contentHealth": {
+		"seoTitle": "Content health - X-Blog",
+		"title": "Content health",
+		"subtitle": "Offline audit of broken internal links, missing media files, images without alt text, unreferenced uploads, stale drafts, and invalid redirects.",
+		"refresh": "Refresh",
+		"refreshing": "Refreshing…",
+		"loading": "Scanning content health…",
+		"loadFailed": "Failed to load the content health report. Please try again.",
+		"empty": {
+			"title": "Content looks healthy",
+			"hint": "This scan found no issues."
+		},
+		"summary": {
+			"total": "Findings",
+			"brokenLinks": "Broken internal links",
+			"missingMedia": "Missing media files",
+			"missingAltText": "Images without alt text",
+			"unreferencedUploads": "Unreferenced uploads",
+			"staleDrafts": "Stale drafts",
+			"invalidRedirects": "Invalid redirects"
+		},
+		"reasons": {
+			"missing": "Target does not exist",
+			"unpublished": "Target is not published",
+			"self_loop": "Redirect points to itself",
+			"shadowed": "Old slug is occupied by live content",
+			"chain": "Redirect chain is not collapsed",
+			"target_missing": "Redirect target does not exist",
+			"target_unpublished": "Redirect target is not published"
+		},
+		"sections": {
+			"brokenLinks": "Broken internal links",
+			"missingMedia": "Missing media files",
+			"missingAltText": "Images without alt text",
+			"unreferencedUploads": "Unreferenced uploads",
+			"staleDrafts": "Drafts untouched for more than {days} days",
+			"invalidRedirects": "Invalid redirects"
+		},
+		"fields": {
+			"openMedia": "Open media library",
+			"openAffected": "Open affected area",
+			"ageDays": "{n} days without updates"
+		},
+		"kinds": {
+			"post": "Post",
+			"page": "Page",
+			"series": "Series"
+		},
+		"showingFirst": "Showing the first {shown} of {total}."
+	}
+}

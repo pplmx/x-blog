@@ -3181,6 +3181,368 @@
         "title": "CommentSearchResponse",
         "type": "object"
       },
+      "ContentHealthBrokenLink": {
+        "description": "A same-origin post/page/series link whose target is missing or hidden.",
+        "properties": {
+          "reason": {
+            "enum": [
+              "missing",
+              "unpublished"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_kind": {
+            "enum": [
+              "post",
+              "page"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_slug": {
+            "title": "Source Slug",
+            "type": "string"
+          },
+          "source_title": {
+            "title": "Source Title",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_kind",
+          "source_id",
+          "source_title",
+          "source_slug",
+          "target",
+          "reason"
+        ],
+        "title": "ContentHealthBrokenLink",
+        "type": "object"
+      },
+      "ContentHealthInvalidRedirect": {
+        "description": "A SlugRedirect row with a missing/hidden target or an inconsistent chain.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_slug": {
+            "title": "New Slug",
+            "type": "string"
+          },
+          "old_slug": {
+            "title": "Old Slug",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "self_loop",
+              "shadowed",
+              "chain",
+              "target_missing",
+              "target_unpublished"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "old_slug",
+          "new_slug",
+          "target",
+          "reason"
+        ],
+        "title": "ContentHealthInvalidRedirect",
+        "type": "object"
+      },
+      "ContentHealthLimits": {
+        "description": "The bounds that shaped this report (documented in docs/content-health.md).",
+        "properties": {
+          "finding_limit": {
+            "title": "Finding Limit",
+            "type": "integer"
+          },
+          "stale_draft_days": {
+            "title": "Stale Draft Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "finding_limit",
+          "stale_draft_days"
+        ],
+        "title": "ContentHealthLimits",
+        "type": "object"
+      },
+      "ContentHealthMissingAlt": {
+        "description": "A rendered Markdown image with an empty/missing alt attribute.",
+        "properties": {
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_kind": {
+            "enum": [
+              "post",
+              "page"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_slug": {
+            "title": "Source Slug",
+            "type": "string"
+          },
+          "source_title": {
+            "title": "Source Title",
+            "type": "string"
+          },
+          "src": {
+            "title": "Src",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_kind",
+          "source_id",
+          "source_title",
+          "source_slug",
+          "src"
+        ],
+        "title": "ContentHealthMissingAlt",
+        "type": "object"
+      },
+      "ContentHealthMissingMedia": {
+        "description": "A referenced upload URL whose file is absent from static/uploads.",
+        "properties": {
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_kind": {
+            "enum": [
+              "post",
+              "page"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_slug": {
+            "title": "Source Slug",
+            "type": "string"
+          },
+          "source_title": {
+            "title": "Source Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_kind",
+          "source_id",
+          "source_title",
+          "source_slug",
+          "url"
+        ],
+        "title": "ContentHealthMissingMedia",
+        "type": "object"
+      },
+      "ContentHealthReport": {
+        "description": "Admin-only content health audit report (bounded finding lists).",
+        "properties": {
+          "broken_links": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthBrokenLink"
+            },
+            "title": "Broken Links",
+            "type": "array"
+          },
+          "invalid_redirects": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthInvalidRedirect"
+            },
+            "title": "Invalid Redirects",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ContentHealthLimits"
+          },
+          "missing_alt_text": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthMissingAlt"
+            },
+            "title": "Missing Alt Text",
+            "type": "array"
+          },
+          "missing_media": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthMissingMedia"
+            },
+            "title": "Missing Media",
+            "type": "array"
+          },
+          "stale_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthStaleDraft"
+            },
+            "title": "Stale Drafts",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ContentHealthSummary"
+          },
+          "unreferenced_uploads": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthUnreferencedUpload"
+            },
+            "title": "Unreferenced Uploads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "summary",
+          "limits",
+          "broken_links",
+          "missing_media",
+          "missing_alt_text",
+          "unreferenced_uploads",
+          "stale_drafts",
+          "invalid_redirects"
+        ],
+        "title": "ContentHealthReport",
+        "type": "object"
+      },
+      "ContentHealthStaleDraft": {
+        "description": "An unpublished post untouched for longer than the stale-draft threshold.",
+        "properties": {
+          "age_days": {
+            "title": "Age Days",
+            "type": "integer"
+          },
+          "last_updated_at": {
+            "format": "date-time",
+            "title": "Last Updated At",
+            "type": "string"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id",
+          "title",
+          "slug",
+          "last_updated_at",
+          "age_days"
+        ],
+        "title": "ContentHealthStaleDraft",
+        "type": "object"
+      },
+      "ContentHealthSummary": {
+        "description": "Exact counts per defect class; finding lists are capped separately.",
+        "properties": {
+          "broken_links": {
+            "title": "Broken Links",
+            "type": "integer"
+          },
+          "invalid_redirects": {
+            "title": "Invalid Redirects",
+            "type": "integer"
+          },
+          "missing_alt_text": {
+            "title": "Missing Alt Text",
+            "type": "integer"
+          },
+          "missing_media": {
+            "title": "Missing Media",
+            "type": "integer"
+          },
+          "stale_drafts": {
+            "title": "Stale Drafts",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unreferenced_uploads": {
+            "title": "Unreferenced Uploads",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "broken_links",
+          "missing_media",
+          "missing_alt_text",
+          "unreferenced_uploads",
+          "stale_drafts",
+          "invalid_redirects",
+          "total"
+        ],
+        "title": "ContentHealthSummary",
+        "type": "object"
+      },
+      "ContentHealthUnreferencedUpload": {
+        "description": "An uploaded file on disk not referenced by any post/page content or cover.",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "filename"
+        ],
+        "title": "ContentHealthUnreferencedUpload",
+        "type": "object"
+      },
       "CreateTranslationDraftRequest": {
         "properties": {
           "language": {
@@ -10081,6 +10443,59 @@
           }
         ],
         "summary": "Admin Reply Comment",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/content-health": {
+      "get": {
+        "description": "Admin-only bounded content health report.",
+        "operationId": "get_content_health_api_admin_content_health_get",
+        "parameters": [
+          {
+            "description": "Maximum findings returned per category (summary counts stay exact)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Maximum findings returned per category (summary counts stay exact)",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentHealthReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Content Health",
         "tags": [
           "admin"
         ]

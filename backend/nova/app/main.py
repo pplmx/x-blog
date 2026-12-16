@@ -33,6 +33,7 @@ from app.routers import (
     backup,
     categories,
     comments,
+    content_health,
     newsletter,
     pages,
     posts,
@@ -314,6 +315,7 @@ app.include_router(pages.admin_router)
 app.include_router(search.router)
 app.include_router(vitals.router)
 app.include_router(admin.router)
+app.include_router(content_health.router)
 app.include_router(upload.router)
 app.include_router(push.router)
 app.include_router(admin_push.router)

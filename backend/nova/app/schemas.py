@@ -1051,3 +1051,100 @@ class ReaderHighlightListResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+
+
+# ---------------------------------------------------------------------------
+# Admin content-health audit
+# ---------------------------------------------------------------------------
+
+
+class ContentHealthSummary(BaseModel):
+    """Exact counts per defect class; finding lists are capped separately."""
+
+    broken_links: int
+    missing_media: int
+    missing_alt_text: int
+    unreferenced_uploads: int
+    stale_drafts: int
+    invalid_redirects: int
+    total: int
+
+
+class ContentHealthLimits(BaseModel):
+    """The bounds that shaped this report (documented in docs/content-health.md)."""
+
+    finding_limit: int
+    stale_draft_days: int
+
+
+class ContentHealthBrokenLink(BaseModel):
+    """A same-origin post/page/series link whose target is missing or hidden."""
+
+    source_kind: Literal["post", "page"]
+    source_id: int
+    source_title: str
+    source_slug: str
+    target: str
+    reason: Literal["missing", "unpublished"]
+
+
+class ContentHealthMissingMedia(BaseModel):
+    """A referenced upload URL whose file is absent from static/uploads."""
+
+    source_kind: Literal["post", "page"]
+    source_id: int
+    source_title: str
+    source_slug: str
+    url: str
+
+
+class ContentHealthMissingAlt(BaseModel):
+    """A rendered Markdown image with an empty/missing alt attribute."""
+
+    source_kind: Literal["post", "page"]
+    source_id: int
+    source_title: str
+    source_slug: str
+    src: str
+
+
+class ContentHealthUnreferencedUpload(BaseModel):
+    """An uploaded file on disk not referenced by any post/page content or cover."""
+
+    url: str
+    filename: str
+
+
+class ContentHealthStaleDraft(BaseModel):
+    """An unpublished post untouched for longer than the stale-draft threshold."""
+
+    post_id: int
+    title: str
+    slug: str
+    last_updated_at: datetime
+    age_days: int
+
+
+class ContentHealthInvalidRedirect(BaseModel):
+    """A SlugRedirect row with a missing/hidden target or an inconsistent chain."""
+
+    id: int
+    kind: str
+    old_slug: str
+    new_slug: str
+    target: str
+    reason: Literal["self_loop", "shadowed", "chain", "target_missing", "target_unpublished"]
+    target_id: int | None = None
+
+
+class ContentHealthReport(BaseModel):
+    """Admin-only content health audit report (bounded finding lists)."""
+
+    summary: ContentHealthSummary
+    limits: ContentHealthLimits
+    broken_links: list[ContentHealthBrokenLink]
+    missing_media: list[ContentHealthMissingMedia]
+    missing_alt_text: list[ContentHealthMissingAlt]
+    unreferenced_uploads: list[ContentHealthUnreferencedUpload]
+    stale_drafts: list[ContentHealthStaleDraft]
+    invalid_redirects: list[ContentHealthInvalidRedirect]

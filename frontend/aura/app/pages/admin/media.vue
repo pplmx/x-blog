@@ -40,8 +40,11 @@ const pageSize = 60;
 // Debounced filename search: the input ref updates instantly, the query ref
 // settles 300ms after the last keystroke so each keystroke doesn't fire a
 // request. Both refs feed the computed listing path.
-const searchInput = ref("");
-const searchQ = ref("");
+// Content-health deep links pass ?q=<filename> to land on the matching upload.
+const route = useRoute();
+const initialQuery = typeof route.query.q === "string" ? route.query.q : "";
+const searchInput = ref(initialQuery);
+const searchQ = ref(initialQuery);
 const q = computed(() => searchQ.value);
 // Debounce + copied-flash timers are tracked here so onUnmounted can clear them
 //: a 300ms search debounce armed right before an SPA

@@ -280,6 +280,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/content-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Content Health
+         * @description Admin-only bounded content health report.
+         */
+        get: operations["get_content_health_api_admin_content_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/digests/send-weekly": {
         parameters: {
             query?: never;
@@ -5913,6 +5933,170 @@ export interface components {
             items: components["schemas"]["CommentSearchItem"][];
             pagination: components["schemas"]["PaginationMeta"];
         };
+        /**
+         * ContentHealthBrokenLink
+         * @description A same-origin post/page/series link whose target is missing or hidden.
+         */
+        ContentHealthBrokenLink: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "missing" | "unpublished";
+            /** Source Id */
+            source_id: number;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "post" | "page";
+            /** Source Slug */
+            source_slug: string;
+            /** Source Title */
+            source_title: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * ContentHealthInvalidRedirect
+         * @description A SlugRedirect row with a missing/hidden target or an inconsistent chain.
+         */
+        ContentHealthInvalidRedirect: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** New Slug */
+            new_slug: string;
+            /** Old Slug */
+            old_slug: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "self_loop" | "shadowed" | "chain" | "target_missing" | "target_unpublished";
+            /** Target */
+            target: string;
+            /** Target Id */
+            target_id?: number | null;
+        };
+        /**
+         * ContentHealthLimits
+         * @description The bounds that shaped this report (documented in docs/content-health.md).
+         */
+        ContentHealthLimits: {
+            /** Finding Limit */
+            finding_limit: number;
+            /** Stale Draft Days */
+            stale_draft_days: number;
+        };
+        /**
+         * ContentHealthMissingAlt
+         * @description A rendered Markdown image with an empty/missing alt attribute.
+         */
+        ContentHealthMissingAlt: {
+            /** Source Id */
+            source_id: number;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "post" | "page";
+            /** Source Slug */
+            source_slug: string;
+            /** Source Title */
+            source_title: string;
+            /** Src */
+            src: string;
+        };
+        /**
+         * ContentHealthMissingMedia
+         * @description A referenced upload URL whose file is absent from static/uploads.
+         */
+        ContentHealthMissingMedia: {
+            /** Source Id */
+            source_id: number;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "post" | "page";
+            /** Source Slug */
+            source_slug: string;
+            /** Source Title */
+            source_title: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ContentHealthReport
+         * @description Admin-only content health audit report (bounded finding lists).
+         */
+        ContentHealthReport: {
+            /** Broken Links */
+            broken_links: components["schemas"]["ContentHealthBrokenLink"][];
+            /** Invalid Redirects */
+            invalid_redirects: components["schemas"]["ContentHealthInvalidRedirect"][];
+            limits: components["schemas"]["ContentHealthLimits"];
+            /** Missing Alt Text */
+            missing_alt_text: components["schemas"]["ContentHealthMissingAlt"][];
+            /** Missing Media */
+            missing_media: components["schemas"]["ContentHealthMissingMedia"][];
+            /** Stale Drafts */
+            stale_drafts: components["schemas"]["ContentHealthStaleDraft"][];
+            summary: components["schemas"]["ContentHealthSummary"];
+            /** Unreferenced Uploads */
+            unreferenced_uploads: components["schemas"]["ContentHealthUnreferencedUpload"][];
+        };
+        /**
+         * ContentHealthStaleDraft
+         * @description An unpublished post untouched for longer than the stale-draft threshold.
+         */
+        ContentHealthStaleDraft: {
+            /** Age Days */
+            age_days: number;
+            /**
+             * Last Updated At
+             * Format: date-time
+             */
+            last_updated_at: string;
+            /** Post Id */
+            post_id: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ContentHealthSummary
+         * @description Exact counts per defect class; finding lists are capped separately.
+         */
+        ContentHealthSummary: {
+            /** Broken Links */
+            broken_links: number;
+            /** Invalid Redirects */
+            invalid_redirects: number;
+            /** Missing Alt Text */
+            missing_alt_text: number;
+            /** Missing Media */
+            missing_media: number;
+            /** Stale Drafts */
+            stale_drafts: number;
+            /** Total */
+            total: number;
+            /** Unreferenced Uploads */
+            unreferenced_uploads: number;
+        };
+        /**
+         * ContentHealthUnreferencedUpload
+         * @description An uploaded file on disk not referenced by any post/page content or cover.
+         */
+        ContentHealthUnreferencedUpload: {
+            /** Filename */
+            filename: string;
+            /** Url */
+            url: string;
+        };
         /** CreateTranslationDraftRequest */
         CreateTranslationDraftRequest: {
             /** Language */
@@ -9074,6 +9258,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_health_api_admin_content_health_get: {
+        parameters: {
+            query?: {
+                /** @description Maximum findings returned per category (summary counts stay exact) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentHealthReport"];
                 };
             };
             /** @description Validation Error */

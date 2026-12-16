@@ -3,6 +3,7 @@
 		"title": "X-Blog 管理",
 		"nav": {
 			"dashboard": "仪表盘",
+			"contentHealth": "内容健康",
 			"posts": "文章",
 			"translations": "翻译健康度",
 			"comments": "评论",

@@ -19,6 +19,7 @@ than copying it elsewhere.
 | [backup.md](./backup.md)                                       | Portable JSON backup/restore contract and server-backup pointers                 | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)           | Markdown export/import contract (frontmatter v2)                                 | Current (authoritative)    |
 | [translations.md](./translations.md)                           | Translation-group invariants, admin health report thresholds and findings        | Current (authoritative)    |
+| [content-health.md](./content-health.md)                       | Admin content health audit checks, thresholds, caps, and navigation links        | Current (authoritative)    |
 | [search-router-integration.md](./search-router-integration.md) | Implemented CJK search routing, sidecar backfill, observability                  | Current (authoritative)    |
 | [verification.md](./verification.md)                           | Invariants, property tests, proofs, and regression evidence                      | Current (authoritative)    |
 | [code-reduction.md](./code-reduction.md)                       | Code-reduction audit and current line measurements                               | Current audit snapshot     |

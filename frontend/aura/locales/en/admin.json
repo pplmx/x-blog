@@ -3,6 +3,7 @@
 		"title": "X-Blog Admin",
 		"nav": {
 			"dashboard": "Dashboard",
+			"contentHealth": "Content health",
 			"posts": "Posts",
 			"translations": "Translation health",
 			"comments": "Comments",
