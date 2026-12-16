@@ -17,6 +17,8 @@ import { ref } from "vue";
 const mockPage = {
 	slug: "privacy",
 	title: "Privacy Policy",
+	language: "zh",
+	translations: [] as Array<{ language: string; slug: string; title: string }>,
 	content: "## Data we collect\n\nNothing.",
 	updated_at: "2026-09-15T06:00:00",
 };
@@ -26,16 +28,20 @@ async function mountPage({
 	pending = false,
 	error = null,
 	slug = "privacy",
+	siteInfo = { default_post_language: "zh" },
+	useHeadImpl = vi.fn(),
 }: {
 	page?: typeof mockPage | null;
 	pending?: boolean;
 	error?: { statusCode?: number; message?: string } | null;
 	slug?: string;
+	siteInfo?: { default_post_language: string } | null;
+	useHeadImpl?: (input: unknown) => void;
 } = {}) {
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: { apiUrl: "http://localhost:18888" },
 	}));
-	vi.stubGlobal("useHead", vi.fn());
+	vi.stubGlobal("useHead", useHeadImpl);
 	vi.stubGlobal(
 		"useFetch",
 		vi.fn((url: string | (() => string | null) | { value: string }) => {
@@ -46,6 +52,14 @@ async function mountPage({
 					data: ref(page),
 					pending: ref(pending),
 					error: ref(error),
+					refresh: vi.fn(),
+				};
+			}
+			if (typeof urlStr === "string" && urlStr === "/api/site") {
+				return {
+					data: ref(siteInfo),
+					pending: ref(false),
+					error: ref(null),
 					refresh: vi.fn(),
 				};
 			}
@@ -117,5 +131,85 @@ describe("Public static page (/pages/{slug})", () => {
 			error: { message: "boom" },
 		});
 		expect(wrapper.text()).toContain("加载失败");
+	});
+
+	it("marks page content with its language and renders a published language switcher", async () => {
+		const wrapper = await mountPage({
+			page: {
+				...mockPage,
+				language: "zh",
+				translations: [{ language: "en", slug: "privacy-en", title: "Privacy Policy" }],
+			},
+		});
+		expect(wrapper.find("h1").attributes("lang")).toBe("zh");
+		expect(wrapper.text()).toContain("中文");
+		const translationLink = wrapper
+			.findAll("a")
+			.find((a) => a.attributes("href") === "/pages/privacy-en");
+		expect(translationLink).toBeDefined();
+		expect(translationLink?.text()).toContain("English");
+		expect(translationLink?.attributes("hreflang")).toBe("en");
+	});
+
+	it("hides the language switcher when the page has no published translations", async () => {
+		const wrapper = await mountPage();
+		expect(wrapper.text()).not.toContain("English");
+		expect(wrapper.findAll("a").some((a) => a.attributes("href") === "/pages/privacy-en")).toBe(
+			false,
+		);
+	});
+
+	it("emits canonical, hreflang alternates, x-default and OG locales for a paired page", async () => {
+		const useHeadSpy = vi.fn();
+		await mountPage({
+			page: {
+				...mockPage,
+				slug: "privacy-en",
+				language: "en",
+				translations: [{ language: "zh", slug: "privacy-zh", title: "隐私政策" }],
+			},
+			siteInfo: { default_post_language: "zh" },
+			useHeadImpl: useHeadSpy,
+		});
+
+		const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+		const seoHead = heads.find(
+			(head) =>
+				Array.isArray(head?.meta) &&
+				head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
+		);
+		expect(seoHead).toBeDefined();
+		const canonical = seoHead.link.find((l: { rel?: string }) => l.rel === "canonical");
+		expect(canonical?.href).toBe("http://localhost:3000/pages/privacy-en");
+		const alternates = seoHead.link
+			.filter((l: { rel?: string }) => l.rel === "alternate")
+			.map((l: { hreflang: string; href: string }) => ({
+				hreflang: l.hreflang,
+				href: l.href,
+			}));
+		expect(alternates).toEqual([
+			{ hreflang: "en", href: "http://localhost:3000/pages/privacy-en" },
+			{ hreflang: "zh", href: "http://localhost:3000/pages/privacy-zh" },
+			{ hreflang: "x-default", href: "http://localhost:3000/pages/privacy-zh" },
+		]);
+		const ogLocale = seoHead.meta.find((m: { property?: string }) => m.property === "og:locale");
+		expect(ogLocale?.content).toBe("en_US");
+		const ogAlternate = seoHead.meta.find(
+			(m: { property?: string }) => m.property === "og:locale:alternate",
+		);
+		expect(ogAlternate?.content).toBe("zh_CN");
+	});
+
+	it("emits no alternate links for an unpaired page", async () => {
+		const useHeadSpy = vi.fn();
+		await mountPage({ useHeadImpl: useHeadSpy });
+		const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+		const seoHead = heads.find(
+			(head) =>
+				Array.isArray(head?.meta) &&
+				head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
+		);
+		expect(seoHead).toBeDefined();
+		expect(seoHead.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
 	});
 });

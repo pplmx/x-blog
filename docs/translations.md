@@ -60,3 +60,64 @@ The report reads all posts in one query and performs grouping/classification in
 Python using `post_status`, avoiding dialect-specific date or string SQL. The
 backend tests in `tests/test_translation_health.py` run unchanged under both
 SQLite and PostgreSQL (`just test-backend-postgres`).
+
+## Static pages
+
+Static pages carry a `language` and an optional `translation_group_key` using
+the same pairing rules as posts: a unique `(translation_group_key, language)`
+index allows at most one page per content language in a group, and ungrouped
+pages keep `NULL`. The admin Pages manager can filter by language, create an
+opposite-language draft, and link/unlink existing pages by id or slug.
+
+### Public language switcher and SEO
+
+A published page's public detail (`GET /api/pages/{slug}`) includes
+`language` and `translations` — **published** peers only, never drafts (the
+same no-oracle 404 rule applies to unpublished slugs). The `/pages/{slug}`
+detail renders a language switcher with the current language marked and links
+to each published translation.
+
+Page SEO follows the post rules:
+
+- The page URL is its own canonical (`/pages/{slug}`), independent of the
+  translation group.
+- A translated page emits `hreflang` alternates for every published member
+  (including itself) plus `x-default` pointing at the configured default
+  content language (`default_post_language`) or the only published member when
+  that default is absent; unpaired pages emit no alternate links.
+- `og:locale` comes from the page's content language (`zh_CN` / `en_US`) and
+  `og:locale:alternate` lists the other published content languages, not the
+  UI locale.
+
+### Sitemap
+
+`/sitemap.xml` lists published pages only and emits the same `xhtml:link`
+alternate set per page group as posts, restricted to published members. Page
+writes, translation link/unlink, and publish/unpublish clear the shared feed
+cache so the sitemap reflects the change immediately.
+
+### Public link list and footer
+
+`GET /api/pages` returns published pages only (identity + language; no body).
+An optional `language=zh|en` parameter narrows the list to that content
+language so a translated page pair contributes a single variant. The footer
+requests pages for the active UI language and filters defensively so draft
+rows or duplicate slugs never appear as links.
+
+### Search and suggestions
+
+- `GET /api/search/all` accepts the existing optional `language=zh|en` filter;
+  when present it narrows both posts and static pages (series and authors have
+  no content language and stay neutral). Without `language`, all languages are
+  returned unchanged. Draft pages never enter search results.
+- Combined-search page rows expose `language`-filtered titles/content counts
+  and pagination totals through the same filtered window.
+- `GET /api/search/suggest` includes published page titles in its vocabulary
+  (`kind: "page"`); the optional `language` filter scopes page titles (and the
+  existing taxonomy/post-title vocabulary) to that content language, while
+  unfiltered suggestions keep all languages. Draft page titles are never
+  suggested.
+
+Backend coverage lives in `tests/test_pages.py`, `tests/test_rss.py`, and
+`tests/test_search_language.py`; frontend coverage lives in the page detail,
+footer, SEO composable, and public pages API specs.

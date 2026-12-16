@@ -23,7 +23,7 @@ async function mountLinks({ pages = null }: { pages?: unknown } = {}) {
 		vi.fn((url: string | (() => string | null) | { value: string }) => {
 			const urlStr =
 				typeof url === "function" ? url() : typeof url === "string" ? url : (url.value ?? "");
-			if (typeof urlStr === "string" && urlStr === "/api/pages") {
+			if (typeof urlStr === "string" && urlStr.startsWith("/api/pages")) {
 				return { data: ref(pages), pending: ref(false), error: ref(null), refresh: vi.fn() };
 			}
 			return {
@@ -59,6 +59,7 @@ async function mountLinks({ pages = null }: { pages?: unknown } = {}) {
 
 describe("PagesFooterLinks", () => {
 	afterEach(() => {
+		Object.defineProperty(window.navigator, "language", { value: "zh-CN", configurable: true });
 		vi.unstubAllGlobals();
 	});
 
@@ -69,6 +70,33 @@ describe("PagesFooterLinks", () => {
 		expect(wrapper.text()).toContain("Privacy Policy");
 		const link = wrapper.find('a[href="/pages/privacy"]');
 		expect(link.exists()).toBe(true);
+	});
+
+	it("renders only the active language variant without drafts", async () => {
+		Object.defineProperty(window.navigator, "language", { value: "en-US", configurable: true });
+		const wrapper = await mountLinks({
+			pages: [
+				{ slug: "privacy-zh", title: "隐私政策", language: "zh", published: true },
+				{ slug: "privacy-en", title: "Privacy Policy", language: "en", published: true },
+				{ slug: "draft-en", title: "Draft", language: "en", published: false },
+			],
+		});
+		expect(wrapper.find('a[href="/pages/privacy-en"]').exists()).toBe(true);
+		expect(wrapper.find('a[href="/pages/privacy-zh"]').exists()).toBe(false);
+		expect(wrapper.find('a[href="/pages/draft-en"]').exists()).toBe(false);
+		expect(wrapper.find('a[href="/pages/privacy-en"]').attributes("hreflang")).toBe("en");
+	});
+
+	it("renders the Chinese variant and label when the UI locale is Chinese", async () => {
+		Object.defineProperty(window.navigator, "language", { value: "zh-CN", configurable: true });
+		const wrapper = await mountLinks({
+			pages: [
+				{ slug: "privacy-zh", title: "隐私政策", language: "zh", published: true },
+				{ slug: "privacy-en", title: "Privacy Policy", language: "en", published: true },
+			],
+		});
+		expect(wrapper.find('a[href="/pages/privacy-zh"]').exists()).toBe(true);
+		expect(wrapper.find('a[href="/pages/privacy-en"]').exists()).toBe(false);
 	});
 
 	it("renders nothing when there are no published pages", async () => {

@@ -113,7 +113,7 @@ class SearchSuggestion(BaseModel):
     """One "did you mean" candidate with its live public hit count."""
 
     text: str
-    kind: Literal["tag", "category", "post"]
+    kind: Literal["tag", "category", "post", "page"]
     hits: int
 
 
@@ -474,7 +474,9 @@ async def search_all(
     through the same published + scheduled-passthrough predicate as /api/search
     (no draft/scheduled leak), pages are ``published`` only, series are all
     public (they have no draft state), and authors are pen-named admins only
-    (a username-only admin has no public identity and is never indexed).
+    (a username-only admin has no public identity and is never indexed). An
+    optional ``language`` narrows posts and pages to that content language;
+    series and authors stay language-neutral.
 
     Pagination: each source contributes its top ``offset+limit`` newest matches
     (a window that always covers the merged page — one source can supply at
@@ -497,10 +499,10 @@ async def search_all(
     window = offset + limit
 
     series, series_total = await search_service.search_series(db, q, limit=window)
-    pages, pages_total = await search_service.search_pages(db, q, limit=window)
+    pages, pages_total = await search_service.search_pages(db, q, limit=window, language=language)
     authors, authors_total = await search_service.search_authors(db, q, limit=window)
-    # Language is a post attribute: posts are narrowed by it, while series,
-    # pages, and authors have no content language and stay language-neutral.
+    # Language narrows posts and static pages, which both carry a content
+    # language; series and authors have no content language and stay neutral.
     posts, posts_total = await search_service.search_posts(
         db, q, page=1, limit=window, sort="newest", language=language
     )

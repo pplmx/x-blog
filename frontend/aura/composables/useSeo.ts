@@ -59,11 +59,20 @@ export interface SeoPostData {
 	updated_at: string;
 	/** Scheduled publication time (null for immediate posts). When set, it is
 	 *  the TRUE publish time — JSON-LD/og datePublished must report it, never
-	 * the draft's created_at. */
+	 *  the draft's created_at. */
 	publish_at?: string | null;
 	cover_image?: string | null;
 	category?: { id: number; name: string } | null;
 	tags: { id: number; name: string }[];
+}
+
+/** Minimum page data needed for SEO (matches the public PagePublic contract). */
+export interface SeoPageData {
+	slug: string;
+	title: string;
+	language?: string;
+	translations?: { language: string; slug: string; title: string }[];
+	updated_at?: string | null;
 }
 
 /** The post's effective publication timestamp: its scheduled publish_at when
@@ -480,6 +489,84 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	return input;
 }
 
+interface LanguageSeo {
+	language: SeoContentLanguage;
+	ogLocale: string;
+	ogLocaleAlternates: string[];
+	alternates: SeoAlternate[];
+}
+
+/** Build hreflang alternate + OG locale metadata shared by posts and pages. */
+function buildLanguageSeo(
+	currentLanguage: string | undefined,
+	currentSlug: string,
+	translations: { language: string; slug: string; title: string }[] | undefined,
+	pathPrefix: string,
+	defaultLanguage: SeoContentLanguage,
+): LanguageSeo {
+	const language: SeoContentLanguage = currentLanguage === "en" ? "en" : "zh";
+	// Published language variants: self plus the published translations the
+	// backend returned. Keep one slug per language (self wins), and only emit
+	// alternates when there is at least one other published translation.
+	const publishedByLanguage = new Map<string, string>();
+	publishedByLanguage.set(language, currentSlug);
+	for (const translation of translations ?? []) {
+		if (
+			(translation.language === "zh" || translation.language === "en") &&
+			translation.slug &&
+			!publishedByLanguage.has(translation.language)
+		) {
+			publishedByLanguage.set(translation.language, translation.slug);
+		}
+	}
+	const alternates: SeoAlternate[] = [];
+	if (publishedByLanguage.size > 1) {
+		for (const [variantLanguage, slug] of publishedByLanguage) {
+			alternates.push({ hreflang: variantLanguage, path: `${pathPrefix}/${slug}` });
+		}
+		const defaultSlug =
+			publishedByLanguage.get(defaultLanguage) ?? publishedByLanguage.values().next().value;
+		if (defaultSlug) {
+			alternates.push({ hreflang: "x-default", path: `${pathPrefix}/${defaultSlug}` });
+		}
+	}
+	const ogLocaleAlternates = Array.from(publishedByLanguage.keys())
+		.filter((variantLanguage) => variantLanguage !== language)
+		.map((variantLanguage) => contentLanguageToOgLocale(variantLanguage));
+	return {
+		language,
+		ogLocale: contentLanguageToOgLocale(language),
+		ogLocaleAlternates,
+		alternates,
+	};
+}
+
+/**
+ * Apply SEO metadata for a static page.
+ * Emits the page title/description, self canonical, published hreflang
+ * alternates + x-default, and content-language OG locale metadata.
+ */
+export function usePageSeo(
+	page: SeoPageData,
+	options: { description?: string; defaultLanguage?: SeoContentLanguage } = {},
+): void {
+	const languageSeo = buildLanguageSeo(
+		page.language,
+		page.slug,
+		page.translations,
+		"/pages",
+		options.defaultLanguage ?? "zh",
+	);
+	useSeo({
+		title: page.title,
+		description: options.description,
+		path: `/pages/${page.slug}`,
+		locale: languageSeo.ogLocale,
+		ogLocaleAlternates: languageSeo.ogLocaleAlternates,
+		alternates: languageSeo.alternates,
+	});
+}
+
 /**
  * Apply SEO metadata for a blog post.
  * Accepts a post object (matching the Post interface from useApi).
@@ -497,37 +584,15 @@ export function usePostSeo(
 	const siteUrl = useSiteUrl();
 	const path = `/posts/${post.slug}`;
 	const tags = post.tags.map((t) => t.name);
-	const postLanguage: SeoContentLanguage = post.language === "en" ? "en" : "zh";
-	const defaultLanguage = options.defaultLanguage ?? "zh";
-
-	// Published language variants: self plus the published translations the
-	// backend returned. Keep one slug per language (self wins), and only emit
-	// alternates when there is at least one other published translation.
-	const publishedByLanguage = new Map<string, string>();
-	publishedByLanguage.set(postLanguage, post.slug);
-	for (const translation of post.translations ?? []) {
-		if (
-			(translation.language === "zh" || translation.language === "en") &&
-			translation.slug &&
-			!publishedByLanguage.has(translation.language)
-		) {
-			publishedByLanguage.set(translation.language, translation.slug);
-		}
-	}
-	const alternates: SeoAlternate[] = [];
-	if (publishedByLanguage.size > 1) {
-		for (const [language, slug] of publishedByLanguage) {
-			alternates.push({ hreflang: language, path: `/posts/${slug}` });
-		}
-		const defaultSlug =
-			publishedByLanguage.get(defaultLanguage) ?? publishedByLanguage.values().next().value;
-		if (defaultSlug) {
-			alternates.push({ hreflang: "x-default", path: `/posts/${defaultSlug}` });
-		}
-	}
-	const ogLocaleAlternates = Array.from(publishedByLanguage.keys())
-		.filter((language) => language !== postLanguage)
-		.map((language) => contentLanguageToOgLocale(language));
+	const languageSeo = buildLanguageSeo(
+		post.language,
+		post.slug,
+		post.translations,
+		"/posts",
+		options.defaultLanguage ?? "zh",
+	);
+	const alternates = languageSeo.alternates;
+	const ogLocaleAlternates = languageSeo.ogLocaleAlternates;
 
 	// Use cover_image if available, otherwise generate a dynamic cover/OG image
 	const category = post.category?.name;
@@ -553,7 +618,7 @@ export function usePostSeo(
 		path,
 		image: ogImage,
 		tags,
-		locale: contentLanguageToOgLocale(postLanguage),
+		locale: languageSeo.ogLocale,
 		ogLocaleAlternates,
 		alternates,
 		article: {

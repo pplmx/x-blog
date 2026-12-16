@@ -1880,6 +1880,10 @@ export interface paths {
         /**
          * List Pages
          * @description Published pages, identity only — the footer/discovery link list.
+         *
+         *     Optional ``language`` narrows the list to one content language so a
+         *     localized footer never repeats translation variants; it is still
+         *     published-only either way.
          */
         get: operations["list_pages_api_pages_get"];
         put?: never;
@@ -4039,7 +4043,9 @@ export interface paths {
          *     through the same published + scheduled-passthrough predicate as /api/search
          *     (no draft/scheduled leak), pages are ``published`` only, series are all
          *     public (they have no draft state), and authors are pen-named admins only
-         *     (a username-only admin has no public identity and is never indexed).
+         *     (a username-only admin has no public identity and is never indexed). An
+         *     optional ``language`` narrows posts and pages to that content language;
+         *     series and authors stay language-neutral.
          *
          *     Pagination: each source contributes its top ``offset+limit`` newest matches
          *     (a window that always covers the merged page — one source can supply at
@@ -8371,7 +8377,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "tag" | "category" | "post";
+            kind: "tag" | "category" | "post" | "page";
             /** Text */
             text: string;
         };
@@ -12427,7 +12433,10 @@ export interface operations {
     };
     list_pages_api_pages_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12441,6 +12450,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageLink"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

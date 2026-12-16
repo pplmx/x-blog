@@ -938,18 +938,22 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
             published_groups.setdefault(post.translation_group_key, []).append(post)
     default_language = settings.default_post_language
 
-    def _alternate_links(post: models.Post) -> str:
-        if not post.translation_group_key:
+    def _alternate_links(
+        item: models.Post | models.Page,
+        groups: dict[str, list[models.Post]] | dict[str, list[models.Page]],
+        path_prefix: str,
+    ) -> str:
+        if not item.translation_group_key:
             return ""
         members = sorted(
-            published_groups.get(post.translation_group_key, []),
-            key=lambda item: (item.language, item.id),
+            groups.get(item.translation_group_key, []),
+            key=lambda member: (member.language, member.id),
         )
         links: list[str] = []
         for member in members:
             links.append(
                 f'    <xhtml:link rel="alternate" hreflang="{escape(member.language)}" '
-                f'href="{escape(site_url)}/posts/{escape(member.slug)}"/>'
+                f'href="{escape(site_url)}/{path_prefix}/{escape(member.slug)}"/>'
             )
         default_member = next(
             (member for member in members if member.language == default_language),
@@ -957,7 +961,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
         )
         links.append(
             f'    <xhtml:link rel="alternate" hreflang="x-default" '
-            f'href="{escape(site_url)}/posts/{escape(default_member.slug)}"/>'
+            f'href="{escape(site_url)}/{path_prefix}/{escape(default_member.slug)}"/>'
         )
         return "\n".join(links) + "\n"
 
@@ -969,7 +973,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <lastmod>{updated}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
-{_alternate_links(post)}"""
+{_alternate_links(post, published_groups, "posts")}"""
         if post.cover_image:
             img_url = post.cover_image if post.cover_image.startswith("http") else f"{site_url}{post.cover_image}"
             entry += f"""    <image:image>
@@ -1052,8 +1056,13 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
 
     # Static pages: a published /pages/{slug} is a real indexable
     # page (privacy policy / terms / contact), so it belongs in the sitemap;
-    # drafts are unpublished and must stay out.
+    # drafts are unpublished and must stay out. Published translation groups
+    # carry the same hreflang set as posts (draft peers never leak).
     published_pages = (await db.execute(select(models.Page).where(models.Page.published.is_(True)))).scalars().all()
+    published_page_groups: dict[str, list[models.Page]] = {}
+    for page in published_pages:
+        if page.translation_group_key:
+            published_page_groups.setdefault(page.translation_group_key, []).append(page)
     for page in published_pages:
         updated = page.updated_at or rss_service.utc_now_naive()
         urls.append(f"""<url>
@@ -1061,7 +1070,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <lastmod>{updated.strftime("%Y-%m-%d")}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
-</url>""")
+{_alternate_links(page, published_page_groups, "pages")}</url>""")
 
     sitemap = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"

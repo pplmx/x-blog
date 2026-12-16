@@ -62,6 +62,31 @@ async def test_public_pages_list_is_published_only(client, auth_headers):
         assert item["language"] == "zh"
 
 
+async def test_public_pages_list_language_filter_excludes_variants_and_drafts(client, auth_headers):
+    zh = await _create(client, auth_headers, slug="pair-zh", title="Pair ZH", language="zh", published=True)
+    en = await _create(client, auth_headers, slug="pair-en", title="Pair EN", language="en", published=True)
+    await client.post(
+        f"/api/admin/pages/{zh.json()['id']}/translations",
+        json={"target_page_id": en.json()["id"]},
+        headers=auth_headers,
+    )
+    await _create(client, auth_headers, slug="unpaired-en", title="Unpaired EN", language="en", published=True)
+    await _create(client, auth_headers, slug="draft-en", title="Draft EN", language="en", published=False)
+
+    unfiltered = await client.get("/api/pages")
+    assert unfiltered.status_code == 200
+    assert {item["slug"] for item in unfiltered.json()} == {"pair-zh", "pair-en", "unpaired-en"}
+
+    en_only = await client.get("/api/pages", params={"language": "en"})
+    assert en_only.status_code == 200
+    assert {item["slug"] for item in en_only.json()} == {"pair-en", "unpaired-en"}
+    assert all(item["language"] == "en" for item in en_only.json())
+
+    zh_only = await client.get("/api/pages", params={"language": "zh"})
+    assert [item["slug"] for item in zh_only.json()] == ["pair-zh"]
+    assert (await client.get("/api/pages", params={"language": "fr"})).status_code == 422
+
+
 # --- Admin management ---------------------------------------------------------
 
 

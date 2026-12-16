@@ -1,6 +1,7 @@
 import { computed } from "vue";
+import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
-import { query } from "../transport";
+import { query, withQuery } from "../transport";
 
 type Getter<T> = () => T;
 
@@ -11,8 +12,12 @@ export type PageLink = Schema<"PageLink">;
 export type PagePublic = Schema<"PagePublic">;
 
 /** Published pages, identity only — the footer/discovery link list. */
-export function usePages() {
-	return query<PageLink[]>("/api/pages");
+export function usePages(language?: ContentLanguage | Getter<ContentLanguage | undefined>) {
+	if (language === undefined) {
+		return query<PageLink[]>("/api/pages");
+	}
+	const read = () => (typeof language === "function" ? language() : language);
+	return query<PageLink[]>(() => withQuery("/api/pages", { language: read() }));
 }
 
 export function usePage(slug: string | Getter<string | null | undefined>) {

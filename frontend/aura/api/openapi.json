@@ -8448,7 +8448,8 @@
             "enum": [
               "tag",
               "category",
-              "post"
+              "post",
+              "page"
             ],
             "title": "Kind",
             "type": "string"
@@ -15563,8 +15564,32 @@
     },
     "/api/pages": {
       "get": {
-        "description": "Published pages, identity only — the footer/discovery link list.",
+        "description": "Published pages, identity only — the footer/discovery link list.\n\nOptional ``language`` narrows the list to one content language so a\nlocalized footer never repeats translation variants; it is still\npublished-only either way.",
         "operationId": "list_pages_api_pages_get",
+        "parameters": [
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -15579,6 +15604,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Pages",
@@ -21099,7 +21134,7 @@
     },
     "/api/search/all": {
       "get": {
-        "description": "Combined search across posts, series, published static pages and authors.\n\nBroadens /search beyond posts (and comments) so a term that lives only in a\nseries title, a static page body, or an author pen name still lands the\nreader somewhere (the search box was otherwise a dead end for those\nsurfaces). Each hit carries a ``type`` tag and a deep-linkable ``path``;\nresults are merged newest-first with a deterministic cross-type tiebreak.\n\nPublic-visibility gates match each surface's read API exactly: posts go\nthrough the same published + scheduled-passthrough predicate as /api/search\n(no draft/scheduled leak), pages are ``published`` only, series are all\npublic (they have no draft state), and authors are pen-named admins only\n(a username-only admin has no public identity and is never indexed).\n\nPagination: each source contributes its top ``offset+limit`` newest matches\n(a window that always covers the merged page — one source can supply at\nmost ``offset+limit`` of the top ``offset+limit`` merged items), then the\nwindows are merged, globally sorted and sliced. Same CJK-aware, dialect\n-parity substring matching as the post search.",
+        "description": "Combined search across posts, series, published static pages and authors.\n\nBroadens /search beyond posts (and comments) so a term that lives only in a\nseries title, a static page body, or an author pen name still lands the\nreader somewhere (the search box was otherwise a dead end for those\nsurfaces). Each hit carries a ``type`` tag and a deep-linkable ``path``;\nresults are merged newest-first with a deterministic cross-type tiebreak.\n\nPublic-visibility gates match each surface's read API exactly: posts go\nthrough the same published + scheduled-passthrough predicate as /api/search\n(no draft/scheduled leak), pages are ``published`` only, series are all\npublic (they have no draft state), and authors are pen-named admins only\n(a username-only admin has no public identity and is never indexed). An\noptional ``language`` narrows posts and pages to that content language;\nseries and authors stay language-neutral.\n\nPagination: each source contributes its top ``offset+limit`` newest matches\n(a window that always covers the merged page — one source can supply at\nmost ``offset+limit`` of the top ``offset+limit`` merged items), then the\nwindows are merged, globally sorted and sliced. Same CJK-aware, dialect\n-parity substring matching as the post search.",
         "operationId": "search_all_api_search_all_get",
         "parameters": [
           {

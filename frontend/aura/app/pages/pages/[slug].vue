@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watchEffect } from "vue";
 import { usePage } from "~~/api/public/pages";
+import { useSiteInfo } from "~~/api/site";
 import { formatPostDate } from "~~/composables/apiDate";
-import { useSeo } from "~~/composables/useSeo";
+import { usePageSeo, useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -21,6 +22,20 @@ const {
 	error,
 	refresh: refreshPage,
 } = await usePage(() => (slug.value ? slug.value : null));
+const { data: siteInfo } = await useSiteInfo();
+const defaultPageLanguage = computed(() => siteInfo.value?.default_post_language ?? "zh");
+
+const translations = computed(() => page.value?.translations ?? []);
+// Published translations only (the API already excludes drafts); skip a
+// duplicate of the current language in case a payload carries self.
+const publishedTranslations = computed(() =>
+	translations.value.filter(
+		(translation) => translation.slug && translation.language !== page.value?.language,
+	),
+);
+function translationLanguageLabel(language: string | undefined): string {
+	return language === "en" ? t("pages.languageEn") : t("pages.languageZh");
+}
 
 const slugRedirect = useSlugRedirect(error.value);
 
@@ -32,12 +47,22 @@ function retry() {
 // site-wide long form — same format as PostCard/article/bookmarks).
 const updatedLabel = computed(() => formatPostDate(page.value?.updated_at, locale.value));
 
-useSeo(() => ({
-	title: page.value?.title ?? t("pages.seoTitle"),
-	description: t("pages.seoDesc"),
-	path: `/pages/${slug.value ?? ""}`,
-	locale: locale.value,
-}));
+watchEffect(() => {
+	const currentPage = page.value;
+	if (currentPage) {
+		usePageSeo(currentPage, {
+			description: t("pages.seoDesc"),
+			defaultLanguage: defaultPageLanguage.value,
+		});
+	} else {
+		useSeo({
+			title: t("pages.seoTitle"),
+			description: t("pages.seoDesc"),
+			path: `/pages/${slug.value ?? ""}`,
+			locale: locale.value,
+		});
+	}
+});
 
 // A deleted/unknown slug must answer 404, not 200 with an in-page notice —
 // soft 404s get indexed. Only SSR can write the status.
@@ -110,7 +135,29 @@ useHead(() =>
 		</div>
 
 		<article v-else>
+			<div
+				v-if="publishedTranslations.length > 0"
+				class="inline-flex items-center gap-0.5 rounded-full bg-gray-100 dark:bg-gray-800 p-0.5 text-xs mb-4"
+				:aria-label="t('pages.languageLabel')"
+			>
+				<span
+					class="px-2 py-1 rounded-full bg-white dark:bg-gray-700 font-medium text-gray-900 dark:text-gray-100"
+					aria-current="page"
+				>
+					{{ translationLanguageLabel(page?.language) }}
+				</span>
+				<NuxtLink
+					v-for="translation in publishedTranslations"
+					:key="translation.slug"
+					:to="`/pages/${translation.slug}`"
+					:hreflang="translation.language"
+					class="px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+				>
+					{{ translationLanguageLabel(translation.language) }}
+				</NuxtLink>
+			</div>
 			<h1
+				:lang="page?.language"
 				class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent mb-3"
 			>
 				{{ page?.title }}
@@ -120,7 +167,9 @@ useHead(() =>
 			</p>
 			<!-- Page bodies go through the same markdown pipeline as posts, so
            code/math/mermaid/images all render consistently. -->
-			<MarkdownContent :content="page?.content ?? ''" :image-metadata="page?.image_metadata" />
+			<div :lang="page?.language">
+				<MarkdownContent :content="page?.content ?? ''" :image-metadata="page?.image_metadata" />
+			</div>
 		</article>
 	</div>
 </template>

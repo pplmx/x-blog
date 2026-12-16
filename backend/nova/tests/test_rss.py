@@ -564,6 +564,106 @@ async def test_sitemap_page_write_busts_cache(client, auth_headers):
     assert "/pages/privacy" not in content
 
 
+async def _published_page(
+    client,
+    auth_headers,
+    *,
+    slug: str,
+    language: str,
+    published: bool = True,
+) -> int:
+    response = await client.post(
+        "/api/admin/pages",
+        json={
+            "title": f"Page {slug}",
+            "slug": slug,
+            "language": language,
+            "content": f"# {slug}",
+            "published": published,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]
+
+
+async def test_sitemap_emits_hreflang_alternates_for_published_page_translations(client, auth_headers):
+    site_url = "http://localhost:3000"
+    zh_id = await _published_page(client, auth_headers, slug="page-pair-zh", language="zh")
+    en_id = await _published_page(client, auth_headers, slug="page-pair-en", language="en")
+    linked = await client.post(
+        f"/api/admin/pages/{zh_id}/translations",
+        json={"target_page_id": en_id},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200, linked.json()
+
+    content = (await client.get("/sitemap.xml")).text
+    for language, slug in (("zh", "page-pair-zh"), ("en", "page-pair-en")):
+        assert (f'<xhtml:link rel="alternate" hreflang="{language}" href="{site_url}/pages/{slug}"/>') in content
+    assert (f'<xhtml:link rel="alternate" hreflang="x-default" href="{site_url}/pages/page-pair-zh"/>') in content
+    # Both page URLs carry the complete alternate set.
+    assert content.count('hreflang="x-default"') == 2
+
+
+async def test_sitemap_page_x_default_uses_configured_default_language(client, auth_headers, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "default_post_language", "en")
+    site_url = "http://localhost:3000"
+    zh_id = await _published_page(client, auth_headers, slug="page-xdefault-zh", language="zh")
+    en_id = await _published_page(client, auth_headers, slug="page-xdefault-en", language="en")
+    linked = await client.post(
+        f"/api/admin/pages/{zh_id}/translations",
+        json={"target_page_id": en_id},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200
+
+    content = (await client.get("/sitemap.xml")).text
+    assert (f'<xhtml:link rel="alternate" hreflang="x-default" href="{site_url}/pages/page-xdefault-en"/>') in content
+    assert 'hreflang="x-default" href="http://localhost:3000/pages/page-xdefault-zh"' not in content
+
+
+async def test_sitemap_page_alternates_exclude_drafts_and_bust_cache(client, auth_headers):
+    zh_id = await _published_page(client, auth_headers, slug="page-cache-pair-zh", language="zh")
+    en_id = await _published_page(
+        client,
+        auth_headers,
+        slug="page-cache-pair-en",
+        language="en",
+        published=False,
+    )
+
+    before = (await client.get("/sitemap.xml")).text
+    assert "/pages/page-cache-pair-zh" in before
+    assert "/pages/page-cache-pair-en" not in before
+    assert "<xhtml:link" not in before
+
+    linked = await client.post(
+        f"/api/admin/pages/{zh_id}/translations",
+        json={"target_page_id": en_id},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200
+    while_draft = (await client.get("/sitemap.xml")).text
+    assert "/pages/page-cache-pair-en" not in while_draft
+    assert 'hreflang="en"' not in while_draft
+    assert ('hreflang="x-default" href="http://localhost:3000/pages/page-cache-pair-zh"') in while_draft
+
+    published = await client.patch(
+        f"/api/admin/pages/{en_id}",
+        json={"published": True},
+        headers=auth_headers,
+    )
+    assert published.status_code == 200
+    after = (await client.get("/sitemap.xml")).text
+    assert "/pages/page-cache-pair-en" in after
+    assert 'hreflang="en" href="http://localhost:3000/pages/page-cache-pair-en"' in after
+    assert 'hreflang="zh" href="http://localhost:3000/pages/page-cache-pair-zh"' in after
+    assert after.count('hreflang="x-default"') == 2
+
+
 async def test_sitemap_includes_author_archives(client, db_session):
     """Each pen-named writer's /authors/{id} archive and the
     /authors index are indexable pages; username-only admins have

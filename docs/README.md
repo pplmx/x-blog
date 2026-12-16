@@ -18,7 +18,7 @@ than copying it elsewhere.
 | [security.md](./security.md)                                   | Security headers/CSP, admin/reader auth separation, HTTP caching                 | Current (authoritative)    |
 | [backup.md](./backup.md)                                       | Portable JSON backup/restore contract and server-backup pointers                 | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)           | Markdown export/import contract (frontmatter v2)                                 | Current (authoritative)    |
-| [translations.md](./translations.md)                           | Translation-group invariants, admin health report thresholds and findings        | Current (authoritative)    |
+| [translations.md](./translations.md)                           | Translation-group invariants, language switching/SEO/search, admin health report | Current (authoritative)    |
 | [content-health.md](./content-health.md)                       | Admin content health audit checks, thresholds, caps, and navigation links        | Current (authoritative)    |
 | [search-router-integration.md](./search-router-integration.md) | Implemented CJK search routing, sidecar backfill, observability                  | Current (authoritative)    |
 | [media-derivatives.md](./media-derivatives.md)                 | Responsive image derivative storage/API contract and backfill command            | Current (authoritative)    |

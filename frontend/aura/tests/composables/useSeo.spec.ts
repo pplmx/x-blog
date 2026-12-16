@@ -20,6 +20,7 @@ import {
 	buildOgImageUrl,
 	DEFAULT_SITE_URL,
 	siteConfig,
+	usePageSeo,
 	usePostSeo,
 	useSeo,
 	useSiteUrl,
@@ -634,6 +635,82 @@ describe("useSeo composable", () => {
 		const callArg = useHeadSpy.mock.calls[0][0];
 		const ogImage = callArg.meta.find((m: { property?: string }) => m.property === "og:image");
 		expect(ogImage?.content).toBe("https://cdn.example.com/cover.jpg");
+	});
+});
+
+describe("usePageSeo composable", () => {
+	let useHeadSpy: ReturnType<typeof vi.fn>;
+
+	beforeEach(() => {
+		useHeadSpy = vi.fn();
+		vi.stubGlobal("useHead", useHeadSpy);
+
+		vi.stubGlobal("useRuntimeConfig", () => ({
+			public: {
+				siteUrl: "https://my-blog.com",
+			},
+		}));
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	const page = {
+		slug: "privacy-en",
+		title: "Privacy Policy",
+		language: "en",
+		translations: [{ language: "zh", slug: "privacy-zh", title: "隐私政策" }],
+		updated_at: "2026-09-15T06:00:00Z",
+	};
+
+	it("emits self canonical, published hreflang alternates, x-default and OG locale metadata", () => {
+		usePageSeo(page, { description: "Privacy", defaultLanguage: "zh" });
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		expect(callArg.title).toBe("Privacy Policy");
+		const canonical = callArg.link.find((l: { rel?: string }) => l.rel === "canonical");
+		expect(canonical?.href).toBe("https://my-blog.com/pages/privacy-en");
+		const alternates = callArg.link
+			.filter((l: { rel?: string }) => l.rel === "alternate")
+			.map((l: { hreflang: string; href: string }) => ({
+				hreflang: l.hreflang,
+				href: l.href,
+			}));
+		expect(alternates).toEqual([
+			{ hreflang: "en", href: "https://my-blog.com/pages/privacy-en" },
+			{ hreflang: "zh", href: "https://my-blog.com/pages/privacy-zh" },
+			{ hreflang: "x-default", href: "https://my-blog.com/pages/privacy-zh" },
+		]);
+		const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
+		expect(ogLocale?.content).toBe("en_US");
+		const ogAlternates = callArg.meta
+			.filter((m: { property?: string }) => m.property === "og:locale:alternate")
+			.map((m: { content: string }) => m.content);
+		expect(ogAlternates).toEqual(["zh_CN"]);
+	});
+
+	it("uses the configured default language for x-default", () => {
+		usePageSeo(page, { defaultLanguage: "en" });
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		const xDefault = callArg.link.find(
+			(l: { rel?: string; hreflang?: string }) =>
+				l.rel === "alternate" && l.hreflang === "x-default",
+		);
+		expect(xDefault?.href).toBe("https://my-blog.com/pages/privacy-en");
+	});
+
+	it("uses the content language for og:locale and omits alternates for an unpaired page", () => {
+		usePageSeo({ ...page, language: "zh", translations: [] });
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
+		expect(ogLocale?.content).toBe("zh_CN");
+		expect(
+			callArg.meta.some((m: { property?: string }) => m.property === "og:locale:alternate"),
+		).toBe(false);
+		expect(callArg.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
 	});
 });
 

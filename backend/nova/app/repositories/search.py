@@ -409,12 +409,14 @@ async def search_pages(
     query: str,
     limit: int = 10,
     offset: int = 0,
+    language: ContentLanguage | None = None,
 ) -> tuple[list[models.Page], int]:
     """Static-page window for the combined search (COMBINED-ALL search).
 
     Published pages only — the same ``published`` gate the public /api/pages
     read route applies, so a draft page never leaks into search. Matches title
-    OR content. Newest-touched first with an id tiebreak.
+    OR content. ``language`` narrows pages to one content language; omitted
+    keeps every language. Newest-touched first with an id tiebreak.
     """
     if not query.strip():
         return [], 0
@@ -424,6 +426,8 @@ async def search_pages(
         .where(models.Page.published.is_(True))
         .where(*_term_substring_clauses(terms, models.Page.title, models.Page.content))
     )
+    if language is not None:
+        base = base.where(models.Page.language == language)
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
     items = list(
         (

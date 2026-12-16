@@ -44,6 +44,8 @@ SHORT_TERM_LEN = 3
 # the largest source; 150 recent ones cover "I half-remember the title" far
 # better than the marginal cost of scanning thousands.
 VOCAB_TITLE_LIMIT = 150
+# Published static pages are few, but keep the suggestion corpus bounded too.
+VOCAB_PAGE_TITLE_LIMIT = 100
 # Default/API cap for the number of suggestions returned per query.
 SUGGEST_LIMIT = 4
 
@@ -119,15 +121,16 @@ def should_suggest(query: str, candidate: str, score: float) -> bool:
 
 
 async def build_search_vocabulary(db: AsyncSession, language: ContentLanguage | None = None) -> list[dict]:
-    """The canonical topics a reader might type: tags, categories, post titles.
+    """The canonical topics a reader might type: tags, categories, titles.
 
     Each entry is ``{"text", "kind", "hits"}`` where ``hits`` is the count of
     PUBLICLY VISIBLE posts that would actually match the term (so a zero-hit
     tag/category — a draft-only topic — is never offered as a live suggestion).
 
     ``language`` scopes every source — taxonomy hit counts, the taxonomy rows
-    themselves, and the recent post titles — to that content language, so a
-    filtered suggestion can never surface another language's title or count.
+    themselves, the recent post titles, and published page titles — to that
+    content language, so a filtered suggestion can never surface another
+    language's title or count.
     """
     vocab: list[dict] = []
     now = utc_now_naive()
@@ -192,6 +195,23 @@ async def build_search_vocabulary(db: AsyncSession, language: ContentLanguage | 
     for title in rows:
         if title:
             vocab.append({"text": title, "kind": "post", "hits": 1})
+
+    # Bounded PUBLIC page titles (published only + optional content-language
+    # filter; drafts never enter the vocabulary).
+    page_filters = [models.Page.published.is_(True)]
+    if language is not None:
+        page_filters.append(models.Page.language == language)
+    page_rows = (
+        await db.scalars(
+            select(models.Page.title)
+            .where(*page_filters)
+            .order_by(models.Page.updated_at.desc(), models.Page.id.desc())
+            .limit(VOCAB_PAGE_TITLE_LIMIT)
+        )
+    ).all()
+    for title in page_rows:
+        if title:
+            vocab.append({"text": title, "kind": "page", "hits": 1})
 
     return vocab
 

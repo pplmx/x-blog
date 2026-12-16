@@ -151,17 +151,48 @@ class TestPostSearchLanguage:
 
 
 class TestCombinedSearchLanguage:
-    async def test_posts_are_filtered_and_total_matches_filtered_set(self, client, db_session):
+    async def test_posts_and_pages_are_filtered_and_unfiltered_keeps_all(self, client, db_session):
         await _post(db_session, "all-zh", title="combined-token 中文", language="zh")
         await _post(db_session, "all-en", title="combined-token English", language="en")
-        page = models.Page(
-            slug="combined-page",
-            title="Combined Page",
-            content="combined-token page body",
-            published=True,
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="combined-page-zh",
+                    title="Combined Page ZH",
+                    content="combined-token page body",
+                    language="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="combined-page-en",
+                    title="Combined Page EN",
+                    content="combined-token page body",
+                    language="en",
+                    published=True,
+                ),
+                models.Page(
+                    slug="combined-page-draft",
+                    title="Combined Page Draft",
+                    content="combined-token draft body",
+                    language="en",
+                    published=False,
+                ),
+            ]
         )
-        db_session.add(page)
         await db_session.flush()
+
+        unfiltered = await client.get(ALL, params={"q": "combined-token"})
+        assert unfiltered.status_code == 200, unfiltered.text
+        unfiltered_body = unfiltered.json()
+        assert {item["slug"] for item in unfiltered_body["items"] if item["type"] == "post"} == {
+            "all-zh",
+            "all-en",
+        }
+        assert {item["slug"] for item in unfiltered_body["items"] if item["type"] == "page"} == {
+            "combined-page-zh",
+            "combined-page-en",
+        }
+        assert unfiltered_body["pagination"]["total"] == 4
 
         resp = await client.get(ALL, params={"q": "combined-token", "language": "en"})
         assert resp.status_code == 200, resp.text
@@ -169,10 +200,54 @@ class TestCombinedSearchLanguage:
         post_hits = [item for item in body["items"] if item["type"] == "post"]
         page_hits = [item for item in body["items"] if item["type"] == "page"]
         assert [item["slug"] for item in post_hits] == ["all-en"]
-        assert len(page_hits) == 1
-        # 1 en post + 1 language-neutral page; the zh post is absent from both
-        # items and the pagination total.
+        assert [item["slug"] for item in page_hits] == ["combined-page-en"]
+        # 1 en post + 1 en page; the zh variants and the draft page are absent
+        # from both items and the pagination total.
         assert body["pagination"]["total"] == 2
+
+        zh = await client.get(ALL, params={"q": "combined-token", "language": "zh"})
+        assert zh.status_code == 200, zh.text
+        zh_body = zh.json()
+        assert [item["slug"] for item in zh_body["items"] if item["type"] == "page"] == ["combined-page-zh"]
+        assert zh_body["pagination"]["total"] == 2
+
+    async def test_search_pages_repository_filters_by_language(self, db_session):
+        from app.repositories import search_pages
+
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="repo-page-zh",
+                    title="Repo page page-lang-token",
+                    content="body",
+                    language="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="repo-page-en",
+                    title="Repo page page-lang-token",
+                    content="body",
+                    language="en",
+                    published=True,
+                ),
+                models.Page(
+                    slug="repo-page-draft",
+                    title="Repo page page-lang-token draft",
+                    content="body",
+                    language="en",
+                    published=False,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        unfiltered, unfiltered_total = await search_pages(db_session, "page-lang-token")
+        assert unfiltered_total == 2
+        assert {page.slug for page in unfiltered} == {"repo-page-zh", "repo-page-en"}
+
+        filtered, filtered_total = await search_pages(db_session, "page-lang-token", language="en")
+        assert filtered_total == 1
+        assert [page.slug for page in filtered] == ["repo-page-en"]
 
 
 class TestCommentSearchLanguage:
@@ -219,6 +294,51 @@ class TestSuggestLanguage:
         zh = await client.get(SUGGEST, params={"q": "Vuex Store Guid", "language": "zh"})
         assert zh.status_code == 200, zh.text
         assert any(s["text"] == "Vuex Store Guide" for s in zh.json()["suggestions"])
+
+    async def test_page_titles_honor_language_and_exclude_drafts(self, client, db_session):
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="suggest-page-zh",
+                    title="Python Page Guidebook",
+                    content="body",
+                    language="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="suggest-page-en",
+                    title="Rust Page Guidebook",
+                    content="body",
+                    language="en",
+                    published=True,
+                ),
+                models.Page(
+                    slug="suggest-page-draft",
+                    title="Zebra Draft Handbook",
+                    content="body",
+                    language="en",
+                    published=False,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        unfiltered = await client.get(SUGGEST, params={"q": "Python Page Guideboo"})
+        assert unfiltered.status_code == 200, unfiltered.text
+        page_hits = [s for s in unfiltered.json()["suggestions"] if s["text"] == "Python Page Guidebook"]
+        assert page_hits == [{"text": "Python Page Guidebook", "kind": "page", "hits": 1}]
+
+        zh = await client.get(SUGGEST, params={"q": "Python Page Guideboo", "language": "zh"})
+        assert zh.status_code == 200, zh.text
+        assert any(s["text"] == "Python Page Guidebook" for s in zh.json()["suggestions"])
+
+        en = await client.get(SUGGEST, params={"q": "Python Page Guideboo", "language": "en"})
+        assert en.status_code == 200, en.text
+        assert all(s["text"] != "Python Page Guidebook" for s in en.json()["suggestions"])
+
+        draft = await client.get(SUGGEST, params={"q": "Zebra Draft Handboo"})
+        assert draft.status_code == 200, draft.text
+        assert all(s["text"] != "Zebra Draft Handbook" for s in draft.json()["suggestions"])
 
     async def test_taxonomy_hit_counts_are_language_scoped(self, client, db_session):
         tag = models.Tag(name="LangPython")

@@ -54,11 +54,21 @@ async def _single_page_translations(db: AsyncSession, page: models.Page) -> list
 
 
 @router.get("", response_model=list[schemas.PageLink])
-async def list_pages(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
-    """Published pages, identity only — the footer/discovery link list."""
-    result = await db.execute(
-        select(models.Page).where(models.Page.published.is_(True)).order_by(models.Page.title.asc())
-    )
+async def list_pages(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
+):
+    """Published pages, identity only — the footer/discovery link list.
+
+    Optional ``language`` narrows the list to one content language so a
+    localized footer never repeats translation variants; it is still
+    published-only either way.
+    """
+    stmt = select(models.Page).where(models.Page.published.is_(True))
+    if language:
+        stmt = stmt.where(models.Page.language == language)
+    result = await db.execute(stmt.order_by(models.Page.title.asc()))
     pages = result.scalars().all()
     return conditional_json(
         [schemas.PageLink.model_validate(p).model_dump(mode="json") for p in pages],

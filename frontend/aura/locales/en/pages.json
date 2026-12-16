@@ -4,6 +4,9 @@
 		"seoDesc": "A static page on X-Blog",
 		"notFound": "This page doesn't exist",
 		"updatedAt": "Last updated {date}",
-		"footerLabel": "Pages"
+		"footerLabel": "Pages",
+		"languageLabel": "Language",
+		"languageZh": "中文",
+		"languageEn": "English"
 	}
 }

@@ -4,6 +4,9 @@
 		"seoDesc": "X-Blog 上的一个静态页面",
 		"notFound": "这个页面不存在",
 		"updatedAt": "最后更新于 {date}",
-		"footerLabel": "页面"
+		"footerLabel": "页面",
+		"languageLabel": "语言",
+		"languageZh": "中文",
+		"languageEn": "English"
 	}
 }
