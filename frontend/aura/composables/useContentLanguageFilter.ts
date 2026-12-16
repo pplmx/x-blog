@@ -2,10 +2,8 @@ import { computed } from "vue";
 
 import type { ContentLanguage } from "~~/api/public/posts";
 
-export const CONTENT_LANGUAGES: readonly ContentLanguage[] = ["zh", "en"];
-
 /** Parse the URL `lang` query into a supported content language, else all. */
-export function parseContentLanguage(raw: unknown): ContentLanguage | undefined {
+function parseContentLanguage(raw: unknown): ContentLanguage | undefined {
 	const value = Array.isArray(raw) ? raw[0] : raw;
 	if (typeof value !== "string") return undefined;
 	const normalized = value.trim().toLowerCase();
@@ -16,7 +14,7 @@ export function parseContentLanguage(raw: unknown): ContentLanguage | undefined 
  * Build the next query for a language switch: keep every other query param,
  * omit `lang` for the "all" option, and drop `page` so pagination resets to 1.
  */
-export function buildLanguageQuery(
+function buildLanguageQuery(
 	currentQuery: Record<string, unknown>,
 	language: ContentLanguage | undefined,
 ): Record<string, string | string[]> {

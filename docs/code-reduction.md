@@ -4,51 +4,78 @@ The request was to delete half the codebase without breaking anything. This
 document records what is actually removable, what was removed, and why the
 50% target is not compatible with the second half of that sentence.
 
-## Measurements (2026-12-12)
+## Measurements (2026-12-16)
 
-Tracked source lines (`git ls-files`, `wc -l`):
+Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`):
 
-| Area                                     |   Lines |
-| ---------------------------------------- | ------: |
-| Backend application (`backend/nova/app`) |  29,167 |
-| Backend tests                            |  37,595 |
-| Frontend app/components/composables/api  |  43,990 |
-| Frontend tests                           |  51,025 |
-| Generated OpenAPI + TS contract          |  34,560 |
-| Migrations                               |   4,182 |
-| Locales                                  |   3,924 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`     | 200,920 |
+| Area                                                            |   Lines |
+| --------------------------------------------------------------- | ------: |
+| Backend application (`backend/nova/app`)                        |  31,433 |
+| Backend tests                                                   |  42,005 |
+| Frontend app/components/composables/utils/api (excl. generated) |  43,288 |
+| Frontend tests                                                  |  54,066 |
+| Generated OpenAPI + TS contract                                 |  37,501 |
+| Migrations                                                      |   4,445 |
+| Locales                                                         |   4,170 |
+| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 201,538 |
 
-## Dead-code scans
+The frontend source row excludes `frontend/aura/api/generated/**` and
+`frontend/aura/api/openapi.json`, which are counted in the generated contract
+row.
 
-- `vulture --min-confidence 100` over `backend/nova/app`: **one** hit, the
-  required `HTMLParser.handle_decl` parameter. It cannot be renamed to `_decl`
-  either: `ty` enforces the base class's keyword name (LSP), so the method and
+## Dead-code scans (2026-12-16)
+
+- `uv tool run --offline vulture app --min-confidence 100` over
+  `backend/nova/app`: **one** hit, the required `HTMLParser.handle_decl`
+  parameter `decl` (`app/routers/rss.py`). It cannot be renamed to `_decl`:
+  `ty` enforces the base class's keyword name (LSP), so the method and
   parameter stay and the hit is a known false positive.
-- `knip` over `frontend/aura`: after this cleanup it reports one "unused
-  file", `public/sw.js`, which is registered dynamically by the service-worker
-  plugin and is live. The dead type-only test
-  (`tests/nuxt/api/transport.types.ts`) is removed. The one genuinely unused
-  hook (`useReaderLikes`) is removed.
-- The second frontend pass removed four dependencies with no source/config
-  references (`class-variance-authority`, `clsx`, `@testing-library/vue`,
-  `globals`), ten unused type aliases plus one re-export, and fourteen
-  unnecessary `export` markers where the symbol is only used inside its module. `knip`
-  still lists `@tailwindcss/postcss`/`autoprefixer`/`postcss-import` (read by
+- The lower-confidence `vulture` pass (60%) has no other verified-dead symbol.
+  Its remaining hits are FastAPI route handlers (reached through decorators),
+  Pydantic validators/`model_config`, SQLAlchemy columns/attributes, ASGI
+  middleware and exception handlers, and `app.cache.clear_upload_refs_cache`
+  (called by the test fixture; the `clear_*` cache helpers stay deliberately).
+- Verified-dead code removed in this pass: `shared_cache.clear_l1` (unused
+  helper), the unused `CONTENT_LANGUAGES` frontend constant, and eleven
+  unnecessary `export` markers on internal-only symbols added in 0.3/0.4.
+- `knip` could not be rerun offline in this isolated worktree: `node_modules`
+  is absent and the `knip` package/tarballs are not in the local pnpm store.
+  Instead, an export-reference scan over every symbol added in `v0.2.0..v0.4.0`
+  found the dead/unexported items above. No runtime dependency was added by
+  0.3/0.4 (only version bumps), so there is nothing new to drop there.
+- The previously documented `knip` exceptions still stand: `public/sw.js`
+  (registered dynamically by the service-worker plugin),
+  `@tailwindcss/postcss`/`autoprefixer`/`postcss-import` (read by
   `nuxt.config.ts`), `@iconify-json/lucide` (read by
   `scripts/generate-lucide-icons.mjs`), `h3` (provided by Nuxt), and generated
-  schema namespace types; those are retained deliberately.
+  schema namespace types. The dead type-only test
+  (`tests/nuxt/api/transport.types.ts`) and unused `useReaderLikes` hook remain
+  removed from the earlier pass.
 - No app module is unreachable: every file under `app/` is imported by a
   runtime entry point (`app.main`, `app.worker`), invoked as a `python -m`
   command (`app.digest_cli`, `app.worker_health`), or exercised by a migration
   or test.
 
-## Frontend pass (2026-12-12)
+## Legacy cache fallback removal (2026-12-16)
 
-`git diff --stat` for the dead-code change: **52 source/config lines deleted**
-and **623 lockfile lines deleted**, plus the new frontend property tests.
-No runtime/UI behavior was removed; `pnpm check`, `pnpm typecheck`, the full
-Vitest suite, and the Nuxt build are the verification.
+`invalidate_from_peer` now accepts only the versioned JSON payload
+`{"scope": <str>, "versions": {<namespace>: <token>}}` with a versions map of
+string tokens (which may be empty for local-only namespaces such as
+`upload_refs`). Malformed payloads and legacy scope-only messages (plain
+`"posts"`, `"*"`, or JSON without `versions`) are ignored without clearing
+any cache or resetting local version tokens. The helper
+`shared_cache.reset_local_versions` existed only for that fallback and is
+deleted; `clear_*` helpers are preserved.
+
+## Previous frontend pass (2026-12-12)
+
+The earlier dead-code change removed four dependencies with no source/config
+references (`class-variance-authority`, `clsx`, `@testing-library/vue`,
+`globals`), ten unused type aliases plus one re-export, and fourteen
+unnecessary `export` markers; `knip` still listed the config/generator/
+generated-contract false positives noted above. `git diff --stat` for that
+change was **52 source/config lines deleted** and **623 lockfile lines
+deleted**, plus frontend property tests. No runtime/UI behavior was removed.
 
 ## Retirement slices (for a product decision)
 

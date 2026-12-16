@@ -12,7 +12,7 @@ export type AdminPostDetail = Schema<"AdminPostDetail">;
 
 export type AdminPostTranslationItem = Schema<"AdminPostTranslationItem">;
 
-export type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
+type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
@@ -209,10 +209,10 @@ export function batchUpdateAdminPostTaxonomy(
 }
 
 /** A draft/scheduled post preview link (admin-issued, expiring). */
-export type PostPreviewLink = Schema<"PostPreviewLinkResponse">;
+type PostPreviewLink = Schema<"PostPreviewLinkResponse">;
 export type PostPreviewLinkSummary = Schema<"PostPreviewLinkSummary">;
-export type PostPreviewLinkList = Schema<"PostPreviewLinkListResponse">;
-export type PostPreviewLinkRevokeAll = Schema<"PostPreviewLinkRevokeAllResponse">;
+type PostPreviewLinkList = Schema<"PostPreviewLinkListResponse">;
+type PostPreviewLinkRevokeAll = Schema<"PostPreviewLinkRevokeAllResponse">;
 
 export function createPostPreviewLink(id: number): Promise<PostPreviewLink> {
 	return command<PostPreviewLink>(`/api/admin/posts/${id}/preview-link`, {

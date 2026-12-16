@@ -35,14 +35,14 @@ import { effectivePublishTs, toIsoUtc } from "./apiDate";
 // ─── Types ───────────────────────────────────────────────────────────
 
 /** Minimum post data needed for SEO (matches the Post interface in useApi.ts). */
-export type SeoContentLanguage = "zh" | "en";
+type SeoContentLanguage = "zh" | "en";
 
 /** Map a content language to the Open Graph locale shape (xx_YY). */
-export function contentLanguageToOgLocale(language: SeoContentLanguage | string): string {
+function contentLanguageToOgLocale(language: SeoContentLanguage | string): string {
 	return language === "en" ? "en_US" : "zh_CN";
 }
 
-export interface SeoAlternate {
+interface SeoAlternate {
 	hreflang: string;
 	/** Site-relative path, e.g. "/posts/my-post" or "/posts/my-post-en". */
 	path: string;

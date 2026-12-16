@@ -90,6 +90,24 @@ def test_peer_json_message_clears_local_caches_and_adopts_versions():
     assert shared_cache._VERSIONS["feeds"] == "new-feed"
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "posts",
+        json.dumps({"scope": "posts"}),
+        json.dumps({"scope": "posts", "versions": {"posts": 1}}),
+        json.dumps(["posts"]),
+        "{not-json",
+    ],
+)
+def test_legacy_or_malformed_peer_message_is_ignored(message):
+    posts_list_cache[("p",)] = {"items": []}
+    shared_cache._VERSIONS["posts"] = "old"
+    invalidate_from_peer(message)
+    assert ("p",) in posts_list_cache
+    assert shared_cache._VERSIONS == {"posts": "old"}
+
+
 async def test_l2_write_failure_falls_back_to_l1(monkeypatch):
     class Broken:
         async def get(self, *_args, **_kwargs):

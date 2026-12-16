@@ -119,32 +119,27 @@ def clear_all_local():
 def invalidate_from_peer(message: str) -> None:
     """Pub/sub callback: another worker wrote, so drop this worker's copies.
 
-    New messages carry a version token per namespace; adopting the token makes
-    this worker's next L2 read use the new keys. Legacy scope-only messages
-    (rolling deploy) fall back to unseen local tokens, trading L2 hits for
-    safety until the TTL expires.
+    Messages must be the versioned JSON payload ``{"scope": ..., "versions":
+    {...}}`` (versions may be empty for local-only namespaces). Adopting the
+    version tokens makes this worker's next L2 read use the new keys.
+    Malformed or legacy scope-only messages are ignored without touching
+    caches or local versions.
     """
     try:
         payload = json.loads(message)
-        scope = str(payload["scope"])
-        versions = payload.get("versions") or {}
-        if isinstance(versions, dict):
-            shared_cache.set_versions({str(k): str(v) for k, v in versions.items()})
-    except ValueError, KeyError, TypeError:
-        scope = message
-        versions = {}
-        legacy_namespaces = {
-            "*": ["posts", "feeds", "series", "search"],
-            "all": ["posts", "feeds", "series", "search"],
-            "posts": ["posts", "feeds", "series", "search"],
-            "counters": ["posts", "series", "search"],
-            "feeds": ["feeds"],
-            "series": ["series", "search"],
-            "categories": ["categories", "search"],
-            "tags": ["tags", "search"],
-        }.get(scope, [])
-        if legacy_namespaces:
-            shared_cache.reset_local_versions(legacy_namespaces)
+    except ValueError, TypeError:
+        return
+    if not isinstance(payload, dict):
+        return
+    scope = payload.get("scope")
+    versions = payload.get("versions")
+    if (
+        not isinstance(scope, str)
+        or not isinstance(versions, dict)
+        or not all(isinstance(k, str) and isinstance(v, str) for k, v in versions.items())
+    ):
+        return
+    shared_cache.set_versions(versions)
 
     if scope in {"*", "all"}:
         clear_all_local()

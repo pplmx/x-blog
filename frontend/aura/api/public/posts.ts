@@ -33,7 +33,7 @@ export interface PostFilters {
 	language?: ContentLanguage;
 }
 
-export interface ArchiveFilters {
+interface ArchiveFilters {
 	language?: ContentLanguage;
 }
 

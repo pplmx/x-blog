@@ -6,6 +6,8 @@ The posts/detail/stats caches and the cached() decorator were removed in a
 prior dead-code cleanup; only the caches the app actually reads are covered.
 """
 
+import json
+
 import pytest
 
 from app.cache import (
@@ -136,7 +138,7 @@ async def test_get_db_yields_session_and_closes():
 def test_peer_invalidation_clears_every_local_cache():
     categories_cache["k"] = [{"id": 1, "name": "x"}]
     posts_list_cache[("p",)] = {"items": []}
-    invalidate_from_peer("*")
+    invalidate_from_peer(json.dumps({"scope": "*", "versions": {"posts": "new"}}))
     assert not categories_cache
     assert not posts_list_cache
 
@@ -144,6 +146,39 @@ def test_peer_invalidation_clears_every_local_cache():
 def test_counter_invalidation_keeps_taxonomy_caches_warm():
     categories_cache["k"] = [{"id": 1, "name": "x"}]
     posts_list_cache[("p",)] = {"items": []}
-    invalidate_from_peer("counters")
+    invalidate_from_peer(json.dumps({"scope": "counters", "versions": {"posts": "new"}}))
     assert categories_cache
     assert not posts_list_cache
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "*",
+        "posts",
+        json.dumps({"scope": "posts"}),
+        json.dumps({"versions": {"posts": "new"}}),
+        json.dumps({"scope": "posts", "versions": {"posts": 1}}),
+        json.dumps(["posts"]),
+        "not json",
+    ],
+)
+def test_peer_malformed_or_legacy_messages_are_ignored(message):
+    from app import shared_cache
+
+    categories_cache["k"] = [{"id": 1, "name": "x"}]
+    posts_list_cache[("p",)] = {"items": []}
+    before_versions = dict(shared_cache._VERSIONS)
+    invalidate_from_peer(message)
+
+    assert categories_cache == {"k": [{"id": 1, "name": "x"}]}
+    assert posts_list_cache == {("p",): {"items": []}}
+    assert before_versions == shared_cache._VERSIONS
+
+
+def test_peer_upload_refs_versioned_empty_versions_clears_cache():
+    from app.cache import upload_refs_cache
+
+    upload_refs_cache["all"] = {"https://x/y.png": [(1, "post")]}
+    invalidate_from_peer(json.dumps({"scope": "upload_refs", "versions": {}}))
+    assert not upload_refs_cache

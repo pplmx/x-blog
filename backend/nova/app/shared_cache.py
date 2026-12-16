@@ -102,18 +102,6 @@ def set_versions(tokens: Mapping[str, str]) -> None:
     _VERSIONS.update(tokens)
 
 
-def reset_local_versions(namespaces: list[str]) -> None:
-    """Legacy-message fallback: use unseen L2 keys rather than stale ones."""
-    _VERSIONS.update({namespace: uuid.uuid4().hex for namespace in namespaces})
-
-
-def clear_l1(namespaces: list[str]) -> None:
-    for namespace in namespaces:
-        entry = _L1.get(namespace)
-        if entry is not None:
-            entry[0].clear()
-
-
 async def _version(namespace: str) -> str:
     if namespace in _VERSIONS:
         return _VERSIONS[namespace]
