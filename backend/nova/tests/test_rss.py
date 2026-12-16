@@ -559,6 +559,98 @@ async def test_sitemap_includes_author_archives(client, db_session):
     assert "anon-admin" not in content
 
 
+async def _published_post(client, auth_headers, *, slug: str, language: str, published: bool = True) -> int:
+    response = await client.post(
+        "/api/posts",
+        json={
+            "title": f"Post {slug}",
+            "slug": slug,
+            "language": language,
+            "content": f"# {slug}",
+            "published": published,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]
+
+
+async def test_sitemap_emits_hreflang_alternates_for_published_translations(client, auth_headers):
+    site_url = "http://localhost:3000"
+    zh_id = await _published_post(client, auth_headers, slug="sitemap-pair-zh", language="zh")
+    en_id = await _published_post(client, auth_headers, slug="sitemap-pair-en", language="en")
+    linked = await client.post(
+        f"/api/admin/posts/{zh_id}/translations",
+        json={"target_post_id": en_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.json()
+
+    content = (await client.get("/sitemap.xml")).text
+    assert 'xmlns:xhtml="http://www.w3.org/1999/xhtml"' in content
+    for language, slug in (("zh", "sitemap-pair-zh"), ("en", "sitemap-pair-en")):
+        assert (f'<xhtml:link rel="alternate" hreflang="{language}" href="{site_url}/posts/{slug}"/>') in content
+    assert f'<xhtml:link rel="alternate" hreflang="x-default" href="{site_url}/posts/sitemap-pair-zh"/>' in content
+    # Both language URLs carry the complete alternate set.
+    assert content.count('hreflang="x-default"') == 2
+
+
+async def test_sitemap_x_default_uses_configured_default_language(client, auth_headers, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "default_post_language", "en")
+    site_url = "http://localhost:3000"
+    zh_id = await _published_post(client, auth_headers, slug="xdefault-zh", language="zh")
+    en_id = await _published_post(client, auth_headers, slug="xdefault-en", language="en")
+    linked = await client.post(
+        f"/api/admin/posts/{zh_id}/translations",
+        json={"target_post_id": en_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200
+
+    content = (await client.get("/sitemap.xml")).text
+    assert f'<xhtml:link rel="alternate" hreflang="x-default" href="{site_url}/posts/xdefault-en"/>' in content
+    assert 'hreflang="x-default" href="http://localhost:3000/posts/xdefault-zh"' not in content
+
+
+async def test_sitemap_translation_alternates_exclude_drafts_and_bust_cache(client, auth_headers):
+    zh_id = await _published_post(client, auth_headers, slug="cache-pair-zh", language="zh")
+    en_id = await _published_post(client, auth_headers, slug="cache-pair-en", language="en", published=False)
+
+    # Warm the sitemap before any pairing: no group, no alternate entries.
+    before = (await client.get("/sitemap.xml")).text
+    assert "/posts/cache-pair-zh" in before
+    assert "/posts/cache-pair-en" not in before
+    assert "<xhtml:link" not in before
+
+    # Linking translations must bust the cached sitemap immediately, but the
+    # draft peer stays hidden: only the published self/x-default are emitted.
+    linked = await client.post(
+        f"/api/admin/posts/{zh_id}/translations",
+        json={"target_post_id": en_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200
+    while_draft = (await client.get("/sitemap.xml")).text
+    assert "/posts/cache-pair-en" not in while_draft
+    assert 'hreflang="en"' not in while_draft
+    assert 'hreflang="x-default" href="http://localhost:3000/posts/cache-pair-zh"' in while_draft
+
+    # Publishing the peer busts the cache and adds both alternates.
+    published = await client.put(
+        f"/api/admin/posts/{en_id}",
+        json={"published": True},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert published.status_code == 200
+    after = (await client.get("/sitemap.xml")).text
+    assert "/posts/cache-pair-en" in after
+    assert 'hreflang="en" href="http://localhost:3000/posts/cache-pair-en"' in after
+    assert 'hreflang="zh" href="http://localhost:3000/posts/cache-pair-zh"' in after
+    assert after.count('hreflang="x-default"') == 2
+
+
 async def test_robots_txt(client):
     """robots.txt should return valid plain text with sitemap directive."""
     response = await client.get("/robots.txt")

@@ -673,6 +673,68 @@ describe("usePostSeo composable", () => {
 		expect(canonical?.href).toBe("https://my-blog.com/posts/test-article-post");
 	});
 
+	it("emits self canonical, hreflang alternates, x-default and OG locale alternates for a translation pair", () => {
+		usePostSeo(
+			{
+				...mockPost,
+				language: "en",
+				translations: [{ language: "zh", slug: "test-article-post-zh", title: "中文版" }],
+			},
+			{ defaultLanguage: "zh" },
+		);
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		const canonical = callArg.link.find((l: { rel?: string }) => l.rel === "canonical");
+		expect(canonical?.href).toBe("https://my-blog.com/posts/test-article-post");
+		const alternates = callArg.link
+			.filter((l: { rel?: string }) => l.rel === "alternate")
+			.map((l: { hreflang: string; href: string }) => ({
+				hreflang: l.hreflang,
+				href: l.href,
+			}));
+		expect(alternates).toEqual([
+			{ hreflang: "en", href: "https://my-blog.com/posts/test-article-post" },
+			{ hreflang: "zh", href: "https://my-blog.com/posts/test-article-post-zh" },
+			{ hreflang: "x-default", href: "https://my-blog.com/posts/test-article-post-zh" },
+		]);
+		const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
+		expect(ogLocale?.content).toBe("en_US");
+		const ogAlternates = callArg.meta
+			.filter((m: { property?: string }) => m.property === "og:locale:alternate")
+			.map((m: { content: string }) => m.content);
+		expect(ogAlternates).toEqual(["zh_CN"]);
+	});
+
+	it("uses the article language for og:locale and omits alternates for an unpaired post", () => {
+		usePostSeo({ ...mockPost, language: "zh" });
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
+		expect(ogLocale?.content).toBe("zh_CN");
+		expect(
+			callArg.meta.some((m: { property?: string }) => m.property === "og:locale:alternate"),
+		).toBe(false);
+		expect(callArg.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
+	});
+
+	it("uses x-default default language when configured for the other language", () => {
+		usePostSeo(
+			{
+				...mockPost,
+				language: "en",
+				translations: [{ language: "zh", slug: "test-article-post-zh", title: "中文版" }],
+			},
+			{ defaultLanguage: "en" },
+		);
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		const xDefault = callArg.link.find(
+			(l: { rel?: string; hreflang?: string }) =>
+				l.rel === "alternate" && l.hreflang === "x-default",
+		);
+		expect(xDefault?.href).toBe("https://my-blog.com/posts/test-article-post");
+	});
+
 	it("sets og:image to the post cover_image (absolute URL)", () => {
 		usePostSeo(mockPost);
 

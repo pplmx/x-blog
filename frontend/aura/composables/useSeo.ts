@@ -35,10 +35,25 @@ import { effectivePublishTs, toIsoUtc } from "./apiDate";
 // ─── Types ───────────────────────────────────────────────────────────
 
 /** Minimum post data needed for SEO (matches the Post interface in useApi.ts). */
+export type SeoContentLanguage = "zh" | "en";
+
+/** Map a content language to the Open Graph locale shape (xx_YY). */
+export function contentLanguageToOgLocale(language: SeoContentLanguage | string): string {
+	return language === "en" ? "en_US" : "zh_CN";
+}
+
+export interface SeoAlternate {
+	hreflang: string;
+	/** Site-relative path, e.g. "/posts/my-post" or "/posts/my-post-en". */
+	path: string;
+}
+
 export interface SeoPostData {
 	id: number;
 	title: string;
 	slug: string;
+	language?: string;
+	translations?: { language: string; slug: string; title: string }[];
 	excerpt?: string | null;
 	created_at: string;
 	updated_at: string;
@@ -103,6 +118,10 @@ export interface SeoOptions {
 	 *  an English reader's share preview isn't advertised as Simplified Chinese
 	 *  (deep-dive finding). Also drives the localized default keywords. */
 	locale?: string;
+	/** Other published translation locales, emitted as og:locale:alternate. */
+	ogLocaleAlternates?: string[];
+	/** hreflang alternate links for translated articles (including x-default). */
+	alternates?: SeoAlternate[];
 	/** Pagination metadata — when provided, emits <link rel="prev|next">
 	 *  pointing at the neighbouring pages (indexable feeds/archives; search is
 	 *  noindex). The canonical continues to describe the CURRENT page: page 1
@@ -337,6 +356,10 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 		{ property: "og:image:alt", content: options.title },
 		{ property: "og:url", content: canonicalUrl },
 		{ property: "og:locale", content: ogLocale },
+		...Array.from(new Set(options.ogLocaleAlternates ?? [])).map((locale) => ({
+			property: "og:locale:alternate",
+			content: locale,
+		})),
 		// Twitter Card
 		{ name: "twitter:card", content: "summary_large_image" },
 		{ name: "twitter:title", content: options.title },
@@ -374,7 +397,16 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	// Pagination rel-links: on an indexable multi-page feed Google
 	// treats rel=prev/next as boundary signals that keep deeper pages in the
 	// crawl. Page 1 has no prev; the last page has no next.
-	const links = [buildCanonicalLink(canonicalUrl)];
+	const links: Array<{ rel: string; href: string; hreflang?: string }> = [
+		buildCanonicalLink(canonicalUrl),
+	];
+	for (const alternate of options.alternates ?? []) {
+		links.push({
+			rel: "alternate",
+			hreflang: alternate.hreflang,
+			href: buildCanonicalUrl(alternate.path, siteUrl),
+		});
+	}
 	if (options.pagination?.totalPages && options.pagination.totalPages > 1) {
 		if (page > 1) {
 			links.push({
@@ -458,10 +490,44 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
  * Otherwise, a dynamic OG image is generated with the post title (supports
  * Chinese characters via Noto Sans SC font).
  */
-export function usePostSeo(post: SeoPostData, options: { homeLabel?: string } = {}): void {
+export function usePostSeo(
+	post: SeoPostData,
+	options: { homeLabel?: string; defaultLanguage?: SeoContentLanguage } = {},
+): void {
 	const siteUrl = useSiteUrl();
 	const path = `/posts/${post.slug}`;
 	const tags = post.tags.map((t) => t.name);
+	const postLanguage: SeoContentLanguage = post.language === "en" ? "en" : "zh";
+	const defaultLanguage = options.defaultLanguage ?? "zh";
+
+	// Published language variants: self plus the published translations the
+	// backend returned. Keep one slug per language (self wins), and only emit
+	// alternates when there is at least one other published translation.
+	const publishedByLanguage = new Map<string, string>();
+	publishedByLanguage.set(postLanguage, post.slug);
+	for (const translation of post.translations ?? []) {
+		if (
+			(translation.language === "zh" || translation.language === "en") &&
+			translation.slug &&
+			!publishedByLanguage.has(translation.language)
+		) {
+			publishedByLanguage.set(translation.language, translation.slug);
+		}
+	}
+	const alternates: SeoAlternate[] = [];
+	if (publishedByLanguage.size > 1) {
+		for (const [language, slug] of publishedByLanguage) {
+			alternates.push({ hreflang: language, path: `/posts/${slug}` });
+		}
+		const defaultSlug =
+			publishedByLanguage.get(defaultLanguage) ?? publishedByLanguage.values().next().value;
+		if (defaultSlug) {
+			alternates.push({ hreflang: "x-default", path: `/posts/${defaultSlug}` });
+		}
+	}
+	const ogLocaleAlternates = Array.from(publishedByLanguage.keys())
+		.filter((language) => language !== postLanguage)
+		.map((language) => contentLanguageToOgLocale(language));
 
 	// Use cover_image if available, otherwise generate a dynamic cover/OG image
 	const category = post.category?.name;
@@ -487,6 +553,9 @@ export function usePostSeo(post: SeoPostData, options: { homeLabel?: string } = 
 		path,
 		image: ogImage,
 		tags,
+		locale: contentLanguageToOgLocale(postLanguage),
+		ogLocaleAlternates,
+		alternates,
 		article: {
 			datePublished: effectivePublishAt(post),
 			dateModified: post.updated_at,

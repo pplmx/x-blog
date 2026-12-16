@@ -906,6 +906,39 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <priority>0.3</priority>
 </url>""")
 
+    # Published translation groups: every published member gets the same
+    # hreflang set (including itself) plus x-default to the configured default
+    # language (or the only published member if the default is absent). Draft
+    # and scheduled peers are not in `posts`, so they can never leak here.
+    published_groups: dict[str, list[models.Post]] = {}
+    for post in posts:
+        if post.translation_group_key:
+            published_groups.setdefault(post.translation_group_key, []).append(post)
+    default_language = settings.default_post_language
+
+    def _alternate_links(post: models.Post) -> str:
+        if not post.translation_group_key:
+            return ""
+        members = sorted(
+            published_groups.get(post.translation_group_key, []),
+            key=lambda item: (item.language, item.id),
+        )
+        links: list[str] = []
+        for member in members:
+            links.append(
+                f'    <xhtml:link rel="alternate" hreflang="{escape(member.language)}" '
+                f'href="{escape(site_url)}/posts/{escape(member.slug)}"/>'
+            )
+        default_member = next(
+            (member for member in members if member.language == default_language),
+            members[0],
+        )
+        links.append(
+            f'    <xhtml:link rel="alternate" hreflang="x-default" '
+            f'href="{escape(site_url)}/posts/{escape(default_member.slug)}"/>'
+        )
+        return "\n".join(links) + "\n"
+
     # Posts
     for post in posts:
         updated = (post.updated_at or rss_service.utc_now_naive()).strftime("%Y-%m-%d")
@@ -914,7 +947,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <lastmod>{updated}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
-"""
+{_alternate_links(post)}"""
         if post.cover_image:
             img_url = post.cover_image if post.cover_image.startswith("http") else f"{site_url}{post.cover_image}"
             entry += f"""    <image:image>
@@ -1010,7 +1043,8 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
 
     sitemap = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
     {"".join(urls)}
 </urlset>"""
 

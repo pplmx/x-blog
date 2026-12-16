@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
+import { useSiteInfo } from "~~/api/site";
 import {
 	likePost,
 	recordPostView,
@@ -33,6 +34,8 @@ const {
 	error,
 	refresh: refreshPost,
 } = await usePost(() => route.params.slug as string);
+const { data: siteInfo } = await useSiteInfo();
+const defaultPostLanguage = computed(() => siteInfo.value?.default_post_language ?? "zh");
 
 // Slug-change redirect: a re-slugged post's old shared/indexed
 // URL must 301 to the canonical new one (emitted during SSR), not dead-end.
@@ -159,7 +162,10 @@ const seriesNav = computed(() => {
 // title/og:image/canonical/JSON-LD follow the new slug.
 watchEffect(() => {
 	if (post.value) {
-		usePostSeo(post.value, { homeLabel: t("common.nav.home") });
+		usePostSeo(post.value, {
+			homeLabel: t("common.nav.home"),
+			defaultLanguage: defaultPostLanguage.value,
+		});
 	}
 });
 
@@ -944,6 +950,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<h1
 						ref="postTitleEl"
 						tabindex="-1"
+						:lang="post.language"
 						class="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-gray-100 leading-tight mb-6 text-balance focus:outline-none"
 					>
 						{{ post.title }}
@@ -999,6 +1006,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 					<p
 						v-if="post.excerpt"
+						:lang="post.language"
 						class="mt-6 text-lg text-gray-600 dark:text-gray-400 leading-relaxed border-l-4 border-blue-200 dark:border-blue-800 pl-4 italic"
 					>
 						{{ post.excerpt }}
@@ -1016,7 +1024,13 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				<!-- Markdown content (density: the em-based body font/leading in
              MarkdownContent scale with the inherited --reader-density var set
              on <html> by useReadingDensity) -->
-				<div v-if="post.content" ref="proseEl" class="prose-config" @mouseup="highlight.onMouseUp">
+				<div
+					v-if="post.content"
+					ref="proseEl"
+					:lang="post.language"
+					class="prose-config"
+					@mouseup="highlight.onMouseUp"
+				>
 					<MarkdownContent :content="post.content" />
 				</div>
 

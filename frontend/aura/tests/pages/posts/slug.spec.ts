@@ -120,6 +120,7 @@ async function mountPostPage({
 	adjacentPosts = mockAdjacentPosts,
 	seriesDetail = null,
 	authorArchive = null,
+	siteInfo = { default_post_language: "zh" },
 	$fetchImpl,
 	attachToDoc = false,
 	useHeadImpl = vi.fn(),
@@ -133,6 +134,8 @@ async function mountPostPage({
 	seriesDetail?: Record<string, unknown> | null;
 	/** Author archive payload for the "More from this author" strip. */
 	authorArchive?: Record<string, unknown> | null;
+	/** Public /api/site metadata (configured default content language). */
+	siteInfo?: { default_post_language: string } | null;
 	/** Override the global $fetch mock (e.g. to serve a saved resume position). */
 	$fetchImpl?: (url: string, opts?: Record<string, unknown>) => Promise<unknown>;
 	/** Attach to document.body so document.getElementById resolves rendered nodes
@@ -188,6 +191,14 @@ async function mountPostPage({
 			if (typeof url === "string" && url.includes("/api/authors/")) {
 				return {
 					data: ref(authorArchive),
+					pending: ref(false),
+					error: ref(null),
+					refresh: vi.fn(),
+				};
+			}
+			if (typeof url === "string" && url.includes("/api/site")) {
+				return {
+					data: ref(siteInfo),
 					pending: ref(false),
 					error: ref(null),
 					refresh: vi.fn(),
@@ -606,6 +617,17 @@ describe("Post Detail Page", () => {
 			const contentWrapper = wrapper.find("div.markdown-content");
 			expect(contentWrapper.exists()).toBe(true);
 			expect(contentWrapper.text()).toContain("Introduction");
+		});
+
+		it("marks the article content with its content language while keeping UI chrome", async () => {
+			const wrapper = await mountPostPage({
+				post: { ...mockPost, language: "en", title: "English Article" },
+			});
+			expect(wrapper.find("h1").attributes("lang")).toBe("en");
+			expect(wrapper.find("p.italic").attributes("lang")).toBe("en");
+			expect(wrapper.find("div.prose-config").attributes("lang")).toBe("en");
+			// UI chrome (back link) is not marked as English content.
+			expect(wrapper.find('a[href="/"]').attributes("lang")).toBeUndefined();
 		});
 
 		it("renders a back to home link", async () => {
@@ -2417,6 +2439,63 @@ describe("Post Detail Page", () => {
 			const wrapper = await mountPostPage({ post: mockPost, authorArchive: archive });
 			expect(wrapper.text()).not.toContain("Riki 的更多文章");
 			expect(wrapper.text()).not.toContain("Older Post One");
+		});
+	});
+
+	describe("Language metadata", () => {
+		it("emits canonical, hreflang alternates, x-default and OG locales for a paired post", async () => {
+			const useHeadSpy = vi.fn();
+			await mountPostPage({
+				post: {
+					...mockPost,
+					language: "en",
+					translations: [
+						{ language: "zh", slug: "test-article-post-zh", title: "Test Article Post ZH" },
+					],
+				},
+				siteInfo: { default_post_language: "zh" },
+				useHeadImpl: useHeadSpy,
+			});
+
+			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const seoHead = heads.find(
+				(head) =>
+					Array.isArray(head?.meta) &&
+					head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
+			);
+			expect(seoHead).toBeDefined();
+			const canonical = seoHead.link.find((l: { rel?: string }) => l.rel === "canonical");
+			expect(canonical?.href).toContain("/posts/test-article-post");
+			const alternates = seoHead.link
+				.filter((l: { rel?: string }) => l.rel === "alternate")
+				.map((l: { hreflang: string }) => l.hreflang);
+			expect(alternates).toEqual(["en", "zh", "x-default"]);
+			const xDefault = seoHead.link.find(
+				(l: { rel?: string; hreflang?: string }) =>
+					l.rel === "alternate" && l.hreflang === "x-default",
+			);
+			expect(xDefault?.href).toContain("/posts/test-article-post-zh");
+			const ogLocale = seoHead.meta.find((m: { property?: string }) => m.property === "og:locale");
+			expect(ogLocale?.content).toBe("en_US");
+			const alternateLocale = seoHead.meta.find(
+				(m: { property?: string }) => m.property === "og:locale:alternate",
+			);
+			expect(alternateLocale?.content).toBe("zh_CN");
+		});
+
+		it("emits no alternate links for an unpaired post", async () => {
+			const useHeadSpy = vi.fn();
+			await mountPostPage({
+				post: { ...mockPost, language: "zh", translations: [] },
+				useHeadImpl: useHeadSpy,
+			});
+			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const seoHead = heads.find(
+				(head) =>
+					Array.isArray(head?.meta) &&
+					head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
+			);
+			expect(seoHead.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
 		});
 	});
 
