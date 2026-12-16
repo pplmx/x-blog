@@ -9,6 +9,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+Consolidation release: no new user-facing feature surfaces. Post lifecycle,
+translation-group, backup, admin, deployment, and documentation contracts are
+unified; obsolete compatibility code is removed and paused CD is explicit.
+
+### Added
+
+- **Backup v2 snapshots** — portable export/restore now includes static pages,
+  slug redirects (`kind` + `old_slug`), and site settings (`key`) alongside
+  existing posts, taxonomy, comments, translations, and counters. Restore
+  validates entries and legacy entity fields before writing, stays idempotent
+  and atomic, rejects malformed/conflicting data with 422, remains compatible
+  with v1 snapshots, caps collection sizes, and invalidates public/counter
+  caches. Snapshot exclusions are documented in `docs/backup.md`.
+- **Centralized post lifecycle** — one shared transition service owns
+  publish/draft/scheduled `publish_at` normalization, slug redirects,
+  preview-link revocation (now bound to status, language, and slug), cache
+  invalidation, and publish fan-out across admin/public writes, bulk
+  operations, Markdown import, backup restore, revisions, and translation
+  pairing.
+- **Centralized translation invariants** — group-key validation, duplicate
+  language checks, batch assignment validation, and singleton cleanup run on
+  every write path; language changes and revision restores conflict with 422,
+  and backup restore only normalizes affected groups.
+- **Manual-only deployment** — the automatic Test-to-Deploy trigger is removed;
+  Deploy is `workflow_dispatch` only, fails fast without all four server
+  secrets, and builds from the dispatched commit SHA.
+- **Authoritative documentation map** — `docs/README.md` indexes every guide
+  with authority and current-vs-historical status; new `docs/architecture.md`
+  and `docs/backup.md`; READMEs and `AGENTS.md` link to owning docs; historical
+  performance snapshots are labeled and `docs/code-reduction.md` measurements
+  are refreshed.
+
+### Changed
+
+- Admin dashboard data access moved into typed API modules (stats, backup,
+  restore, CSV export, role lookup, password); restore summaries report series,
+  post updates, pages, redirects, settings, and comments with clear validation
+  errors.
+- Removed the legacy peer cache-invalidation fallback and dead 0.3/0.4 exports;
+  malformed or legacy peer messages are ignored without cache/version mutation.
+- Scheduled posts are no longer promoted by partial edits: `publish_at` is
+  stamped only on explicit publish transitions, notification stamps clear when
+  a post leaves visibility so due scheduled republishes fan out, and newly
+  created posts/pages/series purge stale slug redirects for reused slugs.
+- Slug-redirect headers are emitted only for publicly visible targets; hidden,
+  draft, or scheduled targets return a plain 404.
+
+### Fixed
+
+- Backup restore now rejects invalid page/redirect/setting entries, redirect
+  chains/cycles, live-slug collisions, incomplete pages, NUL page content, and
+  malformed post/comment/taxonomy values with 422 instead of 500 or partial
+  writes; v1 restores ignore v2 sections and preserve existing
+  language/translation fields.
+- Page PATCH rejects explicit nulls for non-nullable fields, and page content
+  rejects NUL characters.
+- Restoring a backup no longer clears unrelated singleton translation groups,
+  and restores invalidate public and counter caches consistently.
+- Restore summaries report updated counts and restored settings accurately.
+
 ## [0.4.0] - 2026-12-16
 
 Bilingual Publishing release: per-post content language, explicit translation
@@ -2282,6 +2344,7 @@ tests, 93.5% backend coverage).
 - Static Nuxt SSR caching behind nginx (`proxy_cache`).
 - Optimized queries for pending-count, feed, and dashboard stats.
 
+[0.5.0]: https://github.com/pplmx/x-blog/releases/tag/v0.5.0
 [0.4.0]: https://github.com/pplmx/x-blog/releases/tag/v0.4.0
 [0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
 [0.2.0]: https://github.com/pplmx/x-blog/releases/tag/v0.2.0
