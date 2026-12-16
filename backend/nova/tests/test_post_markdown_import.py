@@ -379,3 +379,26 @@ async def test_slug_derivation_matches_editor_ascii_rule(client, auth_headers, t
     response = await _upload(client, auth_headers, text, path="preview")
     assert response.status_code == 200, response.json()
     assert response.json()["slug"] == expected
+
+
+async def test_import_conflict_with_linked_group_returns_409_without_writing(client, auth_headers):
+    zh_id = await _create_post(client, auth_headers, slug="import-group-zh", language="zh")
+    en_id = await _create_post(client, auth_headers, slug="import-group-en", language="en")
+    linked = await client.post(
+        f"/api/admin/posts/{zh_id}/translations",
+        json={"target_post_id": en_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.json()
+    group_key = linked.json()["translation_group_key"]
+    before = await _count_posts(client, auth_headers)
+
+    text = (
+        f"---\ntitle: Duplicate EN\nslug: import-group-en-2\nlanguage: en\ntranslation_group: {group_key}\n---\nbody\n"
+    )
+    preview = await _upload(client, auth_headers, text, path="preview")
+    assert preview.status_code == 409, preview.text
+    assert "already contains a post" in preview.json()["error"]["message"]
+    created = await _upload(client, auth_headers, text, path="")
+    assert created.status_code == 409, created.text
+    assert (await _count_posts(client, auth_headers)) == before

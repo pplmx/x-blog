@@ -276,3 +276,98 @@ async def test_deleting_translation_cleans_up_remaining_group(client, auth_heade
     linked = await _link(client, auth_headers, en["id"], fresh_zh["id"])
     assert linked.status_code == 200
     assert linked.json()["translation_group_key"]
+
+
+async def test_linking_or_unlinking_missing_posts_is_422_without_writes(client, auth_headers):
+    source = await _create(client, auth_headers, slug="missing-link-source", language="zh")
+    headers = {**auth_headers, "Content-Type": "application/json"}
+
+    for body in ({"target_post_id": 999999}, {"target_slug": "does-not-exist"}):
+        response = await client.post(f"/api/admin/posts/{source['id']}/translations", json=body, headers=headers)
+        assert response.status_code == 422, response.text
+
+    missing_source = await client.post(
+        "/api/admin/posts/999999/translations",
+        json={"target_post_id": source["id"]},
+        headers=headers,
+    )
+    assert missing_source.status_code == 422, missing_source.text
+
+    missing_unlink = await client.delete("/api/admin/posts/999999/translations", headers=auth_headers)
+    assert missing_unlink.status_code == 422, missing_unlink.text
+
+    detail = await _admin_detail(client, auth_headers, source["id"])
+    assert detail["translation_group_key"] is None
+    assert detail["translations"] == []
+
+
+async def test_revision_restore_language_conflict_is_422_without_mutation(client, auth_headers):
+    headers = {**auth_headers, "Content-Type": "application/json"}
+    post = await _create(client, auth_headers, slug="rev-conflict-x", language="zh")
+    # Capture a revision whose language is zh, then move the live post to en
+    # while it is still unpaired.
+    first = await client.put(
+        f"/api/admin/posts/{post['id']}",
+        json={"language": "en", "content": "english body"},
+        headers=headers,
+    )
+    assert first.status_code == 200, first.text
+    peer = await _create(client, auth_headers, slug="rev-conflict-peer", language="zh")
+    linked = await _link(client, auth_headers, post["id"], peer["id"])
+    assert linked.status_code == 200, linked.text
+    group_key = linked.json()["translation_group_key"]
+    revisions = (await client.get(f"/api/admin/posts/{post['id']}/revisions", headers=auth_headers)).json()
+    original_zh = revisions[-1]
+    assert original_zh["language"] == "zh"
+    revision_count = len(revisions)
+    peer_before = await _admin_detail(client, auth_headers, peer["id"])
+    assert peer_before["translations"][0]["id"] == post["id"]
+    assert peer_before["translations"][0]["language"] == "en"
+
+    rejected = await client.post(
+        f"/api/admin/posts/{post['id']}/revisions/{original_zh['id']}/restore",
+        headers=auth_headers,
+    )
+    assert rejected.status_code == 422, rejected.text
+
+    after = await _admin_detail(client, auth_headers, post["id"])
+    assert after["language"] == "en"
+    assert after["content"] == "english body"
+    assert after["translation_group_key"] == group_key
+    assert after["translations"] == [
+        {
+            "id": peer["id"],
+            "title": peer_before["title"],
+            "slug": peer_before["slug"],
+            "language": "zh",
+            "status": "draft",
+        }
+    ]
+    assert (
+        len((await client.get(f"/api/admin/posts/{post['id']}/revisions", headers=auth_headers)).json())
+        == revision_count
+    )
+    peer_after = await _admin_detail(client, auth_headers, peer["id"])
+    assert peer_after["translation_group_key"] == group_key
+    assert peer_after["translations"][0]["id"] == post["id"]
+
+
+async def test_deleting_paired_translation_removes_public_links_immediately(client, auth_headers):
+    zh = await _create(client, auth_headers, slug="delete-public-zh", language="zh", published=True)
+    en = await _create(client, auth_headers, slug="delete-public-en", language="en", published=True)
+    assert (await _link(client, auth_headers, zh["id"], en["id"])).status_code == 200
+    assert (await client.get("/api/posts/delete-public-en")).json()["translations"][0]["slug"] == "delete-public-zh"
+    warm_sitemap = (await client.get("/sitemap.xml")).text
+    assert 'hreflang="zh"' in warm_sitemap and 'hreflang="en"' in warm_sitemap
+
+    assert (await client.delete(f"/api/admin/posts/{zh['id']}", headers=auth_headers)).status_code == 204
+
+    public_en = await client.get("/api/posts/delete-public-en")
+    assert public_en.status_code == 200
+    assert public_en.json()["translations"] == []
+    sitemap = (await client.get("/sitemap.xml")).text
+    assert "/posts/delete-public-zh" not in sitemap
+    assert 'hreflang="zh"' not in sitemap and 'hreflang="en"' not in sitemap
+    remaining = await _admin_detail(client, auth_headers, en["id"])
+    assert remaining["translation_group_key"] is None
+    assert remaining["translations"] == []

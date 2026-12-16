@@ -297,11 +297,9 @@ async def update_post(
     # helpers own publish_at normalization, preview revocation, and fan-out.
     before = post_lifecycle.capture_post_state(post)
 
-    if data.get("language") is not None and data["language"] != post.language and post.translation_group_key:
+    if data.get("language") is not None:
         try:
-            await translations_service.ensure_language_available(
-                db, post.translation_group_key, data["language"], {post.id}
-            )
+            await translations_service.ensure_language_change_available(db, post, data["language"])
         except translations_service.TranslationError as exc:
             raise AppException(ErrorCode.INVALID_INPUT, str(exc), status_code=422) from exc
 

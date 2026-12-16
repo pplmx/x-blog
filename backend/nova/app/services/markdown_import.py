@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models, schemas
 from app.config import ContentLanguage, default_content_language
 from app.repositories import posts as posts_repo
-from app.services.translations import TRANSLATION_GROUP_KEY_RE
+from app.services import translations as translations_service
 
 MAX_IMPORT_BYTES = 2_000_000
 # Frontmatter is metadata only; cap it before YAML parsing so a 2 MB metadata
@@ -204,7 +204,7 @@ def parse_markdown_import(text: str) -> ParsedImport:
             errors.append(("translation_group", "must be a string"))
         else:
             candidate_group = raw_group.strip()
-            if not TRANSLATION_GROUP_KEY_RE.fullmatch(candidate_group):
+            if not translations_service.is_valid_translation_group_key(candidate_group):
                 errors.append(("translation_group", "must be a 32-character lowercase hex key"))
             else:
                 translation_group = candidate_group
@@ -253,18 +253,16 @@ async def resolve_import(db: AsyncSession, parsed: ParsedImport) -> ResolvedImpo
 
     joins_existing_group = False
     if parsed.translation_group is not None:
-        group_members = (
-            (await db.execute(select(models.Post).where(models.Post.translation_group_key == parsed.translation_group)))
-            .scalars()
-            .all()
-        )
-        if any(member.language == parsed.language for member in group_members):
+        try:
+            joins_existing_group = await translations_service.resolve_group_for_new_member(
+                db, parsed.translation_group, parsed.language
+            )
+        except translations_service.TranslationError as exc:
             raise ImportGroupConflictError(
                 f"Translation group '{parsed.translation_group}' already contains a post in "
                 f"language '{parsed.language}'; change the frontmatter language or "
                 "translation_group and try again"
-            )
-        joins_existing_group = bool(group_members)
+            ) from exc
 
     category_id: int | None = None
     errors: list[tuple[str, str]] = []

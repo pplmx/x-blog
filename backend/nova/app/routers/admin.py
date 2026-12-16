@@ -1085,7 +1085,7 @@ async def admin_create_translation_draft(
     """Create a draft in the source post's translation group."""
     source = await posts_service.get_post(db, post_id)
     if not source:
-        raise HTTPException(status_code=404, detail="Post not found")
+        raise HTTPException(status_code=422, detail="Source post not found")
     target_language = body.language or ("en" if source.language == "zh" else "zh")
     if target_language == source.language:
         raise HTTPException(
@@ -1127,19 +1127,13 @@ async def admin_link_post_translation(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
-    source = await db.get(models.Post, post_id)
-    if not source:
-        raise HTTPException(status_code=404, detail="Post not found")
-    if body.target_post_id is not None:
-        target = await db.get(models.Post, body.target_post_id)
-    else:
-        target = (
-            await db.execute(select(models.Post).where(models.Post.slug == body.target_slug))
-        ).scalar_one_or_none()
-    if not target:
-        raise HTTPException(status_code=404, detail="Target post not found")
     try:
-        group_key = await translations_service.link_existing_translation(db, source, target)
+        source, group_key = await translations_service.link_translation_by_reference(
+            db,
+            post_id,
+            target_post_id=body.target_post_id,
+            target_slug=body.target_slug,
+        )
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     return {
@@ -1156,10 +1150,10 @@ async def admin_unlink_post_translation(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
-    post = await db.get(models.Post, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
-    await translations_service.unlink_translation(db, post)
+    try:
+        await translations_service.unlink_post_translation(db, post_id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
 
 
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1217,6 +1211,8 @@ async def admin_restore_post_revision(
 ):
     try:
         return await admin_service.restore_post_revision(db, post_id, revision_id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         msg = str(e)
         code = 404 if "not found" in msg else 400

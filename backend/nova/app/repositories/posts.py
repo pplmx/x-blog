@@ -301,8 +301,11 @@ async def create_post(
     if post.translation_of_id is not None:
         source = await db.get(models.Post, post.translation_of_id)
         if not source:
-            raise translations_service.TranslationError("Translation source post not found", 404)
+            raise translations_service.TranslationError("Translation source post not found")
         group_key = await translations_service.prepare_translation_for_new_post(db, source, post.language)
+    elif group_key is not None:
+        group_key = translations_service.validate_translation_group_key(group_key)
+        await translations_service.ensure_language_available(db, group_key, post.language)
 
     # Resolve every tag in one query: the old per-tag SELECT issued N
     # round-trips for an N-tag post, and a per-new-tag flush meant another
@@ -470,17 +473,10 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
     before = post_lifecycle.capture_post_state(db_post)
     update_data = post.model_dump(exclude_unset=True)
 
-    if (
-        "language" in update_data
-        and update_data["language"]
-        and update_data["language"] != db_post.language
-        and db_post.translation_group_key
-    ):
+    if update_data.get("language"):
         # A language edit can collide with an existing translation in the
         # group; validate before mutating anything so the write is atomic.
-        await translations_service.ensure_language_available(
-            db, db_post.translation_group_key, update_data["language"], {db_post.id}
-        )
+        await translations_service.ensure_language_change_available(db, db_post, update_data["language"])
 
     if "category_id" in update_data and update_data["category_id"] is not None:
         category = (
@@ -690,6 +686,10 @@ async def restore_post_revision(
     target = await get_post_revision(db, post_id, revision_id)
     if not target:
         raise ValueError("Revision not found")
+
+    # A revision restore can change the content language; validate against the
+    # translation group before snapshotting or mutating anything.
+    await translations_service.ensure_language_change_available(db, db_post, target.language)
 
     before = post_lifecycle.capture_post_state(db_post)
 

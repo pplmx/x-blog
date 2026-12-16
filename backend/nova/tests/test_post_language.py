@@ -300,6 +300,104 @@ async def test_backup_translation_language_conflict_returns_422(client, auth_hea
     assert "translation group" in conflict.json()["error"]["message"].lower()
 
 
+async def test_backup_restore_conflict_is_atomic_across_snapshot(client, auth_headers):
+    zh = await _create_post(client, auth_headers, "restore-atomic-zh", language="zh", published=True)
+    en = await _create_post(client, auth_headers, "restore-atomic-en", language="en", published=True)
+    assert zh.status_code == en.status_code == 201
+    linked = await client.post(
+        f"/api/admin/posts/{zh.json()['id']}/translations",
+        json={"target_post_id": en.json()["id"]},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.text
+    group_key = linked.json()["translation_group_key"]
+    before_en = await _detail(client, auth_headers, en.json()["id"])
+    before_zh = await _detail(client, auth_headers, zh.json()["id"])
+    assert before_zh["translations"][0]["id"] == en.json()["id"]
+
+    payload = {
+        "format": "x-blog-backup",
+        "version": 1,
+        "categories": [{"name": "Should Not Exist"}],
+        "posts": [
+            {
+                "slug": "restore-neutral-new",
+                "title": "New",
+                "content": "body",
+                "language": "en",
+                "translation_group_key": group_key,
+                "published": True,
+            },
+            {
+                "slug": "restore-atomic-en",
+                "title": "Changed",
+                "content": "changed",
+                "language": "zh",
+                "published": True,
+            },
+        ],
+    }
+    rejected = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+    assert rejected.status_code == 422, rejected.text
+    assert "translation group" in rejected.json()["error"]["message"].lower()
+
+    assert (await client.get("/api/posts/restore-neutral-new")).status_code == 404
+    after_en = await _detail(client, auth_headers, en.json()["id"])
+    assert after_en["title"] == before_en["title"]
+    assert after_en["language"] == "en"
+    assert after_en["translation_group_key"] == group_key
+    after_zh = await _detail(client, auth_headers, zh.json()["id"])
+    assert after_zh["translation_group_key"] == group_key
+    assert after_zh["translations"][0]["id"] == en.json()["id"]
+    categories = (await client.get("/api/admin/categories", headers=auth_headers)).json()
+    assert all(category["name"] != "Should Not Exist" for category in categories)
+
+
+async def test_backup_restore_clears_orphaned_group_when_member_leaves(client, auth_headers):
+    zh = await _create_post(client, auth_headers, "restore-orphan-zh", language="zh", published=True)
+    en = await _create_post(client, auth_headers, "restore-orphan-en", language="en", published=True)
+    assert zh.status_code == en.status_code == 201
+    linked = await client.post(
+        f"/api/admin/posts/{zh.json()['id']}/translations",
+        json={"target_post_id": en.json()["id"]},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.text
+    assert 'hreflang="zh"' in (await client.get("/sitemap.xml")).text
+
+    restore = await client.post(
+        "/api/admin/backup/restore",
+        json={
+            "format": "x-blog-backup",
+            "version": 1,
+            "posts": [
+                {
+                    "slug": "restore-orphan-zh",
+                    "title": "Post restore-orphan-zh",
+                    "content": "body",
+                    "language": "zh",
+                    "translation_group_key": None,
+                    "published": True,
+                }
+            ],
+        },
+        headers=auth_headers,
+    )
+    assert restore.status_code == 200, restore.text
+
+    zh_after = await _detail(client, auth_headers, zh.json()["id"])
+    en_after = await _detail(client, auth_headers, en.json()["id"])
+    assert zh_after["translation_group_key"] is None
+    assert zh_after["translations"] == []
+    assert en_after["translation_group_key"] is None
+    assert en_after["translations"] == []
+    assert (await client.get("/api/posts/restore-orphan-zh")).json()["translations"] == []
+    assert (await client.get("/api/posts/restore-orphan-en")).json()["translations"] == []
+    sitemap = (await client.get("/sitemap.xml")).text
+    assert 'hreflang="zh"' not in sitemap
+    assert 'hreflang="en"' not in sitemap
+
+
 def test_default_post_language_setting_validates_and_normalizes():
     assert Settings(default_post_language="EN").default_post_language == "en"
     assert Settings().default_post_language == "zh"

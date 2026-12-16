@@ -13,7 +13,7 @@ from app import models
 from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.search_index import replace_post_search_bigrams
 from app.services import post_lifecycle
-from app.services.translations import TRANSLATION_GROUP_KEY_RE
+from app.services import translations as translations_service
 
 from ._base import _from_iso, _iso, utc_now_naive
 
@@ -125,7 +125,10 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     may precede their parent in the export). Reader-attributed comments restore
     as anonymous (reader accounts don't round-trip).
 
-    Raises ``ValueError`` for an unrecognized format so the route can 422.
+    Raises ``ValueError`` for an unrecognized format or an invariant conflict
+    so the route can 422. Translation-group language assignments are validated
+    through the shared translation service before any write, and singleton
+    groups are normalized before commit.
     """
     if payload.get("format") != "x-blog-backup" or payload.get("version") != 1:
         raise ValueError("Unsupported backup format (expected x-blog-backup v1)")
@@ -138,6 +141,48 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         "comments_created": 0,
         "comments_skipped": 0,
     }
+
+    # Pre-validate every post's language/translation-group assignment against
+    # the existing blog and the rest of the snapshot before mutating anything.
+    post_by_slug = {
+        p.slug: p
+        for p in list((await db.execute(select(models.Post).options(joinedload(models.Post.tags)))).unique().scalars())
+    }
+    final_languages = {slug: post.language for slug, post in post_by_slug.items()}
+    final_groups = {slug: post.translation_group_key for slug, post in post_by_slug.items()}
+    prepared_posts: list[tuple[dict, str, str | None]] = []
+    for item in payload.get("posts", []):
+        slug = (item.get("slug") or "").strip()
+        if not slug:
+            continue
+        existing = post_by_slug.get(slug)
+        raw_language = item.get("language")
+        if raw_language is None:
+            language = existing.language if existing is not None else default_content_language()
+        elif isinstance(raw_language, str) and raw_language in SUPPORTED_CONTENT_LANGUAGES:
+            language = raw_language
+        else:
+            raise ValueError(f"Unsupported language: {raw_language!r}")
+        raw_group = item.get("translation_group_key", _RESTORE_UNSET)
+        if raw_group is _RESTORE_UNSET:
+            # Old snapshots predate translation groups: preserve any existing
+            # pairing instead of silently ungrouping the post.
+            group_key = existing.translation_group_key if existing is not None else None
+        elif raw_group is None:
+            group_key = None
+        elif translations_service.is_valid_translation_group_key(raw_group):
+            group_key = raw_group
+        else:
+            raise ValueError(f"Invalid translation_group_key: {raw_group!r}")
+        final_languages[slug] = language
+        final_groups[slug] = group_key
+        prepared_posts.append((item, language, group_key))
+    try:
+        translations_service.ensure_group_assignments_valid(
+            (final_languages[slug], final_groups[slug]) for slug in final_groups
+        )
+    except translations_service.TranslationError as exc:
+        raise ValueError("Restore conflicts with an existing translation group and language pairing") from exc
 
     # The whole import must COMMIT: get_db closes the session without committing
     # (a bare db.close() rolls back the pending transaction), so flush-only work
@@ -186,19 +231,25 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
 
         await db.flush()
 
-        # Posts — upsert by slug; tags rebuilt; comments merged by import_key.
-        post_by_slug = {
-            p.slug: p
-            for p in list(
-                (await db.execute(select(models.Post).options(joinedload(models.Post.tags)))).unique().scalars()
-            )
-        }
-        for item in payload.get("posts", []):
+        # Temporarily ungroup existing posts whose pairing is rewritten by this
+        # snapshot: swapping languages between paired members must not trip the
+        # unique (group, language) index on an intermediate flush.
+        touched_slugs = {(item.get("slug") or "").strip() for item, _, _ in prepared_posts}
+        touched_existing = [
+            post_by_slug[slug]
+            for slug in touched_slugs
+            if slug in post_by_slug and post_by_slug[slug].translation_group_key
+        ]
+        for post in touched_existing:
+            post.translation_group_key = None
+        if touched_existing:
+            await db.flush()
+
+        # Pass 1: upsert every post's own fields (comments/search wait for ids).
+        post_records: list[tuple[models.Post, dict]] = []
+        for item, language, group_key in prepared_posts:
             slug = (item.get("slug") or "").strip()
-            if not slug:
-                continue
             post = post_by_slug.get(slug)
-            created = post is None
             before: post_lifecycle.PostState | None = None
             if post is None:
                 post = models.Post(slug=slug)
@@ -209,25 +260,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 before = post_lifecycle.capture_post_state(post)
                 counts["posts_updated"] += 1
             post.title = (item.get("title") or "Untitled")[:200]
-            language = item.get("language")
-            if language is None:
-                if created:
-                    post.language = default_content_language()
-            elif isinstance(language, str) and language in SUPPORTED_CONTENT_LANGUAGES:
-                post.language = language
-            else:
-                raise ValueError(f"Unsupported language: {language!r}")
-            raw_group = item.get("translation_group_key", _RESTORE_UNSET)
-            if raw_group is _RESTORE_UNSET:
-                # Old snapshots predate translation groups: preserve any
-                # existing pairing instead of silently ungrouping the post.
-                pass
-            elif raw_group is None:
-                post.translation_group_key = None
-            elif isinstance(raw_group, str) and TRANSLATION_GROUP_KEY_RE.fullmatch(raw_group):
-                post.translation_group_key = raw_group
-            else:
-                raise ValueError(f"Invalid translation_group_key: {raw_group!r}")
+            post.language = language
+            post.translation_group_key = group_key
             post.content = item.get("content") or ""
             post.excerpt = item.get("excerpt")
             post.pinned = bool(item.get("pinned", False))
@@ -255,13 +289,21 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             post.cover_image = item.get("cover_image")
             post.views = int(item.get("views") or 0)
             post.likes = int(item.get("likes") or 0)
-            restored_post_ids.add(post.id)
             category_name = item.get("category")
             post.category = cat_by_name.get(category_name) if category_name else None
             post.series = series_by_slug.get(item.get("series")) if item.get("series") else None
             post.series_order = int(item.get("series_order") or 0)
             post.tags = [tag_by_name[t] for t in (item.get("tags") or []) if t in tag_by_name]
-            await db.flush()  # post.id (and ids it links) must exist for the comment pass
+            post_records.append((post, item))
+
+        await db.flush()  # post ids (and link rows) for the search/comment passes
+        for post, _item in post_records:
+            if post.id is not None:
+                restored_post_ids.add(post.id)
+        await translations_service.clear_singleton_groups(db)
+
+        # Pass 2: search bigrams and comment threads, keyed by now-stable ids.
+        for post, item in post_records:
             await replace_post_search_bigrams(db, post)
 
             new_by_ordinal: dict[int, models.Comment] = {}
