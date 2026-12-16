@@ -290,7 +290,13 @@ async def resolve_slug_redirect(db: AsyncSession, kind: str, old_slug: str) -> s
     return row.new_slug
 
 
-async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int | None = None) -> models.Post:
+async def create_post(
+    db: AsyncSession,
+    post: schemas.PostCreate,
+    author_id: int | None = None,
+    *,
+    translation_group_key: str | None = None,
+) -> models.Post:
     category = None
     if post.category_id:
         category = (
@@ -304,12 +310,12 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         if not series:
             raise ValueError(f"Series with id {post.series_id} not found")
 
-    translation_group_key: str | None = None
+    group_key = translation_group_key
     if post.translation_of_id is not None:
         source = await db.get(models.Post, post.translation_of_id)
         if not source:
             raise translations_service.TranslationError("Translation source post not found", 404)
-        translation_group_key = await translations_service.prepare_translation_for_new_post(db, source, post.language)
+        group_key = await translations_service.prepare_translation_for_new_post(db, source, post.language)
 
     # Resolve every tag in one query: the old per-tag SELECT issued N
     # round-trips for an N-tag post, and a per-new-tag flush meant another
@@ -336,7 +342,7 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         title=post.title,
         slug=post.slug,
         language=post.language,
-        translation_group_key=translation_group_key,
+        translation_group_key=group_key,
         content=post.content,
         excerpt=post.excerpt,
         published=post.published,
@@ -363,6 +369,8 @@ async def create_post(db: AsyncSession, post: schemas.PostCreate, author_id: int
         await db.refresh(db_post)
     except IntegrityError as exc:
         await db.rollback()
+        if translation_group_key and "translation_group" in str(exc.orig).lower():
+            raise ValueError("Translation group already contains a post in this language") from exc
         raise ValueError(f"Slug '{post.slug}' already exists") from exc
     except Exception:
         await db.rollback()

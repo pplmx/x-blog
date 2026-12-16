@@ -32,6 +32,13 @@ vi.stubGlobal("useLang", () => ({
 			"admin.postImport.category": "分类",
 			"admin.postImport.tags": "标签",
 			"admin.postImport.series": "系列",
+			"admin.postImport.language": "内容语言",
+			"admin.postImport.languageZh": "中文",
+			"admin.postImport.languageEn": "English",
+			"admin.postImport.translationGroup": "翻译组",
+			"admin.postImport.translationGroupNone": "不加入翻译组",
+			"admin.postImport.translationGroupNew": "将创建翻译组",
+			"admin.postImport.translationGroupJoin": "将加入已有翻译组",
 			"admin.postImport.bodyPreview": "正文预览",
 			"admin.postImport.confirm": "确认导入为草稿",
 			"admin.postImport.previewFailed": "无法校验",
@@ -52,6 +59,9 @@ const preview = {
 	tags: ["Python", "Rust"],
 	series: "deep-dive",
 	status: "draft",
+	language: "en",
+	translation_group: "0123456789abcdef0123456789abcdef",
+	joins_existing_translation_group: true,
 };
 
 const stubs = {
@@ -90,6 +100,9 @@ describe("Admin Markdown import page", () => {
 		expect(wrapper.text()).toContain("AI");
 		expect(wrapper.text()).toContain("Python, Rust");
 		expect(wrapper.text()).toContain("草稿");
+		expect(wrapper.text()).toContain("English");
+		expect(wrapper.text()).toContain("将加入已有翻译组");
+		expect(wrapper.text()).toContain("0123456789abcdef0123456789abcdef");
 		expect(mockImportPost).not.toHaveBeenCalled();
 
 		const confirm = wrapper
@@ -101,6 +114,46 @@ describe("Admin Markdown import page", () => {
 
 		expect(mockImportPost).toHaveBeenCalledWith(file);
 		expect(push).toHaveBeenCalledWith("/admin/posts/7");
+	});
+
+	it("shows a new translation group for a paired file whose group does not exist yet", async () => {
+		mockPreviewImport.mockResolvedValue({
+			...preview,
+			language: "zh",
+			translation_group: "fedcba9876543210fedcba9876543210",
+			joins_existing_translation_group: false,
+		});
+		const wrapper = mount(AdminImportPage, { global: { stubs } });
+		await selectFile(
+			wrapper,
+			new File(["---\ntitle: Imported post\n---\n# Body"], "post.md", {
+				type: "text/markdown",
+			}),
+		);
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("中文");
+		expect(wrapper.text()).toContain("将创建翻译组");
+		expect(wrapper.text()).toContain("fedcba9876543210fedcba9876543210");
+	});
+
+	it("shows no translation group for an unpaired v1 file", async () => {
+		mockPreviewImport.mockResolvedValue({
+			...preview,
+			language: "zh",
+			translation_group: null,
+			joins_existing_translation_group: false,
+		});
+		const wrapper = mount(AdminImportPage, { global: { stubs } });
+		await selectFile(
+			wrapper,
+			new File(["---\ntitle: Imported post\n---\n# Body"], "post.md", {
+				type: "text/markdown",
+			}),
+		);
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("不加入翻译组");
 	});
 
 	it("surfaces a validation failure and never offers a confirm action", async () => {

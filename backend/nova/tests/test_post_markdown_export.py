@@ -70,6 +70,7 @@ async def test_export_draft_markdown_contract_body_and_filename(client, auth_hea
         "title": title,
         "slug": "export-me",
         "status": "draft",
+        "language": "zh",
         "category": "AI",
         "tags": ["Python", "Rust"],
         "series": "deep-dive",
@@ -123,6 +124,32 @@ async def test_export_controls_and_astral_characters_round_trip(client, auth_hea
     parsed = parse_markdown_import(response.text)
     assert parsed.title == title
     assert parsed.slug == "export-control-chars"
+
+
+async def test_export_paired_posts_share_translation_group_key(client, auth_headers):
+    source_id = await _create_post(client, auth_headers, slug="paired-zh", language="zh", published=False)
+    target_id = await _create_post(client, auth_headers, slug="paired-en", language="en", published=False)
+    linked = await client.post(
+        f"/api/admin/posts/{source_id}/translations",
+        json={"target_post_id": target_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.json()
+
+    source_fields, _ = _parse_export((await _export(client, auth_headers, source_id)).text)
+    target_fields, _ = _parse_export((await _export(client, auth_headers, target_id)).text)
+    assert source_fields["language"] == "zh"
+    assert target_fields["language"] == "en"
+    assert source_fields["translation_group"] == target_fields["translation_group"]
+    assert len(source_fields["translation_group"]) == 32
+    assert set(source_fields["translation_group"]) <= set("0123456789abcdef")
+
+    # A post with a group key but no peer must not advertise an orphan group.
+    orphan_id = await _create_post(client, auth_headers, slug="orphan-group")
+    deleted = await client.delete(f"/api/admin/posts/{target_id}", headers=auth_headers)
+    assert deleted.status_code == 204
+    assert "translation_group" not in _parse_export((await _export(client, auth_headers, source_id)).text)[0]
+    assert "translation_group" not in _parse_export((await _export(client, auth_headers, orphan_id)).text)[0]
 
 
 async def test_export_requires_admin_and_missing_post_404(client, auth_headers):

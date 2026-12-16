@@ -160,6 +160,23 @@ async def cleanup_group_after_delete(
             other.translation_group_key = None
 
 
+async def has_group_peer(db: AsyncSession, post: models.Post) -> bool:
+    """True when another post shares this post's translation group."""
+    if not post.translation_group_key:
+        return False
+    peer = (
+        await db.execute(
+            select(models.Post.id)
+            .where(
+                models.Post.translation_group_key == post.translation_group_key,
+                models.Post.id != post.id,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return peer is not None
+
+
 async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[str, str]]:
     """Published language variants of ``post`` (never draft/scheduled/preview)."""
     if not post.translation_group_key:

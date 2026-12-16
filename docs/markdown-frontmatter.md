@@ -1,4 +1,4 @@
-# Markdown export frontmatter (v1)
+# Markdown export frontmatter (v2)
 
 `GET /api/admin/posts/{id}/export` downloads one post as a UTF-8 Markdown
 file named `<slug>.md`. The file is the portable import format: YAML
@@ -11,6 +11,8 @@ frontmatter followed by the post's stored Markdown body.
 title: "A post title"
 slug: "a-post-title"
 status: "draft"
+language: "zh"
+translation_group: "0123456789abcdef0123456789abcdef"
 category: "AI"
 tags: ["Python", "Rust"]
 series: "deep-dive"
@@ -22,15 +24,17 @@ published_at: "2026-01-02T03:04:05+00:00"
 The body starts immediately after the closing `---` delimiter.
 ```
 
-| Field          | Presence      | Meaning                                      |
-| -------------- | ------------- | -------------------------------------------- |
-| `title`        | always        | Human-facing title                           |
-| `slug`         | always        | Stable post slug; also the download filename |
-| `status`       | always        | `draft`, `scheduled`, or `published`         |
-| `category`     | when assigned | Category **name** (natural key)              |
-| `tags`         | always        | Tag **names**, sorted; `[]` when none        |
-| `series`       | when assigned | Series **slug** (natural key)                |
-| `published_at` | when stored   | Stored `publish_at` as ISO 8601 UTC          |
+| Field               | Presence              | Meaning                                                   |
+| ------------------- | --------------------- | --------------------------------------------------------- |
+| `title`             | always                | Human-facing title                                        |
+| `slug`              | always                | Stable post slug; also the download filename              |
+| `status`            | always                | `draft`, `scheduled`, or `published`                      |
+| `language`          | always                | Content language: `zh` or `en`                            |
+| `translation_group` | when paired           | Opaque 32-character lowercase hex key shared by the pair  |
+| `category`          | when assigned         | Category **name** (natural key)                           |
+| `tags`              | always                | Tag **names**, sorted; `[]` when none                     |
+| `series`            | when assigned         | Series **slug** (natural key)                             |
+| `published_at`      | when stored           | Stored `publish_at` as ISO 8601 UTC                       |
 
 ## Rules
 
@@ -48,6 +52,12 @@ The body starts immediately after the closing `---` delimiter.
 - Category names, tag names, and series slugs are natural keys. Import must
   resolve them explicitly and reject unknown values rather than silently
   creating or dropping them.
+- `translation_group` is written only when the exported post currently has a
+  paired translation. Unpaired posts (including a temporarily single-member
+  group) omit it.
+- v1 files that omit `language` and `translation_group` remain valid: import
+  uses the configured `DEFAULT_POST_LANGUAGE` (default `zh`) and leaves the
+  draft unpaired.
 
 ## Import
 
@@ -62,11 +72,21 @@ The body starts immediately after the closing `---` delimiter.
   and retry. A missing slug is derived with the editor's ASCII slug rule,
   including its deterministic fallback for pure-CJK and all-digit titles.
   Explicit all-digit slugs are rejected (the public route treats them as ids).
+- `language` must be `zh` or `en`; `translation_group` must be a 32-character
+  lowercase hex key. Invalid values return a 422 field-level error before any
+  write, matching the v1 frontmatter/natural-key validation behavior.
+- Importing a file whose `translation_group` already has members joins that
+  group. If a post in the same language already belongs to the group, both
+  preview and import return a 409 conflict without mutating anything. Importing
+  two paired files in either order therefore recreates the translation pairing;
+  the first file creates the group and the second joins it.
+- The preview surfaces the resolved `language`, the `translation_group` key,
+  and whether the draft will join an existing group.
+- `status` and `published_at` are accepted for compatibility with exported
+  files but ignored: imports always create `draft` posts with no publication
+  timestamp.
 - Frontmatter is capped at 64,000 characters; files with NUL characters,
   non-string/null tag entries, or unknown/non-string keys are rejected with a
   422 field-level error. Both upload endpoints validate the final draft through
   the same post schema, so preview and creation agree.
-- `status` and `published_at` are accepted for compatibility with exported
-  files but ignored: imports always create `draft` posts with no publication
-  timestamp.
 - Unknown frontmatter fields are rejected rather than silently dropped.

@@ -5076,6 +5076,19 @@
             "title": "Content",
             "type": "string"
           },
+          "joins_existing_translation_group": {
+            "default": false,
+            "title": "Joins Existing Translation Group",
+            "type": "boolean"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "series": {
             "anyOf": [
               {
@@ -5108,6 +5121,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translation_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group"
           }
         },
         "required": [

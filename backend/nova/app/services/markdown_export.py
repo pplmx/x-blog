@@ -1,4 +1,4 @@
-"""Portable one-post Markdown export (the v0.3.0 frontmatter contract).
+"""Portable one-post Markdown export (the v2 frontmatter contract).
 
 The contract is intentionally small: stable natural keys and the exact stored
 Markdown body. Importing the file will resolve the category by name, tags by
@@ -50,22 +50,28 @@ def post_markdown_filename(post: models.Post) -> str:
     return f"{safe or f'post-{post.id}'}.md"
 
 
-def render_post_markdown(post: models.Post) -> str:
+def render_post_markdown(post: models.Post, *, include_translation_group: bool | None = None) -> str:
     """Frontmatter + the post's Markdown body, byte-for-byte after the delimiter.
 
     Field rules:
-    - title/slug/status always present
+    - title/slug/status/language always present
+    - translation_group only when the post is paired with a translation
     - category by name when assigned
     - tags by name, always present (empty list when none)
     - series by slug when assigned
     - published_at is the stored ``publish_at`` when present (ISO 8601 UTC)
     """
+    if include_translation_group is None:
+        include_translation_group = bool(post.translation_group_key)
     lines = [
         "---",
         f"title: {_yaml_scalar(post.title)}",
         f"slug: {_yaml_scalar(post.slug)}",
         f"status: {_yaml_scalar(post_status(post))}",
+        f"language: {_yaml_scalar(post.language)}",
     ]
+    if include_translation_group and post.translation_group_key:
+        lines.append(f"translation_group: {_yaml_scalar(post.translation_group_key)}")
     if post.category:
         lines.append(f"category: {_yaml_scalar(post.category.name)}")
     tags = sorted(tag.name for tag in post.tags)

@@ -600,6 +600,9 @@ class PostImportPreview(BaseModel):
     tags: list[str] = []
     series: str | None = None
     status: Literal["draft"] = "draft"
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    translation_group: str | None = None
+    joins_existing_translation_group: bool = False
 
 
 class PostPreviewLinkResponse(BaseModel):

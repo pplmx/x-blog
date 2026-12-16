@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -782,6 +782,7 @@ def _validate_import_post(
         return PostCreate(
             title=parsed.title,
             slug=parsed.slug,
+            language=cast(ContentLanguage, parsed.language),
             content=parsed.content,
             published=False,
             category_id=resolved.category_id,
@@ -813,6 +814,8 @@ async def admin_preview_post_import(
             status_code=409,
             detail=f"{exc}; edit the frontmatter slug and try again",
         ) from exc
+    except markdown_import.ImportGroupConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     _validate_import_post(parsed, resolved)
     return PostImportPreview(
         title=parsed.title,
@@ -821,6 +824,9 @@ async def admin_preview_post_import(
         category=parsed.category,
         tags=parsed.tags,
         series=parsed.series,
+        language=cast(ContentLanguage, parsed.language),
+        translation_group=resolved.translation_group_key,
+        joins_existing_translation_group=resolved.joins_existing_translation_group,
     )
 
 
@@ -846,12 +852,22 @@ async def admin_import_post_markdown(
             status_code=409,
             detail=f"{exc}; edit the frontmatter slug and try again",
         ) from exc
+    except markdown_import.ImportGroupConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     post_data = _validate_import_post(parsed, resolved)
     try:
-        post = await posts_service.create_post(db, post_data, author_id=_current_user.id)
+        post = await posts_service.create_post(
+            db,
+            post_data,
+            author_id=_current_user.id,
+            translation_group_key=resolved.translation_group_key,
+        )
     except ValueError as exc:
-        # A concurrent create can win the slug race after the pre-check.
+        # A concurrent create can win the slug or group/language race after
+        # the pre-check.
+        if "Translation group" in str(exc):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         if "already exists" in str(exc):
             raise HTTPException(
                 status_code=409,
@@ -879,8 +895,9 @@ async def admin_export_post_markdown(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
 
     filename = markdown_export.post_markdown_filename(post)
+    include_group = await translations_service.has_group_peer(db, post)
     return Response(
-        content=markdown_export.render_post_markdown(post),
+        content=markdown_export.render_post_markdown(post, include_translation_group=include_group),
         media_type="text/markdown",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

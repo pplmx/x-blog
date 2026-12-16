@@ -21,6 +21,13 @@ const preview = ref<AdminPostImportPreview | null>(null);
 const error = ref<string | null>(null);
 const busy = ref(false);
 
+const translationGroupLabel = computed(() => {
+	if (!preview.value?.translation_group) return t("admin.postImport.translationGroupNone");
+	return preview.value.joins_existing_translation_group
+		? t("admin.postImport.translationGroupJoin")
+		: t("admin.postImport.translationGroupNew");
+});
+
 function chooseFile() {
 	fileInput.value?.click();
 }
@@ -159,6 +166,25 @@ function cancel() {
 				<dd class="text-gray-700 dark:text-gray-300">{{ preview.tags.join(", ") || "—" }}</dd>
 				<dt class="text-gray-500 dark:text-gray-400">{{ t("admin.postImport.series") }}</dt>
 				<dd class="text-gray-700 dark:text-gray-300">{{ preview.series || "—" }}</dd>
+				<dt class="text-gray-500 dark:text-gray-400">{{ t("admin.postImport.language") }}</dt>
+				<dd class="text-gray-700 dark:text-gray-300">
+					{{
+						preview.language === "zh"
+							? t("admin.postImport.languageZh")
+							: t("admin.postImport.languageEn")
+					}}
+				</dd>
+				<dt class="text-gray-500 dark:text-gray-400">
+					{{ t("admin.postImport.translationGroup") }}
+				</dt>
+				<dd class="text-gray-700 dark:text-gray-300">
+					{{ translationGroupLabel }}
+					<code
+						v-if="preview.translation_group"
+						class="ml-2 font-mono text-xs text-gray-500 dark:text-gray-400"
+						>{{ preview.translation_group }}</code
+					>
+				</dd>
 			</dl>
 
 			<p class="text-xs text-gray-500 dark:text-gray-400 mb-2">

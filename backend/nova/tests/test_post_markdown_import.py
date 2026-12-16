@@ -75,6 +75,9 @@ async def test_exported_markdown_round_trips_as_a_draft(client, auth_headers):
         "tags": ["Python"],
         "series": "deep-dive",
         "status": "draft",
+        "language": "zh",
+        "translation_group": None,
+        "joins_existing_translation_group": False,
     }
     # Preview must not write.
     assert (await _count_posts(client, auth_headers)) == before
@@ -91,6 +94,113 @@ async def test_exported_markdown_round_trips_as_a_draft(client, auth_headers):
     assert detail["category_id"] == category.json()["id"]
     assert detail["series_id"] == series.json()["id"]
     assert len(detail["tag_ids"]) == 1
+
+
+async def test_missing_language_v1_file_uses_default_language(client, auth_headers):
+    text = "---\ntitle: Legacy v1\nslug: legacy-v1\n---\nbody\n"
+    response = await _upload(client, auth_headers, text, path="preview")
+    assert response.status_code == 200, response.json()
+    preview = response.json()
+    assert preview["language"] == "zh"
+    assert preview["translation_group"] is None
+    assert preview["joins_existing_translation_group"] is False
+
+    imported = await _upload(client, auth_headers, text, path="")
+    assert imported.status_code == 201, imported.json()
+    detail = (await client.get(f"/api/admin/posts/{imported.json()['id']}", headers=auth_headers)).json()
+    assert detail["language"] == "zh"
+
+
+@pytest.mark.parametrize("first_language", ["en", "zh"])
+async def test_exported_translation_pair_round_trips_in_either_order(client, auth_headers, first_language):
+    zh_id = await _create_post(client, auth_headers, slug="pair-zh", language="zh", content="中文正文")
+    en_id = await _create_post(client, auth_headers, slug="pair-en", language="en", content="English body")
+    linked = await client.post(
+        f"/api/admin/posts/{zh_id}/translations",
+        json={"target_post_id": en_id},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert linked.status_code == 200, linked.json()
+    group_key = linked.json()["translation_group_key"]
+
+    exports = {
+        "zh": (await client.get(f"/api/admin/posts/{zh_id}/export", headers=auth_headers)).text,
+        "en": (await client.get(f"/api/admin/posts/{en_id}/export", headers=auth_headers)).text,
+    }
+    for exported_text in exports.values():
+        assert f'translation_group: "{group_key}"' in exported_text
+
+    await client.delete(f"/api/admin/posts/{zh_id}", headers=auth_headers)
+    await client.delete(f"/api/admin/posts/{en_id}", headers=auth_headers)
+
+    second_language = "zh" if first_language == "en" else "en"
+    first = await _upload(client, auth_headers, exports[first_language], path="preview")
+    assert first.status_code == 200, first.json()
+    first_preview = first.json()
+    assert first_preview["language"] == first_language
+    assert first_preview["translation_group"] == group_key
+    assert first_preview["joins_existing_translation_group"] is False
+    first_import = await _upload(client, auth_headers, exports[first_language], path="")
+    assert first_import.status_code == 201, first_import.json()
+
+    second = await _upload(client, auth_headers, exports[second_language], path="preview")
+    assert second.status_code == 200, second.json()
+    second_preview = second.json()
+    assert second_preview["language"] == second_language
+    assert second_preview["translation_group"] == group_key
+    assert second_preview["joins_existing_translation_group"] is True
+    second_import = await _upload(client, auth_headers, exports[second_language], path="")
+    assert second_import.status_code == 201, second_import.json()
+
+    first_detail = (await client.get(f"/api/admin/posts/{first_import.json()['id']}", headers=auth_headers)).json()
+    second_detail = (await client.get(f"/api/admin/posts/{second_import.json()['id']}", headers=auth_headers)).json()
+    assert first_detail["language"] == first_language
+    assert second_detail["language"] == second_language
+    assert first_detail["translation_group_key"] == group_key
+    assert second_detail["translation_group_key"] == group_key
+    assert first_detail["translations"][0]["slug"] == second_detail["slug"]
+    assert second_detail["translations"][0]["slug"] == first_detail["slug"]
+    assert first_detail["published"] is False
+    assert second_detail["published"] is False
+
+
+async def test_import_rejects_invalid_language_and_translation_group(client, auth_headers):
+    before = await _count_posts(client, auth_headers)
+    for text, field in (
+        ("---\ntitle: B\nslug: bad-lang-1\nlanguage: fr\n---\nbody\n", "language"),
+        ("---\ntitle: B\nslug: bad-lang-2\nlanguage: 123\n---\nbody\n", "language"),
+        ("---\ntitle: B\nslug: bad-group-1\ntranslation_group: nope\n---\nbody\n", "translation_group"),
+        (
+            "---\ntitle: B\nslug: bad-group-2\ntranslation_group: ABCDEF0123456789ABCDEF0123456789\n---\nbody\n",
+            "translation_group",
+        ),
+    ):
+        preview = await _upload(client, auth_headers, text, path="preview")
+        assert preview.status_code == 422, (text, preview.text)
+        assert field in preview.json()["error"]["message"], preview.json()
+        imported = await _upload(client, auth_headers, text, path="")
+        assert imported.status_code == 422, (text, imported.text)
+    assert (await _count_posts(client, auth_headers)) == before
+
+
+async def test_import_duplicate_language_in_group_conflicts_without_mutation(client, auth_headers):
+    group_key = "0123456789abcdef0123456789abcdef"
+    first = (
+        "---\ntitle: First ZH\nslug: group-first-zh\nlanguage: zh\ntranslation_group: " + group_key + "\n---\nbody\n"
+    )
+    imported = await _upload(client, auth_headers, first, path="")
+    assert imported.status_code == 201, imported.json()
+    before = await _count_posts(client, auth_headers)
+
+    dup = (
+        "---\ntitle: Second ZH\nslug: group-second-zh\nlanguage: zh\ntranslation_group: " + group_key + "\n---\nbody\n"
+    )
+    preview = await _upload(client, auth_headers, dup, path="preview")
+    assert preview.status_code == 409
+    assert "already contains a post" in preview.json()["error"]["message"]
+    create = await _upload(client, auth_headers, dup, path="")
+    assert create.status_code == 409
+    assert (await _count_posts(client, auth_headers)) == before
 
 
 async def test_missing_slug_is_derived_and_body_is_preserved(client, auth_headers):

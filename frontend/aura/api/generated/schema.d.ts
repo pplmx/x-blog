@@ -6758,6 +6758,16 @@ export interface components {
             category?: string | null;
             /** Content */
             content: string;
+            /**
+             * Joins Existing Translation Group
+             * @default false
+             */
+            joins_existing_translation_group: boolean;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Series */
             series?: string | null;
             /** Slug */
@@ -6775,6 +6785,8 @@ export interface components {
             tags: string[];
             /** Title */
             title: string;
+            /** Translation Group */
+            translation_group?: string | null;
         };
         /** PostList */
         PostList: {

@@ -1,4 +1,4 @@
-"""Markdown import: parse the v1 frontmatter contract, resolve natural keys.
+"""Markdown import: parse the v2 frontmatter contract, resolve natural keys.
 
 All validation happens before any write, so a malformed file or an unknown
 taxonomy can never leave a partial post behind. The parser intentionally
@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import get_args
 
 import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
+from app.config import ContentLanguage, default_content_language
 from app.repositories import posts as posts_repo
 
 MAX_IMPORT_BYTES = 2_000_000
@@ -27,6 +29,8 @@ MAX_TAGS = 50
 MAX_TAG_LEN = 50
 MAX_TITLE_LEN = 200
 MAX_SLUG_LEN = 200
+TRANSLATION_GROUP_RE = re.compile(r"^[0-9a-f]{32}$")
+_SUPPORTED_LANGUAGES = set(get_args(ContentLanguage))
 _ALLOWED_FRONTMATTER_KEYS = {
     "title",
     "slug",
@@ -35,6 +39,8 @@ _ALLOWED_FRONTMATTER_KEYS = {
     "tags",
     "series",
     "published_at",
+    "language",
+    "translation_group",
 }
 
 
@@ -50,6 +56,10 @@ class ImportConflictError(Exception):
         super().__init__(f"Slug '{slug}' already exists")
 
 
+class ImportGroupConflictError(Exception):
+    """Import would add a second post in the same language to a group."""
+
+
 @dataclass(frozen=True)
 class ParsedImport:
     title: str
@@ -58,6 +68,8 @@ class ParsedImport:
     category: str | None
     tags: list[str]
     series: str | None
+    language: str
+    translation_group: str | None
 
 
 @dataclass(frozen=True)
@@ -65,6 +77,8 @@ class ResolvedImport:
     category_id: int | None
     series_id: int | None
     tags: list[str]
+    translation_group_key: str | None
+    joins_existing_translation_group: bool
 
 
 def _base36(value: int) -> str:
@@ -171,6 +185,30 @@ def parse_markdown_import(text: str) -> ParsedImport:
     category = _as_string(raw.get("category"), "category", errors, max_len=50)
     series = _as_string(raw.get("series"), "series", errors, max_len=MAX_SLUG_LEN)
 
+    language = default_content_language()
+    if "language" in raw:
+        raw_language = raw.get("language")
+        if not isinstance(raw_language, str):
+            errors.append(("language", "must be a string"))
+        else:
+            candidate_language = raw_language.strip()
+            if candidate_language not in _SUPPORTED_LANGUAGES:
+                errors.append(("language", "must be one of: en, zh"))
+            else:
+                language = candidate_language
+
+    translation_group: str | None = None
+    if "translation_group" in raw:
+        raw_group = raw.get("translation_group")
+        if not isinstance(raw_group, str):
+            errors.append(("translation_group", "must be a string"))
+        else:
+            candidate_group = raw_group.strip()
+            if not TRANSLATION_GROUP_RE.fullmatch(candidate_group):
+                errors.append(("translation_group", "must be a 32-character lowercase hex key"))
+            else:
+                translation_group = candidate_group
+
     raw_tags = raw.get("tags")
     tags: list[str] = []
     if raw_tags is not None:
@@ -203,6 +241,8 @@ def parse_markdown_import(text: str) -> ParsedImport:
         category=category,
         tags=tags,
         series=series,
+        language=language,
+        translation_group=translation_group,
     )
 
 
@@ -210,6 +250,21 @@ async def resolve_import(db: AsyncSession, parsed: ParsedImport) -> ResolvedImpo
     """Resolve natural keys and reject collisions before any write."""
     if await posts_repo.get_post_by_slug(db, parsed.slug):
         raise ImportConflictError(parsed.slug)
+
+    joins_existing_group = False
+    if parsed.translation_group is not None:
+        group_members = (
+            (await db.execute(select(models.Post).where(models.Post.translation_group_key == parsed.translation_group)))
+            .scalars()
+            .all()
+        )
+        if any(member.language == parsed.language for member in group_members):
+            raise ImportGroupConflictError(
+                f"Translation group '{parsed.translation_group}' already contains a post in "
+                f"language '{parsed.language}'; change the frontmatter language or "
+                "translation_group and try again"
+            )
+        joins_existing_group = bool(group_members)
 
     category_id: int | None = None
     errors: list[tuple[str, str]] = []
@@ -241,4 +296,10 @@ async def resolve_import(db: AsyncSession, parsed: ParsedImport) -> ResolvedImpo
             errors.append(("tags", f"unknown tag(s): {', '.join(missing)}"))
     if errors:
         raise ImportValidationError(errors)
-    return ResolvedImport(category_id=category_id, series_id=series_id, tags=parsed.tags)
+    return ResolvedImport(
+        category_id=category_id,
+        series_id=series_id,
+        tags=parsed.tags,
+        translation_group_key=parsed.translation_group,
+        joins_existing_translation_group=joins_existing_group,
+    )
