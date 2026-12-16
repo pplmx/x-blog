@@ -71,7 +71,17 @@
 			"skipped": "({count} skipped)",
 			"parseError": "Could not parse the chosen file: not a valid backup JSON",
 			"downloadFailed": "Failed to download the backup. Please try again.",
-			"restoreFailed": "Failed to restore the backup. Please try again."
+			"restoreFailed": "Failed to restore the backup. Please try again.",
+			"mediaSubtitle": "Download or restore uploaded media (originals and responsive derivatives) as a portable ZIP archive with SHA-256 checksums. Database data, credentials and unrelated files are excluded; restore skips identical files and aborts on conflicts.",
+			"mediaDownload": "Download media archive",
+			"mediaRestore": "Restore media archive (ZIP)",
+			"mediaDownloading": "Preparing media archive…",
+			"mediaRestoring": "Restoring media archive…",
+			"mediaRestored": "Media restore complete: {summary}",
+			"mediaFilesRestored": "Files restored +{count}",
+			"mediaFilesSkipped": "skipped {count}",
+			"mediaDownloadFailed": "Failed to download the media archive. Please try again.",
+			"mediaRestoreFailed": "Failed to restore the media archive. Please try again."
 		},
 		"trend": {
 			"title": "Reading trend (last 30 days)",

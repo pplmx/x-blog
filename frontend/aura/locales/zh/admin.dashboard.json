@@ -71,7 +71,17 @@
 			"skipped": "（跳过 {count}）",
 			"parseError": "无法解析所选文件：不是有效的备份 JSON",
 			"downloadFailed": "下载备份失败，请重试。",
-			"restoreFailed": "恢复备份失败，请重试。"
+			"restoreFailed": "恢复备份失败，请重试。",
+			"mediaSubtitle": "下载或恢复上传的媒体文件（原图及响应式衍生图）为带 SHA-256 校验的便携 ZIP 归档。不包含数据库、凭据或无关文件；恢复会跳过相同文件，遇到冲突则整体中止。",
+			"mediaDownload": "下载媒体归档",
+			"mediaRestore": "恢复媒体归档 (ZIP)",
+			"mediaDownloading": "正在打包媒体归档…",
+			"mediaRestoring": "正在恢复媒体归档…",
+			"mediaRestored": "媒体恢复完成：{summary}",
+			"mediaFilesRestored": "媒体文件 +{count}",
+			"mediaFilesSkipped": "跳过 {count}",
+			"mediaDownloadFailed": "下载媒体归档失败，请重试。",
+			"mediaRestoreFailed": "恢复媒体归档失败，请重试。"
 		},
 		"trend": {
 			"title": "阅读趋势（近30天）",

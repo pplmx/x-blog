@@ -2160,6 +2160,21 @@
         "title": "Body_login_api_admin_login_post",
         "type": "object"
       },
+      "Body_restore_media_archive_api_admin_backup_media_restore_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_restore_media_archive_api_admin_backup_media_restore_post",
+        "type": "object"
+      },
       "Body_upload_image_api_upload_post": {
         "properties": {
           "file": {
@@ -4553,6 +4568,30 @@
           }
         },
         "title": "LoginResponse",
+        "type": "object"
+      },
+      "MediaArchiveRestoreResponse": {
+        "description": "Per-file outcome counts for a portable media archive restore.",
+        "properties": {
+          "restored": {
+            "title": "Restored",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "restored",
+          "skipped",
+          "total"
+        ],
+        "title": "MediaArchiveRestoreResponse",
         "type": "object"
       },
       "NameRequest": {
@@ -10178,6 +10217,81 @@
           }
         ],
         "summary": "Get Backup",
+        "tags": [
+          "export"
+        ]
+      }
+    },
+    "/api/admin/backup/media": {
+      "get": {
+        "description": "Download every managed upload (originals + derivatives) as a ZIP archive.\n\nThe ZIP carries a versioned ``x-blog-media-archive`` v1 manifest with each\nfile's path, byte size, and SHA-256 checksum. Database rows, credentials,\navatars, and unrelated static files are never included.",
+        "operationId": "download_media_archive_api_admin_backup_media_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Download Media Archive",
+        "tags": [
+          "export"
+        ]
+      }
+    },
+    "/api/admin/backup/media/restore": {
+      "post": {
+        "description": "Restore a portable media archive after full validation and staging.\n\nRejects invalid manifests/versions, absolute/traversal/symlink/unexpected\nfiles, bad checksums, and oversized archives/counts before writing. Files\nalready present with identical bytes are skipped; differing existing files\nabort the whole restore with 409 and no partial writes. A successful commit\ninvalidates the upload-reference cache so restored media become visible.",
+        "operationId": "restore_media_archive_api_admin_backup_media_restore_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_restore_media_archive_api_admin_backup_media_restore_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaArchiveRestoreResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restore Media Archive",
         "tags": [
           "export"
         ]

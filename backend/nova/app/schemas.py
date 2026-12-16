@@ -677,6 +677,14 @@ class UploadBatchDeleteRequest(BaseModel):
     urls: list[str] = Field(default_factory=list, max_length=50)
 
 
+class MediaArchiveRestoreResponse(BaseModel):
+    """Per-file outcome counts for a portable media archive restore."""
+
+    restored: int
+    skipped: int
+    total: int
+
+
 class AuthorBrief(BaseModel):
     """A post's author as shown publicly.
 

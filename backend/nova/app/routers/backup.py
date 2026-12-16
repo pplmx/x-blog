@@ -15,16 +15,27 @@ uploaded media files do not round-trip.
 
 from __future__ import annotations
 
+import os
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.auth import User, get_current_superuser
+from app.cache import clear_upload_refs_cache
 from app.database import get_db
 from app.limiter import RATE_LIMIT_EXPORT, limiter
+from app.routers import upload as upload_router
+from app.schemas import MediaArchiveRestoreResponse
 from app.services import backup as backup_service
+from app.services import media_archive
 
 router = APIRouter(prefix="/api/admin/backup", tags=["export"])
 
@@ -39,6 +50,9 @@ MAX_RESTORE_COMMENTS = 100_000
 MAX_RESTORE_PAGES = 2_000
 MAX_RESTORE_REDIRECTS = 20_000
 MAX_RESTORE_SETTINGS = 500
+# Multipart framing adds a little overhead over the archive bytes; the service
+# owns the exact archive-byte cap and rejects larger files before staging.
+MEDIA_ARCHIVE_BODY_LIMIT = media_archive.MAX_MEDIA_ARCHIVE_BYTES + 1024 * 1024
 
 
 class BackupRestoreRequest(BaseModel):
@@ -111,3 +125,80 @@ async def restore_backup(
         return await backup_service.restore_backup(db, data.model_dump())
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+def _remove_temp_file(path: Path) -> None:
+    path.unlink(missing_ok=True)
+
+
+@router.get(
+    "/media",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+async def download_media_archive(
+    request: Request,  # noqa: ARG001
+    _current_user: Annotated[User, Depends(get_current_superuser)],
+):
+    """Download every managed upload (originals + derivatives) as a ZIP archive.
+
+    The ZIP carries a versioned ``x-blog-media-archive`` v1 manifest with each
+    file's path, byte size, and SHA-256 checksum. Database rows, credentials,
+    avatars, and unrelated static files are never included.
+    """
+    fd, temp_name = tempfile.mkstemp(prefix="x-blog-media-export-", suffix=".zip")
+    os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        await run_in_threadpool(media_archive.write_media_archive, upload_router.STATIC_DIR, temp_path)
+    except BaseException:
+        _remove_temp_file(temp_path)
+        raise
+    filename = f"x-blog-media-{datetime.now(UTC).strftime('%Y-%m-%d')}.zip"
+    return FileResponse(
+        temp_path,
+        media_type="application/zip",
+        filename=filename,
+        background=BackgroundTask(_remove_temp_file, temp_path),
+    )
+
+
+@router.post(
+    "/media/restore",
+    response_model=MediaArchiveRestoreResponse,
+    max_body_size=MEDIA_ARCHIVE_BODY_LIMIT,
+)
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+async def restore_media_archive(
+    request: Request,  # noqa: ARG001
+    _current_user: Annotated[User, Depends(get_current_superuser)],
+    file: Annotated[UploadFile, File()],
+):
+    """Restore a portable media archive after full validation and staging.
+
+    Rejects invalid manifests/versions, absolute/traversal/symlink/unexpected
+    files, bad checksums, and oversized archives/counts before writing. Files
+    already present with identical bytes are skipped; differing existing files
+    abort the whole restore with 409 and no partial writes. A successful commit
+    invalidates the upload-reference cache so restored media become visible.
+    """
+    limit = media_archive.MAX_MEDIA_ARCHIVE_BYTES
+    archive_bytes = await file.read(limit + 1)
+    if len(archive_bytes) > limit:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Media archive too large (max {limit} bytes)",
+        )
+    try:
+        result = await run_in_threadpool(
+            media_archive.restore_media_archive,
+            archive_bytes,
+            upload_router.STATIC_DIR,
+        )
+    except media_archive.MediaArchiveConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except media_archive.MediaArchiveValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    clear_upload_refs_cache()
+    return MediaArchiveRestoreResponse(**result.as_dict())

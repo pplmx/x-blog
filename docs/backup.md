@@ -1,11 +1,15 @@
 # Backup and restore contract
 
-X-Blog has two complementary backup/restore surfaces:
+X-Blog has several complementary backup/restore surfaces:
 
 - **Portable content snapshot (JSON)** — `GET /api/admin/backup` and
   `POST /api/admin/backup/restore`, documented here. This is the
   application-level contract for moving blog content and runtime settings
   between instances.
+- **Portable media archive (ZIP)** — `GET /api/admin/backup/media` and
+  `POST /api/admin/backup/media/restore`, documented below. This moves every
+  uploaded original and responsive derivative with a versioned checksummed
+  manifest while excluding database data, credentials, and unrelated files.
 - **Single-post Markdown** — single-post export/import and its frontmatter
   contract live in [markdown-frontmatter.md](./markdown-frontmatter.md).
 - **Server-level backups** — database dumps and upload archives for the Oracle
@@ -164,3 +168,97 @@ value fails the restore with 422.
   `redirects_updated`, `settings_restored`, `posts_created`, `posts_updated`,
   `comments_created`, and `comments_skipped`. The admin dashboard summarizes
   these counts and surfaces validation errors inline.
+
+## Portable media archive format (v1)
+
+The admin dashboard backup card offers a media-archive download and restore
+alongside the JSON snapshot. Both endpoints are superuser-only and rate-limited
+like the JSON backup (`RATE_LIMIT_EXPORT`). The archive is a ZIP file with a
+versioned, checksummed manifest:
+
+```text
+manifest.json
+uploads/2026/12/0f7c...e1.jpg
+uploads/2026/12/0f7c...e1-w480.webp
+uploads/2026/12/0f7c...e1-w960.avif
+```
+
+`manifest.json` is a single UTF-8 JSON object:
+
+```json
+{
+  "format": "x-blog-media-archive",
+  "version": 1,
+  "exported_at": "2026-12-16T05:00:00",
+  "files": [
+    {
+      "path": "uploads/2026/12/0f7c...e1.jpg",
+      "size": 123456,
+      "sha256": "64 lowercase hex characters"
+    }
+  ]
+}
+```
+
+| Field         | Meaning                                                             |
+| ------------- | ------------------------------------------------------------------- |
+| `format`      | Always `x-blog-media-archive`; any other value is rejected          |
+| `version`     | Archive format version; this contract defines version `1` only      |
+| `exported_at` | Informational naive-UTC ISO 8601 timestamp                          |
+| `files`       | Deterministically sorted manifest entries                           |
+| `path`        | Archive-relative managed upload path (`uploads/YYYY/MM/<filename>`) |
+| `size`        | Exact stored file size in bytes                                     |
+| `sha256`      | Lowercase SHA-256 digest of the stored file bytes                   |
+
+### Export contract
+
+- `GET /api/admin/backup/media` returns `application/zip` with an attachment
+  filename (`x-blog-media-YYYY-MM-DD.zip`).
+- It includes every managed upload file under `static/uploads/YYYY/MM/`:
+  originals (`<uuid>.<jpg|jpeg|png|gif|webp>`) and responsive derivatives
+  (`<uuid>-w<width>.<webp|avif>`), sorted by path. File bytes are stored
+  unchanged; responsive derivatives are not regenerated during export.
+- It excludes database rows, admin/reader credentials, avatars
+  (`static/avatars/`), hidden/temporary files, symlinks, and any static file
+  outside the managed upload path contract.
+- The download is built in a temporary file and removed after the response; an
+  upload tree with no files still produces a valid archive with an empty
+  `files` list.
+
+### Restore contract
+
+- `POST /api/admin/backup/media/restore` accepts `multipart/form-data` with one
+  `file` part containing the ZIP archive.
+- Validation happens before any file is written into `static/uploads/`, and the
+  whole archive is staged in a temporary directory that is removed on success
+  and failure. Rejected input returns 422 (413 for an archive over the byte
+  cap); conflicts return 409:
+    - manifest must exist exactly once, be valid JSON, and use `format:
+      "x-blog-media-archive"` and `version: 1`;
+    - every manifest entry must be unique and match a managed upload path
+      (`uploads/YYYY/MM/<uuid>.<ext>` or its derivative contract); absolute paths,
+      `..` traversal, backslashes, NULs, nested directories, hidden files, and
+      unrelated files are rejected;
+    - archive entries and manifest entries must match one-to-one — missing,
+      unexpected, duplicate, directory, encrypted, or symlink entries are
+      rejected without extraction via any unsafe path;
+    - declared/actual sizes and SHA-256 checksums must match;
+    - caps are enforced before staging/commit: 128 MiB archive upload, 20,000
+      files, 256 MiB total uncompressed bytes, and 8 MiB manifest.
+- After staging and verification, each file is compared against the existing
+  upload tree:
+    - absent files are written atomically;
+    - existing files with identical bytes are skipped (counted as skipped);
+    - any existing file that differs aborts the whole restore with 409 and lists
+      the conflicting paths; no new files from that archive are written and
+      existing files are untouched;
+    - destination symlinks are treated as conflicts.
+- A clean archive restore is idempotent: re-running it restores 0 files and
+  skips every file. The response reports `{ "restored": n, "skipped": n,
+  "total": n }`, and the dashboard displays those counts.
+- A successful commit invalidates the upload-reference cache; restored files
+  are immediately served through the existing `/static/uploads/...` mount and
+  appear in the media library API with derivative metadata. Archives may omit
+  derivatives; run `just media-backfill` (see
+  [media-derivatives.md](./media-derivatives.md)) to regenerate missing
+  variants idempotently after restore.

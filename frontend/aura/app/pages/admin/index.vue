@@ -5,8 +5,13 @@
 -->
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { getAdminBackup, restoreAdminBackup } from "~~/api/admin/backup";
-import type { AdminBackupSnapshot } from "~~/api/admin/backup";
+import {
+	getAdminBackup,
+	getAdminMediaArchive,
+	restoreAdminBackup,
+	restoreAdminMediaArchive,
+} from "~~/api/admin/backup";
+import type { AdminBackupSnapshot, AdminMediaArchiveRestoreCounts } from "~~/api/admin/backup";
 import type { AdminComment } from "~~/api/admin/comments";
 import { approveAdminComment, getAdminComments } from "~~/api/admin/comments";
 import { getAdminExportCsv } from "~~/api/admin/export";
@@ -316,6 +321,9 @@ async function downloadExport(kind: AdminExportKind): Promise<void> {
 const backupState = ref<"idle" | "downloading" | "restoring">("idle");
 const backupError = ref("");
 const restoreSummary = ref("");
+const mediaArchiveState = ref<"idle" | "downloading" | "restoring">("idle");
+const mediaArchiveError = ref("");
+const mediaRestoreSummary = ref("");
 
 function backupCounts(counts: Record<string, number>): string {
 	// Compact "分类 +1 · 标签 +2 · 文章 +2 · 页面 +2 · 重定向 +1 · 设置 +1 · 评论 +2 (跳过 0)".
@@ -347,6 +355,53 @@ function backupCounts(counts: Record<string, number>): string {
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`
 				: ""),
 	].join(" · ");
+}
+
+function mediaArchiveCounts(counts: AdminMediaArchiveRestoreCounts): string {
+	return [
+		t("admin.dashboard.backup.mediaFilesRestored", { count: counts.restored }),
+		t("admin.dashboard.backup.mediaFilesSkipped", { count: counts.skipped }),
+	].join(" · ");
+}
+
+async function downloadMediaArchive(): Promise<void> {
+	mediaArchiveState.value = "downloading";
+	mediaArchiveError.value = "";
+	mediaRestoreSummary.value = "";
+	try {
+		const blob = await getAdminMediaArchive();
+		const urlObj = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = urlObj;
+		a.download = `x-blog-media-${new Date().toISOString().slice(0, 10)}.zip`;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		URL.revokeObjectURL(urlObj);
+	} catch (e) {
+		mediaArchiveError.value = apiErrorMessage(e, t("admin.dashboard.backup.mediaDownloadFailed"));
+	} finally {
+		mediaArchiveState.value = "idle";
+	}
+}
+
+async function onMediaArchiveFileChange(event: Event): Promise<void> {
+	const input = event.target as HTMLInputElement;
+	const file = input.files?.[0];
+	if (!file) return;
+	mediaArchiveState.value = "restoring";
+	mediaArchiveError.value = "";
+	mediaRestoreSummary.value = "";
+	try {
+		const counts = await restoreAdminMediaArchive(file);
+		mediaRestoreSummary.value = mediaArchiveCounts(counts);
+		void loadDashboard();
+	} catch (e) {
+		mediaArchiveError.value = apiErrorMessage(e, t("admin.dashboard.backup.mediaRestoreFailed"));
+	} finally {
+		mediaArchiveState.value = "idle";
+		input.value = "";
+	}
 }
 
 async function downloadFullBackup(): Promise<void> {
@@ -1342,6 +1397,57 @@ const stats = computed(() => [
 						@change="onRestoreFileChange"
 					/>
 				</label>
+			</div>
+
+			<div class="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800">
+				<p class="text-sm text-gray-600 dark:text-gray-300 mb-3">
+					{{ t("admin.dashboard.backup.mediaSubtitle") }}
+				</p>
+				<div
+					v-if="mediaArchiveError"
+					class="mb-4 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-sm text-red-600 dark:text-red-400"
+				>
+					{{ mediaArchiveError }}
+				</div>
+				<div
+					v-if="mediaRestoreSummary"
+					class="mb-4 px-4 py-3 rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 text-sm text-green-700 dark:text-green-400"
+				>
+					{{ t("admin.dashboard.backup.mediaRestored", { summary: mediaRestoreSummary }) }}
+				</div>
+				<div class="flex flex-wrap gap-3">
+					<button
+						type="button"
+						:disabled="mediaArchiveState !== 'idle'"
+						class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-gradient-to-r from-sky-500 to-blue-500 hover:from-sky-600 hover:to-blue-600 disabled:opacity-60 transition-all"
+						@click="downloadMediaArchive"
+					>
+						<Icon icon="lucide:images" class="w-4 h-4" />
+						{{
+							mediaArchiveState === "downloading"
+								? t("admin.dashboard.backup.mediaDownloading")
+								: t("admin.dashboard.backup.mediaDownload")
+						}}
+					</button>
+					<label
+						class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-gradient-to-r from-cyan-500 to-sky-600 hover:from-cyan-600 hover:to-sky-700 disabled:opacity-60 transition-all cursor-pointer"
+						:class="{ 'opacity-60 pointer-events-none': mediaArchiveState !== 'idle' }"
+					>
+						<Icon icon="lucide:upload" class="w-4 h-4" />
+						{{
+							mediaArchiveState === "restoring"
+								? t("admin.dashboard.backup.mediaRestoring")
+								: t("admin.dashboard.backup.mediaRestore")
+						}}
+						<input
+							type="file"
+							accept=".zip,application/zip"
+							class="hidden"
+							:disabled="mediaArchiveState !== 'idle'"
+							@change="onMediaArchiveFileChange"
+						/>
+					</label>
+				</div>
 			</div>
 		</div>
 

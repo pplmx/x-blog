@@ -69,6 +69,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/backup/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Media Archive
+         * @description Download every managed upload (originals + derivatives) as a ZIP archive.
+         *
+         *     The ZIP carries a versioned ``x-blog-media-archive`` v1 manifest with each
+         *     file's path, byte size, and SHA-256 checksum. Database rows, credentials,
+         *     avatars, and unrelated static files are never included.
+         */
+        get: operations["download_media_archive_api_admin_backup_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/backup/media/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Media Archive
+         * @description Restore a portable media archive after full validation and staging.
+         *
+         *     Rejects invalid manifests/versions, absolute/traversal/symlink/unexpected
+         *     files, bad checksums, and oversized archives/counts before writing. Files
+         *     already present with identical bytes are skipped; differing existing files
+         *     abort the whole restore with 409 and no partial writes. A successful commit
+         *     invalidates the upload-reference cache so restored media become visible.
+         */
+        post: operations["restore_media_archive_api_admin_backup_media_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/backup/restore": {
         parameters: {
             query?: never;
@@ -5545,6 +5595,14 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** Body_restore_media_archive_api_admin_backup_media_restore_post */
+        Body_restore_media_archive_api_admin_backup_media_restore_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_upload_image_api_upload_post */
         Body_upload_image_api_upload_post: {
             /**
@@ -6629,6 +6687,18 @@ export interface components {
              * @default false
              */
             two_factor_required: boolean;
+        };
+        /**
+         * MediaArchiveRestoreResponse
+         * @description Per-file outcome counts for a portable media archive restore.
+         */
+        MediaArchiveRestoreResponse: {
+            /** Restored */
+            restored: number;
+            /** Skipped */
+            skipped: number;
+            /** Total */
+            total: number;
         };
         /**
          * NameRequest
@@ -9097,6 +9167,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    download_media_archive_api_admin_backup_media_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+        };
+    };
+    restore_media_archive_api_admin_backup_media_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_restore_media_archive_api_admin_backup_media_restore_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaArchiveRestoreResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

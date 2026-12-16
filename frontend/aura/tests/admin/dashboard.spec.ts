@@ -270,6 +270,14 @@ vi.stubGlobal(
 			return "ID,Content\n1,Great post\n";
 		}
 		if (u.endsWith("/api/admin/me")) return meRoleOverride ?? { role: "superuser" };
+		if (u.includes("/api/admin/backup/media/restore")) {
+			if (backupFailOverride) throw new Error("backup 500");
+			return { restored: 2, skipped: 1, total: 3 };
+		}
+		if (u.includes("/api/admin/backup/media")) {
+			if (backupFailOverride) throw new Error("backup 500");
+			return new Blob(["zip"], { type: "application/zip" });
+		}
 		if (u.includes("/api/admin/backup/restore")) {
 			if (backupFailOverride) throw new Error("backup 500");
 			return { posts_created: 0, categories: 0, tags: 0, comments_created: 0 };
@@ -1399,6 +1407,90 @@ describe("Admin Dashboard Page", () => {
 				expect.anything(),
 			);
 			expect(wrapper.text()).toContain("无法解析所选文件");
+			wrapper.unmount();
+		});
+
+		it("downloads the media archive ZIP and creates a download link", async () => {
+			vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:media");
+			vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+			vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+
+			const mediaBtn = wrapper.findAll("button").find((b) => b.text().includes("下载媒体归档"));
+			expect(mediaBtn).toBeDefined();
+			await mediaBtn?.trigger("click");
+			await flushPromises();
+
+			expect(vi.mocked($fetch)).toHaveBeenCalledWith(
+				expect.stringContaining("/api/admin/backup/media"),
+				expect.objectContaining({ responseType: "blob" }),
+			);
+			expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalledWith(expect.any(Blob));
+			wrapper.unmount();
+		});
+
+		it("restores a media archive and shows clear restored/skipped counts", async () => {
+			const restoreFetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/media/restore")) {
+					return Promise.resolve({ restored: 2, skipped: 1, total: 3 });
+				}
+				return Promise.resolve({});
+			});
+			globalThis.$fetch = restoreFetch as unknown as typeof $fetch;
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+
+			const mediaInput = wrapper.find('input[accept=".zip,application/zip"]');
+			const file = new File(["zip"], "media.zip", { type: "application/zip" });
+			Object.defineProperty(mediaInput.element, "files", { value: [file], configurable: true });
+			await mediaInput.trigger("change");
+			await flushPromises();
+
+			expect(restoreFetch).toHaveBeenCalledWith(
+				expect.stringContaining("/api/admin/backup/media/restore"),
+				expect.objectContaining({ method: "POST" }),
+			);
+			expect(wrapper.text()).toContain("媒体恢复完成");
+			expect(wrapper.text()).toContain("媒体文件 +2");
+			expect(wrapper.text()).toContain("跳过 1");
+			wrapper.unmount();
+		});
+
+		it("surfaces a media archive conflict/validation error inline", async () => {
+			globalThis.$fetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/media/restore")) {
+					return Promise.reject({
+						statusCode: 409,
+						data: {
+							error: { message: "Media archive conflicts with existing file(s): uploads/x" },
+						},
+					});
+				}
+				return Promise.resolve({});
+			}) as unknown as typeof $fetch;
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+
+			const mediaInput = wrapper.find('input[accept=".zip,application/zip"]');
+			const file = new File(["zip"], "media.zip", { type: "application/zip" });
+			Object.defineProperty(mediaInput.element, "files", { value: [file], configurable: true });
+			await mediaInput.trigger("change");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("Media archive conflicts with existing file(s): uploads/x");
+			wrapper.unmount();
+		});
+
+		it("surfaces a media archive download failure inline", async () => {
+			backupFailOverride = true;
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+			const mediaBtn = wrapper.findAll("button").find((b) => b.text().includes("下载媒体归档"));
+			await mediaBtn?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("backup 500");
 			wrapper.unmount();
 		});
 	});

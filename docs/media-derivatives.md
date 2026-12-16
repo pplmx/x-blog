@@ -86,4 +86,6 @@ JSON report `{"created": n, "skipped": n, "failed": n}`:
 It exits 0 even when `failed > 0` so a cron/deploy step can log the report
 without treating partial failures as a crashed job. Upload archives (`tar` of
 `static/uploads`, see [deployment-oracle.md](./deployment-oracle.md)) include
-originals and derivatives together.
+originals and derivatives together; the portable admin media archive
+(`GET /api/admin/backup/media`, see [backup.md](./backup.md)) includes both too,
+and restored archives missing derivatives can reuse this backfill command.
