@@ -190,9 +190,14 @@ unset ADMIN_PASSWORD
 上传文件存放在后端容器的 `uploads` 命名卷中，Caddy 把
 `/static/uploads/*` 反向代理给后端，因此不需要在宿主机准备上传目录。
 
-## 6. GitHub Actions 自动部署
+## 6. GitHub Actions 手动部署
 
-在 GitHub 仓库配置 4 个 Actions secrets：
+> 持续部署（CD）已暂停：向 `main` 推送提交或发布 release tag 都不会自动
+> 部署，发布本身也不部署。下面的部署只能在配置好服务器和 secrets 后显式
+> 手动触发。
+
+部署前必须在 GitHub 仓库配置全部 4 个 Actions secrets；缺少任意一项时，
+`Deploy` 的 `preflight` job 会在构建前直接失败：
 
 | Secret               | 值                                                        |
 | -------------------- | --------------------------------------------------------- |
@@ -206,14 +211,16 @@ reviewers）。`main` 的保护规则：外部 PR 必须 Test 全绿；维护者
 push（本地 pre-push 会跑 `just ci`）。禁止 merge commit，只允许 rebase 或
 squash，保持线性历史。
 
-设置 secrets 后，重新运行最近一次 `Deploy`（它会部署该次 `Test` 对应的
-commit；若该 commit 已不是 `origin/main`，远端脚本会跳过），或通过 PR
-推一个新 commit 触发：
+`Deploy` 工作流只支持手动 `workflow_dispatch`。从 `main` 手动触发；它会
+部署所触发的 commit（若该 commit 已不是 `origin/main`，远端脚本会跳过）：
 
 ```bash
+gh workflow run deploy.yml --ref main
 gh run list --workflow=deploy.yml --limit 3
-gh run rerun <run-id>
+gh run watch <run-id>
 ```
+
+也可以在 GitHub Actions 页面选择 `Deploy` → `Run workflow`，分支选 `main`。
 
 `Deploy` 会：
 
@@ -327,7 +334,7 @@ df -h
 | -------------------------------------- | ------------------------------------------------------------------------ |
 | `Out of host capacity`                 | 换可用性域/区域，或稍后重试                                              |
 | `no matching manifest for linux/arm64` | 镜像不是 arm64 构建；重新运行 `Deploy`                                   |
-| `Deploy` 秒过、日志说 `Deploy skipped` | 4 个 Actions secrets 未配齐                                              |
+| `Deploy` 在 `preflight` 快速失败       | 4 个 Actions secrets 未配齐（日志会列出缺失项）                          |
 | Caddy 申请证书失败                     | DNS 未生效、Cloudflare 橙云代理、80/443 未放行                           |
 | 502 Bad Gateway                        | `docker compose ps` 看容器是否健康；看 backend/frontend 日志             |
 | `/static/uploads/...` 404              | 确认 Caddy 使用仓库当前版本的反代规则，且后端已挂载 `/static`            |

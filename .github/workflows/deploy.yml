@@ -1,30 +1,23 @@
 name: Deploy
 
+# Automatic deployment is paused. Deploy only through an explicit manual
+# `workflow_dispatch` (normally from `main`) once the server exists and the
+# four server secrets are configured.
 on:
-  workflow_run:
-    workflows: [Test]
-    types: [completed]
+  workflow_dispatch:
 
 concurrency:
   group: production
   cancel-in-progress: false
 
 jobs:
-  # Decide whether a deployment can happen at all before spending ten minutes
-  # building and pushing images. `secrets` cannot be read from a job-level
-  # `if`, so the answer is computed in a step and handed down as an output.
+  # Fail before spending ten minutes building and pushing images when the
+  # server credentials are missing. `secrets` cannot be read from a job-level
+  # `if`, so the check runs as a step.
   preflight:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    outputs:
-      deployable: ${{ steps.credentials.outputs.deployable }}
     steps:
       - name: Check the deploy credentials are configured
-        id: credentials
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
@@ -33,17 +26,14 @@ jobs:
         run: |
           if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_USER" ] \
             || [ -z "$SSH_KEY" ] || [ -z "$SERVER_KNOWN_HOSTS" ]; then
-            echo "::notice::Deploy skipped: SERVER_HOST, SERVER_USER, SSH_KEY and SERVER_KNOWN_HOSTS must all be set"
-            echo "deployable=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "deployable=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Deploy blocked: SERVER_HOST, SERVER_USER, SSH_KEY and SERVER_KNOWN_HOSTS must all be set"
+            exit 1
           fi
 
   # Native arm64 runner: production is Oracle Ampere A1, and QEMU emulation
   # crashes the Nuxt client build with SIGILL (exit 132).
   build-and-push:
     needs: preflight
-    if: needs.preflight.outputs.deployable == 'true'
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
@@ -54,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
@@ -73,7 +63,7 @@ jobs:
           context: ./backend/nova
           platforms: linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}/backend:${{ github.event.workflow_run.head_sha }}
+          tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           cache-from: type=gha,scope=backend
 
       - name: Build and push frontend
@@ -83,7 +73,7 @@ jobs:
           context: ./frontend/aura
           platforms: linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}/frontend:${{ github.event.workflow_run.head_sha }}
+          tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
 
   deploy:
     needs: build-and-push
@@ -98,7 +88,7 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
-          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_SHA: ${{ github.sha }}
           BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend-image }}
           FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend-image }}
           GHCR_USER: ${{ github.actor }}

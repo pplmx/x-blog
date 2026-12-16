@@ -172,9 +172,11 @@ docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql
 
 若保留旧卷名 `pgdata`，19 会明确报错而不是静默初始化空库——这是有意的安全行为。
 
-### GitHub Actions 自动部署
+### GitHub Actions 手动部署
 
-`Test` 工作流在 `main` 的 push 上全部通过后，`Deploy` 工作流会构建并推送后端、前端镜像，再按镜像 digest 部署该次测试对应的 commit。两个镜像同时由 `Test` 的 `docker-build` job 构建（`push: false`），所以 Dockerfile 出问题会在测试阶段就失败，而不是等到部署。
+持续部署（CD）已暂停：向 `main` 推送提交或发布 release tag 都不会触发部署，发布本身也不部署。`Deploy` 工作流只保留显式手动触发（`workflow_dispatch`），需要配置全部四个服务器 secrets；缺少任意一项时 `preflight` job 会在构建前快速失败，不会把镜像推进 GHCR。
+
+`Deploy` 会为手动选择的 commit 构建并推送后端、前端镜像，再按镜像 digest 部署。两个镜像同时由 `Test` 的 `docker-build` job 构建（`push: false`），所以 Dockerfile 出问题会在测试阶段就失败，而不是等到部署。
 
 > **Oracle Cloud Always Free（ARM64）**：从创建实例到备份的完整步骤见
 > [deployment-oracle.md](./deployment-oracle.md)。CI 在 GitHub 的 arm64
@@ -184,8 +186,8 @@ docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql
 
 - 在 `/opt/x-blog` 放置此仓库的 Git clone，并允许部署用户执行 `git fetch`。
 - 安装 Git、Docker 和支持 `docker compose up --wait` 的 Docker Compose。
-- 在仓库 Actions secrets 中配置 `SERVER_HOST`、`SERVER_USER`、`SSH_KEY` 和 `SERVER_KNOWN_HOSTS`。
-  这四项缺任意一项时，`Deploy` 的 `preflight` job 会判定不可部署，`build-and-push` 与 `deploy` 直接跳过——不会先花十分钟把镜像推进 GHCR 再在 ssh 处失败。
+- 在仓库 Actions secrets 中配置全部四项：`SERVER_HOST`、`SERVER_USER`、`SSH_KEY` 和 `SERVER_KNOWN_HOSTS`。
+  缺任意一项时，`Deploy` 的 `preflight` job 会直接失败，`build-and-push` 与 `deploy` 不会运行——不会先花十分钟把镜像推进 GHCR 再在 ssh 处失败。
 - 创建受保护的 `production` environment，并限制为 `main` 分支；建议配置 required reviewers。
 - 为 `main` 启用分支保护，要求 `Test` 状态检查通过。
 
@@ -336,7 +338,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
   fresh，60–300 秒返回旧结果并由一个后台任务刷新（stale-while-revalidate），
   300 秒后过期。
   `SEARCH_TIMEOUT_SECONDS`（默认 8）限制单次搜索构建，超时返回 503 而不是无限占用
-  worker。部署 workflow 在栈健康后会自动运行 `docker compose run --rm --no-deps
+  worker。手动部署 workflow 在栈健康后会运行 `docker compose run --rm --no-deps
   backend python scripts/warm_search_cache.py`，按 `search_logs` 的热门查询预热
   共享缓存；也可手工运行 `just search-cache-warm`。这只覆盖已知热词，不会让首次
   出现的宽泛查询变快。

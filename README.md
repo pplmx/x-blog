@@ -234,6 +234,14 @@ docker-compose up -d
 
 See [docs/deployment.md](./docs/deployment.md) for full deployment options.
 
+**Production deployment is manual.** Continuous deployment is paused; pushing
+commits or release tags to `main` does not deploy. The `Deploy` workflow runs
+only through an explicit `workflow_dispatch` and requires the four server
+secrets (`SERVER_HOST`, `SERVER_USER`, `SSH_KEY`, `SERVER_KNOWN_HOSTS`); it
+fails fast when any of them is missing. See
+[docs/RELEASING.md](./docs/RELEASING.md) and
+[docs/deployment-oracle.md](./docs/deployment-oracle.md).
+
 ## 🤝 Contributing
 
 1. Fork the repo and create a feature branch (`git checkout -b feature/...`)

@@ -25,10 +25,12 @@ one consumer, so a separate file would only add a hop that nothing lints.
 ## Deploy flow
 
 1. `.github/workflows/test.yml` runs the gate on every push.
-2. `.github/workflows/deploy.yml` builds both images on `main` on GitHub's
-   arm64 runner for `linux/arm64`, pushes them to GHCR by digest, then SSHes
-   to the server. The Ampere A1 target is documented in
-   `docs/deployment-oracle.md`.
+2. Automatic deployment is paused: pushing to `main` or tagging a release does
+   not deploy. `.github/workflows/deploy.yml` runs only through an explicit
+   manual `workflow_dispatch` (normally from `main`). It builds both images on
+   GitHub's arm64 runner for `linux/arm64`, pushes them to GHCR by digest, then
+   SSHes to the server. The Ampere A1 target and required server secrets are
+   documented in `docs/deployment-oracle.md`.
 3. On the server, the piped inline script fast-forwards to the deployed SHA,
    pulls the two images by digest, and runs `docker compose up -d --wait` in
    `/opt/x-blog` (the repo checkout on the server — the compose file must stay

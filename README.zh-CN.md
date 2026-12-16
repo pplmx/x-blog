@@ -223,6 +223,13 @@ docker-compose up -d
 
 完整的部署选项见 [docs/deployment.md](./docs/deployment.md)。
 
+**生产部署为手动触发。** 持续部署已暂停：向 `main` 推送提交或发布 tag 不会
+自动部署。`Deploy` 工作流只能通过显式 `workflow_dispatch` 运行，需要配置全部
+四个服务器 secrets（`SERVER_HOST`、`SERVER_USER`、`SSH_KEY`、
+`SERVER_KNOWN_HOSTS`）；缺少任意一项时会在构建前快速失败。详见
+[docs/RELEASING.md](./docs/RELEASING.md) 与
+[docs/deployment-oracle.md](./docs/deployment-oracle.md)。
+
 ## 🤝 参与贡献
 
 1. Fork 本仓库并创建功能分支（`git checkout -b feature/...`）

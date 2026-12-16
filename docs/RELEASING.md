@@ -1,8 +1,15 @@
 # Release Process
 
-This document describes how to cut a release of X-Blog using a standard
-production flow: version policy, release checklist, and the automation that
-runs around a tag.
+This document describes how to cut a release of X-Blog: version policy, the
+release checklist, and how releases relate to deployment.
+
+> **Continuous deployment is paused.** Cutting and pushing a release tag does
+> not deploy anything. Production deployment is manual only, through an
+> explicit `workflow_dispatch` of the `Deploy` workflow, and requires all four
+> server secrets (`SERVER_HOST`, `SERVER_USER`, `SSH_KEY`,
+> `SERVER_KNOWN_HOSTS`). The workflow fails fast before building if any is
+> absent. See [docs/deployment-oracle.md](./deployment-oracle.md) for the
+> manual deployment runbook.
 
 ## Versioning
 
@@ -27,8 +34,10 @@ that does not carry its own version):
 ## Release checklist
 
 A release is cut only on `main` **after the `Test` workflow is green on the
-exact commit being tagged**. The `Deploy` workflow builds GHCR images and rolls
-production only after a successful `Test`, so a red build stalls the pipeline.
+exact commit being tagged**. Releases are artifacts and provenance only:
+pushing a release tag does not trigger a deployment and does not change
+production. Deployment is a separate manual step that requires all four server
+secrets.
 
 1. **Confirm `main` is green.**
 
@@ -86,9 +95,11 @@ production only after a successful `Test`, so a red build stalls the pipeline.
    gh release create v0.1.0 --title "X-Blog v0.1.0" --notes-file /tmp/release-notes.md
    ```
 
-   The `Deploy` workflow is triggered by the `Test` workflow on the tagged
-   commit (it deploys by commit SHA, so a tag does not redeploy anything new if
-   main was already live; the tag exists for provenance and pullability).
+   Tagging and pushing the release does **not** deploy. The `Deploy` workflow
+   is manual only (`workflow_dispatch`) and builds from the dispatched commit
+   SHA; if you want to deploy the release commit, dispatch `Deploy` from `main`
+   after confirming the server secrets are configured (see
+   [docs/deployment-oracle.md](./deployment-oracle.md)).
 
 ## Branch protection & deploy requirements
 
@@ -99,8 +110,11 @@ production only after a successful `Test`, so a red build stalls the pipeline.
 - Merge commits are disabled at the repository level; only rebase and squash
   merges are allowed, and `main` requires a linear history.
 - `production` is a protected environment restricted to `main`; the `Deploy`
-  workflow builds and pushes `ghcr.io/.../backend|frontend@<sha>` images and
-  rolls them via SSH to `/opt/x-blog` (`docker compose pull` + `up -d`).
+  workflow is manual only (`workflow_dispatch`), builds and pushes
+  `ghcr.io/.../backend|frontend@<sha>` images for the dispatched commit, and
+  rolls them via SSH to `/opt/x-blog` (`docker compose pull` + `up -d`). It
+  requires all four server secrets and its `preflight` job fails fast when any
+  is missing.
 - Release tags are **pushed, never force-moved**. Any release correction is a
   new PATCH version.
 
@@ -108,13 +122,16 @@ production only after a successful `Test`, so a red build stalls the pipeline.
 
 For an urgent production fix, cut a branch from `main` and open a PR (the
 `Test` workflow runs), or commit directly on `main` as the maintainer and let
-the pre-push hook and post-push `Test` verify it. Production picks it up from
-the next green `main`. Do not tag from a hotfix branch; the release tag must be
-on `main`.
+the pre-push hook and post-push `Test` verify it. Production does not pick up
+pushes automatically (CD is paused); once `main` is green and the fix is
+ready, trigger the manual `Deploy` workflow with `workflow_dispatch` and all
+four server secrets configured. Do not tag from a hotfix branch; the release
+tag must be on `main`.
 
 ## References
 
 - `docs/deployment.md` — server topology, environment variables, rate-limit
   tuning, and the SSH/GHCR deploy details.
 - `.github/workflows/test.yml` — the CI gate.
-- `.github/workflows/deploy.yml` — build + roll to production.
+- `.github/workflows/deploy.yml` — manual `workflow_dispatch` build + roll
+  to production (requires the four server secrets).
