@@ -228,6 +228,11 @@ class PostPreviewLink(Base):
     # Post status at mint time (draft | scheduled); the token claim must match
     # both the row and the current post status.
     status: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Language and slug at mint time. A link only resolves while the post still
+    # matches all three (status/language/slug); lifecycle mutations also revoke
+    # outstanding rows. NULL on rows minted before this binding was added.
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    slug: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_by_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     # Creator's users.token_version at mint time: a password change bumps it
     # and invalidates outstanding links without needing a token scan.

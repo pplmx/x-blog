@@ -12,18 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
-from app.cache import (
-    clear_categories_cache,
-    clear_counter_caches,
-    clear_posts_list_cache,
-    clear_tags_cache,
-)
-from app.emailer import (
-    dispatch_newsletter_new_post,
-)
+from app.cache import clear_counter_caches
 from app.search_index import replace_post_search_bigrams
+from app.services import post_lifecycle
 from app.services import translations as translations_service
-from app.webpush import dispatch_new_post
 
 from ._base import (
     _POST_CHILD_TABLES,
@@ -32,13 +24,8 @@ from ._base import (
     _effective_publish_col,
     _populate_post_metrics,
     _reload_post_eager,
-    is_publicly_visible,
-    logger,
-    post_status,
-    revoke_post_preview_links,
     utc_now_naive,
 )
-from .notifications import record_new_post_notifications
 
 
 async def get_posts(
@@ -355,6 +342,17 @@ async def create_post(
         cover_image=post.cover_image,
         author_id=author_id,
     )
+    # Creating an already-published post is not a draft->published
+    # transition: passing the post's own status as the "before" state keeps
+    # an explicit publish_at (or None, which falls back to created_at) intact
+    # while an explicit future date still schedules the post.
+    post_lifecycle.apply_publish_transition(
+        db_post,
+        before_status="published" if db_post.published else None,
+        published=db_post.published,
+        publish_at_provided=True,
+        publish_at=db_post.publish_at,
+    )
     db_post.tags = tags
     db.add(db_post)
     try:
@@ -376,26 +374,14 @@ async def create_post(
         await db.rollback()
         raise
 
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
     # A post created as immediately visible is a new post — fan out the
-    # new-post push. Best effort, no-op when unconfigured.
-    # The exactly-once stamp is set before dispatch so a
-    # later fire-on-read sweep (maybe_notify_due_scheduled_posts) skips a post
-    # that was already announced at write time — even a backdated publish_at
-    # post that is visible the instant it is created must never double-fire.
-    if is_publicly_visible(db_post):
-        db_post.new_post_notified_at = utc_now_naive()
-        await db.commit()
-        # Re-load relationships inside the session loop before fan-out, which
-        # reads post.tags/series, and response serialization — async lazy load
-        # post-commit raises MissingGreenlet ( ).
-        db_post = await _reload_post_eager(db, db_post.id) or db_post
-        await record_new_post_notifications(db, db_post)
-        await dispatch_new_post(db, db_post, logger)
-        await dispatch_newsletter_new_post(db, db_post, logger)
+    # new-post push. Best effort, no-op when unconfigured. The lifecycle
+    # helper stamps new_post_notified_at before dispatch so the fire-on-read
+    # sweep (maybe_notify_due_scheduled_posts) never double-fires a post that
+    # was already announced at write time.
+    await post_lifecycle.announce_published_posts(db, [db_post])
     # Re-load relationships (tags/series/category) inside the session loop for
     # response serialization — async: post-commit lazy access raises
     # MissingGreenlet ( ).
@@ -441,6 +427,13 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
     )
     # Reuse the source's tag objects so the copy carries the same taxonomy
     # without creating shadow duplicates.
+    post_lifecycle.apply_publish_transition(
+        db_post,
+        before_status=None,
+        published=False,
+        publish_at_provided=True,
+        publish_at=None,
+    )
     db_post.tags = list(source.tags)
     db.add(db_post)
     try:
@@ -458,9 +451,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         await db.rollback()
         raise
 
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
     # The copy is always a draft — no new-post fan-out (unlike create_post,
     # which announces an immediately-visible post). Re-load relationships so
@@ -474,9 +465,9 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
     if not db_post:
         return None
 
-    # Notify on the transition into visibility (draft/scheduled -> published),
-    # not on every edit of an already-published post.
-    was_visible = is_publicly_visible(db_post)
+    # Capture the lifecycle state before any field changes so the shared
+    # transition helpers can detect status/language/slug transitions.
+    before = post_lifecycle.capture_post_state(db_post)
     update_data = post.model_dump(exclude_unset=True)
 
     if (
@@ -533,15 +524,33 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
             raise ValueError(f"Tag(s) with id {missing} not found")
         db_post.tags = tags
 
-    if "slug" in update_data and update_data["slug"] != db_post.slug:
-        # Slug-change redirect: an old URL that was shared/indexed
-        # must keep pointing at this post after the rename.
-        await record_slug_redirect(db, "post", db_post.slug, update_data["slug"])
+    if "slug" in update_data:
+        new_slug = update_data.pop("slug")
+        if new_slug is not None:
+            await post_lifecycle.apply_slug_change(db, db_post, new_slug)
+
+    if "language" in update_data:
+        language = update_data.pop("language")
+        if language is not None:
+            db_post.language = language
+
+    published_value = update_data.pop("published", None)
+    publish_at_provided = "publish_at" in update_data
+    publish_at_value = update_data.pop("publish_at", None)
 
     for field, value in update_data.items():
         setattr(db_post, field, value)
 
+    post_lifecycle.apply_publish_transition(
+        db_post,
+        before_status=before.status,
+        published=published_value,
+        publish_at_provided=publish_at_provided,
+        publish_at=publish_at_value,
+    )
+
     try:
+        await post_lifecycle.revoke_stale_preview_links(db, [(db_post, before)])
         # Capture the updated content-facing bigrams in the same transaction
         # as the post row, then snapshot and commit once (single-commit
         # pattern).
@@ -556,24 +565,13 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
         await db.rollback()
         raise
 
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
-    # Only the draft/scheduled -> published transition notifies (see above).
-    # Stamp before dispatch so the fire-on-read sweep
-    # (maybe_notify_due_scheduled_posts) never re-announces this post — the
-    # stamp is the exactly-once guard shared by both fan-out paths.
-    if not was_visible and is_publicly_visible(db_post):
-        db_post.new_post_notified_at = utc_now_naive()
-        await db.commit()
-        # Re-load relationships inside the session loop before fan-out, which
-        # reads post.tags/series, and response serialization — async lazy load
-        # post-commit raises MissingGreenlet ( ).
-        db_post = await _reload_post_eager(db, db_post.id) or db_post
-        await record_new_post_notifications(db, db_post)
-        await dispatch_new_post(db, db_post, logger)
-        await dispatch_newsletter_new_post(db, db_post, logger)
+    # Only the transition into visibility fans out; the lifecycle helper's
+    # durable stamp keeps the fire-on-read sweep from ever re-announcing it.
+    after = post_lifecycle.capture_post_state(db_post)
+    if not before.visible and after.visible:
+        await post_lifecycle.announce_published_posts(db, [db_post])
     # Re-load relationships (tags/series/category) inside the session loop for
     # response serialization — async: post-commit lazy access raises
     # MissingGreenlet ( ).
@@ -693,17 +691,11 @@ async def restore_post_revision(
     if not target:
         raise ValueError("Revision not found")
 
-    # Same draft/scheduled -> published transition rule as create/update: a
-    # restore that makes the post publicly visible again (publish -> unpublish
-    # -> undo via history) must re-fan-out the new-post inbox rows + Web Push.
-    # Every other publish path fires it; restore was the silent miss, leaving
-    # followers un-notified on a legitimate republish.
-    was_visible = is_publicly_visible(db_post)
-    old_status = post_status(db_post)
+    before = post_lifecycle.capture_post_state(db_post)
 
     await _snapshot_revision(db, db_post)
     db_post.title = target.title
-    db_post.slug = target.slug
+    await post_lifecycle.apply_slug_change(db, db_post, target.slug)
     db_post.language = target.language
     db_post.content = target.content
     db_post.excerpt = target.excerpt
@@ -711,31 +703,27 @@ async def restore_post_revision(
     db_post.category_id = target.category_id
     db_post.series_id = target.series_id
     db_post.series_order = target.series_order
-    db_post.publish_at = target.publish_at
     db_post.pinned = bool(target.pinned)
-    db_post.published = bool(target.published)
+    post_lifecycle.apply_publish_transition(
+        db_post,
+        before_status=before.status,
+        published=bool(target.published),
+        publish_at_provided=True,
+        publish_at=target.publish_at,
+    )
     try:
-        if post_status(db_post) != old_status:
-            await revoke_post_preview_links(db, [db_post.id])
+        await post_lifecycle.revoke_stale_preview_links(db, [(db_post, before)])
         await replace_post_search_bigrams(db, db_post)
         await db.commit()
         await db.refresh(db_post)
     except IntegrityError as exc:
         await db.rollback()
         raise ValueError("Slug or unique constraint already exists") from exc
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
-    if not was_visible and is_publicly_visible(db_post):
-        # Exactly-once stamp, same as create/update: the
-        # fire-on-read sweep must never re-announce a post the restore path
-        # already announced.
-        db_post.new_post_notified_at = utc_now_naive()
-        await db.commit()
-        await record_new_post_notifications(db, db_post)
-        await dispatch_new_post(db, db_post, logger)
-        await dispatch_newsletter_new_post(db, db_post, logger)
+    after = post_lifecycle.capture_post_state(db_post)
+    if not before.visible and after.visible:
+        await post_lifecycle.announce_published_posts(db, [db_post])
     return db_post
 
 
@@ -759,9 +747,7 @@ async def delete_post(db: AsyncSession, post_id: int) -> bool:
     except IntegrityError as exc:
         await db.rollback()
         raise ValueError("Cannot delete post: it has dependent records") from exc
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
     return True
 
 

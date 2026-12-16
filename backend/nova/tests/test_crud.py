@@ -1301,7 +1301,7 @@ class TestCacheInteraction:
         )
 
         with (
-            patch("app.repositories.posts.clear_tags_cache") as mock_clear_tags,
+            patch("app.services.post_lifecycle.clear_tags_cache") as mock_clear_tags,
             patch.object(db_session, "commit", new_callable=AsyncMock),
             patch.object(db_session, "refresh", new_callable=AsyncMock),
         ):

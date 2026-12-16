@@ -1,4 +1,4 @@
-from app.services import admin as admin_service
+from app.services import post_lifecycle
 
 
 async def _create_post(client, auth_headers, *, slug: str, **overrides) -> int:
@@ -70,9 +70,9 @@ async def test_bulk_taxonomy_sets_and_clears_category_and_merges_tags(client, au
     )
 
     cache_calls: list[str] = []
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: cache_calls.append("posts"))
-    monkeypatch.setattr(admin_service, "clear_categories_cache", lambda: cache_calls.append("categories"))
-    monkeypatch.setattr(admin_service, "clear_tags_cache", lambda: cache_calls.append("tags"))
+    monkeypatch.setattr(post_lifecycle, "clear_posts_list_cache", lambda: cache_calls.append("posts"))
+    monkeypatch.setattr(post_lifecycle, "clear_categories_cache", lambda: cache_calls.append("categories"))
+    monkeypatch.setattr(post_lifecycle, "clear_tags_cache", lambda: cache_calls.append("tags"))
 
     # Duplicate ids and duplicate tag ids are normalized; setting category +
     # adding CSS + removing Rust applies to every selected post.
@@ -131,9 +131,9 @@ async def test_bulk_taxonomy_validation_errors_abort_without_writes(client, auth
         tags=["Python"],
     )
     cache_calls: list[str] = []
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: cache_calls.append("posts"))
-    monkeypatch.setattr(admin_service, "clear_categories_cache", lambda: cache_calls.append("categories"))
-    monkeypatch.setattr(admin_service, "clear_tags_cache", lambda: cache_calls.append("tags"))
+    monkeypatch.setattr(post_lifecycle, "clear_posts_list_cache", lambda: cache_calls.append("posts"))
+    monkeypatch.setattr(post_lifecycle, "clear_categories_cache", lambda: cache_calls.append("categories"))
+    monkeypatch.setattr(post_lifecycle, "clear_tags_cache", lambda: cache_calls.append("tags"))
 
     overlap = await _taxonomy(
         client,

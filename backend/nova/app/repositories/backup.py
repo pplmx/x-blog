@@ -10,13 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models
-from app.cache import (
-    clear_categories_cache,
-    clear_posts_list_cache,
-    clear_tags_cache,
-)
 from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.search_index import replace_post_search_bigrams
+from app.services import post_lifecycle
 from app.services.translations import TRANSLATION_GROUP_KEY_RE
 
 from ._base import _from_iso, _iso, utc_now_naive
@@ -150,6 +146,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     # in crud.py commits explicitly for exactly this reason. A mid-import
     # exception rolls back so no half-imported state survives.
     restored_post_ids: set[int] = set()
+    restore_changes: list[tuple[models.Post, post_lifecycle.PostState]] = []
+    announce_candidates: list[models.Post] = []
+    now = utc_now_naive()
     try:
         # Categories, tags, series — upsert by natural key, then flush so ids
         # exist for the post FK/relationship assignments below.
@@ -200,12 +199,14 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 continue
             post = post_by_slug.get(slug)
             created = post is None
+            before: post_lifecycle.PostState | None = None
             if post is None:
                 post = models.Post(slug=slug)
                 db.add(post)
                 post_by_slug[slug] = post
                 counts["posts_created"] += 1
             else:
+                before = post_lifecycle.capture_post_state(post)
                 counts["posts_updated"] += 1
             post.title = (item.get("title") or "Untitled")[:200]
             language = item.get("language")
@@ -229,9 +230,25 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 raise ValueError(f"Invalid translation_group_key: {raw_group!r}")
             post.content = item.get("content") or ""
             post.excerpt = item.get("excerpt")
-            post.published = bool(item.get("published", True))
             post.pinned = bool(item.get("pinned", False))
-            post.publish_at = _from_iso(item.get("publish_at"))
+            target_published = bool(item.get("published", True))
+            # A restored snapshot of an already-published post is not a
+            # draft->published transition (preserve its stored publish_at/None
+            # like created_at); restoring a draft/scheduled post to published
+            # does normalize publish_at through the shared rule.
+            before_status = before.status if before is not None else ("published" if target_published else "draft")
+            post_lifecycle.apply_publish_transition(
+                post,
+                before_status=before_status,
+                published=target_published,
+                publish_at_provided=True,
+                publish_at=_from_iso(item.get("publish_at")),
+                now=now,
+            )
+            if before is not None:
+                restore_changes.append((post, before))
+            if before is None or not before.visible:
+                announce_candidates.append(post)
             restored_created = _from_iso(item.get("created_at"))
             if restored_created is not None:
                 post.created_at = restored_created
@@ -300,6 +317,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         # "tracks forward only, no backfill" trend.
         if restored_post_ids:
             await db.execute(delete(models.PostViewsDaily).where(models.PostViewsDaily.post_id.in_(restored_post_ids)))
+        await post_lifecycle.revoke_stale_preview_links(db, restore_changes)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -310,12 +328,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         await db.rollback()
         raise
     # Restored content is live immediately, so every public cache the restore
-    # could have changed must be invalidated: posts lists + feeds + series
-    # (clear_posts_list_cache) and the category/tag enumeration (30-min TTL,
-    # otherwise a newly-restored category/tag could stay invisible for half an
-    # hour). Other write paths do exactly this; restore was the one bulk write
-    # that left the public read surface serving pre-restore data.
-    clear_posts_list_cache()
-    clear_categories_cache()
-    clear_tags_cache()
+    # could have changed is invalidated through the shared post lifecycle
+    # boundary, and every newly visible restored post gets the exactly-once
+    # publish fan-out the same as a freshly authored post.
+    post_lifecycle.invalidate_post_caches()
+    await post_lifecycle.announce_published_posts(db, announce_candidates)
     return counts

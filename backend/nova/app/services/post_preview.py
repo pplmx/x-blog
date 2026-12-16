@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,6 +56,8 @@ async def create_preview_link(
         post_id=post.id,
         jti=jti,
         status=preview_status,
+        language=post.language,
+        slug=post.slug,
         created_by_id=creator.id,
         creator_token_version=creator.token_version or 0,
         created_at=utc_now_naive(),
@@ -84,6 +86,14 @@ async def list_active_preview_links(
             .where(
                 models.PostPreviewLink.post_id == post.id,
                 models.PostPreviewLink.status == current_status,
+                or_(
+                    models.PostPreviewLink.language.is_(None),
+                    models.PostPreviewLink.language == post.language,
+                ),
+                or_(
+                    models.PostPreviewLink.slug.is_(None),
+                    models.PostPreviewLink.slug == post.slug,
+                ),
                 models.PostPreviewLink.revoked_at.is_(None),
                 models.PostPreviewLink.expires_at > utc_now_naive(),
                 auth.User.role.in_(auth.ADMIN_ROLES),
@@ -171,5 +181,9 @@ async def resolve_preview_link(db: AsyncSession, token: str) -> models.Post | No
         return None
     post = await posts_service.get_post(db, link.post_id)
     if post is None or post_status(post) != link.status:
+        return None
+    if link.language is not None and post.language != link.language:
+        return None
+    if link.slug is not None and post.slug != link.slug:
         return None
     return post

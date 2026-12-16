@@ -30,9 +30,6 @@ from app.dates import (
     inclusive_end_of_day,
     parse_bound,
 )
-from app.emailer import (
-    dispatch_newsletter_new_post,
-)
 from app.exceptions import (
     AppException,
     ErrorCode,
@@ -47,9 +44,6 @@ from app.image_validation import (
 )
 from app.repositories._base import (
     escape_like_pattern,
-    is_publicly_visible,
-    post_status,
-    revoke_post_preview_links,
     utc_now_naive,
 )
 from app.repositories.categories import (
@@ -63,9 +57,6 @@ from app.repositories.comments import (
 from app.repositories.comments import (
     dismiss_comment_flags as _dismiss_comment_flags,
 )
-from app.repositories.notifications import (
-    record_new_post_notifications,
-)
 from app.repositories.posts import (
     capture_post_revision,
     clone_post,
@@ -73,7 +64,6 @@ from app.repositories.posts import (
     delete_post,
     get_post_revision,
     get_post_revisions,
-    record_slug_redirect,
     restore_post_revision,
 )
 from app.repositories.settings import (
@@ -81,11 +71,11 @@ from app.repositories.settings import (
     upsert_site_setting,
 )
 from app.search_index import replace_post_search_bigrams
+from app.services import post_lifecycle
 from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
 )
-from app.webpush import dispatch_new_post
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +107,6 @@ __all__ = [
     "list_posts",
     "list_readers",
     "list_users",
-    "notify_post_published",
     "remove_user_avatar",
     "reply_comment",
     "restore_post_revision",
@@ -129,21 +118,6 @@ __all__ = [
     "upsert_site_setting",
     "utc_now_naive",
 ]
-
-
-async def notify_post_published(db, post, logger) -> None:
-    """Fan-out a post that just became publicly visible.
-
-    Shared by the admin editor's publish transition and the create/update
-    fan-out paths: stamp the exactly-once ``new_post_notified_at`` marker, then
-    dispatch the durable reader inbox rows, the Web Push payload, and the
-    newsletter email — best-effort fan-out that must never fail the publish.
-    """
-    post.new_post_notified_at = utc_now_naive()
-    await db.commit()
-    await record_new_post_notifications(db, post)
-    await dispatch_new_post(db, post, logger)
-    await dispatch_newsletter_new_post(db, post, logger)
 
 
 async def bulk_set_post_status(
@@ -161,7 +135,7 @@ async def bulk_set_post_status(
     after the commit so a fan-out failure cannot roll back a valid bulk write.
     """
     unique_ids = list(dict.fromkeys(ids))
-    # joinedload(tags): notify_post_published fans out to tag followers through
+    # joinedload(tags): the publish fan-out reaches tag followers through
     # post.tags; a lazy load inside that async path would raise MissingGreenlet
     # (swallowed as best-effort), silently skipping inbox/push/email fan-out.
     posts = (
@@ -180,38 +154,27 @@ async def bulk_set_post_status(
         raise ValueError(f"Post(s) not found: {missing}")
 
     now = utc_now_naive()
+    changes: list[tuple[models.Post, post_lifecycle.PostState]] = []
     newly_visible: list[models.Post] = []
-    changed_status_ids: list[int] = []
-    if target == "published":
-        for post in posts:
-            before_status = post_status(post)
-            was_visible = is_publicly_visible(post)
-            post.published = True
-            if not was_visible:
-                if post.publish_at is None or post.publish_at > now:
-                    post.publish_at = now
-                newly_visible.append(post)
-            if post_status(post) != before_status:
-                changed_status_ids.append(post.id)
-    else:
-        for post in posts:
-            before_status = post_status(post)
-            post.published = False
-            if post_status(post) != before_status:
-                changed_status_ids.append(post.id)
+    for post in posts:
+        before = post_lifecycle.capture_post_state(post)
+        post_lifecycle.apply_publish_transition(
+            post,
+            before_status=before.status,
+            published=(target == "published"),
+            now=now,
+        )
+        changes.append((post, before))
+        if not before.visible and post_lifecycle.capture_post_state(post).visible:
+            newly_visible.append(post)
 
-    if changed_status_ids:
-        await revoke_post_preview_links(db, changed_status_ids)
+    await post_lifecycle.revoke_stale_preview_links(db, changes)
     await db.commit()
-    clear_posts_list_cache()
-    clear_categories_cache()
-    clear_tags_cache()
+    post_lifecycle.invalidate_post_caches()
 
     for post in newly_visible:
         try:
-            # No db.refresh here: the session has expire_on_commit=False and
-            # refresh would drop the joinedloaded tags the fan-out needs.
-            await notify_post_published(db, post, logger)
+            await post_lifecycle.announce_published_posts(db, [post], logger)
         except Exception:  # fan-out is best-effort after commit
             logger.exception("bulk_post_publish_notify_failed", extra={"post_id": post.id})
 
@@ -302,9 +265,7 @@ async def bulk_update_post_taxonomy(
         await db.rollback()
         raise ValueError("taxonomy: could not apply bulk update") from exc
 
-    clear_posts_list_cache()
-    clear_categories_cache()
-    clear_tags_cache()
+    post_lifecycle.invalidate_post_caches()
     return {"updated": len(posts)}
 
 
@@ -332,12 +293,9 @@ async def update_post(
     if not post:
         raise AppException(ErrorCode.POST_NOT_FOUND, "Post not found", status_code=404)
 
-    # Notify on the draft/scheduled -> published transition made from the admin
-    # editor, matching the update_post fan-out (ate fan-out would silently
-    # skip every reader's durable inbox row + Web Push for editor-published
-    # posts — surfacing as "published but no one got notified").
-    was_visible = is_publicly_visible(post)
-    old_status = post_status(post)
+    # Capture the lifecycle state before any edits so the shared transition
+    # helpers own publish_at normalization, preview revocation, and fan-out.
+    before = post_lifecycle.capture_post_state(post)
 
     if data.get("language") is not None and data["language"] != post.language and post.translation_group_key:
         try:
@@ -353,16 +311,11 @@ async def update_post(
         post.language = data["language"]
     slug = data.get("slug")
     if slug is not None and slug != post.slug:
-        # Slug-change redirect: an old URL that was shared/indexed
-        # must keep pointing at this post after the rename (see record_*).
-        await record_slug_redirect(db, "post", post.slug, slug)
-        post.slug = slug
+        await post_lifecycle.apply_slug_change(db, post, slug)
     if data.get("content") is not None:
         post.content = data["content"]
     if data.get("excerpt") is not None:
         post.excerpt = data["excerpt"]
-    if data.get("published") is not None:
-        post.published = data["published"]
     if data.get("pinned") is not None:
         post.pinned = data["pinned"]
     if data.get("comments_enabled") is not None:
@@ -443,15 +396,16 @@ async def update_post(
             )
         post.tags = list(tags)
 
-    if "publish_at" in data:
-        post.publish_at = data["publish_at"]
-
-    if post_status(post) != old_status:
-        # A preview link minted before a publish/schedule/draft transition must
-        # not become valid again if the post later returns to the old status.
-        await revoke_post_preview_links(db, [post.id])
+    post_lifecycle.apply_publish_transition(
+        post,
+        before_status=before.status,
+        published=data.get("published"),
+        publish_at_provided="publish_at" in data,
+        publish_at=data.get("publish_at"),
+    )
 
     try:
+        await post_lifecycle.revoke_stale_preview_links(db, [(post, before)])
         await replace_post_search_bigrams(db, post)
         await db.commit()
     except IntegrityError as exc:
@@ -462,21 +416,13 @@ async def update_post(
     # This route updates fields directly (it doesn't use update_post), so
     # the capture is invoked here explicitly.
     await capture_post_revision(db, post)
-    clear_tags_cache()
-    clear_categories_cache()
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
-    # Transition into visibility (draft/scheduled -> published) must fan out
-    # the same inbox + push notifications the create/update paths do. The
-    # frontmost publish path is the admin editor's PUT /posts/{id}, which used
-    # to skip both — a follower/subscriber count that never moved.
-    if not was_visible and is_publicly_visible(post):
-        # Exactly-once stamp: this editor path fans out
-        # directly (it does not route through update_post), so it must set
-        # the same durable stamp the fire-on-read sweep (maybe_notify_due_...)
-        # checks — otherwise the first public read of a crossed scheduled post
-        # edited here would re-announce it.
-        await notify_post_published(db, post, logger)
+    # Transition into visibility (draft/scheduled -> published) fans out the
+    # same inbox + push + newsletter notifications as every other publish path.
+    after = post_lifecycle.capture_post_state(post)
+    if not before.visible and after.visible:
+        await post_lifecycle.announce_published_posts(db, [post], logger)
     return {"id": post.id, "language": post.language}
 
 

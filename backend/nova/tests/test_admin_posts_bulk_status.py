@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app import models
-from app.services import admin as admin_service
+from app.services import post_lifecycle
 
 
 async def _create_post(client, auth_headers, *, slug: str, **overrides) -> int:
@@ -44,10 +44,10 @@ async def _noop_notify(*_args, **_kwargs):
 
 async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, auth_headers, monkeypatch):
     calls: list[str] = []
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: calls.append("posts"))
-    monkeypatch.setattr(admin_service, "clear_categories_cache", lambda: calls.append("categories"))
-    monkeypatch.setattr(admin_service, "clear_tags_cache", lambda: calls.append("tags"))
-    monkeypatch.setattr(admin_service, "notify_post_published", _noop_notify)
+    monkeypatch.setattr(post_lifecycle, "clear_posts_list_cache", lambda: calls.append("posts"))
+    monkeypatch.setattr(post_lifecycle, "clear_categories_cache", lambda: calls.append("categories"))
+    monkeypatch.setattr(post_lifecycle, "clear_tags_cache", lambda: calls.append("tags"))
+    monkeypatch.setattr(post_lifecycle, "announce_published_posts", _noop_notify)
 
     category = await client.post("/api/categories", json={"name": "AI"}, headers=auth_headers)
     draft_id = await _create_post(
@@ -67,6 +67,7 @@ async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, 
         published=True,
         publish_at=future,
     )
+    calls.clear()
 
     response = await _bulk(client, auth_headers, [draft_id, published_id, scheduled_id], "published")
     assert response.status_code == 200, response.json()
@@ -126,7 +127,7 @@ async def test_bulk_publish_delivers_inbox_notification_to_tag_follower(client, 
 
 
 async def test_bulk_draft_preserves_content_and_taxonomy(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: None)
+    monkeypatch.setattr(post_lifecycle, "clear_posts_list_cache", lambda: None)
     category = await client.post("/api/categories", json={"name": "Design"}, headers=auth_headers)
     post_id = await _create_post(
         client,
@@ -151,8 +152,9 @@ async def test_bulk_draft_preserves_content_and_taxonomy(client, auth_headers, m
 
 async def test_bulk_status_missing_ids_abort_without_partial_changes(client, auth_headers, monkeypatch):
     cache_calls: list[bool] = []
-    monkeypatch.setattr(admin_service, "clear_posts_list_cache", lambda: cache_calls.append(True))
+    monkeypatch.setattr(post_lifecycle, "clear_posts_list_cache", lambda: cache_calls.append(True))
     post_id = await _create_post(client, auth_headers, slug="bulk-missing")
+    cache_calls.clear()
 
     response = await _bulk(client, auth_headers, [post_id, 999999], "published")
     assert response.status_code == 422

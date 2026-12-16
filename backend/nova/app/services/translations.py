@@ -17,8 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.cache import clear_posts_list_cache
 from app.repositories._base import is_publicly_visible, post_status
+from app.services import post_lifecycle
 
 TRANSLATION_GROUP_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -104,7 +104,7 @@ async def link_existing_translation(
         raise TranslationError("Translation group already contains a matching language") from exc
     await db.refresh(source)
     await db.refresh(target)
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
     return group_key
 
 
@@ -135,7 +135,7 @@ async def unlink_translation(db: AsyncSession, post: models.Post) -> None:
             other.translation_group_key = None
     await db.commit()
     await db.refresh(post)
-    clear_posts_list_cache()
+    post_lifecycle.invalidate_post_caches()
 
 
 async def cleanup_group_after_delete(
