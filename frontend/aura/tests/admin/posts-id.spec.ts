@@ -50,6 +50,7 @@ const {
 	mockUpdateAdminPost,
 	mockNotifyPushSubscribers,
 	mockFetchPostRevisions,
+	mockFetchPostRevisionDiff,
 	mockRestorePostRevision,
 	mockFetchPostViewsTrend,
 	mockAdminAuthors,
@@ -72,6 +73,7 @@ const {
 	mockUpdateAdminPost: vi.fn(),
 	mockNotifyPushSubscribers: vi.fn(),
 	mockFetchPostRevisions: vi.fn(),
+	mockFetchPostRevisionDiff: vi.fn(),
 	mockRestorePostRevision: vi.fn(),
 	mockFetchPostViewsTrend: vi.fn(),
 	mockAdminAuthors: vi.fn(),
@@ -101,6 +103,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	fetchAdminPostMarkdown: mockFetchAdminPostMarkdown,
 	updateAdminPost: mockUpdateAdminPost,
 	getPostRevisions: mockFetchPostRevisions,
+	getPostRevisionDiff: mockFetchPostRevisionDiff,
 	restorePostRevision: mockRestorePostRevision,
 	getAdminPostViewsTrend: mockFetchPostViewsTrend,
 }));
@@ -2257,6 +2260,7 @@ describe("Admin Post Editor Page", () => {
 		afterEach(() => {
 			vi.restoreAllMocks();
 			mockFetchPostRevisions.mockClear();
+			mockFetchPostRevisionDiff.mockClear();
 			mockRestorePostRevision.mockClear();
 		});
 
@@ -2300,6 +2304,128 @@ describe("Admin Post Editor Page", () => {
 			expect(mockRestorePostRevision).toHaveBeenCalledWith(1, 2); // newest revision id
 			expect(refreshFn).toHaveBeenCalled();
 			expect(wrapper.find('[data-testid="revision-message"]').text()).toContain("已恢复所选版本");
+		});
+
+		it("opens a revision diff, renders line classes and summary, and closes it", async () => {
+			mockFetchPostRevisionDiff.mockResolvedValue({
+				revision_id: 2,
+				against_revision_id: null,
+				added: 1,
+				removed: 1,
+				truncated: false,
+				lines: [
+					{ kind: "context", old_line: 1, new_line: 1, text: "keep" },
+					{ kind: "remove", old_line: 2, new_line: null, text: "old line" },
+					{ kind: "add", old_line: null, new_line: 2, text: "new line" },
+				],
+			});
+			const wrapper = await mountEdit();
+			await wrapper.find('[data-testid="revision-toggle"]').trigger("click");
+			await flushPromises();
+
+			const compareBtn = wrapper.findAll('[data-testid="revision-compare"]')[0];
+			expect(compareBtn.text()).toContain("与当前版本对比");
+			await compareBtn.trigger("click");
+			await flushPromises();
+
+			expect(mockFetchPostRevisionDiff).toHaveBeenCalledWith(1, 2);
+			const diff = wrapper.find('[data-testid="revision-diff"]');
+			expect(diff.exists()).toBe(true);
+			expect(wrapper.find('[data-testid="revision-diff-summary"]').text()).toContain("新增：1");
+			expect(wrapper.find('[data-testid="revision-diff-summary"]').text()).toContain("删除：1");
+
+			const lines = wrapper.findAll('[data-testid="revision-diff-line"]');
+			expect(lines).toHaveLength(3);
+			expect(lines[0].attributes("data-kind")).toBe("context");
+			expect(lines[0].classes()).toContain("diff-context");
+			expect(lines[1].attributes("data-kind")).toBe("remove");
+			expect(lines[1].classes()).toContain("diff-remove");
+			expect(lines[1].classes()).toContain("bg-red-50");
+			expect(lines[1].text()).toContain("-");
+			expect(lines[2].attributes("data-kind")).toBe("add");
+			expect(lines[2].classes()).toContain("diff-add");
+			expect(lines[2].classes()).toContain("bg-green-50");
+			expect(lines[2].text()).toContain("new line");
+
+			await wrapper.find('[data-testid="revision-diff-close"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="revision-diff"]').exists()).toBe(false);
+			expect(wrapper.findAll('[data-testid="revision-diff-line"]')).toHaveLength(0);
+			// Closing the diff leaves the revision list and restore action intact.
+			expect(wrapper.findAll('[data-testid="revision-row"]')).toHaveLength(2);
+		});
+
+		it("shows a loading state while the revision diff is fetched", async () => {
+			const gate = Promise.withResolvers<any>();
+			mockFetchPostRevisionDiff.mockReturnValue(gate.promise);
+			const wrapper = await mountEdit();
+			await wrapper.find('[data-testid="revision-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.findAll('[data-testid="revision-compare"]')[0].trigger("click");
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="revision-diff-loading"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="revision-diff-loading"]').text()).toContain(
+				"正在加载差异",
+			);
+
+			gate.resolve({
+				revision_id: 2,
+				against_revision_id: null,
+				added: 0,
+				removed: 0,
+				truncated: false,
+				lines: [],
+			});
+			await flushPromises();
+			expect(wrapper.find('[data-testid="revision-diff-loading"]').exists()).toBe(false);
+			expect(wrapper.find('[data-testid="revision-diff-empty"]').text()).toContain("内容没有变化");
+		});
+
+		it("shows the revision diff error state", async () => {
+			mockFetchPostRevisionDiff.mockRejectedValue(new Error("diff down"));
+			const wrapper = await mountEdit();
+			await wrapper.find('[data-testid="revision-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.findAll('[data-testid="revision-compare"]')[0].trigger("click");
+			await flushPromises();
+
+			const error = wrapper.find('[data-testid="revision-diff-error"]');
+			expect(error.exists()).toBe(true);
+			expect(error.attributes("role")).toBe("alert");
+			expect(error.text()).toContain("加载差异失败");
+		});
+
+		it("surfaces the backend detail when revision diff fails", async () => {
+			mockFetchPostRevisionDiff.mockRejectedValue({ data: { detail: "Revision not found" } });
+			const wrapper = await mountEdit();
+			await wrapper.find('[data-testid="revision-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.findAll('[data-testid="revision-compare"]')[0].trigger("click");
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="revision-diff-error"]').text()).toContain(
+				"Revision not found",
+			);
+		});
+
+		it("shows a truncated diff notice", async () => {
+			mockFetchPostRevisionDiff.mockResolvedValue({
+				revision_id: 2,
+				against_revision_id: null,
+				added: 1200,
+				removed: 1,
+				truncated: true,
+				lines: [{ kind: "add", old_line: null, new_line: 1, text: "line 0" }],
+			});
+			const wrapper = await mountEdit();
+			await wrapper.find('[data-testid="revision-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.findAll('[data-testid="revision-compare"]')[0].trigger("click");
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="revision-diff-truncated"]').text()).toContain("已截断");
+			expect(wrapper.find('[data-testid="revision-diff-summary"]').text()).toContain("新增：1200");
 		});
 	});
 

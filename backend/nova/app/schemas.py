@@ -976,6 +976,31 @@ class PostRevisionDetail(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PostRevisionDiffLine(BaseModel):
+    """One line in a revision diff, with its 1-based position per side."""
+
+    kind: Literal["context", "add", "remove"]
+    old_line: int | None = None
+    new_line: int | None = None
+    text: str
+
+
+class PostRevisionDiff(BaseModel):
+    """Bounded line diff from a saved revision to the current post.
+
+    ``against_revision_id`` is None when the target is the live post; when
+    supplied, the target is another saved revision of the same post. The
+    payload carries only diff lines and counts, never unrelated post fields.
+    """
+
+    revision_id: int
+    against_revision_id: int | None = None
+    added: int
+    removed: int
+    truncated: bool = False
+    lines: list[PostRevisionDiffLine]
+
+
 class ArchiveEntry(BaseModel):
     """A single (year, month) bucket with its post count, for the archive index."""
 

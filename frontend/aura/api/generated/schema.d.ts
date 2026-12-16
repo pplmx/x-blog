@@ -1020,6 +1020,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/revisions/{revision_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Diff Post Revision
+         * @description Diff a saved revision forward to the live post (or another revision).
+         */
+        get: operations["admin_diff_post_revision_api_admin_posts__post_id__revisions__revision_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/revisions/{revision_id}/restore": {
         parameters: {
             query?: never;
@@ -7823,6 +7843,48 @@ export interface components {
             title: string;
         };
         /**
+         * PostRevisionDiff
+         * @description Bounded line diff from a saved revision to the current post.
+         *
+         *     ``against_revision_id`` is None when the target is the live post; when
+         *     supplied, the target is another saved revision of the same post. The
+         *     payload carries only diff lines and counts, never unrelated post fields.
+         */
+        PostRevisionDiff: {
+            /** Added */
+            added: number;
+            /** Against Revision Id */
+            against_revision_id?: number | null;
+            /** Lines */
+            lines: components["schemas"]["PostRevisionDiffLine"][];
+            /** Removed */
+            removed: number;
+            /** Revision Id */
+            revision_id: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /**
+         * PostRevisionDiffLine
+         * @description One line in a revision diff, with its 1-based position per side.
+         */
+        PostRevisionDiffLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "context" | "add" | "remove";
+            /** New Line */
+            new_line?: number | null;
+            /** Old Line */
+            old_line?: number | null;
+            /** Text */
+            text: string;
+        };
+        /**
          * PostRevisionSummary
          * @description A lightweight row in the version-history list.
          */
@@ -11393,6 +11455,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostRevisionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_diff_post_revision_api_admin_posts__post_id__revisions__revision_id__diff_get: {
+        parameters: {
+            query?: {
+                against_revision_id?: number | null;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRevisionDiff"];
                 };
             };
             /** @description Validation Error */

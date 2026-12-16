@@ -16,6 +16,7 @@ import {
 	getAdminPost,
 	getAdminPosts,
 	getAdminPostViewsTrend,
+	getPostRevisionDiff,
 	getPostRevisions,
 	listPostPreviewLinks,
 	restorePostRevision,
@@ -122,6 +123,21 @@ describe("admin post command", () => {
 		await getPostRevisions(42);
 
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/revisions");
+	});
+
+	it("fetches a revision diff against the current post", async () => {
+		await getPostRevisionDiff(42, 7);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/revisions/7/diff");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.query).toBeUndefined();
+	});
+
+	it("fetches a revision diff against another revision", async () => {
+		await getPostRevisionDiff(42, 7, 6);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/revisions/7/diff");
+		expect(commandCalls[0].options.query).toEqual({ against_revision_id: 6 });
 	});
 
 	it("restores a revision with POST", async () => {

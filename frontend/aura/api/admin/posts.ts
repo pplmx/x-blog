@@ -16,6 +16,10 @@ type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
 
+export type PostRevisionDiff = Schema<"PostRevisionDiff">;
+
+export type PostRevisionDiffLine = Schema<"PostRevisionDiffLine">;
+
 export type AdminPostImportPreview = Schema<"PostImportPreview">;
 
 export type AdminPostBatchStatusResponse = Schema<"AdminPostBatchStatusResponse">;
@@ -145,6 +149,20 @@ export type PostViewsTrend = Schema<"PostViewsTrendResponse">;
 /** The last `days` days of views for one post (admin only). */
 export function getAdminPostViewsTrend(postId: number, days: number = 30): Promise<PostViewsTrend> {
 	return command<PostViewsTrend>(`/api/admin/stats/views/posts/${postId}?days=${days}`, {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Diff a saved revision against the live post (or another revision). */
+export function getPostRevisionDiff(
+	id: number,
+	revisionId: number,
+	againstRevisionId?: number,
+): Promise<PostRevisionDiff> {
+	return command<PostRevisionDiff>(`/api/admin/posts/${id}/revisions/${revisionId}/diff`, {
+		...(againstRevisionId !== undefined
+			? { query: { against_revision_id: againstRevisionId } }
+			: {}),
 		headers: adminAuthHeaders(),
 	});
 }

@@ -6,6 +6,7 @@ import type {
 	PostCreate,
 	PostForm,
 	PostPreviewLinkSummary,
+	PostRevisionDiff,
 	PostRevisionSummary,
 	PostUpdate,
 	PostViewsTrend,
@@ -16,6 +17,7 @@ import {
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
+	getPostRevisionDiff,
 	getPostRevisions,
 	linkPostTranslation,
 	listPostPreviewLinks,
@@ -384,6 +386,14 @@ const restoringId = ref<number | null>(null);
 const revisionMessage = ref<string | null>(null);
 // Mirrors notifyFailed: green for restore success, red for a failed restore.
 const revisionFailed = ref(false);
+const diffOpen = ref(false);
+const diffLoading = ref(false);
+const diffError = ref<string | null>(null);
+const diffRevisionId = ref<number | null>(null);
+const revisionDiff = ref<PostRevisionDiff | null>(null);
+// Guards stale compare responses when the admin closes or switches revisions
+// before an earlier request settles.
+let diffRequestSeq = 0;
 
 // Unsaved-changes guard state. Declared before the postData
 // watch below, whose immediate:true callback needs loadedSnapshot at setup time.
@@ -1029,15 +1039,49 @@ function formatApiTime(iso: string): string {
 	return d ? d.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US") : iso;
 }
 
+/** Close the revision diff view and invalidate any in-flight compare. */
+function closeRevisionDiff() {
+	diffRequestSeq += 1;
+	diffOpen.value = false;
+	diffLoading.value = false;
+	diffError.value = null;
+	diffRevisionId.value = null;
+	revisionDiff.value = null;
+}
+
 /** Open/close the version-history panel (lazily loads on first open). */
 async function toggleRevisions() {
 	if (revisionsOpen.value) {
 		revisionsOpen.value = false;
+		closeRevisionDiff();
 		return;
 	}
 	revisionsOpen.value = true;
 	revisionMessage.value = null;
 	await loadRevisions();
+}
+
+/** Compare a saved revision against the live post's saved content. */
+async function handleCompareRevision(revId: number) {
+	const id = currentPostId.value;
+	if (id === null) return;
+	const seq = ++diffRequestSeq;
+	diffOpen.value = true;
+	diffRevisionId.value = revId;
+	diffLoading.value = true;
+	diffError.value = null;
+	revisionDiff.value = null;
+	try {
+		const result = await getPostRevisionDiff(id, revId);
+		if (seq !== diffRequestSeq) return;
+		revisionDiff.value = result;
+	} catch (err) {
+		if (seq !== diffRequestSeq) return;
+		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
+		diffError.value = typeof detail === "string" ? detail : t("admin.postEdit.revisionDiffError");
+	} finally {
+		if (seq === diffRequestSeq) diffLoading.value = false;
+	}
 }
 
 /** Restore a saved revision as the live post, then reload the form. */
@@ -1061,6 +1105,7 @@ async function handleRestoreRevision(revId: number) {
 		await restorePostRevision(id, revId);
 		revisionMessage.value = t("admin.postEdit.revisionRestored");
 		revisionFailed.value = false;
+		closeRevisionDiff();
 		// Re-fetch the live post so the form reflects the restored state.
 		await postRefresh();
 		// Refresh the history list (restore also snapshots the pre-restore state).
@@ -1380,29 +1425,146 @@ function handleFileInput(e: Event) {
 									{{ formatApiTime(rev.created_at) }}
 								</p>
 							</div>
-							<button
-								type="button"
-								:disabled="restoringId !== null"
-								class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium transition-colors disabled:opacity-50"
-								:class="
-									restoringId === rev.id
-										? 'text-gray-400'
-										: 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20'
-								"
-								@click="handleRestoreRevision(rev.id)"
-							>
-								<Icon
-									:icon="restoringId === rev.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
-									class="w-3.5 h-3.5"
-									:class="{ 'animate-spin': restoringId === rev.id }"
-								/>
-								{{ t("admin.postEdit.revisionRestore") }}
-							</button>
+							<div class="flex shrink-0 items-center gap-1">
+								<button
+									type="button"
+									data-testid="revision-compare"
+									:disabled="diffLoading && diffRevisionId === rev.id"
+									class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50"
+									@click="handleCompareRevision(rev.id)"
+								>
+									<Icon icon="lucide:git-compare" class="w-3.5 h-3.5" />
+									{{ t("admin.postEdit.revisionCompare") }}
+								</button>
+								<button
+									type="button"
+									:disabled="restoringId !== null"
+									class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium transition-colors disabled:opacity-50"
+									:class="
+										restoringId === rev.id
+											? 'text-gray-400'
+											: 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20'
+									"
+									@click="handleRestoreRevision(rev.id)"
+								>
+									<Icon
+										:icon="restoringId === rev.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
+										class="w-3.5 h-3.5"
+										:class="{ 'animate-spin': restoringId === rev.id }"
+									/>
+									{{ t("admin.postEdit.revisionRestore") }}
+								</button>
+							</div>
 						</li>
 					</ul>
 					<p v-else class="text-sm text-gray-500 dark:text-gray-400">
 						{{ t("admin.postEdit.revisionEmpty") }}
 					</p>
+
+					<div
+						v-if="diffOpen"
+						data-testid="revision-diff"
+						class="mt-3 overflow-hidden rounded-xl border border-blue-100 bg-white dark:border-blue-900/40 dark:bg-gray-900"
+					>
+						<div
+							class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800"
+						>
+							<div class="min-w-0">
+								<p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
+									{{ t("admin.postEdit.revisionDiffTitle") }}
+								</p>
+								<div
+									v-if="revisionDiff"
+									data-testid="revision-diff-summary"
+									class="mt-0.5 flex items-center gap-3 text-xs font-medium"
+								>
+									<span class="text-green-600 dark:text-green-400">
+										{{ t("admin.postEdit.revisionDiffAdded", { n: revisionDiff.added }) }}
+									</span>
+									<span class="text-red-600 dark:text-red-400">
+										{{ t("admin.postEdit.revisionDiffRemoved", { n: revisionDiff.removed }) }}
+									</span>
+								</div>
+							</div>
+							<button
+								type="button"
+								data-testid="revision-diff-close"
+								class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+								@click="closeRevisionDiff"
+							>
+								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+								{{ t("common.action.close") }}
+							</button>
+						</div>
+						<div
+							v-if="diffLoading"
+							data-testid="revision-diff-loading"
+							class="flex items-center gap-2 px-4 py-3 text-sm text-gray-500"
+						>
+							<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+							{{ t("admin.postEdit.revisionDiffLoading") }}
+						</div>
+						<div
+							v-else-if="diffError"
+							data-testid="revision-diff-error"
+							role="alert"
+							class="px-4 py-3 text-sm text-red-600 dark:text-red-400"
+						>
+							{{ diffError }}
+						</div>
+						<template v-else-if="revisionDiff">
+							<p
+								v-if="revisionDiff.truncated"
+								data-testid="revision-diff-truncated"
+								class="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+							>
+								{{ t("admin.postEdit.revisionDiffTruncated") }}
+							</p>
+							<p
+								v-if="revisionDiff.lines.length === 0"
+								data-testid="revision-diff-empty"
+								class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
+							>
+								{{ t("admin.postEdit.revisionDiffEmpty") }}
+							</p>
+							<div v-else class="overflow-x-auto font-mono text-xs leading-5">
+								<div
+									v-for="(line, index) in revisionDiff.lines"
+									:key="index"
+									data-testid="revision-diff-line"
+									:data-kind="line.kind"
+									class="diff-line flex"
+									:class="[
+										`diff-${line.kind}`,
+										line.kind === 'add'
+											? 'bg-green-50 text-green-900 dark:bg-green-900/20 dark:text-green-200'
+											: line.kind === 'remove'
+												? 'bg-red-50 text-red-900 dark:bg-red-900/20 dark:text-red-200'
+												: 'text-gray-600 dark:text-gray-300',
+									]"
+								>
+									<span
+										class="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500"
+									>
+										{{ line.old_line ?? "" }}
+									</span>
+									<span
+										class="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500"
+									>
+										{{ line.new_line ?? "" }}
+									</span>
+									<span
+										class="w-4 shrink-0 select-none text-center text-gray-400 dark:text-gray-500"
+									>
+										{{ line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " " }}
+									</span>
+									<span class="min-w-0 whitespace-pre-wrap break-words px-1">{{
+										line.text || " "
+									}}</span>
+								</div>
+							</div>
+						</template>
+					</div>
 				</div>
 			</div>
 

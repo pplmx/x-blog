@@ -6615,6 +6615,100 @@
         "title": "PostRevisionDetail",
         "type": "object"
       },
+      "PostRevisionDiff": {
+        "description": "Bounded line diff from a saved revision to the current post.\n\n``against_revision_id`` is None when the target is the live post; when\nsupplied, the target is another saved revision of the same post. The\npayload carries only diff lines and counts, never unrelated post fields.",
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "against_revision_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against Revision Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PostRevisionDiffLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "revision_id": {
+            "title": "Revision Id",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision_id",
+          "added",
+          "removed",
+          "lines"
+        ],
+        "title": "PostRevisionDiff",
+        "type": "object"
+      },
+      "PostRevisionDiffLine": {
+        "description": "One line in a revision diff, with its 1-based position per side.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "context",
+              "add",
+              "remove"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Line"
+          },
+          "old_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Line"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "PostRevisionDiffLine",
+        "type": "object"
+      },
       "PostRevisionSummary": {
         "description": "A lightweight row in the version-history list.",
         "properties": {
@@ -13674,6 +13768,85 @@
           }
         ],
         "summary": "Admin Get Post Revision",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/revisions/{revision_id}/diff": {
+      "get": {
+        "description": "Diff a saved revision forward to the live post (or another revision).",
+        "operationId": "admin_diff_post_revision_api_admin_posts__post_id__revisions__revision_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Revision Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against_revision_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Against Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRevisionDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Diff Post Revision",
         "tags": [
           "admin"
         ]

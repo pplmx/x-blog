@@ -46,6 +46,7 @@ from app.schemas import (
     PostPreviewLinkRevokeAllResponse,
     PostPreviewLinkSummary,
     PostRevisionDetail,
+    PostRevisionDiff,
     PostRevisionSummary,
     PostUpdate,
     UploadImageMetadata,
@@ -56,6 +57,7 @@ from app.services import comment_blocklist as comment_blocklist_service
 from app.services import markdown_export, markdown_import
 from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
+from app.services import revision_diff as revision_diff_service
 from app.services import translations as translations_service
 
 logger = logging.getLogger(__name__)
@@ -1355,6 +1357,41 @@ async def admin_get_post_revision(
     if not revision:
         raise HTTPException(status_code=404, detail="Revision not found")
     return revision
+
+
+@router.get("/posts/{post_id}/revisions/{revision_id}/diff", response_model=PostRevisionDiff)
+async def admin_diff_post_revision(
+    post_id: IdInt,
+    revision_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    against_revision_id: Annotated[IdInt | None, Query()] = None,
+):
+    """Diff a saved revision forward to the live post (or another revision)."""
+    post = await db.get(models.Post, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    revision = await admin_service.get_post_revision(db, post_id, revision_id)
+    if not revision:
+        raise HTTPException(status_code=404, detail="Revision not found")
+
+    if against_revision_id is not None:
+        target = await admin_service.get_post_revision(db, post_id, against_revision_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Revision not found")
+        new_content = target.content
+    else:
+        new_content = post.content
+
+    result = revision_diff_service.diff_content(revision.content, new_content)
+    return PostRevisionDiff(
+        revision_id=revision_id,
+        against_revision_id=against_revision_id,
+        added=result["added"],
+        removed=result["removed"],
+        truncated=result["truncated"],
+        lines=result["lines"],
+    )
 
 
 @router.post("/posts/{post_id}/revisions/{revision_id}/restore", response_model=Post)
