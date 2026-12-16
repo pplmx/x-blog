@@ -62,6 +62,7 @@
 			"restoring": "恢复中…",
 			"restored": "恢复完成：{summary}",
 			"confirmRestore": "此操作将把所选备份恢复到当前博客，并覆盖同名的文章、分类、标签、系列、页面、重定向和站点设置。确定继续吗？",
+			"series": "系列",
 			"pages": "页面",
 			"redirects": "重定向",
 			"settings": "设置",

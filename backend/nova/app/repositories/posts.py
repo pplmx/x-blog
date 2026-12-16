@@ -193,6 +193,24 @@ async def get_post_by_slug(db: AsyncSession, slug: str) -> models.Post | None:
     )
 
 
+async def clear_stale_slug_redirect(db: AsyncSession, kind: str, slug: str) -> None:
+    """Drop a redirect whose old URL is about to become a live entity slug.
+
+    ``record_slug_redirect`` already removes such stale rows on rename; a
+    freshly created post/page/series reusing an old redirect's ``old_slug``
+    must do the same so the dead redirect cannot shadow the live entity or
+    revive if the entity is later hidden/deleted.
+    """
+    if not slug:
+        return
+    await db.execute(
+        delete(models.SlugRedirect).where(
+            models.SlugRedirect.kind == kind,
+            models.SlugRedirect.old_slug == slug,
+        )
+    )
+
+
 async def record_slug_redirect(db: AsyncSession, kind: str, old_slug: str, new_slug: str) -> None:
     """Capture an old slug -> new slug after a rename.
 
@@ -359,6 +377,7 @@ async def create_post(
     db_post.tags = tags
     db.add(db_post)
     try:
+        await clear_stale_slug_redirect(db, "post", post.slug)
         # Flush once so db_post.id is available, then capture the initial
         # revision in the SAME transaction as the post, and commit once. A
         # single commit keeps the unit test that mocks commit/refresh valid
@@ -440,6 +459,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
     db_post.tags = list(source.tags)
     db.add(db_post)
     try:
+        await clear_stale_slug_redirect(db, "post", slug)
         # Same single-commit shape as create_post: flush for the id, snapshot
         # the initial revision in the same transaction, commit once.
         await db.flush()

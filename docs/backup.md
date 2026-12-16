@@ -129,14 +129,19 @@ value fails the restore with 422.
   idempotent and does not duplicate threads. Parent comments are reconciled
   after all comments are inserted.
 - v1 snapshots remain restorable: omitted `pages`, `slug_redirects`, and
-  `site_settings` sections leave those tables untouched, and omitted post
-  `language`/`translation_group_key` fields preserve existing values instead of
-  silently clearing them.
-- **v2 restore validation happens before partial writes**: page slugs/titles/
-  timestamps, redirect kinds/slugs/duplicates/cycles, and setting keys/values
-  are validated first. Post language and translation-group assignments go
-  through the shared translation invariant checks; post lifecycle writes go
-  through the shared lifecycle helpers.
+  `site_settings` sections (or v2 keys carried by a v1 document) leave those
+  tables untouched, and omitted post `language`/`translation_group_key` fields
+  preserve existing values instead of silently clearing them.
+- **v2 restore validation happens before partial writes**: page entries require
+  `slug`/`title`/`content`/`published` and reject NUL/invalid slugs and bad
+  timestamps; redirects must use valid slugs, be one hop without cycles, and
+  must not use a live or restored entity slug as `old_slug`; setting keys/values
+  use the shared whitelist and boolean canonicalizer. Legacy categories/tags/
+  series/posts/comments are also validated for field types, lengths, NULs,
+  booleans, numeric counters, and comment-parent cycles before writes. Post
+  language and translation-group assignments go through the shared translation
+  invariant checks; post lifecycle writes go through the shared lifecycle
+  helpers.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
   comments, 2,000 pages, 20,000 slug redirects, and 500 site settings; larger
   payloads return 422.

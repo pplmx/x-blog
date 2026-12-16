@@ -291,7 +291,7 @@ class PageCreate(BaseModel):
     # lowercase-hyphen pattern so page URLs stay canonical and shareable.
     title: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
     slug: Annotated[NonNulStr, Field(max_length=200, pattern=SLUG_PATTERN.pattern)]
-    content: str = ""
+    content: Annotated[NonNulStr, Field(default="")]
     published: bool = False
 
     @field_validator("title", mode="before")
@@ -303,13 +303,21 @@ class PageCreate(BaseModel):
 class PageUpdate(BaseModel):
     title: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=200)]
     slug: Annotated[NonNulStr | None, Field(default=None, max_length=200, pattern=SLUG_PATTERN.pattern)]
-    content: str | None = None
+    content: Annotated[NonNulStr | None, Field(default=None)]
     published: bool | None = None
 
     @field_validator("title", mode="before")
     @classmethod
     def strip_title(cls, value: object) -> object:
         return _strip_blank(value) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self):
+        """Non-nullable page columns cannot be explicitly cleared via PATCH."""
+        for field_name in ("title", "slug", "content", "published"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} must not be null")
+        return self
 
 
 class PostBase(BaseModel):

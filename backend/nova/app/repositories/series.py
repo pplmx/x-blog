@@ -14,7 +14,7 @@ from app.cache import (
 )
 
 from ._base import _populate_post_metrics, utc_now_naive
-from .posts import record_slug_redirect
+from .posts import clear_stale_slug_redirect, record_slug_redirect
 
 
 async def get_series(db: AsyncSession, series_id: int) -> models.Series | None:
@@ -166,6 +166,7 @@ async def create_series(db: AsyncSession, data: schemas.SeriesCreate) -> models.
     )
     db.add(db_series)
     try:
+        await clear_stale_slug_redirect(db, "series", data.slug)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

@@ -81,6 +81,52 @@ async def test_unknown_slug_has_no_redirect_header(client):
     assert "x-redirect-to" not in resp.headers
 
 
+async def test_draft_post_redirect_target_does_not_leak_slug(client, auth_headers, db_session):
+    post = models.Post(title="Draft Rename", slug="draft-old", content="x", published=False)
+    db_session.add(post)
+    await db_session.commit()
+
+    update = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers={**auth_headers, "Content-Type": "application/json"},
+        json={"slug": "draft-new"},
+    )
+    assert update.status_code == 200
+
+    old = await client.get("/api/posts/draft-old")
+    assert old.status_code == 404
+    assert "x-redirect-to" not in old.headers
+    assert (await client.get("/api/posts/draft-new")).status_code == 404
+
+
+async def test_unpublished_page_redirect_target_does_not_leak_slug(client, auth_headers):
+    created = await client.post(
+        "/api/admin/pages",
+        json={"slug": "hidden-page-old", "title": "Privacy", "content": "x", "published": True},
+        headers=auth_headers,
+    )
+    pid = created.json()["id"]
+    assert (
+        await client.patch(
+            f"/api/admin/pages/{pid}",
+            json={"slug": "hidden-page-new"},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+    assert (
+        await client.patch(
+            f"/api/admin/pages/{pid}",
+            json={"published": False},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+
+    old = await client.get("/api/pages/hidden-page-old")
+    assert old.status_code == 404
+    assert "x-redirect-to" not in old.headers
+    assert (await client.get("/api/pages/hidden-page-new")).status_code == 404
+
+
 async def test_chain_collapses_when_a_slug_moves_again(db_session):
     """A->B then B->C must resolve A->C in one hop — old links never chain."""
     await record_slug_redirect(db_session, "post", "a", "b")
@@ -130,3 +176,37 @@ async def test_reusing_an_old_slug_drops_its_stale_redirect(db_session):
     assert await resolve_slug_redirect(db_session, "post", "c") == "a"
     rows = list((await db_session.execute(select(models.SlugRedirect))).scalars())
     assert {(row.old_slug, row.new_slug) for row in rows} == {("c", "a")}
+
+
+async def test_creating_entities_drops_stale_redirect_old_slugs(client, auth_headers, db_session):
+    headers = {**auth_headers, "Content-Type": "application/json"}
+    await record_slug_redirect(db_session, "page", "reuse-page", "old-page-target")
+    await record_slug_redirect(db_session, "post", "reuse-post", "old-post-target")
+    await record_slug_redirect(db_session, "series", "reuse-series", "old-series-target")
+    await db_session.commit()
+
+    assert (
+        await client.post(
+            "/api/admin/pages",
+            json={"slug": "reuse-page", "title": "Page", "content": "x", "published": True},
+            headers=headers,
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            "/api/admin/posts",
+            json={"slug": "reuse-post", "title": "Post", "content": "x", "published": True},
+            headers=headers,
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            "/api/series",
+            json={"slug": "reuse-series", "title": "Series"},
+            headers=headers,
+        )
+    ).status_code == 201
+
+    assert await resolve_slug_redirect(db_session, "page", "reuse-page") is None
+    assert await resolve_slug_redirect(db_session, "post", "reuse-post") is None
+    assert await resolve_slug_redirect(db_session, "series", "reuse-series") is None

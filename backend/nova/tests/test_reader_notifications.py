@@ -1051,3 +1051,62 @@ class TestMentionNotifications:
 
         assert await crud.resolve_mention_reader_ids(db_session, "plain text, no mentions") == []
         assert await crud.resolve_mention_reader_ids(db_session, "") == []
+
+
+async def test_rescheduled_post_fans_out_when_publish_at_passes(client, db_session, auth_headers):
+    from datetime import UTC, datetime, timedelta
+
+    from app import models
+    from app.repositories import maybe_notify_due_scheduled_posts
+
+    registration = await _register(client, email="resched@example.com")
+    assert registration.status_code == 201, registration.text
+    token = registration.json()["access_token"]
+    reader_id = registration.json()["reader"]["id"]
+    headers = _auth(token)
+
+    category = await client.post("/api/categories", json={"name": "Resched Cat"}, headers=auth_headers)
+    assert category.status_code == 201, category.text
+    cat_id = category.json()["id"]
+    follow = await client.put(f"/api/reader/me/categories/{cat_id}/follow", headers=headers)
+    assert follow.status_code in (200, 201), follow.text
+    db_session.add(models.ReaderNotificationPref(reader_id=reader_id))
+    await db_session.commit()
+
+    post = await client.post(
+        "/api/posts",
+        json={
+            "title": "Rescheduled fanout",
+            "slug": "resched-fanout",
+            "content": "body",
+            "published": True,
+            "category_id": cat_id,
+        },
+        headers=auth_headers,
+    )
+    assert post.status_code == 201, post.text
+    post_id = post.json()["id"]
+    assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 1
+
+    draft = await client.put(
+        f"/api/admin/posts/{post_id}",
+        json={"published": False},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert draft.status_code == 200, draft.text
+    future = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1)
+    scheduled = await client.put(
+        f"/api/admin/posts/{post_id}",
+        json={"published": True, "publish_at": future.isoformat()},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 1
+
+    row = await db_session.get(models.Post, post_id)
+    assert row is not None
+    row.publish_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=1)
+    await db_session.commit()
+    claimed = await maybe_notify_due_scheduled_posts(db_session)
+    assert claimed >= 1
+    assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 2

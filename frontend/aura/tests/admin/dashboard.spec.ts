@@ -1318,8 +1318,10 @@ describe("Admin Dashboard Page", () => {
 			const restoreFetch = vi.fn(() =>
 				Promise.resolve({
 					posts_created: 0,
+					posts_updated: 2,
 					categories: 0,
 					tags: 0,
+					series: 1,
 					comments_created: 0,
 					pages_created: 2,
 					pages_updated: 1,
@@ -1346,9 +1348,11 @@ describe("Admin Dashboard Page", () => {
 				expect.objectContaining({ method: "POST" }),
 			);
 			expect(wrapper.text()).toContain("恢复完成");
+			expect(wrapper.text()).toContain("系列 +1");
+			expect(wrapper.text()).toContain("文章总数 +0 更新 2");
 			expect(wrapper.text()).toContain("页面 +2 更新 1");
 			expect(wrapper.text()).toContain("重定向 +1");
-			expect(wrapper.text()).toContain("设置 +1");
+			expect(wrapper.text()).toContain("设置 1");
 			wrapper.unmount();
 		});
 

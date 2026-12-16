@@ -62,6 +62,7 @@
 			"restoring": "Restoring…",
 			"restored": "Restore complete: {summary}",
 			"confirmRestore": "This will restore the selected backup into the live blog and OVERWRITE existing posts, categories, tags, series, pages, redirects and site settings that match. Continue?",
+			"series": "Series",
 			"pages": "Pages",
 			"redirects": "Redirects",
 			"settings": "Settings",

@@ -85,7 +85,14 @@ async def restore_backup(
     """
     if len(data.posts) > MAX_RESTORE_POSTS:
         raise HTTPException(status_code=422, detail=f"Too many posts (max {MAX_RESTORE_POSTS})")
-    total_comments = sum(len(p.get("comments") or []) for p in data.posts)
+    total_comments = 0
+    for index, post in enumerate(data.posts):
+        comments = post.get("comments")
+        if comments is None:
+            continue
+        if not isinstance(comments, list):
+            raise HTTPException(status_code=422, detail=f"posts[{index}].comments must be a list")
+        total_comments += len(comments)
     if total_comments > MAX_RESTORE_COMMENTS:
         raise HTTPException(status_code=422, detail=f"Too many comments (max {MAX_RESTORE_COMMENTS})")
     if len(data.pages) > MAX_RESTORE_PAGES:

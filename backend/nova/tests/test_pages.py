@@ -129,6 +129,29 @@ async def test_admin_update_missing_page_404(client, auth_headers):
     assert resp.status_code == 404
 
 
+async def test_admin_update_rejects_explicit_null_fields(client, auth_headers):
+    pid = (
+        await _create(
+            client,
+            auth_headers,
+            slug="non-null-page",
+            title="Original",
+            content="body",
+            published=True,
+        )
+    ).json()["id"]
+    for field_name in ("title", "slug", "content", "published"):
+        resp = await client.patch(
+            f"/api/admin/pages/{pid}",
+            json={field_name: None},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 422, (field_name, resp.text)
+    page = (await client.get("/api/pages/non-null-page")).json()
+    assert page["title"] == "Original"
+    assert page["content"] == "body"
+
+
 async def test_admin_delete_removes_public_page(client, auth_headers):
     pid = (await _create(client, auth_headers, slug="changelog", title="Changelog", published=True)).json()["id"]
     assert (await client.get("/api/pages/changelog")).status_code == 200

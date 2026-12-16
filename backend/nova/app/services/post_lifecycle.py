@@ -116,13 +116,30 @@ def apply_publish_transition(
     if publish_at_provided:
         post.publish_at = normalize_publish_at(publish_at)
 
+    # Leaving visibility (draft or scheduled-for-future) starts a fresh
+    # notification cycle: clearing the stamp lets the scheduled sweep or a
+    # later republish announce this post again.
     if not post.published:
+        post.new_post_notified_at = None
         return
     explicit_future = publish_at_provided and post.publish_at is not None and post.publish_at > current_time
     if explicit_future:
+        post.new_post_notified_at = None
         return
-    if before_status != "published" and (post.publish_at is None or post.publish_at > current_time):
+    # Only an explicit publish request (published=True) may stamp a missing/
+    # future publish_at to now. A title/tag edit on an existing scheduled post
+    # passes published=None and must leave its schedule untouched.
+    if (
+        published is True
+        and before_status != "published"
+        and (post.publish_at is None or post.publish_at > current_time)
+    ):
         post.publish_at = current_time
+    publish_at = post.publish_at
+    if publish_at is not None and publish_at.tzinfo is not None:
+        publish_at = publish_at.astimezone(UTC).replace(tzinfo=None)
+    if publish_at is not None and publish_at > current_time:
+        post.new_post_notified_at = None
 
 
 async def apply_slug_change(db: AsyncSession, post: models.Post, new_slug: str | None) -> bool:

@@ -9,6 +9,7 @@ which both depend on this service.
 from __future__ import annotations
 
 from app.repositories.posts import (
+    clear_stale_slug_redirect,
     record_slug_redirect,
     resolve_slug_redirect,
 )
@@ -25,6 +26,7 @@ from app.repositories.series import (
 )
 
 __all__ = [
+    "clear_stale_slug_redirect",
     "create_series",
     "delete_series",
     "get_series_by_slug",

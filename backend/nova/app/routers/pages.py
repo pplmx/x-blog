@@ -54,15 +54,26 @@ async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depe
     result = await db.execute(select(models.Page).where(models.Page.slug == slug, models.Page.published.is_(True)))
     page = result.scalar_one_or_none()
     if not page:
-        # Slug-change redirect: a re-slugged page's old URL points
-        # at the canonical target.
+        # Slug-change redirect: a re-slugged page's old URL points at the
+        # canonical target, but only while that target is publicly readable —
+        # a hidden/draft target must not leak its slug through the redirect
+        # header (same no-oracle 404 as an unknown slug).
         redirect_target = await series_service.resolve_slug_redirect(db, "page", slug)
         if redirect_target:
-            raise HTTPException(
-                status_code=404,
-                detail="Page not found",
-                headers={"X-Redirect-To": f"/pages/{redirect_target}"},
-            )
+            visible_target = (
+                await db.execute(
+                    select(models.Page).where(
+                        models.Page.slug == redirect_target,
+                        models.Page.published.is_(True),
+                    )
+                )
+            ).scalar_one_or_none()
+            if visible_target:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Page not found",
+                    headers={"X-Redirect-To": f"/pages/{redirect_target}"},
+                )
         raise HTTPException(status_code=404, detail="Page not found")
     return conditional_json(
         schemas.PagePublic.model_validate(page).model_dump(mode="json"),
@@ -99,6 +110,7 @@ async def admin_create_page(
         raise HTTPException(status_code=409, detail="Slug already in use")
     page = models.Page(**page_in.model_dump())
     db.add(page)
+    await series_service.clear_stale_slug_redirect(db, "page", page.slug)
     await db.commit()
     await db.refresh(page)
     # A page write changes what the sitemap must list: the cached

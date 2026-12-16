@@ -325,7 +325,12 @@ function backupCounts(counts: Record<string, number>): string {
 	return [
 		`${t("admin.dashboard.stats.categories")} +${counts.categories ?? 0}`,
 		`${t("admin.dashboard.stats.tags")} +${counts.tags ?? 0}`,
-		`${t("admin.dashboard.stats.posts")} +${counts.posts_created ?? 0}`,
+		`${t("admin.dashboard.backup.series")} +${counts.series ?? 0}`,
+		withUpdated(
+			t("admin.dashboard.stats.posts"),
+			counts.posts_created ?? 0,
+			counts.posts_updated ?? 0,
+		),
 		withUpdated(
 			t("admin.dashboard.backup.pages"),
 			counts.pages_created ?? 0,
@@ -336,7 +341,7 @@ function backupCounts(counts: Record<string, number>): string {
 			counts.redirects_created ?? 0,
 			counts.redirects_updated ?? 0,
 		),
-		`${t("admin.dashboard.backup.settings")} +${counts.settings_restored ?? 0}`,
+		`${t("admin.dashboard.backup.settings")} ${counts.settings_restored ?? 0}`,
 		t("admin.dashboard.backup.commentsCreated", { count: counts.comments_created ?? 0 }) +
 			((counts.comments_skipped ?? 0) > 0
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`

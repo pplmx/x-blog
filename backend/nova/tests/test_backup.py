@@ -623,14 +623,26 @@ class TestBackupV2:
                     {"slug": "valid-page", "title": "Duplicate", "content": "body", "published": True},
                 ]
             },
-            {"pages": [{"slug": "Bad Slug", "title": "Bad", "content": "body"}]},
-            {"pages": [{"slug": "blank-title", "title": "   ", "content": "body"}]},
+            {"pages": [{"slug": "Bad Slug", "title": "Bad", "content": "body", "published": True}]},
+            {"pages": [{"slug": "blank-title", "title": "   ", "content": "body", "published": True}]},
+            {"pages": [{"slug": "incomplete-page", "title": "Only title"}]},
+            {
+                "pages": [
+                    {
+                        "slug": "nul-page",
+                        "title": "NUL",
+                        "content": "a\u0000b",
+                        "published": True,
+                    }
+                ]
+            },
             {
                 "pages": [
                     {
                         "slug": "bad-timestamp",
                         "title": "Bad TS",
                         "content": "body",
+                        "published": True,
                         "created_at": "not-a-date",
                     }
                 ]
@@ -649,6 +661,17 @@ class TestBackupV2:
                 ]
             },
             {"slug_redirects": [{"kind": "tag", "old_slug": "old", "new_slug": "new"}]},
+            {"slug_redirects": [{"kind": "page", "old_slug": "Bad Slug", "new_slug": "new"}]},
+            {"slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "../admin"}]},
+            {"slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "line\nbreak"}]},
+            {"slug_redirects": [{"kind": "post", "old_slug": "old", "new_slug": "123"}]},
+            {
+                "slug_redirects": [
+                    {"kind": "page", "old_slug": "a", "new_slug": "b"},
+                    {"kind": "page", "old_slug": "b", "new_slug": "c"},
+                ]
+            },
+            {"slug_redirects": [{"kind": "page", "old_slug": "valid-page", "new_slug": "terms"}]},
             {"site_settings": [{"key": "unknown_setting", "value": "true"}]},
             {"site_settings": [{"key": "auto_approve_reader_comments", "value": "banana"}]},
             {
@@ -718,3 +741,201 @@ class TestBackupV2:
         response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
         assert response.status_code == 422, response.text
         assert "Too many" in response.json()["error"]["message"]
+
+    async def test_v2_restore_rejects_existing_stale_redirect_colliding_with_restored_page(
+        self, client, db_session, auth_headers
+    ):
+        db_session.add(models.SlugRedirect(kind="page", old_slug="privacy", new_slug="terms"))
+        await db_session.flush()
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "pages": [
+                {
+                    "slug": "privacy",
+                    "title": "Privacy",
+                    "content": "body",
+                    "published": True,
+                }
+            ],
+        }
+        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert response.status_code == 422, response.text
+        assert "conflicts with a restored page slug" in response.json()["error"]["message"]
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
+        redirects = list((await db_session.execute(select(models.SlugRedirect))).scalars())
+        assert [(row.kind, row.old_slug, row.new_slug) for row in redirects] == [("page", "privacy", "terms")]
+
+    async def test_v1_restore_ignores_v2_sections_and_legacy_self_loop(self, client, db_session, auth_headers):
+        db_session.add(models.SlugRedirect(kind="page", old_slug="loop", new_slug="loop"))
+        await db_session.flush()
+        payload = {
+            "format": "x-blog-backup",
+            "version": 1,
+            "pages": [
+                {
+                    "slug": "ignored-page",
+                    "title": "Ignored",
+                    "content": "body",
+                    "published": True,
+                }
+            ],
+            "slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "new"}],
+            "site_settings": [{"key": "unknown_setting", "value": "true"}],
+            "posts": [],
+        }
+        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        counts = response.json()
+        assert counts["pages_created"] == counts["redirects_created"] == 0
+        assert counts["settings_restored"] == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 0
+        redirects = list((await db_session.execute(select(models.SlugRedirect))).scalars())
+        assert [(row.kind, row.old_slug, row.new_slug) for row in redirects] == [("page", "loop", "loop")]
+
+    async def test_v2_restore_preserves_unrelated_singleton_translation_group(self, client, db_session, auth_headers):
+        group_key = translations_service.new_translation_group_key()
+        post = await _create_post(db_session, "waiting-for-translation")
+        post.translation_group_key = group_key
+        await db_session.commit()
+
+        response = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "singleton-restore-page",
+                        "title": "Page",
+                        "content": "body",
+                        "published": True,
+                    }
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        db_session.expire_all()
+        restored = (
+            (await db_session.execute(select(models.Post).where(models.Post.slug == "waiting-for-translation")))
+            .scalars()
+            .one()
+        )
+        assert restored.translation_group_key == group_key
+
+    async def test_backup_roundtrip_after_slug_reuse_succeeds(self, client, auth_headers):
+        content_type = {**auth_headers, "Content-Type": "application/json"}
+        first = await client.post(
+            "/api/admin/posts",
+            json={"title": "First", "slug": "reuse-old", "content": "x", "published": True},
+            headers=content_type,
+        )
+        assert first.status_code == 201, first.text
+        post_id = first.json()["id"]
+        renamed = await client.put(
+            f"/api/admin/posts/{post_id}",
+            json={"slug": "reuse-new"},
+            headers=content_type,
+        )
+        assert renamed.status_code == 200, renamed.text
+        second = await client.post(
+            "/api/admin/posts",
+            json={"title": "Second", "slug": "reuse-old", "content": "y", "published": True},
+            headers=content_type,
+        )
+        assert second.status_code == 201, second.text
+
+        snapshot_response = await client.get("/api/admin/backup", headers=auth_headers)
+        assert snapshot_response.status_code == 200
+        snapshot = snapshot_response.json()
+        assert snapshot["slug_redirects"] == []
+        restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+
+    @pytest.mark.parametrize(
+        "patch",
+        [
+            {"posts": [{"slug": "comments-not-list", "title": "X", "comments": 1}]},
+            {"posts": [{"slug": 123, "title": "X"}]},
+            {"posts": [{"slug": "bad-title", "title": 123}]},
+            {"posts": [{"slug": "bad-nul", "title": "X", "content": "a\u0000b"}]},
+            {"posts": [{"slug": "long-title", "title": "x" * 201}]},
+            {"posts": [{"slug": "bad-bool", "title": "X", "published": "false"}]},
+            {"categories": [{"name": 123}]},
+            {"tags": [{"name": 123}]},
+            {"series": [{"slug": "no-title"}]},
+            {
+                "posts": [
+                    {
+                        "slug": "bad-parent",
+                        "title": "X",
+                        "published": True,
+                        "comments": [{"nickname": "a", "content": "x", "parent_ordinal": []}],
+                    }
+                ]
+            },
+            {
+                "posts": [
+                    {
+                        "slug": "self-parent",
+                        "title": "X",
+                        "published": True,
+                        "comments": [{"nickname": "a", "content": "x", "parent_ordinal": 0}],
+                    }
+                ]
+            },
+            {
+                "posts": [
+                    {
+                        "slug": "cycle-parent",
+                        "title": "X",
+                        "published": True,
+                        "comments": [
+                            {"nickname": "a", "content": "x", "parent_ordinal": 1},
+                            {"nickname": "b", "content": "y", "parent_ordinal": 0},
+                        ],
+                    }
+                ]
+            },
+            {
+                "posts": [
+                    {
+                        "slug": "bad-nickname",
+                        "title": "X",
+                        "published": True,
+                        "comments": [{"nickname": 42, "content": "x"}],
+                    }
+                ]
+            },
+            {
+                "posts": [
+                    {
+                        "slug": "long-import-key",
+                        "title": "X",
+                        "published": True,
+                        "comments": [{"nickname": "a", "content": "x", "import_key": "k" * 101}],
+                    }
+                ]
+            },
+        ],
+    )
+    async def test_restore_rejects_malformed_content_entries(self, client, db_session, auth_headers, patch):
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "pages": [
+                {
+                    "slug": "should-not-write",
+                    "title": "No write",
+                    "content": "body",
+                    "published": True,
+                }
+            ],
+            **patch,
+        }
+        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert response.status_code == 422, response.text
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.Post))).scalar() == 0

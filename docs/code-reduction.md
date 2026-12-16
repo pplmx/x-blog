@@ -8,19 +8,19 @@ document records what is actually removable, what was removed, and why the
 
 Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`),
 re-measured at current HEAD after the post-lifecycle, translation-invariant,
-and backup-v2 changes:
+backup-v2, and global-review changes:
 
 | Area                                                            |   Lines |
 | --------------------------------------------------------------- | ------: |
-| Backend application (`backend/nova/app`)                        |  32,038 |
-| Backend tests (`backend/nova/tests`)                            |  43,386 |
-| Frontend app/components/composables/utils/api (excl. generated) |  43,357 |
-| Frontend tests (`frontend/aura/tests`)                          |  54,398 |
+| Backend application (`backend/nova/app`)                        |  32,355 |
+| Backend tests (`backend/nova/tests`)                            |  43,798 |
+| Frontend app/components/composables/utils/api (excl. generated) |  43,362 |
+| Frontend tests (`frontend/aura/tests`)                          |  54,402 |
 | Frontend e2e (`frontend/aura/e2e`)                              |   3,264 |
 | Generated OpenAPI + TS contract                                 |  37,540 |
 | Migrations                                                      |   4,496 |
-| Locales                                                         |   4,178 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 203,991 |
+| Locales                                                         |   4,180 |
+| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 204,729 |
 
 The frontend source row excludes `frontend/aura/api/generated/**` and
 `frontend/aura/api/openapi.json`, which are counted in the generated contract
@@ -123,7 +123,7 @@ Concrete counterexamples:
 - `app/routers/search.py` is three public endpoints and dozens of contract
   tests; removing it changes the API, so the OpenAPI drift gate and the
   frontend contract both fail.
-- The generated OpenAPI/TS files (37,501 lines) are build artifacts, not
+- The generated OpenAPI/TS files (37,540 lines) are build artifacts, not
   optional code: deleting them breaks the frontend type gate and `api-check`.
 
 A 50% cut is a **product-scope** decision (drop search, comments, reader

@@ -57,7 +57,7 @@ async def get_series(
         # Slug-change redirect: a re-slugged series' old URL points
         # at the canonical target so the web layer can emit a 301 (see posts).
         redirect_target = await series_service.resolve_slug_redirect(db, "series", slug)
-        if redirect_target:
+        if redirect_target and await series_service.get_series_by_slug(db, redirect_target):
             raise HTTPException(
                 status_code=404,
                 detail="Series not found",

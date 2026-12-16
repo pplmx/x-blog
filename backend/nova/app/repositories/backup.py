@@ -55,6 +55,9 @@ def _validated_pages(
     for index, item in enumerate(raw_pages):
         if not isinstance(item, dict):
             raise ValueError(f"pages[{index}] must be an object")
+        missing = [field for field in ("slug", "title", "content", "published") if field not in item]
+        if missing:
+            raise ValueError(f"pages[{index}] missing required field(s): {', '.join(missing)}")
         try:
             page = schemas.PageCreate.model_validate(item)
         except ValidationError as exc:
@@ -73,9 +76,35 @@ def _validated_pages(
     return validated
 
 
+def _valid_redirect_slug(kind: str, value: object) -> bool:
+    if not isinstance(value, str) or len(value) > 200:
+        return False
+    if schemas.SLUG_PATTERN.fullmatch(value) is None:
+        return False
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        return False
+    return not (kind == "post" and value.isascii() and value.isdigit())
+
+
+def _redirect_map_problem(mapping: dict[str, str], start: str) -> str | None:
+    seen: set[str] = set()
+    hops = 0
+    current = start
+    while current in mapping:
+        if current in seen:
+            return "cycle"
+        seen.add(current)
+        hops += 1
+        current = mapping[current]
+    return "chain" if hops > 1 else None
+
+
 def _validated_slug_redirects(
     raw_redirects: object,
     existing_rows: list[models.SlugRedirect],
+    *,
+    live_slugs: dict[str, set[str]],
+    snapshot_live_slugs: dict[str, set[str]],
 ) -> tuple[
     list[tuple[str, str, str, tuple[bool, datetime | None]]],
     dict[tuple[str, str], models.SlugRedirect],
@@ -83,8 +112,12 @@ def _validated_slug_redirects(
     if not isinstance(raw_redirects, list):
         raise ValueError("slug_redirects must be a list")
     existing_map = {(row.kind, row.old_slug): row for row in existing_rows}
-    final_map = {(row.kind, row.old_slug): row.new_slug for row in existing_rows}
+    existing_by_kind: dict[str, dict[str, str]] = {kind: {} for kind in _REDIRECT_KINDS}
+    for row in existing_rows:
+        if row.kind in _REDIRECT_KINDS:
+            existing_by_kind[row.kind][row.old_slug] = row.new_slug
     seen: set[tuple[str, str]] = set()
+    snapshot_by_kind: dict[str, set[str]] = {kind: set() for kind in _REDIRECT_KINDS}
     validated: list[tuple[str, str, str, tuple[bool, datetime | None]]] = []
     for index, item in enumerate(raw_redirects):
         if not isinstance(item, dict):
@@ -95,14 +128,20 @@ def _validated_slug_redirects(
         if not isinstance(kind, str) or kind not in _REDIRECT_KINDS:
             raise ValueError(f"slug_redirects[{index}] has unsupported kind: {kind!r}")
         for field_name, value in (("old_slug", old_slug), ("new_slug", new_slug)):
-            if not isinstance(value, str) or not value or value.strip() != value or len(value) > 200 or "\x00" in value:
+            if not _valid_redirect_slug(kind, value):
                 raise ValueError(f"slug_redirects[{index}].{field_name} is invalid")
+        assert isinstance(old_slug, str) and isinstance(new_slug, str)
         if old_slug == new_slug:
             raise ValueError(f"slug_redirects[{index}] would create a self-redirect")
         key = (kind, old_slug)
         if key in seen:
             raise ValueError(f"Duplicate slug redirect in snapshot: {kind}:{old_slug}")
+        if old_slug in live_slugs.get(kind, set()):
+            raise ValueError(
+                f"slug_redirects[{index}].old_slug conflicts with a live or restored {kind} slug: {old_slug}"
+            )
         seen.add(key)
+        snapshot_by_kind[kind].add(old_slug)
         validated.append(
             (
                 kind,
@@ -111,18 +150,31 @@ def _validated_slug_redirects(
                 _snapshot_datetime_field(item, "created_at", f"slug_redirects[{index}]"),
             )
         )
-        final_map[key] = new_slug
+
+    # An existing redirect whose old URL is restored as a live entity would
+    # shadow the live page/post/series (and leak the no-oracle draft route), so
+    # reject that restored/DB conflict before writing anything.
+    for row in existing_rows:
+        if (row.kind, row.old_slug) in seen:
+            continue
+        if row.old_slug in snapshot_live_slugs.get(row.kind, set()):
+            raise ValueError(
+                f"Existing slug redirect {row.kind}:{row.old_slug} conflicts with a restored {row.kind} slug"
+            )
+
+    final_by_kind = {kind: dict(mapping) for kind, mapping in existing_by_kind.items()}
+    for kind, old_slug, new_slug, _created in validated:
+        final_by_kind[kind][old_slug] = new_slug
 
     for kind in _REDIRECT_KINDS:
-        mapping = {old: new for (row_kind, old), new in final_map.items() if row_kind == kind}
-        for start in mapping:
-            seen_nodes: set[str] = set()
-            current = start
-            while current in mapping:
-                if current in seen_nodes:
-                    raise ValueError(f"Slug redirect cycle detected for kind {kind}")
-                seen_nodes.add(current)
-                current = mapping[current]
+        existing_mapping = existing_by_kind[kind]
+        final_mapping = final_by_kind[kind]
+        for start in final_mapping:
+            problem = _redirect_map_problem(final_mapping, start)
+            if problem is None:
+                continue
+            if start in snapshot_by_kind[kind] or _redirect_map_problem(existing_mapping, start) is None:
+                raise ValueError(f"Slug redirect {problem} detected for kind {kind}: {start}")
     return validated, existing_map
 
 
@@ -149,6 +201,154 @@ def _validated_site_settings(raw_settings: object) -> list[tuple[str, str]]:
         seen.add(key)
         validated.append((key, canonical))
     return validated
+
+
+def _checked_snapshot_text(
+    value: object,
+    field: str,
+    *,
+    max_len: int | None = None,
+    allow_none: bool = False,
+) -> str | None:
+    if value is None:
+        if allow_none:
+            return None
+        raise ValueError(f"{field} must not be null")
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    if "\x00" in value:
+        raise ValueError(f"{field} must not contain NUL characters")
+    if max_len is not None and len(value) > max_len:
+        raise ValueError(f"{field} must be at most {max_len} characters")
+    return value
+
+
+def _validate_optional_timestamp(item: dict, field: str, context: str) -> None:
+    if field in item:
+        _parse_snapshot_datetime(item.get(field), f"{context}.{field}")
+
+
+def _validate_named_entries(raw_entries: object, field: str, max_len: int) -> None:
+    if not isinstance(raw_entries, list):
+        raise ValueError(f"{field} must be a list")
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"{field}[{index}] must be an object")
+        name = item.get("name")
+        if name is not None:
+            _checked_snapshot_text(name, f"{field}[{index}].name", max_len=max_len)
+
+
+def _validate_series_entries(raw_entries: object) -> None:
+    if not isinstance(raw_entries, list):
+        raise ValueError("series must be a list")
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"series[{index}] must be an object")
+        raw_slug = item.get("slug")
+        if raw_slug is not None:
+            if not isinstance(raw_slug, str):
+                raise ValueError(f"series[{index}].slug must be a string")
+            if raw_slug.strip() and not _valid_redirect_slug("series", raw_slug.strip()):
+                raise ValueError(f"series[{index}].slug is invalid")
+        if item.get("title") is not None:
+            _checked_snapshot_text(item.get("title"), f"series[{index}].title", max_len=200)
+        if item.get("description") is not None:
+            _checked_snapshot_text(item.get("description"), f"series[{index}].description", max_len=2000)
+
+
+def _validate_comment_entries(comments: list, post_index: int) -> None:
+    parent_map: dict[int, int] = {}
+    for cindex, comment in enumerate(comments):
+        context = f"posts[{post_index}].comments[{cindex}]"
+        if not isinstance(comment, dict):
+            raise ValueError(f"{context} must be an object")
+        if comment.get("nickname") is not None:
+            _checked_snapshot_text(comment.get("nickname"), f"{context}.nickname", max_len=50)
+        if comment.get("email") is not None:
+            _checked_snapshot_text(comment.get("email"), f"{context}.email", max_len=100)
+        if comment.get("content") is not None:
+            _checked_snapshot_text(comment.get("content"), f"{context}.content")
+        if comment.get("ip_address") is not None:
+            _checked_snapshot_text(comment.get("ip_address"), f"{context}.ip_address", max_len=50)
+        if comment.get("import_key") is not None:
+            _checked_snapshot_text(comment.get("import_key"), f"{context}.import_key", max_len=100)
+        if comment.get("is_approved") is not None and not isinstance(comment.get("is_approved"), bool):
+            raise ValueError(f"{context}.is_approved must be a boolean")
+        _validate_optional_timestamp(comment, "reviewed_at", context)
+        _validate_optional_timestamp(comment, "created_at", context)
+        parent_ordinal = comment.get("parent_ordinal")
+        if parent_ordinal is not None:
+            if (
+                isinstance(parent_ordinal, bool)
+                or not isinstance(parent_ordinal, int)
+                or parent_ordinal < 0
+                or parent_ordinal >= len(comments)
+                or parent_ordinal == cindex
+            ):
+                raise ValueError(f"{context}.parent_ordinal is invalid")
+            parent_map[cindex] = parent_ordinal
+    for start in parent_map:
+        seen: set[int] = set()
+        current = start
+        while current in parent_map:
+            if current in seen:
+                raise ValueError(f"posts[{post_index}].comments parent_ordinal contains a cycle")
+            seen.add(current)
+            current = parent_map[current]
+
+
+def _validate_post_entries(raw_posts: object) -> None:
+    if not isinstance(raw_posts, list):
+        raise ValueError("posts must be a list")
+    for index, item in enumerate(raw_posts):
+        if not isinstance(item, dict):
+            raise ValueError(f"posts[{index}] must be an object")
+        raw_slug = item.get("slug")
+        if raw_slug is not None and not isinstance(raw_slug, str):
+            raise ValueError(f"posts[{index}].slug must be a string")
+        slug = raw_slug.strip() if isinstance(raw_slug, str) else ""
+        if slug and not _valid_redirect_slug("post", slug):
+            raise ValueError(f"posts[{index}].slug is invalid")
+        if item.get("title") is not None:
+            _checked_snapshot_text(item.get("title"), f"posts[{index}].title", max_len=200)
+        if item.get("content") is not None:
+            _checked_snapshot_text(item.get("content"), f"posts[{index}].content")
+        if item.get("excerpt") is not None:
+            _checked_snapshot_text(item.get("excerpt"), f"posts[{index}].excerpt", max_len=500)
+        if item.get("cover_image") is not None:
+            _checked_snapshot_text(item.get("cover_image"), f"posts[{index}].cover_image", max_len=500)
+        for bool_field in ("published", "pinned"):
+            if bool_field in item and not isinstance(item[bool_field], bool):
+                raise ValueError(f"posts[{index}].{bool_field} must be a boolean")
+        for int_field in ("views", "likes", "series_order"):
+            value = item.get(int_field)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+                raise ValueError(f"posts[{index}].{int_field} must be a non-negative integer")
+        for ref_field in ("category", "series"):
+            value = item.get(ref_field)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"posts[{index}].{ref_field} must be a string")
+        tags = item.get("tags")
+        if tags is not None:
+            if not isinstance(tags, list):
+                raise ValueError(f"posts[{index}].tags must be a list")
+            for tag in tags:
+                _checked_snapshot_text(tag, f"posts[{index}].tags", max_len=50)
+        for ts_field in ("publish_at", "created_at", "updated_at"):
+            _validate_optional_timestamp(item, ts_field, f"posts[{index}]")
+        comments = item.get("comments")
+        if comments is not None:
+            if not isinstance(comments, list):
+                raise ValueError(f"posts[{index}].comments must be a list")
+            _validate_comment_entries(comments, index)
+
+
+def _validate_restore_entries(payload: dict) -> None:
+    _validate_named_entries(payload.get("categories", []), "categories", 50)
+    _validate_named_entries(payload.get("tags", []), "tags", 50)
+    _validate_series_entries(payload.get("series", []))
+    _validate_post_entries(payload.get("posts", []))
 
 
 async def build_backup_snapshot(db: AsyncSession) -> dict:
@@ -319,16 +519,15 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         "comments_created": 0,
         "comments_skipped": 0,
     }
+    _validate_restore_entries(payload)
 
     # Validate the v2 entity collections before touching any table. A crafted
     # snapshot with a valid page followed by an invalid setting must fail with
-    # no partial page/setting writes.
-    validated_pages = _validated_pages(payload.get("pages", []))
-    existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
-    validated_redirects, redirect_by_key = _validated_slug_redirects(
-        payload.get("slug_redirects", []), existing_redirects
-    )
-    validated_settings = _validated_site_settings(payload.get("site_settings", []))
+    # no partial page/setting writes. v1 snapshots have no v2 sections and
+    # must leave pages/redirects/settings untouched even if extra keys appear.
+    is_v2 = version == 2
+    validated_pages = _validated_pages(payload.get("pages", [])) if is_v2 else []
+    validated_settings = _validated_site_settings(payload.get("site_settings", [])) if is_v2 else []
 
     # Pre-validate every post's language/translation-group assignment against
     # the existing blog and the rest of the snapshot before mutating anything.
@@ -336,13 +535,16 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         p.slug: p
         for p in list((await db.execute(select(models.Post).options(joinedload(models.Post.tags)))).unique().scalars())
     }
+    existing_post_slugs = set(post_by_slug)
     final_languages = {slug: post.language for slug, post in post_by_slug.items()}
     final_groups = {slug: post.translation_group_key for slug, post in post_by_slug.items()}
     prepared_posts: list[tuple[dict, str, str | None]] = []
+    snapshot_post_slugs: set[str] = set()
     for item in payload.get("posts", []):
         slug = (item.get("slug") or "").strip()
         if not slug:
             continue
+        snapshot_post_slugs.add(slug)
         existing = post_by_slug.get(slug)
         raw_language = item.get("language")
         if raw_language is None:
@@ -371,6 +573,48 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         )
     except translations_service.TranslationError as exc:
         raise ValueError("Restore conflicts with an existing translation group and language pairing") from exc
+
+    # Only normalize groups this restore can affect. A pages/settings-only
+    # restore or an unrelated post update must not strip a pre-existing
+    # singleton key (e.g. the first imported post waiting for its translation).
+    affected_group_keys: set[str] = {
+        group_key for _item, _language, group_key in prepared_posts if group_key is not None
+    }
+    for slug in snapshot_post_slugs:
+        existing_post = post_by_slug.get(slug)
+        if existing_post is not None and existing_post.translation_group_key:
+            affected_group_keys.add(existing_post.translation_group_key)
+
+    validated_redirects: list[tuple[str, str, str, tuple[bool, datetime | None]]] = []
+    redirect_by_key: dict[tuple[str, str], models.SlugRedirect] = {}
+    if is_v2:
+        existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
+        existing_page_slugs = set((await db.execute(select(models.Page.slug))).scalars())
+        existing_series_slugs = set((await db.execute(select(models.Series.slug))).scalars())
+        snapshot_page_slugs = {page.slug for page, _created, _updated in validated_pages}
+        snapshot_series_slugs = {
+            slug
+            for item in payload.get("series", [])
+            if isinstance(item, dict)
+            for raw_slug in [item.get("slug")]
+            if isinstance(raw_slug, str) and (slug := raw_slug.strip())
+        }
+        snapshot_live_slugs = {
+            "page": snapshot_page_slugs,
+            "series": snapshot_series_slugs,
+            "post": snapshot_post_slugs,
+        }
+        live_slugs = {
+            "page": existing_page_slugs | snapshot_page_slugs,
+            "series": existing_series_slugs | snapshot_series_slugs,
+            "post": existing_post_slugs | snapshot_post_slugs,
+        }
+        validated_redirects, redirect_by_key = _validated_slug_redirects(
+            payload.get("slug_redirects", []),
+            existing_redirects,
+            live_slugs=live_slugs,
+            snapshot_live_slugs=snapshot_live_slugs,
+        )
 
     # The whole import must COMMIT: get_db closes the session without committing
     # (a bare db.close() rolls back the pending transaction), so flush-only work
@@ -410,11 +654,15 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 continue
             series = series_by_slug.get(slug)
             if series is None:
-                series = models.Series(slug=slug)
+                title = item.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    raise ValueError(f"series {slug!r} requires a title")
+                series = models.Series(slug=slug, title=title.strip())
                 db.add(series)
                 series_by_slug[slug] = series
                 counts["series"] += 1
-            series.title = item.get("title") or series.title
+            else:
+                series.title = item.get("title") or series.title
             series.description = item.get("description")
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
@@ -534,7 +782,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         for post, _item in post_records:
             if post.id is not None:
                 restored_post_ids.add(post.id)
-        await translations_service.clear_singleton_groups(db)
+        await translations_service.clear_singleton_groups(db, affected_group_keys)
 
         # Pass 2: search bigrams and comment threads, keyed by now-stable ids.
         for post, item in post_records:

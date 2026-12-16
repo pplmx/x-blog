@@ -826,3 +826,32 @@ async def test_publish_fanout_runs_once_per_visibility_transition(client, auth_h
     expected = {"fan-single": 2, "fan-bulk": 2, "fan-restore": 1, "fan-revision": 1}
     for slug, count in expected.items():
         assert urls.count(f"/posts/{slug}") == count, (slug, urls)
+
+
+async def test_title_only_edit_of_scheduled_post_preserves_schedule_and_preview(client, auth_headers):
+    future = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=2)
+    created = await _create_post(
+        client,
+        auth_headers,
+        "scheduled-title-edit",
+        published=True,
+        publish_at=future.isoformat(),
+    )
+    post_id = created["id"]
+    before = await _admin_detail(client, auth_headers, post_id)
+    link = await _mint_preview(client, auth_headers, post_id)
+
+    update = await client.put(
+        f"/api/admin/posts/{post_id}",
+        json={"title": "Changed scheduled title"},
+        headers=_admin_headers(auth_headers),
+    )
+    assert update.status_code == 200, update.text
+
+    after = await _admin_detail(client, auth_headers, post_id)
+    assert after["title"] == "Changed scheduled title"
+    assert after["publish_at"] == before["publish_at"]
+    assert after["published"] is True
+    assert (await client.get("/api/posts/scheduled-title-edit")).status_code == 404
+    preview = await client.get(f"/api/preview/posts/{link['token']}")
+    assert preview.status_code == 200

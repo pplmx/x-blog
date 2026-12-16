@@ -133,11 +133,13 @@ async def get_post(
         # redirect rides a response header the frontend reads.
         redirect_target = await posts_service.resolve_slug_redirect(db, "post", post_id)
         if redirect_target:
-            raise HTTPException(
-                status_code=404,
-                detail="Post not found",
-                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
-            )
+            visible_target = await posts_service.get_post_by_slug(db, redirect_target)
+            if visible_target and posts_service.is_publicly_visible(visible_target):
+                raise HTTPException(
+                    status_code=404,
+                    detail="Post not found",
+                    headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+                )
         raise HTTPException(status_code=404, detail="Post not found")
     # A scheduled post that crossed its publish_at since it was written needs
     # its first public read to fire the new-post fan-out (no background scheduler). Sweep the whole late set: cheap
