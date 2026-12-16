@@ -5,6 +5,8 @@ import {
 	createAdminTag,
 	deleteAdminCategory,
 	deleteAdminTag,
+	mergeAdminCategory,
+	mergeAdminTag,
 	updateAdminCategory,
 	updateAdminTag,
 	useAdminCategories,
@@ -87,6 +89,18 @@ describe("admin taxonomy commands", () => {
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
+	it("merges a category with a POST target body", async () => {
+		await mergeAdminCategory(3, 9);
+
+		expect(commandCalls[0].path).toBe("/api/admin/categories/3/merge");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.body).toEqual({ target_id: 9 });
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+	});
+
 	it("creates a tag with a POST name body", async () => {
 		await createAdminTag("vue");
 
@@ -108,5 +122,17 @@ describe("admin taxonomy commands", () => {
 
 		expect(commandCalls[0].path).toBe("/api/admin/tags/7");
 		expect(commandCalls[0].options.method).toBe("DELETE");
+	});
+
+	it("merges a tag with a POST target body", async () => {
+		await mergeAdminTag(7, 11);
+
+		expect(commandCalls[0].path).toBe("/api/admin/tags/7/merge");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.body).toEqual({ target_id: 11 });
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
 	});
 });

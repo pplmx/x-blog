@@ -9587,6 +9587,71 @@
         "title": "TagFollowResponse",
         "type": "object"
       },
+      "TaxonomyMergeRequest": {
+        "description": "Target id for merging a duplicate category/tag into an existing row.",
+        "properties": {
+          "target_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Target Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target_id"
+        ],
+        "title": "TaxonomyMergeRequest",
+        "type": "object"
+      },
+      "TaxonomyMergeSummary": {
+        "description": "Result of merging one duplicate tag/category into an existing target.",
+        "properties": {
+          "deduplicated_follows": {
+            "title": "Deduplicated Follows",
+            "type": "integer"
+          },
+          "deduplicated_posts": {
+            "title": "Deduplicated Posts",
+            "type": "integer"
+          },
+          "moved_follows": {
+            "title": "Moved Follows",
+            "type": "integer"
+          },
+          "moved_posts": {
+            "title": "Moved Posts",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "source_name",
+          "target_id",
+          "target_name",
+          "moved_posts",
+          "deduplicated_posts",
+          "moved_follows",
+          "deduplicated_follows"
+        ],
+        "title": "TaxonomyMergeSummary",
+        "type": "object"
+      },
       "TopPostViews": {
         "properties": {
           "id": {
@@ -11335,6 +11400,66 @@
           }
         ],
         "summary": "Admin Update Category",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/categories/{category_id}/merge": {
+      "post": {
+        "description": "Merge one duplicate category into another, moving posts and follows.",
+        "operationId": "admin_merge_category_api_admin_categories__category_id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxonomyMergeSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Merge Category",
         "tags": [
           "admin"
         ]
@@ -14923,6 +15048,66 @@
           }
         ],
         "summary": "Admin Update Tag",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/tags/{tag_id}/merge": {
+      "post": {
+        "description": "Merge one duplicate tag into another, moving posts and follows.",
+        "operationId": "admin_merge_tag_api_admin_tags__tag_id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Tag Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxonomyMergeSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Merge Tag",
         "tags": [
           "admin"
         ]

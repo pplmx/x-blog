@@ -49,6 +49,12 @@
 				"bulk_status": "批量修改了文章状态",
 				"bulk_taxonomy": "批量修改了文章分类/标签"
 			},
+			"category": {
+				"merge": "合并了分类"
+			},
+			"tag": {
+				"merge": "合并了标签"
+			},
 			"page": {
 				"delete": "删除了页面"
 			},

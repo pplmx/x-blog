@@ -49,6 +49,12 @@
 				"bulk_status": "Bulk changed post status",
 				"bulk_taxonomy": "Bulk changed post taxonomy"
 			},
+			"category": {
+				"merge": "Merged category"
+			},
+			"tag": {
+				"merge": "Merged tag"
+			},
 			"page": {
 				"delete": "Deleted page"
 			},

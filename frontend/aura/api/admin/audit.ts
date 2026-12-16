@@ -17,6 +17,8 @@ export const AUDIT_ACTIONS = [
 	"post.delete",
 	"post.bulk_status",
 	"post.bulk_taxonomy",
+	"category.merge",
+	"tag.merge",
 	"page.delete",
 	"preview_link.mint",
 	"preview_link.revoke",

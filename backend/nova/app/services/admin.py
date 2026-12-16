@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pyotp
 from PIL import UnidentifiedImageError
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -107,6 +107,8 @@ __all__ = [
     "list_posts",
     "list_readers",
     "list_users",
+    "merge_category",
+    "merge_tag",
     "remove_user_avatar",
     "reply_comment",
     "restore_post_revision",
@@ -1027,6 +1029,9 @@ async def delete_category(db: AsyncSession, category_id: int) -> None:
     if post_count > 0:
         raise ValueError(f"Cannot delete category: {post_count} post(s) reference it")
 
+    # CategoryFollow is an additive table with no ORM cascade from Category:
+    # purge the rows so a deleted category cannot leave stale follows behind.
+    await db.execute(delete(models.CategoryFollow).where(models.CategoryFollow.category_id == category_id))
     await db.delete(category)
     try:
         await db.commit()
@@ -1085,6 +1090,9 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> None:
     if post_count > 0:
         raise ValueError(f"Cannot delete tag: {post_count} post(s) reference it")
 
+    # TagFollow is an additive table with no ORM cascade from Tag: purge the
+    # rows so a deleted tag cannot leave stale follows behind.
+    await db.execute(delete(models.TagFollow).where(models.TagFollow.tag_id == tag_id))
     await db.delete(tag)
     try:
         await db.commit()
@@ -1092,6 +1100,184 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> None:
         await db.rollback()
         raise ValueError("Cannot delete tag: it is referenced by posts") from exc
     clear_tags_cache()
+
+
+async def _merge_category_follows(db: AsyncSession, source_id: int, target_id: int) -> tuple[int, int]:
+    """Reassign source follows to the target, merging duplicate reader rows.
+
+    Returns ``(moved, deduplicated)``. Duplicate rows keep the target row and
+    OR the notify flags so a reader who asked for notifications on either
+    taxonomy keeps them; the earliest follow timestamp is preserved.
+    """
+    source_rows = list(
+        (
+            await db.execute(select(models.CategoryFollow).where(models.CategoryFollow.category_id == source_id))
+        ).scalars()
+    )
+    if not source_rows:
+        return 0, 0
+    target_rows = list(
+        (
+            await db.execute(select(models.CategoryFollow).where(models.CategoryFollow.category_id == target_id))
+        ).scalars()
+    )
+    target_by_reader = {row.reader_id: row for row in target_rows}
+    duplicate_source_ids: list[int] = []
+    move_source_ids: list[int] = []
+    for follow in source_rows:
+        existing = target_by_reader.get(follow.reader_id)
+        if existing is None:
+            move_source_ids.append(follow.id)
+            continue
+        existing.notify = bool(existing.notify or follow.notify)
+        if follow.created_at is not None and (existing.created_at is None or follow.created_at < existing.created_at):
+            existing.created_at = follow.created_at
+        duplicate_source_ids.append(follow.id)
+    if duplicate_source_ids:
+        await db.execute(delete(models.CategoryFollow).where(models.CategoryFollow.id.in_(duplicate_source_ids)))
+    if move_source_ids:
+        await db.execute(
+            update(models.CategoryFollow)
+            .where(models.CategoryFollow.id.in_(move_source_ids))
+            .values(category_id=target_id)
+        )
+    return len(move_source_ids), len(duplicate_source_ids)
+
+
+async def _merge_tag_follows(db: AsyncSession, source_id: int, target_id: int) -> tuple[int, int]:
+    """Reassign source tag follows to the target, merging duplicate rows."""
+    source_rows = list(
+        (await db.execute(select(models.TagFollow).where(models.TagFollow.tag_id == source_id))).scalars()
+    )
+    if not source_rows:
+        return 0, 0
+    target_rows = list(
+        (await db.execute(select(models.TagFollow).where(models.TagFollow.tag_id == target_id))).scalars()
+    )
+    target_by_reader = {row.reader_id: row for row in target_rows}
+    duplicate_source_ids: list[int] = []
+    move_source_ids: list[int] = []
+    for follow in source_rows:
+        existing = target_by_reader.get(follow.reader_id)
+        if existing is None:
+            move_source_ids.append(follow.id)
+            continue
+        existing.notify = bool(existing.notify or follow.notify)
+        if follow.created_at is not None and (existing.created_at is None or follow.created_at < existing.created_at):
+            existing.created_at = follow.created_at
+        duplicate_source_ids.append(follow.id)
+    if duplicate_source_ids:
+        await db.execute(delete(models.TagFollow).where(models.TagFollow.id.in_(duplicate_source_ids)))
+    if move_source_ids:
+        await db.execute(
+            update(models.TagFollow).where(models.TagFollow.id.in_(move_source_ids)).values(tag_id=target_id)
+        )
+    return len(move_source_ids), len(duplicate_source_ids)
+
+
+def _clear_taxonomy_merge_caches() -> None:
+    """Invalidate every public cache a taxonomy merge can stale."""
+    clear_posts_list_cache()
+    clear_categories_cache()
+    clear_tags_cache()
+
+
+async def merge_category(db: AsyncSession, source_id: int, target_id: int) -> dict:
+    """Merge the source category into target atomically, then delete source.
+
+    Every post moves to the target (category is single-assignment), duplicate
+    follows are collapsed with notify OR-ed, and source is deleted in the same
+    transaction. The response summarizes moved/deduplicated rows and names.
+    """
+    if source_id == target_id:
+        raise ValueError("Cannot merge a category into itself")
+    source = (await db.execute(select(models.Category).where(models.Category.id == source_id))).scalar_one_or_none()
+    if not source:
+        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Source category not found", status_code=404)
+    target = (await db.execute(select(models.Category).where(models.Category.id == target_id))).scalar_one_or_none()
+    if not target:
+        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Target category not found", status_code=404)
+
+    source_name = source.name
+    target_name = target.name
+    try:
+        moved_posts = int(
+            (await db.execute(select(func.count(models.Post.id)).where(models.Post.category_id == source_id))).scalar()
+            or 0
+        )
+        await db.execute(update(models.Post).where(models.Post.category_id == source_id).values(category_id=target_id))
+        moved_follows, deduplicated_follows = await _merge_category_follows(db, source_id, target_id)
+        await db.execute(delete(models.Category).where(models.Category.id == source_id))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    _clear_taxonomy_merge_caches()
+    return {
+        "source_id": source_id,
+        "source_name": source_name,
+        "target_id": target_id,
+        "target_name": target_name,
+        "moved_posts": moved_posts,
+        "deduplicated_posts": 0,
+        "moved_follows": moved_follows,
+        "deduplicated_follows": deduplicated_follows,
+    }
+
+
+async def merge_tag(db: AsyncSession, source_id: int, target_id: int) -> dict:
+    """Merge the source tag into target atomically, then delete source.
+
+    Post-tag associations move and deduplicate, duplicate follows are collapsed
+    with notify OR-ed, and source is deleted in the same transaction.
+    """
+    if source_id == target_id:
+        raise ValueError("Cannot merge a tag into itself")
+    source = (await db.execute(select(models.Tag).where(models.Tag.id == source_id))).scalar_one_or_none()
+    if not source:
+        raise AppException(ErrorCode.TAG_NOT_FOUND, "Source tag not found", status_code=404)
+    target = (await db.execute(select(models.Tag).where(models.Tag.id == target_id))).scalar_one_or_none()
+    if not target:
+        raise AppException(ErrorCode.TAG_NOT_FOUND, "Target tag not found", status_code=404)
+
+    source_name = source.name
+    target_name = target.name
+    try:
+        source_post_ids = set(
+            (await db.execute(select(models.post_tags.c.post_id).where(models.post_tags.c.tag_id == source_id)))
+            .scalars()
+            .all()
+        )
+        target_post_ids = set(
+            (await db.execute(select(models.post_tags.c.post_id).where(models.post_tags.c.tag_id == target_id)))
+            .scalars()
+            .all()
+        )
+        moved_post_ids = source_post_ids - target_post_ids
+        deduplicated_posts = len(source_post_ids & target_post_ids)
+        if moved_post_ids:
+            await db.execute(
+                insert(models.post_tags),
+                [{"post_id": post_id, "tag_id": target_id} for post_id in sorted(moved_post_ids)],
+            )
+        await db.execute(delete(models.post_tags).where(models.post_tags.c.tag_id == source_id))
+        moved_follows, deduplicated_follows = await _merge_tag_follows(db, source_id, target_id)
+        await db.execute(delete(models.Tag).where(models.Tag.id == source_id))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    _clear_taxonomy_merge_caches()
+    return {
+        "source_id": source_id,
+        "source_name": source_name,
+        "target_id": target_id,
+        "target_name": target_name,
+        "moved_posts": len(moved_post_ids),
+        "deduplicated_posts": deduplicated_posts,
+        "moved_follows": moved_follows,
+        "deduplicated_follows": deduplicated_follows,
+    }
 
 
 # ---------------------------------------------------------------------------

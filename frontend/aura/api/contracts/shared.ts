@@ -25,6 +25,9 @@ export type Category = Schema<"Category">;
 
 export type Tag = Schema<"Tag">;
 
+/** Result of merging one duplicate category/tag into an existing target. */
+export type TaxonomyMergeSummary = Schema<"TaxonomyMergeSummary">;
+
 /**
  * A public comment. The backend's admin `Comment` also carries email/IP; the
  * public surface uses `CommentPublic` and must never expose those fields.

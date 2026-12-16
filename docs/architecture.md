@@ -34,6 +34,21 @@ entry point is [README.md](../README.md); the full guide map is
   [backup.md](./backup.md); Markdown export/import frontmatter lives in
   [markdown-frontmatter.md](./markdown-frontmatter.md).
 
+## Taxonomy merge semantics
+
+Admin-only merge endpoints (`POST /api/admin/categories/{id}/merge` and
+`POST /api/admin/tags/{id}/merge`, body `{"target_id": <id>}`) fold one duplicate
+source taxonomy into an existing target in a single transaction: posts move
+(tag associations deduplicate per post; category single assignment is
+preserved), follows move and duplicate reader rows are collapsed with `notify`
+OR-ed, affected public caches are invalidated, and the source row is deleted.
+Merged source ids are **not aliased**: the public item endpoints return 404,
+old `?category_id=` / `?tag_id=` deep links match no posts, and the existing
+`slug_redirects` table (post/page/series slugs only) is left untouched.
+Backups continue to export/restore taxonomies by natural name, and content
+health needs no taxonomy allowlist. Both merges require admin auth (editor or
+superuser) and append a `category.merge` / `tag.merge` audit event.
+
 ## Project structure
 
 ```text

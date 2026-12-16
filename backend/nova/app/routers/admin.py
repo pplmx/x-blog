@@ -49,6 +49,7 @@ from app.schemas import (
     PostRevisionDiff,
     PostRevisionSummary,
     PostUpdate,
+    TaxonomyMergeSummary,
     UploadImageMetadata,
 )
 from app.services import admin as admin_service
@@ -141,6 +142,12 @@ class NameRequest(BaseModel):
 
     # max_length 50 matches Category/Tag.name VARCHAR(50).
     name: Annotated[NonNulStr, Field(max_length=50)]
+
+
+class TaxonomyMergeRequest(BaseModel):
+    """Target id for merging a duplicate category/tag into an existing row."""
+
+    target_id: IdInt
 
 
 class UserResponse(BaseModel):
@@ -1477,6 +1484,42 @@ async def admin_delete_category(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+@router.post("/categories/{category_id}/merge", response_model=TaxonomyMergeSummary)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_merge_category(
+    request: Request,  # noqa: ARG001
+    category_id: IdInt,
+    body: TaxonomyMergeRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Merge one duplicate category into another, moving posts and follows."""
+    try:
+        result = await admin_service.merge_category(db, category_id, body.target_id)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_CATEGORY_MERGE,
+        f"category {result['source_name']} -> {result['target_name']} "
+        f"(#{result['source_id']} -> #{result['target_id']})",
+        {
+            "source_id": result["source_id"],
+            "source_name": result["source_name"],
+            "target_id": result["target_id"],
+            "target_name": result["target_name"],
+            "moved_posts": result["moved_posts"],
+            "deduplicated_posts": result["deduplicated_posts"],
+            "moved_follows": result["moved_follows"],
+            "deduplicated_follows": result["deduplicated_follows"],
+        },
+    )
+    return result
+
+
 @router.get("/tags", response_model=list[dict])
 async def admin_list_tags(
     db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
@@ -1539,6 +1582,41 @@ async def admin_delete_tag(
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/tags/{tag_id}/merge", response_model=TaxonomyMergeSummary)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_merge_tag(
+    request: Request,  # noqa: ARG001
+    tag_id: IdInt,
+    body: TaxonomyMergeRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Merge one duplicate tag into another, moving posts and follows."""
+    try:
+        result = await admin_service.merge_tag(db, tag_id, body.target_id)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_TAG_MERGE,
+        f"tag {result['source_name']} -> {result['target_name']} (#{result['source_id']} -> #{result['target_id']})",
+        {
+            "source_id": result["source_id"],
+            "source_name": result["source_name"],
+            "target_id": result["target_id"],
+            "target_name": result["target_name"],
+            "moved_posts": result["moved_posts"],
+            "deduplicated_posts": result["deduplicated_posts"],
+            "moved_follows": result["moved_follows"],
+            "deduplicated_follows": result["deduplicated_follows"],
+        },
+    )
+    return result
 
 
 # Comments management

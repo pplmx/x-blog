@@ -210,6 +210,19 @@ class Category(CategoryBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TaxonomyMergeSummary(BaseModel):
+    """Result of merging one duplicate tag/category into an existing target."""
+
+    source_id: int
+    source_name: str
+    target_id: int
+    target_name: str
+    moved_posts: int
+    deduplicated_posts: int
+    moved_follows: int
+    deduplicated_follows: int
+
+
 class SeriesBrief(BaseModel):
     """Lightweight series reference embedded in post payloads (id + identity).
 

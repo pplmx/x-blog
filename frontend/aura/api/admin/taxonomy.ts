@@ -1,5 +1,5 @@
 import { adminAuthHeaders } from "../auth";
-import type { Category, Tag } from "../contracts/shared";
+import type { Category, Tag, TaxonomyMergeSummary } from "../contracts/shared";
 import { command, query } from "../transport";
 
 /** All categories for the admin (reactive; meant for setup reads). */
@@ -48,6 +48,18 @@ export function deleteAdminCategory(id: number): Promise<void> {
 	});
 }
 
+/** Merge a duplicate category into an existing target (auth required). */
+export function mergeAdminCategory(
+	sourceId: number,
+	targetId: number,
+): Promise<TaxonomyMergeSummary> {
+	return command<TaxonomyMergeSummary>(`/api/admin/categories/${sourceId}/merge`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { target_id: targetId },
+	});
+}
+
 /** All tags for the admin (reactive; meant for setup reads). */
 export function useAdminTags() {
 	return query<Tag[]>("/api/admin/tags", {
@@ -86,5 +98,14 @@ export function deleteAdminTag(id: number): Promise<void> {
 	return command<void>(`/api/admin/tags/${id}`, {
 		method: "DELETE",
 		headers: adminAuthHeaders(),
+	});
+}
+
+/** Merge a duplicate tag into an existing target (auth required). */
+export function mergeAdminTag(sourceId: number, targetId: number): Promise<TaxonomyMergeSummary> {
+	return command<TaxonomyMergeSummary>(`/api/admin/tags/${sourceId}/merge`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { target_id: targetId },
 	});
 }

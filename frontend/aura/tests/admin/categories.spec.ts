@@ -13,7 +13,7 @@
  */
 
 import { flushPromises } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 import { ref } from "vue";
 import { mountWithSuspense } from "./helpers.ts";
 
@@ -22,11 +22,13 @@ const {
 	mockCreateAdminCategory,
 	mockUpdateAdminCategory,
 	mockDeleteAdminCategory,
+	mockMergeAdminCategory,
 } = vi.hoisted(() => ({
 	mockFetchAdminCategories: vi.fn(),
 	mockCreateAdminCategory: vi.fn(),
 	mockUpdateAdminCategory: vi.fn(),
 	mockDeleteAdminCategory: vi.fn(),
+	mockMergeAdminCategory: vi.fn(),
 }));
 
 vi.mock("~~/api/admin/taxonomy", () => ({
@@ -34,6 +36,7 @@ vi.mock("~~/api/admin/taxonomy", () => ({
 	createAdminCategory: mockCreateAdminCategory,
 	updateAdminCategory: mockUpdateAdminCategory,
 	deleteAdminCategory: mockDeleteAdminCategory,
+	mergeAdminCategory: mockMergeAdminCategory,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -363,6 +366,111 @@ describe("Admin Categories Page", () => {
 			await deleteBtn?.trigger("click");
 
 			expect(mockDeleteAdminCategory).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("Merge dialog", () => {
+		let refreshMock: Mock;
+
+		beforeEach(() => {
+			refreshMock = vi.fn();
+			mockFetchAdminCategories.mockReturnValue({
+				data: ref([
+					{ id: 1, name: "Technology", post_count: 2 },
+					{ id: 2, name: "Design", post_count: 3 },
+				]),
+				pending: ref(false),
+				error: ref(null),
+				refresh: refreshMock,
+			});
+		});
+
+		async function openMergeDialog() {
+			const CategoriesPage = await loadPage();
+			const wrapper = await mountWithSuspense(CategoriesPage);
+			const mergeButton = wrapper.findAll("button").find((b) => b.text().includes("合并"));
+			expect(mergeButton).toBeDefined();
+			await mergeButton?.trigger("click");
+			await flushPromises();
+			return wrapper;
+		}
+
+		it("opens with target options excluding the source and shows impact", async () => {
+			const wrapper = await openMergeDialog();
+			expect(wrapper.find('[data-testid="taxonomy-merge-dialog"]').exists()).toBe(true);
+			const select = wrapper.find('[data-testid="taxonomy-merge-target"]');
+			const optionTexts = select.findAll("option").map((option) => option.text());
+			expect(optionTexts).toContain("Design");
+			expect(optionTexts).not.toContain("Technology");
+
+			const confirm = wrapper.find('[data-testid="taxonomy-merge-confirm"]');
+			expect(confirm.attributes("disabled")).toBeDefined();
+			await select.setValue("2");
+			await flushPromises();
+
+			const impact = wrapper.find('[data-testid="taxonomy-merge-impact"]');
+			expect(impact.text()).toContain("Technology");
+			expect(impact.text()).toContain("Design");
+			expect(impact.text()).toContain("2 篇文章");
+			expect(impact.text()).toContain("3 篇文章");
+			expect(confirm.attributes("disabled")).toBeUndefined();
+		});
+
+		it("submits the merge, shows loading then success, and refreshes", async () => {
+			const pending = Promise.withResolvers<unknown>();
+			mockMergeAdminCategory.mockReturnValue(pending.promise);
+			const wrapper = await openMergeDialog();
+			await wrapper.find('[data-testid="taxonomy-merge-target"]').setValue("2");
+			await wrapper.find('[data-testid="taxonomy-merge-confirm"]').trigger("click");
+			await flushPromises();
+
+			expect(mockMergeAdminCategory).toHaveBeenCalledWith(1, 2);
+			const confirm = wrapper.find('[data-testid="taxonomy-merge-confirm"]');
+			expect(confirm.text()).toContain("正在合并");
+			expect(confirm.attributes("disabled")).toBeDefined();
+
+			pending.resolve({
+				source_id: 1,
+				source_name: "Technology",
+				target_id: 2,
+				target_name: "Design",
+				moved_posts: 2,
+				deduplicated_posts: 1,
+				moved_follows: 3,
+				deduplicated_follows: 0,
+			});
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="taxonomy-merge-dialog"]').exists()).toBe(false);
+			const success = wrapper.find('[data-testid="taxonomy-merge-success"]');
+			expect(success.text()).toContain("Technology");
+			expect(success.text()).toContain("Design");
+			expect(success.text()).toContain("2 篇文章");
+			expect(refreshMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("surfaces merge errors and keeps the dialog open", async () => {
+			mockMergeAdminCategory.mockRejectedValue({
+				data: { error: { message: "合并冲突" } },
+			});
+			const wrapper = await openMergeDialog();
+			await wrapper.find('[data-testid="taxonomy-merge-target"]').setValue("2");
+			await wrapper.find('[data-testid="taxonomy-merge-confirm"]').trigger("click");
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="taxonomy-merge-dialog"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="taxonomy-merge-error"]').text()).toContain("合并冲突");
+			expect(refreshMock).not.toHaveBeenCalled();
+		});
+
+		it("closes the dialog without merging on cancel", async () => {
+			const wrapper = await openMergeDialog();
+			const cancel = wrapper.findAll("button").find((b) => b.text() === "取消");
+			await cancel?.trigger("click");
+			await flushPromises();
+
+			expect(mockMergeAdminCategory).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-testid="taxonomy-merge-dialog"]').exists()).toBe(false);
 		});
 	});
 });

@@ -249,6 +249,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/categories/{category_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Merge Category
+         * @description Merge one duplicate category into another, moving posts and follows.
+         */
+        post: operations["admin_merge_category_api_admin_categories__category_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/comment-block-rules": {
         parameters: {
             query?: never;
@@ -1404,6 +1424,26 @@ export interface paths {
         post?: never;
         /** Admin Delete Tag */
         delete: operations["admin_delete_tag_api_admin_tags__tag_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tags/{tag_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Merge Tag
+         * @description Merge one duplicate tag into another, moving posts and follows.
+         */
+        post: operations["admin_merge_tag_api_admin_tags__tag_id__merge_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9141,6 +9181,36 @@ export interface components {
             /** Tag Name */
             tag_name: string;
         };
+        /**
+         * TaxonomyMergeRequest
+         * @description Target id for merging a duplicate category/tag into an existing row.
+         */
+        TaxonomyMergeRequest: {
+            /** Target Id */
+            target_id: number;
+        };
+        /**
+         * TaxonomyMergeSummary
+         * @description Result of merging one duplicate tag/category into an existing target.
+         */
+        TaxonomyMergeSummary: {
+            /** Deduplicated Follows */
+            deduplicated_follows: number;
+            /** Deduplicated Posts */
+            deduplicated_posts: number;
+            /** Moved Follows */
+            moved_follows: number;
+            /** Moved Posts */
+            moved_posts: number;
+            /** Source Id */
+            source_id: number;
+            /** Source Name */
+            source_name: string;
+            /** Target Id */
+            target_id: number;
+            /** Target Name */
+            target_name: string;
+        };
         /** TopPostViews */
         TopPostViews: {
             /** Id */
@@ -9980,6 +10050,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_merge_category_api_admin_categories__category_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxonomyMergeSummary"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -12152,6 +12257,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_merge_tag_api_admin_tags__tag_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxonomyMergeSummary"];
+                };
             };
             /** @description Validation Error */
             422: {
