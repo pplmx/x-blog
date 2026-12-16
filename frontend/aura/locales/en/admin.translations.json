@@ -1,0 +1,53 @@
+{
+	"admin.translations": {
+		"seoTitle": "Translation health — X-Blog",
+		"title": "Translation health",
+		"description": "Review post translation groups for missing languages, visibility mismatches, and stale pairs. Drift is flagged when update times differ by at least {hours} hours; clean pairs are excluded from the findings.",
+		"refresh": "Refresh",
+		"refreshing": "Refreshing…",
+		"loading": "Loading translation health…",
+		"loadFailed": "Failed to load the translation health report. Please try again.",
+		"empty": "All translation groups are healthy — nothing to review.",
+		"emptyFilter": "No findings match this filter.",
+		"filterLabel": "Filter findings by issue",
+		"filterAll": "All",
+		"coverage": {
+			"totalGroups": "Groups reviewed",
+			"totalPosts": "Posts reviewed",
+			"completeGroups": "Complete groups",
+			"healthyGroups": "Healthy groups",
+			"flaggedGroups": "Flagged groups",
+			"missingCounterpart": "Missing counterparts",
+			"visibilityMismatch": "Visibility mismatches",
+			"drift": "Drift"
+		},
+		"issue": {
+			"missing_counterpart": "Missing counterpart",
+			"visibility_mismatch": "Visibility mismatch",
+			"drift": "Drift"
+		},
+		"language": {
+			"zh": "Chinese",
+			"en": "English"
+		},
+		"status": {
+			"draft": "Draft",
+			"scheduled": "Scheduled",
+			"published": "Published"
+		},
+		"groupKey": "Group key",
+		"missingLanguages": "Missing: {languages}",
+		"driftLabel": "Updated {duration} apart",
+		"driftHours": "{hours} h",
+		"driftDays": "{days} d",
+		"updatedAt": "Updated",
+		"createdAt": "Created",
+		"publishAt": "Publish date",
+		"openPost": "Open post",
+		"createDraft": "Create {language} translation draft",
+		"creating": "Creating draft…",
+		"createFailed": "Couldn't create the translation draft. Please try again.",
+		"groupPostSingular": "post",
+		"groupPostPlural": "posts"
+	}
+}

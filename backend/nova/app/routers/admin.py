@@ -537,6 +537,48 @@ class AdminPostTranslationsResponse(BaseModel):
     translations: list[AdminPostTranslationItem] = []
 
 
+class TranslationHealthPost(BaseModel):
+    """One group member with the context the review UI renders and links to."""
+
+    id: int
+    title: str
+    slug: str
+    language: ContentLanguage
+    status: Literal["draft", "scheduled", "published"]
+    published: bool
+    publish_at: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    editor_path: str
+
+
+class TranslationHealthGroup(BaseModel):
+    """A translation group with at least one completeness/visibility/drift issue."""
+
+    group_key: str | None = None
+    issues: list[Literal["missing_counterpart", "visibility_mismatch", "drift"]]
+    missing_languages: list[ContentLanguage] = []
+    drift_seconds: int | None = None
+    posts: list[TranslationHealthPost]
+
+
+class TranslationHealthCoverage(BaseModel):
+    total_groups: int
+    total_posts: int
+    complete_groups: int
+    healthy_groups: int
+    flagged_groups: int
+    missing_counterpart_groups: int
+    visibility_mismatch_groups: int
+    drift_groups: int
+
+
+class TranslationHealthResponse(BaseModel):
+    drift_threshold_hours: int
+    coverage: TranslationHealthCoverage
+    findings: list[TranslationHealthGroup] = []
+
+
 class PostTranslationLinkRequest(BaseModel):
     target_post_id: int | None = Field(default=None, ge=1)
     target_slug: str | None = None
@@ -669,6 +711,20 @@ async def admin_calendar(
         return await admin_service.calendar_posts(db, month)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/translations/health", response_model=TranslationHealthResponse)
+async def admin_translation_health(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Bilingual completeness, status mismatch, and drift report for admins.
+
+    All report logic lives in translations.translation_health; this route is the
+    authenticated HTTP shell. Unpublished posts appear only here, never on a
+    public endpoint.
+    """
+    return await translations_service.translation_health(db)
 
 
 @router.get("/posts/{post_id}", response_model=AdminPostDetail)

@@ -4,6 +4,7 @@
 		"nav": {
 			"dashboard": "仪表盘",
 			"posts": "文章",
+			"translations": "翻译健康度",
 			"comments": "评论",
 			"categories": "分类",
 			"tags": "标签",

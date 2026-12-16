@@ -1,0 +1,53 @@
+{
+	"admin.translations": {
+		"seoTitle": "翻译健康度 - X-Blog 管理",
+		"title": "翻译健康度",
+		"description": "检查文章翻译分组的缺失语言、可见性不一致与过期配对。两侧更新时间相差至少 {hours} 小时时标记为过期；健康配对不会出现在问题列表中。",
+		"refresh": "刷新",
+		"refreshing": "刷新中…",
+		"loading": "正在加载翻译健康度…",
+		"loadFailed": "加载翻译健康度报告失败，请重试。",
+		"empty": "所有翻译分组均正常，无需处理。",
+		"emptyFilter": "当前筛选条件下没有发现问题。",
+		"filterLabel": "按问题类型筛选",
+		"filterAll": "全部",
+		"coverage": {
+			"totalGroups": "已检查分组",
+			"totalPosts": "已检查文章",
+			"completeGroups": "完整分组",
+			"healthyGroups": "健康分组",
+			"flaggedGroups": "问题分组",
+			"missingCounterpart": "缺少对应语言",
+			"visibilityMismatch": "可见性不一致",
+			"drift": "内容过期"
+		},
+		"issue": {
+			"missing_counterpart": "缺少对应语言",
+			"visibility_mismatch": "可见性不一致",
+			"drift": "内容过期"
+		},
+		"language": {
+			"zh": "中文",
+			"en": "英文"
+		},
+		"status": {
+			"draft": "草稿",
+			"scheduled": "定时发布",
+			"published": "已发布"
+		},
+		"groupKey": "分组标识",
+		"missingLanguages": "缺少：{languages}",
+		"driftLabel": "更新时间相差 {duration}",
+		"driftHours": "{hours} 小时",
+		"driftDays": "{days} 天",
+		"updatedAt": "更新时间",
+		"createdAt": "创建时间",
+		"publishAt": "发布时间",
+		"openPost": "打开文章",
+		"createDraft": "创建{language}翻译草稿",
+		"creating": "正在创建草稿…",
+		"createFailed": "创建翻译草稿失败，请重试。",
+		"groupPostSingular": "篇文章",
+		"groupPostPlural": "篇文章"
+	}
+}

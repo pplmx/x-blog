@@ -8451,6 +8451,229 @@
         "title": "TopPostViews",
         "type": "object"
       },
+      "TranslationHealthCoverage": {
+        "properties": {
+          "complete_groups": {
+            "title": "Complete Groups",
+            "type": "integer"
+          },
+          "drift_groups": {
+            "title": "Drift Groups",
+            "type": "integer"
+          },
+          "flagged_groups": {
+            "title": "Flagged Groups",
+            "type": "integer"
+          },
+          "healthy_groups": {
+            "title": "Healthy Groups",
+            "type": "integer"
+          },
+          "missing_counterpart_groups": {
+            "title": "Missing Counterpart Groups",
+            "type": "integer"
+          },
+          "total_groups": {
+            "title": "Total Groups",
+            "type": "integer"
+          },
+          "total_posts": {
+            "title": "Total Posts",
+            "type": "integer"
+          },
+          "visibility_mismatch_groups": {
+            "title": "Visibility Mismatch Groups",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_groups",
+          "total_posts",
+          "complete_groups",
+          "healthy_groups",
+          "flagged_groups",
+          "missing_counterpart_groups",
+          "visibility_mismatch_groups",
+          "drift_groups"
+        ],
+        "title": "TranslationHealthCoverage",
+        "type": "object"
+      },
+      "TranslationHealthGroup": {
+        "description": "A translation group with at least one completeness/visibility/drift issue.",
+        "properties": {
+          "drift_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drift Seconds"
+          },
+          "group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Key"
+          },
+          "issues": {
+            "items": {
+              "enum": [
+                "missing_counterpart",
+                "visibility_mismatch",
+                "drift"
+              ],
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "missing_languages": {
+            "default": [],
+            "items": {
+              "enum": [
+                "zh",
+                "en"
+              ],
+              "type": "string"
+            },
+            "title": "Missing Languages",
+            "type": "array"
+          },
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationHealthPost"
+            },
+            "title": "Posts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issues",
+          "posts"
+        ],
+        "title": "TranslationHealthGroup",
+        "type": "object"
+      },
+      "TranslationHealthPost": {
+        "description": "One group member with the context the review UI renders and links to.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "editor_path": {
+            "title": "Editor Path",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "scheduled",
+              "published"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "language",
+          "status",
+          "published",
+          "editor_path"
+        ],
+        "title": "TranslationHealthPost",
+        "type": "object"
+      },
+      "TranslationHealthResponse": {
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/TranslationHealthCoverage"
+          },
+          "drift_threshold_hours": {
+            "title": "Drift Threshold Hours",
+            "type": "integer"
+          },
+          "findings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TranslationHealthGroup"
+            },
+            "title": "Findings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "drift_threshold_hours",
+          "coverage"
+        ],
+        "title": "TranslationHealthResponse",
+        "type": "object"
+      },
       "TrendingPost": {
         "description": "A public top-post by in-window views.\n\nPostList plus the sum of views within the trending window (default: last 7\ndays) from ``post_views_daily``, so the home page can say 'N reads this\nweek' instead of the all-time counter. crud.get_trending_posts attaches it\nas a transient attribute on the ORM instance; it is required (no default)\nso serializing a plain Post as a TrendingPost fails loudly rather than\nemitting a wrong '0 reads this week'.",
         "properties": {
@@ -12540,6 +12763,33 @@
           }
         ],
         "summary": "Admin Update Tag",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/translations/health": {
+      "get": {
+        "description": "Bilingual completeness, status mismatch, and drift report for admins.\n\nAll report logic lives in translations.translation_health; this route is the\nauthenticated HTTP shell. Unpublished posts appear only here, never on a\npublic endpoint.",
+        "operationId": "admin_translation_health_api_admin_translations_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Translation Health",
         "tags": [
           "admin"
         ]

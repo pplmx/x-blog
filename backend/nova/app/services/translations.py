@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from typing import TypeGuard
 from uuid import uuid4
 
@@ -20,10 +21,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
+from app.config import SUPPORTED_CONTENT_LANGUAGES
 from app.repositories._base import is_publicly_visible, post_status
 from app.services import post_lifecycle
 
 TRANSLATION_GROUP_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
+
+# How far apart the two sides' ``updated_at`` timestamps may drift before the
+# translation-health report flags the pair as stale (inclusive threshold:
+# exactly 24 hours is already drift). Keep this in sync with docs/translations.md
+# and the ``drift_threshold_hours`` value returned by the report.
+TRANSLATION_DRIFT_HOURS = 24
+TRANSLATION_DRIFT_THRESHOLD = timedelta(hours=TRANSLATION_DRIFT_HOURS)
 
 
 class TranslationError(ValueError):
@@ -363,3 +372,125 @@ async def unique_translation_slug(db: AsyncSession, base_slug: str, language: st
         candidate = f"{stem}{counter_suffix}"
         counter += 1
     return candidate
+
+
+def _naive_utc(value: datetime) -> datetime:
+    """Normalize a (possibly aware) timestamp to the naive-UTC storage contract."""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _health_post(post: models.Post) -> dict[str, object]:
+    return {
+        "id": post.id,
+        "title": post.title,
+        "slug": post.slug,
+        "language": post.language,
+        "status": post_status(post),
+        "published": bool(post.published or False),
+        "publish_at": _iso(post.publish_at),
+        "created_at": _iso(post.created_at),
+        "updated_at": _iso(post.updated_at),
+        "editor_path": f"/admin/posts/{post.id}",
+    }
+
+
+async def translation_health(db: AsyncSession) -> dict[str, object]:
+    """Review the bilingual health of every post translation group.
+
+    A translation group is the set of posts sharing a non-NULL
+    ``translation_group_key``. An unpaired post (NULL key) is reviewed as its own
+    singleton group so untranslated posts surface as missing a counterpart
+    rather than disappearing from the report. Group keys that have only one
+    member are treated the same way.
+
+    A group is reported when at least one issue applies:
+
+    * ``missing_counterpart`` — a supported content language (zh/en) has no
+      post in the group.
+    * ``visibility_mismatch`` — members disagree on the editor-facing status
+      (published / scheduled / draft), e.g. published content paired with a
+      draft or scheduled counterpart.
+    * ``drift`` — the newest and oldest ``updated_at`` timestamps differ by at
+      least ``TRANSLATION_DRIFT_THRESHOLD`` (24 hours). Missing timestamps skip
+      the drift check.
+
+    Clean groups are excluded from ``findings`` but still counted in
+    ``coverage``. The report reads all posts in one query and classifies in
+    Python using the shared ``post_status`` helper, keeping SQLite and
+    PostgreSQL behavior identical.
+    """
+    posts = list((await db.execute(select(models.Post).order_by(models.Post.id))).scalars().all())
+
+    # Group keyed posts together; every NULL-key post is its own singleton group.
+    keyed: dict[str, list[models.Post]] = {}
+    keyed_order: list[str] = []
+    groups: list[tuple[str | None, list[models.Post]]] = []
+    for post in posts:
+        key = post.translation_group_key
+        if key:
+            if key not in keyed:
+                keyed[key] = []
+                keyed_order.append(key)
+            keyed[key].append(post)
+        else:
+            groups.append((None, [post]))
+    groups.extend((key, keyed[key]) for key in keyed_order)
+
+    findings: list[dict[str, object]] = []
+    coverage = {
+        "total_groups": len(groups),
+        "total_posts": len(posts),
+        "complete_groups": 0,
+        "healthy_groups": 0,
+        "flagged_groups": 0,
+        "missing_counterpart_groups": 0,
+        "visibility_mismatch_groups": 0,
+        "drift_groups": 0,
+    }
+
+    for group_key, members in groups:
+        members = sorted(members, key=lambda member: (member.language, member.id))
+        languages = {member.language for member in members}
+        missing_languages = [language for language in SUPPORTED_CONTENT_LANGUAGES if language not in languages]
+        statuses = {post_status(member) for member in members}
+        issues: list[str] = []
+        if missing_languages:
+            issues.append("missing_counterpart")
+            coverage["missing_counterpart_groups"] += 1
+        else:
+            coverage["complete_groups"] += 1
+        if len(statuses) > 1:
+            issues.append("visibility_mismatch")
+            coverage["visibility_mismatch_groups"] += 1
+
+        timestamps = sorted(_naive_utc(member.updated_at) for member in members if member.updated_at is not None)
+        drift_seconds = int((timestamps[-1] - timestamps[0]).total_seconds()) if len(timestamps) > 1 else None
+        if drift_seconds is not None and drift_seconds >= int(TRANSLATION_DRIFT_THRESHOLD.total_seconds()):
+            issues.append("drift")
+            coverage["drift_groups"] += 1
+
+        if not issues:
+            coverage["healthy_groups"] += 1
+            continue
+        coverage["flagged_groups"] += 1
+        findings.append(
+            {
+                "group_key": group_key,
+                "issues": issues,
+                "missing_languages": missing_languages,
+                "drift_seconds": drift_seconds,
+                "posts": [_health_post(member) for member in members],
+            }
+        )
+
+    return {
+        "drift_threshold_hours": TRANSLATION_DRIFT_HOURS,
+        "coverage": coverage,
+        "findings": findings,
+    }

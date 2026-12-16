@@ -281,6 +281,7 @@ const navItems = computed(() => {
 	const items = [
 		{ href: "/admin", labelKey: "admin.nav.dashboard", icon: "lucide:layout-dashboard" },
 		{ href: "/admin/posts", labelKey: "admin.nav.posts", icon: "lucide:file-text" },
+		{ href: "/admin/translations", labelKey: "admin.nav.translations", icon: "lucide:circle-check-big" },
 		{ href: "/admin/calendar", labelKey: "admin.nav.calendar", icon: "lucide:calendar-days" },
 		{ href: "/admin/comments", labelKey: "admin.nav.comments", icon: "lucide:message-circle" },
 		{ href: "/admin/categories", labelKey: "admin.nav.categories", icon: "lucide:folder" },

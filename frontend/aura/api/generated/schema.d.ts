@@ -1188,6 +1188,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/translations/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Translation Health
+         * @description Bilingual completeness, status mismatch, and drift report for admins.
+         *
+         *     All report logic lives in translations.translation_health; this route is the
+         *     authenticated HTTP shell. Unpublished posts appear only here, never on a
+         *     public endpoint.
+         */
+        get: operations["admin_translation_health_api_admin_translations_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -8240,6 +8264,87 @@ export interface components {
             /** Views */
             views: number;
         };
+        /** TranslationHealthCoverage */
+        TranslationHealthCoverage: {
+            /** Complete Groups */
+            complete_groups: number;
+            /** Drift Groups */
+            drift_groups: number;
+            /** Flagged Groups */
+            flagged_groups: number;
+            /** Healthy Groups */
+            healthy_groups: number;
+            /** Missing Counterpart Groups */
+            missing_counterpart_groups: number;
+            /** Total Groups */
+            total_groups: number;
+            /** Total Posts */
+            total_posts: number;
+            /** Visibility Mismatch Groups */
+            visibility_mismatch_groups: number;
+        };
+        /**
+         * TranslationHealthGroup
+         * @description A translation group with at least one completeness/visibility/drift issue.
+         */
+        TranslationHealthGroup: {
+            /** Drift Seconds */
+            drift_seconds?: number | null;
+            /** Group Key */
+            group_key?: string | null;
+            /** Issues */
+            issues: ("missing_counterpart" | "visibility_mismatch" | "drift")[];
+            /**
+             * Missing Languages
+             * @default []
+             */
+            missing_languages: ("zh" | "en")[];
+            /** Posts */
+            posts: components["schemas"]["TranslationHealthPost"][];
+        };
+        /**
+         * TranslationHealthPost
+         * @description One group member with the context the review UI renders and links to.
+         */
+        TranslationHealthPost: {
+            /** Created At */
+            created_at?: string | null;
+            /** Editor Path */
+            editor_path: string;
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "zh" | "en";
+            /** Publish At */
+            publish_at?: string | null;
+            /** Published */
+            published: boolean;
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "scheduled" | "published";
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** TranslationHealthResponse */
+        TranslationHealthResponse: {
+            coverage: components["schemas"]["TranslationHealthCoverage"];
+            /** Drift Threshold Hours */
+            drift_threshold_hours: number;
+            /**
+             * Findings
+             * @default []
+             */
+            findings: components["schemas"]["TranslationHealthGroup"][];
+        };
         /**
          * TrendingPost
          * @description A public top-post by in-window views.
@@ -10656,6 +10761,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_translation_health_api_admin_translations_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationHealthResponse"];
                 };
             };
         };
