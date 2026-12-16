@@ -7,19 +7,20 @@ document records what is actually removable, what was removed, and why the
 ## Measurements (2026-12-16)
 
 Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`),
-re-measured at current HEAD after the post-lifecycle changes:
+re-measured at current HEAD after the post-lifecycle and translation-invariant
+changes:
 
 | Area                                                            |   Lines |
 | --------------------------------------------------------------- | ------: |
-| Backend application (`backend/nova/app`)                        |  31,600 |
-| Backend tests (`backend/nova/tests`)                            |  42,841 |
+| Backend application (`backend/nova/app`)                        |  31,747 |
+| Backend tests (`backend/nova/tests`)                            |  43,057 |
 | Frontend app/components/composables/utils/api (excl. generated) |  43,343 |
 | Frontend tests (`frontend/aura/tests`)                          |  54,361 |
 | Frontend e2e (`frontend/aura/e2e`)                              |   3,264 |
 | Generated OpenAPI + TS contract                                 |  37,501 |
 | Migrations                                                      |   4,496 |
 | Locales                                                         |   4,170 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 202,942 |
+| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 203,305 |
 
 The frontend source row excludes `frontend/aura/api/generated/**` and
 `frontend/aura/api/openapi.json`, which are counted in the generated contract
