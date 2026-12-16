@@ -51,11 +51,11 @@ secrets.
 
 2. **Choose a version** per the policy above (for example, `vx.y.z`).
 
-3. **Update the version** (replace the current version, today `0.5.0`, with the
+3. **Update the version** (replace the current version, today `0.5.1`, with the
    chosen `x.y.z` everywhere):
 
    ```bash
-   OLD=0.5.0   # current version in the files
+   OLD=0.5.1   # current version in the files
    NEW=x.y.z   # replace x.y.z with the version being cut
 
    # backend/nova/pyproject.toml
@@ -92,7 +92,13 @@ secrets.
    ```
 
 7. **Create the GitHub Release** with **bilingual notes** (English section +
-   Chinese section) from `CHANGELOG.md` and `CHANGELOG.zh-CN.md`:
+   Chinese section) from `CHANGELOG.md` and `CHANGELOG.zh-CN.md`. Follow the
+   Astral release-note style (`uv`/`ruff`): open with `## Release Notes` and
+   `Released on YYYY-MM-DD.`, then a short summary paragraph and grouped
+   sections (`Highlights` when useful, `Enhancements`, `Bug fixes`, `Changes`,
+   `Documentation`, `Upgrade notes`). Keep each bullet user-visible and
+   concrete, link owning docs, and end with the full changelog and compare
+   links; mirror the structure in the Chinese section:
 
    ```bash
    # extract the changelog body for this version into a bilingual notes file

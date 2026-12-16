@@ -71,7 +71,7 @@ async def lifespan(_app: FastAPI):
     # Startup
     setup_logging()
     setup_sentry()
-    logger.info("app_startup", extra={"version": "0.5.0"})
+    logger.info("app_startup", extra={"version": "0.5.1"})
 
     # Fail-loud guardrail: feeds, sitemap and email links are built
     # from settings.site_url, which defaults to http://localhost:3000 — a
@@ -122,7 +122,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="X-Blog Blog API",
-    version="0.5.0",
+    version="0.5.1",
     # Defense-in-depth at the application layer; Caddy and the Nuxt proxy both
     # cap bodies at 6MB, including multipart framing. The upload route keeps
     # its stricter 5MB file cap.

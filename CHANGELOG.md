@@ -9,6 +9,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+Feature pack on the 0.5 line: responsive image delivery and portable media
+archives, content and translation health checks, bilingual static pages,
+editorial authoring tools, admin audit logging, backup previews, and comment
+spam protection.
+
+### Added
+
+- **Responsive image delivery** — image uploads now generate width-bounded
+  WebP/AVIF derivatives (480/960/1600, never upscaling) beside JPEG/PNG/WebP
+  originals with atomic writes and original fallbacks; Markdown renders local
+  uploads as `<picture>` with `srcset`/`sizes` and intrinsic dimensions; feeds
+  keep absolutized original URLs. The media library shows available variants
+  and total storage, and existing uploads can be backfilled with
+  `just media-backfill`.
+- **Media metadata** — admins can edit alt text and captions for original
+  uploads; metadata is validated, returned with media listings, included in
+  backup v2 snapshots, cleaned up on deletion, and used when copying Markdown.
+- **Portable media archives** — admin-only ZIP export/restore with a
+  checksummed v1 manifest containing managed originals and derivatives.
+  Restore validates manifest/path/symlink/checksum/size/count constraints,
+  stages files, returns 409 on conflicts, skips identical files, and
+  invalidates upload-reference caches.
+- **Backup restore preview** — `POST /api/admin/backup/preview` runs the same
+  validation and plan as restore, returning created/updated/skipped counts,
+  warnings, and errors without writing, invalidating caches, notifying
+  followers, or revoking preview links. The dashboard previews snapshots before
+  confirming restore, and v2 snapshots now carry post templates, comment block
+  rules, media metadata, and redirect manual/enabled flags.
+- **Content health audit** — admin-only scan for broken internal links,
+  missing media, missing alt text, unreferenced uploads, stale drafts, and
+  invalid slug redirects, with capped findings and a dashboard page linking to
+  affected content. Rules are documented in `docs/content-health.md`.
+- **Translation health review** — admin report classifying missing translation
+  counterparts, visibility/status mismatches, and 24-hour update drift, plus
+  coverage counts and direct actions to create missing drafts or open editors.
+  Contract and invariants live in `docs/translations.md`.
+- **Bilingual static pages** — pages gain content language and translation
+  groups with migration/backfill and uniqueness constraints; admins can filter
+  pages and create/link/unlink translation drafts; published pages expose a
+  language switcher, self canonical, hreflang/x-default, OG locale, sitemap
+  alternates, language-aware search/suggestions, and footer links scoped to
+  the UI locale. Backup v2 round-trips page language and translation groups.
+- **Reusable post templates** — admins can create, edit, delete, and apply
+  Markdown templates from the post editor after an explicit field
+  confirmation; duplicate names and cross-admin conflicts are validated, and
+  operations are audited and included in backup v2.
+- **Revision diff viewer** — the post editor can compare a saved revision
+  against the current post or another revision with bounded unified diffs,
+  line numbers, added/deleted counts, CRLF/LF normalization, and truncation
+  indicators.
+- **Manual slug redirect manager** — `/admin/redirects` lists and filters
+  automatic and manual redirects, supports create/edit/delete/enable/disable,
+  validates slugs, live conflicts, duplicates, chains, and loops, and
+  preserves enabled state during public resolution. Redirect flags round-trip
+  through backup v2 and participate in content health.
+- **Taxonomy merge tools** — admins can merge a tag or category into another
+  atomically: posts and follows move with deduplication, notify settings merge
+  with OR, caches invalidate, and merged IDs return 404 without silent alias.
+  Merge actions are recorded in the audit log.
+- **Admin audit log** — security-sensitive mutations record UTC events with
+  actor id/role, action key, natural-key target summary, and redacted bounded
+  metadata after success. The admin page supports pagination and filters;
+  audit rows are excluded from content backups and documented in
+  `docs/security.md`.
+- **Comment spam blocklist** — admins can manage keyword and domain rules
+  with normalization, case-insensitive duplicate detection, length bounds,
+  and a rule cap; matching public comments and edits are held for moderation
+  even for verified readers, while admin replies and backup imports remain
+  unaffected. Rules are included in backup v2.
+
+### Changed
+
+- Added six idempotent migrations: page language/translation groups, media
+  metadata, admin audit logs, comment block rules, post templates, and redirect
+  manual/enabled flags. The migration chain has a single head.
+- Backup v2 naturally keys the new collections, validates all values before
+  writing, and remains compatible with v1 and older v2 snapshots.
+- Admin navigation and bilingual locale bundles now cover content health,
+  translation health, audit log, redirects, templates, media metadata, and
+  taxonomy merge.
+- Feed/rendering paths keep original images for full-content feeds while
+  public post/page/preview payloads expose derivative metadata for responsive
+  rendering.
+
+### Documentation
+
+- Added `docs/media-derivatives.md`, `docs/content-health.md`,
+  `docs/translations.md`, `docs/backup.md` expansions, and
+  `docs/security.md` audit/blocklist contracts; refreshed
+  `docs/code-reduction.md` measurements.
+
 ## [0.5.0] - 2026-12-16
 
 Consolidation release: no new user-facing feature surfaces. Post lifecycle,
@@ -2344,6 +2437,7 @@ tests, 93.5% backend coverage).
 - Static Nuxt SSR caching behind nginx (`proxy_cache`).
 - Optimized queries for pending-count, feed, and dashboard stats.
 
+[0.5.1]: https://github.com/pplmx/x-blog/releases/tag/v0.5.1
 [0.5.0]: https://github.com/pplmx/x-blog/releases/tag/v0.5.0
 [0.4.0]: https://github.com/pplmx/x-blog/releases/tag/v0.4.0
 [0.3.0]: https://github.com/pplmx/x-blog/releases/tag/v0.3.0
