@@ -685,6 +685,29 @@ class MediaArchiveRestoreResponse(BaseModel):
     total: int
 
 
+class BackupRestoreCounts(BaseModel):
+    """Per-entity created/updated/skipped counts for a JSON snapshot restore."""
+
+    categories: int = 0
+    tags: int = 0
+    series: int = 0
+    pages_created: int = 0
+    pages_updated: int = 0
+    redirects_created: int = 0
+    redirects_updated: int = 0
+    settings_restored: int = 0
+    posts_created: int = 0
+    posts_updated: int = 0
+    comments_created: int = 0
+    comments_skipped: int = 0
+
+
+class BackupRestorePreviewResponse(BackupRestoreCounts):
+    """Read-only restore preview: planned counts plus preservation warnings."""
+
+    warnings: list[str]
+
+
 class AuthorBrief(BaseModel):
     """A post's author as shown publicly.
 

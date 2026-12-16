@@ -1799,6 +1799,150 @@
         "title": "AuthorPostsResponse",
         "type": "object"
       },
+      "BackupRestoreCounts": {
+        "description": "Per-entity created/updated/skipped counts for a JSON snapshot restore.",
+        "properties": {
+          "categories": {
+            "default": 0,
+            "title": "Categories",
+            "type": "integer"
+          },
+          "comments_created": {
+            "default": 0,
+            "title": "Comments Created",
+            "type": "integer"
+          },
+          "comments_skipped": {
+            "default": 0,
+            "title": "Comments Skipped",
+            "type": "integer"
+          },
+          "pages_created": {
+            "default": 0,
+            "title": "Pages Created",
+            "type": "integer"
+          },
+          "pages_updated": {
+            "default": 0,
+            "title": "Pages Updated",
+            "type": "integer"
+          },
+          "posts_created": {
+            "default": 0,
+            "title": "Posts Created",
+            "type": "integer"
+          },
+          "posts_updated": {
+            "default": 0,
+            "title": "Posts Updated",
+            "type": "integer"
+          },
+          "redirects_created": {
+            "default": 0,
+            "title": "Redirects Created",
+            "type": "integer"
+          },
+          "redirects_updated": {
+            "default": 0,
+            "title": "Redirects Updated",
+            "type": "integer"
+          },
+          "series": {
+            "default": 0,
+            "title": "Series",
+            "type": "integer"
+          },
+          "settings_restored": {
+            "default": 0,
+            "title": "Settings Restored",
+            "type": "integer"
+          },
+          "tags": {
+            "default": 0,
+            "title": "Tags",
+            "type": "integer"
+          }
+        },
+        "title": "BackupRestoreCounts",
+        "type": "object"
+      },
+      "BackupRestorePreviewResponse": {
+        "description": "Read-only restore preview: planned counts plus preservation warnings.",
+        "properties": {
+          "categories": {
+            "default": 0,
+            "title": "Categories",
+            "type": "integer"
+          },
+          "comments_created": {
+            "default": 0,
+            "title": "Comments Created",
+            "type": "integer"
+          },
+          "comments_skipped": {
+            "default": 0,
+            "title": "Comments Skipped",
+            "type": "integer"
+          },
+          "pages_created": {
+            "default": 0,
+            "title": "Pages Created",
+            "type": "integer"
+          },
+          "pages_updated": {
+            "default": 0,
+            "title": "Pages Updated",
+            "type": "integer"
+          },
+          "posts_created": {
+            "default": 0,
+            "title": "Posts Created",
+            "type": "integer"
+          },
+          "posts_updated": {
+            "default": 0,
+            "title": "Posts Updated",
+            "type": "integer"
+          },
+          "redirects_created": {
+            "default": 0,
+            "title": "Redirects Created",
+            "type": "integer"
+          },
+          "redirects_updated": {
+            "default": 0,
+            "title": "Redirects Updated",
+            "type": "integer"
+          },
+          "series": {
+            "default": 0,
+            "title": "Series",
+            "type": "integer"
+          },
+          "settings_restored": {
+            "default": 0,
+            "title": "Settings Restored",
+            "type": "integer"
+          },
+          "tags": {
+            "default": 0,
+            "title": "Tags",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "warnings"
+        ],
+        "title": "BackupRestorePreviewResponse",
+        "type": "object"
+      },
       "BackupRestoreRequest": {
         "description": "The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).",
         "properties": {
@@ -10298,6 +10442,53 @@
         ]
       }
     },
+    "/api/admin/backup/preview": {
+      "post": {
+        "description": "Validate a backup snapshot and report planned counts without writing.\n\nRuns the same format/v2/translation/redirect/settings/legacy/cap rules as\nrestore, returns the same 422 errors, and performs no writes, cache\ninvalidation, notification fan-out, or preview-link revocation.",
+        "operationId": "preview_backup_api_admin_backup_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestorePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Preview Backup",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/admin/backup/restore": {
       "post": {
         "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, posts by slug, comments by\n(post, import_key). v2 snapshots include pages/redirects/settings; v1\nsnapshots still restore and leave those tables untouched. Returns\nper-entity created/updated/skipped/restored counts.",
@@ -10316,7 +10507,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestoreCounts"
+                }
               }
             },
             "description": "Successful Response"

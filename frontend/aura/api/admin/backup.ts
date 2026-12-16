@@ -6,7 +6,10 @@ import { command } from "../transport";
 export type AdminBackupSnapshot = Schema<"BackupRestoreRequest">;
 
 /** Per-entity created/updated/skipped counts returned by restore. */
-export type AdminBackupRestoreCounts = Record<string, number>;
+export type AdminBackupRestoreCounts = Schema<"BackupRestoreCounts">;
+
+/** Planned restore counts and preservation warnings from preview. */
+export type AdminBackupRestorePreview = Schema<"BackupRestorePreviewResponse">;
 
 /** Per-file outcome counts returned by a media archive restore. */
 export type AdminMediaArchiveRestoreCounts = Schema<"MediaArchiveRestoreResponse">;
@@ -15,6 +18,17 @@ export type AdminMediaArchiveRestoreCounts = Schema<"MediaArchiveRestoreResponse
 export function getAdminBackup(): Promise<Record<string, unknown>> {
 	return command<Record<string, unknown>>("/api/admin/backup", {
 		headers: adminAuthHeaders(),
+	});
+}
+
+/** Validate a backup snapshot and return planned counts without writing. */
+export function previewAdminBackup(
+	snapshot: AdminBackupSnapshot,
+): Promise<AdminBackupRestorePreview> {
+	return command<AdminBackupRestorePreview>("/api/admin/backup/preview", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: snapshot,
 	});
 }
 

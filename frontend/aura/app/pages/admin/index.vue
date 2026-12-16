@@ -8,10 +8,16 @@ import { onMounted, ref } from "vue";
 import {
 	getAdminBackup,
 	getAdminMediaArchive,
+	previewAdminBackup,
 	restoreAdminBackup,
 	restoreAdminMediaArchive,
 } from "~~/api/admin/backup";
-import type { AdminBackupSnapshot, AdminMediaArchiveRestoreCounts } from "~~/api/admin/backup";
+import type {
+	AdminBackupRestoreCounts,
+	AdminBackupRestorePreview,
+	AdminBackupSnapshot,
+	AdminMediaArchiveRestoreCounts,
+} from "~~/api/admin/backup";
 import type { AdminComment } from "~~/api/admin/comments";
 import { approveAdminComment, getAdminComments } from "~~/api/admin/comments";
 import { getAdminExportCsv } from "~~/api/admin/export";
@@ -318,14 +324,18 @@ async function downloadExport(kind: AdminExportKind): Promise<void> {
 // export. Download fetches the whole blog as one JSON snapshot; restore
 // uploads such a snapshot and upserts it into this instance (natural keys +
 // import_key idempotency).
-const backupState = ref<"idle" | "downloading" | "restoring">("idle");
+const backupState = ref<"idle" | "downloading" | "previewing" | "restoring">("idle");
 const backupError = ref("");
 const restoreSummary = ref("");
+const restorePreview = ref<AdminBackupRestorePreview | null>(null);
+const pendingRestoreSnapshot = ref<AdminBackupSnapshot | null>(null);
+const restoreFileInput = ref<HTMLInputElement | null>(null);
+let restorePreviewRequest = 0;
 const mediaArchiveState = ref<"idle" | "downloading" | "restoring">("idle");
 const mediaArchiveError = ref("");
 const mediaRestoreSummary = ref("");
 
-function backupCounts(counts: Record<string, number>): string {
+function backupCounts(counts: AdminBackupRestoreCounts): string {
 	// Compact "分类 +1 · 标签 +2 · 文章 +2 · 页面 +2 · 重定向 +1 · 设置 +1 · 评论 +2 (跳过 0)".
 	const withUpdated = (base: string, created: number, updated: number) =>
 		`${base} +${created}` +
@@ -437,18 +447,12 @@ async function onRestoreFileChange(event: Event): Promise<void> {
 	const input = event.target as HTMLInputElement;
 	const file = input.files?.[0];
 	if (!file) return;
-	// Restore is a destructive write: the backend upserts matching posts by
-	// slug, overwriting their live title/content/published/tags (and matching
-	// categories/tags/series). Every other destructive admin action gates on a
-	// confirmation — restore must too, so a stray or out-of-date file can never
-	// silently clobber the live blog.
-	if (!window.confirm(t("admin.dashboard.backup.confirmRestore"))) {
-		input.value = "";
-		return;
-	}
-	backupState.value = "restoring";
+	const requestId = ++restorePreviewRequest;
+	backupState.value = "previewing";
 	backupError.value = "";
 	restoreSummary.value = "";
+	restorePreview.value = null;
+	pendingRestoreSnapshot.value = null;
 	try {
 		let snap: unknown;
 		try {
@@ -456,19 +460,50 @@ async function onRestoreFileChange(event: Event): Promise<void> {
 		} catch {
 			throw new Error(t("admin.dashboard.backup.parseError"));
 		}
-		const counts = await restoreAdminBackup(snap as AdminBackupSnapshot);
+		if (requestId !== restorePreviewRequest) return;
+		const preview = await previewAdminBackup(snap as AdminBackupSnapshot);
+		if (requestId !== restorePreviewRequest) return;
+		restorePreview.value = preview;
+		pendingRestoreSnapshot.value = snap as AdminBackupSnapshot;
+	} catch (e) {
+		if (requestId !== restorePreviewRequest) return;
+		// apiErrorMessage surfaces the backend validation envelope inline; the
+		// localized fallback covers network/parse failures.
+		backupError.value = apiErrorMessage(e, t("admin.dashboard.backup.previewFailed"));
+	} finally {
+		if (requestId === restorePreviewRequest) {
+			backupState.value = "idle";
+			input.value = "";
+		}
+	}
+}
+
+async function confirmRestore(): Promise<void> {
+	const snapshot = pendingRestoreSnapshot.value;
+	if (!snapshot || !restorePreview.value || backupState.value !== "idle") return;
+	backupState.value = "restoring";
+	backupError.value = "";
+	restoreSummary.value = "";
+	try {
+		const counts = await restoreAdminBackup(snapshot);
 		restoreSummary.value = backupCounts(counts);
+		restorePreview.value = null;
+		pendingRestoreSnapshot.value = null;
 		void loadDashboard(); // refresh the stats cards with restored content
 	} catch (e) {
-		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
-		// string (leaks the API URL in a wrong-language line) — backend envelope
-		// when readable, else the localized fallback. Restore
-		// errors have a page-specific line (parse errors already carry their own).
 		backupError.value = apiErrorMessage(e, t("admin.dashboard.backup.restoreFailed"));
 	} finally {
 		backupState.value = "idle";
-		input.value = "";
 	}
+}
+
+function cancelRestorePreview(): void {
+	restorePreviewRequest += 1;
+	if (backupState.value === "previewing") backupState.value = "idle";
+	restorePreview.value = null;
+	pendingRestoreSnapshot.value = null;
+	backupError.value = "";
+	if (restoreFileInput.value) restoreFileInput.value.value = "";
 }
 
 const publishedCount = computed(
@@ -1365,6 +1400,32 @@ const stats = computed(() => [
 			>
 				{{ t("admin.dashboard.backup.restored", { summary: restoreSummary }) }}
 			</div>
+			<div
+				v-if="backupState === 'previewing'"
+				class="mb-4 px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 text-sm text-gray-600 dark:text-gray-300"
+			>
+				{{ t("admin.dashboard.backup.previewing") }}
+			</div>
+			<div
+				v-if="restorePreview"
+				class="mb-4 px-4 py-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-900/20 text-sm text-sky-800 dark:text-sky-300"
+			>
+				<p class="font-medium mb-1">
+					{{ t("admin.dashboard.backup.previewTitle") }}
+				</p>
+				<p>
+					{{
+						t("admin.dashboard.backup.previewSummary", {
+							summary: backupCounts(restorePreview),
+						})
+					}}
+				</p>
+				<ul v-if="restorePreview.warnings.length" class="mt-2 list-disc pl-5 space-y-1">
+					<li v-for="(warning, index) in restorePreview.warnings" :key="index">
+						{{ warning }}
+					</li>
+				</ul>
+			</div>
 			<div class="flex flex-wrap gap-3">
 				<button
 					type="button"
@@ -1390,6 +1451,7 @@ const stats = computed(() => [
 							: t("admin.dashboard.backup.restore")
 					}}
 					<input
+						ref="restoreFileInput"
 						type="file"
 						accept="application/json,.json"
 						class="hidden"
@@ -1397,6 +1459,33 @@ const stats = computed(() => [
 						@change="onRestoreFileChange"
 					/>
 				</label>
+				<button
+					type="button"
+					:disabled="!restorePreview || backupState !== 'idle'"
+					class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 disabled:opacity-60 transition-all"
+					@click="confirmRestore"
+				>
+					<Icon icon="lucide:check" class="w-4 h-4" />
+					{{
+						backupState === "restoring"
+							? t("admin.dashboard.backup.restoring")
+							: t("admin.dashboard.backup.confirmRestore")
+					}}
+				</button>
+				<button
+					type="button"
+					:disabled="
+						backupState === 'restoring' || (!restorePreview && backupState !== 'previewing')
+					"
+					class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-60 transition-all"
+					@click="cancelRestorePreview"
+				>
+					{{
+						backupState === "restoring"
+							? t("admin.dashboard.backup.cancelRestore")
+							: t("admin.dashboard.backup.cancel")
+					}}
+				</button>
 			</div>
 
 			<div class="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800">

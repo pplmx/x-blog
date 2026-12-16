@@ -278,6 +278,16 @@ vi.stubGlobal(
 			if (backupFailOverride) throw new Error("backup 500");
 			return new Blob(["zip"], { type: "application/zip" });
 		}
+		if (u.includes("/api/admin/backup/preview")) {
+			if (backupFailOverride) throw new Error("backup 500");
+			return {
+				posts_created: 0,
+				categories: 0,
+				tags: 0,
+				comments_created: 0,
+				warnings: ["Existing content that is not present in the snapshot is preserved."],
+			};
+		}
 		if (u.includes("/api/admin/backup/restore")) {
 			if (backupFailOverride) throw new Error("backup 500");
 			return { posts_created: 0, categories: 0, tags: 0, comments_created: 0 };
@@ -1294,51 +1304,99 @@ describe("Admin Dashboard Page", () => {
 			return input;
 		}
 
-		it("declines restore without confirmation: no POST and no summary", async () => {
-			// Restore upserts matching posts by slug, overwriting live content —
-			// it must be gated on a confirmation exactly like every other
-			// destructive admin action. A declined confirm sends nothing.
-			window.confirm = vi.fn(() => false);
-			const restoreFetch = vi.fn(() => Promise.resolve({}));
-			globalThis.$fetch = restoreFetch;
+		function restorePreviewBody(overrides: Record<string, unknown> = {}) {
+			return {
+				categories: 0,
+				tags: 0,
+				series: 1,
+				pages_created: 2,
+				pages_updated: 1,
+				redirects_created: 1,
+				redirects_updated: 0,
+				settings_restored: 1,
+				posts_created: 0,
+				posts_updated: 2,
+				comments_created: 0,
+				comments_skipped: 0,
+				warnings: ["Existing content that is not present in the snapshot is preserved."],
+				...overrides,
+			};
+		}
+
+		it("previews a backup with loading state, counts, warnings, and confirm disabled until success", async () => {
+			const deferred = Promise.withResolvers<unknown>();
+			const previewFetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/preview")) {
+					return deferred.promise;
+				}
+				return Promise.resolve({});
+			});
+			globalThis.$fetch = previewFetch as unknown as typeof $fetch;
 
 			const wrapper = await mountWithSuspense(await loadPage());
 			await flushPromises();
 
 			const input = driveRestoreFileInput(
 				wrapper,
-				JSON.stringify({ format: "x-blog-backup", version: 1, posts: [] }),
+				JSON.stringify({ format: "x-blog-backup", version: 2, posts: [] }),
 			);
 			await input.trigger("change");
 			await flushPromises();
 
-			expect(window.confirm).toHaveBeenCalledTimes(1);
-			expect(restoreFetch).not.toHaveBeenCalledWith(
-				expect.stringContaining("/api/admin/backup/restore"),
-				expect.anything(),
+			expect(previewFetch).toHaveBeenCalledWith(
+				expect.stringContaining("/api/admin/backup/preview"),
+				expect.objectContaining({ method: "POST" }),
 			);
-			expect(wrapper.text()).not.toContain("恢复完成");
+			expect(wrapper.text()).toContain("正在校验备份…");
+			let confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			expect(confirmBtn).toBeDefined();
+			expect(confirmBtn?.attributes("disabled")).toBeDefined();
+
+			deferred.resolve(restorePreviewBody());
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("恢复预览");
+			expect(wrapper.text()).toContain("系列 +1");
+			expect(wrapper.text()).toContain("文章总数 +0 更新 2");
+			expect(wrapper.text()).toContain("页面 +2 更新 1");
+			expect(wrapper.text()).toContain("重定向 +1");
+			expect(wrapper.text()).toContain("设置 1");
+			expect(wrapper.text()).toContain(
+				"Existing content that is not present in the snapshot is preserved.",
+			);
+			confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			expect(confirmBtn?.attributes("disabled")).toBeUndefined();
+			expect(
+				previewFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/restore")),
+			).toBe(false);
 			wrapper.unmount();
 		});
 
-		it("restores only after the operator confirms the destructive overwrite", async () => {
-			window.confirm = vi.fn(() => true);
-			const restoreFetch = vi.fn(() =>
-				Promise.resolve({
-					posts_created: 0,
-					posts_updated: 2,
-					categories: 0,
-					tags: 0,
-					series: 1,
-					comments_created: 0,
-					pages_created: 2,
-					pages_updated: 1,
-					redirects_created: 1,
-					redirects_updated: 0,
-					settings_restored: 1,
-				}),
-			);
-			globalThis.$fetch = restoreFetch;
+		it("restores only after the operator confirms the previewed snapshot", async () => {
+			const restoreFetch = vi.fn((url: unknown) => {
+				const u = String(url);
+				if (u.includes("/api/admin/backup/preview")) {
+					return Promise.resolve(restorePreviewBody());
+				}
+				if (u.includes("/api/admin/backup/restore")) {
+					return Promise.resolve({
+						categories: 0,
+						tags: 0,
+						series: 1,
+						pages_created: 2,
+						pages_updated: 1,
+						redirects_created: 1,
+						redirects_updated: 0,
+						settings_restored: 1,
+						posts_created: 0,
+						posts_updated: 2,
+						comments_created: 0,
+						comments_skipped: 0,
+					});
+				}
+				return Promise.resolve({});
+			});
+			globalThis.$fetch = restoreFetch as unknown as typeof $fetch;
 
 			const wrapper = await mountWithSuspense(await loadPage());
 			await flushPromises();
@@ -1349,8 +1407,14 @@ describe("Admin Dashboard Page", () => {
 			);
 			await input.trigger("change");
 			await flushPromises();
+			expect(
+				restoreFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/restore")),
+			).toBe(false);
 
-			expect(window.confirm).toHaveBeenCalledTimes(1);
+			const confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			await confirmBtn?.trigger("click");
+			await flushPromises();
+
 			expect(restoreFetch).toHaveBeenCalledWith(
 				expect.stringContaining("/api/admin/backup/restore"),
 				expect.objectContaining({ method: "POST" }),
@@ -1364,16 +1428,15 @@ describe("Admin Dashboard Page", () => {
 			wrapper.unmount();
 		});
 
-		it("surfaces a restore validation error from the backend clearly", async () => {
-			window.confirm = vi.fn(() => true);
-			globalThis.$fetch = vi.fn((url: unknown) => {
-				if (String(url).includes("/api/admin/backup/restore")) {
-					return Promise.reject({
-						data: { error: { message: "site_settings[0] invalid: Unknown setting" } },
-					});
+		it("surfaces a preview validation error inline and keeps confirm disabled", async () => {
+			const errorMessage = "site_settings[0] invalid: Unknown setting";
+			const previewFetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/preview")) {
+					return Promise.reject({ data: { error: { message: errorMessage } } });
 				}
 				return Promise.resolve({});
-			}) as unknown as typeof $fetch;
+			});
+			globalThis.$fetch = previewFetch as unknown as typeof $fetch;
 
 			const wrapper = await mountWithSuspense(await loadPage());
 			await flushPromises();
@@ -1384,14 +1447,81 @@ describe("Admin Dashboard Page", () => {
 			await input.trigger("change");
 			await flushPromises();
 
-			expect(wrapper.text()).toContain("site_settings[0] invalid: Unknown setting");
+			expect(wrapper.text()).toContain(errorMessage);
+			const confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			expect(confirmBtn?.attributes("disabled")).toBeDefined();
+			expect(
+				previewFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/restore")),
+			).toBe(false);
 			wrapper.unmount();
 		});
 
-		it("rejects a malformed backup file with a parse error and no POST", async () => {
+		it("cancel clears the preview and leaves the blog untouched", async () => {
+			const restoreFetch = vi.fn((url: unknown) => {
+				if (String(url).includes("/api/admin/backup/preview")) {
+					return Promise.resolve(restorePreviewBody());
+				}
+				return Promise.resolve({});
+			});
+			globalThis.$fetch = restoreFetch as unknown as typeof $fetch;
+
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+			const input = driveRestoreFileInput(
+				wrapper,
+				JSON.stringify({ format: "x-blog-backup", version: 2, posts: [] }),
+			);
+			await input.trigger("change");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("恢复预览");
+			const cancelBtn = wrapper.findAll("button").find((b) => b.text().trim() === "取消");
+			expect(cancelBtn).toBeDefined();
+			await cancelBtn?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).not.toContain("恢复预览");
+			expect(
+				restoreFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/restore")),
+			).toBe(false);
+			const confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			expect(confirmBtn?.attributes("disabled")).toBeDefined();
+			wrapper.unmount();
+		});
+
+		it("surfaces a restore error after confirm without a summary", async () => {
+			const restoreFetch = vi.fn((url: unknown) => {
+				const u = String(url);
+				if (u.includes("/api/admin/backup/preview")) {
+					return Promise.resolve(restorePreviewBody());
+				}
+				if (u.includes("/api/admin/backup/restore")) {
+					return Promise.reject({ data: { error: { message: "restore conflict" } } });
+				}
+				return Promise.resolve({});
+			});
+			globalThis.$fetch = restoreFetch as unknown as typeof $fetch;
+
+			const wrapper = await mountWithSuspense(await loadPage());
+			await flushPromises();
+			const input = driveRestoreFileInput(
+				wrapper,
+				JSON.stringify({ format: "x-blog-backup", version: 2, posts: [] }),
+			);
+			await input.trigger("change");
+			await flushPromises();
+			const confirmBtn = wrapper.findAll("button").find((b) => b.text().includes("确认恢复"));
+			await confirmBtn?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("restore conflict");
+			expect(wrapper.text()).not.toContain("恢复完成");
+			wrapper.unmount();
+		});
+
+		it("rejects a malformed backup file with a parse error and no request", async () => {
 			// JSON.parse of a non-snapshot file must surface a clear parse error
-			// and never hit the restore endpoint.
-			window.confirm = vi.fn(() => true);
+			// and never hit the preview or restore endpoints.
 			const restoreFetch = vi.fn(() => Promise.resolve({}));
 			globalThis.$fetch = restoreFetch;
 
@@ -1402,10 +1532,12 @@ describe("Admin Dashboard Page", () => {
 			await input.trigger("change");
 			await flushPromises();
 
-			expect(restoreFetch).not.toHaveBeenCalledWith(
-				expect.stringContaining("/api/admin/backup/restore"),
-				expect.anything(),
-			);
+			expect(
+				restoreFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/preview")),
+			).toBe(false);
+			expect(
+				restoreFetch.mock.calls.some(([url]) => String(url).includes("/api/admin/backup/restore")),
+			).toBe(false);
 			expect(wrapper.text()).toContain("无法解析所选文件");
 			wrapper.unmount();
 		});
@@ -1626,12 +1758,12 @@ describe("Admin Dashboard Page", () => {
 				await input.trigger("change");
 				await flushPromises();
 
-				// No file → the handler early-returns before any confirm / POST.
-				// (The stubbed $fetch also serves the dashboard's own data-load
-				// calls, so scope the assertion to the restore endpoint only.)
+				// No file → the handler early-returns before any preview/restore
+				// request. (The stubbed $fetch also serves the dashboard's own
+				// data-load calls, so scope assertions to the backup endpoints.)
 				expect(
 					restoreFetch.mock.calls.filter(([url]) =>
-						String(url).includes("/api/admin/backup/restore"),
+						/api\/admin\/backup\/(preview|restore)/.test(String(url)),
 					),
 				).toHaveLength(0);
 				wrapper.unmount();

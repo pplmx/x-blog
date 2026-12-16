@@ -16,13 +16,14 @@ Covers:
 - Unknown format / too many posts are rejected with 422.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import joinedload
 
-from app import models
+from app import cache as cache_module
+from app import models, shared_cache
 from app.repositories import create_post
 from app.schemas import PostCreate
 from app.services import translations as translations_service
@@ -120,14 +121,22 @@ class TestBackupAuthz:
                 headers=editor_headers,
             )
         ).status_code == 403
-
-    async def test_restore_anonymous_rejected(self, client):
         assert (
             await client.post(
-                "/api/admin/backup/restore",
+                "/api/admin/backup/preview",
                 json={"format": "x-blog-backup", "version": 1, "posts": []},
+                headers=editor_headers,
             )
-        ).status_code == 401
+        ).status_code == 403
+
+    async def test_restore_anonymous_rejected(self, client):
+        for path in ("/api/admin/backup/restore", "/api/admin/backup/preview"):
+            assert (
+                await client.post(
+                    path,
+                    json={"format": "x-blog-backup", "version": 1, "posts": []},
+                )
+            ).status_code == 401
 
 
 class TestBackupSnapshot:
@@ -1217,3 +1226,407 @@ class TestBackupV2:
         assert response.status_code == 422, response.text
         assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
         assert (await db_session.execute(select(func.count()).select_from(models.Post))).scalar() == 0
+
+
+async def _db_fingerprint(db_session) -> dict[str, list[tuple]]:
+    fingerprint: dict[str, list[tuple]] = {}
+    for model in (
+        models.Category,
+        models.Tag,
+        models.Series,
+        models.Page,
+        models.SlugRedirect,
+        models.SiteSetting,
+        models.Post,
+        models.Comment,
+        models.PostPreviewLink,
+        models.ReaderNotification,
+    ):
+        table = model.__table__
+        order = list(table.primary_key.columns)
+        rows = (await db_session.execute(select(model).order_by(*order))).scalars().all()
+        fingerprint[table.name] = [tuple(getattr(row, column.name) for column in table.columns) for row in rows]
+    return fingerprint
+
+
+class TestBackupPreview:
+    async def test_preview_counts_match_restore_and_warn_about_preserved_content(
+        self, client, db_session, auth_headers
+    ):
+        post = await _seed_blog(db_session)
+        group_key = translations_service.new_translation_group_key()
+        db_session.add_all(
+            [
+                models.Comment(
+                    post_id=post.id,
+                    nickname="Kept",
+                    content="already imported",
+                    import_key="hello-world#keep",
+                    is_approved=True,
+                ),
+                models.Page(slug="existing-page", title="Old page", content="old", published=True),
+                models.SlugRedirect(kind="page", old_slug="old-existing", new_slug="existing-page"),
+                models.SiteSetting(key="auto_approve_reader_comments", value="false"),
+                models.Page(
+                    slug="paired-zh",
+                    title="ZH",
+                    language="zh",
+                    translation_group_key=group_key,
+                    content="zh",
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "categories": [{"name": "技术"}, {"name": "Preview Cat"}],
+            "tags": [{"name": "python"}, {"name": "preview-tag"}],
+            "series": [
+                {"slug": "series-one", "title": "Series Updated", "description": "d"},
+                {"slug": "preview-series", "title": "Preview Series", "description": None},
+            ],
+            "pages": [
+                {
+                    "slug": "existing-page",
+                    "title": "Updated page",
+                    "content": "new",
+                    "published": True,
+                },
+                {"slug": "new-page", "title": "New page", "content": "body", "published": False},
+            ],
+            "slug_redirects": [
+                {"kind": "page", "old_slug": "old-existing", "new_slug": "new-page"},
+                {"kind": "page", "old_slug": "old-new", "new_slug": "new-page"},
+            ],
+            "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
+            "posts": [
+                {
+                    "slug": "hello-world",
+                    "title": "Updated hello",
+                    "content": "updated",
+                    "published": True,
+                    "comments": [
+                        {"import_key": "hello-world#keep", "nickname": "Kept", "content": "dup"},
+                        {"nickname": "Fresh", "content": "new comment"},
+                    ],
+                },
+                {
+                    "slug": "preview-new-post",
+                    "title": "Preview post",
+                    "content": "body",
+                    "published": True,
+                    "comments": [{"import_key": "preview-new-post#0", "nickname": "A", "content": "hi"}],
+                },
+            ],
+        }
+        preview = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+        preview_body = preview.json()
+        assert preview_body["warnings"] == ["Existing content that is not present in the snapshot is preserved."]
+        expected = {
+            "categories": 1,
+            "tags": 1,
+            "series": 1,
+            "pages_created": 1,
+            "pages_updated": 1,
+            "redirects_created": 1,
+            "redirects_updated": 1,
+            "settings_restored": 1,
+            "posts_created": 1,
+            "posts_updated": 1,
+            "comments_created": 2,
+            "comments_skipped": 1,
+        }
+        assert {key: preview_body[key] for key in expected} == expected
+
+        restored = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        assert restored.json() == expected
+
+        # A second preview reflects the now-applied snapshot exactly like a
+        # second restore's counts.
+        preview_again = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+        assert preview_again.status_code == 200, preview_again.text
+        restored_again = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert restored_again.status_code == 200, restored_again.text
+        again = preview_again.json()
+        assert {key: again[key] for key in expected} == restored_again.json()
+        assert again["posts_created"] == 0 and again["posts_updated"] == 2
+        assert again["pages_created"] == 0 and again["pages_updated"] == 2
+        assert again["redirects_created"] == 0 and again["redirects_updated"] == 2
+        # The comment without an import_key is always created again; the two
+        # keyed comments dedupe.
+        assert again["comments_created"] == 1 and again["comments_skipped"] == 2
+
+    async def test_preview_v1_matches_restore_without_touching_v2_entities(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        db_session.add_all(
+            [
+                models.Page(slug="kept-page", title="Kept", content="body", published=True),
+                models.SlugRedirect(kind="page", old_slug="kept-old", new_slug="kept-page"),
+                models.SiteSetting(key="auto_approve_reader_comments", value="true"),
+            ]
+        )
+        await db_session.flush()
+        legacy = {
+            "format": "x-blog-backup",
+            "version": 1,
+            "categories": [{"name": "V1 Cat"}],
+            "pages": [{"slug": "ignored", "title": "Ignored", "content": "x", "published": True}],
+            "slug_redirects": [{"kind": "page", "old_slug": "ignored-old", "new_slug": "ignored"}],
+            "site_settings": [{"key": "unknown_setting", "value": "true"}],
+            "posts": [
+                {
+                    "slug": "v1-post",
+                    "title": "V1 Post",
+                    "content": "body",
+                    "published": True,
+                    "comments": [{"import_key": "v1-post#0", "nickname": "A", "content": "x"}],
+                }
+            ],
+        }
+        preview = await client.post("/api/admin/backup/preview", json=legacy, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+        restored = await client.post("/api/admin/backup/restore", json=legacy, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        body = preview.json()
+        assert {k: v for k, v in body.items() if k != "warnings"} == restored.json()
+        assert body["categories"] == 1
+        assert body["posts_created"] == 1
+        assert body["comments_created"] == 1
+        assert body["pages_created"] == body["pages_updated"] == 0
+        assert body["redirects_created"] == body["redirects_updated"] == 0
+        assert body["settings_restored"] == 0
+
+    async def test_preview_has_no_db_cache_notification_or_preview_link_side_effects(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        from app.repositories import backup as backup_repository
+        from app.services import post_lifecycle
+
+        await _seed_blog(db_session)
+        draft = (await db_session.execute(select(models.Post).where(models.Post.slug == "draft-post"))).scalars().one()
+        draft_id = draft.id
+        expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1)
+        db_session.add_all(
+            [
+                models.PostPreviewLink(
+                    post_id=draft.id,
+                    jti="preview-side-effect-jti",
+                    status="draft",
+                    language=draft.language,
+                    slug=draft.slug,
+                    created_by_id=1,
+                    creator_token_version=0,
+                    expires_at=expires,
+                ),
+                models.ReaderNotification(
+                    reader_id=1,
+                    kind="new_post",
+                    title="Existing notification",
+                    body="kept",
+                    url="/posts/hello-world",
+                ),
+                models.Page(slug="existing-page", title="Old", content="old", published=True),
+                models.SlugRedirect(kind="page", old_slug="old-page", new_slug="existing-page"),
+                models.SiteSetting(key="auto_approve_reader_comments", value="false"),
+            ]
+        )
+        await db_session.flush()
+
+        def fail_sync(*_args, **_kwargs):
+            raise AssertionError("preview must not invalidate caches or mutate lifecycle")
+
+        async def fail_async(*_args, **_kwargs):
+            raise AssertionError("preview must not revoke preview links or notify")
+
+        monkeypatch.setattr(post_lifecycle, "invalidate_post_caches", fail_sync)
+        monkeypatch.setattr(post_lifecycle, "announce_published_posts", fail_async)
+        monkeypatch.setattr(post_lifecycle, "revoke_stale_preview_links", fail_async)
+        monkeypatch.setattr(backup_repository, "clear_counter_caches", fail_sync)
+
+        sentinels = {
+            "posts_list_cache": (("preview",), {"items": []}),
+            "categories_cache": ("preview", []),
+            "tags_cache": ("preview", []),
+            "feed_cache": ("preview-feed", "<rss/>"),
+            "series_cache": ("preview-series", {"slug": "x"}),
+            "search_cache": (("preview",), {"items": []}),
+            "upload_refs_cache": ("preview", {}),
+        }
+        try:
+            for name, (key, value) in sentinels.items():
+                getattr(cache_module, name)[key] = value
+            versions_before = dict(shared_cache._VERSIONS)
+            before = await _db_fingerprint(db_session)
+
+            payload = {
+                "format": "x-blog-backup",
+                "version": 2,
+                "categories": [{"name": "Preview Only Category"}],
+                "tags": [{"name": "preview-only-tag"}],
+                "series": [{"slug": "preview-only-series", "title": "Preview Only"}],
+                "pages": [
+                    {"slug": "existing-page", "title": "Changed", "content": "new", "published": True},
+                    {"slug": "preview-page", "title": "New", "content": "body", "published": True},
+                ],
+                "slug_redirects": [{"kind": "page", "old_slug": "preview-old", "new_slug": "preview-page"}],
+                "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
+                "posts": [
+                    {
+                        "slug": draft.slug,
+                        "title": "Would publish",
+                        "language": "en",
+                        "content": "changed",
+                        "published": True,
+                    },
+                    {
+                        "slug": "preview-new-post",
+                        "title": "Would notify",
+                        "content": "new",
+                        "published": True,
+                    },
+                ],
+            }
+            response = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+            assert response.status_code == 200, response.text
+            assert response.json()["posts_created"] == 1
+            assert response.json()["posts_updated"] == 1
+
+            assert await _db_fingerprint(db_session) == before
+            assert dict(shared_cache._VERSIONS) == versions_before
+            for name, (key, value) in sentinels.items():
+                assert getattr(cache_module, name)[key] == value
+            link = (
+                (
+                    await db_session.execute(
+                        select(models.PostPreviewLink).where(models.PostPreviewLink.jti == "preview-side-effect-jti")
+                    )
+                )
+                .scalars()
+                .one()
+            )
+            assert link.post_id == draft_id
+            assert (await db_session.execute(select(func.count()).select_from(models.ReaderNotification))).scalar() == 1
+            db_session.expire_all()
+            draft_after = (
+                (await db_session.execute(select(models.Post).where(models.Post.id == draft_id))).scalars().one()
+            )
+            assert draft_after.published is False
+            assert draft_after.title == "Title draft-post"
+            assert draft_after.new_post_notified_at is None
+        finally:
+            for name, (key, _value) in sentinels.items():
+                getattr(cache_module, name).pop(key, None)
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"format": "nope", "version": 1, "posts": []},
+            {"format": "x-blog-backup", "version": 3, "posts": []},
+            {
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [{"slug": "Bad Slug", "title": "X", "content": "x", "published": True}],
+            },
+            {
+                "format": "x-blog-backup",
+                "version": 2,
+                "slug_redirects": [
+                    {"kind": "page", "old_slug": "a", "new_slug": "b"},
+                    {"kind": "page", "old_slug": "b", "new_slug": "a"},
+                ],
+            },
+            {
+                "format": "x-blog-backup",
+                "version": 2,
+                "site_settings": [{"key": "unknown_setting", "value": "true"}],
+            },
+            {"format": "x-blog-backup", "version": 1, "series": [{"slug": "no-title"}]},
+            {
+                "format": "x-blog-backup",
+                "version": 1,
+                "posts": [
+                    {
+                        "slug": "bad",
+                        "title": "X",
+                        "comments": "not-a-list",
+                    }
+                ],
+            },
+        ],
+    )
+    async def test_preview_returns_same_errors_as_restore(self, client, db_session, auth_headers, payload):
+        before = await _db_fingerprint(db_session)
+        preview = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+        assert preview.status_code == 422, preview.text
+        assert await _db_fingerprint(db_session) == before
+        restored = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert restored.status_code == preview.status_code
+        assert restored.json() == preview.json()
+
+    async def test_preview_returns_restore_conflict_error_and_enforces_caps(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        group_key = translations_service.new_translation_group_key()
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="conflict-zh",
+                    title="ZH",
+                    language="zh",
+                    translation_group_key=group_key,
+                    content="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="conflict-en",
+                    title="EN",
+                    language="en",
+                    translation_group_key=group_key,
+                    content="en",
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+        conflict_payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "pages": [
+                {
+                    "slug": "conflict-en",
+                    "title": "Changed",
+                    "language": "zh",
+                    "translation_group_key": group_key,
+                    "content": "changed",
+                    "published": True,
+                }
+            ],
+        }
+        preview = await client.post("/api/admin/backup/preview", json=conflict_payload, headers=auth_headers)
+        restored = await client.post("/api/admin/backup/restore", json=conflict_payload, headers=auth_headers)
+        assert preview.status_code == restored.status_code == 422
+        assert preview.json() == restored.json()
+
+        from app.routers import backup as backup_router
+
+        monkeypatch.setattr(backup_router, "MAX_RESTORE_COMMENTS", 1)
+        capped = {
+            "format": "x-blog-backup",
+            "version": 1,
+            "posts": [
+                {
+                    "slug": "capped",
+                    "title": "X",
+                    "comments": [{"content": "a"}, {"content": "b"}],
+                }
+            ],
+        }
+        preview_cap = await client.post("/api/admin/backup/preview", json=capped, headers=auth_headers)
+        restore_cap = await client.post("/api/admin/backup/restore", json=capped, headers=auth_headers)
+        assert preview_cap.status_code == restore_cap.status_code == 422
+        assert preview_cap.json() == restore_cap.json()
+        assert "Too many comments" in preview_cap.json()["error"]["message"]

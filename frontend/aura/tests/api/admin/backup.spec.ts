@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import {
 	getAdminBackup,
 	getAdminMediaArchive,
+	previewAdminBackup,
 	restoreAdminBackup,
 	restoreAdminMediaArchive,
 } from "~~/api/admin/backup";
@@ -33,6 +34,22 @@ describe("admin backup", () => {
 
 		expect(commandCalls[0].path).toBe("/api/admin/backup");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("previews a snapshot with a JSON POST and admin headers", async () => {
+		await previewAdminBackup({ format: "x-blog-backup", version: 1, posts: [] });
+
+		expect(commandCalls[0].path).toBe("/api/admin/backup/preview");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+		expect(commandCalls[0].options.body).toEqual({
+			format: "x-blog-backup",
+			version: 1,
+			posts: [],
+		});
 	});
 
 	it("restores a snapshot with a JSON POST and admin headers", async () => {

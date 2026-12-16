@@ -119,6 +119,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/backup/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Backup
+         * @description Validate a backup snapshot and report planned counts without writing.
+         *
+         *     Runs the same format/v2/translation/redirect/settings/legacy/cap rules as
+         *     restore, returns the same 422 errors, and performs no writes, cache
+         *     invalidation, notification fan-out, or preview-link revocation.
+         */
+        post: operations["preview_backup_api_admin_backup_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/backup/restore": {
         parameters: {
             query?: never;
@@ -5450,6 +5474,140 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
         };
         /**
+         * BackupRestoreCounts
+         * @description Per-entity created/updated/skipped counts for a JSON snapshot restore.
+         */
+        BackupRestoreCounts: {
+            /**
+             * Categories
+             * @default 0
+             */
+            categories: number;
+            /**
+             * Comments Created
+             * @default 0
+             */
+            comments_created: number;
+            /**
+             * Comments Skipped
+             * @default 0
+             */
+            comments_skipped: number;
+            /**
+             * Pages Created
+             * @default 0
+             */
+            pages_created: number;
+            /**
+             * Pages Updated
+             * @default 0
+             */
+            pages_updated: number;
+            /**
+             * Posts Created
+             * @default 0
+             */
+            posts_created: number;
+            /**
+             * Posts Updated
+             * @default 0
+             */
+            posts_updated: number;
+            /**
+             * Redirects Created
+             * @default 0
+             */
+            redirects_created: number;
+            /**
+             * Redirects Updated
+             * @default 0
+             */
+            redirects_updated: number;
+            /**
+             * Series
+             * @default 0
+             */
+            series: number;
+            /**
+             * Settings Restored
+             * @default 0
+             */
+            settings_restored: number;
+            /**
+             * Tags
+             * @default 0
+             */
+            tags: number;
+        };
+        /**
+         * BackupRestorePreviewResponse
+         * @description Read-only restore preview: planned counts plus preservation warnings.
+         */
+        BackupRestorePreviewResponse: {
+            /**
+             * Categories
+             * @default 0
+             */
+            categories: number;
+            /**
+             * Comments Created
+             * @default 0
+             */
+            comments_created: number;
+            /**
+             * Comments Skipped
+             * @default 0
+             */
+            comments_skipped: number;
+            /**
+             * Pages Created
+             * @default 0
+             */
+            pages_created: number;
+            /**
+             * Pages Updated
+             * @default 0
+             */
+            pages_updated: number;
+            /**
+             * Posts Created
+             * @default 0
+             */
+            posts_created: number;
+            /**
+             * Posts Updated
+             * @default 0
+             */
+            posts_updated: number;
+            /**
+             * Redirects Created
+             * @default 0
+             */
+            redirects_created: number;
+            /**
+             * Redirects Updated
+             * @default 0
+             */
+            redirects_updated: number;
+            /**
+             * Series
+             * @default 0
+             */
+            series: number;
+            /**
+             * Settings Restored
+             * @default 0
+             */
+            settings_restored: number;
+            /**
+             * Tags
+             * @default 0
+             */
+            tags: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
          * BackupRestoreRequest
          * @description The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).
          */
@@ -9230,6 +9388,39 @@ export interface operations {
             };
         };
     };
+    preview_backup_api_admin_backup_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRestorePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     restore_backup_api_admin_backup_restore_post: {
         parameters: {
             query?: never;
@@ -9249,7 +9440,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["BackupRestoreCounts"];
                 };
             };
             /** @description Validation Error */

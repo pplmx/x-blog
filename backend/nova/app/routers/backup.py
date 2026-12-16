@@ -33,7 +33,7 @@ from app.cache import clear_upload_refs_cache
 from app.database import get_db
 from app.limiter import RATE_LIMIT_EXPORT, limiter
 from app.routers import upload as upload_router
-from app.schemas import MediaArchiveRestoreResponse
+from app.schemas import BackupRestoreCounts, BackupRestorePreviewResponse, MediaArchiveRestoreResponse
 from app.services import backup as backup_service
 from app.services import media_archive
 
@@ -81,22 +81,8 @@ async def get_backup(
     return await backup_service.build_backup_snapshot(db)
 
 
-@router.post("/restore")
-@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
-async def restore_backup(
-    request: Request,  # noqa: ARG001
-    data: BackupRestoreRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[User, Depends(get_current_superuser)],
-):
-    """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
-
-    Categories/tags by name, series by slug, pages by slug, redirects by
-    (kind, old_slug), settings by key, posts by slug, comments by
-    (post, import_key). v2 snapshots include pages/redirects/settings; v1
-    snapshots still restore and leave those tables untouched. Returns
-    per-entity created/updated/skipped/restored counts.
-    """
+def _validate_restore_caps(data: BackupRestoreRequest) -> None:
+    """Reject oversized snapshot sections before either preview or restore."""
     if len(data.posts) > MAX_RESTORE_POSTS:
         raise HTTPException(status_code=422, detail=f"Too many posts (max {MAX_RESTORE_POSTS})")
     total_comments = 0
@@ -121,6 +107,46 @@ async def restore_backup(
             status_code=422,
             detail=f"Too many site settings (max {MAX_RESTORE_SETTINGS})",
         )
+
+
+@router.post("/preview", response_model=BackupRestorePreviewResponse)
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+async def preview_backup(
+    request: Request,  # noqa: ARG001
+    data: BackupRestoreRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
+):
+    """Validate a backup snapshot and report planned counts without writing.
+
+    Runs the same format/v2/translation/redirect/settings/legacy/cap rules as
+    restore, returns the same 422 errors, and performs no writes, cache
+    invalidation, notification fan-out, or preview-link revocation.
+    """
+    _validate_restore_caps(data)
+    try:
+        return await backup_service.preview_backup(db, data.model_dump())
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@router.post("/restore", response_model=BackupRestoreCounts)
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+async def restore_backup(
+    request: Request,  # noqa: ARG001
+    data: BackupRestoreRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
+):
+    """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
+
+    Categories/tags by name, series by slug, pages by slug, redirects by
+    (kind, old_slug), settings by key, posts by slug, comments by
+    (post, import_key). v2 snapshots include pages/redirects/settings; v1
+    snapshots still restore and leave those tables untouched. Returns
+    per-entity created/updated/skipped/restored counts.
+    """
+    _validate_restore_caps(data)
     try:
         return await backup_service.restore_backup(db, data.model_dump())
     except ValueError as e:

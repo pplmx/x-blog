@@ -2,10 +2,10 @@
 
 X-Blog has several complementary backup/restore surfaces:
 
-- **Portable content snapshot (JSON)** — `GET /api/admin/backup` and
-  `POST /api/admin/backup/restore`, documented here. This is the
-  application-level contract for moving blog content and runtime settings
-  between instances.
+- **Portable content snapshot (JSON)** — `GET /api/admin/backup`,
+  `POST /api/admin/backup/preview`, and `POST /api/admin/backup/restore`,
+  documented here. This is the application-level contract for moving blog
+  content and runtime settings between instances.
 - **Portable media archive (ZIP)** — `GET /api/admin/backup/media` and
   `POST /api/admin/backup/media/restore`, documented below. This moves every
   uploaded original and responsive derivative with a versioned checksummed
@@ -17,7 +17,7 @@ X-Blog has several complementary backup/restore surfaces:
 
 ## JSON snapshot format (v2)
 
-Both endpoints are superuser-only and rate-limited like the admin export.
+All three endpoints are superuser-only and rate-limited like the admin export.
 `GET /api/admin/backup` returns an `x-blog-backup` v2 JSON document:
 
 ```json
@@ -120,6 +120,17 @@ Restore validates any v2 `site_settings` entry against the same whitelist and
 boolean canonicalizer as the admin settings endpoint; an unknown key or invalid
 value fails the restore with 422.
 
+## Restore preview
+
+- `POST /api/admin/backup/preview` accepts the same JSON snapshot body as
+  restore and runs the identical validation and cap checks (format/version,
+  v1/v2 entity rules, page/post translation invariants, redirects, site
+  settings, legacy entries, and collection limits). It returns the same 422
+  errors as restore, or the planned per-entity counts plus a `warnings` list
+  stating that existing content not present in the snapshot is preserved.
+- Preview is strictly read-only: it performs no database writes, cache
+  invalidation, notification fan-out, or preview-link revocation.
+
 ## Restore rules
 
 - `POST /api/admin/backup/restore` accepts `format: "x-blog-backup"` and
@@ -167,7 +178,10 @@ value fails the restore with 422.
   `series`, `pages_created`, `pages_updated`, `redirects_created`,
   `redirects_updated`, `settings_restored`, `posts_created`, `posts_updated`,
   `comments_created`, and `comments_skipped`. The admin dashboard summarizes
-  these counts and surfaces validation errors inline.
+  these counts and surfaces validation errors inline. The dashboard previews a
+  selected backup file first, shows the planned counts and warnings, keeps
+  confirmation disabled until preview succeeds, and lets the operator cancel
+  without changing any data.
 
 ## Portable media archive format (v1)
 

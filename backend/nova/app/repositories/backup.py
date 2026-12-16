@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 
@@ -494,27 +495,36 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
     }
 
 
-async def restore_backup(db: AsyncSession, payload: dict) -> dict:
-    """Import an ``x-blog-backup`` snapshot via natural-key upserts.
+_RESTORE_PRESERVED_WARNING = "Existing content that is not present in the snapshot is preserved."
 
-    Categories/tags by name, series by slug, pages by slug, slug redirects by
-    (kind, old_slug), site settings by key, posts by slug (existing post:
-    content fields are updated, comment threads merged under ``import_key``;
-    unknown slug: created). Post tags are rebuilt to match the snapshot.
-    Comments upsert on (post_id, import_key) so a second import of the same
-    snapshot never duplicates them; parents are re-wired after pass 1 (children
-    may precede their parent in the export). Reader-attributed comments restore
-    as anonymous (reader accounts don't round-trip).
 
-    v2 snapshots carry pages, slug redirects, and site settings; v1 snapshots
-    omit them and leave those tables untouched (while preserving existing
-    post language/translation fields).
+@dataclass
+class _RestorePlan:
+    payload: dict
+    is_v2: bool
+    counts: dict[str, int]
+    validated_pages: list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]
+    existing_pages_by_slug: dict[str, models.Page]
+    validated_settings: list[tuple[str, str]]
+    prepared_posts: list[tuple[dict, str, str | None]]
+    post_by_slug: dict[str, models.Post]
+    snapshot_post_slugs: set[str]
+    validated_redirects: list[tuple[str, str, str, tuple[bool, datetime | None]]]
+    redirect_by_key: dict[tuple[str, str], models.SlugRedirect]
+    affected_page_group_keys: set[str]
+    affected_group_keys: set[str]
+    categories_by_name: dict[str, models.Category]
+    tags_by_name: dict[str, models.Tag]
+    series_by_slug: dict[str, models.Series]
 
-    Raises ``ValueError`` for an unrecognized format or an invariant conflict
-    so the route can 422. Every new entity is validated before any write;
-    translation-group language assignments are validated through the shared
-    translation service; pages redirects/settings use shared validation and
-    mutation helpers; singleton groups are normalized before commit.
+
+async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
+    """Validate a snapshot and compute the exact counts a restore would apply.
+
+    Purely read-only: the preview endpoint calls this without touching any
+    row, cache, notification, or preview link. ``restore_backup`` runs the same
+    plan before writing, so preview and apply accept/reject identical snapshots
+    and report matching counts.
     """
     version = payload.get("version")
     if payload.get("format") != "x-blog-backup" or version not in (1, 2):
@@ -535,10 +545,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     }
     _validate_restore_entries(payload)
 
-    # Validate the v2 entity collections before touching any table. A crafted
-    # snapshot with a valid page followed by an invalid setting must fail with
-    # no partial page/setting writes. v1 snapshots have no v2 sections and
-    # must leave pages/redirects/settings untouched even if extra keys appear.
     is_v2 = version == 2
     existing_pages_by_slug = (
         {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())} if is_v2 else {}
@@ -566,8 +572,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         if existing_page is not None and existing_page.translation_group_key:
             affected_page_group_keys.add(existing_page.translation_group_key)
 
-    # Pre-validate every post's language/translation-group assignment against
-    # the existing blog and the rest of the snapshot before mutating anything.
     post_by_slug = {
         p.slug: p
         for p in list((await db.execute(select(models.Post).options(joinedload(models.Post.tags)))).unique().scalars())
@@ -592,8 +596,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             raise ValueError(f"Unsupported language: {raw_language!r}")
         raw_group = item.get("translation_group_key", _RESTORE_UNSET)
         if raw_group is _RESTORE_UNSET:
-            # Old snapshots predate translation groups: preserve any existing
-            # pairing instead of silently ungrouping the post.
             group_key = existing.translation_group_key if existing is not None else None
         elif raw_group is None:
             group_key = None
@@ -611,9 +613,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     except translations_service.TranslationError as exc:
         raise ValueError("Restore conflicts with an existing translation group and language pairing") from exc
 
-    # Only normalize groups this restore can affect. A pages/settings-only
-    # restore or an unrelated post update must not strip a pre-existing
-    # singleton key (e.g. the first imported post waiting for its translation).
     affected_group_keys: set[str] = {
         group_key for _item, _language, group_key in prepared_posts if group_key is not None
     }
@@ -653,6 +652,144 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             snapshot_live_slugs=snapshot_live_slugs,
         )
 
+    categories_by_name = {c.name: c for c in list((await db.execute(select(models.Category))).scalars())}
+    seen_categories = set(categories_by_name)
+    for item in payload.get("categories", []):
+        name = (item.get("name") or "").strip()
+        if not name or name in seen_categories:
+            continue
+        seen_categories.add(name)
+        counts["categories"] += 1
+
+    tags_by_name = {t.name: t for t in list((await db.execute(select(models.Tag))).scalars())}
+    seen_tags = set(tags_by_name)
+    for item in payload.get("tags", []):
+        name = (item.get("name") or "").strip()
+        if not name or name in seen_tags:
+            continue
+        seen_tags.add(name)
+        counts["tags"] += 1
+
+    series_by_slug = {s.slug: s for s in list((await db.execute(select(models.Series))).scalars())}
+    seen_series = set(series_by_slug)
+    for item in payload.get("series", []):
+        slug = (item.get("slug") or "").strip()
+        if not slug or slug in seen_series:
+            continue
+        title = item.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f"series {slug!r} requires a title")
+        seen_series.add(slug)
+        counts["series"] += 1
+
+    for page_in, _created, _updated in validated_pages:
+        if page_in.slug in existing_pages_by_slug:
+            counts["pages_updated"] += 1
+        else:
+            counts["pages_created"] += 1
+    for kind, old_slug, _new_slug, _created in validated_redirects:
+        if (kind, old_slug) in redirect_by_key:
+            counts["redirects_updated"] += 1
+        else:
+            counts["redirects_created"] += 1
+    counts["settings_restored"] = len(validated_settings)
+
+    known_post_slugs = set(post_by_slug)
+    for item, _language, _group_key in prepared_posts:
+        slug = (item.get("slug") or "").strip()
+        if slug in known_post_slugs:
+            counts["posts_updated"] += 1
+        else:
+            counts["posts_created"] += 1
+            known_post_slugs.add(slug)
+
+    touched_existing_post_ids = {
+        post.id
+        for item, _language, _group_key in prepared_posts
+        if (slug := (item.get("slug") or "").strip())
+        and (post := post_by_slug.get(slug)) is not None
+        and post.id is not None
+    }
+    existing_comment_keys: dict[int, set[str]] = {}
+    if touched_existing_post_ids:
+        rows = await db.execute(
+            select(models.Comment.post_id, models.Comment.import_key).where(
+                models.Comment.post_id.in_(touched_existing_post_ids)
+            )
+        )
+        for post_id, import_key in rows.all():
+            if import_key is not None:
+                existing_comment_keys.setdefault(post_id, set()).add(import_key)
+    comment_keys_by_slug: dict[str, set[str]] = {}
+    for item, _language, _group_key in prepared_posts:
+        slug = (item.get("slug") or "").strip()
+        existing_post = post_by_slug.get(slug)
+        if existing_post is not None and existing_post.id is not None:
+            comment_keys_by_slug[slug] = set(existing_comment_keys.get(existing_post.id, set()))
+    for item, _language, _group_key in prepared_posts:
+        slug = (item.get("slug") or "").strip()
+        keys = comment_keys_by_slug.setdefault(slug, set())
+        for cmeta in item.get("comments") or []:
+            key = cmeta.get("import_key")
+            if key is not None and key in keys:
+                counts["comments_skipped"] += 1
+                continue
+            counts["comments_created"] += 1
+            if key is not None:
+                keys.add(key)
+
+    return _RestorePlan(
+        payload=payload,
+        is_v2=is_v2,
+        counts=counts,
+        validated_pages=validated_pages,
+        existing_pages_by_slug=existing_pages_by_slug,
+        validated_settings=validated_settings,
+        prepared_posts=prepared_posts,
+        post_by_slug=post_by_slug,
+        snapshot_post_slugs=snapshot_post_slugs,
+        validated_redirects=validated_redirects,
+        redirect_by_key=redirect_by_key,
+        affected_page_group_keys=affected_page_group_keys,
+        affected_group_keys=affected_group_keys,
+        categories_by_name=categories_by_name,
+        tags_by_name=tags_by_name,
+        series_by_slug=series_by_slug,
+    )
+
+
+async def preview_backup(db: AsyncSession, payload: dict) -> dict:
+    """Validate a snapshot and report its counts and preservation warning."""
+    plan = await _plan_restore(db, payload)
+    return {**plan.counts, "warnings": [_RESTORE_PRESERVED_WARNING]}
+
+
+async def restore_backup(db: AsyncSession, payload: dict) -> dict:
+    """Import an ``x-blog-backup`` snapshot via natural-key upserts.
+
+    Validation and planned counts come from the same read-only plan the
+    preview endpoint uses. Categories/tags upsert by name, series by slug,
+    pages by slug, slug redirects by (kind, old_slug), site settings by key,
+    posts by slug, and comments by (post, import_key). v1 snapshots leave
+    v2-only tables untouched. Raises ``ValueError`` for validation errors or
+    invariant conflicts so the route can return 422.
+    """
+    plan = await _plan_restore(db, payload)
+    payload = plan.payload
+    is_v2 = plan.is_v2
+    validated_pages = plan.validated_pages
+    existing_pages_by_slug = plan.existing_pages_by_slug
+    validated_settings = plan.validated_settings
+    prepared_posts = plan.prepared_posts
+    post_by_slug = plan.post_by_slug
+    validated_redirects = plan.validated_redirects
+    redirect_by_key = plan.redirect_by_key
+    affected_page_group_keys = plan.affected_page_group_keys
+    affected_group_keys = plan.affected_group_keys
+    cat_by_name = plan.categories_by_name
+    tag_by_name = plan.tags_by_name
+    series_by_slug = plan.series_by_slug
+
     # The whole import must COMMIT: get_db closes the session without committing
     # (a bare db.close() rolls back the pending transaction), so flush-only work
     # here silently persisted nothing in production even though the endpoint
@@ -666,25 +803,20 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     try:
         # Categories, tags, series — upsert by natural key, then flush so ids
         # exist for the post FK/relationship assignments below.
-        cat_by_name = {c.name: c for c in list((await db.execute(select(models.Category))).scalars())}
         for item in payload.get("categories", []):
             name = (item.get("name") or "").strip()
             if not name or name in cat_by_name:
                 continue
             cat_by_name[name] = models.Category(name=name)
             db.add(cat_by_name[name])
-            counts["categories"] += 1
 
-        tag_by_name = {t.name: t for t in list((await db.execute(select(models.Tag))).scalars())}
         for item in payload.get("tags", []):
             name = (item.get("name") or "").strip()
             if not name or name in tag_by_name:
                 continue
             tag_by_name[name] = models.Tag(name=name)
             db.add(tag_by_name[name])
-            counts["tags"] += 1
 
-        series_by_slug = {s.slug: s for s in list((await db.execute(select(models.Series))).scalars())}
         for item in payload.get("series", []):
             slug = (item.get("slug") or "").strip()
             if not slug:
@@ -697,18 +829,13 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 series = models.Series(slug=slug, title=title.strip())
                 db.add(series)
                 series_by_slug[slug] = series
-                counts["series"] += 1
             else:
                 series.title = item.get("title") or series.title
             series.description = item.get("description")
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
         # validated above; updates and creates share the transaction below.
-        page_by_slug = (
-            existing_pages_by_slug
-            if is_v2
-            else {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
-        )
+        page_by_slug = existing_pages_by_slug
         # Temporarily ungroup pages whose pairing this snapshot rewrites so
         # swapping languages between paired members cannot trip the unique
         # (group, language) index on an intermediate flush.
@@ -734,14 +861,12 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 )
                 db.add(page)
                 page_by_slug[page_in.slug] = page
-                counts["pages_created"] += 1
             else:
                 page.title = page_in.title
                 page.language = page_in.language
                 page.translation_group_key = page_in.translation_group_key
                 page.content = page_in.content
                 page.published = page_in.published
-                counts["pages_updated"] += 1
             has_created, created_at = created_field
             if has_created:
                 page.created_at = created_at
@@ -756,17 +881,14 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 redirect = models.SlugRedirect(kind=kind, old_slug=old_slug, new_slug=new_slug)
                 db.add(redirect)
                 redirect_by_key[key] = redirect
-                counts["redirects_created"] += 1
             else:
                 redirect.new_slug = new_slug
-                counts["redirects_updated"] += 1
             has_created, created_at = created_field
             if has_created:
                 redirect.created_at = created_at
 
         for key, canonical_value in validated_settings:
             await upsert_site_setting(db, key, canonical_value, commit=False)
-            counts["settings_restored"] += 1
 
         await db.flush()
         if is_v2:
@@ -796,10 +918,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 post = models.Post(slug=slug)
                 db.add(post)
                 post_by_slug[slug] = post
-                counts["posts_created"] += 1
             else:
                 before = post_lifecycle.capture_post_state(post)
-                counts["posts_updated"] += 1
             post.title = (item.get("title") or "Untitled")[:200]
             post.language = language
             post.translation_group_key = group_key
@@ -865,7 +985,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                     )
                     if existing is not None:
                         new_by_ordinal[ordinal] = existing
-                        counts["comments_skipped"] += 1
                         continue
                 comment = models.Comment(
                     post_id=post.id,
@@ -882,7 +1001,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 )
                 db.add(comment)
                 new_by_ordinal[ordinal] = comment
-                counts["comments_created"] += 1
             await db.flush()  # comment ids for parent re-wiring
             for ordinal, cmeta in enumerate(metas):
                 parent_ordinal = cmeta.get("parent_ordinal")
@@ -919,4 +1037,4 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     post_lifecycle.invalidate_post_caches()
     clear_counter_caches()
     await post_lifecycle.announce_published_posts(db, announce_candidates)
-    return counts
+    return plan.counts
