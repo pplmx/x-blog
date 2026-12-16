@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -12,9 +13,9 @@ from sqlalchemy.orm import joinedload
 
 from app import models, schemas
 from app.cache import clear_counter_caches
-from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
+from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, default_content_language
 from app.search_index import replace_post_search_bigrams
-from app.services import post_lifecycle
+from app.services import page_translations, post_lifecycle
 from app.services import translations as translations_service
 
 from ._base import _from_iso, _iso, utc_now_naive
@@ -47,6 +48,7 @@ def _snapshot_datetime_field(item: dict, key: str, context: str) -> tuple[bool, 
 
 def _validated_pages(
     raw_pages: object,
+    existing_pages: dict[str, models.Page],
 ) -> list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]:
     if not isinstance(raw_pages, list):
         raise ValueError("pages must be a list")
@@ -63,6 +65,16 @@ def _validated_pages(
         except ValidationError as exc:
             message = exc.errors()[0].get("msg", "validation error")
             raise ValueError(f"pages[{index}] invalid: {message}") from exc
+        existing = existing_pages.get(page.slug)
+        if "language" not in item:
+            if existing is not None:
+                if existing.language not in SUPPORTED_CONTENT_LANGUAGES:
+                    raise ValueError(f"pages[{index}] invalid: existing page has an unsupported language")
+                page.language = cast(ContentLanguage, existing.language)
+            else:
+                page.language = default_content_language()
+        if "translation_group_key" not in item:
+            page.translation_group_key = existing.translation_group_key if existing is not None else None
         if page.slug in seen:
             raise ValueError(f"Duplicate page slug in snapshot: {page.slug}")
         seen.add(page.slug)
@@ -377,6 +389,8 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         {
             "slug": page.slug,
             "title": page.title,
+            "language": page.language,
+            "translation_group_key": page.translation_group_key,
             "content": page.content,
             "published": bool(page.published),
             "created_at": _iso(page.created_at),
@@ -526,8 +540,31 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     # no partial page/setting writes. v1 snapshots have no v2 sections and
     # must leave pages/redirects/settings untouched even if extra keys appear.
     is_v2 = version == 2
-    validated_pages = _validated_pages(payload.get("pages", [])) if is_v2 else []
+    existing_pages_by_slug = (
+        {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())} if is_v2 else {}
+    )
+    validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug) if is_v2 else []
     validated_settings = _validated_site_settings(payload.get("site_settings", [])) if is_v2 else []
+    final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
+    final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
+    for page_in, _created, _updated in validated_pages:
+        final_page_languages[page_in.slug] = page_in.language
+        final_page_groups[page_in.slug] = page_in.translation_group_key
+    try:
+        page_translations.ensure_group_assignments_valid(
+            (final_page_languages[slug], final_page_groups[slug]) for slug in final_page_groups
+        )
+    except page_translations.TranslationError as exc:
+        raise ValueError("Restore conflicts with an existing page translation group and language pairing") from exc
+    affected_page_group_keys: set[str] = {
+        page_in.translation_group_key
+        for page_in, _created, _updated in validated_pages
+        if page_in.translation_group_key is not None
+    }
+    for page_in, _created, _updated in validated_pages:
+        existing_page = existing_pages_by_slug.get(page_in.slug)
+        if existing_page is not None and existing_page.translation_group_key:
+            affected_page_group_keys.add(existing_page.translation_group_key)
 
     # Pre-validate every post's language/translation-group assignment against
     # the existing blog and the rest of the snapshot before mutating anything.
@@ -667,13 +704,31 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
         # validated above; updates and creates share the transaction below.
-        page_by_slug = {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
+        page_by_slug = (
+            existing_pages_by_slug
+            if is_v2
+            else {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
+        )
+        # Temporarily ungroup pages whose pairing this snapshot rewrites so
+        # swapping languages between paired members cannot trip the unique
+        # (group, language) index on an intermediate flush.
+        touched_page_groups = [
+            existing_page
+            for page_in, _created, _updated in validated_pages
+            if (existing_page := page_by_slug.get(page_in.slug)) is not None and existing_page.translation_group_key
+        ]
+        for existing_page in touched_page_groups:
+            existing_page.translation_group_key = None
+        if touched_page_groups:
+            await db.flush()
         for page_in, created_field, updated_field in validated_pages:
             page = page_by_slug.get(page_in.slug)
             if page is None:
                 page = models.Page(
                     slug=page_in.slug,
                     title=page_in.title,
+                    language=page_in.language,
+                    translation_group_key=page_in.translation_group_key,
                     content=page_in.content,
                     published=page_in.published,
                 )
@@ -682,6 +737,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 counts["pages_created"] += 1
             else:
                 page.title = page_in.title
+                page.language = page_in.language
+                page.translation_group_key = page_in.translation_group_key
                 page.content = page_in.content
                 page.published = page_in.published
                 counts["pages_updated"] += 1
@@ -712,6 +769,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             counts["settings_restored"] += 1
 
         await db.flush()
+        if is_v2:
+            await page_translations.clear_singleton_groups(db, affected_page_group_keys)
 
         # Temporarily ungroup existing posts whose pairing is rewritten by this
         # snapshot: swapping languages between paired members must not trip the

@@ -467,6 +467,14 @@
             "title": "Id",
             "type": "integer"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "published": {
             "title": "Published",
             "type": "boolean"
@@ -478,6 +486,25 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdminPageTranslationItem"
+            },
+            "title": "Translations",
+            "type": "array"
           },
           "updated_at": {
             "anyOf": [
@@ -499,6 +526,94 @@
           "published"
         ],
         "title": "AdminPageDetail",
+        "type": "object"
+      },
+      "AdminPageIdResponse": {
+        "description": "The id and content language result of page translation creation.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AdminPageIdResponse",
+        "type": "object"
+      },
+      "AdminPageTranslationItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "language",
+          "status"
+        ],
+        "title": "AdminPageTranslationItem",
+        "type": "object"
+      },
+      "AdminPageTranslationsResponse": {
+        "properties": {
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdminPageTranslationItem"
+            },
+            "title": "Translations",
+            "type": "array"
+          }
+        },
+        "title": "AdminPageTranslationsResponse",
         "type": "object"
       },
       "AdminPostBatchStatusResponse": {
@@ -3543,6 +3658,27 @@
         "title": "ContentHealthUnreferencedUpload",
         "type": "object"
       },
+      "CreatePageTranslationDraftRequest": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "CreatePageTranslationDraftRequest",
+        "type": "object"
+      },
       "CreateTranslationDraftRequest": {
         "properties": {
           "language": {
@@ -4754,6 +4890,14 @@
             "title": "Content",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "published": {
             "default": false,
             "title": "Published",
@@ -4769,6 +4913,17 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
           }
         },
         "required": [
@@ -4779,8 +4934,16 @@
         "type": "object"
       },
       "PageLink": {
-        "description": "Public page list row (footer/links): identity only, no body.",
+        "description": "Public page list row (footer/links): identity + language, no body.",
         "properties": {
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -4804,6 +4967,14 @@
             "title": "Content",
             "type": "string"
           },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -4811,6 +4982,14 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "translations": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublicTranslationLink"
+            },
+            "title": "Translations",
+            "type": "array"
           },
           "updated_at": {
             "anyOf": [
@@ -4833,6 +5012,35 @@
         "title": "PagePublic",
         "type": "object"
       },
+      "PageTranslationLinkRequest": {
+        "properties": {
+          "target_page_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Page Id"
+          },
+          "target_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Slug"
+          }
+        },
+        "title": "PageTranslationLinkRequest",
+        "type": "object"
+      },
       "PageUpdate": {
         "properties": {
           "content": {
@@ -4845,6 +5053,21 @@
               }
             ],
             "title": "Content"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           },
           "published": {
             "anyOf": [
@@ -4881,6 +5104,17 @@
               }
             ],
             "title": "Title"
+          },
+          "translation_group_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation Group Key"
           }
         },
         "title": "PageUpdate",
@@ -6328,7 +6562,7 @@
         "type": "object"
       },
       "PublicTranslationLink": {
-        "description": "A published language variant of the current post.",
+        "description": "A published language variant of the current post or page.",
         "properties": {
           "language": {
             "enum": [
@@ -11088,6 +11322,30 @@
       "get": {
         "description": "Every page (drafts included) with its body, newest-touched first — the\nmanager list. Unlike the public list this includes content so the inline\neditor can start from what is saved (pages are few and admin-only).",
         "operationId": "admin_list_pages_api_admin_pages_get",
+        "parameters": [
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -11102,6 +11360,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -11253,6 +11521,165 @@
           }
         ],
         "summary": "Admin Update Page",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/api/admin/pages/{page_id}/translations": {
+      "delete": {
+        "operationId": "admin_unlink_page_translation_api_admin_pages__page_id__translations_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Unlink Page Translation",
+        "tags": [
+          "pages"
+        ]
+      },
+      "post": {
+        "operationId": "admin_link_page_translation_api_admin_pages__page_id__translations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageTranslationLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPageTranslationsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Link Page Translation",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/api/admin/pages/{page_id}/translations/new": {
+      "post": {
+        "description": "Create a draft in the source page's translation group.",
+        "operationId": "admin_create_page_translation_draft_api_admin_pages__page_id__translations_new_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePageTranslationDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPageIdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Page Translation Draft",
         "tags": [
           "pages"
         ]

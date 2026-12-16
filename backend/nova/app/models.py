@@ -1160,6 +1160,16 @@ class Page(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     slug: Mapped[str] = mapped_column(String(200), unique=True, index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    language: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default=default_content_language,
+        server_default="zh",
+        index=True,
+    )
+    # Translation pairing mirrors posts: NULL = unlinked; the unique index
+    # below enforces at most one page per language within a group.
+    translation_group_key: Mapped[str | None] = mapped_column(String(36), nullable=True)
     content: Mapped[str] = mapped_column(Text, default="", nullable=False)
     published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime | None] = mapped_column(
@@ -1169,6 +1179,15 @@ class Page(Base):
         DateTime,
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
         onupdate=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_pages_translation_group_language",
+            "translation_group_key",
+            "language",
+            unique=True,
+        ),
     )
 
 

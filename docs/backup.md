@@ -28,6 +28,8 @@ Both endpoints are superuser-only and rate-limited like the admin export.
     {
       "slug": "privacy",
       "title": "Privacy policy",
+      "language": "en",
+      "translation_group_key": null,
       "content": "...",
       "published": true,
       "created_at": "2026-01-01T00:00:00",
@@ -92,7 +94,7 @@ Collections are sorted deterministically by natural key:
 | Category      | `name`               | `name`                                                                                    |
 | Tag           | `name`               | `name`                                                                                    |
 | Series        | `slug`               | `title`, `slug`, `description`                                                            |
-| Page          | `slug`               | `title`, `content`, `published`, timestamps                                               |
+| Page          | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                  |
 | Slug redirect | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `created_at`                     |
 | Site setting  | `key`                | known runtime key, canonical boolean value (`true`/`false`)                               |
 | Post          | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps |
@@ -130,18 +132,23 @@ value fails the restore with 422.
   after all comments are inserted.
 - v1 snapshots remain restorable: omitted `pages`, `slug_redirects`, and
   `site_settings` sections (or v2 keys carried by a v1 document) leave those
-  tables untouched, and omitted post `language`/`translation_group_key` fields
-  preserve existing values instead of silently clearing them.
+  tables untouched, and omitted post or page
+  `language`/`translation_group_key` fields preserve existing values instead of
+  silently clearing them.
 - **v2 restore validation happens before partial writes**: page entries require
-  `slug`/`title`/`content`/`published` and reject NUL/invalid slugs and bad
-  timestamps; redirects must use valid slugs, be one hop without cycles, and
+  `slug`/`title`/`content`/`published` plus an optional supported `language`
+  and canonical translation-group key; they reject NUL/invalid slugs, bad
+  timestamps, and duplicate page slugs; redirects must use valid slugs, be one
+  hop without cycles, and
   must not use a live or restored entity slug as `old_slug`; setting keys/values
   use the shared whitelist and boolean canonicalizer. Legacy categories/tags/
   series/posts/comments are also validated for field types, lengths, NULs,
   booleans, numeric counters, and comment-parent cycles before writes. Post
   language and translation-group assignments go through the shared translation
-  invariant checks; post lifecycle writes go through the shared lifecycle
-  helpers.
+  invariant checks; page language and translation-group assignments use the
+  same duplicate-language/format checks as admin page mutations and clear
+  orphaned singleton group keys after restore. Post lifecycle writes go through
+  the shared lifecycle helpers.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
   comments, 2,000 pages, 20,000 slug redirects, and 500 site settings; larger
   payloads return 422.

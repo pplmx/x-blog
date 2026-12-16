@@ -563,6 +563,44 @@ export interface paths {
         patch: operations["admin_update_page_api_admin_pages__page_id__patch"];
         trace?: never;
     };
+    "/api/admin/pages/{page_id}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Link Page Translation */
+        post: operations["admin_link_page_translation_api_admin_pages__page_id__translations_post"];
+        /** Admin Unlink Page Translation */
+        delete: operations["admin_unlink_page_translation_api_admin_pages__page_id__translations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/translations/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Create Page Translation Draft
+         * @description Create a draft in the source page's translation group.
+         */
+        post: operations["admin_create_page_translation_draft_api_admin_pages__page_id__translations_new_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/password": {
         parameters: {
             query?: never;
@@ -4821,14 +4859,68 @@ export interface components {
             created_at?: string | null;
             /** Id */
             id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Published */
             published: boolean;
             /** Slug */
             slug: string;
             /** Title */
             title: string;
+            /** Translation Group Key */
+            translation_group_key?: string | null;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["AdminPageTranslationItem"][];
             /** Updated At */
             updated_at?: string | null;
+        };
+        /**
+         * AdminPageIdResponse
+         * @description The id and content language result of page translation creation.
+         */
+        AdminPageIdResponse: {
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+        };
+        /** AdminPageTranslationItem */
+        AdminPageTranslationItem: {
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "zh" | "en";
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published";
+            /** Title */
+            title: string;
+        };
+        /** AdminPageTranslationsResponse */
+        AdminPageTranslationsResponse: {
+            /** Translation Group Key */
+            translation_group_key?: string | null;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["AdminPageTranslationItem"][];
         };
         /** AdminPostBatchStatusResponse */
         AdminPostBatchStatusResponse: {
@@ -6097,6 +6189,11 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** CreatePageTranslationDraftRequest */
+        CreatePageTranslationDraftRequest: {
+            /** Language */
+            language?: ("zh" | "en") | null;
+        };
         /** CreateTranslationDraftRequest */
         CreateTranslationDraftRequest: {
             /** Language */
@@ -6701,6 +6798,11 @@ export interface components {
              */
             content: string;
             /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
              * Published
              * @default false
              */
@@ -6709,12 +6811,19 @@ export interface components {
             slug: string;
             /** Title */
             title: string;
+            /** Translation Group Key */
+            translation_group_key?: string | null;
         };
         /**
          * PageLink
-         * @description Public page list row (footer/links): identity only, no body.
+         * @description Public page list row (footer/links): identity + language, no body.
          */
         PageLink: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Slug */
             slug: string;
             /** Title */
@@ -6727,23 +6836,44 @@ export interface components {
         PagePublic: {
             /** Content */
             content: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
             /** Slug */
             slug: string;
             /** Title */
             title: string;
+            /**
+             * Translations
+             * @default []
+             */
+            translations: components["schemas"]["PublicTranslationLink"][];
             /** Updated At */
             updated_at?: string | null;
+        };
+        /** PageTranslationLinkRequest */
+        PageTranslationLinkRequest: {
+            /** Target Page Id */
+            target_page_id?: number | null;
+            /** Target Slug */
+            target_slug?: string | null;
         };
         /** PageUpdate */
         PageUpdate: {
             /** Content */
             content?: string | null;
+            /** Language */
+            language?: ("zh" | "en") | null;
             /** Published */
             published?: boolean | null;
             /** Slug */
             slug?: string | null;
             /** Title */
             title?: string | null;
+            /** Translation Group Key */
+            translation_group_key?: string | null;
         };
         /** PaginationMeta */
         PaginationMeta: {
@@ -7320,7 +7450,7 @@ export interface components {
         };
         /**
          * PublicTranslationLink
-         * @description A published language variant of the current post.
+         * @description A published language variant of the current post or page.
          */
         PublicTranslationLink: {
             /**
@@ -9659,7 +9789,10 @@ export interface operations {
     };
     admin_list_pages_api_admin_pages_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9673,6 +9806,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPageDetail"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -9761,6 +9903,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPageDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_link_page_translation_api_admin_pages__page_id__translations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageTranslationLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPageTranslationsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_unlink_page_translation_api_admin_pages__page_id__translations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_page_translation_draft_api_admin_pages__page_id__translations_new_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePageTranslationDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPageIdResponse"];
                 };
             };
             /** @description Validation Error */

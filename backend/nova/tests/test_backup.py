@@ -460,6 +460,8 @@ class TestBackupV2:
         assert privacy == {
             "slug": "privacy",
             "title": "Privacy",
+            "language": "zh",
+            "translation_group_key": None,
             "content": "# Privacy",
             "published": True,
             "created_at": "2026-01-02T03:04:05",
@@ -793,6 +795,282 @@ class TestBackupV2:
         assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 0
         redirects = list((await db_session.execute(select(models.SlugRedirect))).scalars())
         assert [(row.kind, row.old_slug, row.new_slug) for row in redirects] == [("page", "loop", "loop")]
+
+    async def test_v2_round_trips_page_language_and_translation_group(self, client, db_session, auth_headers):
+        zh = await client.post(
+            "/api/admin/pages",
+            json={
+                "slug": "page-pair-zh",
+                "title": "Page Pair",
+                "content": "zh body",
+                "language": "zh",
+                "published": True,
+            },
+            headers=auth_headers,
+        )
+        en = await client.post(
+            "/api/admin/pages",
+            json={
+                "slug": "page-pair-en",
+                "title": "Page Pair EN",
+                "content": "en body",
+                "language": "en",
+                "published": True,
+            },
+            headers=auth_headers,
+        )
+        assert zh.status_code == en.status_code == 201, (zh.text, en.text)
+        linked = await client.post(
+            f"/api/admin/pages/{zh.json()['id']}/translations",
+            json={"target_page_id": en.json()["id"]},
+            headers=auth_headers,
+        )
+        assert linked.status_code == 200, linked.text
+        group_key = linked.json()["translation_group_key"]
+
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        by_slug = {page["slug"]: page for page in snap["pages"]}
+        assert by_slug["page-pair-zh"]["language"] == "zh"
+        assert by_slug["page-pair-en"]["language"] == "en"
+        assert by_slug["page-pair-zh"]["translation_group_key"] == group_key
+        assert by_slug["page-pair-en"]["translation_group_key"] == group_key
+
+        await _wipe_content(db_session)
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["pages_created"] == 2
+
+        public_zh = (await client.get("/api/pages/page-pair-zh")).json()
+        public_en = (await client.get("/api/pages/page-pair-en")).json()
+        assert public_zh["language"] == "zh"
+        assert public_en["language"] == "en"
+        assert public_zh["translations"] == [{"language": "en", "slug": "page-pair-en", "title": "Page Pair EN"}]
+        assert public_en["translations"] == [{"language": "zh", "slug": "page-pair-zh", "title": "Page Pair"}]
+        db_session.expire_all()
+        rows = {row.slug: row for row in (await db_session.execute(select(models.Page))).scalars().all()}
+        assert rows["page-pair-zh"].language == "zh"
+        assert rows["page-pair-en"].language == "en"
+        assert rows["page-pair-zh"].translation_group_key == group_key
+        assert rows["page-pair-en"].translation_group_key == group_key
+
+    async def test_v2_restore_preserves_page_language_and_group_when_omitted(self, client, db_session, auth_headers):
+        group_key = translations_service.new_translation_group_key()
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="legacy-page-zh",
+                    title="Legacy ZH",
+                    language="zh",
+                    translation_group_key=group_key,
+                    content="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="legacy-page-en",
+                    title="Legacy EN",
+                    language="en",
+                    translation_group_key=group_key,
+                    content="en",
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        response = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "legacy-page-en",
+                        "title": "Legacy EN Updated",
+                        "content": "en updated",
+                        "published": True,
+                    },
+                    {
+                        "slug": "defaulted-page",
+                        "title": "New Page",
+                        "content": "body",
+                        "published": True,
+                    },
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        db_session.expire_all()
+        rows = {row.slug: row for row in (await db_session.execute(select(models.Page))).scalars().all()}
+        assert rows["legacy-page-en"].title == "Legacy EN Updated"
+        assert rows["legacy-page-en"].language == "en"
+        assert rows["legacy-page-en"].translation_group_key == group_key
+        assert rows["legacy-page-zh"].translation_group_key == group_key
+        assert rows["defaulted-page"].language == "zh"
+        assert rows["defaulted-page"].translation_group_key is None
+        public_en = (await client.get("/api/pages/legacy-page-en")).json()
+        assert public_en["translations"] == [{"language": "zh", "slug": "legacy-page-zh", "title": "Legacy ZH"}]
+
+    async def test_v2_restore_rejects_page_translation_conflicts_atomically(self, client, db_session, auth_headers):
+        group_key = translations_service.new_translation_group_key()
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="conflict-page-zh",
+                    title="Conflict ZH",
+                    language="zh",
+                    translation_group_key=group_key,
+                    content="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="conflict-page-en",
+                    title="Conflict EN",
+                    language="en",
+                    translation_group_key=group_key,
+                    content="en",
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        conflict = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "conflict-page-en",
+                        "title": "Should Not Persist",
+                        "language": "zh",
+                        "translation_group_key": group_key,
+                        "content": "changed",
+                        "published": True,
+                    }
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert conflict.status_code == 422, conflict.text
+        db_session.expire_all()
+        en_row = (
+            (await db_session.execute(select(models.Page).where(models.Page.slug == "conflict-page-en")))
+            .scalars()
+            .one()
+        )
+        assert en_row.title == "Conflict EN"
+        assert en_row.language == "en"
+
+        # Invalid group key fails validation before earlier valid entries write.
+        invalid = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "would-have-been-created",
+                        "title": "Valid",
+                        "content": "body",
+                        "published": True,
+                    },
+                    {
+                        "slug": "bad-group-page",
+                        "title": "Bad",
+                        "language": "en",
+                        "translation_group_key": "not-a-key",
+                        "content": "body",
+                        "published": True,
+                    },
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert invalid.status_code == 422
+        assert (
+            await db_session.execute(
+                select(func.count()).select_from(models.Page).where(models.Page.slug == "would-have-been-created")
+            )
+        ).scalar() == 0
+
+    async def test_v2_restore_cleans_orphan_page_group_keys(self, client, db_session, auth_headers):
+        group_key = translations_service.new_translation_group_key()
+        db_session.add_all(
+            [
+                models.Page(
+                    slug="orphan-restore-zh",
+                    title="Orphan ZH",
+                    language="zh",
+                    translation_group_key=group_key,
+                    content="zh",
+                    published=True,
+                ),
+                models.Page(
+                    slug="orphan-restore-en",
+                    title="Orphan EN",
+                    language="en",
+                    translation_group_key=group_key,
+                    content="en",
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        response = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "orphan-restore-zh",
+                        "title": "Orphan ZH",
+                        "language": "zh",
+                        "translation_group_key": None,
+                        "content": "zh",
+                        "published": True,
+                    }
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        db_session.expire_all()
+        rows = {row.slug: row for row in (await db_session.execute(select(models.Page))).scalars().all()}
+        assert rows["orphan-restore-zh"].translation_group_key is None
+        assert rows["orphan-restore-en"].translation_group_key is None
+
+        new_key = translations_service.new_translation_group_key()
+        singleton = await client.post(
+            "/api/admin/backup/restore",
+            json={
+                "format": "x-blog-backup",
+                "version": 2,
+                "pages": [
+                    {
+                        "slug": "singleton-restore-page",
+                        "title": "Singleton",
+                        "language": "en",
+                        "translation_group_key": new_key,
+                        "content": "body",
+                        "published": True,
+                    }
+                ],
+            },
+            headers=auth_headers,
+        )
+        assert singleton.status_code == 200, singleton.text
+        db_session.expire_all()
+        singleton_row = (
+            (await db_session.execute(select(models.Page).where(models.Page.slug == "singleton-restore-page")))
+            .scalars()
+            .one()
+        )
+        assert singleton_row.language == "en"
+        assert singleton_row.translation_group_key is None
 
     async def test_v2_restore_preserves_unrelated_singleton_translation_group(self, client, db_session, auth_headers):
         group_key = translations_service.new_translation_group_key()

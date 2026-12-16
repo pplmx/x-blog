@@ -6,13 +6,21 @@ editor can curate pages just like categories/series), writes are rate-limited
 (not asserted here), and slug collisions are 409s.
 """
 
+from app.config import settings
+from app.services.translations import new_translation_group_key
 
-async def _create(client, headers, slug="privacy", title="Privacy Policy", content="## Data", published=False):
-    return await client.post(
-        "/api/admin/pages",
-        json={"slug": slug, "title": title, "content": content, "published": published},
-        headers=headers,
-    )
+
+async def _create(
+    client,
+    headers,
+    slug="privacy",
+    title="Privacy Policy",
+    content="## Data",
+    published=False,
+    **overrides,
+):
+    payload = {"slug": slug, "title": title, "content": content, "published": published, **overrides}
+    return await client.post("/api/admin/pages", json=payload, headers=headers)
 
 
 # --- Public surface -----------------------------------------------------------
@@ -27,6 +35,8 @@ async def test_public_get_published_page(client, auth_headers):
     assert data["title"] == "Privacy Policy"
     assert data["content"] == "## Data"
     assert "updated_at" in data
+    assert data["language"] == "zh"
+    assert data["translations"] == []
 
 
 async def test_public_page_unpublished_404(client, auth_headers):
@@ -46,9 +56,10 @@ async def test_public_pages_list_is_published_only(client, auth_headers):
     slugs = {item["slug"] for item in data}
     assert slugs == {"terms", "contact"}
     assert "draft" not in slugs
-    # The list row is identity-only (no content body).
+    # The list row is identity + language only (no content body).
     for item in data:
-        assert set(item.keys()) == {"slug", "title"}
+        assert set(item.keys()) == {"slug", "title", "language"}
+        assert item["language"] == "zh"
 
 
 # --- Admin management ---------------------------------------------------------
@@ -62,6 +73,9 @@ async def test_admin_create_page(client, auth_headers):
     assert data["slug"] == "about"
     assert data["published"] is True
     assert data["content"] == "hello"
+    assert data["language"] == "zh"
+    assert data["translation_group_key"] is None
+    assert data["translations"] == []
 
 
 async def test_admin_create_duplicate_slug_409(client, auth_headers):
@@ -163,3 +177,312 @@ async def test_admin_delete_removes_public_page(client, auth_headers):
 
 async def test_admin_delete_requires_admin(client):
     assert (await client.delete("/api/admin/pages/1")).status_code == 401
+
+
+# --- Content language ---------------------------------------------------------
+
+
+async def test_page_language_defaults_to_configured_language(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "default_post_language", "en")
+    created = await _create(client, auth_headers, slug="configured-default", published=True)
+    assert created.status_code == 201
+    assert created.json()["language"] == "en"
+    assert (await client.get("/api/pages/configured-default")).json()["language"] == "en"
+
+
+async def test_page_language_validation_and_admin_filter(client, auth_headers):
+    invalid = await _create(client, auth_headers, slug="invalid-language", language="fr")
+    assert invalid.status_code == 422
+    assert (await client.get("/api/pages/invalid-language")).status_code == 404
+
+    zh = await _create(client, auth_headers, slug="zh-page", language="zh", published=True)
+    en = await _create(client, auth_headers, slug="en-page", language="en", published=True)
+    assert zh.status_code == en.status_code == 201
+
+    filtered = await client.get("/api/admin/pages", params={"language": "en"}, headers=auth_headers)
+    assert filtered.status_code == 200
+    assert [page["slug"] for page in filtered.json()] == ["en-page"]
+    assert filtered.json()[0]["language"] == "en"
+
+    zh_filtered = await client.get("/api/admin/pages", params={"language": "zh"}, headers=auth_headers)
+    assert [page["slug"] for page in zh_filtered.json()] == ["zh-page"]
+
+    invalid_filter = await client.get("/api/admin/pages", params={"language": "fr"}, headers=auth_headers)
+    assert invalid_filter.status_code == 422
+
+    pid = en.json()["id"]
+    bad_update = await client.patch(
+        f"/api/admin/pages/{pid}",
+        json={"language": "de"},
+        headers=auth_headers,
+    )
+    assert bad_update.status_code == 422
+    assert (await client.get("/api/pages/en-page")).json()["language"] == "en"
+
+
+# --- Translation pairing ------------------------------------------------------
+
+
+async def test_page_translation_group_key_validation_and_conflict_is_atomic(client, auth_headers):
+    group_key = new_translation_group_key()
+
+    invalid_create = await _create(
+        client,
+        auth_headers,
+        slug="bad-group-create",
+        translation_group_key="not-a-valid-key",
+    )
+    assert invalid_create.status_code == 422
+    assert invalid_create.json()["error"]["message"]
+    assert (await client.get("/api/admin/pages", headers=auth_headers)).json() == []
+
+    first = await _create(
+        client,
+        auth_headers,
+        slug="group-zh",
+        language="zh",
+        translation_group_key=group_key,
+    )
+    assert first.status_code == 201, first.text
+    second = await _create(
+        client,
+        auth_headers,
+        slug="group-en",
+        language="en",
+        translation_group_key=group_key,
+    )
+    assert second.status_code == 201, second.text
+
+    conflicting_create = await _create(
+        client,
+        auth_headers,
+        slug="group-zh-duplicate",
+        language="zh",
+        translation_group_key=group_key,
+    )
+    assert conflicting_create.status_code == 422
+    assert "language" in conflicting_create.json()["error"]["message"].lower()
+    assert (await client.get("/api/pages/group-zh-duplicate")).status_code == 404
+
+    conflicting_patch = await client.patch(
+        f"/api/admin/pages/{second.json()['id']}",
+        json={"language": "zh"},
+        headers=auth_headers,
+    )
+    assert conflicting_patch.status_code == 422
+    listed = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert listed["group-en"]["language"] == "en"
+
+    invalid_patch = await client.patch(
+        f"/api/admin/pages/{second.json()['id']}",
+        json={"translation_group_key": "BAD"},
+        headers=auth_headers,
+    )
+    assert invalid_patch.status_code == 422
+    listed = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert listed["group-en"]["translation_group_key"] == group_key
+
+
+async def test_link_and_unlink_existing_page_translations(client, auth_headers):
+    source = await _create(client, auth_headers, slug="pair-zh", language="zh", published=True)
+    target = await _create(client, auth_headers, slug="pair-en", language="en", published=False)
+
+    linked = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_slug": "pair-en"},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200, linked.text
+    body = linked.json()
+    group_key = body["translation_group_key"]
+    assert group_key
+    assert body["translations"] == [
+        {
+            "id": target.json()["id"],
+            "title": "Privacy Policy",
+            "slug": "pair-en",
+            "language": "en",
+            "status": "draft",
+        }
+    ]
+
+    admin_list = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert admin_list["pair-zh"]["translation_group_key"] == group_key
+    assert admin_list["pair-zh"]["translations"][0]["id"] == target.json()["id"]
+    assert admin_list["pair-en"]["translation_group_key"] == group_key
+    assert admin_list["pair-en"]["translations"][0]["id"] == source.json()["id"]
+
+    unlinked = await client.delete(f"/api/admin/pages/{source.json()['id']}/translations", headers=auth_headers)
+    assert unlinked.status_code == 204
+    admin_list = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert admin_list["pair-zh"]["translation_group_key"] is None
+    assert admin_list["pair-en"]["translation_group_key"] is None
+    assert admin_list["pair-zh"]["translations"] == []
+    assert admin_list["pair-en"]["translations"] == []
+
+
+async def test_link_page_translation_conflicts_are_422_and_atomic(client, auth_headers):
+    source = await _create(client, auth_headers, slug="conflict-zh", language="zh")
+    english = await _create(client, auth_headers, slug="conflict-en", language="en")
+    another_english = await _create(client, auth_headers, slug="conflict-en-2", language="en")
+    same_language = await _create(client, auth_headers, slug="conflict-zh-2", language="zh")
+
+    first = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_page_id": english.json()["id"]},
+        headers=auth_headers,
+    )
+    assert first.status_code == 200, first.text
+    before = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+
+    duplicate = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_page_id": another_english.json()["id"]},
+        headers=auth_headers,
+    )
+    assert duplicate.status_code == 422
+    assert "language" in duplicate.json()["error"]["message"].lower()
+
+    same_lang = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_page_id": same_language.json()["id"]},
+        headers=auth_headers,
+    )
+    assert same_lang.status_code == 422
+
+    self_link = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_page_id": source.json()["id"]},
+        headers=auth_headers,
+    )
+    assert self_link.status_code == 422
+
+    other_zh = await _create(client, auth_headers, slug="other-group-zh", language="zh")
+    other_en = await _create(client, auth_headers, slug="other-group-en", language="en")
+    other_link = await client.post(
+        f"/api/admin/pages/{other_zh.json()['id']}/translations",
+        json={"target_page_id": other_en.json()["id"]},
+        headers=auth_headers,
+    )
+    assert other_link.status_code == 200
+
+    different_group = await client.post(
+        f"/api/admin/pages/{source.json()['id']}/translations",
+        json={"target_page_id": other_en.json()["id"]},
+        headers=auth_headers,
+    )
+    assert different_group.status_code == 422
+
+    after = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    for slug in ("conflict-zh", "conflict-en", "conflict-en-2", "conflict-zh-2"):
+        assert after[slug]["translation_group_key"] == before[slug]["translation_group_key"]
+        assert after[slug]["translations"] == before[slug]["translations"]
+
+
+async def test_create_page_translation_draft_and_public_filtering(client, auth_headers):
+    source = await _create(
+        client,
+        auth_headers,
+        slug="translate-zh",
+        title="Terms",
+        content="# Terms",
+        language="zh",
+        published=True,
+    )
+    source_id = source.json()["id"]
+
+    created = await client.post(
+        f"/api/admin/pages/{source_id}/translations/new",
+        json={},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["language"] == "en"
+    draft_id = created.json()["id"]
+
+    admin_list = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    draft = admin_list["translate-zh-en"]
+    assert draft["id"] == draft_id
+    assert draft["published"] is False
+    assert draft["translation_group_key"] == admin_list["translate-zh"]["translation_group_key"]
+    assert admin_list["translate-zh"]["translations"] == [
+        {
+            "id": draft_id,
+            "title": "Terms",
+            "slug": "translate-zh-en",
+            "language": "en",
+            "status": "draft",
+        }
+    ]
+
+    duplicate = await client.post(
+        f"/api/admin/pages/{source_id}/translations/new",
+        json={"language": "en"},
+        headers=auth_headers,
+    )
+    assert duplicate.status_code == 422, duplicate.text
+    same_language = await client.post(
+        f"/api/admin/pages/{source_id}/translations/new",
+        json={"language": "zh"},
+        headers=auth_headers,
+    )
+    assert same_language.status_code == 422, (same_language.status_code, same_language.text)
+
+    # Draft translation is invisible publicly (and its own slug 404s).
+    public_source = await client.get("/api/pages/translate-zh")
+    assert public_source.status_code == 200
+    assert public_source.json()["language"] == "zh"
+    assert public_source.json()["translations"] == []
+    assert (await client.get("/api/pages/translate-zh-en")).status_code == 404
+
+    published = await client.patch(
+        f"/api/admin/pages/{draft_id}",
+        json={"published": True},
+        headers=auth_headers,
+    )
+    assert published.status_code == 200
+
+    public_source = (await client.get("/api/pages/translate-zh")).json()
+    assert public_source["translations"] == [{"language": "en", "slug": "translate-zh-en", "title": "Terms"}]
+    public_en = (await client.get("/api/pages/translate-zh-en")).json()
+    assert public_en["language"] == "en"
+    assert public_en["translations"] == [{"language": "zh", "slug": "translate-zh", "title": "Terms"}]
+
+    await client.patch(f"/api/admin/pages/{draft_id}", json={"published": False}, headers=auth_headers)
+    assert (await client.get("/api/pages/translate-zh")).json()["translations"] == []
+
+
+async def test_delete_and_patch_clear_orphan_page_translation_keys(client, auth_headers):
+    zh = await _create(client, auth_headers, slug="orphan-zh", language="zh", published=True)
+    en = await _create(client, auth_headers, slug="orphan-en", language="en", published=True)
+    linked = await client.post(
+        f"/api/admin/pages/{zh.json()['id']}/translations",
+        json={"target_page_id": en.json()["id"]},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200
+
+    assert (await client.delete(f"/api/admin/pages/{en.json()['id']}", headers=auth_headers)).status_code == 204
+    admin_list = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert admin_list["orphan-zh"]["translation_group_key"] is None
+    assert admin_list["orphan-zh"]["translations"] == []
+    assert (await client.get("/api/pages/orphan-zh")).json()["translations"] == []
+
+    # PATCH explicit null is the unlink path and clears the remaining peer too.
+    zh2 = await _create(client, auth_headers, slug="patch-zh", language="zh")
+    en2 = await _create(client, auth_headers, slug="patch-en", language="en")
+    await client.post(
+        f"/api/admin/pages/{zh2.json()['id']}/translations",
+        json={"target_page_id": en2.json()["id"]},
+        headers=auth_headers,
+    )
+    cleared = await client.patch(
+        f"/api/admin/pages/{zh2.json()['id']}",
+        json={"translation_group_key": None},
+        headers=auth_headers,
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["translation_group_key"] is None
+    admin_list = {page["slug"]: page for page in (await client.get("/api/admin/pages", headers=auth_headers)).json()}
+    assert admin_list["patch-zh"]["translation_group_key"] is None
+    assert admin_list["patch-en"]["translation_group_key"] is None

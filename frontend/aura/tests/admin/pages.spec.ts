@@ -14,19 +14,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { ref } from "vue";
 import { mountWithSuspense } from "./helpers.ts";
 
-const { mockFetchAdminPages, mockCreateAdminPage, mockUpdateAdminPage, mockDeleteAdminPage } =
-	vi.hoisted(() => ({
-		mockFetchAdminPages: vi.fn(),
-		mockCreateAdminPage: vi.fn(),
-		mockUpdateAdminPage: vi.fn(),
-		mockDeleteAdminPage: vi.fn(),
-	}));
+const {
+	mockFetchAdminPages,
+	mockCreateAdminPage,
+	mockUpdateAdminPage,
+	mockDeleteAdminPage,
+	mockCreatePageTranslationDraft,
+	mockLinkPageTranslation,
+	mockUnlinkPageTranslation,
+} = vi.hoisted(() => ({
+	mockFetchAdminPages: vi.fn(),
+	mockCreateAdminPage: vi.fn(),
+	mockUpdateAdminPage: vi.fn(),
+	mockDeleteAdminPage: vi.fn(),
+	mockCreatePageTranslationDraft: vi.fn(),
+	mockLinkPageTranslation: vi.fn(),
+	mockUnlinkPageTranslation: vi.fn(),
+}));
 
 vi.mock("~~/api/admin/pages", () => ({
 	useAdminPages: mockFetchAdminPages,
 	createAdminPage: mockCreateAdminPage,
 	updateAdminPage: mockUpdateAdminPage,
 	deleteAdminPage: mockDeleteAdminPage,
+	createPageTranslationDraft: mockCreatePageTranslationDraft,
+	linkPageTranslation: mockLinkPageTranslation,
+	unlinkPageTranslation: mockUnlinkPageTranslation,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -44,6 +57,9 @@ const mockPages = [
 		title: "Privacy Policy",
 		slug: "privacy",
 		published: true,
+		language: "zh",
+		translation_group_key: null,
+		translations: [],
 		content: "## Data",
 		created_at: null,
 		updated_at: null,
@@ -53,6 +69,9 @@ const mockPages = [
 		title: "WIP Contact",
 		slug: "contact",
 		published: false,
+		language: "en",
+		translation_group_key: null,
+		translations: [],
 		content: "",
 		created_at: null,
 		updated_at: null,
@@ -172,6 +191,40 @@ describe("Admin Pages Page", () => {
 				published: true,
 			});
 		});
+
+		it("sends the chosen content language when creating a page", async () => {
+			mockCreateAdminPage.mockResolvedValue({ id: 3 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+
+			await wrapper.find("#page-title").setValue("English Terms");
+			await wrapper.find("#page-language").setValue("en");
+			await wrapper.find("form").trigger("submit");
+			await flushPromises();
+
+			expect(mockCreateAdminPage).toHaveBeenCalledWith({
+				title: "English Terms",
+				slug: "english-terms",
+				content: "",
+				published: false,
+				language: "en",
+			});
+		});
+
+		it("filters the admin page list by language", async () => {
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+
+			const query = mockFetchAdminPages.mock.calls[0]?.[0];
+			expect(typeof query).toBe("function");
+			expect(query()).toEqual({ language: undefined });
+
+			await wrapper.find("#page-language-filter").setValue("en");
+			expect(query()).toEqual({ language: "en" });
+
+			await wrapper.find("#page-language-filter").setValue("");
+			expect(query()).toEqual({ language: undefined });
+		});
 	});
 
 	describe("Edit", () => {
@@ -198,6 +251,107 @@ describe("Admin Pages Page", () => {
 			expect(mockUpdateAdminPage).toHaveBeenCalled();
 			const [, patch] = mockUpdateAdminPage.mock.calls[0];
 			expect(patch.title).toBe("Privacy Policy v2");
+		});
+
+		it("edits a page's content language inline", async () => {
+			mockUpdateAdminPage.mockResolvedValue({});
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+
+			const editButton = wrapper.findAll("button").find((b) => b.text().includes("编辑"));
+			await editButton?.trigger("click");
+			await flushPromises();
+
+			await wrapper.find("#edit-page-language-1").setValue("en");
+			const saveButton = wrapper.findAll("button").find((b) => b.text().includes("保存"));
+			await saveButton?.trigger("click");
+			await flushPromises();
+
+			const [, patch] = mockUpdateAdminPage.mock.calls[0];
+			expect(patch.language).toBe("en");
+		});
+
+		it("shows paired translations and creates a translation draft from the editor", async () => {
+			mockFetchAdminPages.mockReturnValue(
+				mockFetchResult([
+					{
+						...mockPages[0],
+						translation_group_key: null,
+						translations: [],
+					},
+				]),
+			);
+			mockCreatePageTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+
+			const createDraft = wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("创建English翻译草稿"));
+			expect(createDraft).toBeTruthy();
+			await createDraft?.trigger("click");
+			await flushPromises();
+
+			expect(mockCreatePageTranslationDraft).toHaveBeenCalledWith(1, "en");
+		});
+
+		it("links an existing page as a translation and displays translation status", async () => {
+			const groupKey = "a".repeat(32);
+			mockFetchAdminPages.mockReturnValue(
+				mockFetchResult([
+					{
+						...mockPages[0],
+						translation_group_key: groupKey,
+						translations: [
+							{
+								id: 3,
+								title: "Privacy Policy EN",
+								slug: "privacy-en",
+								language: "en",
+								status: "draft",
+							},
+						],
+					},
+				]),
+			);
+			mockLinkPageTranslation.mockResolvedValue({
+				translation_group_key: groupKey,
+				translations: [],
+			});
+			mockUnlinkPageTranslation.mockResolvedValue(undefined);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+
+			expect(wrapper.text()).toContain("共 1 个翻译");
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("Privacy Policy EN");
+			expect(wrapper.text()).toContain("/pages/privacy-en");
+			expect(wrapper.text()).toContain("草稿");
+			expect(wrapper.text()).not.toContain("创建English翻译草稿");
+
+			await wrapper.find("#edit-page-translation-slug-1").setValue("privacy-en");
+			const linkButton = wrapper.findAll("button").find((b) => b.text().includes("关联已有页面"));
+			expect(linkButton).toBeTruthy();
+			await linkButton?.trigger("click");
+			await flushPromises();
+			expect(mockLinkPageTranslation).toHaveBeenCalledWith(1, "privacy-en");
+
+			const unlinkButton = wrapper.findAll("button").find((b) => b.text().includes("取消关联"));
+			expect(unlinkButton).toBeTruthy();
+			await unlinkButton?.trigger("click");
+			await flushPromises();
+			expect(mockUnlinkPageTranslation).toHaveBeenCalledWith(1);
 		});
 
 		it("unpublishes a page from the row toggle", async () => {

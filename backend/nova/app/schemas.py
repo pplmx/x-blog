@@ -61,6 +61,15 @@ NonNulStr = Annotated[str, AfterValidator(_reject_nul)]
 # slugs with spaces/&/CJK produce broken RSS/Atom/sitemap URLs and can never
 # be matched by the public /posts/{slug_or_id} route.
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_TRANSLATION_GROUP_KEY_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _validate_translation_group_key(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if _TRANSLATION_GROUP_KEY_PATTERN.fullmatch(value) is None:
+        raise ValueError("Translation group key must be a 32-character lowercase hex key")
+    return value
 
 
 def _reject_numeric_slug(value: str | None) -> str | None:
@@ -253,11 +262,20 @@ class SeriesUpdate(BaseModel):
         return _strip_blank(value) if isinstance(value, str) else value
 
 
+class PublicTranslationLink(BaseModel):
+    """A published language variant of the current post or page."""
+
+    language: ContentLanguage
+    slug: str
+    title: str
+
+
 class PageLink(BaseModel):
-    """Public page list row (footer/links): identity only, no body."""
+    """Public page list row (footer/links): identity + language, no body."""
 
     slug: str
     title: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -266,7 +284,16 @@ class PagePublic(PageLink):
 
     content: str
     updated_at: datetime | None = None
+    translations: list[PublicTranslationLink] = []
     model_config = ConfigDict(from_attributes=True)
+
+
+class AdminPageTranslationItem(BaseModel):
+    id: int
+    title: str
+    slug: str
+    language: ContentLanguage
+    status: Literal["draft", "published"]
 
 
 class AdminPageRow(PageLink):
@@ -274,6 +301,8 @@ class AdminPageRow(PageLink):
 
     id: int
     published: bool
+    translation_group_key: str | None = None
+    translations: list[AdminPageTranslationItem] = []
     created_at: datetime | None = None
     updated_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
@@ -286,11 +315,45 @@ class AdminPageDetail(AdminPageRow):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AdminPageIdResponse(BaseModel):
+    """The id and content language result of page translation creation."""
+
+    id: int
+    language: ContentLanguage = Field(default_factory=default_content_language)
+
+
+class AdminPageTranslationsResponse(BaseModel):
+    translation_group_key: str | None = None
+    translations: list[AdminPageTranslationItem] = []
+
+
+class PageTranslationLinkRequest(BaseModel):
+    target_page_id: int | None = Field(default=None, ge=1)
+    target_slug: str | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_target(self) -> PageTranslationLinkRequest:
+        has_id = self.target_page_id is not None
+        slug = self.target_slug.strip() if self.target_slug is not None else ""
+        has_slug = bool(slug)
+        if has_id == has_slug:
+            raise ValueError("Provide exactly one of target_page_id or target_slug")
+        if has_slug:
+            self.target_slug = slug
+        return self
+
+
+class CreatePageTranslationDraftRequest(BaseModel):
+    language: ContentLanguage | None = None
+
+
 class PageCreate(BaseModel):
     # max_length matches the Page VARCHAR columns; slug follows the shared
     # lowercase-hyphen pattern so page URLs stay canonical and shareable.
     title: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
     slug: Annotated[NonNulStr, Field(max_length=200, pattern=SLUG_PATTERN.pattern)]
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    translation_group_key: str | None = None
     content: Annotated[NonNulStr, Field(default="")]
     published: bool = False
 
@@ -299,10 +362,17 @@ class PageCreate(BaseModel):
     def strip_title(cls, value: object) -> object:
         return _strip_blank(value) if isinstance(value, str) else value
 
+    @field_validator("translation_group_key")
+    @classmethod
+    def validate_translation_group_key(cls, value: str | None) -> str | None:
+        return _validate_translation_group_key(value)
+
 
 class PageUpdate(BaseModel):
     title: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=200)]
     slug: Annotated[NonNulStr | None, Field(default=None, max_length=200, pattern=SLUG_PATTERN.pattern)]
+    language: ContentLanguage | None = None
+    translation_group_key: str | None = None
     content: Annotated[NonNulStr | None, Field(default=None)]
     published: bool | None = None
 
@@ -311,10 +381,15 @@ class PageUpdate(BaseModel):
     def strip_title(cls, value: object) -> object:
         return _strip_blank(value) if isinstance(value, str) else value
 
+    @field_validator("translation_group_key")
+    @classmethod
+    def validate_translation_group_key(cls, value: str | None) -> str | None:
+        return _validate_translation_group_key(value)
+
     @model_validator(mode="after")
     def reject_explicit_nulls(self):
         """Non-nullable page columns cannot be explicitly cleared via PATCH."""
-        for field_name in ("title", "slug", "content", "published"):
+        for field_name in ("title", "slug", "content", "published", "language"):
             if field_name in self.model_fields_set and getattr(self, field_name) is None:
                 raise ValueError(f"{field_name} must not be null")
         return self
@@ -484,14 +559,6 @@ class Post(PostBase):
         if value is None or getattr(value, "display_name", None) is None:
             return None
         return value
-
-
-class PublicTranslationLink(BaseModel):
-    """A published language variant of the current post."""
-
-    language: ContentLanguage
-    slug: str
-    title: str
 
 
 class PostDetail(Post):

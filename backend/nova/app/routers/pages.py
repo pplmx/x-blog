@@ -4,34 +4,51 @@ A self-hosted blog is expected to speak for itself — privacy policy, terms,
 contact, changelog — but the only static page was a hardcoded ``/about``, so a
 site owner needed a code change + redeploy for every such page. This router is
 the CMS slice: an admin manager (list/create/update/delete + a ``published``
-toggle) and a public read surface.
+toggle + translation pairing) and a public read surface.
 
 Public surface (no oracle): an unpublished or unknown slug answers the same
 404, so the endpoints cannot enumerate drafts. The public list exposes only
-identity (slug + title) so the footer can link published pages without
-dumping their bodies, and the public detail returns the full markdown body the
-frontend renders through the same pipeline as posts.
+identity (slug + title + language) so the footer can link published pages
+without dumping their bodies, and the public detail returns the full markdown
+body the frontend renders through the same pipeline as posts plus published
+language translations only.
 """
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
 from app.auth import User, get_current_admin
 from app.cache import clear_feeds_cache
 from app.conditional import conditional_json
+from app.config import ContentLanguage
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
+from app.services import page_translations
 from app.services import series as series_service
 
 router = APIRouter(prefix="/api/pages", tags=["pages"])
 admin_router = APIRouter(prefix="/api/admin/pages", tags=["pages"])
+
+
+def _admin_page_detail(
+    page: models.Page,
+    translations: list[dict[str, object]],
+) -> schemas.AdminPageDetail:
+    detail = schemas.AdminPageDetail.model_validate(page)
+    detail.translations = [schemas.AdminPageTranslationItem.model_validate(item) for item in translations]
+    return detail
+
+
+async def _single_page_translations(db: AsyncSession, page: models.Page) -> list[dict[str, object]]:
+    return await page_translations.admin_page_translations(db, page)
 
 
 @router.get("", response_model=list[schemas.PageLink])
@@ -75,10 +92,12 @@ async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depe
                     headers={"X-Redirect-To": f"/pages/{redirect_target}"},
                 )
         raise HTTPException(status_code=404, detail="Page not found")
-    return conditional_json(
-        schemas.PagePublic.model_validate(page).model_dump(mode="json"),
-        request,
-    )
+    detail = schemas.PagePublic.model_validate(page)
+    detail.translations = [
+        schemas.PublicTranslationLink.model_validate(translation)
+        for translation in await page_translations.public_page_translations(db, page)
+    ]
+    return conditional_json(detail.model_dump(mode="json"), request)
 
 
 @admin_router.get("", response_model=list[schemas.AdminPageDetail])
@@ -87,13 +106,26 @@ async def admin_list_pages(
     request: Request,  # noqa: ARG001
     _current_user: Annotated[User, Depends(get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
 ):
     """Every page (drafts included) with its body, newest-touched first — the
     manager list. Unlike the public list this includes content so the inline
     editor can start from what is saved (pages are few and admin-only)."""
-    result = await db.execute(select(models.Page).order_by(models.Page.updated_at.desc(), models.Page.id.desc()))
+    stmt = select(models.Page).order_by(models.Page.updated_at.desc(), models.Page.id.desc())
+    if language:
+        stmt = stmt.where(models.Page.language == language)
+    result = await db.execute(stmt)
     pages = result.scalars().all()
-    return pages
+    grouped = await page_translations.admin_translations_by_group(
+        db, [p.translation_group_key for p in pages if p.translation_group_key]
+    )
+    return [
+        _admin_page_detail(
+            page,
+            [item for item in grouped.get(page.translation_group_key or "", []) if item["id"] != page.id],
+        )
+        for page in pages
+    ]
 
 
 @admin_router.post("", response_model=schemas.AdminPageDetail, status_code=status.HTTP_201_CREATED)
@@ -108,15 +140,29 @@ async def admin_create_page(
     existing = result.scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail="Slug already in use")
+    if page_in.translation_group_key:
+        try:
+            await page_translations.ensure_language_available(db, page_in.translation_group_key, page_in.language)
+        except page_translations.TranslationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     page = models.Page(**page_in.model_dump())
     db.add(page)
     await series_service.clear_stale_slug_redirect(db, "page", page.slug)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "translation_group" in str(exc.orig).lower():
+            raise HTTPException(
+                status_code=422, detail="Translation group already contains a matching language"
+            ) from exc
+        raise HTTPException(status_code=409, detail="Slug already in use") from exc
     await db.refresh(page)
+    translations = await _single_page_translations(db, page)
     # A page write changes what the sitemap must list: the cached
     # sitemap derives from the published page set, so bust just the feed cache.
     clear_feeds_cache()
-    return page
+    return _admin_page_detail(page, translations)
 
 
 @admin_router.patch("/{page_id}", response_model=schemas.AdminPageDetail)
@@ -138,17 +184,37 @@ async def admin_update_page(
         clash = clash_result.scalar_one_or_none()
         if clash:
             raise HTTPException(status_code=409, detail="Slug already in use")
+    final_language = data.get("language", page.language)
+    final_group = data.get("translation_group_key", page.translation_group_key)
+    old_group = page.translation_group_key
+    if final_group:
+        try:
+            await page_translations.ensure_language_available(db, final_group, final_language, {page.id})
+        except page_translations.TranslationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    if "slug" in data and data["slug"] is not None and data["slug"] != page.slug:
         # Slug-change redirect: the old page URL that was shared/
         # linked keeps pointing at this page after the rename.
         await series_service.record_slug_redirect(db, "page", page.slug, data["slug"])
     for field, value in data.items():
         setattr(page, field, value)
-    await db.commit()
+    if old_group and old_group != final_group:
+        await page_translations.clear_singleton_groups(db, {old_group}, exclude_ids={page.id})
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "translation_group" in str(exc.orig).lower():
+            raise HTTPException(
+                status_code=422, detail="Translation group already contains a matching language"
+            ) from exc
+        raise HTTPException(status_code=409, detail="Slug already in use") from exc
     await db.refresh(page)
+    translations = await _single_page_translations(db, page)
     # A page write changes what the sitemap must list: the cached
     # sitemap derives from the published page set, so bust just the feed cache.
     clear_feeds_cache()
-    return page
+    return _admin_page_detail(page, translations)
 
 
 @admin_router.delete("/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -163,7 +229,99 @@ async def admin_delete_page(
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Page not found")
+    group_key = page.translation_group_key
     await db.delete(page)
+    await page_translations.cleanup_group_after_delete(db, group_key, page.id)
     await db.commit()
     # A page delete removes a sitemap URL — bust the feed cache.
+    clear_feeds_cache()
+
+
+@admin_router.post(
+    "/{page_id}/translations/new",
+    response_model=schemas.AdminPageIdResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_create_page_translation_draft(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    body: schemas.CreatePageTranslationDraftRequest,
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Create a draft in the source page's translation group."""
+    source = await db.get(models.Page, page_id)
+    if not source:
+        raise HTTPException(status_code=422, detail="Source page not found")
+    target_language = body.language or ("en" if source.language == "zh" else "zh")
+    if target_language == source.language:
+        raise HTTPException(
+            status_code=422,
+            detail="A translation must use a different content language than its source",
+        )
+    try:
+        group_key = await page_translations.prepare_translation_for_new_page(db, source, target_language)
+    except page_translations.TranslationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    try:
+        slug = await page_translations.unique_page_translation_slug(db, source.slug, target_language)
+        page = models.Page(
+            title=source.title,
+            slug=slug,
+            language=target_language,
+            translation_group_key=group_key,
+            content=source.content,
+            published=False,
+        )
+        db.add(page)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail="Translation group already contains a matching language") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(page)
+    clear_feeds_cache()
+    return {"id": page.id, "language": page.language}
+
+
+@admin_router.post("/{page_id}/translations", response_model=schemas.AdminPageTranslationsResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_link_page_translation(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    body: schemas.PageTranslationLinkRequest,
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        source, group_key = await page_translations.link_page_translation_by_reference(
+            db,
+            page_id,
+            target_page_id=body.target_page_id,
+            target_slug=body.target_slug,
+        )
+    except page_translations.TranslationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    clear_feeds_cache()
+    return {
+        "translation_group_key": group_key,
+        "translations": await page_translations.admin_page_translations(db, source),
+    }
+
+
+@admin_router.delete("/{page_id}/translations", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_unlink_page_translation(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        await page_translations.unlink_page_translation(db, page_id)
+    except page_translations.TranslationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     clear_feeds_cache()

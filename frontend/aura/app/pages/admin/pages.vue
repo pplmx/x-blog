@@ -1,18 +1,24 @@
 <!--
   Admin Pages Page
-  Static pages CMS: create, publish/unpublish, edit and delete the
+  Static pages CMS: create, publish/unpublish, edit, translate and delete the
   admin-curated pages served publicly at /pages/{slug} (privacy, terms,
   contact, ...). Mirrors the admin series page (slug auto-generation from the
-  title, inline row editing, confirm-before-delete).
+  title, inline row editing, confirm-before-delete) and the post editor's
+  content-language/translation controls.
 -->
 <script setup lang="ts">
 import { ref } from "vue";
+import type { AdminPageDetail, AdminPageInput, AdminPageTranslationItem } from "~~/api/admin/pages";
 import {
 	createAdminPage,
+	createPageTranslationDraft,
 	deleteAdminPage,
+	linkPageTranslation,
+	unlinkPageTranslation,
 	updateAdminPage,
 	useAdminPages,
 } from "~~/api/admin/pages";
+import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 
 definePageMeta({ layout: "admin" });
@@ -21,20 +27,61 @@ const { t } = useLang();
 
 useHead({ title: computed(() => t("admin.pages.seoTitle")) });
 
-const { data: pages, pending, error, refresh } = await useAdminPages();
+const languageFilter = ref<"" | ContentLanguage>("");
+const pagesQuery = () => ({ language: languageFilter.value || undefined });
+const { data: pages, pending, error, refresh } = await useAdminPages(pagesQuery);
 const isProcessing = ref(false);
 const actionError = ref<string | null>(null);
 
 const editingId = ref<number | null>(null);
 
-const newForm = ref({ title: "", slug: "", content: "", published: false });
-const editingForm = ref({ title: "", slug: "", content: "", published: false });
+const newForm = ref<{
+	title: string;
+	slug: string;
+	content: string;
+	published: boolean;
+	language: "" | ContentLanguage;
+}>({ title: "", slug: "", content: "", published: false, language: "" });
+const editingForm = ref<{
+	title: string;
+	slug: string;
+	content: string;
+	published: boolean;
+	language: ContentLanguage;
+}>({ title: "", slug: "", content: "", published: false, language: "zh" });
+
+const translationBusy = ref(false);
+const translationError = ref<string | null>(null);
+const linkTranslationSlug = ref("");
+
+const editingPage = computed(
+	() => pages.value?.find((page) => page.id === editingId.value) ?? null,
+);
+const editingTranslations = computed<AdminPageTranslationItem[]>(
+	() => editingPage.value?.translations ?? [],
+);
+const translationTargetLanguage = computed<ContentLanguage>(() =>
+	editingForm.value.language === "zh" ? "en" : "zh",
+);
+const hasTargetTranslation = computed(() =>
+	editingTranslations.value.some((item) => item.language === translationTargetLanguage.value),
+);
 
 function getErrorMessage(e: unknown): string {
 	// Shared admin error surfacing: the backend envelope's human
 	// message first, then a local non-HTTP error's own message, else the
 	// localized fallback — never ofetch's technical "[POST] ...: xxx" string.
 	return apiErrorMessage(e, t("admin.pages.operationFailed"));
+}
+
+function languageLabel(language: string | undefined): string {
+	return language === "en" ? t("admin.pages.languageEn") : t("admin.pages.languageZh");
+}
+
+function translationStatusLabel(status: string): string {
+	return status === "published"
+		? t("admin.pages.translationStatusPublished")
+		: t("admin.pages.translationStatusDraft");
 }
 
 // Same CJK-safe slug fallback as the series manager and post editor: a
@@ -64,13 +111,21 @@ async function handleCreate() {
 	isProcessing.value = true;
 	actionError.value = null;
 	try {
-		await createAdminPage({
+		const payload: AdminPageInput = {
 			title: newForm.value.title.trim(),
 			slug: newForm.value.slug.trim() || generateSlug(newForm.value.title.trim()),
 			content: newForm.value.content,
 			published: newForm.value.published,
-		});
-		newForm.value = { title: "", slug: "", content: "", published: false };
+		};
+		if (newForm.value.language) payload.language = newForm.value.language;
+		await createAdminPage(payload);
+		newForm.value = {
+			title: "",
+			slug: "",
+			content: "",
+			published: false,
+			language: "",
+		};
 		await refresh();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
@@ -79,26 +134,25 @@ async function handleCreate() {
 	}
 }
 
-function startEdit(p: {
-	id: number;
-	title: string;
-	slug: string;
-	content: string;
-	published: boolean;
-}) {
+function startEdit(p: AdminPageDetail) {
 	editingId.value = p.id;
 	editingForm.value = {
 		title: p.title,
 		slug: p.slug,
 		content: p.content,
 		published: p.published,
+		language: p.language ?? "zh",
 	};
+	translationError.value = null;
+	linkTranslationSlug.value = "";
 }
 
 /** Abandon an in-progress edit. A mis-clicked Edit must not trap the operator
  * into committing or deleting — Cancel (and Escape) restores the row. */
 function cancelEdit() {
 	editingId.value = null;
+	translationError.value = null;
+	linkTranslationSlug.value = "";
 }
 
 async function confirmEdit(id: number) {
@@ -112,6 +166,7 @@ async function confirmEdit(id: number) {
 			slug: editingForm.value.slug.trim() || generateSlug(editingForm.value.title.trim()),
 			content: editingForm.value.content,
 			published: editingForm.value.published,
+			language: editingForm.value.language,
 		});
 		editingId.value = null;
 		await refresh();
@@ -144,12 +199,56 @@ async function handleDelete(id: number) {
 	actionError.value = null;
 	try {
 		await deleteAdminPage(id);
-		if (editingId.value === id) editingId.value = null;
+		if (editingId.value === id) cancelEdit();
 		await refresh();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {
 		isProcessing.value = false;
+	}
+}
+
+async function linkTranslationAction(id: number) {
+	const slug = linkTranslationSlug.value.trim();
+	if (!id || !slug || translationBusy.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		await linkPageTranslation(id, slug);
+		linkTranslationSlug.value = "";
+		await refresh();
+	} catch (e) {
+		translationError.value = apiErrorMessage(e, t("admin.pages.translationLinkFailed"));
+	} finally {
+		translationBusy.value = false;
+	}
+}
+
+async function unlinkTranslationAction(id: number) {
+	if (!id || translationBusy.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		await unlinkPageTranslation(id);
+		await refresh();
+	} catch (e) {
+		translationError.value = apiErrorMessage(e, t("admin.pages.translationUnlinkFailed"));
+	} finally {
+		translationBusy.value = false;
+	}
+}
+
+async function createTranslationAction(id: number) {
+	if (!id || translationBusy.value || hasTargetTranslation.value) return;
+	translationBusy.value = true;
+	translationError.value = null;
+	try {
+		await createPageTranslationDraft(id, translationTargetLanguage.value);
+		await refresh();
+	} catch (e) {
+		translationError.value = apiErrorMessage(e, t("admin.pages.createTranslationFailed"));
+	} finally {
+		translationBusy.value = false;
 	}
 }
 </script>
@@ -184,7 +283,7 @@ async function handleDelete(id: number) {
 				{{ t("admin.pages.createTitle") }}
 			</h2>
 			<form class="space-y-4" @submit.prevent="handleCreate">
-				<div class="grid gap-4 sm:grid-cols-2">
+				<div class="grid gap-4 sm:grid-cols-3">
 					<div>
 						<label class="block text-sm text-gray-600 dark:text-gray-300 mb-1" for="page-title">
 							{{ t("admin.pages.titleLabel") }}
@@ -208,6 +307,24 @@ async function handleDelete(id: number) {
 							:placeholder="t('admin.pages.slugPlaceholder')"
 							class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
 						/>
+					</div>
+					<div>
+						<label class="block text-sm text-gray-600 dark:text-gray-300 mb-1" for="page-language">
+							{{ t("admin.pages.languageLabel") }}
+						</label>
+						<select
+							id="page-language"
+							v-model="newForm.language"
+							name="language"
+							class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+						>
+							<option value="">{{ t("admin.pages.defaultLanguage") }}</option>
+							<option value="zh">{{ t("admin.pages.languageZh") }}</option>
+							<option value="en">{{ t("admin.pages.languageEn") }}</option>
+						</select>
+						<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.languageHint") }}
+						</p>
 					</div>
 				</div>
 				<div>
@@ -236,6 +353,23 @@ async function handleDelete(id: number) {
 					{{ t("admin.pages.create") }}
 				</button>
 			</form>
+		</div>
+
+		<!-- Language filter -->
+		<div class="mb-4 flex items-center gap-3">
+			<label for="page-language-filter" class="text-sm text-gray-600 dark:text-gray-300">
+				{{ t("admin.pages.languageLabel") }}
+			</label>
+			<select
+				id="page-language-filter"
+				v-model="languageFilter"
+				name="page-language-filter"
+				class="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+			>
+				<option value="">{{ t("admin.pages.allLanguages") }}</option>
+				<option value="zh">{{ t("admin.pages.languageZh") }}</option>
+				<option value="en">{{ t("admin.pages.languageEn") }}</option>
+			</select>
 		</div>
 
 		<!-- Pages list -->
@@ -267,7 +401,7 @@ async function handleDelete(id: number) {
 			>
 				<div class="flex items-center justify-between gap-4">
 					<div class="min-w-0">
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
 							<NuxtLink
 								v-if="p.published"
 								:to="`/pages/${p.slug}`"
@@ -281,6 +415,11 @@ async function handleDelete(id: number) {
 								p.title
 							}}</span>
 							<span
+								class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300"
+							>
+								{{ languageLabel(p.language) }}
+							</span>
+							<span
 								:class="
 									p.published
 										? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
@@ -289,6 +428,12 @@ async function handleDelete(id: number) {
 								class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0"
 							>
 								{{ p.published ? t("admin.pages.published") : t("admin.pages.draft") }}
+							</span>
+							<span
+								v-if="(p.translations?.length ?? 0) > 0"
+								class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300"
+							>
+								{{ t("admin.pages.translationCount", { n: p.translations?.length ?? 0 }) }}
 							</span>
 						</div>
 						<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">/pages/{{ p.slug }}</p>
@@ -325,7 +470,7 @@ async function handleDelete(id: number) {
 					v-if="editingId === p.id"
 					class="mt-4 space-y-4 border-t border-gray-100 dark:border-gray-800 pt-4"
 				>
-					<div class="grid gap-4 sm:grid-cols-2">
+					<div class="grid gap-4 sm:grid-cols-3">
 						<div>
 							<label
 								class="block text-sm text-gray-600 dark:text-gray-300 mb-1"
@@ -353,6 +498,23 @@ async function handleDelete(id: number) {
 								type="text"
 								class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
 							/>
+						</div>
+						<div>
+							<label
+								class="block text-sm text-gray-600 dark:text-gray-300 mb-1"
+								:for="`edit-page-language-${p.id}`"
+							>
+								{{ t("admin.pages.languageLabel") }}
+							</label>
+							<select
+								:id="`edit-page-language-${p.id}`"
+								v-model="editingForm.language"
+								name="language"
+								class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+							>
+								<option value="zh">{{ t("admin.pages.languageZh") }}</option>
+								<option value="en">{{ t("admin.pages.languageEn") }}</option>
+							</select>
 						</div>
 					</div>
 					<div>
@@ -396,6 +558,96 @@ async function handleDelete(id: number) {
 						>
 							{{ t("admin.pages.cancel") }}
 						</button>
+					</div>
+
+					<div class="border-t border-gray-100 dark:border-gray-800 pt-4">
+						<h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+							{{ t("admin.pages.translationsTitle") }}
+						</h3>
+						<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+							{{ t("admin.pages.translationsHint") }}
+						</p>
+						<p
+							v-if="editingTranslations.length === 0"
+							class="text-sm text-gray-500 dark:text-gray-400 mt-3"
+						>
+							{{ t("admin.pages.translationsEmpty") }}
+						</p>
+						<ul v-else class="space-y-2 mt-3">
+							<li
+								v-for="translation in editingTranslations"
+								:key="translation.id"
+								class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
+							>
+								<div class="flex flex-wrap items-center gap-2 text-sm">
+									<span class="font-medium text-gray-900 dark:text-gray-100">
+										{{ translation.title }}
+									</span>
+									<span class="text-xs text-gray-500 dark:text-gray-400">
+										/pages/{{ translation.slug }}
+									</span>
+									<span
+										class="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+									>
+										{{ languageLabel(translation.language) }}
+									</span>
+									<span class="text-xs text-gray-500 dark:text-gray-400">
+										{{ translationStatusLabel(translation.status) }}
+									</span>
+								</div>
+							</li>
+						</ul>
+						<div class="mt-3 flex flex-wrap items-center gap-2">
+							<label :for="`edit-page-translation-slug-${p.id}`" class="sr-only">
+								{{ t("admin.pages.translationSlugPlaceholder") }}
+							</label>
+							<input
+								:id="`edit-page-translation-slug-${p.id}`"
+								v-model="linkTranslationSlug"
+								type="text"
+								:placeholder="t('admin.pages.translationSlugPlaceholder')"
+								class="flex-1 min-w-48 px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+							/>
+							<button
+								type="button"
+								:disabled="translationBusy || !linkTranslationSlug.trim()"
+								class="px-4 py-2 text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
+								@click="linkTranslationAction(p.id)"
+							>
+								{{ t("admin.pages.linkTranslation") }}
+							</button>
+						</div>
+						<div class="mt-3 flex flex-wrap items-center gap-2">
+							<button
+								v-if="!hasTargetTranslation"
+								type="button"
+								:disabled="translationBusy"
+								class="px-4 py-2 text-sm font-medium rounded-xl bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
+								@click="createTranslationAction(p.id)"
+							>
+								{{
+									t("admin.pages.createTranslation", {
+										language: languageLabel(translationTargetLanguage),
+									})
+								}}
+							</button>
+							<button
+								v-if="p.translation_group_key"
+								type="button"
+								:disabled="translationBusy"
+								class="px-4 py-2 text-sm font-medium rounded-xl border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+								@click="unlinkTranslationAction(p.id)"
+							>
+								{{ t("admin.pages.translationUnlink") }}
+							</button>
+						</div>
+						<p
+							v-if="translationError"
+							role="alert"
+							class="mt-3 text-sm text-red-600 dark:text-red-400"
+						>
+							{{ translationError }}
+						</p>
 					</div>
 				</div>
 			</div>
