@@ -15,6 +15,12 @@ from sqlalchemy.orm import joinedload
 from app import models, schemas
 from app.cache import clear_counter_caches
 from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, default_content_language
+from app.media_metadata import (
+    MAX_ALT_TEXT_LENGTH,
+    MAX_CAPTION_LENGTH,
+    normalize_media_text,
+    parse_media_original_url,
+)
 from app.search_index import replace_post_search_bigrams
 from app.services import page_translations, post_lifecycle
 from app.services import translations as translations_service
@@ -213,6 +219,34 @@ def _validated_site_settings(raw_settings: object) -> list[tuple[str, str]]:
             raise ValueError(f"Duplicate site setting key in snapshot: {key}")
         seen.add(key)
         validated.append((key, canonical))
+    return validated
+
+
+def _validated_media_metadata(raw_entries: object) -> list[tuple[str, str, str]]:
+    if not isinstance(raw_entries, list):
+        raise ValueError("media_metadata must be a list")
+    seen: set[str] = set()
+    validated: list[tuple[str, str, str]] = []
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"media_metadata[{index}] must be an object")
+        url = item.get("url")
+        if not isinstance(url, str) or parse_media_original_url(url) is None:
+            raise ValueError(f"media_metadata[{index}].url is invalid")
+        if url in seen:
+            raise ValueError(f"Duplicate media metadata URL in snapshot: {url}")
+        seen.add(url)
+        alt_text = normalize_media_text(
+            item.get("alt_text", ""),
+            field=f"media_metadata[{index}].alt_text",
+            max_length=MAX_ALT_TEXT_LENGTH,
+        )
+        caption = normalize_media_text(
+            item.get("caption", ""),
+            field=f"media_metadata[{index}].caption",
+            max_length=MAX_CAPTION_LENGTH,
+        )
+        validated.append((url, alt_text, caption))
     return validated
 
 
@@ -418,6 +452,10 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         {"key": row.key, "value": row.value}
         for row in list((await db.execute(select(models.SiteSetting).order_by(models.SiteSetting.key))).scalars())
     ]
+    media_metadata = [
+        {"url": row.url, "alt_text": row.alt_text, "caption": row.caption}
+        for row in list((await db.execute(select(models.MediaMetadata).order_by(models.MediaMetadata.url))).scalars())
+    ]
     posts_out: list[dict] = []
     for post in list(
         (
@@ -491,6 +529,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "pages": pages,
         "slug_redirects": slug_redirects,
         "site_settings": site_settings,
+        "media_metadata": media_metadata,
         "posts": posts_out,
     }
 
@@ -506,6 +545,7 @@ class _RestorePlan:
     validated_pages: list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]
     existing_pages_by_slug: dict[str, models.Page]
     validated_settings: list[tuple[str, str]]
+    validated_media_metadata: list[tuple[str, str, str]]
     prepared_posts: list[tuple[dict, str, str | None]]
     post_by_slug: dict[str, models.Post]
     snapshot_post_slugs: set[str]
@@ -538,6 +578,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "redirects_created": 0,
         "redirects_updated": 0,
         "settings_restored": 0,
+        "media_metadata_restored": 0,
         "posts_created": 0,
         "posts_updated": 0,
         "comments_created": 0,
@@ -551,6 +592,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     )
     validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug) if is_v2 else []
     validated_settings = _validated_site_settings(payload.get("site_settings", [])) if is_v2 else []
+    validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", [])) if is_v2 else []
     final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
     final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
     for page_in, _created, _updated in validated_pages:
@@ -693,6 +735,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         else:
             counts["redirects_created"] += 1
     counts["settings_restored"] = len(validated_settings)
+    counts["media_metadata_restored"] = len(validated_media_metadata)
 
     known_post_slugs = set(post_by_slug)
     for item, _language, _group_key in prepared_posts:
@@ -745,6 +788,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_pages=validated_pages,
         existing_pages_by_slug=existing_pages_by_slug,
         validated_settings=validated_settings,
+        validated_media_metadata=validated_media_metadata,
         prepared_posts=prepared_posts,
         post_by_slug=post_by_slug,
         snapshot_post_slugs=snapshot_post_slugs,
@@ -770,8 +814,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     Validation and planned counts come from the same read-only plan the
     preview endpoint uses. Categories/tags upsert by name, series by slug,
     pages by slug, slug redirects by (kind, old_slug), site settings by key,
-    posts by slug, and comments by (post, import_key). v1 snapshots leave
-    v2-only tables untouched. Raises ``ValueError`` for validation errors or
+    media metadata by upload URL, posts by slug, and comments by
+    (post, import_key). v1 snapshots leave v2-only tables untouched. Raises
+    ``ValueError`` for validation errors or
     invariant conflicts so the route can return 422.
     """
     plan = await _plan_restore(db, payload)
@@ -780,6 +825,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_pages = plan.validated_pages
     existing_pages_by_slug = plan.existing_pages_by_slug
     validated_settings = plan.validated_settings
+    validated_media_metadata = plan.validated_media_metadata
     prepared_posts = plan.prepared_posts
     post_by_slug = plan.post_by_slug
     validated_redirects = plan.validated_redirects
@@ -889,6 +935,25 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
 
         for key, canonical_value in validated_settings:
             await upsert_site_setting(db, key, canonical_value, commit=False)
+
+        if is_v2:
+            media_metadata_by_url = {
+                row.url: row for row in list((await db.execute(select(models.MediaMetadata))).scalars())
+            }
+            for url, alt_text, caption in validated_media_metadata:
+                row = media_metadata_by_url.get(url)
+                if not alt_text and not caption:
+                    if row is not None:
+                        await db.delete(row)
+                        del media_metadata_by_url[url]
+                    continue
+                if row is None:
+                    row = models.MediaMetadata(url=url, alt_text=alt_text, caption=caption)
+                    db.add(row)
+                    media_metadata_by_url[url] = row
+                else:
+                    row.alt_text = alt_text
+                    row.caption = caption
 
         await db.flush()
         if is_v2:

@@ -1,7 +1,12 @@
 import type { Ref } from "vue";
 import { computed, ref } from "vue";
 import { adminAuthHeaders } from "../auth";
-import type { UploadFileInfo, UploadListResponse } from "../contracts/media";
+import type {
+	MediaMetadata,
+	MediaMetadataUpdate,
+	UploadFileInfo,
+	UploadListResponse,
+} from "../contracts/media";
 import { command, query, withQuery } from "../transport";
 
 /** Admin media library listing (reactive; newest first).
@@ -42,17 +47,64 @@ export function useAdminMedia(
 // 2026/8/... would 400 the backend's strict path regex (e2e caught it).
 const UPLOAD_URL_RE = /^\/static\/uploads\/(\d{4})\/(\d{2})\/([0-9a-f-]{36}\.[a-z]+)$/;
 
+function uploadPathParts(urlOrItem: UploadFileInfo | string): [string, string, string] {
+	const url = typeof urlOrItem === "string" ? urlOrItem : urlOrItem.url;
+	const match = UPLOAD_URL_RE.exec(url);
+	if (!match) {
+		throw new Error(`Invalid upload URL: ${url}`);
+	}
+	const [, year, month, filename] = match;
+	if (!year || !month || !filename) {
+		throw new Error(`Invalid upload URL: ${url}`);
+	}
+	return [year, month, filename];
+}
+
+/** Read alt text and caption for one existing managed upload original. */
+export function getAdminMediaMetadata(urlOrItem: UploadFileInfo | string): Promise<MediaMetadata> {
+	let parts: [string, string, string];
+	try {
+		parts = uploadPathParts(urlOrItem);
+	} catch (error) {
+		return Promise.reject(error);
+	}
+	const [year, month, filename] = parts;
+	return command<MediaMetadata>(`/api/upload/files/${year}/${month}/${filename}/metadata`, {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Save alt text and caption for one existing managed upload original. */
+export function updateAdminMediaMetadata(
+	urlOrItem: UploadFileInfo | string,
+	metadata: MediaMetadataUpdate,
+): Promise<MediaMetadata> {
+	let parts: [string, string, string];
+	try {
+		parts = uploadPathParts(urlOrItem);
+	} catch (error) {
+		return Promise.reject(error);
+	}
+	const [year, month, filename] = parts;
+	return command<MediaMetadata>(`/api/upload/files/${year}/${month}/${filename}/metadata`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: metadata,
+	});
+}
+
 /** Delete one uploaded image and every derivative stored beside it.
  * Rejects with 409 while posts still embed the original. */
 export function deleteAdminMediaFile(
 	urlOrItem: UploadFileInfo | string,
 ): Promise<{ message: string }> {
-	const url = typeof urlOrItem === "string" ? urlOrItem : urlOrItem.url;
-	const match = UPLOAD_URL_RE.exec(url);
-	if (!match) {
-		return Promise.reject(new Error(`Invalid upload URL: ${url}`));
+	let parts: [string, string, string];
+	try {
+		parts = uploadPathParts(urlOrItem);
+	} catch (error) {
+		return Promise.reject(error);
 	}
-	const [, year, month, filename] = match;
+	const [year, month, filename] = parts;
 	return command<{ message: string }>(`/api/upload/files/${year}/${month}/${filename}`, {
 		method: "DELETE",
 		headers: adminAuthHeaders(),

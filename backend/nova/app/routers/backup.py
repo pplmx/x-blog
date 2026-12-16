@@ -50,6 +50,7 @@ MAX_RESTORE_COMMENTS = 100_000
 MAX_RESTORE_PAGES = 2_000
 MAX_RESTORE_REDIRECTS = 20_000
 MAX_RESTORE_SETTINGS = 500
+MAX_RESTORE_MEDIA_METADATA = 20_000
 # Multipart framing adds a little overhead over the archive bytes; the service
 # owns the exact archive-byte cap and rejects larger files before staging.
 MEDIA_ARCHIVE_BODY_LIMIT = media_archive.MAX_MEDIA_ARCHIVE_BYTES + 1024 * 1024
@@ -67,6 +68,7 @@ class BackupRestoreRequest(BaseModel):
     pages: list[dict] = Field(default_factory=list)
     slug_redirects: list[dict] = Field(default_factory=list)
     site_settings: list[dict] = Field(default_factory=list)
+    media_metadata: list[dict] = Field(default_factory=list)
     posts: list[dict] = Field(default_factory=list)
 
 
@@ -107,6 +109,11 @@ def _validate_restore_caps(data: BackupRestoreRequest) -> None:
             status_code=422,
             detail=f"Too many site settings (max {MAX_RESTORE_SETTINGS})",
         )
+    if len(data.media_metadata) > MAX_RESTORE_MEDIA_METADATA:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many media metadata entries (max {MAX_RESTORE_MEDIA_METADATA})",
+        )
 
 
 @router.post("/preview", response_model=BackupRestorePreviewResponse)
@@ -141,10 +148,11 @@ async def restore_backup(
     """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
 
     Categories/tags by name, series by slug, pages by slug, redirects by
-    (kind, old_slug), settings by key, posts by slug, comments by
-    (post, import_key). v2 snapshots include pages/redirects/settings; v1
-    snapshots still restore and leave those tables untouched. Returns
-    per-entity created/updated/skipped/restored counts.
+    (kind, old_slug), settings by key, media metadata by upload URL, posts by
+    slug, comments by (post, import_key). v2 snapshots include
+    pages/redirects/settings/media metadata; v1 snapshots still restore and
+    leave those tables untouched. Returns per-entity
+    created/updated/skipped/restored counts.
     """
     _validate_restore_caps(data)
     try:

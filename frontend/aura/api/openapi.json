@@ -1969,6 +1969,14 @@
             "title": "Format",
             "type": "string"
           },
+          "media_metadata": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Media Metadata",
+            "type": "array"
+          },
           "pages": {
             "items": {
               "additionalProperties": true,
@@ -4736,6 +4744,61 @@
           "total"
         ],
         "title": "MediaArchiveRestoreResponse",
+        "type": "object"
+      },
+      "MediaMetadata": {
+        "description": "Alt text and caption metadata for one managed upload original.",
+        "properties": {
+          "alt_text": {
+            "default": "",
+            "title": "Alt Text",
+            "type": "string"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "MediaMetadata",
+        "type": "object"
+      },
+      "MediaMetadataUpdate": {
+        "description": "Partial update of alt text and/or caption for one upload original.\n\nOmitted fields stay unchanged; trimmed plain text is bounded and rejects\nNUL/control characters. An explicit null clears the field.",
+        "properties": {
+          "alt_text": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt Text"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          }
+        },
+        "title": "MediaMetadataUpdate",
         "type": "object"
       },
       "NameRequest": {
@@ -9773,8 +9836,13 @@
         "type": "object"
       },
       "UploadFileInfo": {
-        "description": "One uploaded image in the admin media library.\n\n``size`` is the original file's bytes; each derivative carries its own\n``size`` and ``total_size`` is the original plus every stored derivative.\n``available_widths``/``available_formats`` are sorted summaries derived from\nthose derivatives (empty when the original has no variants).",
+        "description": "One uploaded image in the admin media library.\n\n``size`` is the original file's bytes; each derivative carries its own\n``size`` and ``total_size`` is the original plus every stored derivative.\n``available_widths``/``available_formats`` are sorted summaries derived from\nthose derivatives (empty when the original has no variants). ``alt_text``\nand ``caption`` carry the stored media metadata (empty when unset).",
         "properties": {
+          "alt_text": {
+            "default": "",
+            "title": "Alt Text",
+            "type": "string"
+          },
           "available_formats": {
             "items": {
               "type": "string"
@@ -9788,6 +9856,11 @@
             },
             "title": "Available Widths",
             "type": "array"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
           },
           "derivatives": {
             "items": {
@@ -10491,7 +10564,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, posts by slug, comments by\n(post, import_key). v2 snapshots include pages/redirects/settings; v1\nsnapshots still restore and leave those tables untouched. Returns\nper-entity created/updated/skipped/restored counts.",
+        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, posts by\nslug, comments by (post, import_key). v2 snapshots include\npages/redirects/settings/media metadata; v1 snapshots still restore and\nleave those tables untouched. Returns per-entity\ncreated/updated/skipped/restored counts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {
@@ -22473,6 +22546,220 @@
           }
         ],
         "summary": "Delete Uploaded File",
+        "tags": [
+          "upload"
+        ]
+      }
+    },
+    "/api/upload/files/{year}/{month}/{filename}/metadata": {
+      "get": {
+        "description": "Read alt text and caption for one existing managed upload original.",
+        "operationId": "get_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "title": "Year",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "title": "Filename",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Uploaded File Metadata",
+        "tags": [
+          "upload"
+        ]
+      },
+      "patch": {
+        "description": "Update alt text and/or caption for one existing managed upload original.\n\nOmitted fields keep their stored value; trimmed empty text clears a field.\nA row with both fields blank is removed so the table only holds metadata.",
+        "operationId": "update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "title": "Year",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "title": "Filename",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaMetadataUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Uploaded File Metadata",
+        "tags": [
+          "upload"
+        ]
+      },
+      "put": {
+        "description": "Update alt text and/or caption for one existing managed upload original.\n\nOmitted fields keep their stored value; trimmed empty text clears a field.\nA row with both fields blank is removed so the table only holds metadata.",
+        "operationId": "update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "title": "Year",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "title": "Filename",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaMetadataUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaMetadata"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Uploaded File Metadata",
         "tags": [
           "upload"
         ]

@@ -461,6 +461,7 @@ class TestBackupV2:
             "pages",
             "slug_redirects",
             "site_settings",
+            "media_metadata",
             "posts",
         }
         assert snap["version"] == 2

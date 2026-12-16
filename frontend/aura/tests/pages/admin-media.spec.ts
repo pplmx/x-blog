@@ -15,6 +15,7 @@ vi.stubGlobal("definePageMeta", vi.fn());
 const listMock = vi.fn();
 const deleteMock = vi.fn();
 const batchDeleteMock = vi.fn();
+const updateMetadataMock = vi.fn();
 
 vi.mock("~~/api/admin/media", () => ({
 	// useAdminMedia returns an AsyncData-like object the page destructures as
@@ -22,6 +23,7 @@ vi.mock("~~/api/admin/media", () => ({
 	useAdminMedia: (page: number, pageSize: number) => listMock(page, pageSize),
 	deleteAdminMediaFile: deleteMock,
 	batchDeleteAdminMediaFiles: batchDeleteMock,
+	updateAdminMediaMetadata: updateMetadataMock,
 }));
 
 stubNuxtGlobals();
@@ -86,6 +88,93 @@ describe("Admin Media page", () => {
 		expect(imgs.length).toBe(2);
 		expect(wrapper.text()).toContain(referenced.filename);
 		expect(wrapper.text()).toContain(unreferenced.filename);
+	});
+
+	it("shows saved alt text and caption in the card fields", async () => {
+		listMock.mockReturnValue(
+			fakeListing([{ ...unreferenced, alt_text: "Saved alt", caption: "Saved caption" }]),
+		);
+		const wrapper = await mountPage();
+		const alt = wrapper.find<HTMLInputElement>('input[name="alt_text"]');
+		const caption = wrapper.find<HTMLTextAreaElement>('textarea[name="caption"]');
+		expect(alt.element.value).toBe("Saved alt");
+		expect(caption.element.value).toBe("Saved caption");
+		expect(wrapper.find("img").attributes("alt")).toBe("Saved alt");
+	});
+
+	it("saves trimmed metadata, shows success, and copies Markdown from the saved alt", async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText },
+			configurable: true,
+		});
+		const item = { ...unreferenced, alt_text: "Old alt", caption: "Old caption" };
+		listMock.mockReturnValue(fakeListing([item]));
+		updateMetadataMock.mockResolvedValue({
+			url: item.url,
+			alt_text: "New alt",
+			caption: "New caption",
+		});
+		const wrapper = await mountPage();
+
+		const alt = wrapper.find<HTMLInputElement>('input[name="alt_text"]');
+		const caption = wrapper.find<HTMLTextAreaElement>('textarea[name="caption"]');
+		await alt.setValue("  New alt  ");
+		await caption.setValue("New caption");
+		// Copy before saving still uses the persisted alt, not the draft.
+		const copyBefore = wrapper.findAll("button").find((b) => b.text().includes("Markdown"));
+		await copyBefore?.trigger("click");
+		await flushPromises();
+		expect(writeText).toHaveBeenLastCalledWith(`![Old alt](${item.url})`);
+
+		const save = wrapper.findAll("button").find((b) => b.text().trim() === "保存信息");
+		await save?.trigger("click");
+		await flushPromises();
+
+		expect(updateMetadataMock).toHaveBeenCalledWith(item, {
+			alt_text: "  New alt  ",
+			caption: "New caption",
+		});
+		expect(wrapper.text()).toContain("信息已保存");
+		expect(alt.element.value).toBe("New alt");
+
+		const copyAfter = wrapper.findAll("button").find((b) => b.text().includes("Markdown"));
+		await copyAfter?.trigger("click");
+		await flushPromises();
+		expect(writeText).toHaveBeenLastCalledWith(`![New alt](${item.url})`);
+		expect(wrapper.text()).toContain("Markdown 已复制");
+	});
+
+	it("surfaces a metadata save failure and clears success when edited", async () => {
+		const item = { ...unreferenced, alt_text: "Alt", caption: "" };
+		listMock.mockReturnValue(fakeListing([item]));
+		updateMetadataMock
+			.mockResolvedValueOnce({ url: item.url, alt_text: "Saved", caption: "" })
+			.mockRejectedValueOnce({
+				status: 422,
+				message: "technical",
+				data: { error: { message: "media alt_text must be at most 500 characters" } },
+			});
+		const wrapper = await mountPage();
+		const alt = wrapper.find<HTMLInputElement>('input[name="alt_text"]');
+
+		await alt.setValue("Saved");
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text().trim() === "保存信息")
+			?.trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("信息已保存");
+
+		await alt.setValue("Too long");
+		expect(wrapper.text()).not.toContain("信息已保存");
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text().trim() === "保存信息")
+			?.trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("media alt_text must be at most 500 characters");
+		expect(wrapper.text()).not.toContain("信息已保存");
 	});
 
 	it("disables delete for referenced images with an in-use label", async () => {

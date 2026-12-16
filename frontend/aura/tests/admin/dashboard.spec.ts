@@ -1388,6 +1388,7 @@ describe("Admin Dashboard Page", () => {
 						redirects_created: 1,
 						redirects_updated: 0,
 						settings_restored: 1,
+						media_metadata_restored: 2,
 						posts_created: 0,
 						posts_updated: 2,
 						comments_created: 0,
@@ -1425,6 +1426,7 @@ describe("Admin Dashboard Page", () => {
 			expect(wrapper.text()).toContain("页面 +2 更新 1");
 			expect(wrapper.text()).toContain("重定向 +1");
 			expect(wrapper.text()).toContain("设置 1");
+			expect(wrapper.text()).toContain("媒体信息 2");
 			wrapper.unmount();
 		});
 

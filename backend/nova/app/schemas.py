@@ -15,11 +15,17 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 
 from app.config import ContentLanguage, default_content_language
+from app.media_metadata import (
+    MAX_ALT_TEXT_LENGTH,
+    MAX_CAPTION_LENGTH,
+    normalize_media_text,
+)
 
 # Bounded integer alias for path/query id + pagination params (deep-dive,
 # Post/Comment id columns are 32-bit autoincrement integers;
@@ -638,13 +644,42 @@ class UploadImageResponse(BaseModel):
     derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
 
 
+class MediaMetadata(BaseModel):
+    """Alt text and caption metadata for one managed upload original."""
+
+    url: str
+    alt_text: str = ""
+    caption: str = ""
+
+
+class MediaMetadataUpdate(BaseModel):
+    """Partial update of alt text and/or caption for one upload original.
+
+    Omitted fields stay unchanged; trimmed plain text is bounded and rejects
+    NUL/control characters. An explicit null clears the field.
+    """
+
+    alt_text: str | None = Field(default=None, max_length=MAX_ALT_TEXT_LENGTH)
+    caption: str | None = Field(default=None, max_length=MAX_CAPTION_LENGTH)
+
+    @field_validator("alt_text", "caption", mode="before")
+    @classmethod
+    def _normalize_media_text(cls, value: object, info: ValidationInfo) -> object:
+        if value is None or not isinstance(value, str):
+            return value
+        field_name = info.field_name or "value"
+        max_length = MAX_ALT_TEXT_LENGTH if field_name == "alt_text" else MAX_CAPTION_LENGTH
+        return normalize_media_text(value, field=f"media {field_name}", max_length=max_length)
+
+
 class UploadFileInfo(BaseModel):
     """One uploaded image in the admin media library.
 
     ``size`` is the original file's bytes; each derivative carries its own
     ``size`` and ``total_size`` is the original plus every stored derivative.
     ``available_widths``/``available_formats`` are sorted summaries derived from
-    those derivatives (empty when the original has no variants).
+    those derivatives (empty when the original has no variants). ``alt_text``
+    and ``caption`` carry the stored media metadata (empty when unset).
     """
 
     url: str
@@ -661,6 +696,8 @@ class UploadFileInfo(BaseModel):
     uploaded_at: datetime
     referenced: bool
     referencing_posts: list[UploadPostRef] = []
+    alt_text: str = ""
+    caption: str = ""
 
 
 class UploadListResponse(BaseModel):
@@ -696,6 +733,7 @@ class BackupRestoreCounts(BaseModel):
     redirects_created: int = 0
     redirects_updated: int = 0
     settings_restored: int = 0
+    media_metadata_restored: int = 0
     posts_created: int = 0
     posts_updated: int = 0
     comments_created: int = 0

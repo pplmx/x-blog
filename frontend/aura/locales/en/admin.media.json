@@ -36,6 +36,16 @@
 		"libraryStorage": "Library storage: {size}",
 		"variantsSummary": "Variants: {formats} · {widths}",
 		"noVariants": "No variants (original only)",
-		"itemTotal": "Total: {size}"
+		"itemTotal": "Total: {size}",
+		"altLabel": "Alt text",
+		"altPlaceholder": "Describe the image for screen readers...",
+		"captionLabel": "Caption",
+		"captionPlaceholder": "Optional caption shown under the image...",
+		"saveMetadata": "Save metadata",
+		"savingMetadata": "Saving...",
+		"metadataSaved": "Metadata saved",
+		"metadataSaveFailed": "Failed to save metadata",
+		"copyMarkdown": "Copy Markdown",
+		"markdownCopied": "Markdown copied"
 	}
 }

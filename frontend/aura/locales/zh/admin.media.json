@@ -36,6 +36,16 @@
 		"libraryStorage": "媒体库总占用：{size}",
 		"variantsSummary": "衍生版本：{formats} · {widths}",
 		"noVariants": "无衍生版本（仅原图）",
-		"itemTotal": "合计：{size}"
+		"itemTotal": "合计：{size}",
+		"altLabel": "替代文本",
+		"altPlaceholder": "描述图片内容，供屏幕阅读器使用...",
+		"captionLabel": "图注",
+		"captionPlaceholder": "可选，显示在图片下方的说明...",
+		"saveMetadata": "保存信息",
+		"savingMetadata": "保存中...",
+		"metadataSaved": "信息已保存",
+		"metadataSaveFailed": "保存信息失败",
+		"copyMarkdown": "复制 Markdown",
+		"markdownCopied": "Markdown 已复制"
 	}
 }

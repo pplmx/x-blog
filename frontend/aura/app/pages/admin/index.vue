@@ -360,6 +360,9 @@ function backupCounts(counts: AdminBackupRestoreCounts): string {
 			counts.redirects_updated ?? 0,
 		),
 		`${t("admin.dashboard.backup.settings")} ${counts.settings_restored ?? 0}`,
+		...((counts.media_metadata_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.mediaMetadata")} ${counts.media_metadata_restored}`]
+			: []),
 		t("admin.dashboard.backup.commentsCreated", { count: counts.comments_created ?? 0 }) +
 			((counts.comments_skipped ?? 0) > 0
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`

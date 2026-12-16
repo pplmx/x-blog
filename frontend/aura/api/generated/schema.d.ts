@@ -157,10 +157,11 @@ export interface paths {
          * @description Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
          *
          *     Categories/tags by name, series by slug, pages by slug, redirects by
-         *     (kind, old_slug), settings by key, posts by slug, comments by
-         *     (post, import_key). v2 snapshots include pages/redirects/settings; v1
-         *     snapshots still restore and leave those tables untouched. Returns
-         *     per-entity created/updated/skipped/restored counts.
+         *     (kind, old_slug), settings by key, media metadata by upload URL, posts by
+         *     slug, comments by (post, import_key). v2 snapshots include
+         *     pages/redirects/settings/media metadata; v1 snapshots still restore and
+         *     leave those tables untouched. Returns per-entity
+         *     created/updated/skipped/restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -4415,6 +4416,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/upload/files/{year}/{month}/{filename}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Uploaded File Metadata
+         * @description Read alt text and caption for one existing managed upload original.
+         */
+        get: operations["get_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_get"];
+        /**
+         * Update Uploaded File Metadata
+         * @description Update alt text and/or caption for one existing managed upload original.
+         *
+         *     Omitted fields keep their stored value; trimmed empty text clears a field.
+         *     A row with both fields blank is removed so the table only holds metadata.
+         */
+        put: operations["update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Uploaded File Metadata
+         * @description Update alt text and/or caption for one existing managed upload original.
+         *
+         *     Omitted fields keep their stored value; trimmed empty text clears a field.
+         *     A row with both fields blank is removed so the table only holds metadata.
+         */
+        patch: operations["update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_patch"];
+        trace?: never;
+    };
     "/api/vitals": {
         parameters: {
             query?: never;
@@ -5620,6 +5655,10 @@ export interface components {
             exported_at?: string | null;
             /** Format */
             format: string;
+            /** Media Metadata */
+            media_metadata?: {
+                [key: string]: unknown;
+            }[];
             /** Pages */
             pages?: {
                 [key: string]: unknown;
@@ -6863,6 +6902,37 @@ export interface components {
             skipped: number;
             /** Total */
             total: number;
+        };
+        /**
+         * MediaMetadata
+         * @description Alt text and caption metadata for one managed upload original.
+         */
+        MediaMetadata: {
+            /**
+             * Alt Text
+             * @default
+             */
+            alt_text: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * MediaMetadataUpdate
+         * @description Partial update of alt text and/or caption for one upload original.
+         *
+         *     Omitted fields stay unchanged; trimmed plain text is bounded and rejects
+         *     NUL/control characters. An explicit null clears the field.
+         */
+        MediaMetadataUpdate: {
+            /** Alt Text */
+            alt_text?: string | null;
+            /** Caption */
+            caption?: string | null;
         };
         /**
          * NameRequest
@@ -9067,13 +9137,24 @@ export interface components {
          *     ``size`` is the original file's bytes; each derivative carries its own
          *     ``size`` and ``total_size`` is the original plus every stored derivative.
          *     ``available_widths``/``available_formats`` are sorted summaries derived from
-         *     those derivatives (empty when the original has no variants).
+         *     those derivatives (empty when the original has no variants). ``alt_text``
+         *     and ``caption`` carry the stored media metadata (empty when unset).
          */
         UploadFileInfo: {
+            /**
+             * Alt Text
+             * @default
+             */
+            alt_text: string;
             /** Available Formats */
             available_formats?: string[];
             /** Available Widths */
             available_widths?: number[];
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
             /** Derivatives */
             derivatives?: components["schemas"]["UploadDerivativeInfo"][];
             /** Filename */
@@ -16695,6 +16776,113 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                year: string;
+                month: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaMetadata"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                year: string;
+                month: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaMetadataUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaMetadata"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_uploaded_file_metadata_api_upload_files__year___month___filename__metadata_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                year: string;
+                month: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaMetadataUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaMetadata"];
+                };
             };
             /** @description Validation Error */
             422: {

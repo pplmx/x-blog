@@ -10,9 +10,10 @@
 import {
 	batchDeleteAdminMediaFiles,
 	deleteAdminMediaFile,
+	updateAdminMediaMetadata,
 	useAdminMedia,
 } from "~~/api/admin/media";
-import type { UploadFileInfo } from "~~/api/contracts/media";
+import type { MediaMetadata, UploadFileInfo } from "~~/api/contracts/media";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 
@@ -90,6 +91,69 @@ onUnmounted(() => {
 const deletingUrls = ref(new Set<string>());
 const actionError = ref<string | null>(null);
 const copiedUrl = ref<string | null>(null);
+const copiedMarkdownUrl = ref<string | null>(null);
+
+interface MediaMetadataDraft {
+	alt_text: string;
+	caption: string;
+}
+
+const metadataDrafts = reactive<Record<string, MediaMetadataDraft>>({});
+const savedMetadata = reactive<Record<string, MediaMetadataDraft>>({});
+const metadataSaving = ref(new Set<string>());
+const metadataSavedUrls = ref(new Set<string>());
+const metadataErrors = reactive<Record<string, string | null>>({});
+
+function metadataDraft(item: UploadFileInfo): MediaMetadataDraft {
+	let draft = metadataDrafts[item.url];
+	if (!draft) {
+		draft = { alt_text: item.alt_text ?? "", caption: item.caption ?? "" };
+		metadataDrafts[item.url] = draft;
+	}
+	return draft;
+}
+
+function savedMetadataFor(item: UploadFileInfo): MediaMetadataDraft {
+	let saved = savedMetadata[item.url];
+	if (!saved) {
+		saved = { alt_text: item.alt_text ?? "", caption: item.caption ?? "" };
+		savedMetadata[item.url] = saved;
+	}
+	return saved;
+}
+
+function clearMetadataStatus(item: UploadFileInfo) {
+	metadataSavedUrls.value.delete(item.url);
+	metadataErrors[item.url] = null;
+}
+
+async function saveMetadata(item: UploadFileInfo) {
+	if (metadataSaving.value.has(item.url)) return;
+	const draft = metadataDraft(item);
+	metadataSaving.value.add(item.url);
+	metadataErrors[item.url] = null;
+	metadataSavedUrls.value.delete(item.url);
+	try {
+		const response = await updateAdminMediaMetadata(item, {
+			alt_text: draft.alt_text,
+			caption: draft.caption,
+		});
+		const saved: Partial<MediaMetadata> = response ?? {};
+		const next = {
+			alt_text: saved.alt_text ?? draft.alt_text.trim(),
+			caption: saved.caption ?? draft.caption.trim(),
+		};
+		savedMetadata[item.url] = { ...next };
+		metadataDrafts[item.url] = { ...next };
+		item.alt_text = next.alt_text;
+		item.caption = next.caption;
+		metadataSavedUrls.value.add(item.url);
+	} catch (e) {
+		metadataErrors[item.url] = apiErrorMessage(e, t("admin.media.metadataSaveFailed"));
+	} finally {
+		metadataSaving.value.delete(item.url);
+	}
+}
 
 // Bulk-delete selection: the URLs of the deletable cards the admin
 // has ticked. Only unreferenced images get a checkbox (referenced ones are
@@ -212,31 +276,42 @@ function itemTotal(item: UploadFileInfo): number | null {
 	return original + knownDerivativeSizes.reduce((sum, size) => sum + size, 0);
 }
 
-async function copyUrl(item: UploadFileInfo) {
+async function copyToClipboard(value: string) {
 	try {
-		await navigator.clipboard.writeText(item.url);
-		copiedUrl.value = item.url;
-		const timer = setTimeout(() => {
-			copyTimers.delete(timer);
-			if (copiedUrl.value === item.url) copiedUrl.value = null;
-		}, 1500);
-		copyTimers.add(timer);
+		await navigator.clipboard.writeText(value);
 	} catch {
 		// Clipboard API can be unavailable (non-secure context); fall back to
-		// selecting the URL in an input so the author can copy manually.
+		// selecting the value in an input so the author can copy manually.
 		const fallback = document.createElement("input");
-		fallback.value = item.url;
+		fallback.value = value;
 		document.body.appendChild(fallback);
 		fallback.select();
 		document.execCommand("copy");
 		document.body.removeChild(fallback);
-		copiedUrl.value = item.url;
-		const timer = setTimeout(() => {
-			copyTimers.delete(timer);
-			if (copiedUrl.value === item.url) copiedUrl.value = null;
-		}, 1500);
-		copyTimers.add(timer);
 	}
+}
+
+function flashCopied(target: { value: string | null }, url: string) {
+	target.value = url;
+	const timer = setTimeout(() => {
+		copyTimers.delete(timer);
+		if (target.value === url) target.value = null;
+	}, 1500);
+	copyTimers.add(timer);
+}
+
+async function copyUrl(item: UploadFileInfo) {
+	await copyToClipboard(item.url);
+	flashCopied(copiedUrl, item.url);
+}
+
+async function copyMarkdown(item: UploadFileInfo) {
+	const alt = savedMetadataFor(item)
+		.alt_text.replaceAll("\\", "\\\\")
+		.replaceAll("[", "\\[")
+		.replaceAll("]", "\\]");
+	await copyToClipboard(`![${alt}](${item.url})`);
+	flashCopied(copiedMarkdownUrl, item.url);
 }
 
 async function handleDelete(item: UploadFileInfo) {
@@ -390,7 +465,7 @@ function goToPage(page: number) {
 				>
 					<img
 						:src="imageUrl(item)"
-						:alt="item.filename"
+						:alt="savedMetadataFor(item).alt_text || item.filename"
 						loading="lazy"
 						class="w-full h-full object-contain"
 					/>
@@ -466,13 +541,79 @@ function goToPage(page: number) {
 						{{ t("admin.media.uploadedAt", { date: formatDate(item.uploaded_at) }) }}
 					</div>
 
-					<div class="mt-auto pt-2 flex gap-1.5">
+					<div class="mt-2 space-y-1.5">
+						<label class="block text-[11px] text-gray-500 dark:text-gray-400">
+							<span>{{ t("admin.media.altLabel") }}</span>
+							<input
+								v-model="metadataDraft(item).alt_text"
+								name="alt_text"
+								type="text"
+								:aria-label="t('admin.media.altLabel')"
+								:placeholder="t('admin.media.altPlaceholder')"
+								class="mt-0.5 w-full px-2 py-1 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+								@input="clearMetadataStatus(item)"
+							/>
+						</label>
+						<label class="block text-[11px] text-gray-500 dark:text-gray-400">
+							<span>{{ t("admin.media.captionLabel") }}</span>
+							<textarea
+								v-model="metadataDraft(item).caption"
+								name="caption"
+								rows="2"
+								:aria-label="t('admin.media.captionLabel')"
+								:placeholder="t('admin.media.captionPlaceholder')"
+								class="mt-0.5 w-full px-2 py-1 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+								@input="clearMetadataStatus(item)"
+							/>
+						</label>
+						<div class="flex items-center gap-1.5">
+							<button
+								type="button"
+								:disabled="metadataSaving.has(item.url)"
+								class="text-xs px-2 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+								@click="saveMetadata(item)"
+							>
+								{{
+									metadataSaving.has(item.url)
+										? t("admin.media.savingMetadata")
+										: t("admin.media.saveMetadata")
+								}}
+							</button>
+							<span
+								v-if="metadataSavedUrls.has(item.url)"
+								role="status"
+								class="text-[11px] text-green-600 dark:text-green-400"
+							>
+								{{ t("admin.media.metadataSaved") }}
+							</span>
+						</div>
+						<p
+							v-if="metadataErrors[item.url]"
+							role="alert"
+							class="text-[11px] text-red-600 dark:text-red-400"
+						>
+							{{ metadataErrors[item.url] }}
+						</p>
+					</div>
+
+					<div class="mt-auto pt-2 flex flex-wrap gap-1.5">
 						<button
 							type="button"
 							class="flex-1 text-xs px-2 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
 							@click="copyUrl(item)"
 						>
 							{{ copiedUrl === item.url ? t("admin.media.copied") : t("admin.media.copyUrl") }}
+						</button>
+						<button
+							type="button"
+							class="flex-1 text-xs px-2 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+							@click="copyMarkdown(item)"
+						>
+							{{
+								copiedMarkdownUrl === item.url
+									? t("admin.media.markdownCopied")
+									: t("admin.media.copyMarkdown")
+							}}
 						</button>
 						<button
 							type="button"

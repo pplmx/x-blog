@@ -35,6 +35,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.config import default_content_language
 from app.database import Base
 from app.database import NaiveUTCDateTime as DateTime
+from app.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
 
 if TYPE_CHECKING:
     # ReaderAccount and the admin User live in app.auth (deliberately, next to
@@ -1235,6 +1236,27 @@ class SiteSetting(Base):
 
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[str] = mapped_column(String(255), nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        onupdate=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+
+class MediaMetadata(Base):
+    """Alt text and caption metadata for one managed upload original.
+
+    Keyed by the canonical original URL (``/static/uploads/YYYY/MM/<uuid>.<ext>``)
+    because uploaded media lives on disk, not in a table. Additive table — no
+    existing DDL is touched; rows are removed when their original file is
+    deleted and round-trip through the v2 JSON backup snapshot.
+    """
+
+    __tablename__ = "media_metadata"
+
+    url: Mapped[str] = mapped_column(String(255), primary_key=True)
+    alt_text: Mapped[str] = mapped_column(String(MAX_ALT_TEXT_LENGTH), nullable=False, default="")
+    caption: Mapped[str] = mapped_column(String(MAX_CAPTION_LENGTH), nullable=False, default="")
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime,
         default=lambda: datetime.now(UTC).replace(tzinfo=None),

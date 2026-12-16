@@ -11,7 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -47,7 +47,10 @@ from app.image_validation import (
     verify_image_decodes as _verify_image_decodes,
 )
 from app.limiter import RATE_LIMIT_WRITE, limiter
+from app.media_metadata import parse_media_original_path
 from app.schemas import (
+    MediaMetadata,
+    MediaMetadataUpdate,
     PageInt,
     PaginationMeta,
     UploadBatchDeleteRequest,
@@ -283,12 +286,14 @@ def _upload_file_info(
     *,
     size: int | None = None,
     uploaded_at: datetime | None = None,
+    metadata: models.MediaMetadata | None = None,
 ) -> UploadFileInfo:
     """Derive the media-library row for one stored upload.
 
     Filesystem metadata is best-effort: an unreadable/corrupt original still
     yields a row with null dimensions and its on-disk size, while a vanished
-    file degrades to zero bytes rather than failing the whole listing.
+    file degrades to zero bytes rather than failing the whole listing. Stored
+    alt text/caption defaults to empty when no metadata row exists.
     """
     year, month, filename = full_path.parent.parent.name, full_path.parent.name, full_path.name
     url = f"/static/uploads/{year}/{month}/{filename}"
@@ -333,6 +338,8 @@ def _upload_file_info(
         uploaded_at=uploaded_at,
         referenced=bool(post_refs),
         referencing_posts=post_refs,
+        alt_text=metadata.alt_text if metadata is not None else "",
+        caption=metadata.caption if metadata is not None else "",
     )
 
 
@@ -409,15 +416,104 @@ async def list_uploaded_files(
     total = len(files)
     total_pages = (total + page_size - 1) // page_size
     start = (page - 1) * page_size
+    page_entries = files[start : start + page_size]
+    page_urls = [
+        f"/static/uploads/{path.parent.parent.name}/{path.parent.name}/{path.name}"
+        for _uploaded_at, path, _size, _derivatives in page_entries
+    ]
+    metadata_by_url: dict[str, models.MediaMetadata] = {}
+    if page_urls:
+        result = await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url.in_(page_urls)))
+        metadata_by_url = {row.url: row for row in result.scalars()}
     items = [
-        _upload_file_info(path, refs, derivatives, size=size, uploaded_at=uploaded_at)
-        for uploaded_at, path, size, derivatives in files[start : start + page_size]
+        _upload_file_info(
+            path,
+            refs,
+            derivatives,
+            size=size,
+            uploaded_at=uploaded_at,
+            metadata=metadata_by_url.get(f"/static/uploads/{path.parent.parent.name}/{path.parent.name}/{path.name}"),
+        )
+        for uploaded_at, path, size, derivatives in page_entries
     ]
     return UploadListResponse(
         items=items,
         pagination=PaginationMeta(total=total, page=page, limit=page_size, total_pages=total_pages),
         total_storage_bytes=total_storage_bytes,
     )
+
+
+def _existing_original_upload(year: str, month: str, filename: str) -> str:
+    """Validate an existing managed original path and return its canonical URL.
+
+    Rejects malformed/derivative/non-original names (400) and missing files
+    (404), so metadata can only be read/updated for existing originals.
+    """
+    if parse_media_original_path(year, month, filename) is None:
+        raise HTTPException(status_code=400, detail="Invalid upload path")
+    filepath = STATIC_DIR / "uploads" / year / month / filename
+    if not filepath.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    return f"/static/uploads/{year}/{month}/{filename}"
+
+
+@router.get("/files/{year}/{month}/{filename}/metadata", response_model=MediaMetadata)
+async def get_uploaded_file_metadata(
+    year: str,
+    month: str,
+    filename: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Read alt text and caption for one existing managed upload original."""
+    url = _existing_original_upload(year, month, filename)
+    row = (await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url == url))).scalars().first()
+    if row is None:
+        return MediaMetadata(url=url)
+    return MediaMetadata(url=url, alt_text=row.alt_text, caption=row.caption)
+
+
+@router.put("/files/{year}/{month}/{filename}/metadata", response_model=MediaMetadata)
+@router.patch("/files/{year}/{month}/{filename}/metadata", response_model=MediaMetadata)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def update_uploaded_file_metadata(
+    request: Request,  # noqa: ARG001
+    year: str,
+    month: str,
+    filename: str,
+    body: MediaMetadataUpdate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Update alt text and/or caption for one existing managed upload original.
+
+    Omitted fields keep their stored value; trimmed empty text clears a field.
+    A row with both fields blank is removed so the table only holds metadata.
+    """
+    url = _existing_original_upload(year, month, filename)
+    row = (await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url == url))).scalars().first()
+    if not body.model_fields_set:
+        if row is None:
+            return MediaMetadata(url=url)
+        return MediaMetadata(url=url, alt_text=row.alt_text, caption=row.caption)
+    alt_text = row.alt_text if row is not None else ""
+    caption = row.caption if row is not None else ""
+    if "alt_text" in body.model_fields_set:
+        alt_text = body.alt_text or ""
+    if "caption" in body.model_fields_set:
+        caption = body.caption or ""
+    if not alt_text and not caption:
+        if row is not None:
+            await db.delete(row)
+            await db.commit()
+        return MediaMetadata(url=url, alt_text="", caption="")
+    if row is None:
+        db.add(models.MediaMetadata(url=url, alt_text=alt_text, caption=caption))
+    else:
+        row.alt_text = alt_text
+        row.caption = caption
+    await db.commit()
+    return MediaMetadata(url=url, alt_text=alt_text, caption=caption)
 
 
 @router.delete("/files/{year}/{month}/{filename}", status_code=status.HTTP_204_NO_CONTENT)
@@ -452,9 +548,12 @@ async def delete_uploaded_file(
     filepath = STATIC_DIR / "uploads" / year / month / filename
     if not filepath.is_file():
         raise HTTPException(status_code=404, detail="File not found")
-    # Delete the original and every responsive derivative stored beside it.
+    # Delete the original, every responsive derivative stored beside it, and
+    # the stored alt text/caption metadata for this URL.
     remove_derivatives(filepath)
     filepath.unlink()
+    await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url == url))
+    await db.commit()
     # Prune now-empty month/year directories so the listing stays tidy.
     for dir_ in (filepath.parent, filepath.parent.parent):
         with suppress(OSError):
@@ -536,4 +635,9 @@ async def delete_uploaded_files_batch(
             with suppress(OSError):
                 dir_.rmdir()
         deleted += 1
+    # A successful batch clears metadata for every requested valid URL — both
+    # deleted originals and any already-missing file whose row is stale.
+    urls = [f"/static/uploads/{year}/{month}/{filename}" for year, month, filename in parsed]
+    await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(urls)))
+    await db.commit()
     return {"deleted": deleted}

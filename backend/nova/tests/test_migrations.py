@@ -84,6 +84,15 @@ async def test_upgrade_adds_avatar_url_to_reader_accounts(stale_sqlite_url: str)
     assert "avatar_url" in cols
 
 
+async def test_upgrade_adds_media_metadata_table(stale_sqlite_url: str):
+    run_migrations(db_url=stale_sqlite_url)
+    run_migrations(db_url=stale_sqlite_url)
+
+    columns = {row[1]: row for row in _query(stale_sqlite_url, "PRAGMA table_info(media_metadata)")}
+    assert set(columns) == {"url", "alt_text", "caption", "updated_at"}
+    assert columns["url"][5] == 1
+
+
 async def test_avatar_url_migration_is_idempotent(stale_sqlite_url: str):
     run_migrations(db_url=stale_sqlite_url)
     run_migrations(db_url=stale_sqlite_url)

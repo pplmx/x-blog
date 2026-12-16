@@ -4,6 +4,8 @@ import { ref } from "vue";
 import {
 	batchDeleteAdminMediaFiles,
 	deleteAdminMediaFile,
+	getAdminMediaMetadata,
+	updateAdminMediaMetadata,
 	useAdminMedia,
 } from "~~/api/admin/media";
 
@@ -108,5 +110,42 @@ describe("admin media commands", () => {
 				"/static/uploads/2026/07/11111111-2222-4444-8888-000000000001.png",
 			]),
 		).rejects.toBe(conflict);
+	});
+
+	it("reads media metadata with admin headers", async () => {
+		await getAdminMediaMetadata("/static/uploads/2026/07/11111111-2222-4444-8888-000000000001.png");
+
+		expect(commandCalls[0].path).toBe(
+			"/api/upload/files/2026/07/11111111-2222-4444-8888-000000000001.png/metadata",
+		);
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.method).toBeUndefined();
+	});
+
+	it("updates media metadata with a JSON PUT and admin headers", async () => {
+		await updateAdminMediaMetadata(
+			"/static/uploads/2026/07/11111111-2222-4444-8888-000000000001.png",
+			{ alt_text: "Chart", caption: "Trend" },
+		);
+
+		expect(commandCalls[0].path).toBe(
+			"/api/upload/files/2026/07/11111111-2222-4444-8888-000000000001.png/metadata",
+		);
+		expect(commandCalls[0].options.method).toBe("PUT");
+		expect(commandCalls[0].options.body).toEqual({ alt_text: "Chart", caption: "Trend" });
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+	});
+
+	it("rejects malformed URLs before reading or updating metadata", async () => {
+		await expect(getAdminMediaMetadata("/static/uploads/2026/7/bad.png")).rejects.toThrow(
+			"Invalid upload URL",
+		);
+		await expect(
+			updateAdminMediaMetadata("/static/uploads/2026/7/bad.png", { alt_text: "x" }),
+		).rejects.toThrow("Invalid upload URL");
+		expect(commandCalls).toHaveLength(0);
 	});
 });
