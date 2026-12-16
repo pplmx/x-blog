@@ -10,6 +10,7 @@ X-Blog has several complementary backup/restore surfaces:
   `POST /api/admin/backup/media/restore`, documented below. This moves every
   uploaded original and responsive derivative with a versioned checksummed
   manifest while excluding database data, credentials, and unrelated files.
+  Successful archive restores are recorded in the admin audit log.
 - **Single-post Markdown** — single-post export/import and its frontmatter
   contract live in [markdown-frontmatter.md](./markdown-frontmatter.md).
 - **Server-level backups** — database dumps and upload archives for the Oracle
@@ -124,6 +125,8 @@ image. The following never round-trip and are never emitted:
 - preview links and other purpose-scoped tokens
 - uploaded media files (the snapshot keeps media metadata URLs, alt text, and
   captions only — never the image bytes or derivatives)
+- admin audit log entries (`audit_logs`) — instance-local security records,
+  excluded from snapshots and preserved across content restores
 
 Restore validates any v2 `site_settings` entry against the same whitelist and
 boolean canonicalizer as the admin settings endpoint; an unknown key or invalid
@@ -200,6 +203,11 @@ value fails the restore with 422.
   inline. The dashboard previews a selected backup file first, shows the
   planned counts and warnings, keeps confirmation disabled until preview
   succeeds, and lets the operator cancel without changing any data.
+- **Audit log persistence**: `audit_logs` rows are never part of the snapshot
+  and a content restore never deletes them. After a successful restore commits,
+  the API appends a `backup.restore` audit event; a media archive restore
+  similarly appends `media_archive.restore`. Failed restores do not emit a
+  success event.
 
 ## Portable media archive format (v1)
 

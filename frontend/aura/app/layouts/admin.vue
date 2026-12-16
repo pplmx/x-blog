@@ -296,6 +296,7 @@ const navItems = computed(() => {
 		{ href: "/admin/categories", labelKey: "admin.nav.categories", icon: "lucide:folder" },
 		{ href: "/admin/tags", labelKey: "admin.nav.tags", icon: "lucide:tag" },
 		{ href: "/admin/series", labelKey: "admin.nav.series", icon: "lucide:layers" },
+		{ href: "/admin/audit", labelKey: "admin.nav.audit", icon: "lucide:history" },
 		{ href: "/admin/settings", labelKey: "admin.nav.settings", icon: "lucide:settings" },
 		{ href: "/admin/security", labelKey: "admin.nav.security", icon: "lucide:shield" },
 		{ href: "/admin/media", labelKey: "admin.nav.media", icon: "lucide:images" },

@@ -1,0 +1,71 @@
+{
+	"admin.audit": {
+		"seoTitle": "Audit log - X-Blog",
+		"title": "Audit log",
+		"subtitle": "Record of security-sensitive administrative actions.",
+		"filters": {
+			"action": "Action",
+			"allActions": "All actions",
+			"actorId": "Actor ID",
+			"actorIdPlaceholder": "Admin user ID",
+			"dateFrom": "From date",
+			"dateTo": "To date",
+			"reset": "Reset filters"
+		},
+		"columns": {
+			"time": "Time",
+			"action": "Action",
+			"actor": "Actor",
+			"target": "Target",
+			"metadata": "Metadata"
+		},
+		"loading": "Loading audit log…",
+		"loadFailed": "Failed to load the audit log. Please try again.",
+		"empty": "No audit events matched.",
+		"total": "{count} events",
+		"prevPage": "Previous",
+		"nextPage": "Next",
+		"pageOf": "Page {page} of {total}",
+		"roles": {
+			"superuser": "Superuser",
+			"editor": "Editor",
+			"system": "System",
+			"unknown": "Unknown"
+		},
+		"actions": {
+			"backup": {
+				"restore": "Restored content backup"
+			},
+			"media_archive": {
+				"restore": "Restored media archive"
+			},
+			"media": {
+				"delete": "Deleted media file",
+				"batch_delete": "Deleted media files",
+				"cleanup": "Cleaned up unreferenced media"
+			},
+			"post": {
+				"delete": "Deleted post",
+				"bulk_status": "Bulk changed post status",
+				"bulk_taxonomy": "Bulk changed post taxonomy"
+			},
+			"page": {
+				"delete": "Deleted page"
+			},
+			"preview_link": {
+				"mint": "Minted preview link",
+				"revoke": "Revoked preview link",
+				"revoke_all": "Revoked all preview links for a post"
+			},
+			"admin_user": {
+				"create": "Created admin user",
+				"update": "Updated admin user",
+				"delete": "Deleted admin user",
+				"role_change": "Changed admin role"
+			},
+			"site_setting": {
+				"update": "Updated site setting"
+			}
+		}
+	}
+}

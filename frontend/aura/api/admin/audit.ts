@@ -1,0 +1,54 @@
+import { type Ref, unref } from "vue";
+import { adminAuthHeaders } from "../auth";
+import type { Schema } from "../generated";
+import { type QueryParams, query, withQuery } from "../transport";
+
+export type AuditLogEntry = Schema<"AuditLogEntry">;
+
+export type AuditLogListResponse = Schema<"AuditLogListResponse">;
+
+/** Known backend action keys — drives the action filter options. */
+export const AUDIT_ACTIONS = [
+	"backup.restore",
+	"media_archive.restore",
+	"media.delete",
+	"media.batch_delete",
+	"media.cleanup",
+	"post.delete",
+	"post.bulk_status",
+	"post.bulk_taxonomy",
+	"page.delete",
+	"preview_link.mint",
+	"preview_link.revoke",
+	"preview_link.revoke_all",
+	"admin_user.create",
+	"admin_user.update",
+	"admin_user.delete",
+	"admin_user.role_change",
+	"site_setting.update",
+] as const;
+
+export interface AdminAuditLogQuery {
+	page?: number;
+	limit?: number;
+	action?: string;
+	actor_id?: number;
+	date_from?: string;
+	date_to?: string;
+}
+
+type MaybeGetter<T> = T | Ref<T> | (() => T);
+
+function resolveQuery(params: MaybeGetter<AdminAuditLogQuery>): AdminAuditLogQuery {
+	if (typeof params === "function") return params();
+	return unref(params);
+}
+
+/** Paginated, filterable audit log (reactive; newest first, admin only). */
+export function useAdminAuditLogs(params: MaybeGetter<AdminAuditLogQuery> = {}) {
+	const path = () => withQuery("/api/admin/audit-logs", resolveQuery(params) as QueryParams);
+	return query<AuditLogListResponse>(path, {
+		headers: adminAuthHeaders(),
+		server: false,
+	});
+}

@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Logs
+         * @description List audit events newest-first with exact pagination and filters.
+         */
+        get: operations["list_audit_logs_api_admin_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/authors": {
         parameters: {
             query?: never;
@@ -1379,12 +1399,13 @@ export interface paths {
         head?: never;
         /**
          * Update User
-         * @description Edit an admin user's public pen name and "about this writer" bio (superuser).
+         * @description Edit an admin user's public pen name, bio, and role (superuser).
          *
          *     Without this the byline/bio feature would only work for users created after
          *     the fact — the seeded admin (or any pre-existing editor) could never gain
          *     a public identity. An explicit ``display_name: null`` clears the byline,
-         *     an explicit ``bio: null`` clears the bio.
+         *     an explicit ``bio: null`` clears the bio. Changing ``role`` keeps
+         *     ``is_superuser`` consistent and is audited separately.
          */
         patch: operations["update_user_api_admin_users__user_id__patch"];
         trace?: never;
@@ -4390,6 +4411,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/upload/files/cleanup-unreferenced": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cleanup Unreferenced Uploads
+         * @description Delete every managed upload not referenced by any post or page.
+         *
+         *     Only canonical originals under ``static/uploads/YYYY/MM/`` are considered;
+         *     their responsive derivatives are removed with them. Files referenced by
+         *     post content, post cover images, or page content are always kept.
+         */
+        post: operations["cleanup_unreferenced_uploads_api_upload_files_cleanup_unreferenced_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/upload/files/{year}/{month}/{filename}": {
         parameters: {
             query?: never;
@@ -5411,6 +5456,37 @@ export interface components {
             folder_id?: number | null;
             /** Post Id */
             post_id: number;
+        };
+        /**
+         * AuditLogEntry
+         * @description One persisted audit event (admin-only surface).
+         */
+        AuditLogEntry: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id?: number | null;
+            /** Actor Role */
+            actor_role?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Target Summary */
+            target_summary: string;
+        };
+        /** AuditLogListResponse */
+        AuditLogListResponse: {
+            /** Items */
+            items: components["schemas"]["AuditLogEntry"][];
+            pagination: components["schemas"]["PaginationMeta"];
         };
         /**
          * AuthorArchive
@@ -9115,6 +9191,14 @@ export interface components {
             urls?: string[];
         };
         /**
+         * UploadCleanupResponse
+         * @description Result of deleting every unreferenced managed upload.
+         */
+        UploadCleanupResponse: {
+            /** Deleted */
+            deleted: number;
+        };
+        /**
          * UploadDerivativeInfo
          * @description One width-bounded WebP/AVIF derivative stored beside an original upload.
          */
@@ -9283,18 +9367,20 @@ export interface components {
         };
         /**
          * UserUpdate
-         * @description Editable admin-user fields (bio).
+         * @description Editable admin-user fields (public identity + role).
          *
-         *     Currently the public pen name plus the public "about this writer" bio; the
-         *     login username, role and password all have their own gates. ``display_name``
-         *     and ``bio`` distinguish "omitted" (don't change) from an explicit null
-         *     (clear the byline/bio / return to no public identity).
+         *     ``display_name`` and ``bio`` distinguish "omitted" (don't change) from an
+         *     explicit null (clear the byline/bio / return to no public identity). The
+         *     login username and password have their own gates; ``role`` switches between
+         *     the editor and superuser tiers.
          */
         UserUpdate: {
             /** Bio */
             bio?: string | null;
             /** Display Name */
             display_name?: string | null;
+            /** Role */
+            role?: ("superuser" | "editor") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -9372,6 +9458,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_audit_logs_api_admin_audit_logs_get: {
+        parameters: {
+            query?: {
+                /** @description Exact action key filter */
+                action?: string | null;
+                /** @description Filter by actor admin user id */
+                actor_id?: number | null;
+                /** @description Alias for actor_id */
+                actor?: number | null;
+                /** @description ISO date filter: created_at >= date_from */
+                date_from?: string | null;
+                /** @description ISO date filter: created_at <= date_to (bare date includes the whole day) */
+                date_to?: string | null;
+                page?: number;
+                /** @description Page size (1-100) */
+                limit?: number | null;
+                /** @description Alias for limit */
+                page_size?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16753,6 +16884,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cleanup_unreferenced_uploads_api_upload_files_cleanup_unreferenced_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadCleanupResponse"];
                 };
             };
         };

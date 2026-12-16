@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
@@ -714,6 +714,12 @@ class UploadBatchDeleteRequest(BaseModel):
     urls: list[str] = Field(default_factory=list, max_length=50)
 
 
+class UploadCleanupResponse(BaseModel):
+    """Result of deleting every unreferenced managed upload."""
+
+    deleted: int
+
+
 class MediaArchiveRestoreResponse(BaseModel):
     """Per-file outcome counts for a portable media archive restore."""
 
@@ -867,6 +873,25 @@ class PaginationMeta(BaseModel):
     page: int
     limit: int
     total_pages: int
+
+
+class AuditLogEntry(BaseModel):
+    """One persisted audit event (admin-only surface)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    actor_id: int | None = None
+    actor_role: str | None = None
+    action: str
+    target_summary: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuditLogListResponse(BaseModel):
+    items: list[AuditLogEntry]
+    pagination: PaginationMeta
 
 
 class TrendingPost(PostList):

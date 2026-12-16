@@ -54,6 +54,7 @@ from app.schemas import (
     PageInt,
     PaginationMeta,
     UploadBatchDeleteRequest,
+    UploadCleanupResponse,
     UploadDerivativeInfo,
     UploadFileInfo,
     UploadImageMetadata,
@@ -61,6 +62,7 @@ from app.schemas import (
     UploadListResponse,
     UploadPostRef,
 )
+from app.services import audit as audit_service
 
 logger = logging.getLogger(__name__)
 
@@ -524,7 +526,7 @@ async def delete_uploaded_file(
     month: str,
     filename: str,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[User, Depends(get_current_admin)],
+    current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Delete one uploaded image.
 
@@ -558,6 +560,13 @@ async def delete_uploaded_file(
     for dir_ in (filepath.parent, filepath.parent.parent):
         with suppress(OSError):
             dir_.rmdir()
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_MEDIA_DELETE,
+        url,
+        {"year": year, "month": month, "filename": filename},
+    )
 
 
 def _parse_upload_url(url: str) -> tuple[str, str, str] | None:
@@ -585,7 +594,7 @@ async def delete_uploaded_files_batch(
     request: Request,  # noqa: ARG001
     body: UploadBatchDeleteRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[User, Depends(get_current_admin)],
+    current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Delete many uploaded images in one action (media bulk delete).
 
@@ -625,6 +634,7 @@ async def delete_uploaded_files_batch(
         raise HTTPException(status_code=409, detail=f"Cannot delete images referenced by post(s): {block}")
 
     deleted = 0
+    deleted_urls: list[str] = []
     for year, month, filename in parsed:
         filepath = STATIC_DIR / "uploads" / year / month / filename
         if not filepath.is_file():
@@ -635,9 +645,92 @@ async def delete_uploaded_files_batch(
             with suppress(OSError):
                 dir_.rmdir()
         deleted += 1
+        deleted_urls.append(f"/static/uploads/{year}/{month}/{filename}")
     # A successful batch clears metadata for every requested valid URL — both
     # deleted originals and any already-missing file whose row is stale.
     urls = [f"/static/uploads/{year}/{month}/{filename}" for year, month, filename in parsed]
     await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(urls)))
+    if deleted:
+        await audit_service.record_audit_event(
+            db,
+            current_user,
+            audit_service.ACTION_MEDIA_BATCH_DELETE,
+            ", ".join(deleted_urls),
+            {"deleted": deleted, "urls": deleted_urls},
+            commit=False,
+        )
     await db.commit()
     return {"deleted": deleted}
+
+
+async def _referenced_upload_urls(db: AsyncSession) -> set[str]:
+    """Every upload URL referenced by post content/cover or page content.
+
+    Cleanup uses the same reference sources as the content-health audit so a
+    page-embedded image is never swept up as unreferenced.
+    """
+    referenced: set[str] = set()
+    post_rows = (await db.execute(select(models.Post.content, models.Post.cover_image))).all()
+    for content, cover_image in post_rows:
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for year, month, filename in _UPLOAD_URL_RE.findall(joined):
+            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+    page_rows = (await db.execute(select(models.Page.content))).all()
+    for (content,) in page_rows:
+        if not content:
+            continue
+        for year, month, filename in _UPLOAD_URL_RE.findall(content):
+            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+    return referenced
+
+
+@router.post("/files/cleanup-unreferenced", response_model=UploadCleanupResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def cleanup_unreferenced_uploads(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Delete every managed upload not referenced by any post or page.
+
+    Only canonical originals under ``static/uploads/YYYY/MM/`` are considered;
+    their responsive derivatives are removed with them. Files referenced by
+    post content, post cover images, or page content are always kept.
+    """
+    referenced = await _referenced_upload_urls(db)
+    uploads_root = STATIC_DIR / "uploads"
+    deleted_urls: list[str] = []
+    if uploads_root.is_dir():
+        for year_dir in sorted(uploads_root.iterdir(), key=lambda path: path.name):
+            if year_dir.is_symlink() or not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
+                continue
+            for month_dir in sorted(year_dir.iterdir(), key=lambda path: path.name):
+                if month_dir.is_symlink() or not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
+                    continue
+                for filepath in sorted(month_dir.iterdir(), key=lambda path: path.name):
+                    if filepath.is_symlink() or not filepath.is_file() or not _FILENAME_RE.match(filepath.name):
+                        continue
+                    url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{filepath.name}"
+                    if url in referenced:
+                        continue
+                    remove_derivatives(filepath)
+                    filepath.unlink()
+                    for dir_ in (filepath.parent, filepath.parent.parent):
+                        with suppress(OSError):
+                            dir_.rmdir()
+                    deleted_urls.append(url)
+    summary = ", ".join(deleted_urls[:5])
+    if len(deleted_urls) > 5:
+        summary += f" (+{len(deleted_urls) - 5} more)"
+    if deleted_urls:
+        await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(deleted_urls)))
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_MEDIA_CLEANUP,
+        summary or "no unreferenced media files",
+        {"deleted": len(deleted_urls), "urls": deleted_urls},
+        commit=False,
+    )
+    await db.commit()
+    return UploadCleanupResponse(deleted=len(deleted_urls))

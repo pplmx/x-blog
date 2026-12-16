@@ -1264,6 +1264,33 @@ class MediaMetadata(Base):
     )
 
 
+class AuditLog(Base):
+    """Persistent admin audit trail for security-sensitive mutations.
+
+    Deliberately independent of users/posts/pages (plain integer actor id, no
+    DB-level FK) so the trail survives admin-user deletion, content backup
+    restores, and content deletion. ``metadata_json`` is redacted JSON text so
+    the store stays portable across SQLite and PostgreSQL without a dialect
+    JSON type. ``target_summary`` holds natural keys (slugs/titles/paths) and
+    never credentials or tokens. Excluded from content backup snapshots.
+    """
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        index=True,
+    )
+    actor_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    target_summary: Mapped[str] = mapped_column(String(1000), nullable=False)
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+
+
 class NewsletterSubscriber(Base):
     """An anonymous email address on the guest newsletter.
 

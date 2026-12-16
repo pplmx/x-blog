@@ -123,6 +123,25 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
 **不可缓存**：`/api/reader/*` 属于私有端点，默认保持 `Cache-Control: no-store`
 （默认策略），不允许共享缓存存放读者身份/书签数据。
 
+## 管理员审计日志（Audit Log）
+
+安全敏感的管理写操作会持久化到 `audit_logs` 表，并可通过仅管理员可访问的
+`GET /api/admin/audit-logs` 查询，前端页面位于 `/admin/audit`（侧边栏“审计日志”）。
+
+- 覆盖操作包括：内容备份恢复、媒体归档恢复、媒体单删/批量删除/未引用清理、
+  文章删除、页面删除、预览链接生成/撤销、管理员用户与角色变更、站点设置变更、
+  文章批量状态/分类标签修改。
+- 每条事件记录：UTC 时间戳（naive UTC，与全站时间契约一致）、操作者 id 与角色快照、
+  稳定的 action key、自然键目标摘要（slug/title/path/用户名等），以及经过脱敏与限长
+  的 JSON 元数据。
+- 元数据写入前会过滤包含 password/token/secret/authorization/cookie 等字段，并清除
+  JWT/Bearer 形式的字符串；预览链接的 token、密码等凭据不会进入审计记录。
+- 只有在写操作成功提交后才记录事件；校验失败、409 冲突、404 等失败尝试不会记为成功。
+- 列表接口只允许管理员角色访问，支持按 action、操作者 id、日期范围筛选，按
+  `(created_at, id)` 最新优先确定性排序，`limit` 限制在 1–100。
+- 审计记录独立于内容与账号表（无外键级联），因此管理员删除、内容删除与内容备份恢复
+  都不会删除历史审计记录；审计记录也不会进入内容备份快照（见 `backup.md`）。
+
 ## HTTP 缓存策略（Cache-Control / 条件请求）
 
 默认情况下每条 API 响应都是 `Cache-Control: no-store`

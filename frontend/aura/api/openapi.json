@@ -1615,6 +1615,83 @@
         "title": "AssignFolderResponse",
         "type": "object"
       },
+      "AuditLogEntry": {
+        "description": "One persisted audit event (admin-only surface).",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "target_summary": {
+            "title": "Target Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "action",
+          "target_summary"
+        ],
+        "title": "AuditLogEntry",
+        "type": "object"
+      },
+      "AuditLogListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "AuditLogListResponse",
+        "type": "object"
+      },
       "AuthorArchive": {
         "description": "A public author as shown on their archive header.\n\n``AuthorBrief`` stays slim for per-post lists (a bio on every card would\nbloat every feed); the person-shaped archive envelope is where the writer\nis introduced, so it carries the public \"about this writer\" bio. Same\nno-oracle posture as AuthorBrief: only the pen name + bio, never the login\nusername.",
         "properties": {
@@ -9795,6 +9872,20 @@
         "title": "UploadBatchDeleteRequest",
         "type": "object"
       },
+      "UploadCleanupResponse": {
+        "description": "Result of deleting every unreferenced managed upload.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "UploadCleanupResponse",
+        "type": "object"
+      },
       "UploadDerivativeInfo": {
         "description": "One width-bounded WebP/AVIF derivative stored beside an original upload.",
         "properties": {
@@ -10192,7 +10283,7 @@
         "type": "object"
       },
       "UserUpdate": {
-        "description": "Editable admin-user fields (bio).\n\nCurrently the public pen name plus the public \"about this writer\" bio; the\nlogin username, role and password all have their own gates. ``display_name``\nand ``bio`` distinguish \"omitted\" (don't change) from an explicit null\n(clear the byline/bio / return to no public identity).",
+        "description": "Editable admin-user fields (public identity + role).\n\n``display_name`` and ``bio`` distinguish \"omitted\" (don't change) from an\nexplicit null (clear the byline/bio / return to no public identity). The\nlogin username and password have their own gates; ``role`` switches between\nthe editor and superuser tiers.",
         "properties": {
           "bio": {
             "anyOf": [
@@ -10218,6 +10309,21 @@
               }
             ],
             "title": "Display Name"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "superuser",
+                  "editor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           }
         },
         "title": "UserUpdate",
@@ -10382,6 +10488,194 @@
           }
         },
         "summary": "Read Root"
+      }
+    },
+    "/api/admin/audit-logs": {
+      "get": {
+        "description": "List audit events newest-first with exact pagination and filters.",
+        "operationId": "list_audit_logs_api_admin_audit_logs_get",
+        "parameters": [
+          {
+            "description": "Exact action key filter",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact action key filter",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "Filter by actor admin user id",
+            "in": "query",
+            "name": "actor_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by actor admin user id",
+              "title": "Actor Id"
+            }
+          },
+          {
+            "description": "Alias for actor_id",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alias for actor_id",
+              "title": "Actor"
+            }
+          },
+          {
+            "description": "ISO date filter: created_at >= date_from",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date filter: created_at >= date_from",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "ISO date filter: created_at <= date_to (bare date includes the whole day)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date filter: created_at <= date_to (bare date includes the whole day)",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size (1-100)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Page size (1-100)",
+              "title": "Limit"
+            }
+          },
+          {
+            "description": "Alias for limit",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alias for limit",
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLogListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Audit Logs",
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/api/admin/authors": {
@@ -14327,7 +14621,7 @@
         ]
       },
       "patch": {
-        "description": "Edit an admin user's public pen name and \"about this writer\" bio (superuser).\n\nWithout this the byline/bio feature would only work for users created after\nthe fact — the seeded admin (or any pre-existing editor) could never gain\na public identity. An explicit ``display_name: null`` clears the byline,\nan explicit ``bio: null`` clears the bio.",
+        "description": "Edit an admin user's public pen name, bio, and role (superuser).\n\nWithout this the byline/bio feature would only work for users created after\nthe fact — the seeded admin (or any pre-existing editor) could never gain\na public identity. An explicit ``display_name: null`` clears the byline,\nan explicit ``bio: null`` clears the bio. Changing ``role`` keeps\n``is_superuser`` consistent and is audited separately.",
         "operationId": "update_user_api_admin_users__user_id__patch",
         "parameters": [
           {
@@ -22487,6 +22781,33 @@
           }
         ],
         "summary": "Delete Uploaded Files Batch",
+        "tags": [
+          "upload"
+        ]
+      }
+    },
+    "/api/upload/files/cleanup-unreferenced": {
+      "post": {
+        "description": "Delete every managed upload not referenced by any post or page.\n\nOnly canonical originals under ``static/uploads/YYYY/MM/`` are considered;\ntheir responsive derivatives are removed with them. Files referenced by\npost content, post cover images, or page content are always kept.",
+        "operationId": "cleanup_unreferenced_uploads_api_upload_files_cleanup_unreferenced_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCleanupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Cleanup Unreferenced Uploads",
         "tags": [
           "upload"
         ]

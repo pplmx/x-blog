@@ -126,6 +126,8 @@ describe("Admin Layout", () => {
 			expect(wrapper.find('a[href="/admin/comments"]').exists()).toBe(true);
 			expect(wrapper.find('a[href="/admin/categories"]').exists()).toBe(true);
 			expect(wrapper.find('a[href="/admin/tags"]').exists()).toBe(true);
+			expect(wrapper.find('a[href="/admin/audit"]').exists()).toBe(true);
+			expect(wrapper.text()).toContain("审计日志");
 		});
 
 		it("renders a back-to-foreground link", async () => {

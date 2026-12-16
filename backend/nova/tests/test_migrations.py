@@ -77,6 +77,31 @@ async def test_upgrade_is_idempotent(stale_sqlite_url: str):
     assert cols.count("token_version") == 1
 
 
+async def test_upgrade_creates_audit_logs_idempotently(stale_sqlite_url: str):
+    run_migrations(db_url=stale_sqlite_url)
+    run_migrations(db_url=stale_sqlite_url)
+
+    tables = {row[0] for row in _query(stale_sqlite_url, "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "audit_logs" in tables
+    cols = [row[1] for row in _query(stale_sqlite_url, "PRAGMA table_info(audit_logs)")]
+    assert cols == [
+        "id",
+        "created_at",
+        "actor_id",
+        "actor_role",
+        "action",
+        "target_summary",
+        "metadata_json",
+    ]
+    indexes = {row[1] for row in _query(stale_sqlite_url, "PRAGMA index_list(audit_logs)")}
+    assert {
+        "ix_audit_logs_id",
+        "ix_audit_logs_created_at",
+        "ix_audit_logs_actor_id",
+        "ix_audit_logs_action",
+    }.issubset(indexes)
+
+
 async def test_upgrade_adds_avatar_url_to_reader_accounts(stale_sqlite_url: str):
     run_migrations(db_url=stale_sqlite_url)
 

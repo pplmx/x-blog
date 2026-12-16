@@ -34,6 +34,7 @@ from app.database import get_db
 from app.limiter import RATE_LIMIT_EXPORT, limiter
 from app.routers import upload as upload_router
 from app.schemas import BackupRestoreCounts, BackupRestorePreviewResponse, MediaArchiveRestoreResponse
+from app.services import audit as audit_service
 from app.services import backup as backup_service
 from app.services import media_archive
 
@@ -143,7 +144,7 @@ async def restore_backup(
     request: Request,  # noqa: ARG001
     data: BackupRestoreRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[User, Depends(get_current_superuser)],
+    current_user: Annotated[User, Depends(get_current_superuser)],
 ):
     """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
 
@@ -156,9 +157,17 @@ async def restore_backup(
     """
     _validate_restore_caps(data)
     try:
-        return await backup_service.restore_backup(db, data.model_dump())
+        result = await backup_service.restore_backup(db, data.model_dump())
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_BACKUP_RESTORE,
+        f"content snapshot restore (posts +{result.get('posts_created', 0)}, pages +{result.get('pages_created', 0)})",
+        {"counts": result},
+    )
+    return result
 
 
 def _remove_temp_file(path: Path) -> None:
@@ -206,7 +215,8 @@ async def download_media_archive(
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def restore_media_archive(
     request: Request,  # noqa: ARG001
-    _current_user: Annotated[User, Depends(get_current_superuser)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_superuser)],
     file: Annotated[UploadFile, File()],
 ):
     """Restore a portable media archive after full validation and staging.
@@ -235,4 +245,12 @@ async def restore_media_archive(
     except media_archive.MediaArchiveValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     clear_upload_refs_cache()
-    return MediaArchiveRestoreResponse(**result.as_dict())
+    response = MediaArchiveRestoreResponse(**result.as_dict())
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_MEDIA_ARCHIVE_RESTORE,
+        f"media archive restore ({response.restored} restored, {response.skipped} skipped)",
+        response.model_dump(),
+    )
+    return response

@@ -32,6 +32,7 @@ from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.routers import upload as upload_module
 from app.schemas import IdInt
+from app.services import audit as audit_service
 from app.services import page_translations
 from app.services import series as series_service
 
@@ -235,7 +236,7 @@ async def admin_update_page(
 async def admin_delete_page(
     request: Request,  # noqa: ARG001
     page_id: IdInt,
-    _current_user: Annotated[User, Depends(get_current_admin)],
+    current_user: Annotated[User, Depends(get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(select(models.Page).where(models.Page.id == page_id))
@@ -243,11 +244,19 @@ async def admin_delete_page(
     if not page:
         raise HTTPException(status_code=404, detail="Page not found")
     group_key = page.translation_group_key
+    page_slug, page_title = page.slug, page.title
     await db.delete(page)
     await page_translations.cleanup_group_after_delete(db, group_key, page.id)
     await db.commit()
     # A page delete removes a sitemap URL — bust the feed cache.
     clear_feeds_cache()
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PAGE_DELETE,
+        f"page {page_slug} — {page_title} (#{page_id})",
+        {"page_id": page_id, "slug": page_slug},
+    )
 
 
 @admin_router.post(

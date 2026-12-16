@@ -50,6 +50,7 @@ from app.schemas import (
     UploadImageMetadata,
 )
 from app.services import admin as admin_service
+from app.services import audit as audit_service
 from app.services import markdown_export, markdown_import
 from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
@@ -324,10 +325,10 @@ async def create_user(
     request: Request,  # noqa: ARG001
     user_data: UserCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     try:
-        return await admin_service.create_user(
+        user = await admin_service.create_user(
             db,
             user_data.username,
             user_data.password,
@@ -338,19 +339,28 @@ async def create_user(
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_ADMIN_USER_CREATE,
+        f"admin user {user.username} (#{user.id})",
+        {"user_id": user.id, "username": user.username, "role": user.role},
+    )
+    return user
 
 
 class UserUpdate(BaseModel):
-    """Editable admin-user fields (bio).
+    """Editable admin-user fields (public identity + role).
 
-    Currently the public pen name plus the public "about this writer" bio; the
-    login username, role and password all have their own gates. ``display_name``
-    and ``bio`` distinguish "omitted" (don't change) from an explicit null
-    (clear the byline/bio / return to no public identity).
+    ``display_name`` and ``bio`` distinguish "omitted" (don't change) from an
+    explicit null (clear the byline/bio / return to no public identity). The
+    login username and password have their own gates; ``role`` switches between
+    the editor and superuser tiers.
     """
 
     display_name: Annotated[NonNulStr, Field(min_length=1, max_length=50)] | None = Field(default=None)
     bio: Annotated[NonNulStr | None, Field(default=None, max_length=500)] = None
+    role: Literal["superuser", "editor"] | None = Field(default=None)
 
     @field_validator("display_name", mode="before")
     @classmethod
@@ -372,21 +382,43 @@ async def update_user(
     user_id: IdInt,
     user_data: UserUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
-    """Edit an admin user's public pen name and "about this writer" bio (superuser).
+    """Edit an admin user's public pen name, bio, and role (superuser).
 
     Without this the byline/bio feature would only work for users created after
     the fact — the seeded admin (or any pre-existing editor) could never gain
     a public identity. An explicit ``display_name: null`` clears the byline,
-    an explicit ``bio: null`` clears the bio.
+    an explicit ``bio: null`` clears the bio. Changing ``role`` keeps
+    ``is_superuser`` consistent and is audited separately.
     """
+    updates = user_data.model_dump(exclude_unset=True)
+    target = await db.get(auth.User, user_id)
+    previous_role = target.role if target is not None else None
     try:
-        return await admin_service.update_user(db, user_id, user_data.model_dump(exclude_unset=True))
+        user = await admin_service.update_user(db, user_id, updates)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    role_changed = updates.get("role") is not None and previous_role != user.role
+    action = audit_service.ACTION_ADMIN_USER_ROLE_CHANGE if role_changed else audit_service.ACTION_ADMIN_USER_UPDATE
+    metadata: dict[str, object] = {
+        "user_id": user.id,
+        "username": user.username,
+        "fields": sorted(updates.keys()),
+    }
+    if role_changed:
+        metadata["previous_role"] = previous_role
+        metadata["role"] = user.role
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        action,
+        f"admin user {user.username} (#{user.id})",
+        metadata,
+    )
+    return user
 
 
 @router.post("/users/{user_id}/avatar", response_model=UserResponse)
@@ -395,7 +427,7 @@ async def upload_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    current_user: Annotated[auth.User, Depends(get_current_superuser)],
     file: Annotated[UploadFile, File()],
 ):
     """Set an admin user's public profile picture (superuser).
@@ -415,11 +447,19 @@ async def upload_user_avatar(
     # avatar surfaces stay aligned.
     contents = await file.read(MAX_SIZE + 1)
     try:
-        return await admin_service.upload_user_avatar(db, user_id, contents, file.content_type)
+        user = await admin_service.upload_user_avatar(db, user_id, contents, file.content_type)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_ADMIN_USER_UPDATE,
+        f"admin user {user.username} (#{user.id})",
+        {"user_id": user.id, "username": user.username, "fields": ["avatar"]},
+    )
+    return user
 
 
 @router.delete("/users/{user_id}/avatar", response_model=UserResponse)
@@ -428,15 +468,23 @@ async def remove_user_avatar(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     """Remove an admin user's public profile picture (stored file + DB row)."""
     try:
-        return await admin_service.remove_user_avatar(db, user_id)
+        user = await admin_service.remove_user_avatar(db, user_id)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_ADMIN_USER_UPDATE,
+        f"admin user {user.username} (#{user.id})",
+        {"user_id": user.id, "username": user.username, "fields": ["avatar"]},
+    )
+    return user
 
 
 @router.get("/users", response_model=list[UserResponse])
@@ -474,14 +522,24 @@ async def delete_user(
     request: Request,  # noqa: ARG001
     user_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_superuser)],
+    current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
+    target = await db.get(auth.User, user_id)
+    target_username = target.username if target is not None else None
+    target_role = target.role if target is not None else None
     try:
-        await admin_service.delete_user(db, _current_user.id, user_id)
+        await admin_service.delete_user(db, current_user.id, user_id)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_ADMIN_USER_DELETE,
+        f"admin user {target_username or '#'} (#{user_id})",
+        {"user_id": user_id, "username": target_username, "role": target_role},
+    )
 
 
 class AdminPostIdResponse(BaseModel):
@@ -983,6 +1041,18 @@ async def admin_create_post_preview_link(
         link, token, expires_at = await post_preview_service.create_preview_link(db, post, current_user)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_MINT,
+        f"post {post.slug} preview link #{link.id}",
+        {
+            "post_id": post.id,
+            "post_slug": post.slug,
+            "link_id": link.id,
+            "expires_at": expires_at.isoformat(),
+        },
+    )
     return {
         "id": link.id,
         "token": token,
@@ -1024,7 +1094,7 @@ async def admin_revoke_post_preview_link(
     post_id: IdInt,
     link_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Revoke one preview link; links of another post are uniformly 404."""
     post = await db.get(models.Post, post_id)
@@ -1033,6 +1103,13 @@ async def admin_revoke_post_preview_link(
     revoked = await post_preview_service.revoke_preview_link(db, post.id, link_id)
     if not revoked:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preview link not found")
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_REVOKE,
+        f"post {post.slug} preview link #{link_id}",
+        {"post_id": post.id, "post_slug": post.slug, "link_id": link_id},
+    )
 
 
 @router.delete(
@@ -1044,13 +1121,20 @@ async def admin_revoke_all_post_preview_links(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Revoke every outstanding preview link for one post."""
     post = await db.get(models.Post, post_id)
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
     revoked = await post_preview_service.revoke_all_preview_links(db, post.id)
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_REVOKE_ALL,
+        f"post {post.slug} preview links ({revoked} revoked)",
+        {"post_id": post.id, "post_slug": post.slug, "revoked": revoked},
+    )
     return {"revoked": revoked}
 
 
@@ -1223,17 +1307,27 @@ async def admin_delete_post(
     request: Request,  # noqa: ARG001
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     # admin_service.delete_post purges the child tables (bookmarks/history/
     # subscriptions/daily views) along with the post and its cascaded comments
     # and revisions — keep the admin route on the same code path.
+    post = await db.get(models.Post, post_id)
+    post_slug = post.slug if post is not None else None
+    post_title = post.title if post is not None else None
     try:
         success = await admin_service.delete_post(db, post_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Post not found")
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_POST_DELETE,
+        f"post {post_slug or '#'} — {post_title or ''} (#{post_id})",
+        {"post_id": post_id, "slug": post_slug},
+    )
 
 
 @router.get("/posts/{post_id}/revisions", response_model=list[PostRevisionSummary])
@@ -1483,13 +1577,33 @@ async def admin_bulk_post_status(
     request: Request,  # noqa: ARG001
     body: BatchPostStatusRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Publish or draft up to 100 selected posts atomically."""
     try:
-        return await admin_service.bulk_set_post_status(db, body.ids, body.status, logger)
+        result = await admin_service.bulk_set_post_status(db, body.ids, body.status, logger)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    slugs = list(
+        (await db.execute(select(models.Post.slug).where(models.Post.id.in_(body.ids)).order_by(models.Post.slug)))
+        .scalars()
+        .all()
+    )
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_POST_BULK_STATUS,
+        f"{len(slugs)} posts {body.status}: {', '.join(slugs)}",
+        {
+            "status": body.status,
+            "updated": result["updated"],
+            "published": result["published"],
+            "drafted": result["drafted"],
+            "post_ids": body.ids,
+            "slugs": slugs,
+        },
+    )
+    return result
 
 
 @router.post("/posts/bulk/taxonomy", response_model=AdminPostBatchTaxonomyResponse)
@@ -1498,11 +1612,11 @@ async def admin_bulk_post_taxonomy(
     request: Request,  # noqa: ARG001
     body: BulkPostTaxonomyRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Set category and add/remove tags on up to 100 posts atomically."""
     try:
-        return await admin_service.bulk_update_post_taxonomy(
+        result = await admin_service.bulk_update_post_taxonomy(
             db,
             body.ids,
             category_provided="category_id" in body.model_fields_set,
@@ -1512,6 +1626,27 @@ async def admin_bulk_post_taxonomy(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    slugs = list(
+        (await db.execute(select(models.Post.slug).where(models.Post.id.in_(body.ids)).order_by(models.Post.slug)))
+        .scalars()
+        .all()
+    )
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_POST_BULK_TAXONOMY,
+        f"{len(slugs)} posts taxonomy: {', '.join(slugs)}",
+        {
+            "updated": result["updated"],
+            "category_provided": "category_id" in body.model_fields_set,
+            "category_id": body.category_id,
+            "add_tag_ids": body.add_tag_ids,
+            "remove_tag_ids": body.remove_tag_ids,
+            "post_ids": body.ids,
+            "slugs": slugs,
+        },
+    )
+    return result
 
 
 @router.post("/comments/batch-delete", response_model=AdminCommentBatchDeleteResponse)
@@ -1667,7 +1802,7 @@ async def put_site_setting_ep(
     key: str,
     body: SettingUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Persist a runtime site setting (admin only). Unknown keys / bad values 404/422."""
     if key not in KNOWN_BOOLEAN_SETTINGS:
@@ -1676,7 +1811,16 @@ async def put_site_setting_ep(
         canonical = canonical_boolean_setting(key, body.value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    existing = await db.get(models.SiteSetting, key)
+    previous = existing.value if existing is not None else None
     await admin_service.upsert_site_setting(db, key, canonical)
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_SITE_SETTING_UPDATE,
+        key,
+        {"key": key, "previous": previous, "value": canonical},
+    )
     return SettingRead(key=key, value=canonical)
 
 

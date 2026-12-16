@@ -691,14 +691,15 @@ async def create_user(
 
 
 async def update_user(db: AsyncSession, user_id: int, updates: dict) -> models.User:
-    """Edit an admin user's public pen name and bio (superuser only).
+    """Edit an admin user's public identity fields and/or role (superuser only).
 
     ``updates`` is the ``UserUpdate`` payload's ``model_dump(exclude_unset=True)``
     so ``display_name``/``bio`` distinguish "omitted" (don't change) from an
     explicit null (clear the byline/bio). The pen name/bio render on post
     bylines, series details and the RSS/Atom posts feed (AuthorBrief from cached
     objects) — a rename must not linger as the old name in lists/feeds for the
-    cache TTL.
+    cache TTL. A role change keeps the stored ``is_superuser`` flag consistent
+    with ``role`` (the authoritative authorization discriminator).
     """
     user = (await db.execute(select(auth.User).where(auth.User.id == user_id))).scalar_one_or_none()
     if not user:
@@ -707,6 +708,12 @@ async def update_user(db: AsyncSession, user_id: int, updates: dict) -> models.U
         user.display_name = updates["display_name"]
     if "bio" in updates:
         user.bio = updates["bio"]
+    role = updates.get("role")
+    if role is not None:
+        if role not in auth.ADMIN_ROLES:
+            raise ValueError("Invalid admin role")
+        user.role = role
+        user.is_superuser = role == auth.ROLE_SUPERUSER
     await db.commit()
     await db.refresh(user)
     clear_posts_list_cache()
