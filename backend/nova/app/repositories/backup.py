@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
@@ -271,6 +272,49 @@ def _validated_media_metadata(raw_entries: object) -> list[tuple[str, str, str]]
     return validated
 
 
+def _validated_post_templates(
+    raw_templates: object,
+) -> list[
+    tuple[
+        schemas.PostTemplateCreate,
+        tuple[bool, datetime | None],
+        tuple[bool, datetime | None],
+    ]
+]:
+    if not isinstance(raw_templates, list):
+        raise ValueError("post_templates must be a list")
+    seen: set[str] = set()
+    validated: list[
+        tuple[
+            schemas.PostTemplateCreate,
+            tuple[bool, datetime | None],
+            tuple[bool, datetime | None],
+        ]
+    ] = []
+    for index, item in enumerate(raw_templates):
+        if not isinstance(item, dict):
+            raise ValueError(f"post_templates[{index}] must be an object")
+        missing = [field for field in ("name", "body") if field not in item]
+        if missing:
+            raise ValueError(f"post_templates[{index}] missing required field(s): {', '.join(missing)}")
+        try:
+            template = schemas.PostTemplateCreate.model_validate(item)
+        except ValidationError as exc:
+            message = exc.errors()[0].get("msg", "validation error")
+            raise ValueError(f"post_templates[{index}] invalid: {message}") from exc
+        if template.name in seen:
+            raise ValueError(f"Duplicate post template name in snapshot: {template.name}")
+        seen.add(template.name)
+        validated.append(
+            (
+                template,
+                _snapshot_datetime_field(item, "created_at", f"post_templates[{index}]"),
+                _snapshot_datetime_field(item, "updated_at", f"post_templates[{index}]"),
+            )
+        )
+    return validated
+
+
 def _checked_snapshot_text(
     value: object,
     field: str,
@@ -491,6 +535,23 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
             ).scalars()
         )
     ]
+    post_templates = [
+        {
+            "name": row.name,
+            "description": row.description,
+            "title": row.title,
+            "slug": row.slug,
+            "body": row.body,
+            "category_name": row.category_name,
+            "tags": row.tags,
+            "series_slug": row.series_slug,
+            "created_at": _iso(row.created_at),
+            "updated_at": _iso(row.updated_at),
+        }
+        for row in list(
+            (await db.execute(select(models.PostTemplate).order_by(models.PostTemplate.name))).scalars().all()
+        )
+    ]
     posts_out: list[dict] = []
     for post in list(
         (
@@ -566,6 +627,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "site_settings": site_settings,
         "media_metadata": media_metadata,
         "comment_block_rules": comment_block_rules,
+        "post_templates": post_templates,
         "posts": posts_out,
     }
 
@@ -583,6 +645,14 @@ class _RestorePlan:
     validated_settings: list[tuple[str, str]]
     validated_media_metadata: list[tuple[str, str, str]]
     validated_comment_block_rules: list[tuple[str, str]]
+    validated_post_templates: list[
+        tuple[
+            schemas.PostTemplateCreate,
+            tuple[bool, datetime | None],
+            tuple[bool, datetime | None],
+        ]
+    ]
+    existing_templates_by_name: dict[str, models.PostTemplate]
     prepared_posts: list[tuple[dict, str, str | None]]
     post_by_slug: dict[str, models.Post]
     snapshot_post_slugs: set[str]
@@ -617,6 +687,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "settings_restored": 0,
         "media_metadata_restored": 0,
         "block_rules_restored": 0,
+        "templates_created": 0,
+        "templates_updated": 0,
         "posts_created": 0,
         "posts_updated": 0,
         "comments_created": 0,
@@ -634,6 +706,10 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     validated_comment_block_rules = (
         _validated_comment_block_rules(payload.get("comment_block_rules", [])) if is_v2 else []
     )
+    existing_templates_by_name = (
+        {row.name: row for row in list((await db.execute(select(models.PostTemplate))).scalars())} if is_v2 else {}
+    )
+    validated_post_templates = _validated_post_templates(payload.get("post_templates", [])) if is_v2 else []
     final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
     final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
     for page_in, _created, _updated in validated_pages:
@@ -778,6 +854,11 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     counts["settings_restored"] = len(validated_settings)
     counts["media_metadata_restored"] = len(validated_media_metadata)
     counts["block_rules_restored"] = len(validated_comment_block_rules)
+    for template_in, _created, _updated in validated_post_templates:
+        if template_in.name in existing_templates_by_name:
+            counts["templates_updated"] += 1
+        else:
+            counts["templates_created"] += 1
 
     known_post_slugs = set(post_by_slug)
     for item, _language, _group_key in prepared_posts:
@@ -832,6 +913,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_settings=validated_settings,
         validated_media_metadata=validated_media_metadata,
         validated_comment_block_rules=validated_comment_block_rules,
+        validated_post_templates=validated_post_templates,
+        existing_templates_by_name=existing_templates_by_name,
         prepared_posts=prepared_posts,
         post_by_slug=post_by_slug,
         snapshot_post_slugs=snapshot_post_slugs,
@@ -871,6 +954,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_settings = plan.validated_settings
     validated_media_metadata = plan.validated_media_metadata
     validated_comment_block_rules = plan.validated_comment_block_rules
+    validated_post_templates = plan.validated_post_templates
+    existing_templates_by_name = plan.existing_templates_by_name
     prepared_posts = plan.prepared_posts
     post_by_slug = plan.post_by_slug
     validated_redirects = plan.validated_redirects
@@ -923,6 +1008,27 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             else:
                 series.title = item.get("title") or series.title
             series.description = item.get("description")
+
+        if is_v2:
+            for template_in, created_field, updated_field in validated_post_templates:
+                template = existing_templates_by_name.get(template_in.name)
+                if template is None:
+                    template = models.PostTemplate(name=template_in.name)
+                    db.add(template)
+                    existing_templates_by_name[template_in.name] = template
+                template.description = template_in.description
+                template.title = template_in.title
+                template.slug = template_in.slug
+                template.body = template_in.body
+                template.category_name = template_in.category_name
+                template.tags_json = json.dumps(template_in.tags, ensure_ascii=False)
+                template.series_slug = template_in.series_slug
+                has_created, created_at = created_field
+                if has_created and created_at is not None:
+                    template.created_at = created_at
+                has_updated, updated_at = updated_field
+                if has_updated and updated_at is not None:
+                    template.updated_at = updated_at
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
         # validated above; updates and creates share the transaction below.

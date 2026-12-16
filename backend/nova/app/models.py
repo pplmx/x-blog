@@ -12,6 +12,7 @@ constraints is a separate, deliberate schema migration, not this refactor.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,12 @@ from app.config import default_content_language
 from app.database import Base
 from app.database import NaiveUTCDateTime as DateTime
 from app.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
+from app.post_templates import (
+    MAX_TEMPLATE_DESCRIPTION_LEN,
+    MAX_TEMPLATE_NAME_LEN,
+    MAX_TEMPLATE_SLUG_LEN,
+    MAX_TEMPLATE_TITLE_LEN,
+)
 
 if TYPE_CHECKING:
     # ReaderAccount and the admin User live in app.auth (deliberately, next to
@@ -1290,6 +1297,53 @@ class MediaMetadata(Base):
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
         onupdate=lambda: datetime.now(UTC).replace(tzinfo=None),
     )
+
+
+class PostTemplate(Base):
+    """Reusable Markdown scaffolding for the admin post editor.
+
+    Editorial scaffolding only — templates have no ``published`` state and are
+    never exposed on a public surface. Taxonomy defaults are stored as natural
+    keys (category/tag names, series slug) so the table needs no FK columns and
+    round-trips through the JSON backup snapshot without id remapping. Additive
+    table; no existing schema is touched.
+    """
+
+    __tablename__ = "post_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(MAX_TEMPLATE_NAME_LEN), unique=True, index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(MAX_TEMPLATE_DESCRIPTION_LEN), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(MAX_TEMPLATE_TITLE_LEN), nullable=True)
+    slug: Mapped[str | None] = mapped_column(String(MAX_TEMPLATE_SLUG_LEN), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    category_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # JSON array of tag-name strings, portable across SQLite and PostgreSQL
+    # without a dialect JSON column (same rationale as AuditLog.metadata_json).
+    tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    series_slug: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        onupdate=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+    @property
+    def tags(self) -> list[str]:
+        """Decode the stored natural-key tag names for API serialization."""
+        try:
+            parsed = json.loads(self.tags_json or "[]")
+        except TypeError, ValueError:
+            return []
+        if not isinstance(parsed, list):
+            return []
+        return [str(item) for item in parsed]
 
 
 class AuditLog(Base):

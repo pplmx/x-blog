@@ -1948,6 +1948,16 @@
             "default": 0,
             "title": "Tags",
             "type": "integer"
+          },
+          "templates_created": {
+            "default": 0,
+            "title": "Templates Created",
+            "type": "integer"
+          },
+          "templates_updated": {
+            "default": 0,
+            "title": "Templates Updated",
+            "type": "integer"
           }
         },
         "title": "BackupRestoreCounts",
@@ -2026,6 +2036,16 @@
             "title": "Tags",
             "type": "integer"
           },
+          "templates_created": {
+            "default": 0,
+            "title": "Templates Created",
+            "type": "integer"
+          },
+          "templates_updated": {
+            "default": 0,
+            "title": "Templates Updated",
+            "type": "integer"
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -2088,6 +2108,14 @@
               "type": "object"
             },
             "title": "Pages",
+            "type": "array"
+          },
+          "post_templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Post Templates",
             "type": "array"
           },
           "posts": {
@@ -6766,6 +6794,386 @@
         "title": "PostSubscriptionStatus",
         "type": "object"
       },
+      "PostTemplateApplyRequest": {
+        "description": "Apply request: omit post_id to resolve new-post defaults; supply one to\nupdate an existing post, where ``fields`` is the explicit confirmation of\nexactly which template fields may replace existing values.",
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "title",
+                    "slug",
+                    "body",
+                    "category",
+                    "tags",
+                    "series"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          }
+        },
+        "title": "PostTemplateApplyRequest",
+        "type": "object"
+      },
+      "PostTemplateApplyResponse": {
+        "description": "Resolved template values (new post) or applied values (existing post).",
+        "properties": {
+          "applied_fields": {
+            "default": [],
+            "items": {
+              "enum": [
+                "title",
+                "slug",
+                "body",
+                "category",
+                "tags",
+                "series"
+              ],
+              "type": "string"
+            },
+            "title": "Applied Fields",
+            "type": "array"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "series_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Slug"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "tag_ids": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Tag Ids",
+            "type": "array"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "template_id"
+        ],
+        "title": "PostTemplateApplyResponse",
+        "type": "object"
+      },
+      "PostTemplateCreate": {
+        "description": "Input for creating or replacing a reusable post template.\n\nTemplates are Markdown scaffolding: they never carry a published flag and\ntaxonomy defaults are natural-key names resolved against existing rows.",
+        "properties": {
+          "body": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "series_slug": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Slug"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "body"
+        ],
+        "title": "PostTemplateCreate",
+        "type": "object"
+      },
+      "PostTemplateRead": {
+        "description": "Serialized reusable post template (no publication state).",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "series_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Slug"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "body"
+        ],
+        "title": "PostTemplateRead",
+        "type": "object"
+      },
       "PostTranslationLinkRequest": {
         "properties": {
           "target_post_id": {
@@ -11303,7 +11711,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, block\nrules by (kind, value), posts by slug, comments by (post, import_key). v2\nsnapshots include pages/redirects/settings/media metadata/block rules; v1\nsnapshots still restore and leave those tables untouched. Returns\nper-entity created/updated/skipped/restored counts.",
+        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, block\nrules by (kind, value), post templates by name, posts by slug, comments by\n(post, import_key). v2 snapshots include pages/redirects/settings/media\nmetadata/block rules/post templates; v1 snapshots still restore and leave\nthose tables untouched. Returns per-entity created/updated/skipped/restored\ncounts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {
@@ -13170,6 +13578,286 @@
           }
         ],
         "summary": "Change Password",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/post-templates": {
+      "get": {
+        "operationId": "admin_list_post_templates_api_admin_post_templates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PostTemplateRead"
+                  },
+                  "title": "Response Admin List Post Templates Api Admin Post Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Post Templates",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "admin_create_post_template_api_admin_post_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Post Template",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/post-templates/{template_id}": {
+      "delete": {
+        "operationId": "admin_delete_post_template_api_admin_post_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Delete Post Template",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "admin_get_post_template_api_admin_post_templates__template_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Get Post Template",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "admin_update_post_template_api_admin_post_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostTemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostTemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Update Post Template",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/post-templates/{template_id}/apply": {
+      "post": {
+        "description": "Resolve defaults or apply explicitly confirmed fields (never publishes).",
+        "operationId": "admin_apply_post_template_api_admin_post_templates__template_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostTemplateApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostTemplateApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Apply Post Template",
         "tags": [
           "admin"
         ]

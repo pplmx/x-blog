@@ -102,6 +102,30 @@ async def test_upgrade_creates_audit_logs_idempotently(stale_sqlite_url: str):
     }.issubset(indexes)
 
 
+async def test_upgrade_creates_post_templates_table(stale_sqlite_url: str):
+    run_migrations(db_url=stale_sqlite_url)
+    run_migrations(db_url=stale_sqlite_url)
+
+    tables = {row[0] for row in _query(stale_sqlite_url, "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "post_templates" in tables
+    cols = [row[1] for row in _query(stale_sqlite_url, "PRAGMA table_info(post_templates)")]
+    assert cols == [
+        "id",
+        "name",
+        "description",
+        "title",
+        "slug",
+        "body",
+        "category_name",
+        "tags_json",
+        "series_slug",
+        "created_at",
+        "updated_at",
+    ]
+    indexes = {row[1] for row in _query(stale_sqlite_url, "PRAGMA index_list(post_templates)")}
+    assert {"ix_post_templates_id", "ix_post_templates_name"}.issubset(indexes)
+
+
 async def test_upgrade_adds_avatar_url_to_reader_accounts(stale_sqlite_url: str):
     run_migrations(db_url=stale_sqlite_url)
 

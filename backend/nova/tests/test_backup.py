@@ -465,6 +465,7 @@ class TestBackupV2:
             "site_settings",
             "media_metadata",
             "comment_block_rules",
+            "post_templates",
             "posts",
         }
         assert snap["version"] == 2
@@ -1358,6 +1359,8 @@ class TestBackupPreview:
             "settings_restored": 1,
             "media_metadata_restored": 0,
             "block_rules_restored": 0,
+            "templates_created": 0,
+            "templates_updated": 0,
             "posts_created": 1,
             "posts_updated": 1,
             "comments_created": 2,

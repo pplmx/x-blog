@@ -55,6 +55,11 @@
 			"tag": {
 				"merge": "Merged tag"
 			},
+			"post_template": {
+				"create": "Created post template",
+				"update": "Updated post template",
+				"delete": "Deleted post template"
+			},
 			"page": {
 				"delete": "Deleted page"
 			},

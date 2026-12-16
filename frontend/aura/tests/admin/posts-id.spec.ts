@@ -55,6 +55,8 @@ const {
 	mockFetchPostViewsTrend,
 	mockAdminAuthors,
 	mockCurrentAdmin,
+	mockListPostTemplates,
+	mockApplyPostTemplate,
 } = vi.hoisted(() => ({
 	mockFetchSiteInfo: vi.fn(),
 	mockFetchAdminCategories: vi.fn(),
@@ -78,6 +80,8 @@ const {
 	mockFetchPostViewsTrend: vi.fn(),
 	mockAdminAuthors: vi.fn(),
 	mockCurrentAdmin: vi.fn(),
+	mockListPostTemplates: vi.fn(),
+	mockApplyPostTemplate: vi.fn(),
 }));
 
 vi.mock("~~/api/site", () => ({
@@ -109,6 +113,10 @@ vi.mock("~~/api/admin/posts", () => ({
 }));
 vi.mock("~~/api/admin/series", () => ({
 	useAdminSeries: mockFetchAdminSeries,
+}));
+vi.mock("~~/api/admin/templates", () => ({
+	listAdminPostTemplates: mockListPostTemplates,
+	applyAdminPostTemplate: mockApplyPostTemplate,
 }));
 // Author attribution picker: the editor reads the pen-named
 // admins + the current admin from /api/admin/users, mock both flat.
@@ -258,6 +266,35 @@ function setupMocks() {
 	mockRevokeAllPostPreviewLinks.mockResolvedValue({ revoked: 0 });
 	mockUpdateAdminPost.mockResolvedValue({ id: 1 });
 	mockFetchPostViewsTrend.mockResolvedValue(null);
+	mockListPostTemplates.mockResolvedValue([
+		{
+			id: 7,
+			name: "Weekly digest",
+			description: "Recurring roundup",
+			title: "Template title",
+			slug: "template-slug",
+			body: "# Template body",
+			category_name: "Tech",
+			tags: ["React", "TypeScript"],
+			series_slug: "deep-dive",
+			created_at: "2026-01-01T00:00:00",
+			updated_at: "2026-01-01T00:00:00",
+		},
+	]);
+	mockApplyPostTemplate.mockResolvedValue({
+		template_id: 7,
+		post_id: null,
+		applied_fields: ["title", "slug", "body", "category", "tags", "series"],
+		title: "Template title",
+		slug: "template-slug",
+		body: "# Template body",
+		category_name: "Tech",
+		category_id: 1,
+		tags: ["React", "TypeScript"],
+		tag_ids: [1, 2],
+		series_slug: "deep-dive",
+		series_id: 2,
+	});
 }
 
 async function loadPage() {
@@ -2958,6 +2995,128 @@ describe("Admin Post Editor Page", () => {
 			const wrapper = await mountWithSuspense(PostEditor);
 
 			expect((authorSelect(wrapper).element as HTMLSelectElement).value).toBe("1");
+		});
+	});
+
+	describe("Post templates", () => {
+		beforeEach(() => {
+			mockListPostTemplates.mockClear();
+			mockApplyPostTemplate.mockClear();
+			vi.stubGlobal(
+				"navigateTo",
+				vi.fn(() => Promise.resolve()),
+			);
+		});
+
+		it("fills a new post from the resolved template defaults and never publishes", async () => {
+			setupRoute("new");
+			setupMocks();
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+
+			await wrapper.find('[data-testid="templates-toggle"]').trigger("click");
+			await flushPromises();
+			expect(mockListPostTemplates).toHaveBeenCalledTimes(1);
+			expect(wrapper.text()).toContain("Weekly digest");
+
+			await wrapper.find('[data-testid="template-apply"]').trigger("click");
+			await flushPromises();
+			expect(mockApplyPostTemplate).toHaveBeenCalledWith(7);
+
+			expect((wrapper.find("#post-title").element as HTMLInputElement).value).toBe(
+				"Template title",
+			);
+			expect((wrapper.find("#post-slug").element as HTMLInputElement).value).toBe("template-slug");
+			expect((wrapper.find("#post-content").element as HTMLTextAreaElement).value).toBe(
+				"# Template body",
+			);
+			expect((wrapper.find("#post-category").element as HTMLSelectElement).value).toBe("1");
+			expect((wrapper.find("#post-series").element as HTMLSelectElement).value).toBe("2");
+			expect((wrapper.find("#published").element as HTMLInputElement).checked).toBe(false);
+			expect(mockCreateAdminPost).not.toHaveBeenCalled();
+			expect(wrapper.text()).toContain("已应用模板");
+		});
+
+		it("requires explicit field confirmation before replacing an existing post", async () => {
+			setupRoute("1");
+			setupMocks();
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+
+			await wrapper.find('[data-testid="templates-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="template-apply"]').trigger("click");
+			await flushPromises();
+
+			// No field changes until the operator confirms.
+			expect(wrapper.find('[data-testid="template-confirm"]').exists()).toBe(true);
+			expect(mockApplyPostTemplate).not.toHaveBeenCalled();
+			expect((wrapper.find("#post-title").element as HTMLInputElement).value).toBe("Existing Post");
+			expect((wrapper.find("#post-content").element as HTMLTextAreaElement).value).toBe(
+				"# Existing Content",
+			);
+			expect((wrapper.find("#published").element as HTMLInputElement).checked).toBe(true);
+
+			// Confirm only the body field.
+			const confirm = wrapper.find('[data-testid="template-confirm"]');
+			const boxes = confirm.findAll('input[type="checkbox"]');
+			expect(boxes).toHaveLength(6);
+			await boxes[0]!.setValue(false);
+			await boxes[1]!.setValue(false);
+			await boxes[3]!.setValue(false);
+			await boxes[4]!.setValue(false);
+			await boxes[5]!.setValue(false);
+			await wrapper.find('[data-testid="template-confirm-apply"]').trigger("click");
+			await flushPromises();
+
+			expect((wrapper.find("#post-content").element as HTMLTextAreaElement).value).toBe(
+				"# Template body",
+			);
+			expect((wrapper.find("#post-title").element as HTMLInputElement).value).toBe("Existing Post");
+			expect((wrapper.find("#post-slug").element as HTMLInputElement).value).toBe("existing-post");
+			expect((wrapper.find("#post-category").element as HTMLSelectElement).value).toBe("1");
+			expect((wrapper.find("#post-series").element as HTMLSelectElement).value).toBe("2");
+			expect((wrapper.find("#published").element as HTMLInputElement).checked).toBe(true);
+			expect(mockApplyPostTemplate).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-testid="template-confirm"]').exists()).toBe(false);
+		});
+
+		it("shows template load errors with a retry", async () => {
+			setupRoute("new");
+			setupMocks();
+			mockListPostTemplates.mockRejectedValueOnce(new Error("network"));
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+
+			await wrapper.find('[data-testid="templates-toggle"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.text()).toContain("加载模板失败");
+			const retry = wrapper
+				.find('[data-testid="post-templates"]')
+				.findAll("button")
+				.find((b) => b.text().includes("重试"));
+			expect(retry).toBeDefined();
+			await retry?.trigger("click");
+			await flushPromises();
+			expect(mockListPostTemplates).toHaveBeenCalledTimes(2);
+			expect(wrapper.text()).toContain("Weekly digest");
+		});
+
+		it("surfaces apply errors for a new post", async () => {
+			setupRoute("new");
+			setupMocks();
+			mockApplyPostTemplate.mockRejectedValueOnce({
+				status: 422,
+				data: { error: { message: "Tag 'React' not found" } },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+
+			await wrapper.find('[data-testid="templates-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="template-apply"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.text()).toContain("Tag 'React' not found");
 		});
 	});
 });

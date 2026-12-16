@@ -178,10 +178,11 @@ export interface paths {
          *
          *     Categories/tags by name, series by slug, pages by slug, redirects by
          *     (kind, old_slug), settings by key, media metadata by upload URL, block
-         *     rules by (kind, value), posts by slug, comments by (post, import_key). v2
-         *     snapshots include pages/redirects/settings/media metadata/block rules; v1
-         *     snapshots still restore and leave those tables untouched. Returns
-         *     per-entity created/updated/skipped/restored counts.
+         *     rules by (kind, value), post templates by name, posts by slug, comments by
+         *     (post, import_key). v2 snapshots include pages/redirects/settings/media
+         *     metadata/block rules/post templates; v1 snapshots still restore and leave
+         *     those tables untouched. Returns per-entity created/updated/skipped/restored
+         *     counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -775,6 +776,63 @@ export interface paths {
         put?: never;
         /** Change Password */
         post: operations["change_password_api_admin_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/post-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Post Templates */
+        get: operations["admin_list_post_templates_api_admin_post_templates_get"];
+        put?: never;
+        /** Admin Create Post Template */
+        post: operations["admin_create_post_template_api_admin_post_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/post-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Get Post Template */
+        get: operations["admin_get_post_template_api_admin_post_templates__template_id__get"];
+        /** Admin Update Post Template */
+        put: operations["admin_update_post_template_api_admin_post_templates__template_id__put"];
+        post?: never;
+        /** Admin Delete Post Template */
+        delete: operations["admin_delete_post_template_api_admin_post_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/post-templates/{template_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Apply Post Template
+         * @description Resolve defaults or apply explicitly confirmed fields (never publishes).
+         */
+        post: operations["admin_apply_post_template_api_admin_post_templates__template_id__apply_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5821,6 +5879,16 @@ export interface components {
              * @default 0
              */
             tags: number;
+            /**
+             * Templates Created
+             * @default 0
+             */
+            templates_created: number;
+            /**
+             * Templates Updated
+             * @default 0
+             */
+            templates_updated: number;
         };
         /**
          * BackupRestorePreviewResponse
@@ -5897,6 +5965,16 @@ export interface components {
              * @default 0
              */
             tags: number;
+            /**
+             * Templates Created
+             * @default 0
+             */
+            templates_created: number;
+            /**
+             * Templates Updated
+             * @default 0
+             */
+            templates_updated: number;
             /** Warnings */
             warnings: string[];
         };
@@ -5923,6 +6001,10 @@ export interface components {
             }[];
             /** Pages */
             pages?: {
+                [key: string]: unknown;
+            }[];
+            /** Post Templates */
+            post_templates?: {
                 [key: string]: unknown;
             }[];
             /** Posts */
@@ -8012,6 +8094,113 @@ export interface components {
             post_id: number;
             /** Subscribed */
             subscribed: boolean;
+        };
+        /**
+         * PostTemplateApplyRequest
+         * @description Apply request: omit post_id to resolve new-post defaults; supply one to
+         *     update an existing post, where ``fields`` is the explicit confirmation of
+         *     exactly which template fields may replace existing values.
+         */
+        PostTemplateApplyRequest: {
+            /** Fields */
+            fields?: ("title" | "slug" | "body" | "category" | "tags" | "series")[] | null;
+            /** Post Id */
+            post_id?: number | null;
+        };
+        /**
+         * PostTemplateApplyResponse
+         * @description Resolved template values (new post) or applied values (existing post).
+         */
+        PostTemplateApplyResponse: {
+            /**
+             * Applied Fields
+             * @default []
+             */
+            applied_fields: ("title" | "slug" | "body" | "category" | "tags" | "series")[];
+            /** Body */
+            body?: string | null;
+            /** Category Id */
+            category_id?: number | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Post Id */
+            post_id?: number | null;
+            /** Series Id */
+            series_id?: number | null;
+            /** Series Slug */
+            series_slug?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /**
+             * Tag Ids
+             * @default []
+             */
+            tag_ids: number[];
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /** Template Id */
+            template_id: number;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * PostTemplateCreate
+         * @description Input for creating or replacing a reusable post template.
+         *
+         *     Templates are Markdown scaffolding: they never carry a published flag and
+         *     taxonomy defaults are natural-key names resolved against existing rows.
+         */
+        PostTemplateCreate: {
+            /** Body */
+            body: string;
+            /** Category Name */
+            category_name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Series Slug */
+            series_slug?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * PostTemplateRead
+         * @description Serialized reusable post template (no publication state).
+         */
+        PostTemplateRead: {
+            /** Body */
+            body: string;
+            /** Category Name */
+            category_name?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Series Slug */
+            series_slug?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /** Title */
+            title?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** PostTranslationLinkRequest */
         PostTranslationLinkRequest: {
@@ -11127,6 +11316,189 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_post_templates_api_admin_post_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTemplateRead"][];
+                };
+            };
+        };
+    };
+    admin_create_post_template_api_admin_post_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTemplateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_post_template_api_admin_post_templates__template_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTemplateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_update_post_template_api_admin_post_templates__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostTemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTemplateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_delete_post_template_api_admin_post_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_apply_post_template_api_admin_post_templates__template_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostTemplateApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTemplateApplyResponse"];
                 };
             };
             /** @description Validation Error */

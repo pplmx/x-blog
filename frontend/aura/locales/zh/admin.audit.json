@@ -55,6 +55,11 @@
 			"tag": {
 				"merge": "合并了标签"
 			},
+			"post_template": {
+				"create": "创建了文章模板",
+				"update": "更新了文章模板",
+				"delete": "删除了文章模板"
+			},
 			"page": {
 				"delete": "删除了页面"
 			},

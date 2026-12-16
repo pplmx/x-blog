@@ -65,6 +65,20 @@ All three endpoints are superuser-only and rate-limited like the admin export.
     { "kind": "keyword", "value": "buy now" },
     { "kind": "domain", "value": "spam.example.com" }
   ],
+  "post_templates": [
+    {
+      "name": "Weekly digest",
+      "description": "Recurring weekly roundup scaffold",
+      "title": "Weekly digest",
+      "slug": "weekly-digest",
+      "body": "## Highlights\n\n- ",
+      "category_name": "AI",
+      "tags": ["Python"],
+      "series_slug": "deep-dive",
+      "created_at": "2026-01-01T00:00:00",
+      "updated_at": "2026-01-02T03:04:05"
+    }
+  ],
   "posts": [
     {
       "slug": "a-post",
@@ -117,6 +131,7 @@ Collections are sorted deterministically by natural key:
 | Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                   |
 | Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                    |
 | Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                               |
+| Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps          |
 | Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps     |
 | Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                            |
 
@@ -162,10 +177,11 @@ writes.
   the response is returned.
 - Categories and tags upsert by name; series by slug; pages by slug; slug
   redirects by `(kind, old_slug)` (preserving `is_manual` and `enabled`); site
-  settings by key; comment block rules by `(kind, value)`; posts by slug.
+  settings by key; comment block rules by `(kind, value)`; post templates by
+  name; posts by slug.
   Existing posts are updated in place and their tag list is rebuilt to match
-  the snapshot. Existing pages, redirects, settings, and block rules are
-  updated in place.
+  the snapshot. Existing pages, redirects, settings, block rules, and post
+  templates are updated in place.
 - Media metadata upserts by canonical original upload `url`, so re-importing
   the same snapshot is idempotent. Omitting an existing URL leaves its metadata
   untouched; an entry whose `alt_text` and `caption` are both empty clears it.
@@ -178,11 +194,10 @@ writes.
   idempotent and does not duplicate threads. Parent comments are reconciled
   after all comments are inserted.
 - v1 snapshots remain restorable: omitted `pages`, `slug_redirects`,
-  `site_settings`, `media_metadata`, and `comment_block_rules` sections (or v2
-  keys carried by a v1 document) leave those tables untouched, and omitted
-  post or page
-  `language`/`translation_group_key` fields preserve existing values instead of
-  silently clearing them.
+  `site_settings`, `media_metadata`, `comment_block_rules`, and `post_templates`
+  sections (or v2 keys carried by a v1 document) leave those tables untouched,
+  and omitted post or page `language`/`translation_group_key` fields preserve
+  existing values instead of silently clearing them.
 - **v2 restore validation happens before partial writes**: page entries require
   `slug`/`title`/`content`/`published` plus an optional supported `language`
   and canonical translation-group key; they reject NUL/invalid slugs, bad
@@ -192,7 +207,11 @@ writes.
   snapshots (defaulting to automatic + enabled) and must be booleans when
   present; disabled redirects keep their status without being treated as active
   hops; setting keys/values
-  use the shared whitelist and boolean canonicalizer. `media_metadata` entries
+  use the shared whitelist and boolean canonicalizer. `post_templates` entries
+  require a unique bounded `name`, a non-empty bounded Markdown `body` with no
+  NUL/control characters, optional bounded title/slug/description and taxonomy
+  natural keys, and valid timestamps; invalid or duplicate names fail the
+  restore with 422 before any writes. `media_metadata` entries
   require a canonical original upload URL (not a derivative or external URL),
   unique URLs, and trimmed plain-text `alt_text`/`caption` within their length
   bounds with no NUL/control characters; block rules use the shared
@@ -206,7 +225,8 @@ writes.
   the shared lifecycle helpers.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
   comments, 2,000 pages, 20,000 slug redirects, 500 site settings, 20,000 media
-  metadata entries, and 500 comment block rules; larger payloads return 422.
+  metadata entries, 500 comment block rules, and 500 post templates; larger
+  payloads return 422.
 - **No authentication or subscription data round-trips**: admin users, reader
   accounts, password hashes, tokens, and browser push subscriptions are
   excluded from snapshots. Reader-attributed comments restore as anonymous.
@@ -217,9 +237,10 @@ writes.
 - The restore response returns per-entity counts: `categories`, `tags`,
   `series`, `pages_created`, `pages_updated`, `redirects_created`,
   `redirects_updated`, `settings_restored`, `media_metadata_restored`,
-  `block_rules_restored`, `posts_created`, `posts_updated`, `comments_created`,
-  and `comments_skipped`. The admin dashboard summarizes these counts and
-  surfaces validation errors inline. The dashboard previews a selected backup
+  `block_rules_restored`, `templates_created`, `templates_updated`,
+  `posts_created`, `posts_updated`, `comments_created`, and `comments_skipped`.
+  The admin dashboard summarizes these counts and surfaces validation errors
+  inline. The dashboard previews a selected backup
   file first, shows the planned counts and warnings, keeps confirmation
   disabled until preview succeeds, and lets the operator cancel without
   changing any data.

@@ -26,6 +26,18 @@ from app.media_metadata import (
     MAX_CAPTION_LENGTH,
     normalize_media_text,
 )
+from app.post_templates import (
+    MAX_TEMPLATE_BODY_LEN,
+    MAX_TEMPLATE_DESCRIPTION_LEN,
+    MAX_TEMPLATE_NAME_LEN,
+    MAX_TEMPLATE_SLUG_LEN,
+    MAX_TEMPLATE_TAG_LEN,
+    MAX_TEMPLATE_TAGS,
+    MAX_TEMPLATE_TITLE_LEN,
+    TEMPLATE_APPLY_FIELDS,
+    TemplateApplyField,
+    validate_markdown_body,
+)
 
 # Bounded integer alias for path/query id + pagination params (deep-dive,
 # Post/Comment id columns are 32-bit autoincrement integers;
@@ -733,6 +745,125 @@ class UploadCleanupResponse(BaseModel):
     deleted: int
 
 
+def _strip_optional_text(value: object) -> object:
+    """Trim optional strings and fold whitespace-only input to None."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    return value
+
+
+class PostTemplateCreate(BaseModel):
+    """Input for creating or replacing a reusable post template.
+
+    Templates are Markdown scaffolding: they never carry a published flag and
+    taxonomy defaults are natural-key names resolved against existing rows.
+    """
+
+    name: Annotated[NonNulStr, Field(min_length=1, max_length=MAX_TEMPLATE_NAME_LEN)]
+    description: Annotated[NonNulStr | None, Field(default=None, max_length=MAX_TEMPLATE_DESCRIPTION_LEN)]
+    title: Annotated[NonNulStr | None, Field(default=None, max_length=MAX_TEMPLATE_TITLE_LEN)]
+    slug: Annotated[
+        PostSlug | None,
+        Field(default=None, max_length=MAX_TEMPLATE_SLUG_LEN, pattern=SLUG_PATTERN.pattern),
+    ]
+    body: Annotated[NonNulStr, Field(min_length=1, max_length=MAX_TEMPLATE_BODY_LEN)]
+    category_name: Annotated[NonNulStr | None, Field(default=None, max_length=50)]
+    tags: list[Annotated[NonNulStr, Field(min_length=1, max_length=MAX_TEMPLATE_TAG_LEN)]] = Field(
+        default_factory=list, max_length=MAX_TEMPLATE_TAGS
+    )
+    series_slug: Annotated[
+        NonNulStr | None,
+        Field(default=None, max_length=MAX_TEMPLATE_SLUG_LEN, pattern=SLUG_PATTERN.pattern),
+    ]
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("description", "title", "slug", "category_name", "series_slug", mode="before")
+    @classmethod
+    def strip_optional_fields(cls, value: object) -> object:
+        return _strip_optional_text(value)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def strip_and_dedupe_tags(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        normalized: list[object] = []
+        seen: set[str] = set()
+        for item in value:
+            if isinstance(item, str):
+                stripped = item.strip()
+                if not stripped:
+                    raise ValueError("tags must not contain empty values")
+                if stripped in seen:
+                    continue
+                seen.add(stripped)
+                normalized.append(stripped)
+            else:
+                normalized.append(item)
+        return normalized
+
+    @field_validator("body")
+    @classmethod
+    def validate_body(cls, value: str) -> str:
+        return validate_markdown_body(value)
+
+
+class PostTemplateRead(BaseModel):
+    """Serialized reusable post template (no publication state)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    description: str | None = None
+    title: str | None = None
+    slug: str | None = None
+    body: str
+    category_name: str | None = None
+    tags: list[str] = []
+    series_slug: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class PostTemplateApplyRequest(BaseModel):
+    """Apply request: omit post_id to resolve new-post defaults; supply one to
+    update an existing post, where ``fields`` is the explicit confirmation of
+    exactly which template fields may replace existing values."""
+
+    post_id: int | None = Field(default=None, ge=1)
+    fields: list[TemplateApplyField] | None = Field(default=None, max_length=len(TEMPLATE_APPLY_FIELDS))
+
+    @field_validator("fields")
+    @classmethod
+    def dedupe_fields(cls, value: list[TemplateApplyField] | None) -> list[TemplateApplyField] | None:
+        if value is None:
+            return None
+        return list(dict.fromkeys(value))
+
+
+class PostTemplateApplyResponse(BaseModel):
+    """Resolved template values (new post) or applied values (existing post)."""
+
+    template_id: int
+    post_id: int | None = None
+    applied_fields: list[TemplateApplyField] = []
+    title: str | None = None
+    slug: str | None = None
+    body: str | None = None
+    category_name: str | None = None
+    category_id: int | None = None
+    tags: list[str] = []
+    tag_ids: list[int] = []
+    series_slug: str | None = None
+    series_id: int | None = None
+
+
 class MediaArchiveRestoreResponse(BaseModel):
     """Per-file outcome counts for a portable media archive restore."""
 
@@ -754,6 +885,8 @@ class BackupRestoreCounts(BaseModel):
     settings_restored: int = 0
     media_metadata_restored: int = 0
     block_rules_restored: int = 0
+    templates_created: int = 0
+    templates_updated: int = 0
     posts_created: int = 0
     posts_updated: int = 0
     comments_created: int = 0

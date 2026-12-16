@@ -55,7 +55,7 @@
 		},
 		"backup": {
 			"title": "Backup & restore",
-			"subtitle": "Download a complete v2 snapshot of the whole blog (categories, tags, series, pages, redirects, site settings, comment block rules, posts and comments), or restore one. v1 snapshots remain compatible; credentials and uploaded files are excluded.",
+			"subtitle": "Download a complete v2 snapshot of the whole blog (categories, tags, series, pages, redirects, site settings, comment block rules, post templates, posts and comments), or restore one. v1 snapshots remain compatible; credentials and uploaded files are excluded.",
 			"download": "Download full backup",
 			"restore": "Restore backup (JSON)",
 			"downloading": "Downloading…",
@@ -74,6 +74,7 @@
 			"settings": "Settings",
 			"mediaMetadata": "Media metadata",
 			"blockRules": "Block rules",
+			"templates": "Templates",
 			"updated": "updated {count}",
 			"commentsCreated": "Comments +{count}",
 			"skipped": "({count} skipped)",
