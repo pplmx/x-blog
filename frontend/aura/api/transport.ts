@@ -151,7 +151,11 @@ function flagRateLimit(response: { status?: number } | undefined): void {
 /** Detect a 429 on an ofetch error (FetchError carries `.response`). */
 function fetcherResponseError(error: unknown): { status?: number } | undefined {
 	const response = (error as { response?: { status?: number } } | undefined)?.response;
-	return Array.isArray(response) ? undefined : response;
+	if (response) return Array.isArray(response) ? undefined : response;
+	const status =
+		(error as { statusCode?: number; status?: number } | undefined)?.statusCode ??
+		(error as { statusCode?: number; status?: number } | undefined)?.status;
+	return typeof status === "number" ? { status } : undefined;
 }
 
 /**
@@ -190,7 +194,8 @@ function resolveRequestPath(path: ApiQueryPath): string {
  */
 function flagAdminUnauthorized(response: { status?: number } | undefined, path: string): void {
 	if (response?.status !== 401) return;
-	if (!path.startsWith("/api/admin/") || path.startsWith("/api/admin/login")) return;
+	const isAdminPath = path.startsWith("/api/admin/") || path.startsWith("/api/export/");
+	if (!isAdminPath || path.startsWith("/api/admin/login")) return;
 	const returnTo =
 		typeof window !== "undefined" && window.location.pathname.startsWith("/admin/")
 			? window.location.pathname + window.location.search

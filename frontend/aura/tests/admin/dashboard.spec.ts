@@ -12,7 +12,7 @@
  */
 
 import { flushPromises } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 import { mountWithSuspense } from "./helpers.ts";
 
@@ -21,17 +21,20 @@ const {
 	mockUseCategories,
 	mockUseTags,
 	mockFetchAdminComments,
+	mockGetAdminComments,
 	mockApproveAdminComment,
 } = vi.hoisted(() => ({
 	mockUsePosts: vi.fn(),
 	mockUseCategories: vi.fn(),
 	mockUseTags: vi.fn(),
 	mockFetchAdminComments: vi.fn(),
+	mockGetAdminComments: vi.fn(),
 	mockApproveAdminComment: vi.fn(),
 }));
 
 vi.mock("~~/api/admin/comments", () => ({
 	approveAdminComment: mockApproveAdminComment,
+	getAdminComments: mockGetAdminComments,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -288,6 +291,10 @@ function stubBlogStats() {
 function stubBlogStatsWith(stats: Record<string, number>) {
 	statsOverride = { ...mockStatsResult, ...stats };
 }
+
+beforeEach(() => {
+	mockGetAdminComments.mockImplementation(async () => commentsOverride ?? mockCommentList);
+});
 
 async function loadPage() {
 	const { default: DashboardPage } = await import("@/pages/admin/index.vue");

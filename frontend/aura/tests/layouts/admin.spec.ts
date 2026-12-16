@@ -58,6 +58,24 @@ vi.stubGlobal("localStorage", {
 // Mock fetch for password change
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
+// The layout calls changeAdminPassword through the shared command() transport,
+// which uses Nuxt's global $fetch. Bridge that to mockFetch with ofetch-like
+// error wrapping so the layout's error mapping is exercised for real.
+vi.stubGlobal(
+	"$fetch",
+	vi.fn(async (path: string, options: { baseURL?: string; [key: string]: unknown } = {}) => {
+		const res = await mockFetch(`${options.baseURL ?? ""}${path}`, options);
+		if (res && res.ok === false) {
+			const data = await res.json?.();
+			throw Object.assign(new Error("Failed to change password"), {
+				name: "FetchError",
+				data,
+				response: { status: res.status },
+			});
+		}
+		return typeof res?.json === "function" ? await res.json() : res;
+	}),
+);
 
 import AdminLayout from "~/layouts/admin.vue";
 
@@ -378,6 +396,7 @@ describe("Admin Layout", () => {
 
 		const submitButton = document.body.querySelector('button[type="submit"]');
 		await new DOMWrapper(submitButton as Element).trigger("click");
+		await flushPromises();
 		await wrapper.vm.$nextTick();
 
 		expect(document.body.textContent || "").toContain("Current password is incorrect");
@@ -750,6 +769,7 @@ describe("Admin Layout", () => {
 
 		const submitButton = document.body.querySelector('button[type="submit"]');
 		await new DOMWrapper(submitButton as Element).trigger("click");
+		await flushPromises();
 		await wrapper.vm.$nextTick();
 
 		expect(document.body.textContent || "").toContain("Failed to change password");

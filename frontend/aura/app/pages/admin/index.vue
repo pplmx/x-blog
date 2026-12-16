@@ -5,24 +5,37 @@
 -->
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import type { AdminComment, AdminCommentListResponse } from "~~/api/admin/comments";
-import { approveAdminComment } from "~~/api/admin/comments";
-import type { AdminPost, AdminPostListResponse } from "~~/api/admin/posts";
+import { getAdminBackup, restoreAdminBackup } from "~~/api/admin/backup";
+import type { AdminBackupSnapshot } from "~~/api/admin/backup";
+import type { AdminComment } from "~~/api/admin/comments";
+import { approveAdminComment, getAdminComments } from "~~/api/admin/comments";
+import { getAdminExportCsv } from "~~/api/admin/export";
+import type { AdminExportKind } from "~~/api/admin/export";
+import type { AdminPost } from "~~/api/admin/posts";
+import { getAdminPosts } from "~~/api/admin/posts";
+import {
+	getAdminCommentActivity,
+	getAdminFollowStats,
+	getAdminSearchTerms,
+	getAdminViewsTrend,
+} from "~~/api/admin/stats";
+import type {
+	AdminCommentActivity,
+	AdminFollowStats,
+	AdminSearchTerm,
+	AdminViewsTrend,
+} from "~~/api/admin/stats";
+import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
+import { getCurrentAdmin } from "~~/api/admin/users";
 import type { Category, Tag } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
-import type { Schema } from "~~/api/generated";
 import type { BlogStats } from "~~/api/public/stats";
+import { getBlogStats } from "~~/api/public/stats";
 import { effectivePublishTs, formatPostDate, parseApiDate } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-const config = useRuntimeConfig();
-const apiBase = (config.public.apiUrl || "").replace(/\/+$/, "");
-// Session-expiry handling: a 401 from any admin call means the
-// token expired or was revoked server-side — drop it and go to login instead
-// of rendering a stale-looking error dashboard.
-const { handleAdminUnauthorized } = useAdminAuth();
 
 useHead({ title: computed(() => t("admin.dashboard.seoTitle")) });
 
@@ -45,12 +58,10 @@ const loadError = ref(false);
 
 // Reading-trend analytics: per-day view totals + top posts by
 // in-period views. Null when the endpoint failed — the card then hides.
-type ViewsTrend = Schema<"ViewsTrendResponse">;
-const viewsTrend = ref<ViewsTrend | null>(null);
+const viewsTrend = ref<AdminViewsTrend | null>(null);
 // Follow analytics: per-series/category reader follow
 // counts + totals (tracking-based, notify-independent). Null on failure.
-type FollowStats = Schema<"FollowStatsResponse">;
-const followStats = ref<FollowStats | null>(null);
+const followStats = ref<AdminFollowStats | null>(null);
 const followMax = computed(() =>
 	Math.max(
 		1,
@@ -62,8 +73,7 @@ function followPct(count: number): number {
 	return Math.round((count / followMax.value) * 100);
 }
 // Search-term analytics: top public search counts.
-type SearchTerm = Schema<"SearchTermItem">;
-const topSearches = ref<SearchTerm[] | null>(null);
+const topSearches = ref<AdminSearchTerm[] | null>(null);
 const searchMax = computed(() => Math.max(1, ...(topSearches.value?.map((s) => s.count) ?? [])));
 function searchPct(count: number): number {
 	return Math.round((count / searchMax.value) * 100);
@@ -73,8 +83,7 @@ function searchPct(count: number): number {
 // moved from the public /api/stats (a moderation-state oracle any visitor
 // could poll) onto this admin-scoped endpoint, so the dashboard's pending
 // stat reads it here instead of blogStats.pending_comments.
-type CommentActivity = Schema<"CommentActivityResponse">;
-const commentActivity = ref<CommentActivity | null>(null);
+const commentActivity = ref<AdminCommentActivity | null>(null);
 const commentMax = computed(() =>
 	Math.max(1, ...(commentActivity.value?.series.map((d) => d.count) ?? [])),
 );
@@ -102,9 +111,7 @@ function isAnalyticsFailed(key: AnalyticsKey): boolean {
 
 async function loadViewsTrend(): Promise<void> {
 	try {
-		viewsTrend.value = await adminFetch<ViewsTrend>(`${apiBase}/api/admin/stats/views?days=30`, {
-			headers: authHeaders(),
-		});
+		viewsTrend.value = await getAdminViewsTrend(30);
 		setAnalyticsFailed("views", false);
 	} catch {
 		viewsTrend.value = null;
@@ -113,9 +120,7 @@ async function loadViewsTrend(): Promise<void> {
 }
 async function loadFollowStats(): Promise<void> {
 	try {
-		followStats.value = await adminFetch<FollowStats>(`${apiBase}/api/admin/stats/follows`, {
-			headers: authHeaders(),
-		});
+		followStats.value = await getAdminFollowStats();
 		setAnalyticsFailed("follows", false);
 	} catch {
 		followStats.value = null;
@@ -124,9 +129,7 @@ async function loadFollowStats(): Promise<void> {
 }
 async function loadTopSearches(): Promise<void> {
 	try {
-		topSearches.value = await adminFetch<SearchTerm[]>(`${apiBase}/api/admin/stats/searches`, {
-			headers: authHeaders(),
-		});
+		topSearches.value = await getAdminSearchTerms();
 		setAnalyticsFailed("searches", false);
 	} catch {
 		topSearches.value = null;
@@ -135,12 +138,7 @@ async function loadTopSearches(): Promise<void> {
 }
 async function loadCommentActivity(): Promise<void> {
 	try {
-		commentActivity.value = await adminFetch<CommentActivity>(
-			`${apiBase}/api/admin/stats/comments`,
-			{
-				headers: authHeaders(),
-			},
-		);
+		commentActivity.value = await getAdminCommentActivity();
 		setAnalyticsFailed("comments", false);
 	} catch {
 		commentActivity.value = null;
@@ -172,33 +170,6 @@ function trendDayShort(iso: string): string {
 	return `${Number(m)}/${Number(d)}`;
 }
 
-function authHeaders(): Record<string, string> {
-	const token = typeof localStorage !== "undefined" ? localStorage.getItem("admin_token") : null;
-	return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-// Admin-scoped $fetch that ALSO routes session-expiry 401 → /admin/login?next=.
-// The shared transport's command()/query() merge flagAdminUnauthorized, but the
-// dashboard's raw-$fetch islands (analytics loaders, CSV export, backup/restore,
-// pending-comments refresh) bypass that — an expired/revoked token on one of
-// them left the operator staring at a raw ofetch 401 with no re-auth path while
-// parked on the dashboard. Only the
-// navigation-stopping 401 matters here; other failures rethrow for the caller's
-// existing per-surface error handling.
-async function adminFetch<T>(path: string, options: Parameters<typeof $fetch>[1] = {}): Promise<T> {
-	try {
-		return await $fetch<T>(path, options);
-	} catch (cause) {
-		const status =
-			(cause as { statusCode?: number } | undefined)?.statusCode ??
-			(cause as { response?: { status?: number } } | undefined)?.response?.status;
-		if (status === 401) {
-			handleAdminUnauthorized(window.location.pathname + window.location.search);
-		}
-		throw cause;
-	}
-}
-
 async function loadDashboard(): Promise<void> {
 	loadError.value = false;
 	try {
@@ -217,10 +188,7 @@ async function loadDashboard(): Promise<void> {
 		const postsPage: AdminPost[] = [];
 		let skip = 0;
 		for (;;) {
-			const res = await $fetch<AdminPostListResponse>(`${apiBase}/api/admin/posts`, {
-				query: { skip, limit: batchSize },
-				headers: authHeaders(),
-			});
+			const res = await getAdminPosts({ skip, limit: batchSize });
 			postsPage.push(...res.items);
 			// Stop when we've read the whole set: either the server's total is
 			// reached (exact-multiple batches) or a page came back short (last
@@ -231,19 +199,16 @@ async function loadDashboard(): Promise<void> {
 			skip += batchSize;
 		}
 		const [catData, tagData, commentsData, statsData] = await Promise.all([
-			$fetch<Category[]>(`${apiBase}/api/admin/categories`, { headers: authHeaders() }),
-			$fetch<Tag[]>(`${apiBase}/api/admin/tags`, { headers: authHeaders() }),
-			$fetch<AdminCommentListResponse>(`${apiBase}/api/admin/comments`, {
-				// The pending quick-card derives from these items, so request the
-				// moderation queue itself (is_approved=false) instead of the newest
-				// 100 comments and slicing — on a blog with >100 approved comments,
-				// a pending item parked behind them was invisible on the dashboard
-				// while the count badge said pending ≥1 (deep-dive finding). limit 5
-				// matches the newest-5 the card renders.
-				query: { page: 1, limit: 5, is_approved: false },
-				headers: authHeaders(),
-			}),
-			$fetch<BlogStats>(`${apiBase}/api/stats`),
+			getAdminCategories(),
+			getAdminTags(),
+			// The pending quick-card derives from these items, so request the
+			// moderation queue itself (is_approved=false) instead of the newest
+			// 100 comments and slicing — on a blog with >100 approved comments,
+			// a pending item parked behind them was invisible on the dashboard
+			// while the count badge said pending ≥1 (deep-dive finding). limit 5
+			// matches the newest-5 the card renders.
+			getAdminComments({ isApproved: false }, 1, 5),
+			getBlogStats(),
 			// Analytics axes: best-effort loads that fill
 			// their own refs and record per-axis failure — a single 500 hides
 			// that card WITH an inline retry instead of silently vanishing or
@@ -260,16 +225,13 @@ async function loadDashboard(): Promise<void> {
 		blogStats.value = statsData;
 	} catch (cause) {
 		// An expired/revoked admin session makes every admin call 401 — that is
-		// not a transient failure: drop the stale token and hard-redirect to
-		// /admin/login (session expiry = logged out, protected page = login
-		// prompt) rather than a load-error that looks temporary.
+		// not a transient failure: the shared transport has already dropped the
+		// stale token and hard-redirected to /admin/login, so skip the load-error
+		// branch that would flash a misleading outage dashboard behind the redirect.
 		const status =
 			(cause as { statusCode?: number } | undefined)?.statusCode ??
 			(cause as { response?: { status?: number } } | undefined)?.response?.status;
-		if (status === 401) {
-			handleAdminUnauthorized();
-			return;
-		}
+		if (status === 401) return;
 		// Keep every list empty and flag the failure — the error branch below
 		// explains what happened and offers a retry instead of presenting zeros
 		// as a real (empty) install (deep-dive finding).
@@ -298,9 +260,7 @@ onMounted(() => {
 const canExport = ref(true);
 onMounted(async () => {
 	try {
-		const data = await $fetch<{ role: string }>(`${apiBase}/api/admin/me`, {
-			headers: authHeaders(),
-		}).catch(() => null);
+		const data = await getCurrentAdmin().catch(() => null);
 		if (data && data.role === "editor") canExport.value = false;
 	} catch {
 		/* keep visible default */
@@ -317,28 +277,19 @@ const exportApproved = ref<"all" | "approved" | "pending">("all");
 const exportDateFrom = ref("");
 const exportDateTo = ref("");
 
-async function downloadExport(kind: "posts" | "comments"): Promise<void> {
+async function downloadExport(kind: AdminExportKind): Promise<void> {
 	exporting.value = kind;
 	exportError.value = "";
 	try {
-		const q = new URLSearchParams();
-		if (kind === "posts" && exportStatus.value !== "all") {
-			q.set("status", exportStatus.value);
-		}
-		if (kind === "comments") {
-			if (exportApproved.value === "approved") q.set("is_approved", "true");
-			else if (exportApproved.value === "pending") q.set("is_approved", "false");
-		}
-		if (exportDateFrom.value) q.set("date_from", exportDateFrom.value);
-		if (exportDateTo.value) q.set("date_to", exportDateTo.value);
-		const qs = q.toString();
-		const url = `${apiBase}/api/export/${kind}.csv${qs ? `?${qs}` : ""}`;
-
-		const res = await adminFetch<unknown>(url, {
-			headers: { Accept: "text/csv", ...authHeaders() },
+		const csv = await getAdminExportCsv(kind, {
+			status: kind === "posts" && exportStatus.value !== "all" ? exportStatus.value : undefined,
+			isApproved:
+				kind !== "comments" || exportApproved.value === "all"
+					? undefined
+					: exportApproved.value === "approved",
+			dateFrom: exportDateFrom.value || undefined,
+			dateTo: exportDateTo.value || undefined,
 		});
-		// $fetch auto-parses unknown content-type as text; coerce to string.
-		const csv = res as string;
 		const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
 		const urlObj = URL.createObjectURL(blob);
 		const a = document.createElement("a");
@@ -386,9 +337,7 @@ async function downloadFullBackup(): Promise<void> {
 	try {
 		// Fetched as JSON and re-stringified, so the downloaded file is a
 		// canonical snapshot regardless of the wire formatting.
-		const data = await adminFetch<Record<string, unknown>>(`${apiBase}/api/admin/backup`, {
-			headers: authHeaders(),
-		});
+		const data = await getAdminBackup();
 		const blob = new Blob([JSON.stringify(data, null, 2)], {
 			type: "application/json;charset=utf-8",
 		});
@@ -433,11 +382,7 @@ async function onRestoreFileChange(event: Event): Promise<void> {
 		} catch {
 			throw new Error(t("admin.dashboard.backup.parseError"));
 		}
-		const counts = await adminFetch<Record<string, number>>(`${apiBase}/api/admin/backup/restore`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...authHeaders() },
-			body: JSON.stringify(snap),
-		});
+		const counts = await restoreAdminBackup(snap as AdminBackupSnapshot);
 		restoreSummary.value = backupCounts(counts);
 		void loadDashboard(); // refresh the stats cards with restored content
 	} catch (e) {
@@ -571,11 +516,7 @@ async function handleApprove(commentId: number, approved: boolean) {
 /** Refresh the pending-comments quick-card slice (newest-5, same as the load). */
 async function loadPendingComments() {
 	try {
-		const apiBase = useRuntimeConfig().public.apiUrl;
-		const res = await adminFetch<AdminCommentListResponse>(`${apiBase}/api/admin/comments`, {
-			query: { page: 1, limit: 5, is_approved: false },
-			headers: authHeaders(),
-		});
+		const res = await getAdminComments({ isApproved: false }, 1, 5);
 		allComments.value = res.items;
 	} catch {
 		// Best-effort: a failed refetch leaves the already-decided slice in place;

@@ -64,6 +64,19 @@ export function useAdminPosts(params: MaybeGetter<AdminPostsQuery> = {}) {
 	});
 }
 
+/** Paginated admin posts list for imperative loaders (e.g. dashboard walk). */
+export function getAdminPosts(params: AdminPostsQuery = {}): Promise<AdminPostListResponse> {
+	return command<AdminPostListResponse>("/api/admin/posts", {
+		query: {
+			q: params.q,
+			status: params.status,
+			skip: params.skip,
+			limit: params.limit,
+		},
+		headers: adminAuthHeaders(),
+	});
+}
+
 /** A single post for editing (reactive setup read). */
 export function useAdminPost(id: number) {
 	return query<AdminPostDetail>(`/api/admin/posts/${id}`, {

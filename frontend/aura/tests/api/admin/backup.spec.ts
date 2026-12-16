@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
+
+import { getAdminBackup, restoreAdminBackup } from "~~/api/admin/backup";
+
+let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
+
+beforeEach(() => {
+	commandCalls = [];
+	vi.stubGlobal("useRuntimeConfig", () => ({
+		public: { apiUrl: "https://api.example.test" },
+	}));
+	vi.stubGlobal("$fetch", ((path: string, options: Record<string, unknown> = {}) => {
+		commandCalls.push({ path, options });
+		return Promise.resolve({});
+	}) as Mock);
+	vi.stubGlobal("localStorage", {
+		getItem: (key: string) => (key === "admin_token" ? "admin-jwt" : null),
+	});
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+describe("admin backup", () => {
+	it("downloads the full backup snapshot with admin headers", async () => {
+		await getAdminBackup();
+
+		expect(commandCalls[0].path).toBe("/api/admin/backup");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("restores a snapshot with a JSON POST and admin headers", async () => {
+		await restoreAdminBackup({ format: "x-blog-backup", version: 1, posts: [] });
+
+		expect(commandCalls[0].path).toBe("/api/admin/backup/restore");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+		expect(commandCalls[0].options.body).toEqual({
+			format: "x-blog-backup",
+			version: 1,
+			posts: [],
+		});
+	});
+});

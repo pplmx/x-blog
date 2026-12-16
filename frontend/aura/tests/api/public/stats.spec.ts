@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
-import { useBlogStats } from "~~/api/public/stats.ts";
+import { getBlogStats, useBlogStats } from "~~/api/public/stats.ts";
 
 let queryCalls: Array<{ path: unknown; options: Record<string, unknown> }>;
+let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
 
 beforeEach(() => {
 	queryCalls = [];
+	commandCalls = [];
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: { apiUrl: "https://api.example.test" },
 	}));
@@ -16,6 +18,10 @@ beforeEach(() => {
 			return { data: null, error: null };
 		}),
 	);
+	vi.stubGlobal("$fetch", (async (path: string, options: Record<string, unknown> = {}) => {
+		commandCalls.push({ path, options });
+		return {};
+	}) as Mock);
 });
 
 afterEach(() => {
@@ -30,5 +36,12 @@ describe("public stats", () => {
 			path: "/api/stats",
 			options: { baseURL: "https://api.example.test", onResponseError: expect.any(Function) },
 		});
+	});
+
+	it("fetches blog stats imperatively through the command transport", async () => {
+		await getBlogStats();
+
+		expect(commandCalls[0].path).toBe("/api/stats");
+		expect(commandCalls[0].options).toEqual({ baseURL: "https://api.example.test" });
 	});
 });

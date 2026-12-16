@@ -15,6 +15,13 @@ export function useCurrentAdmin() {
 	});
 }
 
+/** Imperative role/profile probe for lifecycle-hook loaders. */
+export function getCurrentAdmin(): Promise<AdminUser> {
+	return command<AdminUser>("/api/admin/me", {
+		headers: adminAuthHeaders(),
+	});
+}
+
 /** All admin accounts (superuser-only on the backend). */
 export function useAdminUsers() {
 	return query<AdminUser[]>("/api/admin/users", {

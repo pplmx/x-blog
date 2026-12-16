@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { adminLogin2FA } from "~~/api/admin/auth";
+import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
 
 definePageMeta({ layout: "admin" });
@@ -87,11 +88,7 @@ async function completeLogin(accessToken: string) {
 	try {
 		if (typeof localStorage?.setItem === "function") {
 			localStorage.setItem("admin_role", "superuser");
-			const config = useRuntimeConfig();
-			const apiUrl = (config.public.apiUrl || "").replace(/\/+$/, "");
-			const me = await $fetch<{ role: string }>(`${apiUrl}/api/admin/me`, {
-				headers: { Authorization: `Bearer ${accessToken}` },
-			}).catch(() => null);
+			const me = await getCurrentAdmin().catch(() => null);
 			if (me?.role) localStorage.setItem("admin_role", me.role);
 		}
 	} catch {

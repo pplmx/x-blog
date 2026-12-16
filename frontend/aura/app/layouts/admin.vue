@@ -7,10 +7,11 @@
   Uses useAdminAuth composable for auth state + logout.
 -->
 <script setup lang="ts">
+import { changeAdminPassword } from "~~/api/admin/auth";
 import { useAdminAuth } from "~~/composables/useAdminAuth";
 import { useTheme } from "~~/composables/useTheme";
 
-const { isAuthenticated, logout, handleAdminUnauthorized } = useAdminAuth();
+const { isAuthenticated, logout } = useAdminAuth();
 const { t } = useLang();
 const route = useRoute();
 // The whole /admin/* tree (incl. the login page) must never be indexed: admin
@@ -225,28 +226,10 @@ async function handleChangePassword() {
 	}
 	passwordBusy.value = true;
 	try {
-		const config = useRuntimeConfig();
-		const apiUrl = config.public.apiUrl;
-		const token = localStorage.getItem("admin_token");
-		const res = await fetch(`${apiUrl}/api/admin/password`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify({
-				current_password: passwordForm.value.current_password,
-				new_password: passwordForm.value.new_password,
-			}),
-		});
-		if (!res.ok) {
-			// Session-expired/revoked token: route 401 → /admin/login?next= like
-			// every other admin command (transport.ts flagAdminUnauthorized), so
-			// the operator isn't stranded on the layout with a dead password form
-			// (deep-dive finding).
-			if (res.status === 401) {
-				handleAdminUnauthorized(window.location.pathname);
-			}
-			const data = await res.json();
-			throw new Error(data?.detail || "Failed to change password");
-		}
+		// Through the shared admin command transport so a session-expired 401
+		// drops the token and routes to /admin/login?next= like every other
+		// admin action instead of stranding the operator on a dead password form.
+		await changeAdminPassword(passwordForm.value.current_password, passwordForm.value.new_password);
 		passwordSuccess.value = true;
 		passwordForm.value = { current_password: "", new_password: "", confirm: "" };
 		// Tracked + cleared on unmount (sweep, same class as every
@@ -259,7 +242,16 @@ async function handleChangePassword() {
 			closePasswordModal();
 		}, 1500);
 	} catch (err) {
-		passwordError.value = err instanceof Error ? err.message : t("admin.password.failed");
+		const detail = (err as { data?: { detail?: string } } | undefined)?.data?.detail;
+		const status =
+			(err as { response?: { status?: number }; statusCode?: number } | undefined)?.response
+				?.status ?? (err as { statusCode?: number } | undefined)?.statusCode;
+		const isHttpError =
+			typeof status === "number" || (err instanceof Error && err.name === "FetchError");
+		if (typeof detail === "string" && detail) passwordError.value = detail;
+		else if (isHttpError) passwordError.value = "Failed to change password";
+		else if (err instanceof Error) passwordError.value = err.message;
+		else passwordError.value = t("admin.password.failed");
 	} finally {
 		passwordBusy.value = false;
 	}

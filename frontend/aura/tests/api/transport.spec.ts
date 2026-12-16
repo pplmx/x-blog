@@ -192,6 +192,40 @@ describe("admin session-expiry 401 handling ", () => {
 		expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
 	});
 
+	it("command hard-redirects on a 401 from an admin CSV export path", async () => {
+		localStorage.setItem("admin_token", "admin-jwt");
+		vi.stubGlobal(
+			"$fetch",
+			vi.fn(async () => {
+				const err = new Error("Unauthorized") as Error & { response: { status: number } };
+				err.response = { status: 401 };
+				throw err;
+			}),
+		);
+
+		await expect(command("/api/export/posts.csv")).rejects.toThrow("Unauthorized");
+
+		expect(localStorage.getItem("admin_token")).toBeNull();
+		expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+	});
+
+	it("command recognizes a statusCode-only 401 error shape", async () => {
+		localStorage.setItem("admin_token", "admin-jwt");
+		vi.stubGlobal(
+			"$fetch",
+			vi.fn(async () => {
+				const err = new Error("Unauthorized") as Error & { statusCode: number };
+				err.statusCode = 401;
+				throw err;
+			}),
+		);
+
+		await expect(command("/api/admin/posts")).rejects.toThrow("Unauthorized");
+
+		expect(localStorage.getItem("admin_token")).toBeNull();
+		expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+	});
+
 	it("does NOT redirect for a 401 on a reader endpoint (reader pages handle it)", async () => {
 		localStorage.setItem("admin_token", "admin-jwt");
 		vi.stubGlobal(

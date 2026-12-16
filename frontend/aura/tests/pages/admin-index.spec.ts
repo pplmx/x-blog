@@ -32,9 +32,13 @@ const pendingComment = {
 	is_approved: false,
 };
 
-function apiStub(url: string, options: { query?: Record<string, unknown> } = {}) {
-	if (url.endsWith("/api/admin/comments")) {
-		commentsQuery = options.query;
+async function apiStub(url: string, options: { query?: Record<string, unknown> } = {}) {
+	if (url.split("?")[0].endsWith("/api/admin/comments")) {
+		const params = new URLSearchParams(url.split("?")[1] ?? "");
+		commentsQuery = {
+			...options.query,
+			...Object.fromEntries(params.entries()),
+		};
 		return {
 			items: [pendingComment],
 			pagination: { total: 1, page: 1, limit: 5, total_pages: 1 },
@@ -91,10 +95,12 @@ describe("Admin Dashboard Page", () => {
 
 		// The regression: the comments fetch asks for pending-only so pending
 		// items behind a flood of newer approved comments still surface.
-		expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/api/admin/comments"))).toBe(
-			true,
-		);
-		expect(commentsQuery).toEqual({ page: 1, limit: 5, is_approved: false });
+		expect(
+			fetchMock.mock.calls.some(([url]) =>
+				String(url).split("?")[0].endsWith("/api/admin/comments"),
+			),
+		).toBe(true);
+		expect(commentsQuery).toEqual({ is_approved: "false", page: "1", limit: "5" });
 
 		// The old pending comment is rendered on the quick card.
 		expect(wrapper.text()).toContain("OldReader");
@@ -109,9 +115,13 @@ describe("Admin Dashboard Page", () => {
 		// signals on one dashboard. The header must use the authoritative
 		// pending_count (which the stat card already uses), with the 5-row slice
 		// reserved for the list body.
-		const api = (url: string, o: Record<string, unknown> = {}) => {
-			if (url.endsWith("/api/admin/comments")) {
-				commentsQuery = o.query;
+		const api = async (url: string, o: Record<string, unknown> = {}) => {
+			if (url.split("?")[0].endsWith("/api/admin/comments")) {
+				const params = new URLSearchParams(url.split("?")[1] ?? "");
+				commentsQuery = {
+					...o.query,
+					...Object.fromEntries(params.entries()),
+				};
 				return {
 					// Only 2 rows are within the newest pending slice…
 					items: [pendingComment, { ...pendingComment, id: 100, nickname: "SecondPending" }],

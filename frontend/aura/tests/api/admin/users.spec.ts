@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import {
 	createAdminUser,
 	deleteAdminUser,
+	getCurrentAdmin,
 	useAdminUsers,
 	useCurrentAdmin,
 } from "~~/api/admin/users";
@@ -55,6 +56,13 @@ describe("admin user queries", () => {
 });
 
 describe("admin user commands", () => {
+	it("fetches the current admin imperatively with admin headers", async () => {
+		await getCurrentAdmin();
+
+		expect(commandCalls[0].path).toBe("/api/admin/me");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
 	it("creates a user with a POST body", async () => {
 		await createAdminUser({ username: "alice", password: "secret" });
 

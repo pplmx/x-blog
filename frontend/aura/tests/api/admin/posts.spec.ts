@@ -14,6 +14,7 @@ import {
 	previewAdminPostImport,
 	deleteAdminPost,
 	getAdminPost,
+	getAdminPosts,
 	getAdminPostViewsTrend,
 	getPostRevisions,
 	listPostPreviewLinks,
@@ -98,6 +99,18 @@ describe("admin post queries", () => {
 });
 
 describe("admin post command", () => {
+	it("lists a page of admin posts imperatively with admin headers", async () => {
+		await getAdminPosts({ q: "vue", status: "published", skip: 100, limit: 100 });
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts");
+		expect(commandCalls[0].options.query).toEqual({
+			q: "vue",
+			status: "published",
+			skip: 100,
+			limit: 100,
+		});
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
 	it("fetches a post imperatively", async () => {
 		await getAdminPost(42);
 

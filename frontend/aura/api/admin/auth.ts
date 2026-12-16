@@ -43,6 +43,15 @@ export function setupAdmin2FA(): Promise<{ secret: string; otpauth_uri: string }
 	});
 }
 
+/** Change the signed-in admin's password (current password required). */
+export function changeAdminPassword(currentPassword: string, newPassword: string): Promise<void> {
+	return command<void>("/api/admin/password", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { current_password: currentPassword, new_password: newPassword },
+	});
+}
+
 export type AdminTwoFactorEnableResponse = Schema<"AdminTwoFactorEnableResponse">;
 
 export function enableAdmin2FA(

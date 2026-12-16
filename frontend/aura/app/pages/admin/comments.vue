@@ -9,6 +9,7 @@ import {
 	getAdminComments,
 	replyAdminComment,
 } from "~~/api/admin/comments";
+import { getCurrentAdmin } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 
@@ -24,18 +25,10 @@ useHead({ title: computed(() => t("admin.comments.seoTitle")) });
 // Defaults to visible and downgrades only on a confirmed editor role so a
 // failed/missing /me response never hides controls from a superuser; the
 // backend still enforces authorization independently.
-const config = useRuntimeConfig();
-const apiBase = (config.public.apiUrl || "").replace(/\/+$/, "");
 const canBatch = ref(true);
-function adminHeaders(): Record<string, string> {
-	const token = typeof localStorage !== "undefined" ? localStorage.getItem("admin_token") : null;
-	return token ? { Authorization: `Bearer ${token}` } : {};
-}
 onMounted(async () => {
 	try {
-		const data = await $fetch<{ role: string }>(`${apiBase}/api/admin/me`, {
-			headers: adminHeaders(),
-		}).catch(() => null);
+		const data = await getCurrentAdmin().catch(() => null);
 		if (data && data.role === "editor") canBatch.value = false;
 	} catch {
 		/* keep visible default */
