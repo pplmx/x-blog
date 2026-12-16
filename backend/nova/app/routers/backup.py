@@ -2,9 +2,9 @@
 
 The admin CSV export is reporting-oriented (one filtered table per request).
 This module exposes the whole blog as ONE portable JSON snapshot — categories,
-tags, series, pages, slug redirects, site settings, posts (with links +
-counts) and comment threads — and restores a snapshot into a fresh or existing
-instance via natural-key upserts.
+tags, series, pages, slug redirects, site settings, comment block rules,
+posts (with links + counts) and comment threads — and restores a snapshot into
+a fresh or existing instance via natural-key upserts.
 
 Both endpoints are superuser-only (restore is a bulk write and export carries
 commenter PII), rate-limited like the CSV export, and deliberately never touch
@@ -52,6 +52,7 @@ MAX_RESTORE_PAGES = 2_000
 MAX_RESTORE_REDIRECTS = 20_000
 MAX_RESTORE_SETTINGS = 500
 MAX_RESTORE_MEDIA_METADATA = 20_000
+MAX_RESTORE_BLOCK_RULES = 500
 # Multipart framing adds a little overhead over the archive bytes; the service
 # owns the exact archive-byte cap and rejects larger files before staging.
 MEDIA_ARCHIVE_BODY_LIMIT = media_archive.MAX_MEDIA_ARCHIVE_BYTES + 1024 * 1024
@@ -70,6 +71,7 @@ class BackupRestoreRequest(BaseModel):
     slug_redirects: list[dict] = Field(default_factory=list)
     site_settings: list[dict] = Field(default_factory=list)
     media_metadata: list[dict] = Field(default_factory=list)
+    comment_block_rules: list[dict] = Field(default_factory=list)
     posts: list[dict] = Field(default_factory=list)
 
 
@@ -115,6 +117,11 @@ def _validate_restore_caps(data: BackupRestoreRequest) -> None:
             status_code=422,
             detail=f"Too many media metadata entries (max {MAX_RESTORE_MEDIA_METADATA})",
         )
+    if len(data.comment_block_rules) > MAX_RESTORE_BLOCK_RULES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many comment block rules (max {MAX_RESTORE_BLOCK_RULES})",
+        )
 
 
 @router.post("/preview", response_model=BackupRestorePreviewResponse)
@@ -149,11 +156,11 @@ async def restore_backup(
     """Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
 
     Categories/tags by name, series by slug, pages by slug, redirects by
-    (kind, old_slug), settings by key, media metadata by upload URL, posts by
-    slug, comments by (post, import_key). v2 snapshots include
-    pages/redirects/settings/media metadata; v1 snapshots still restore and
-    leave those tables untouched. Returns per-entity
-    created/updated/skipped/restored counts.
+    (kind, old_slug), settings by key, media metadata by upload URL, block
+    rules by (kind, value), posts by slug, comments by (post, import_key). v2
+    snapshots include pages/redirects/settings/media metadata/block rules; v1
+    snapshots still restore and leave those tables untouched. Returns
+    per-entity created/updated/skipped/restored counts.
     """
     _validate_restore_caps(data)
     try:

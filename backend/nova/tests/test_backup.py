@@ -93,6 +93,7 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.Page))
     await db_session.execute(delete(models.SlugRedirect))
     await db_session.execute(delete(models.SiteSetting))
+    await db_session.execute(delete(models.CommentBlockRule))
     await db_session.flush()
 
 
@@ -150,6 +151,7 @@ class TestBackupSnapshot:
         assert snap["pages"] == []
         assert snap["slug_redirects"] == []
         assert snap["site_settings"] == []
+        assert snap["comment_block_rules"] == []
         assert [c["name"] for c in snap["categories"]] == ["技术"]
         assert {t["name"] for t in snap["tags"]} == {"python", "nuxt"}
         assert [s["slug"] for s in snap["series"]] == ["series-one"]
@@ -462,6 +464,7 @@ class TestBackupV2:
             "slug_redirects",
             "site_settings",
             "media_metadata",
+            "comment_block_rules",
             "posts",
         }
         assert snap["version"] == 2
@@ -482,6 +485,7 @@ class TestBackupV2:
             ("post", "old-post", "hello-world"),
         ]
         assert snap["site_settings"] == [{"key": "auto_approve_reader_comments", "value": "true"}]
+        assert snap["comment_block_rules"] == []
         # Deterministic ordering: a second export has no drift apart from time.
         second = (await client.get("/api/admin/backup", headers=auth_headers)).json()
         first_stable = {**snap, "exported_at": None}
@@ -692,6 +696,14 @@ class TestBackupV2:
                     {"key": "auto_approve_reader_comments", "value": "false"},
                 ]
             },
+            {"comment_block_rules": [{"kind": "keyword", "value": "   "}]},
+            {"comment_block_rules": [{"kind": "domain", "value": "http://spam.example.com"}]},
+            {
+                "comment_block_rules": [
+                    {"kind": "keyword", "value": "Spam"},
+                    {"kind": "keyword", "value": "spam"},
+                ]
+            },
         ],
     )
     async def test_v2_restore_validation_fails_before_partial_writes(self, client, db_session, auth_headers, patch):
@@ -709,6 +721,7 @@ class TestBackupV2:
         assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
         assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 0
         assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.CommentBlockRule))).scalar() == 0
 
     @pytest.mark.parametrize(
         ("kind", "limit_attr", "entries"),
@@ -735,6 +748,14 @@ class TestBackupV2:
                 [
                     {"key": "auto_approve_reader_comments", "value": "true"},
                     {"key": "auto_approve_reader_comments", "value": "false"},
+                ],
+            ),
+            (
+                "comment_block_rules",
+                "MAX_RESTORE_BLOCK_RULES",
+                [
+                    {"kind": "keyword", "value": "one"},
+                    {"kind": "keyword", "value": "two"},
                 ],
             ),
         ],

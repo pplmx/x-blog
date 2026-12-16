@@ -6,7 +6,7 @@
  */
 
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 // Nuxt-only macros (`definePageMeta`, `useHead`) aren't defined under vitest;
 // stub them as no-ops for this page test.
@@ -15,10 +15,19 @@ vi.stubGlobal("useHead", vi.fn());
 
 const mockFetchSiteSetting = vi.fn();
 const mockUpdateSiteSetting = vi.fn();
+const mockListBlockRules = vi.fn();
+const mockCreateBlockRule = vi.fn();
+const mockDeleteBlockRule = vi.fn();
 
 vi.mock("../../api/admin/settings", () => ({
 	getSiteSetting: mockFetchSiteSetting,
 	updateSiteSetting: mockUpdateSiteSetting,
+}));
+
+vi.mock("../../api/admin/comment-block-rules", () => ({
+	listCommentBlockRules: mockListBlockRules,
+	createCommentBlockRule: mockCreateBlockRule,
+	deleteCommentBlockRule: mockDeleteBlockRule,
 }));
 
 vi.mock("../../composables/useSeo", () => ({ useSeo: vi.fn() }));
@@ -46,6 +55,10 @@ async function mountPage() {
 }
 
 describe("Admin Settings page", () => {
+	beforeEach(() => {
+		mockListBlockRules.mockResolvedValue({ items: [], total: 0 });
+	});
+
 	afterEach(() => {
 		vi.clearAllMocks();
 	});
@@ -154,5 +167,139 @@ describe("Admin Settings page", () => {
 		await flushPromises();
 
 		expect(wrapper.text()).not.toContain("设置已保存");
+	});
+
+	it("lists block rules with kind labels and counts", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockListBlockRules.mockResolvedValue({
+			items: [
+				{ id: 1, kind: "keyword", value: "casino", created_at: null },
+				{ id: 2, kind: "domain", value: "spam.example.com", created_at: null },
+			],
+			total: 2,
+		});
+		const wrapper = await mountPage();
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("casino");
+		expect(wrapper.text()).toContain("spam.example.com");
+		expect(wrapper.text()).toContain("关键词");
+		expect(wrapper.text()).toContain("域名");
+		expect(wrapper.text()).toContain("2 条规则");
+	});
+
+	it("adds a block rule from the form", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockCreateBlockRule.mockResolvedValue({
+			id: 5,
+			kind: "domain",
+			value: "spam.example.com",
+			created_at: null,
+		});
+		const wrapper = await mountPage();
+		await flushPromises();
+
+		const form = wrapper.find("form");
+		await form.find("select").setValue("domain");
+		await form.find('input[type="text"]').setValue("  Spam.Example.com ");
+		await form.trigger("submit");
+		await flushPromises();
+
+		expect(mockCreateBlockRule).toHaveBeenCalledWith("domain", "Spam.Example.com");
+		expect(wrapper.text()).toContain("spam.example.com");
+		expect((form.find('input[type="text"]').element as HTMLInputElement).value).toBe("");
+	});
+
+	it("deletes a block rule", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockListBlockRules.mockResolvedValue({
+			items: [{ id: 7, kind: "keyword", value: "casino", created_at: null }],
+			total: 1,
+		});
+		mockDeleteBlockRule.mockResolvedValue(undefined);
+		const wrapper = await mountPage();
+		await flushPromises();
+
+		const ruleList = wrapper.find("ul");
+		await ruleList.find("button").trigger("click");
+		await flushPromises();
+
+		expect(mockDeleteBlockRule).toHaveBeenCalledWith(7);
+		expect(wrapper.text()).not.toContain("casino");
+		expect(wrapper.text()).toContain("暂无过滤规则。");
+	});
+
+	it("shows a load error for the blocklist and retries", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockListBlockRules.mockRejectedValueOnce(new Error("network"));
+		const wrapper = await mountPage();
+		await flushPromises();
+		expect(wrapper.text()).toContain("加载过滤名单失败，请重试。");
+
+		mockListBlockRules.mockResolvedValue({
+			items: [{ id: 1, kind: "keyword", value: "casino", created_at: null }],
+			total: 1,
+		});
+		const retry = wrapper.findAll("button").find((button) => button.text() === "重试");
+		await retry?.trigger("click");
+		await flushPromises();
+
+		expect(wrapper.text()).not.toContain("加载过滤名单失败，请重试。");
+		expect(wrapper.text()).toContain("casino");
+	});
+
+	it("surfaces an add error without clearing the input", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockCreateBlockRule.mockRejectedValue({
+			status: 409,
+			data: { error: { message: "Block rule already exists" } },
+		});
+		const wrapper = await mountPage();
+		await flushPromises();
+
+		const form = wrapper.find("form");
+		const input = form.find('input[type="text"]');
+		await input.setValue("casino");
+		await form.trigger("submit");
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("Block rule already exists");
+		expect(wrapper.find("ul").exists()).toBe(false);
+		expect((input.element as HTMLInputElement).value).toBe("casino");
+	});
+
+	it("surfaces a delete error and keeps the rule", async () => {
+		mockFetchSiteSetting.mockResolvedValue({
+			key: "auto_approve_reader_comments",
+			value: "false",
+		});
+		mockListBlockRules.mockResolvedValue({
+			items: [{ id: 3, kind: "keyword", value: "casino", created_at: null }],
+			total: 1,
+		});
+		mockDeleteBlockRule.mockRejectedValue({ status: 500, data: {} });
+		const wrapper = await mountPage();
+		await flushPromises();
+
+		await wrapper.find("ul").find("button").trigger("click");
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("删除规则失败，请重试。");
+		expect(wrapper.find("ul").text()).toContain("casino");
 	});
 });

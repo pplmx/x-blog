@@ -740,6 +740,7 @@ class BackupRestoreCounts(BaseModel):
     redirects_updated: int = 0
     settings_restored: int = 0
     media_metadata_restored: int = 0
+    block_rules_restored: int = 0
     posts_created: int = 0
     posts_updated: int = 0
     comments_created: int = 0

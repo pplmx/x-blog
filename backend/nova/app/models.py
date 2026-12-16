@@ -519,6 +519,28 @@ class CommentLike(Base):
     __table_args__ = (UniqueConstraint("comment_id", "ip_key", name="uq_comment_likes_comment_ip"),)
 
 
+class CommentBlockRule(Base):
+    """A normalized keyword or domain blocked from public comments.
+
+    Rules are stored in canonical form (see ``app.comment_blocklist``), so the
+    unique (kind, value) pair rejects case-insensitive duplicates at the DB
+    boundary too. Comments matching any rule are stored unapproved for normal
+    moderator review regardless of the verified-reader auto-approve setting.
+    Additive table, no DB-level FK.
+    """
+
+    __tablename__ = "comment_block_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    value: Mapped[str] = mapped_column(String(253), nullable=False)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+
+    __table_args__ = (UniqueConstraint("kind", "value", name="uq_comment_block_rules_kind_value"),)
+
+
 class BookmarkFolder(Base):
     """A reader's bookmark folder/collection.
 

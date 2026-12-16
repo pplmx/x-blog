@@ -1879,6 +1879,11 @@
       "BackupRestoreCounts": {
         "description": "Per-entity created/updated/skipped counts for a JSON snapshot restore.",
         "properties": {
+          "block_rules_restored": {
+            "default": 0,
+            "title": "Block Rules Restored",
+            "type": "integer"
+          },
           "categories": {
             "default": 0,
             "title": "Categories",
@@ -1892,6 +1897,11 @@
           "comments_skipped": {
             "default": 0,
             "title": "Comments Skipped",
+            "type": "integer"
+          },
+          "media_metadata_restored": {
+            "default": 0,
+            "title": "Media Metadata Restored",
             "type": "integer"
           },
           "pages_created": {
@@ -1946,6 +1956,11 @@
       "BackupRestorePreviewResponse": {
         "description": "Read-only restore preview: planned counts plus preservation warnings.",
         "properties": {
+          "block_rules_restored": {
+            "default": 0,
+            "title": "Block Rules Restored",
+            "type": "integer"
+          },
           "categories": {
             "default": 0,
             "title": "Categories",
@@ -1959,6 +1974,11 @@
           "comments_skipped": {
             "default": 0,
             "title": "Comments Skipped",
+            "type": "integer"
+          },
+          "media_metadata_restored": {
+            "default": 0,
+            "title": "Media Metadata Restored",
             "type": "integer"
           },
           "pages_created": {
@@ -2029,6 +2049,14 @@
               "type": "object"
             },
             "title": "Categories",
+            "type": "array"
+          },
+          "comment_block_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comment Block Rules",
             "type": "array"
           },
           "exported_at": {
@@ -3129,6 +3157,92 @@
           "approved"
         ],
         "title": "CommentApproval",
+        "type": "object"
+      },
+      "CommentBlockRule": {
+        "description": "One persisted comment blocklist rule.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "keyword",
+              "domain"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "value"
+        ],
+        "title": "CommentBlockRule",
+        "type": "object"
+      },
+      "CommentBlockRuleCreate": {
+        "description": "Admin body for adding a normalized keyword/domain block rule.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "keyword",
+              "domain"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "CommentBlockRuleCreate",
+        "type": "object"
+      },
+      "CommentBlockRuleListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CommentBlockRule"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CommentBlockRuleListResponse",
         "type": "object"
       },
       "CommentCreate": {
@@ -10858,7 +10972,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, posts by\nslug, comments by (post, import_key). v2 snapshots include\npages/redirects/settings/media metadata; v1 snapshots still restore and\nleave those tables untouched. Returns per-entity\ncreated/updated/skipped/restored counts.",
+        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, block\nrules by (kind, value), posts by slug, comments by (post, import_key). v2\nsnapshots include pages/redirects/settings/media metadata/block rules; v1\nsnapshots still restore and leave those tables untouched. Returns\nper-entity created/updated/skipped/restored counts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {
@@ -11127,6 +11241,169 @@
           }
         ],
         "summary": "Admin Update Category",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/comment-block-rules": {
+      "get": {
+        "description": "List every comment spam block rule (admin only).",
+        "operationId": "admin_list_comment_block_rules_api_admin_comment_block_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentBlockRuleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Comment Block Rules",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Add a keyword/domain rule; duplicates 409, invalid values 422.",
+        "operationId": "admin_create_comment_block_rule_api_admin_comment_block_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentBlockRuleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentBlockRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Comment Block Rule",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/comment-block-rules/{rule_id}": {
+      "delete": {
+        "description": "Remove a comment spam block rule (admin only).",
+        "operationId": "admin_delete_comment_block_rule_api_admin_comment_block_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Delete Comment Block Rule",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "description": "Read one comment spam block rule (admin only).",
+        "operationId": "admin_get_comment_block_rule_api_admin_comment_block_rules__rule_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentBlockRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Get Comment Block Rule",
         "tags": [
           "admin"
         ]

@@ -59,6 +59,10 @@ All three endpoints are superuser-only and rate-limited like the admin export.
       "caption": "Shot from the west ridge"
     }
   ],
+  "comment_block_rules": [
+    { "kind": "keyword", "value": "buy now" },
+    { "kind": "domain", "value": "spam.example.com" }
+  ],
   "posts": [
     {
       "slug": "a-post",
@@ -110,6 +114,7 @@ Collections are sorted deterministically by natural key:
 | Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `created_at`                     |
 | Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                               |
 | Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                |
+| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                           |
 | Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps |
 | Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                        |
 
@@ -130,7 +135,10 @@ image. The following never round-trip and are never emitted:
 
 Restore validates any v2 `site_settings` entry against the same whitelist and
 boolean canonicalizer as the admin settings endpoint; an unknown key or invalid
-value fails the restore with 422.
+value fails the restore with 422. Restore validates v2 `comment_block_rules`
+entries with the same normalization and domain/keyword rules as the admin
+endpoint; invalid or duplicate rules fail the restore with 422 before any
+writes.
 
 ## Restore preview
 
@@ -151,21 +159,26 @@ value fails the restore with 422.
   a mid-import error rolls back all changes, and the full import commits before
   the response is returned.
 - Categories and tags upsert by name; series by slug; pages by slug; slug
-  redirects by `(kind, old_slug)`; site settings by key; posts by slug.
+  redirects by `(kind, old_slug)`; site settings by key; comment block rules by
+  `(kind, value)`; posts by slug.
   Existing posts are updated in place and their tag list is rebuilt to match
-  the snapshot. Existing pages, redirects, and settings are updated in place.
+  the snapshot. Existing pages, redirects, settings, and block rules are
+  updated in place.
 - Media metadata upserts by canonical original upload `url`, so re-importing
   the same snapshot is idempotent. Omitting an existing URL leaves its metadata
   untouched; an entry whose `alt_text` and `caption` are both empty clears it.
   Older v2 snapshots without `media_metadata` restore cleanly and preserve
   existing media metadata; v1 snapshots ignore the section like the other v2
   collections.
+- Comment block rules upsert by `(kind, value)` and are idempotent; omitting a
+  rule leaves existing rules untouched.
 - Comments upsert by `(post, import_key)`, so re-importing the same snapshot is
   idempotent and does not duplicate threads. Parent comments are reconciled
   after all comments are inserted.
 - v1 snapshots remain restorable: omitted `pages`, `slug_redirects`,
-  `site_settings`, and `media_metadata` sections (or v2 keys carried by a v1
-  document) leave those tables untouched, and omitted post or page
+  `site_settings`, `media_metadata`, and `comment_block_rules` sections (or v2
+  keys carried by a v1 document) leave those tables untouched, and omitted
+  post or page
   `language`/`translation_group_key` fields preserve existing values instead of
   silently clearing them.
 - **v2 restore validation happens before partial writes**: page entries require
@@ -177,7 +190,8 @@ value fails the restore with 422.
   use the shared whitelist and boolean canonicalizer. `media_metadata` entries
   require a canonical original upload URL (not a derivative or external URL),
   unique URLs, and trimmed plain-text `alt_text`/`caption` within their length
-  bounds with no NUL/control characters. Legacy categories/tags/
+  bounds with no NUL/control characters; block rules use the shared
+  normalization/validation and reject duplicates. Legacy categories/tags/
   series/posts/comments are also validated for field types, lengths, NULs,
   booleans, numeric counters, and comment-parent cycles before writes. Post
   language and translation-group assignments go through the shared translation
@@ -186,8 +200,8 @@ value fails the restore with 422.
   orphaned singleton group keys after restore. Post lifecycle writes go through
   the shared lifecycle helpers.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
-  comments, 2,000 pages, 20,000 slug redirects, 500 site settings, and 20,000
-  media metadata entries; larger payloads return 422.
+  comments, 2,000 pages, 20,000 slug redirects, 500 site settings, 20,000 media
+  metadata entries, and 500 comment block rules; larger payloads return 422.
 - **No authentication or subscription data round-trips**: admin users, reader
   accounts, password hashes, tokens, and browser push subscriptions are
   excluded from snapshots. Reader-attributed comments restore as anonymous.
@@ -198,11 +212,12 @@ value fails the restore with 422.
 - The restore response returns per-entity counts: `categories`, `tags`,
   `series`, `pages_created`, `pages_updated`, `redirects_created`,
   `redirects_updated`, `settings_restored`, `media_metadata_restored`,
-  `posts_created`, `posts_updated`, `comments_created`, and `comments_skipped`.
-  The admin dashboard summarizes these counts and surfaces validation errors
-  inline. The dashboard previews a selected backup file first, shows the
-  planned counts and warnings, keeps confirmation disabled until preview
-  succeeds, and lets the operator cancel without changing any data.
+  `block_rules_restored`, `posts_created`, `posts_updated`, `comments_created`,
+  and `comments_skipped`. The admin dashboard summarizes these counts and
+  surfaces validation errors inline. The dashboard previews a selected backup
+  file first, shows the planned counts and warnings, keeps confirmation
+  disabled until preview succeeds, and lets the operator cancel without
+  changing any data.
 - **Audit log persistence**: `audit_logs` rows are never part of the snapshot
   and a content restore never deletes them. After a successful restore commits,
   the API appends a `backup.restore` audit event; a media archive restore

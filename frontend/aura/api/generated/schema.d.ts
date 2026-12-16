@@ -177,11 +177,11 @@ export interface paths {
          * @description Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
          *
          *     Categories/tags by name, series by slug, pages by slug, redirects by
-         *     (kind, old_slug), settings by key, media metadata by upload URL, posts by
-         *     slug, comments by (post, import_key). v2 snapshots include
-         *     pages/redirects/settings/media metadata; v1 snapshots still restore and
-         *     leave those tables untouched. Returns per-entity
-         *     created/updated/skipped/restored counts.
+         *     (kind, old_slug), settings by key, media metadata by upload URL, block
+         *     rules by (kind, value), posts by slug, comments by (post, import_key). v2
+         *     snapshots include pages/redirects/settings/media metadata/block rules; v1
+         *     snapshots still restore and leave those tables untouched. Returns
+         *     per-entity created/updated/skipped/restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -244,6 +244,54 @@ export interface paths {
         post?: never;
         /** Admin Delete Category */
         delete: operations["admin_delete_category_api_admin_categories__category_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/comment-block-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin List Comment Block Rules
+         * @description List every comment spam block rule (admin only).
+         */
+        get: operations["admin_list_comment_block_rules_api_admin_comment_block_rules_get"];
+        put?: never;
+        /**
+         * Admin Create Comment Block Rule
+         * @description Add a keyword/domain rule; duplicates 409, invalid values 422.
+         */
+        post: operations["admin_create_comment_block_rule_api_admin_comment_block_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/comment-block-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Get Comment Block Rule
+         * @description Read one comment spam block rule (admin only).
+         */
+        get: operations["admin_get_comment_block_rule_api_admin_comment_block_rules__rule_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Admin Delete Comment Block Rule
+         * @description Remove a comment spam block rule (admin only).
+         */
+        delete: operations["admin_delete_comment_block_rule_api_admin_comment_block_rules__rule_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5590,6 +5638,11 @@ export interface components {
          */
         BackupRestoreCounts: {
             /**
+             * Block Rules Restored
+             * @default 0
+             */
+            block_rules_restored: number;
+            /**
              * Categories
              * @default 0
              */
@@ -5604,6 +5657,11 @@ export interface components {
              * @default 0
              */
             comments_skipped: number;
+            /**
+             * Media Metadata Restored
+             * @default 0
+             */
+            media_metadata_restored: number;
             /**
              * Pages Created
              * @default 0
@@ -5656,6 +5714,11 @@ export interface components {
          */
         BackupRestorePreviewResponse: {
             /**
+             * Block Rules Restored
+             * @default 0
+             */
+            block_rules_restored: number;
+            /**
              * Categories
              * @default 0
              */
@@ -5670,6 +5733,11 @@ export interface components {
              * @default 0
              */
             comments_skipped: number;
+            /**
+             * Media Metadata Restored
+             * @default 0
+             */
+            media_metadata_restored: number;
             /**
              * Pages Created
              * @default 0
@@ -5725,6 +5793,10 @@ export interface components {
         BackupRestoreRequest: {
             /** Categories */
             categories?: {
+                [key: string]: unknown;
+            }[];
+            /** Comment Block Rules */
+            comment_block_rules?: {
                 [key: string]: unknown;
             }[];
             /** Exported At */
@@ -6181,6 +6253,43 @@ export interface components {
         CommentApproval: {
             /** Approved */
             approved: boolean;
+        };
+        /**
+         * CommentBlockRule
+         * @description One persisted comment blocklist rule.
+         */
+        CommentBlockRule: {
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "keyword" | "domain";
+            /** Value */
+            value: string;
+        };
+        /**
+         * CommentBlockRuleCreate
+         * @description Admin body for adding a normalized keyword/domain block rule.
+         */
+        CommentBlockRuleCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "keyword" | "domain";
+            /** Value */
+            value: string;
+        };
+        /** CommentBlockRuleListResponse */
+        CommentBlockRuleListResponse: {
+            /** Items */
+            items: components["schemas"]["CommentBlockRule"][];
+            /** Total */
+            total: number;
         };
         /** CommentCreate */
         CommentCreate: {
@@ -9798,6 +9907,119 @@ export interface operations {
             header?: never;
             path: {
                 category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_comment_block_rules_api_admin_comment_block_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentBlockRuleListResponse"];
+                };
+            };
+        };
+    };
+    admin_create_comment_block_rule_api_admin_comment_block_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentBlockRuleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentBlockRule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_comment_block_rule_api_admin_comment_block_rules__rule_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentBlockRule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_delete_comment_block_rule_api_admin_comment_block_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
             };
             cookie?: never;
         };

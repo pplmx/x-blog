@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
+from app.comment_blocklist import normalize_block_rule_value
 from app.config import ContentLanguage, default_content_language
 from app.database import get_db
 from app.exceptions import AppException
@@ -51,6 +52,7 @@ from app.schemas import (
 )
 from app.services import admin as admin_service
 from app.services import audit as audit_service
+from app.services import comment_blocklist as comment_blocklist_service
 from app.services import markdown_export, markdown_import
 from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
@@ -1769,6 +1771,34 @@ async def admin_reply_comment(
 # A persisted value wins over the env fallback read by the comment-create path;
 # GET returns the effective value for display. Keys are whitelisted so clients
 # can't enumerate or write arbitrary rows (404 for unknown keys).
+class CommentBlockRuleCreate(BaseModel):
+    """Admin body for adding a normalized keyword/domain block rule."""
+
+    kind: Literal["keyword", "domain"]
+    value: Annotated[NonNulStr, Field(min_length=1, max_length=300)]
+
+    @model_validator(mode="after")
+    def _normalize(self) -> CommentBlockRuleCreate:
+        self.value = normalize_block_rule_value(self.kind, self.value)
+        return self
+
+
+class CommentBlockRule(BaseModel):
+    """One persisted comment blocklist rule."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: Literal["keyword", "domain"]
+    value: str
+    created_at: datetime | None = None
+
+
+class CommentBlockRuleListResponse(BaseModel):
+    items: list[CommentBlockRule]
+    total: int
+
+
 class SettingRead(BaseModel):
     key: str
     value: str
@@ -1780,6 +1810,64 @@ class SettingUpdate(BaseModel):
 
 async def _effective_boolean_setting(db: AsyncSession, key: str, env_default: bool) -> bool:
     return await admin_service.boolean_setting(db, key, env_default)
+
+
+@router.get("/comment-block-rules", response_model=CommentBlockRuleListResponse)
+async def admin_list_comment_block_rules(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """List every comment spam block rule (admin only)."""
+    rules = await comment_blocklist_service.list_rules(db)
+    return CommentBlockRuleListResponse(items=rules, total=len(rules))
+
+
+@router.get("/comment-block-rules/{rule_id}", response_model=CommentBlockRule)
+async def admin_get_comment_block_rule(
+    rule_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Read one comment spam block rule (admin only)."""
+    rule = await comment_blocklist_service.get_rule(db, rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Block rule not found")
+    return rule
+
+
+@router.post(
+    "/comment-block-rules",
+    response_model=CommentBlockRule,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_create_comment_block_rule(
+    request: Request,  # noqa: ARG001
+    body: CommentBlockRuleCreate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Add a keyword/domain rule; duplicates 409, invalid values 422."""
+    try:
+        return await comment_blocklist_service.create_rule(db, body.kind, body.value)
+    except AppException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/comment-block-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_delete_comment_block_rule(
+    request: Request,  # noqa: ARG001
+    rule_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Remove a comment spam block rule (admin only)."""
+    if not await comment_blocklist_service.delete_rule(db, rule_id):
+        raise HTTPException(status_code=404, detail="Block rule not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/settings/{key}", response_model=SettingRead)

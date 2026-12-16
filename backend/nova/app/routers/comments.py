@@ -14,6 +14,7 @@ from app.database import get_db
 from app.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_key, limiter
 from app.middleware import get_logger
 from app.schemas import IdInt, NonNulStr, PageInt
+from app.services import comment_blocklist
 from app.services import comments as comments_service
 from app.services.comments import _notify_comment_approved
 from app.webpush import (
@@ -219,15 +220,15 @@ async def create_comment(
         # Best-effort — never fails the create.
         created = await comments_service.create_comment(db, post_id, comment, ip_address, reader=reader)
 
-        # Moderation trust tier: when enabled, a
-        # verified reader's comment (reader_id stamped from the reader JWT)
-        # publishes immediately instead of waiting, firing the same approval
-        # notifications as a moderator approve. The persisted admin setting
-        # (if set) overrides the env fallback so the policy flips at runtime.
-        # Anonymous comments and the flag-off case stay pending and go through
-        # the moderator alert as before.
-        if created.reader_id is not None and await comments_service.boolean_setting(
-            db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS
+        # Blocklist hits stay in the normal pending-moderation queue even when
+        # the verified-reader auto-approve tier is enabled. The response is the
+        # ordinary pending comment (no matched-rule metadata), and an admin
+        # still sees it in the moderation queue. Admin replies and backup
+        # imports do not pass through this route.
+        if (
+            not await comment_blocklist.content_is_blocked(db, created.content)
+            and created.reader_id is not None
+            and await comments_service.boolean_setting(db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS)
         ):
             approved = await comments_service.approve_comment(db, created.id, approved=True)
             if approved is not None:

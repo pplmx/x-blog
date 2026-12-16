@@ -32,6 +32,7 @@ from app.image_validation import MAX_SIZE
 from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS, _notify_comment_approved
 from app.schemas import IdInt, NonNulStr, PageInt
+from app.services import comment_blocklist
 from app.services import reader as reader_service
 from app.services.reader import _delete_avatar_file
 
@@ -2711,8 +2712,10 @@ async def edit_my_comment(
     updated, was_public = await reader_service.update_reader_comment(db, comment_id, current_reader.id, edit.content)
     if not updated:
         raise HTTPException(status_code=404, detail="Comment not found")
-    if updated.reader_id is not None and await reader_service.boolean_setting(
-        db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS
+    if (
+        not await comment_blocklist.content_is_blocked(db, updated.content)
+        and updated.reader_id is not None
+        and await reader_service.boolean_setting(db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS)
     ):
         approved = await reader_service.approve_comment(db, updated.id, approved=True)
         if approved is not None:

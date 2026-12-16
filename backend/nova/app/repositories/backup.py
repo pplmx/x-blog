@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models, schemas
 from app.cache import clear_counter_caches
+from app.comment_blocklist import normalize_block_rule_value
 from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, default_content_language
 from app.media_metadata import (
     MAX_ALT_TEXT_LENGTH,
@@ -195,6 +196,32 @@ def _validated_slug_redirects(
             if start in snapshot_by_kind[kind] or _redirect_map_problem(existing_mapping, start) is None:
                 raise ValueError(f"Slug redirect {problem} detected for kind {kind}: {start}")
     return validated, existing_map
+
+
+def _validated_comment_block_rules(raw_rules: object) -> list[tuple[str, str]]:
+    if not isinstance(raw_rules, list):
+        raise ValueError("comment_block_rules must be a list")
+    seen: set[tuple[str, str]] = set()
+    validated: list[tuple[str, str]] = []
+    for index, item in enumerate(raw_rules):
+        if not isinstance(item, dict):
+            raise ValueError(f"comment_block_rules[{index}] must be an object")
+        kind = item.get("kind")
+        value = item.get("value")
+        if not isinstance(kind, str):
+            raise ValueError(f"comment_block_rules[{index}].kind must be a string")
+        if not isinstance(value, str):
+            raise ValueError(f"comment_block_rules[{index}].value must be a string")
+        try:
+            normalized = normalize_block_rule_value(kind, value)
+        except ValueError as exc:
+            raise ValueError(f"comment_block_rules[{index}] invalid: {exc}") from exc
+        key = (kind, normalized)
+        if key in seen:
+            raise ValueError(f"Duplicate comment block rule in snapshot: {kind}:{normalized}")
+        seen.add(key)
+        validated.append(key)
+    return validated
 
 
 def _validated_site_settings(raw_settings: object) -> list[tuple[str, str]]:
@@ -456,6 +483,18 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         {"url": row.url, "alt_text": row.alt_text, "caption": row.caption}
         for row in list((await db.execute(select(models.MediaMetadata).order_by(models.MediaMetadata.url))).scalars())
     ]
+    comment_block_rules = [
+        {"kind": row.kind, "value": row.value}
+        for row in list(
+            (
+                await db.execute(
+                    select(models.CommentBlockRule).order_by(
+                        models.CommentBlockRule.kind, models.CommentBlockRule.value
+                    )
+                )
+            ).scalars()
+        )
+    ]
     posts_out: list[dict] = []
     for post in list(
         (
@@ -530,6 +569,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "slug_redirects": slug_redirects,
         "site_settings": site_settings,
         "media_metadata": media_metadata,
+        "comment_block_rules": comment_block_rules,
         "posts": posts_out,
     }
 
@@ -546,6 +586,7 @@ class _RestorePlan:
     existing_pages_by_slug: dict[str, models.Page]
     validated_settings: list[tuple[str, str]]
     validated_media_metadata: list[tuple[str, str, str]]
+    validated_comment_block_rules: list[tuple[str, str]]
     prepared_posts: list[tuple[dict, str, str | None]]
     post_by_slug: dict[str, models.Post]
     snapshot_post_slugs: set[str]
@@ -579,6 +620,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "redirects_updated": 0,
         "settings_restored": 0,
         "media_metadata_restored": 0,
+        "block_rules_restored": 0,
         "posts_created": 0,
         "posts_updated": 0,
         "comments_created": 0,
@@ -593,6 +635,9 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug) if is_v2 else []
     validated_settings = _validated_site_settings(payload.get("site_settings", [])) if is_v2 else []
     validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", [])) if is_v2 else []
+    validated_comment_block_rules = (
+        _validated_comment_block_rules(payload.get("comment_block_rules", [])) if is_v2 else []
+    )
     final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
     final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
     for page_in, _created, _updated in validated_pages:
@@ -736,6 +781,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             counts["redirects_created"] += 1
     counts["settings_restored"] = len(validated_settings)
     counts["media_metadata_restored"] = len(validated_media_metadata)
+    counts["block_rules_restored"] = len(validated_comment_block_rules)
 
     known_post_slugs = set(post_by_slug)
     for item, _language, _group_key in prepared_posts:
@@ -789,6 +835,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         existing_pages_by_slug=existing_pages_by_slug,
         validated_settings=validated_settings,
         validated_media_metadata=validated_media_metadata,
+        validated_comment_block_rules=validated_comment_block_rules,
         prepared_posts=prepared_posts,
         post_by_slug=post_by_slug,
         snapshot_post_slugs=snapshot_post_slugs,
@@ -814,8 +861,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     Validation and planned counts come from the same read-only plan the
     preview endpoint uses. Categories/tags upsert by name, series by slug,
     pages by slug, slug redirects by (kind, old_slug), site settings by key,
-    media metadata by upload URL, posts by slug, and comments by
-    (post, import_key). v1 snapshots leave v2-only tables untouched. Raises
+    media metadata by upload URL, comment block rules by (kind, value), posts
+    by slug, and comments by (post, import_key). v1 snapshots leave v2-only
+    tables untouched. Raises
     ``ValueError`` for validation errors or
     invariant conflicts so the route can return 422.
     """
@@ -826,6 +874,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     existing_pages_by_slug = plan.existing_pages_by_slug
     validated_settings = plan.validated_settings
     validated_media_metadata = plan.validated_media_metadata
+    validated_comment_block_rules = plan.validated_comment_block_rules
     prepared_posts = plan.prepared_posts
     post_by_slug = plan.post_by_slug
     validated_redirects = plan.validated_redirects
@@ -954,6 +1003,18 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 else:
                     row.alt_text = alt_text
                     row.caption = caption
+
+        if is_v2:
+            existing_block_rules = {
+                (row.kind, row.value): row
+                for row in list((await db.execute(select(models.CommentBlockRule))).scalars())
+            }
+            for kind, normalized in validated_comment_block_rules:
+                key = (kind, normalized)
+                if key not in existing_block_rules:
+                    rule = models.CommentBlockRule(kind=kind, value=normalized)
+                    db.add(rule)
+                    existing_block_rules[key] = rule
 
         await db.flush()
         if is_v2:
