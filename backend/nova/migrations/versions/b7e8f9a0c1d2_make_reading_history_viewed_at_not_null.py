@@ -20,6 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.execute("DELETE FROM reading_history WHERE viewed_at IS NULL")
     with op.batch_alter_table("reading_history") as batch_op:
         batch_op.alter_column("viewed_at", existing_type=sa.DateTime(), nullable=False)
 
