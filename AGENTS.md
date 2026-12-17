@@ -12,7 +12,7 @@ Workflow notes live in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`,
 
 Monorepo with two apps:
 
-- `backend/nova` — Nova, the FastAPI + SQLAlchemy 2 backend (Python 3.14,
+- `backend/nova` — Nova, the FastAPI + SQLAlchemy 2 backend (Python 3.15,
   managed via `uv`). Source in `app/`; tests in `tests/`; Alembic migrations in
   `migrations/`.
 - `frontend/aura` — Aura, the Nuxt 4 + Vue frontend (pnpm). App in `app/`, e2e

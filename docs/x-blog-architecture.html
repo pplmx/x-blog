@@ -60,7 +60,7 @@
         <h1>X-Blog Architecture</h1>
         <span class="updated">Updated 2026-12</span>
       </div>
-      <p class="subtitle">FastAPI + Nuxt 4 · PostgreSQL 19 · Valkey 8 · Vue 3 · Tailwind CSS · 2k+ backend tests</p>
+      <p class="subtitle">FastAPI + Nuxt 4 · PostgreSQL 19 · Valkey 9 · Vue 3 · Tailwind CSS · 2.5k+ backend tests</p>
     </div>
 
     <div class="diagram-container">
@@ -106,8 +106,8 @@
 
         <rect x="720" y="60" width="340" height="170" rx="8" fill="rgba(6, 78, 59, 0.45)" stroke="#34d399" stroke-width="1.5"/>
         <text x="890" y="86" fill="#34d399" font-size="12" font-weight="600" text-anchor="middle">FastAPI API · uvicorn ×2</text>
-        <text x="890" y="106" fill="#94a3b8" font-size="9" text-anchor="middle">Python 3.14 · SQLAlchemy async · Pydantic v2</text>
-        <text x="890" y="122" fill="#94a3b8" font-size="9" text-anchor="middle">23 routers · JWT auth · per-route rate limits</text>
+        <text x="890" y="106" fill="#94a3b8" font-size="9" text-anchor="middle">Python 3.15 · SQLAlchemy async · Pydantic v2</text>
+        <text x="890" y="122" fill="#94a3b8" font-size="9" text-anchor="middle">29 routers · JWT auth · per-route rate limits</text>
         <text x="890" y="138" fill="#94a3b8" font-size="9" text-anchor="middle">feeds · search · comments · notifications · export</text>
         <text x="890" y="160" fill="#64748b" font-size="8" text-anchor="middle">/health · /metrics (METRICS_TOKEN) · graceful shutdown</text>
         <text x="890" y="176" fill="#64748b" font-size="8" text-anchor="middle">services/ + repositories/ · no live ORM in caches</text>
@@ -121,7 +121,7 @@
         <text x="520" y="382" fill="#64748b" font-size="8" text-anchor="middle">SQLite for dev and tests</text>
 
         <rect x="640" y="300" width="190" height="100" rx="8" fill="rgba(76, 29, 149, 0.25)" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4,3"/>
-        <text x="735" y="326" fill="white" font-size="12" font-weight="600" text-anchor="middle">Valkey 8</text>
+        <text x="735" y="326" fill="white" font-size="12" font-weight="600" text-anchor="middle">Valkey 9</text>
         <text x="735" y="346" fill="#94a3b8" font-size="9" text-anchor="middle">shared rate-limit buckets</text>
         <text x="735" y="362" fill="#94a3b8" font-size="9" text-anchor="middle">cache invalidation pub/sub</text>
         <text x="735" y="382" fill="#64748b" font-size="8" text-anchor="middle">L1 memory + L2 shared cache</text>
@@ -164,7 +164,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-dot emerald"></div>
-          <h3>Backend API (23 routers)</h3>
+          <h3>Backend API (29 routers)</h3>
         </div>
         <ul>
           <li>• posts: CRUD + slug + views/likes + related</li>
@@ -214,7 +214,7 @@
     </div>
 
     <p class="footer">
-      X-Blog · FastAPI 0.165 + Nuxt 4 + Vue 3 + PostgreSQL 19 + Valkey 8 · 2k+ backend tests · uv + pnpm + Docker Compose
+      X-Blog · FastAPI 0.168 + Nuxt 4 + Vue 3 + PostgreSQL 19 + Valkey 9 · 2.5k+ backend tests · uv + pnpm + Docker Compose
     </p>
   </div>
 </body>

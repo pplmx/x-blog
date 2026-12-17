@@ -4,43 +4,9 @@ packages:
 allowBuilds:
   esbuild: true
 
+# Exact versions still inside pnpm 12's 24-hour minimumReleaseAge window.
+# Remove entries after the release ages past 24h; keep this list temporary.
 minimumReleaseAgeExclude:
-  - "@nuxt/cli@4.0.1"
-  - "@nuxt/kit@4.7.1"
-  - "@nuxt/nitro-server@4.7.1"
-  - "@nuxt/schema@4.7.1"
-  - "@nuxt/vite-builder@4.7.1"
-  - "@nuxt/vite-server@4.7.1"
-  - "@vue/content-mapper@4.0.0-alpha.12"
-  - nuxt@4.7.1
-  - tar@8.1.8
-  - vue-router@5.7.1
-  - "@playwright/test@1.66.0"
-  - playwright@1.66.0
-  - playwright-core@1.66.0
-  - typescript@7.1.0-beta || 7.1.1-rc
-  - "@typescript/typescript-aix-ppc64@7.1.1-rc"
-  - "@typescript/typescript-android-arm64@7.1.1-rc"
-  - "@typescript/typescript-darwin-arm64@7.1.1-rc"
-  - "@typescript/typescript-darwin-x64@7.1.1-rc"
-  - "@typescript/typescript-freebsd-arm64@7.1.1-rc"
-  - "@typescript/typescript-freebsd-x64@7.1.1-rc"
-  - "@typescript/typescript-linux-arm64@7.1.1-rc"
-  - "@typescript/typescript-linux-arm@7.1.1-rc"
-  - "@typescript/typescript-linux-loong64@7.1.1-rc"
-  - "@typescript/typescript-linux-mips64el@7.1.1-rc"
-  - "@typescript/typescript-linux-ppc64@7.1.1-rc"
-  - "@typescript/typescript-linux-riscv64@7.1.1-rc"
-  - "@typescript/typescript-linux-s390x@7.1.1-rc"
-  - "@typescript/typescript-linux-x64@7.1.1-rc"
-  - "@typescript/typescript-netbsd-arm64@7.1.1-rc"
-  - "@typescript/typescript-netbsd-x64@7.1.1-rc"
-  - "@typescript/typescript-openbsd-arm64@7.1.1-rc"
-  - "@typescript/typescript-openbsd-x64@7.1.1-rc"
-  - "@typescript/typescript-sunos-x64@7.1.1-rc"
-  - "@typescript/typescript-win32-arm64@7.1.1-rc"
-  - "@typescript/typescript-win32-x64@7.1.1-rc"
-  - "@iconify-json/lucide@1.2.166"
   - "@mermaid-js/core@13.0.0"
   - "@mermaid-js/diagram-agentflow@13.0.0"
   - "@mermaid-js/diagram-architecture@13.0.0"

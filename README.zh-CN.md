@@ -5,7 +5,7 @@
 ![Nuxt](https://img.shields.io/badge/Nuxt-4-0F172A?style=for-the-badge&logo=nuxt)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009989?style=for-the-badge&logo=fastapi)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?style=for-the-badge&logo=typescript)
-![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python)
+![Python](https://img.shields.io/badge/Python-3.15%2B-3776AB?style=for-the-badge&logo=python)
 
 现代化的全栈博客引擎：**FastAPI + SQLAlchemy 2** 后端 + **Nuxt 4 + Vue** 前端，全程由 `just` 驱动。亮点：双语发布与翻译配对、内容运营（预览链接、Markdown 导入 / 导出、批量编辑）、可安装的 PWA（支持离线阅读已收藏文章）、云端同步的读者数据、完整的通知体系，以及一套本地可离线运行的 CI 质量门槛（远程依赖审计由 CI 执行）。
 
@@ -65,7 +65,7 @@
 
 | 工具    | 版本  | 安装方式                              |
 | ------- | ----- | ------------------------------------- |
-| Python  | 3.14+ | [uv](https://github.com/astral-sh/uv) |
+| Python  | 3.15+ | [uv](https://github.com/astral-sh/uv) |
 | Node.js | 26+   | [Node.js](https://nodejs.org/)        |
 | pnpm    | 12+   | `npm install -g pnpm`                 |
 | just    | 1.0+  | [just](https://github.com/casey/just) |
