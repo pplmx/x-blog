@@ -1,6 +1,9 @@
 packages:
   - .
 
+# Vite+ bundles the app with Rolldown, but Nuxt's Nitro server build still has
+# a hard dependency on esbuild (and pnpm 12 rejects unapproved lifecycle
+# scripts). Approve esbuild's postinstall binary validation/hardlink step.
 allowBuilds:
   esbuild: true
 

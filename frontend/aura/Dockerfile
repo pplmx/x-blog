@@ -14,8 +14,10 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# The workspace allow-list runs the approved esbuild postinstall; nuxt prepare
-# is deferred until the builder stage has the full source tree.
+# pnpm-workspace.yaml carries the catalog/overrides that the frozen lockfile
+# validates. --ignore-scripts skips dependency postinstall scripts (esbuild's
+# platform binary still resolves through its optional-dependency package) and
+# defers nuxt prepare until the builder stage has the full source tree.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM base AS builder

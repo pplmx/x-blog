@@ -85,12 +85,18 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
   reproducibility boundary; the resolver is intentionally unpinned.
 - The frontend image installs pnpm explicitly because Node 26 no longer ships
-  corepack. `pnpm-workspace.yaml` is copied so the approved esbuild build runs.
-  The runner starts from Alpine 3.25, refreshes its OS packages, and removes
-  npm/npx: Nitro runs on `node` alone, and npm's bundled `tar` otherwise adds
-  unrelated HIGH advisories to the runtime scan.
-- `--ignore-scripts` avoids `nuxt prepare` before `nuxt.config.ts` exists; the
-  builder stage performs the real build.
+  corepack. `pnpm-workspace.yaml` is copied for the catalog/overrides config
+  that the frozen lockfile validates. The runner starts from Alpine 3.25,
+  refreshes its OS packages, and removes npm/npx: Nitro runs on `node` alone,
+  and npm's bundled `tar` otherwise adds unrelated HIGH advisories to the
+  runtime scan.
+- `--ignore-scripts` skips dependency lifecycle scripts (esbuild's platform
+  binary still resolves through its optional-dependency package) and avoids
+  `nuxt prepare` before `nuxt.config.ts` exists; the builder stage performs the
+  real build.
+- Local installs keep `allowBuilds.esbuild` because pnpm 12 rejects unapproved
+  dependency build scripts and Nitro still depends on esbuild even though Vite+
+  bundles the app with Rolldown.
 - The runner copies Nitro's self-contained `.output`; copying `public/` again
   would duplicate assets. The font file is needed at runtime for OG routes.
 - Containers run as non-root users and expose health checks.
