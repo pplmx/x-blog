@@ -28,6 +28,12 @@ FROM python:3.15.3-slim-trixie AS production
 
 WORKDIR /app
 
+# The base tag is mutable and can lag Debian point/security updates; apply
+# available upgrades so the runtime image passes the Trivy HIGH/CRITICAL gate.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 # The app runs from /app/.venv; the base interpreter's bootstrap pip/setuptools
 # are not used at runtime and only add CVE surface.
 RUN python -m pip uninstall -y pip setuptools wheel || true \
