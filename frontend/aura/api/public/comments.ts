@@ -12,13 +12,7 @@ export type CommentListResponse = Schema<"CommentListResponse">;
 /** Label for a comment flag. */
 export type CommentFlagResult = Schema<"CommentFlagResponse">;
 
-/**
- * Reactive comment thread for setup usage.
- * Uses the backend's GET /api/comments/post/{post_id} endpoint. `sort` lets
- * readers reorder the thread — newest (default), oldest, or most helpful
- * (likes desc) — per. `q` (optional) narrows the thread to
- * comments whose content matches — "search inside this thread".
- */
+/** Reactive comment thread for a post; `sort` orders newest/oldest/likes and `q` searches within the thread. */
 export function useComments(
 	postId: number,
 	page = 1,

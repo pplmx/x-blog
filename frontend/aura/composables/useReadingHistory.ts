@@ -1,16 +1,4 @@
-/**
- * Reading-history source selector + summary.
- *
- * A signed-in reader's Continue-reading trail is server-backed so it follows
- * them across devices; guests keep the client-side localStorage trail
- *. This composable exposes one normalized `history` list
- * (slug/title/viewedAt) from the API when authenticated and from the local
- * trail otherwise, plus `load()`/`clear()` on the active source. For signed-in
- * readers it also loads a `stats` summary (posts read, total reading minutes,
- * last viewed) so /history can render the reading-summary cards. View
- * *recording* stays in the post page: it always updates the local trail and,
- * when signed in, syncs to the server via `recordReaderHistory`.
- */
+/** Unified reading history: server API when signed in, localStorage otherwise; loads summary stats. */
 
 import { computed, ref } from "vue";
 import {

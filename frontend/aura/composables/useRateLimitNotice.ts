@@ -1,18 +1,4 @@
-/**
- * App-wide HTTP 429 rate-limit notice.
- *
- * slowapi returns a technical 429 (`{"detail":"Rate limit exceeded: N per
- * minute"}`) and the pages that surface it show everything from a raw-ish
- * message to a generic network error — a reader posting several comments in a
- * row, searching rapidly, or registering gets no clear "slow down" cue. The
- * transport layer (api/transport.ts) flips this module-level flag on any 429;
- * the RateLimitNotice banner renders the localized message and auto-dismisses.
- *
- * Module reactive singleton (like useRecentlyViewed/useBookmarkSync): one
- * banner reflects the most recent 429 regardless of which page triggered it,
- * and a burst of many 429s collapses into a single visible notice instead of
- * stacking. SSR-safe (never true on the server; 429s only happen client-side).
- */
+/** App-wide, auto-dismissing 429 notice singleton; flipped by the API transport layer. */
 import { ref } from "vue";
 
 /** How long the banner stays visible before auto-dismissing. */

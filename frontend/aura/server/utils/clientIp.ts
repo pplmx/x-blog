@@ -1,38 +1,8 @@
 /**
- * Trust-aware client IP resolution for the frontend's own rate limiters.
- *
- * Mirrors the backend's `client_rate_key` (app/limiter.py): the dynamic cover
- * and OG image endpoints are public, unauthenticated and CPU-heavy, so their
- * per-IP rate limit must key on the REAL client — not the socket peer.
- *
- * Problem: `getRequestIP(event)` with no configured
- * trustProxy returns the immediate TCP peer. In the reverse-proxy deployment
- * (infra/caddy/Caddyfile proxies everything else → the frontend) that peer is
- * the proxy for every request, so every client collapsed into ONE shared
- * rate-limit bucket —
- * one user's burst 429'd the whole site and the per-IP protection was null.
- *
- * This resolver reuses the exact trust-verification model from the backend:
- *
- * * keeps the peer when there is no X-Forwarded-For, or the peer is NOT a
- *   trusted proxy — so a client hitting the frontend directly cannot spoof a
- *   fresh bucket by sending an X-Forwarded-For header;
- * * only when the peer is trusted (``FRONTEND_TRUSTED_PROXIES`` =
- *   comma-separated IPs, or ``*`) uses the leftmost X-Forwarded-For entry,
- *   which is the original client per RFC 7239 — but ONLY when it is a
- *   well-formed IP literal (see ``xffClient`` below).
- *
- * The IP-literal validation is the same hardening the backend applies
- * review: X-Forwarded-For is client-supplied
- * even when the proxy is trusted, so a forged entry (an arbitrary string, a
- * long line, or a ``client:port`` variant) must not become a fresh
- * rate-limit bucket. Without it, a caller behind the trusted proxy could
- * rotate the header value to bypass the image endpoints' per-IP limits — the
- * exact hole the backend closes in ``_xff_client``.
- *
- * `resolveClientIp` is the pure, framework-free core (unit-testable);
- * `clientRateIp(event)` adapts it to an H3 event using the socket peer and the
- * request's X-Forwarded-For header.
+ * Trust-aware client IP resolution for frontend rate limiters. Mirrors
+ * backend `client_rate_key`: use the leftmost X-Forwarded-For entry only when
+ * the peer is a trusted proxy and the value is a valid IP literal; otherwise
+ * use the socket peer.
  */
 import { BlockList, isIP } from "node:net";
 

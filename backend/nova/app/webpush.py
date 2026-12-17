@@ -116,19 +116,10 @@ def push_removed_status(exc: BaseException) -> int | None:
     return status if status in (404, 410) else None
 
 
-# SSRF guard (security review): a push *endpoint* is an attacker-
-# supplied URL the server will later connect to. /api/push/subscribe is
-# unauthenticated and rate-limited.
-#
-# Layer 1 (below, DNS-free so it is deterministic and offline-safe): reject
-# hostnames that are inherently internal literals (localhost, .local, bare
-# private/loopback/... IPs) at BOTH subscribe time and dispatch time — a
-# poisoned row from before the guard is retired without ever being dialled.
-#
-# Layer 2 (in send_push, the authoritative check): resolve the hostname *now*
-# and refuse non-public destinations. Only this catches DNS rebinding — the
-# attacker controls resolution between subscribe and dispatch — so it runs at
-# the point of connection, exactly where the outbound request happens.
+# SSRF guard for attacker-supplied push endpoints:
+# 1. reject internal-literal hostnames at subscribe and dispatch time;
+# 2. resolve DNS at send time and reject non-public addresses (prevents
+#    rebinding between subscribe and dispatch).
 
 # Internal-named hosts never legitimately receive browser pushes: localhost,
 # mDNS (.local), Windows (.localhost) and RFC 6762-style private suffixes.

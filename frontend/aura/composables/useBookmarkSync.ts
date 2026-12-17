@@ -1,23 +1,7 @@
 /**
- * Bridges the localStorage-only bookmark list (useBookmarks) to the cloud
- * bookmarks API.
- *
- * Strategy (merge-friendly, offline-safe):
- *  - While a reader is signed in, every add/remove ALSO mirrors to the cloud
- *    (PUT/DELETE /api/reader/me/bookmarks). If the network request fails we
- *    ignore the error: the local list already changed, and the next merge
- *    (login or page mount) re-conciliates by pushing local up, then adopting
- *    the merged server list as the local truth.
- *  - `mergeLocalToCloud()` is the reconciliation primitive: push every local
- *    bookmark id up (idempotent PUT — no duplicates), then pull the server's
- *    union list down and replace the local list with it. Called on login and
- *    when the /bookmarks page mounts while signed in.
- *
- * The merge is intentionally "local wins for adds, union for deletes after a
- * re-login": a reader who bookmarks while logged out keeps those bookmarks
- * (they get pushed up on the next merge), and a reader who un-bookmarks on
- * another device sees it disappear after their next merge pulls the server
- * list. This is the documented trade-off for a localStorage-first client.
+ * Mirror localStorage bookmarks to the reader cloud API. Signed-in add/remove
+ * writes are best-effort; `mergeLocalToCloud` pushes local ids then adopts the
+ * server union on login/page mount.
  */
 
 import type { ReaderBookmarkItem } from "~~/api/reader/bookmarks";
@@ -34,15 +18,7 @@ function hasReaderToken(): boolean {
 	);
 }
 
-/**
- * The kinds of cloud-sync problems we surface to the reader. Currently only
- * "auth": the stored token is present but no longer accepted (expired/revoked
- * — the backend answers 401; a wrong-audience token answers 403). hasReaderToken
- * checks *presence* only, so without this a dead session would keep presenting
- * "saved to cloud" while the server silently rejects every mirror — and a later
- * merge would pull the never-saved bookmark away. Transient failures
- * (offline, 5xx) deliberately stay silent: the next merge re-conciliates.
- */
+/** Surface dead-session errors to the reader; transient failures stay silent until the next merge. */
 export type SyncIssue = "auth" | null;
 
 /**
@@ -340,17 +316,7 @@ export function useBookmarkSync() {
 		void mirrorDone(postId, done);
 	}
 
-	/**
-	 * Clear every bookmark — local AND cloud when signed in.
-	 *
-	 * The previous ``clearBookmarks()`` wiped only localStorage, so a signed-in
-	 * reader's "Clear all" silently resurrected on the next mount when
-	 * mergeLocalToCloud pulled the server list back down. Offline-safe: if the
-	 * cloud clear fails we keep the local wipe, but the reader must know the
-	 * server copy survived — the next merge would otherwise pull those rows back
-	 * down and undo the clear in front of them. Returns false exactly
-	 * when a cloud copy still exists (guests clear only local, so they get true).
-	 */
+	/** Clear local bookmarks and mirror the clear to the cloud; false if the server copy survived. */
 	async function clearAll(): Promise<boolean> {
 		clearEpoch += 1; // any in-flight merge must not restore what we're wiping
 		clearBookmarks();

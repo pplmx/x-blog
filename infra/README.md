@@ -1,68 +1,34 @@
 # infra/
 
-Deployment-side files that nothing discovers by path — every one of them is
-opened explicitly by CI, by a recipe, or by the server operator. Anything that
-a tool finds implicitly stays where it is (see "What is deliberately not here").
+部署侧、不会被工具按路径自动发现的文件。被工具发现的位置留在原处，见文末。
 
-## Contents
+## 内容
 
-- `caddy/Caddyfile` — the host reverse proxy in front of the composed stack.
-  Not part of `docker-compose.yml`; terminates TLS with ACME and proxies to the
-  backend and frontend containers. `/metrics` is restricted to loopback by
-  default; add the Prometheus source IP there for a remote scrape.
-- `prometheus/xblog-alerts.yml` — alert rules for queue/worker health, request
-  latency, search routing and browser Web Vitals. Load it with `rule_files` in
-  the operator's Prometheus configuration.
-- `grafana/xblog-dashboard.json` — an importable Grafana dashboard for the
-  application, queue, search-route, and web-vitals series. It expects a
-  Prometheus datasource; Grafana itself is operator-managed, not part of the
-  compose stack.
+- `caddy/Caddyfile`：宿主机反向代理（TLS/ACME、静态上传缓存、安全头、代理到后端/前端）。`/metrics` 默认仅允许回环，远程抓取需加入 Prometheus 来源 IP。
+- `prometheus/xblog-alerts.yml`：队列/worker、延迟、搜索路由、Web Vitals 告警规则，由外部 Prometheus 通过 `rule_files` 加载。
+- `grafana/xblog-dashboard.json`：可导入的 Grafana 仪表盘（使用 Prometheus 数据源；Grafana 不在 compose 内）。
 
-The remote half of the deploy (the shell script `.github/workflows/deploy.yml`
-pipes into `sh -s`) deliberately stays inline in that workflow: it has exactly
-one consumer, so a separate file would only add a hop that nothing lints.
+远端部署脚本内联在 `.github/workflows/deploy.yml`，只有一个消费者，无需拆出文件。
 
-## Deploy flow
+## 部署流程
 
-1. `.github/workflows/test.yml` runs the gate on every push.
-2. Automatic deployment is paused: pushing to `main` or tagging a release does
-   not deploy. `.github/workflows/deploy.yml` runs only through an explicit
-   manual `workflow_dispatch` (normally from `main`). It builds both images on
-   GitHub's arm64 runner for `linux/arm64`, pushes them to GHCR by digest, then
-   SSHes to the server. The Ampere A1 target and required server secrets are
-   documented in `docs/deployment-oracle.md`.
-3. On the server, the piped inline script fast-forwards to the deployed SHA,
-   pulls the two images by digest, and runs `docker compose up -d --wait` in
-   `/opt/x-blog` (the repo checkout on the server — the compose file must stay
-   at the repo root because that directory is the deploy working directory).
+1. `test.yml` 在推送时运行全部门槛。
+2. 自动部署已暂停；`deploy.yml` 仅通过 `workflow_dispatch` 手动触发（通常从 `main`），在 GitHub arm64 runner 构建并推送镜像到 GHCR，再 SSH 到服务器按 digest 拉取并启动。
+3. 服务器上的内联脚本 fast-forward 到目标 SHA，在 `/opt/x-blog` 执行 `docker compose up -d --wait`。目标主机与所需 secrets 见 [docs/deployment-oracle.md](../docs/deployment-oracle.md)。
 
-## Checking a change
+## 检查
 
 ```bash
-just caddy-check   # caddy validate --config infra/caddy/Caddyfile
+just caddy-check
 ```
 
-The Caddy config replaces the former `nginx.conf`. One nginx feature has no
-core Caddy equivalent: `proxy_cache` of Nuxt SSR responses (`proxy_cache_valid
-200 1m`). Caddy's `cache` directive is a third-party plugin, so the micro-cache
-is gone; if it is needed back, build Caddy with `xcaddy` and the
-`cache-handler` module and add a `cache` block to the frontend `handle`.
+## 刻意不放在这里
 
-## What is deliberately not here
+路径即契约，移动会破坏工具发现：
 
-Their location is part of their contract, so moving them here would break
-discovery rather than tidy the tree:
+- `.github/workflows/`、`justfile`、`docker-compose.yml`
+- `backend/nova/Dockerfile`、`frontend/aura/Dockerfile` 及各自 `.dockerignore`
+- `ruff.toml`、`pytest.toml`、`ty.toml`、`.coveragerc.toml`
+- `.pre-commit-config.yaml`、`.rumdl.toml`
 
-- `.github/workflows/` — GitHub reads only that path.
-- `justfile` — `just` searches upward from the caller's directory, and the
-  recipes' `cd backend/nova` paths are relative to the justfile itself.
-- `docker-compose.yml` — Compose discovers it in the working directory, and the
-  server runs `docker compose` from the repo root.
-- `backend/nova/Dockerfile`, `frontend/aura/Dockerfile` and their
-  `.dockerignore` files — the build context must be the package directory.
-- `ruff.toml`, `pytest.toml`, `ty.toml`, `.coveragerc.toml` — each tool loads
-  the nearest config walking up from where it runs.
-- `.pre-commit-config.yaml`, `.rumdl.toml` — discovered at the repo root.
-
-New operational scripts (backups, certificate renewal, health probes) belong
-here, not in a package directory.
+新的运维脚本（备份、证书、健康检查）放在 `infra/`，不要放进包目录。

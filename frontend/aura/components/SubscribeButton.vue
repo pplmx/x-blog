@@ -1,16 +1,5 @@
 <script setup lang="ts">
-/**
- * Header button that drives the reader Web Push opt-in.
- *
- * Hidden until we know the browser and backend can support push
- * (PushManager + a configured VAPID public key). From there it toggles
- * subscribe/unsubscribe and reflects the Permission API's blocked state.
- *
- * Reader-aware: a subscription taken while signed in is bound to
- * the reader account, so its tooltip advertises comment-reply notifications;
- * signing in re-stamps an existing (previously anonymous) subscription so
- * reply notifications turn on without requiring a re-subscribe.
- */
+/** Reader Web Push opt-in button; hidden when unsupported and re-binds existing subscriptions after sign-in. */
 const { t } = useLang();
 const { status, init, subscribe, unsubscribe, syncReaderBinding } = usePushSubscription();
 const { isAuthenticated } = useReaderAuth();
@@ -37,23 +26,8 @@ onUnmounted(() => {
 	if (errorTimer) clearTimeout(errorTimer);
 });
 
-// Re-bind an existing (previously anonymous) subscription whenever the reader
-// is signed in AND the browser subscription is detected. Safe no-op when there
-// is none / not subscribed; the backend keeps reader_id on anonymous re-stamp,
-// so logout leaves the browser-level subscription untouched.
-//
-// The combined immediate watch is the fix: an isAuthenticated-only,
-// non-immediate watch left anonymous subscriptions unbound forever —
-//  (a) a reader already signed in on load (stored token) never transitions
-//      false->true, so the re-stamp never ran; and
-//  (b) the re-stamp needs `status === "subscribed"`, which is only known after
-//      the async init() settles, so firing on sign-in alone hit the guard too
-//      early and silently no-oped.
-// Watching both refs (immediate covers the already-set initial state) means the
-// first moment both hold true triggers the bind; redundant firings are harmless
-// — syncBackend subscribe is an endpoint-keyed upsert and syncReaderBinding
-// guards on status itself. Once bound, the reader's new_post opt-out
-// filters this subscription the same way it filters the inbox row.
+// Bind the browser subscription to the signed-in reader once both are ready.
+// Immediate + two-ref watch covers already-signed-in page loads and late init.
 watch(
 	[isAuthenticated, status],
 	([signedIn, currentStatus]) => {

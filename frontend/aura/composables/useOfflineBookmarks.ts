@@ -1,19 +1,4 @@
-/**
- * Bridges the /bookmarks page to the service worker's bookmarked-post offline
- * cache (PWA offline slice). Two jobs:
- *
- *  1. Precache / prune: for a signed-in reader, tell the SW (via postMessage)
- *     to proactively fetch-and-cache their saved posts into the dedicated
- *     `xblog-bookmarks-v1` cache (so a bookmarked post reads offline even if it
- *     was never visited) and to drop a post's cache entry when it is unsaved.
- *  2. Offline indicator: expose which saved posts are currently available
- *     offline by inspecting that same cache, so the /bookmarks rows can render
- *     an "available offline" badge that reflects real cache state.
- *
- * The cache name lives here AND in public/sw.js — keep the two in sync.
- * The cache is origin-scoped, so this page JS can open it and match entries
- * exactly as the SW writes them.
- */
+/** Bridge `/bookmarks` to the service-worker offline cache (`xblog-bookmarks-v1`) for precache/prune and availability badges. */
 import { ref } from "vue";
 import { useBookmarks } from "./useBookmarks";
 

@@ -1,14 +1,4 @@
-/**
- * useArticleHighlights — select-to-highlight inside a post.
- *
- * For a signed-in reader, selecting text within the article shows a "保存摘录"
- * handle; saving persists the passage (plus an optional note) to
- * /api/reader/me/highlights and wraps the passage in the article with a
- * <mark data-highlight>. On load it also fetches the reader's existing
- * highlights for the post and best-effort re-renders them. Unknown/private
- * failures are surfaced inline (non-fatal) — highlighting is an enhancement,
- * never a blocker to reading.
- */
+/** Signed-in reader select-to-highlight: persist excerpts and re-render marks; failures are non-fatal. */
 
 import { onMounted, reactive, ref, watch, type Ref } from "vue";
 

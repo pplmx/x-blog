@@ -1,20 +1,8 @@
-"""Cache-policy middleware: default everything to no-store unless a route opted in.
+"""Default every API response to ``Cache-Control: no-store``.
 
-HTTP has no cacheability default for ``GET``: absent a ``Cache-Control`` header,
-browsers and shared caches may heuristically store a response. That is wrong on
-three classes of API responses:
-
-- **Private/admin data** (``/api/admin/*``): must never reach a shared cache.
-- **Write-on-read counters**: ``POST /api/posts/{id}/view|like`` and the post
-  detail ``GET`` carry live ``views``/``likes``; caching them serves stale
-  counts.
-- **Dynamic content** (search, comments): changes per request without an
-  invalidation signal at the HTTP layer.
-
-The policy is explicit-opt-in: a route that wants caching sets a ``Cache-Control``
-header itself (see routers/conditional.py) and the middleware leaves it
-alone; every other response defaults to ``no-store``. ``setdefault`` preserves
-route-set headers and never fights's conditional-response helper.
+Routes that want caching set their own ``Cache-Control``/ETag (see
+``routers/conditional.py``); the middleware uses ``setdefault`` so it leaves
+explicit headers untouched.
 """
 
 from __future__ import annotations

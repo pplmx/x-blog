@@ -3,19 +3,7 @@ interface FetchErrorResponse {
 	response?: { headers?: { get?: (name: string) => string | null } };
 }
 
-/**
- * Slug-change redirect.
- *
- * The admin editors let an operator re-slug posts, series and static pages;
- * the backend 404s the old URL (contract unchanged) but stamps the canonical
- * target on the response via an `X-Redirect-To` header. Call this right after
- * the page's data fetch resolves: on the server it emits a real 301 +
- * Location — so crawlers and link-shares land on the canonical URL instead of
- * a soft 404 — and on the client (an SPA click on a stale in-app link) it
- * hard-navigates there so the address bar reflects the new slug.
- *
- * Returns the target (or "") so callers can short-circuit.
- */
+/** Follow backend `X-Redirect-To` on a 404: server emits 301, client hard-navigates; returns target or "". */
 export function useSlugRedirect(
 	error:
 		| {

@@ -1,17 +1,5 @@
 <script setup lang="ts">
-/**
- * Public reader profile page (liked-posts tab).
- *
- * A commenter's verified display name links here: display name, join date, and
- * the approved comments they've left on publicly-visible posts, paginated. A
- * reader who opted in (public_likes, /account) gets a second "Liked posts" tab
- * — the first reader-to-reader taste-discovery surface — fed by the
- * public GET /api/readers/{id}/likes and browseable by anyone, no sign-in.
- * Public — no auth gate (unlike the account settings at /account). A 404
- * (unknown/deleted reader) renders a "reader not found" state instead of an
- * empty profile (a profile is only reachable from a comment that carried its
- * id, so a miss is a broken link, not a legitimately empty page).
- */
+/** Public reader profile: comments and opt-in liked/saved posts (public GET endpoints); 404 shows not-found state. */
 import { computed, ref, watch } from "vue";
 import type { PaginationInfo, PostList, PostListResponse } from "~~/api/contracts/shared";
 import {

@@ -1,22 +1,4 @@
-/**
- * Markdown content processing composable for Nuxt.
- *
- * Converts any remaining Markdown (headings, lists, tables, bold, etc.) to HTML
- * using the `marked` library before splitting into segments, so that Markdown
- * content stored by the backend renders correctly. Code blocks, images, math,
- * and mermaid blocks are extracted as segments before Markdown conversion so
- * their internal syntax is not affected by the Markdown-to-HTML step.
- *
- * Segments look like:
- *   { type: 'html',   html: '<p>...</p>' }
- *   { type: 'code',   lang: 'ts', code: '...' }
- *   { type: 'mermaid', code: '...' }
- *   { type: 'math',   formula: '...', displayMode: true }
- *   { type: 'image',  src: '...', alt: '...' }
- *
- * Usage:
- *   const { segments } = useMarkdown(postContent);
- */
+/** Convert post Markdown into typed render segments (`html`/`code`/`mermaid`/`math`/`image`). */
 
 import type { TokenizerAndRendererExtension, Tokens } from "marked";
 import { marked } from "marked";
@@ -500,26 +482,7 @@ function attrValue(attrs: string, name: string): string | null {
 	return m ? (m[2] ?? m[3] ?? "") : null;
 }
 
-/**
- * Harden links/images in sanitized HTML without touching their URLs.
- *
- * Sanitization strips dangerous content but leaves authored markup as-is, so a
- * post/comment link out to the web opens in the SAME tab and raw `<img>` tags
- * can render with no alt text. This serialized pass — no DOM, so it
- * works under SSR and on the regex-fallback path alike — upgrades the output:
- *
- *   - absolute http(s) ``<a>`` links get ``target="_blank"`` and
- *     ``rel="noopener noreferrer"`` (merging with, and deduping against, any
- *     existing rel) so external links open in a fresh tab without granting the
- *     destination a ``window.opener`` (tabnabbing);
- *   - relative/internal/``mailto:`` links, href-less anchors, and any link
- *     where the author already set a target are left untouched;
- *   - ``<img>`` with no alt attribute gets ``alt=""`` (decorative), matching
- *     how MarkdownContent marks its extracted image segments.
- *
- * It only ADDS attributes and never rewrites a URL, so it cannot reintroduce a
- * scheme the sanitizer already nulled.
- */
+/** Add safe external-link attributes and empty `alt` on images; never rewrites URLs. */
 export function addSafeLinkAttrs(html: string): string {
 	return html
 		.replace(/<a\b([^>]*)>/gi, (match, attrs: string) => {
@@ -564,20 +527,8 @@ headingRenderer.heading = function (token: { tokens: unknown[]; depth: number })
 	return `<h${token.depth} id="${uniqueHeadingId(text)}">${html}</h${token.depth}>`;
 };
 
-// --- GFM inline footnotes ---
-//
-// marked v16 has no footnote support, so an author's `[^1]`/`[^1]: ...`
-// citation markers rendered as LITERAL text in the post body, print route,
-// admin preview and (backend) RSS feeds. Two extensions fix every surface at
-// once: an inline tokenizer emits a `<sup>` reference that jumps down to the
-// definition list; a block tokenizer collects the `[^label]: source` lines and
-// renders them as a backlinked ordered list. Registered before any reference
-// syntax is resolved so `[^1]: ` is consumed as a footnote definition rather
-// than a markdown link-reference (the GFM footnote == link-ref ambiguity).
-//
-// The definition body is passed back through marked (parseInline) so common
-// inline markdown (bold, links) keeps working inside a footnote. Labels can be
-// any non-whitespace `\S+` string like GFM (numeric 1/2/3 or word labels).
+// GFM footnotes: `[^label]` references and `[^label]: ...` definitions rendered
+// as a backlinked list (registered before link-reference parsing).
 const FOOTNOTE_CONTAINER_CLASS = "footnotes";
 
 interface FootnoteDefinition {
@@ -664,23 +615,7 @@ marked.use({
 	extensions: [inlineFootnoteExtension, blockFootnoteExtension],
 });
 
-/**
- * Convert remaining Markdown (headings, lists, tables, bold, etc.) to HTML.
- * Uses `marked` which is imported statically (available for synchronous use).
- *
- * HTML comments pass through marked verbatim (inline and as blocks) — confirmed
- * by test ("preserves HTML comments through the markdown pipeline"). The old
- * "wrap comments in a placeholder so marked doesn't touch them" wrapper was
- * dead for years: its placeholder constant was an empty string, so both
- * replaces were no-ops. Removed rather than resurrected, since a NUL-wrap would
- * have shoved comments inside <p> instead of letting them stay block-level.
- *
- * NOTE: this helper does NOT reset the duplicate-heading counter — ownership
- * lives with the document-level caller. `useMarkdown` resets once per post so
- * ids stay globally unique ACROSS its html segments (else the same heading text
- * in two segments collides on duplicated DOM ids and TOC anchors); the
- * standalone `markdownToHtml` resets at its own entry. (TOC-anchor bug)
- */
+/** Convert remaining Markdown to HTML; the caller owns heading id state. */
 function convertMarkdownToHtml(md: string): string {
 	try {
 		return wrapTables(String(marked.parse(md)));
@@ -689,18 +624,7 @@ function convertMarkdownToHtml(md: string): string {
 	}
 }
 
-/**
- * Wrap GFM tables in a horizontally scrollable container.
- *
- * A wide table (6+ columns, long identifiers) cannot shrink below its content
- * width, so un-wrapped it either squashes cells to unreadable or spills past
- * the article column on phones. The wrapper gives the browser a scroll port
- * scoped to the table instead of the page. Wrapping happens here, in the
- * pipeline, so SSR output is already wrapped and there is no layout flash on
- * hydration. The pattern is a single non-nested replace: marked never emits
- * nested tables, and a raw-HTML table arrives as an `html` segment that this
- * function does not see.
- */
+/** Wrap GFM tables in a horizontal scroll container for narrow screens. */
 function wrapTables(html: string): string {
 	if (!html.includes("<table")) return html;
 	return html
@@ -708,12 +632,7 @@ function wrapTables(html: string): string {
 		.replace(/<\/table>/g, "$&</div>");
 }
 
-/**
- * Convert whole Markdown to HTML using the same heading renderer that
- * `useMarkdown` uses, so rendered headings carry the exact `id` values
- * `extractToc` computes. Feed this HTML to `extractToc` (or render it) so TOC
- * anchors resolve to real heading elements.
- */
+/** Whole-document Markdown→HTML with fresh heading ids matching `extractToc`. */
 export function markdownToHtml(md: string): string {
 	// Standalone whole-document conversion: reset the shared heading counter so
 	// the emitted ids are unique across the entire document (previous document's
@@ -722,21 +641,8 @@ export function markdownToHtml(md: string): string {
 	return convertMarkdownToHtml(md);
 }
 
-/**
- * Render comment content as sanitized HTML.
- *
- * Comments reuse the post pipeline (marked) with ``breaks: true`` so single
- * newlines become ``<br>`` (comment prose is line-broken like the old
- * ``whitespace-pre-wrap`` text, unlike post prose). The result is ALWAYS piped
- * through ``sanitizeHtml`` — DOMPurify once loaded, the always-on regex
- * fallback beforehand — so a ``<script>``/event-handler comment can never
- * execute regardless of render timing.
- */
-// Comment bodies are rendered from the template on every reactive update of
-// the list (opening the lightbox, toggling a reply form, ...), and marked +
-// the sanitizer are the expensive part. A bounded LRU keeps the last 256
-// rendered bodies; the key includes the sanitizer generation because the
-// regex fallback and DOMPurify produce different (but both safe) HTML.
+/** Render comment Markdown (GFM line breaks) through the always-on sanitizer. */
+// Bounded LRU keyed by sanitizer generation + Markdown.
 const COMMENT_HTML_CACHE_LIMIT = 256;
 const commentHtmlCache = new Map<string, string>();
 

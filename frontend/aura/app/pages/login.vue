@@ -1,11 +1,4 @@
-<!--
-  Reader login / register.
-
-  A single page toggling between sign-in and sign-up for reader accounts —
-  the identity layer for cloud-synced bookmarks. Credentials are sent to
-  /api/reader/login | /api/reader/register; the returned reader JWT is stored
-  by useReaderAuth (distinct from admin auth).
--->
+<!-- Reader login/register; credentials go to /api/reader/{login,register}, JWT stored by useReaderAuth. -->
 <script setup lang="ts">
 import { ref } from "vue";
 
@@ -45,22 +38,7 @@ const twoFactorStep = ref(false);
 const mfaToken = ref("");
 const totpCode = ref("");
 
-/**
- * Turn a failed reader-auth call into a reader-presentable message. The api
- * layer (`command`) rethrows ofetch errors whose `.message` is the technical
- * "[POST] \"…\": 401 …" string — never show that (same rule as the comment
- * form).
- *
- * The reader-auth composables rethrow failures as a plain Error whose
- * `.message` is apiErrorMessage's output (backend envelope text or a safe
- * fallback) with the HTTP status preserved on `statusCode`. The backend is
- * deliberately anti-oracle: a wrong email/password and a bad authenticator
- * code are BOTH one indistinguishable 401 (reader.py) — so a 401 is
- * the signal to map to the localized credentials line; a duplicate registration
- * is the one 400. Everything else falls back to the backend's human envelope,
- * then any non-technical `.message` (a 429/5xx carries meaning), then a
- * generic network line.
- */
+/** Map 401 to localized credentials/2FA text; other errors fall back to backend envelope or generic message. */
 function readerAuthErrorMessage(e: unknown): string {
 	const status = (e as { statusCode?: number })?.statusCode ?? (e as { status?: number })?.status;
 	if (status === 401) {

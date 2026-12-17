@@ -1,17 +1,5 @@
 <script setup lang="ts">
-/**
- * Inline series-follow control.
- *
- * Attaches to the in-series nav box on the post page so a signed-in reader can
- * follow/unfollow the current series and toggle its new-part notifications in
- * place — the same discoverability gap closed for tags, but for series
- * (which only had a follow surface on /series/[slug]). Renders nothing for
- * guests. Follow state is loaded through the imperative getReaderSeriesFollows
- * seam ($fetch — a lifecycle-hook useFetch never sends).
- * Dead-session 401s drop the expired token and offer the sign-in prompt
- * instead of a misleading "failed" bubble (guard, mirrors the
- * /series page follow block).
- */
+/** Inline follow + notification toggle for the current series (signed-in readers only). */
 import { ref, watch } from "vue";
 import {
 	followReaderSeries,

@@ -1,34 +1,4 @@
-/**
- * SEO composable for X-Blog.
- *
- * Centralizes site-wide SEO configuration, canonical URL generation,
- * complete meta tag assembly, and JSON-LD structured data helpers.
- *
- * Usage in a page's <script setup>:
- *   useSeo({
- *     title: "My Post",
- *     description: "Post excerpt...",
- *     path: "/posts/my-post",
- *   });
- *
- *   // With article structured data:
- *   useSeo({
- *     title: "My Post",
- *     description: "Post excerpt...",
- *     path: "/posts/my-post",
- *     image: "https://example.com/og.png",
- *     article: {
- *       datePublished: "2024-01-01T00:00:00Z",
- *       dateModified: "2024-01-02T00:00:00Z",
- *       author: "X-Blog",
- *       section: "Tech",
- *       tags: ["React", "TypeScript"],
- *     },
- *   });
- *
- *   // For a blog post (accepts the Post object from useApi):
- *   usePostSeo(post);
- */
+/** Site-wide SEO meta, canonical URLs, and JSON-LD helpers (see `useSeo` / `usePostSeo`). */
 
 import { effectivePublishTs, toIsoUtc } from "./apiDate";
 
@@ -300,25 +270,7 @@ export function useSiteUrl(): string {
 	return url && url.length > 0 ? url : DEFAULT_SITE_URL;
 }
 
-/**
- * Apply complete SEO metadata via useHead.
- *
- * Accepts either a static SeoOptions object or a getter `() => SeoOptions`.
- * When a getter is supplied it is evaluated reactively inside a computed, so
- * SPA navigation that only changes route.query (e.g. /tags?tag_id=1 →
- * ?tag_id=2) updates <title>/meta without re-mounting the page component.
- *
- * Generates:
- * - <title> and <meta name="description">
- * - OpenGraph tags (og:title, og:description, og:type, og:site_name, og:image, og:url, og:locale)
- * - Twitter Card tags (twitter:card, twitter:title, twitter:description,
- *   twitter:image, twitter:image:alt, twitter:site)
- * - <link rel="canonical">
- * - robots meta "noindex, follow" (when noindex is true)
- * - JSON-LD BlogPosting script (when article metadata is provided)
- *
- * All values fall back to siteConfig defaults when not provided.
- */
+/** Apply SEO meta/OG/Twitter/canonical/JSON-LD via `useHead`; accepts a getter for reactive updates. */
 export function useSeo(options: SeoOptions | (() => SeoOptions)): void {
 	// Resolve the Nuxt-context value (useRuntimeConfig) eagerly during setup:
 	// useHead evaluates its argument lazily outside the component setup scope,

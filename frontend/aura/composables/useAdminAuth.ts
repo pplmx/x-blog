@@ -1,18 +1,4 @@
-/**
- * Admin authentication composable for Nuxt.
- *
- * Manages admin authentication state using localStorage for token persistence.
- * Mirrors the Next.js `auth-context.tsx` pattern but using Vue 3 composables.
- *
- * Usage:
- *   const { isAuthenticated, login, logout } = useAdminAuth();
- *
- * On the server side (SSR), returns a default unauthenticated state.
- * On the client, checks localStorage for the admin token AND its JWT `exp` —
- * a session that has expired (backend `JWT_EXPIRE_DAYS`, default 1 day) reads
- * as logged-out so the admin layout's guard redirects to /admin/login instead
- * of a persistent semi-authed state where every call 401s.
- */
+/** Admin auth state backed by `localStorage`; SSR returns unauthenticated and expired JWT `exp` reads as logged out. */
 
 const ADMIN_TOKEN_KEY = "admin_token";
 
@@ -95,21 +81,7 @@ export function useAdminAuth() {
 		}
 	};
 
-	/**
-	 * Uniform reaction to a 401 from an admin endpoint (expired token the client
-	 * clock hadn't flagged, a password change / token_version bump, or clock
-	 * skew): drop the stale session and hard-redirect to /admin/login — same
-	 * rationale as the layout gate, where a SPA navigateTo to a page sharing the
-	 * 'admin' layout can leave the slot blank. Pages that surface a 401 also
-	 * call this instead of rendering a misleading generic error.
-	 *
-	 * Passing `returnTo` (an internal admin path, e.g. the post editor URL) makes
-	 * the login page land the operator back WHERE they were — an autosave 401
-	 * mid-draft otherwise dumped them on the bare posts list regardless of what
-	 * they were editing, a jarring context loss that read as "my work vanished"
-	 *. Only internal admin paths are accepted (same guard login.vue
-	 * applies); anything else falls back to the plain login URL.
-	 */
+	/** Drop the stale admin session on 401 and hard-redirect to login, preserving an internal `returnTo` path. */
 	const handleAdminUnauthorized = (returnTo?: string): void => {
 		if (hasLocalStorage()) {
 			localStorage.removeItem(ADMIN_TOKEN_KEY);

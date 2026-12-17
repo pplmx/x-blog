@@ -1,17 +1,4 @@
-/**
- * Shared unread-notification badge state.
- *
- * The nav unread badge (default.vue) and the /notifications inbox used to keep
- * their own local unread counts, so marking notifications read on the inbox
- * page never updated the nav badge until a full page reload. This module-level
- * singleton (same pattern as useReaderAuth / useBookmarks) owns the badge count
- * so any page can refresh it after a read action, and the layout can keep it
- * fresh with a light poll — the default.vue comment already promised "polled",
- * but the original implementation only fetched once on mount.
- *
- * Guests are a no-op (the badge is reader-only): refresh() resets the count to
- * 0, and startPolling() declines to schedule anything.
- */
+/** Shared unread-notification badge singleton (reader-only); refreshes after read actions and light polling. */
 
 import { ref } from "vue";
 import { getReaderNotifications } from "~~/api/reader/notifications";

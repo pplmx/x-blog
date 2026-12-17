@@ -1,18 +1,7 @@
 import { type Ref, ref, watch } from "vue";
 import { detectBrowserLocale, type Locale, type LocaleOption, locales, translate } from "./i18n";
 
-/**
- * Reactive, SSR-safe i18n wrapper around the pure core (composables/i18n.ts).
- *
- * The locale lives in a Nuxt `useState`-backed singleton so it is shared by
- * every component that calls `useLang()` (a switcher click re-renders the
- * whole tree) yet stays per-request isolated on the server. Falls back to a
- * plain module-scoped ref in vitest (no Node `useState` present).
- *
- * SSR-safe: the initial locale comes from the `lang` cookie so server HTML
- * matches client preference (no flash). Persistent + auto-detect on first
- * visit (no cookie). `<html lang>` is synced in app.vue.
- */
+/** Reactive SSR-safe locale state: `lang` cookie (no flash), persistent, auto-detects on first visit. */
 const STATE_KEY = "xblog.lang";
 
 const canUseNuxt = (): boolean => typeof useState === "function" && typeof useCookie === "function";

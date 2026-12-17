@@ -1,23 +1,6 @@
 /**
- * Nonce-based Content-Security-Policy helper for the SSR HTML response
- *.
- *
- * Nuxt 4 removed the `csp` config option, so the policy is emitted manually: a
- * per-request nonce is attached to every inline `<script>` the renderer
- * produces (importmap, theme bootstrap, JSON-LD, Nuxt payload) and the header
- * is set by the nitro plugin that consumes these helpers.
- *
- * Security posture:
- * - `script-src 'self' 'nonce-…'` — no `'unsafe-inline'`. Inline scripts only
- *   run with the per-request nonce; same-origin Vite bundles load via
- *   `script-src 'self'`.
- * - `style-src 'self' 'unsafe-inline'` — required by KaTeX/Mermaid, which
- *   inject `<style>` tags and `style=""` attributes at runtime in the browser.
- *   Inline styles are a lower risk class than inline scripts (no script
- * execution), so this is accepted per.
- * - All script/css assets are same-origin Vite bundles — there are no
- *   third-party CDN scripts to protect with SRI, so SRI is intentionally out
- * of scope for this policy (null threat model, recorded).
+ * Nonce-based CSP helper for SSR HTML: attach a per-request nonce to every
+ * inline `<script>` while leaving `src`/existing-nonce tags untouched.
  */
 
 /** Matches every opening `<script>` tag; the attribute check is per-tag so `data-src` is not mistaken for `src`. */

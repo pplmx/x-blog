@@ -45,20 +45,8 @@ useHead(() => {
 	};
 });
 
-// Site-default URL-dependent head tags. The nuxt.config global head is baked
-// at image BUILD time — when NUXT_SITE_URL is unset there (docker-compose only
-// sets it at container runtime) the fallback "http://localhost:3000" got baked
-// into every deployed page's og:url / og:image / WebSite JSON-LD, so crawlers
-// resolved share cards to the dev origin. These tags therefore resolve from
-// the runtime site URL (useSiteUrl → runtimeConfig.public.siteUrl).
-// Per-page useSeo() entries take precedence for the same keys (component head
-// wins over the app root), so specific pages still override the site default.
-//
-// The site URL is resolved EAGERLY here, not inside the useHead argument:
-// unhead resolves head inputs lazily during renderSSRHead, OUTSIDE the Nuxt
-// instance context — calling useRuntimeConfig in the getter throws NUXT_E1001
-// (same constraint documented at useSeo.ts's useSiteUrl usage). The URL is a
-// per-deployment constant, so an eager capture per request is correct.
+// Resolve URL-dependent head tags from runtime siteUrl (nuxt.config head is
+// build-time). Capture eagerly: unhead runs getters outside Nuxt context.
 const siteUrl = useSiteUrl();
 useHead({
 	meta: [

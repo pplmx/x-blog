@@ -1,79 +1,36 @@
 # Code-reduction audit
 
-The request was to delete half the codebase without breaking anything. This
-document records what is actually removable, what was removed, and why the
-50% target is not compatible with the second half of that sentence.
+> **Historical snapshot (2026-12-16).** Records the one-time review of a
+> "delete half the codebase" request. Exact line counts are deliberately not
+> maintained here because they drift with every feature; measure any revision
+> with `git ls-files -z -- <paths> | xargs -0 cat | wc -l`.
 
-> **Historical snapshot (2026-12-16).** Exact line counts are deliberately not
-> maintained here: they drift with every feature change and are easy to misread
-> as current metrics. To measure a revision, run
-> `git ls-files -z -- <paths> | xargs -0 cat | wc -l`.
+## Conclusion
 
-## Measurements
+A 50% cut cannot preserve behavior: the coverage gate requires most
+application code to be exercised by tests, and the largest removable pieces are
+whole product surfaces, not dead code. Verified-dead cleanup was small:
+`shared_cache.clear_l1`, unused exports, the unused `CONTENT_LANGUAGES`
+constant, and a dead type-only test file.
 
-The 2026-12-16 audit found substantial tracked volume across the backend,
-tests, frontend source, generated contracts, migrations, and locales. The
-conclusion below depends on the app behavior and coverage gate, not on a line
-count snapshot, so those numbers are not repeated here.
+## Why dead-code removal is small
 
-## Dead-code scans (2026-12-16)
+- `vulture --min-confidence 100` over `backend/nova/app` reports one false
+  positive: `HTMLParser.handle_decl`'s required parameter name. At 60%, the
+  remaining hits are framework entry points, Pydantic validators, SQLAlchemy
+  fields, ASGI hooks, and test-used cache helpers.
+- Frontend `knip` exceptions remain legitimate: `public/sw.js` (registered by
+  the SW plugin), Tailwind/PostCSS tooling read by `nuxt.config.ts`,
+  `@iconify-json/lucide` read by the icon generator, `h3` provided by Nuxt,
+  and generated schema types. Prior passes removed unused deps/exports and
+  dead tests; behavior was preserved.
+- `app/models.py` is imported by routers, repositories, services, migrations
+  and tests; generated OpenAPI/TS files are build artifacts checked by
+  `just api-check`. Neither is removable.
 
-- `uv tool run --offline vulture app --min-confidence 100` over
-  `backend/nova/app`: **one** hit, the required `HTMLParser.handle_decl`
-  parameter `decl` (`app/routers/rss.py`). It cannot be renamed to `_decl`:
-  `ty` enforces the base class's keyword name (LSP), so the method and
-  parameter stay and the hit is a known false positive.
-- The lower-confidence `vulture` pass (60%) has no other verified-dead symbol.
-  Its remaining hits are FastAPI route handlers (reached through decorators),
-  Pydantic validators/`model_config`, SQLAlchemy columns/attributes, ASGI
-  middleware and exception handlers, and `app.cache.clear_upload_refs_cache`
-  (called by the test fixture; the `clear_*` cache helpers stay deliberately).
-- Verified-dead code removed in this pass: `shared_cache.clear_l1` (unused
-  helper), the unused `CONTENT_LANGUAGES` frontend constant, and eleven
-  unnecessary `export` markers on internal-only symbols added in 0.3/0.4.
-- `knip` could not be rerun offline in this isolated worktree: `node_modules`
-  is absent and the `knip` package/tarballs are not in the local pnpm store.
-  Instead, an export-reference scan over every symbol added in `v0.2.0..v0.4.0`
-  found the dead/unexported items above. No runtime dependency was added by
-  0.3/0.4 (only version bumps), so there is nothing new to drop there.
-- The previously documented `knip` exceptions still stand: `public/sw.js`
-  (registered dynamically by the service-worker plugin),
-  `@tailwindcss/postcss`/`autoprefixer`/`postcss-import` (read by
-  `nuxt.config.ts`), `@iconify-json/lucide` (read by
-  `scripts/generate-lucide-icons.mjs`), `h3` (provided by Nuxt), and generated
-  schema namespace types. The dead type-only test
-  (`tests/nuxt/api/transport.types.ts`) and unused `useReaderLikes` hook remain
-  removed from the earlier pass.
-- No app module is unreachable: every file under `app/` is imported by a
-  runtime entry point (`app.main`, `app.worker`), invoked as a `python -m`
-  command (`app.digest_cli`, `app.worker_health`), or exercised by a migration
-  or test.
+## Retirement slices (product decision, not refactor)
 
-## Legacy cache fallback removal (2026-12-16)
-
-`invalidate_from_peer` now accepts only the versioned JSON payload
-`{"scope": <str>, "versions": {<namespace>: <token>}}` with a versions map of
-string tokens (which may be empty for local-only namespaces such as
-`upload_refs`). Malformed payloads and legacy scope-only messages (plain
-`"posts"`, `"*"`, or JSON without `versions`) are ignored without clearing
-any cache or resetting local version tokens. The helper
-`shared_cache.reset_local_versions` existed only for that fallback and is
-deleted; `clear_*` helpers are preserved.
-
-## Previous frontend pass (2026-12-12)
-
-The earlier dead-code change removed four dependencies with no source/config
-references (`class-variance-authority`, `clsx`, `@testing-library/vue`,
-`globals`), ten unused type aliases plus one re-export, and fourteen
-unnecessary `export` markers; `knip` still listed the config/generator/
-generated-contract false positives noted above. No runtime/UI behavior was
-removed by that pass.
-
-## Retirement slices (for a product decision)
-
-If the 50% target is a product-scope instruction, the largest removable
-slices are feature surfaces, not dead code; boundaries overlap and are not
-additive:
+If the 50% target is a scope instruction, the candidates are whole features:
 
 - Admin console
 - Reader accounts/auth
@@ -83,43 +40,14 @@ additive:
 - Search
 - Uploads/media
 
-Together these cover the blog's account, discussion, distribution and discovery
-surfaces. Reaching 50% requires deleting core plumbing (models, repositories,
-the generated contract) or most of the remaining product as well. Sizes are not
-tracked here because they move with every feature change.
+Retiring these removes accounts, discussion, distribution, and discovery;
+reaching 50% also requires deleting core plumbing. Options are to retire a
+named feature end-to-end (routes, UI, migrations, tests, docs), keep behavior
+and remove only verified-dead code, or gate rarely used features behind a
+build flag (reduces shipped bundle, not repository size).
 
-## Why 50% cannot be removed "without breaking anything"
-
-The repository enforces **80% line coverage** on both applications
-(`backend/nova/.coveragerc.toml` + `--cov-fail-under=80`, and
-`frontend/aura/vite.config.ts` thresholds 80/80/80/80). That establishes a
-hard upper bound: at most ~20% of application lines are not executed by the
-suites, and unexecuted is not the same as dead (error paths and platform
-branches are intentionally untested locally). Deleting 50% would therefore
-delete at least **30 percentage points of behavior that the suites
-exercise**.
-
-Concrete counterexamples:
-
-- `app/models.py` is imported by the routers, repositories, services,
-  migrations and tests; removing it fails collection before a single request
-  runs.
-- `app/routers/search.py` is three public endpoints and dozens of contract
-  tests; removing it changes the API, so the OpenAPI drift gate and the
-  frontend contract both fail.
-- The generated OpenAPI/TS files are build artifacts, not optional code:
-  deleting them breaks the frontend type gate and `api-check`.
-
-A 50% cut is a **product-scope** decision (drop search, comments, reader
-accounts, 2FA, push, newsletter, etc.), not a refactor. It requires an explicit
-feature-retirement list from the owner. The honest options are:
-
-1. Retire a named feature end to end (routes, UI, migrations, tests, docs) —
-   each such retirement is reviewable and measurable.
-2. Keep all behavior and delete only verified-dead code, as done above.
-3. Move rarely used features behind a build flag, which reduces the shipped
-   bundle but not the repository line count.
-
-This change takes option 2. The safe deletion is limited to verified-dead
-helpers, unused exports, and one dead test file; claiming more would be
-deleting live behavior.
+Also recorded here: legacy cache invalidation payload fallback was removed;
+`invalidate_from_peer` now accepts only the versioned JSON shape, and
+`shared_cache.reset_local_versions` was deleted. Prior frontend cleanup on
+2026-12-12 removed unused dependencies/exports and dead tests with no
+runtime/UI behavior change.

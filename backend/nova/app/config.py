@@ -11,18 +11,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ContentLanguage = Literal["zh", "en"]
 SUPPORTED_CONTENT_LANGUAGES: tuple[str, ...] = ("zh", "en")
 
-# Single env-config point: load.env INTO the process
-# environment so the direct os.getenv readers agree with pydantic-settings.
-# Settings reads .env itself, but pydantic-settings does NOT export those
-# values to os.environ — so is_development() (APP_ENV) and emailer._is_en_site()
-# (SITE_LANGUAGE) silently read nothing when a value lives only in .env,
-# crashing dev startup (no JWT fallback key) and producing English RSS/Atom
-# but Chinese email copy (or vice versa). load_dotenv() with its default
-# override=False imports .env values and never clobbers an already-set process
-# var, so process-env deployments and monkeypatch.setenv tests are unchanged.
-# The explicit path mirrors pydantic's env_file=".env" (CWD-relative); the
-# bare no-arg form would call find_dotenv(), which walks the call stack and
-# asserts when spawned from stdin/without a file frame.
+# Export .env values into os.environ too so direct os.getenv readers agree
+# with pydantic-settings (override=False keeps real process env/tests intact).
 load_dotenv(Path.cwd() / ".env")
 
 

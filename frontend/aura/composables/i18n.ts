@@ -1,18 +1,4 @@
-/**
- * Pure, Nuxt-free i18n core.
- *
- * Holds the locale type, bundle loading/merging, and the pure translation
- * lookup. No Nuxt `#imports` here so it is directly unit-testable in vitest.
- * `useLang()` (composables/useLang.ts) wraps this with reactive SSR-safe
- * state + persistence.
- *
- * Locale bundles live in `frontend/aura/locales/<locale>/<namespace>.json`.
- * Each file's top-level key is a globally-unique namespace (one per source
- * page/component) and holds that page's strings, e.g.
- *   locales/zh/nav.json  ->  { "nav": { "home": "首页", ... } }
- * Files are merged by namespace at module load; keys are dot-joined for
- * `translate("zh", "nav.home")`.
- */
+/** Pure i18n core (unit-testable, no Nuxt imports): locale bundles are `locales/<locale>/<namespace>.json`, merged by top-level namespace. */
 export type Locale = "zh" | "en";
 
 export interface LocaleOption {

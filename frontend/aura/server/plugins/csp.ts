@@ -1,16 +1,4 @@
-/**
- * Emit a nonce-based Content-Security-Policy on every SSR HTML response and
- * attach the per-request nonce to each inline `<script>` Nuxt renders so the
- * policy never blocks the page it applies to.
- *
- * Nuxt 4 has no `csp` config option, so this plugs into the render lifecycle:
- * the `render:html` hook fires with the fragment arrays before they are
- * assembled into the final document (renderer.mjs -> renderHTMLDocument), which
- * is the safe place to both rewrite inline scripts and set the header. The
- * streamed-SSR path is covered by the `render:html:chunk` hook, and Nuxt's own
- * bootstrap/inline-iife scripts are patched because they live in the `head` /
- * `bodyPrepend` fragments patched here.
- */
+/** Set the per-request nonce CSP header and patch inline scripts in SSR HTML fragments. */
 import { randomBytes } from "node:crypto";
 
 import { addNonceToInlineScripts, buildCspPolicy, securityHeadersForPath } from "../utils/csp";

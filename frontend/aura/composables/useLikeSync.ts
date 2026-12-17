@@ -1,31 +1,7 @@
 /**
- * Bridges the localStorage-only liked-post markers (useLikes) to
- * the reader cloud-likes API.
- *
- * Like, a guest's like dedup was purely a client-side Set; a signed-in
- * reader's like now needs to survive the device and be reversible. This
- * mirrors useBookmarkSync's merge-friendly, offline-safe strategy:
- *  - While a reader is signed in, a new like ALSO posts to the cloud
- *    (likeReaderPost) and an unlike DELETEs it (decrementing the board count
- *    only on a real removal — server-enforced). Per-post writes are chained
- *    so the LAST local intent is always the LAST request to reach the server:
- *    a rapid like→unlike must end un-liked, not have the DELETE land first
- *    and leave the cloud row behind (same deep-dive finding as bookmarks).
- *  - `mergeLocalToCloud()` is the reconciliation primitive: push every local
- *    marker up (idempotent PUT-style like, no double-count), then pull the
- *    server's liked set down and merge it into the local marker set. Called
- *    on login and when the /liked page mounts while signed in, so a reader's
- *    likes made on another device appear here — the same "local wins for
- *    adds, union on re-login" trade-off bookmarks document. A like the reader
- *    UNDOES while the merge is in flight is live intent: it is skipped by the
- *    push and excluded from the pull union, so the removal is never silently
- *    resurrected by the reconciliation.
- *
- * The public like count stays a rough popularity badge (guests can still POST
- * /api/posts/{id}/like client-deduped, and a guest whose like is later
- * promoted to a reader row is a distinct actor whose count bump is separate —
- * the same heart can therefore count twice; this composable only manages the
- * reader-owned surface).
+ * Mirror localStorage liked-post markers to the reader cloud-likes API.
+ * Per-post writes are serialized so the last local intent wins; merge pushes
+ * local markers then unions the server set on login/page mount.
  */
 
 import { ref } from "vue";

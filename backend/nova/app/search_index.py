@@ -108,17 +108,8 @@ async def decide_term_route(
     )
     chosen = min(counts, key=counts.__getitem__) if counts else None
 
-    # On PostgreSQL, make the candidate set an ARRAY(subquery) and test it with
-    # = ANY. A correlated EXISTS lets the planner apply the expensive ILIKE
-    # clauses to every post before the semi-join (measured: 5.7 s at a 5k
-    # candidate bucket), while the ARRAY form starts from the bigram index and
-    # probes posts by id (0.29 s). SQLite has no array() constructor, so keep
-    # the correlated form there; it is the test dialect, not the deployment
-    # planner.
-    # For a two-character CJK term the sidecar bigram IS the query term, so a
-    # completed index proves the exact match set. It can still be large
-    # (common words), but exact routing avoids the expensive ILIKE verifier and
-    # lets the effective-publish index serve the ordered page.
+    # PostgreSQL uses ARRAY(subquery)=ANY (index-friendly); SQLite keeps the
+    # correlated EXISTS form. Two-character CJK terms are exact via bigram.
     exact = bool(ready and chosen is not None and len(term) == 2 and len(bigrams) == 1)
     if exact:
         # EXISTS lets the ordered page query stop after LIMIT rows on the

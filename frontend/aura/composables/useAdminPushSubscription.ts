@@ -1,25 +1,7 @@
 /**
- * Admin Web Push composable for comment-moderation alerts.
- *
- * The blog moderates every comment, so an admin opts a browser in here to get
- * a push the moment a new comment awaits approval (deep-links to
- * /admin/comments). This mirrors usePushSubscription's browser flow — VAPID
- * public-key fetch, /sw.js registration (reused, never duplicated; a browser
- * holds ONE push subscription per registration), pushManager.subscribe — but
- * persists through the ADMIN-scoped /api/admin/push endpoints with the admin
- * JWT, into the separate admin_push_subscriptions table.
- *
- * Two deliberate differences from the reader composable:
- *   - "subscribed" is decided by querying the BACKEND for this browser's
- *     endpoint (GET /api/admin/push/subscriptions), not by the browser's push
- *     subscription alone — the same browser subscription may also back reader
- *     notifications, so its existence doesn't imply a moderation opt-in.
- *   - unsubscribe removes ONLY the backend admin row; it never destroys the
- *     shared browser subscription, so turning off moderation alerts cannot
- *     silently kill the reader's new-post/reply notifications.
- *
- * SSR-safe: every navigator/window access is behind a guard, so the initial
- * state is `unsupported` on the server and the toggle stays hidden.
+ * Admin comment-moderation Web Push subscription state. Uses the shared
+ * browser subscription but persists separately under `/api/admin/push/*`;
+ * unsubscribe removes only the admin row. SSR-safe.
  */
 
 import { ref } from "vue";

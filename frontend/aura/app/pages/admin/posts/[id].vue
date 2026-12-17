@@ -98,8 +98,7 @@ const formData = ref<PostForm>({
 	excerpt: "",
 	published: false,
 	pinned: false,
-	// Round 351: posts open their comments by default; the editor can close a
-	// post's comments without removing existing ones or disabling site-wide.
+	// Comments open by default; closing hides the form but keeps existing comments.
 	comments_enabled: true,
 	publish_at: null,
 	category_id: undefined,
@@ -405,17 +404,7 @@ function snapshot(): string {
 	return JSON.stringify(formData.value);
 }
 
-/**
- * Normalize the live form into the exact wire payload.
- *
- * `publish_at` is "" when unset (edit-mode round-trip) → null so the backend
- * datetime field doesn't 422. `category_id`/`series_id` are `undefined` when
- * the picker's "unassigned" option is selected, and JSON.stringify silently
- * drops undefined keys — combined with the backend's exclude_unset contract
- * ("absent field = unchanged") that made CLEARING a category or series a
- * silent no-op that looked saved but never landed. Explicit null is the only
- * form that actually clears. (deep-dive finding)
- */
+/** Normalize form → wire payload: empty `publish_at` and unset category/series become explicit nulls for clearing fields. */
 function serializePayload(): PostUpdate {
 	// Spread of the Partial form needs no cast; the honest type keeps a future
 	// `payload.title.trim()` from compiling cleanly on a form that can be empty

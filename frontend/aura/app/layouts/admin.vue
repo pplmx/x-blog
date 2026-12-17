@@ -127,20 +127,9 @@ watch(
 	},
 );
 
-// Redirect unauthenticated users to the login page — CLIENT-side only: the
-// token lives in localStorage, which does not exist during SSR (a server-side
-// check would 302-redirect every admin page, including logged-in users, before
-// the client can read the token). The redirect runs in onMounted, not during
-// layout setup: navigateTo() during setup/hydration races the still-initializing
-// app context and can be silently dropped (e2e: homepage "admin page loads"
-// intermittently saw /admin never redirect).
-//
-// A hard `window.location.replace` (not `navigateTo`) is intentional: an SPA
-// navigateTo to another page sharing this same "admin" layout can leave the
-// layout's slot empty on the first load (the layout instance is reused, the
-// page component never mounts — observed as a blank page at /admin/login after
-// the URL changes). A hard load re-renders /admin/login via SSR and hydrates
-// reliably. Only unauthenticated visitors hit this path.
+// Redirect unauthenticated admins client-side via hard navigation: the token
+// lives in localStorage (unavailable during SSR), and SPA navigation to another
+// page sharing this layout can leave the slot blank.
 onMounted(() => {
 	if (!isAuthenticated.value && !isLoginPage.value) {
 		window.location.replace("/admin/login");

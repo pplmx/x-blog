@@ -4,24 +4,9 @@ import { getBlockedReaders } from "~~/api/reader/blocks";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 
 /**
- * The reader ids this signed-in viewer has blocked.
- *
- * Round 379 shipped reader-as-receiver blocking: it suppresses the
- * notification fan-outs, but a blocked reader's comments still rendered in the
- * thread, the discussion feed and comment search — the rationale even
- * promises "a blocked commenter is invisible to them even mid-thread", which
- * was only true of the notification path. Blocking is a RECEIVER-side opt-out,
- * so the suppression belongs on this viewer's client: surfaces that render
- * other readers' comments (CommentList, the discussion feed, comment search)
- * drop rows whose author is in this set.
- *
- * The block list is fetched once per consumer when the viewer is signed in
- * (the /me/blocks endpoint is auth-gated); an empty set for guests keeps the
- * anonymous fast path byte-identical. Best effort: a failed fetch yields the
- * empty set (an empty block list hides nothing) and must never break a public
- * comment surface. The important subtlety that keeps this client-side: the
- * reader token lives in localStorage only (no cookie), so SSR cannot know who
- * is viewing — filtering on the server would be invisible on first paint.
+ * Reader ids blocked by the signed-in viewer. Comment surfaces filter these
+ * authors client-side (reader auth is localStorage-only, so SSR cannot know
+ * the viewer). Best effort: fetch failure yields an empty set.
  */
 export function useBlockedReaderIds() {
 	const { isAuthenticated } = useReaderAuth();

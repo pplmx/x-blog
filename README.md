@@ -97,24 +97,12 @@ just e2e       # Playwright e2e against a production Nuxt preview (backend + pre
 
 ## 🛠️ Commands
 
-The root [`justfile`](./justfile) is the single authority for the command
-surface — run `just --list` for everything. The quick start above covers the
-main dev loop; CI and tooling rationale live in [docs/ci.md](./docs/ci.md).
-Other current recipe groups:
-
-- Workers & shared state: `just worker`, `just valkey`, `just test-valkey`
-- Tests & gates: `just test-backend`, `just test-backend-postgres [N]`,
-  `just test-backend-seq`, `just test-nuxt`, `just lint`, `just fmt-check`,
-  `just fix`, `just typecheck`, `just frontend-typecheck`, `just audit`,
-  `just ci`, `just ci-full`
-- API & database: `just openapi`, `just gen-api`, `just api-check`,
-  `just migration`, `just migrate`, `just migrate-check`,
-  `just migration-history`
-- Operations & performance: `just load-test`, `just search-index-backfill`,
-  `just search-cache-warm`, `just perf-seed`, `just bench`,
-  `just cjk-prototype`, `just cjk-router`, `just search-selectivity`,
-  `just bench-search-router`, `just rumdl`, `just rumdl-check`,
-  `just frontend-build`, `just clean`, `just reset-admin-2fa USERNAME`
+The root [`justfile`](./justfile) is the single authority — run `just --list`
+for the full surface. Common entries: `just dev`, `just worker`, `just valkey`,
+`just test-backend`, `just test-backend-postgres`, `just test-nuxt`,
+`just lint`, `just fmt-check`, `just typecheck`, `just e2e`, `just audit`,
+`just ci`, `just ci-full`, and the `just openapi` / `just migration` contracts
+family.
 
 ## 🔒 Development & Quality Gates
 

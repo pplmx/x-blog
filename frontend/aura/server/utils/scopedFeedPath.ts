@@ -1,15 +1,4 @@
-/**
- * Pure path validation for the scoped-feed catch-all route
- * (`routes/rss/[...path].ts`). Kept free of Nuxt/Nitro globals so it is
- * unit-testable in isolation.
- *
- * The proxy forwards `/rss/{path}` to a fixed backend, and the HTTP client
- * resolves `..`/dot-segments and normalises extra `/`/`\` when it parses the
- * constructed target URL. Validating only the first segment therefore let a
- * crafted path like `category/../../admin/...` escape the `/rss/` prefix and
- * forward a GET to arbitrary backend paths. Requiring exactly two safe
- * segments bounds it to the backend's real scoped feed shapes.
- */
+/** Require exactly two safe segments for `/rss/{category|series|authors}/{name}`; blocks path traversal. */
 
 const FEED_KINDS = ["category", "series", "authors"] as const;
 

@@ -7,19 +7,7 @@ import {
 } from "~~/api/reader/follows";
 import { isStaleSession } from "~~/composables/useReaderAuth";
 
-/**
- * Shared reader tag-follow state for the reading surface.
- *
- * Module-scoped singleton so every TagFollowButton on a page shares one
- * GET /api/reader/me/tag-follows instead of fetching once per tag chip, and
- * follows stay in sync across SPA navigation. The account page reloads from the
- * API in its own setup, so it reflects whatever this store last persisted.
- *
- * The cache is keyed to the `reader_token` the app keeps in localStorage (the
- * same synchronous gate the /tags page uses): whenever the token string changes
- * (sign-in, sign-out, or a different reader), the previous reader's cache is
- * discarded before refetching, so state can never leak across readers.
- */
+/** Singleton tag-follow store keyed by `reader_token`; resets cache when the reader changes. */
 
 interface TagFollowEntry {
 	/** Whether new-post push is enabled for this follow. */

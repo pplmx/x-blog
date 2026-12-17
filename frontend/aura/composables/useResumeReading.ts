@@ -1,24 +1,7 @@
 /**
- * Per-post resume reading.
- *
- * A signed-in reader's last scroll offset inside a post is saved server-side
- * (ReadingHistory.scroll_position) so returning to the post drops them back
- * where they left off. This composable owns the client side:
- *
- *  - `restore()` fetches the saved offset and scrolls to it once the content
- *    has settled. Images/embeds shift layout while they load, so the scroll is
- *    re-applied on `window.load` and a short settle window — but any pending
- *    re-apply is cancelled the moment the reader scrolls themselves, so we
- *    never fight the user.
- *  - `save()` records the current offset with a trailing debounce (throttling
- *    network writes) and `flush()` pushes the pending offset on unmount or
- *    pagehide. Saves only start after a small threshold so a bounce (open the
- *    post, read nothing, leave) does not wipe the saved place for next time.
- *
- * All writes go through `recordReaderHistory` → `$fetch`, matching the
- * rule: `useFetch` silently no-ops outside a setup/suspense
- * context, so fire-and-forget client calls from lifecycle/handler code must
- * use `$fetch`. Guests opt out entirely — the server trail is reader-only.
+ * Client side of per-post resume reading for signed-in readers: restore a
+ * saved scroll offset after layout settles, and debounce-save on scroll with
+ * flush on unmount/pagehide.
  */
 
 import { onUnmounted, ref } from "vue";

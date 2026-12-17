@@ -1,19 +1,7 @@
 <script setup lang="ts">
 /**
- * Inline reader-follow control on the public reader profile.
- *
- * The profile header shows every visitor how many readers follow this one
- * (follower_count, public like an author-follow count); a SIGNED-IN reader who
- * is not viewing their own profile gets a Follow/Following toggle here that
- * subscribes them to the target's approved-comment fan-out (the person-shaped
- * cousin of AuthorFollowButton — both answer "tell me when this person speaks
- * next"). Unlike AuthorFollowButton there is no initial follow-state GET: the
- * profile payload already carries the caller's own is_following, so the button
- * seeds from props. The count bumps optimistically off the server-confirmed
- * toggle result. Guests see the count only; self-profiles render neither
- * button nor a derp "follow yourself" control. Dead-session 401s drop the
- * expired token and offer the sign-in prompt (guard, mirrors
- * AuthorFollowButton).
+ * Inline follow toggle on a public reader profile. State seeds from the
+ * profile payload (`is_following`); guests/self-profiles get no control.
  */
 import { computed, ref, watch } from "vue";
 import { followReader, unfollowReader } from "~~/api/reader/follows";

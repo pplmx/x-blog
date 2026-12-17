@@ -93,17 +93,8 @@ async function handleClearAll() {
 	}
 }
 
-// One-click row removal mirrors straight to the cloud — a mis-click must not be
-// unrecoverable, so keep the removed bookmark and offer a short Undo inline
-// (differs from Clear-all / folder-delete, which confirm up front).
-//
-// Undo is a STACK, not a single slot (audit finding): a reader "tidying up"
-// several bookmarks in a row used to overwrite the earlier removal's undo
-// target in the same window — the cloud DELETE already went out for bookmark A
-// by the time B's remove replaced `undoItem`, so A became permanently gone
-// with no recovery. Each removal now pushes its own entry (with its own
-// expiry timer), so every recently-removed bookmark stays undoable; undoing
-// one leaves the others intact.
+// Row removal mirrors to the cloud; keep an undo stack so each recent removal
+// stays recoverable while its own timer runs.
 interface UndoEntry {
 	bookmark: Bookmark;
 	expiresAt: number;

@@ -1,21 +1,4 @@
-/**
- * Reader reading-density preference.
- *
- * Long-form reading comfort: a reader can scale the article body text up or
- * down (3 steps) to suit their eyes/display. The choice is device-local
- * (localStorage), applies to the post page's prose via a CSS variable
- * (`--reader-density`) that scales the Markdown body's `em`-based font/line
- * height — headings stay prominent, so hierarchy survives. Deliberately a
- * client-only preference (no account field): it is a per-device comfort
- * setting, like the reading mode, not identity data.
- *
- * The variable is set on `document.documentElement` imperatively (post-mount)
- * rather than bound to a component's `:style`: Vue's SSR hydration does not
- * reliably reconcile a `:style` object binding on an element whose server
- * markup carried the un-persisted default, so a stored density would re-render
- * as the default until the next interaction (seen in the browser e2e). An
- * inherited CSS var set at the root works regardless of hydration.
- */
+/** Device-local reading density (3 steps) applied via `--reader-density` on `documentElement`. */
 
 import { computed, ref, watchEffect } from "vue";
 

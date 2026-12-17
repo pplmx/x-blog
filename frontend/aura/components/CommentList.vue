@@ -1276,19 +1276,7 @@ function retryRefresh(): void {
 	void refreshList();
 }
 
-/**
- * Jump the list to the page that holds a just-created comment, refresh, then
- * scroll it into view — walking pages if the initial guess was off. Shared by
- * inline replies (handleReplied) and the standalone bottom-of-page form via
- * defineExpose.
- *
- * The old top-level path (posts/[slug]/index.vue) only refreshed the CURRENT
- * page, so a comment posted from page 2+ was never fetched at all; and the
- * reply path guessed page 1 for every non-oldest sort, but under "most
- * helpful" a brand-new comment has 0 likes and sorts to the TAIL of the
- * thread — neither rendered, both read as a silent failure inviting a double
- * post (fixed newest closes likes + the top-level form).
- */
+/** Find the page holding a newly created comment, refresh, and scroll it into view. */
 async function surfaceComment(created: Comment | undefined): Promise<void> {
 	// Moderated deployment (AUTO_APPROVE_READER_COMMENTS off — the default):
 	// the create endpoint returns the PENDING comment (is_approved=false) but

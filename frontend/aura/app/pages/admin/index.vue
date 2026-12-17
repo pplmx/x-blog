@@ -184,17 +184,8 @@ function trendDayShort(iso: string): string {
 async function loadDashboard(): Promise<void> {
 	loadError.value = false;
 	try {
-		// Load ALL posts via the authenticated admin endpoint (all statuses:
-		// published + draft + scheduled), paginating because the API caps a
-		// single page at 100. Previously the dashboard used the PUBLIC
-		// /api/posts?limit=100 endpoint — published-only and hard-capped, so
-		// top/recency/category rankings under-reported on blogs >100 posts and
-		// drafts never surfaced.
-		// The admin endpoint is skip/limit (admin.py admin_list_posts), NOT
-		// page/limit: sending `page` was ignored (skip stayed 0), so every
-		// iteration re-fetched the same first 100 posts and the loop broke on
-		// the duplicated length — top/recency/category stats silently came from
-		// a first-100 slice on blogs with more posts.
+		// Paginate the admin posts endpoint (skip/limit, all statuses) to load
+		// every post for dashboard rankings.
 		const batchSize = 100;
 		const postsPage: AdminPost[] = [];
 		let skip = 0;
@@ -537,10 +528,8 @@ const totalViews = computed(
 	() => blogStats.value?.total_views ?? posts.value.reduce((sum, p) => sum + (p.views || 0), 0),
 );
 const pendingComments = computed(() => allComments.value.filter((c) => !c.is_approved));
-// Round 276: the authoritative pending count comes from the admin-scoped
-// comment-activity stats (commentActivity.pending_count) — never the public
-// /api/stats, which no longer exposes the moderation backlog. The page-1
-// allComments filter is only a fallback while stats are still loading.
+// Authoritative pending count comes from admin comment-activity stats;
+// page-1 comment rows are only a loading fallback.
 const pendingCommentsCount = computed(
 	() => commentActivity.value?.pending_count ?? pendingComments.value.length,
 );

@@ -47,25 +47,12 @@ tags_cache: TTLCache[str, list[dict], float] = TTLCache(  # type: ignore[reportA
 posts_list_cache: TTLCache[tuple, dict, float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=256, ttl=300
 )
-# Serialized series detail payloads keyed by series slug. Building the detail
-# costs a post-list query + per-post reading_time (markdown), so cache it; any
-# post write (publish/unpublish/reorder/delete) and any series write must
-# invalidate it (wired into clear_posts_list_cache and clear_series_cache).
+# Series detail caches keyed by slug; invalidated by post/series writes.
 series_cache: TTLCache[str, dict, float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=64, ttl=300
 )
-# Rendered RSS/Atom/sitemap bodies keyed by feed name ("feed", "atom", "sitemap").
-# Rendering markdown per request is expensive (full DB query + sanitizer), so
-# cache the serialized XML and invalidate on any post write. A 5-minute TTL is
-# a safety net (same refresh window as the posts list). Sitemap also depends on
-# categories/tags, which changes on those writes via their own clears, but a
-# stale sitemap for up to 5 min is acceptable.
-# maxsize 64: the distinct key shapes are already ~8 ("feed"/"atom" × (full,
-# category, tag), "rss-category"/"atom-category", "rss-tag", "rss-series",
-# "rss-author", "sitemap", comment feeds), and multiple categories/tags spread
-# them further — a maxsize of 8 evicted everything but the single busiest feed
-# under a modest crawl (sitemap + a couple of subscriptions), forcing a DB
-# re-query + full markdown re-render per poll.
+# Rendered feed/sitemap XML cache; invalidated on post/taxonomy writes, 5m TTL
+# safety net, maxsize 64 to avoid evicting every feed under normal crawls.
 feed_cache: TTLCache[tuple | str, str, float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=64, ttl=300
 )

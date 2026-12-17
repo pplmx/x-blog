@@ -1,22 +1,4 @@
-/**
- * Global "/" (and ⌘/Ctrl+K) → focus the header search box.
- *
- * The GitHub/forum convention: pressing "/" anywhere on a reader page drops
- * the reader into the site search, so they can start typing a query without
- * tabbing through the whole header. The docs-site convention adds ⌘K / Ctrl+K
- * for readers whose muscle memory reaches for the command palette. The handler
- * is deliberately narrow:
- *   - "/" only when unmodified; ⌘/Ctrl+K only with exactly that modifier;
- *   - never steals a key out of an editable control — typing "/" or ⌘K inside
- *     an input/textarea/select/contenteditable keeps working normally;
- *   - only targets a VISIBLE header-search input. The layout renders up to two
- *     HeaderSearch instances (the desktop nav and the mobile menu), exactly one
- *     of which is visible at any width; hidden (display:none) instances report
- *     no client rects and are skipped, so the first visible one is focused.
- *
- * The reader layout installs the listener once via useSearchShortcut() (the
- * admin layout has no header search and deliberately does not install it).
- */
+/** Global "/" / ⌘K shortcut to focus the visible header search input; ignores editable targets. */
 
 import { onMounted, onUnmounted } from "vue";
 

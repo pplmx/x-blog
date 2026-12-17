@@ -397,54 +397,27 @@ class Comment(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     ip_address: Mapped[str | None] = mapped_column(String(50))
     is_approved: Mapped[bool | None] = mapped_column(Boolean, default=True, index=True)
-    # Author reply from the moderation queue: True when the
-    # blog owner (admin) answered a commenter. Immediately approved (no
-    # moderation for the author) and rendered with an "author" badge in the
-    # thread. Additive per.
+    # Admin reply: immediately approved and badged as "author" in the thread.
     is_author_reply: Mapped[bool | None] = mapped_column(Boolean, default=False)
-    # Comment upvote count: anonymous count++, mirrors the
-    # post-likes precedent. The backend only ever increments it (atomic update
-    # in crud.increment_comment_likes), never decrements.
+    # Comment upvotes (atomic increment only).
     likes: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
-    # When a moderator last reviewed this comment (approve OR reject). Null
-    # distinguishes "still pending" from "reviewed and rejected" for the
-    # author's comment-history status.
+    # Last moderation review time (approve or reject); NULL means pending.
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # When the comment's multi-channel approval fan-out first ran.
-    # Mirrors Post.new_post_notified_at: a comment that was EVER public already
-    # notified its subscribers, so a moderator rejecting and re-approving it
-    # (approve → reject → approve) must not re-fire duplicate pushes/inbox rows/
-    # emails — `reviewed_at` only tracks the immediately-prior state, this stamp
-    # tracks "already public once". Additive per.
+    # First time the comment became public; prevents duplicate fan-out on re-approval.
     notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # When the reader-author last edited their own comment.
-    # Null = never edited; set by PATCH /api/reader/me/comments/{id}. Additive.
+    # Last author edit time; NULL if never edited.
     edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
-    # Optional reader that authored the comment (None = anonymous free-text
-    # commenter). Set only from the reader JWT at create time — client-supplied
-    # identity is never trusted (see routers/comments.py). The email is NOT
-    # stored here: it lives on reader_accounts; anonymous comments keep their
-    # free-text email column.
+    # Authenticated author (from reader JWT), NULL for anonymous comments;
+    # email lives on reader_accounts or the anonymous email column.
     reader_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    # Guest reply-email consent: True when an ANONYMOUS
-    # commenter ticked "email me when someone replies" in the comment form. The
-    # consent is only ever set for anonymous comments — a signed-in reader's
-    # reply email is the account-level per-kind pref, never this
-    # comment-row field. Default False keeps the channel strictly opt-in.
+    # Anonymous-comment "email me on reply" opt-in (signed-in readers use account prefs).
     reply_notify_email: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false(), default=False)
-    # Per-comment unsubscribe token for the guest reply email. Set
-    # only when reply_notify_email is True; the emailed unsubscribe link carries
-    # this token so a guest can flip their own consent off without an account.
-    # Null = no consent on this comment (no token to send).
+    # One-time unsubscribe token for guest reply email; NULL when opted out.
     reply_notify_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Idempotency anchor for full-blog restore: the backup export
-    # stamps each comment with "{post_slug}#{export-ordinal}" and restore
-    # upserts by (post_id, import_key), so re-importing the same snapshot never
-    # duplicates comments. Nullable + non-indexed: only used during restore;
-    # additive per.
+    # Backup restore idempotency key (`{post_slug}#{ordinal}`).
     import_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     post: Mapped[Post] = relationship("Post", back_populates="comments")
@@ -1402,11 +1375,7 @@ class NewsletterSubscriber(Base):
     token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     is_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # When the address was last cancelled via an unsubscribe link.
-    # After an unsubscribe the same token must NOT silently re-activate the
-    # address — a replay of the old confirm link is a consent restart, gated by
-    # a real re-subscribe (fresh token + fresh double-opt-in email). Null =
-    # never unsubscribed. Additive per.
+    # Last unsubscribe time. A replayed confirm link cannot re-subscribe; a fresh token and double opt-in are required.
     unsubscribed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Weekly-digest cadence: opt-in — a subscriber who
     # prefers one weekly summary to per-post mail flips ``digest_weekly`` (the

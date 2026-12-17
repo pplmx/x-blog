@@ -1,19 +1,4 @@
-/**
- * Browser Web Push subscription composable.
- *
- * Coordinates the reader opt-in flow with the backend /api/push endpoints:
- *   - fetches the VAPID public key (the pushManager.subscribe
- *     applicationServerKey) from the backend, so the key is never hardcoded;
- *   - registers /sw.js (see public/sw.js) on first subscribe;
- *   - persists the browser subscription (endpoint + p256dh/auth) to the
- *     backend, which uses it for the publish-time broadcast;
- *   - exposes the single source of truth as a `status` state machine:
- *     unsupported | unconfigured | idle | denied | subscribed |
- *     subscribing | unsubscribing.
- *
- * SSR-safe: every navigator/window access is behind a guard, so the initial
- * state is `unsupported` on the server and the button stays hidden.
- */
+/** Reader Web Push opt-in: fetch VAPID key, register `/sw.js`, persist subscription, expose SSR-safe status. */
 
 import { ref } from "vue";
 

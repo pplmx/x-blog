@@ -393,23 +393,8 @@ const activeError = computed(() =>
 			: error.value,
 );
 
-// "Did you mean" suggestions: the post search is exact
-// substring + tsvector, so a zero-hit page is a dead end with no recovery path.
-// The suggest endpoint scores a bounded vocabulary (tag/category names +
-// recent public post titles) with client-agnostic edit distance; it shares the
-// search rate-limit bucket, so it must NEVER fire unless a search already
-// returned zero hits — `shouldSuggest` is that exact gate (a real term, the
-// ACTIVE mode's query has landed, and its total is 0). The zero-hit total now
-// routes through `activeResult` so a comments-mode zero-hit gets the same
-// "Did you mean" recovery the posts mode always had — the suggestion corpus
-// is mode-agnostic, so a dead-end comment search is no longer special-cased
-// into a bare "No results".
-//
-// The fetch is deliberately an IMPERATIVE $fetch driven by the watch, not a
-// `useSearchSuggest` composable: Nuxt refuses to re-fire useFetch when its
-// `enabled` flips false→true (it only ABORTS on the false edge), and this
-// zero-hit trigger is exactly that detection — we want a fresh request the
-// moment the result set degenerates to 0. Same $fetch idiom as loadTaxonomy.
+// Trigger "did you mean" only after the active mode settles at zero hits.
+// Imperative $fetch because useFetch does not refire when enabled flips true.
 const SUGGEST_LIMIT = 4;
 const shouldSuggest = computed(
 	() =>

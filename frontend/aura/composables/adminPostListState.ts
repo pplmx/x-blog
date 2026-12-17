@@ -1,14 +1,4 @@
-/**
- * Admin posts-list navigation state (part 1).
- *
- * The editor (posts/[id].vue) returns to "/admin/posts" via a hardcoded URL
- * with no query, and the list page kept its search / status filter / page in
- * local setup refs — so an editor round-trip unmounted the list and lost it
- * all: Save/Cancel always landed on the unfiltered first page. These refs are
- * module-level singletons (same pattern as useBookmarks/useAdminAuth/
- * useReaderAuth) so a SPA round-trip through the editor re-mounts the list
- * with its search, status filter and page intact.
- */
+/** Shared admin posts-list search/filter/page state preserved across editor navigation. */
 import { ref } from "vue";
 
 const searchQuery = ref("");

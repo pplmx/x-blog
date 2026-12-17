@@ -96,23 +96,11 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 
 ## 🛠️ 命令
 
-根目录 `justfile` 是命令面的唯一权威，运行 `just --list` 查看全部命令。
-上面的快速开始覆盖主要开发流程；CI 与工具链说明见
-[docs/ci.md](./docs/ci.md)。其他当前命令分组：
-
-- Worker 与共享状态：`just worker`、`just valkey`、`just test-valkey`
-- 测试与门槛：`just test-backend`、`just test-backend-postgres [N]`、
-  `just test-backend-seq`、`just test-nuxt`、`just lint`、`just fmt-check`、
-  `just fix`、`just typecheck`、`just frontend-typecheck`、`just audit`、
-  `just ci`、`just ci-full`
-- API 与数据库：`just openapi`、`just gen-api`、`just api-check`、
-  `just migration`、`just migrate`、`just migrate-check`、
-  `just migration-history`
-- 运维与性能：`just load-test`、`just search-index-backfill`、
-  `just search-cache-warm`、`just perf-seed`、`just bench`、
-  `just cjk-prototype`、`just cjk-router`、`just search-selectivity`、
-  `just bench-search-router`、`just rumdl`、`just rumdl-check`、
-  `just frontend-build`、`just clean`、`just reset-admin-2fa USERNAME`
+根目录 `justfile` 是唯一权威，运行 `just --list` 查看全部命令。常用入口：
+`just dev`、`just worker`、`just valkey`、`just test-backend`、
+`just test-backend-postgres`、`just test-nuxt`、`just lint`、`just fmt-check`、
+`just typecheck`、`just e2e`、`just audit`、`just ci`、`just ci-full`，以及
+`just openapi` / `just migration` 契约命令族。
 
 ## 🔒 开发与质量门槛
 

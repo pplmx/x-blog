@@ -25,21 +25,7 @@ export function getReaderHistory(
 	});
 }
 
-/**
- * Record a view on a post (idempotent upsert; requires reader token).
- *
- * Fire-and-forget client POST from the post page's onMounted — must run through
- * the imperative `command` seam, never `useFetch`: `useFetch` requires a
- * setup/suspense context to trigger execution and its request silently never
- * leaves the browser when called from a lifecycle hook.
- *
- * ``scrollPosition`` (optional) saves the reader's resume
- * offset in one write with the same endpoint. Omit it for a plain view that
- * preserves an already-saved position; ``0`` clears it. ``scrollFraction``
- * (optional) is the same position as a 0..1 fraction of the
- * scrollable document height, so a cross-device continuation restores at the
- * right place on a differently-sized viewport.
- */
+/** Record a view/resume offset (imperative `$fetch` seam; `scrollPosition=0` clears). */
 export function recordReaderHistory(
 	postId: number,
 	scrollPosition?: number,

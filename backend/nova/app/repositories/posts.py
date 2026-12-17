@@ -84,24 +84,9 @@ async def get_posts(
         joinedload(models.Post.author),
     )
 
-    # Sort by pinned first (homepage/list emphasis — pinned is a UI-visibility
-    # flag, so it leads the site's own listings), then by effective publish
-    # time (a scheduled post reaches the top of the feed when it actually goes
-    # live — previously a post drafted in January and published in June stayed
-    # buried in January's position while its digest/SEO/feeds all reported
-    # June).
-    # id desc is a deterministic tiebreak: a batch-scheduled post shares its
-    # whole-second publish_at with others, and without it equal times would
-    # resolve by query plan (joinedload here, bare column in adjacent) and
-    # prev/next could disagree with this feed.
-    # pinned_first=False drops the pinned column entirely for pure recency
-    # channels (RSS/Atom/sitemap): an old pinned post must not float to item 0
-    # and fake a freshly-updated feed when a poller keys off the first entry.
-    # COALESCE pinned to False in the DESC sort: Post.pinned is nullable with
-    # only a Python-side default, so a raw-SQL/COPY row can land a NULL, and
-    # ORDER BY col DESC then puts NULLs FIRST on PostgreSQL but LAST on
-    # SQLite — a NULL-pinned row would jump to the top of the public feed on
-    # prod (same dialect-parity discipline as views/likes).
+    # Pinned first (except pure-recency feeds), then effective publish time,
+    # then id for deterministic pagination. COALESCE pinned for PG/SQLite
+    # NULL-ordering parity.
     order_cols = [
         func.coalesce(models.Post.pinned, False).desc(),
         _effective_publish_col().desc(),
@@ -223,18 +208,8 @@ async def record_slug_redirect(db: AsyncSession, kind: str, old_slug: str, new_s
     """
     if not old_slug or old_slug == new_slug:
         return
-    # Chain collapse: redirects pointing AT the renamed slug now point at its
-    # new home (B renames to C: the persisted A->B row becomes A->C). A
-    # retarget that would point a row back at its own origin (renaming B back
-    # to A makes A->B into the self-loop A->A) means the old slug's meaning was
-    # superseded by the rename-back — the stale row is deleted rather than kept
-    # (a kept self-loop, or an A->B + B->A pair, would loop a browser forever
-    # once the entity is deleted or unpublished).
-    #
-    # A row whose OLD slug is the new slug is stale for the same reason: that
-    # slug is live again, so redirecting it elsewhere would send readers to a
-    # different entity (or chain C->A->B when an old slug is reused). Delete it
-    # before the upsert; this is what keeps old keys and new targets disjoint.
+    # Collapse chains (A->B becomes A->C) and delete stale/self-loop rows so
+    # old and new slug namespaces stay disjoint and acyclic.
     for stale in list(
         (
             await db.execute(

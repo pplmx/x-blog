@@ -393,8 +393,7 @@ async def unsubscribe_from_post_thread(
 
 class GuestThreadSubscribeBody(BaseModel):
     email: Annotated[NonNulStr, Field(min_length=3, max_length=254, pattern=EMAIL_PATTERN)]
-    # Round 381: the follower's cadence choice made at subscribe time
-    # — True = one weekly summary instead of a mail per approved comment.
+    # True = weekly summary; False = per-comment email.
     digest_weekly: bool = False
 
     @field_validator("email", mode="before")

@@ -1,17 +1,6 @@
 import { computed } from "vue";
 
-/**
- * Table of Contents (TOC) composable for Nuxt.
- *
- * Extracts heading elements (h1-h6) from HTML content string and returns
- * a structured list of TOC items with id, level, and text.
- *
- * Usage in a page/component:
- *   const { toc } = useToc(postContent);
- *
- * The extracted headings should have matching IDs in the rendered HTML
- * so that anchor links (href="#heading-id") work for smooth scrolling.
- */
+/** Extract a heading TOC from rendered HTML; heading ids match `slugify`. */
 
 export interface TocItem {
 	id: string;
@@ -19,17 +8,7 @@ export interface TocItem {
 	text: string;
 }
 
-/**
- * Generate a URL-safe slug from heading text.
- * Matches GitHub's algorithm for heading IDs, extended to preserve CJK and
- * accented letters (GitHub keeps them; the ASCII-only `\w` collapsed a Chinese
- * heading like `# 中文标题` to `""`, producing empty `id=""` anchors, dead TOC
- * links and duplicate v-for keys — a real bug on this Chinese-language blog).
- *
- * Shared with useMarkdown.ts, whose marked renderer emits these ids on the
- * rendered headings — the TOC anchors only resolve because both sides use
- * this exact function.
- */
+/** URL-safe heading id shared with `useMarkdown.ts`; preserves CJK/accented letters. */
 export function slugify(text: string): string {
 	return (
 		text

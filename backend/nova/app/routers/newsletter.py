@@ -243,13 +243,8 @@ async def newsletter_unsubscribe(
     if row.is_confirmed:
         row.is_confirmed = False
         row.confirmed_at = None
-    # Round 433: stamp the revocation on EVERY unsubscribe, pending or not.
-    # A never-confirmed row carries a live confirmation token; without the
-    # stamp, clicking unsubscribe before confirming was a silent no-op that
-    # still reported success, and the address's OLD confirm link could then
-    # activate it — directly contradicting the "unsubscribed" the user saw.
-    # With the stamp, the confirm gate (re-activation requires a
-    # fresh subscribe + fresh double-opt-in email) covers both states.
+    # Stamp revocation on every unsubscribe (pending or confirmed) so an old
+    # confirm link cannot re-activate the address.
     row.unsubscribed_at = utc_now_naive()
     await db.commit()
     return {"unsubscribed": True}

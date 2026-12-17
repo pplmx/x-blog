@@ -1203,8 +1203,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
              article's comments (deep-dive finding). -->
 				<section v-if="post.id" class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800">
 					<CommentList :key="post.id" ref="commentListRef" :post-id="post.id" />
-					<!-- Round 351: a closed post keeps its existing conversation but
-               stops new comments — the form is replaced by a notice. -->
+					<!-- Closed posts keep existing comments but hide the comment form. -->
 					<div
 						v-if="post.comments_enabled !== false"
 						class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800"

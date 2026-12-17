@@ -64,24 +64,8 @@ export default defineEventHandler(async (event) => {
 		if (["host", "connection", "content-length"].includes(key)) continue;
 		headers[key] = value as string;
 	}
-	// The Nuxt proxy is the API edge in the compose/nginx topology: the browser
-	// talks to Nuxt, and the backend sees the Nuxt container as its peer. We
-	// OVERWRITE (never append) x-forwarded-for/x-real-ip from the resolved edge
-	// IP below so a caller cannot chain a forged entry into the backend's trust
-	// chain; how that edge IP is resolved (real client through a trusted proxy,
-	// else the socket peer) follows the trust model, not a raw header.
-	//
-	// The browser talks to Nuxt, and the backend sees the Nuxt container as its
-	// peer. In the reverse-proxy topology (infra/caddy/Caddyfile), the proxy
-	// sits in front with the real client in X-Forwarded-For and the socket peer
-	// is the proxy itself —
-	// forwarding the peer alone (getRequestIP with xForwardedFor:false) would
-	// collapse EVERY client into that one loopback IP, so the backend's per-IP
-	// registrations/rates all shared a single bucket. resolveClientIp applies
-	// the same trust model the frontend's own limiters use: only when the peer is a trusted proxy (FRONTEND_TRUSTED_PROXIES)
-	// does it take the REAL client from XFF; otherwise it returns the peer
-	// (compose/bare topology, client-supplied XFF discarded — no spoofed
-	// bucket). The backend then re-validates against ITS TRUSTED_PROXIES.
+	// Overwrite XFF/X-Real-IP with the trust-aware edge IP so clients cannot
+	// forge a bucket; the backend re-validates against its own TRUSTED_PROXIES.
 	const edgeIp = resolveClientIp(
 		getRequestIP(event, { xForwardedFor: false }) || "unknown",
 		getRequestHeader(event, "x-forwarded-for"),
@@ -90,18 +74,8 @@ export default defineEventHandler(async (event) => {
 	headers["x-forwarded-for"] = edgeIp;
 	headers["x-real-ip"] = edgeIp;
 
-	// Pass request bodies through RAW. h3's readBody returns null-prototype
-	// objects for form-urlencoded bodies, which ofetch 1.5.1 (the nitro
-	// runtime's fetch) cannot serialize — every form POST 502'd with
-	// "Cannot convert object to primitive value". Raw passthrough is also
-	// byte-exact, which is what a proxy should be.
-	//
-	// readRawBody(event, false) returns the Buffer, NOT a utf8 string: h3's
-	// default decoded-string form mangles binary bodies (image uploads) — the
-	// invalid-utf8 image bytes collapse to U+FFFD and the backend's magic-byte
-	// check rejects the mutated bytes. Buffers round-trip byte-exact. (Fix
-	// surfaced by the media-library e2e upload; every admin image upload
-	// through this proxy failed with 400 before this.)
+	// Pass bodies through as raw Buffers: h3's readBody breaks form POSTs and
+	// string-decodes corrupt binary uploads.
 	let body: Buffer | undefined;
 	if (method !== "get" && method !== "head" && getRequestHeader(event, "content-type") !== null) {
 		assertBodyWithinLimit(event);

@@ -1,18 +1,5 @@
 <script setup lang="ts">
-/**
- * Admin sidebar toggle for comment-moderation alerts.
- *
- * An admin (superuser or editor) opts this browser into a Web Push that fires
- * the moment a new comment awaits approval (deep-links to /admin/comments).
- * The blog moderates every comment, so this replaces re-opening the
- * moderation queue to discover pending comments.
- *
- * Delivery gating mirrors ThreadSubscribeButton: the toggle always renders in
- * the admin sidebar (an admin-only settings surface) but is disabled with an
- * explanatory hint whenever delivery is impossible (unsupported/unconfigured/
- * denied) — never a silent no-op opt-in. Under the repo's default `just e2e`
- * harness (no VAPID) the toggle reads disabled with the hint.
- */
+/** Admin sidebar toggle for comment-moderation Web Push alerts; disabled with a hint when delivery is unavailable. */
 import { useAdminPushSubscription } from "~~/composables/useAdminPushSubscription";
 
 const { t } = useLang();

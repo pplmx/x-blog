@@ -1,16 +1,4 @@
-/**
- * Naive-UTC timestamps → real JavaScript Dates.
- *
- * Every timestamp the API returns from a naive `DateTime` column (created_at,
- * updated_at, publish_at, uploaded_at, viewed_at, ...) is stored and
- * serialized WITHOUT a zone marker. `new Date("2026-08-31T13:52:19")` parses
- * that as the browser's *local* wall-clock — which renders the wrong instant
- * for any reader whose timezone isn't UTC, and shifts the displayed date near
- * midnight. The backend contract and the existing editor
- * (`toLocalInputValue`) / admin calendar (`calendar.vue` `toDate`) both treat
- * a zone-less value as UTC: append "Z" so JS interprets it as UTC and
- * `toLocale*` then converts to the viewer's real local time.
- */
+/** Parse API timestamps; zone-less values are UTC (append `Z` before `Date`). */
 export function parseApiDate(value: string | number | null | undefined): Date | null {
 	if (value === null || value === undefined || value === "") return null;
 	if (typeof value === "number") {
@@ -23,10 +11,7 @@ export function parseApiDate(value: string | number | null | undefined): Date | 
 	return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** Raw effective-publish timestamp string for a post: its scheduled
- * publish_at when set, else its created_at. List cards and the
- *  archive date a post by when it went live — a scheduled post must not show
- *  the month it was drafted. */
+/** Effective publish timestamp: `publish_at` or `created_at`. */
 export function effectivePublishTs(post: {
 	publish_at?: string | null;
 	created_at?: string | null;
@@ -34,17 +19,7 @@ export function effectivePublishTs(post: {
 	return post.publish_at ?? post.created_at ?? "";
 }
 
-/**
- * Normalize a naive-UTC wire timestamp to an explicit-UTC ISO 8601 string by
- * appending "Z" when the value carries no zone marker (the contract:
- * the backend serializes naive UTC bare). `parseApiDate` asserts "Z" before
- * `new Date(...)` so *display* is correct, but machine consumers — JSON-LD
- * schema.org dates and OpenGraph `article:published_time`/`modified_time` —
- * read the raw string: a zone-less "2026-09-20T23:30:00" is interpreted as
- * *local* time by crawlers, so a UTC+8 audience renders such a post a whole
- * day early on share cards / Rich Results. Appending the marker makes the
- * instant unambiguous without touching local display.
- */
+/** Normalize a naive-UTC wire timestamp to explicit UTC ISO 8601 for machine consumers (JSON-LD/OG). */
 export function toIsoUtc(value: string | undefined | null): string | undefined {
 	if (!value) return undefined;
 	return /(Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`;

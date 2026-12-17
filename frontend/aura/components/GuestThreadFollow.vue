@@ -1,16 +1,5 @@
 <script setup lang="ts">
-/**
- * Guest email thread-follow control on a post's comment list.
- *
- * The anonymous counterpart of ThreadSubscribeButton: thread-follow was
- * reader-gated, so a visitor who just wants to follow THIS discussion by email
- * had no on-ramp but registering. This compact form takes an address, sends a
- * double opt-in confirmation (no oracle, mirroring the newsletter footer), and
- * after the link is clicked the address gets one email per approved comment —
- * never needs an account. Renders nothing for signed-in readers (the reader
- * push thread-follow covers them); always renders for guests so the comment
- * header is not a blank gap when nobody is signed in.
- */
+/** Guest email thread-follow via double opt-in; hidden for signed-in readers. */
 import { ref } from "vue";
 
 import { useLang } from "~~/composables/useLang";

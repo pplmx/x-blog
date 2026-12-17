@@ -1,18 +1,5 @@
 <script setup lang="ts">
-/**
- * Inline reader-block control on the public reader profile.
- *
- * The harassment-control cousin of ReaderFollowButton: a SIGNED-IN reader
- * who is not viewing their own profile gets a compact Block/Unblock toggle
- * that opts them OUT of this reader's personal fan-out — @-mentions, replies,
- * thread-comments and follow-activity stop landing the moment the block is
- * placed, and nothing is sent to the blocked reader (blocking is one-way and
- * invisible; they can keep commenting). Blocking is a take-back-able safety
- * action, so the block direction confirms first and unblock is a one-click
- * restore. Guests see neither button; self-profiles never offer a "block
- * yourself" control. Dead-session 401s drop the expired token and offer the
- * sign-in prompt.
- */
+/** Inline Block/Unblock toggle on a public reader profile; block confirms first, unblock is one click. */
 import { computed, ref, watch } from "vue";
 
 import { blockReader, unblockReader } from "~~/api/reader/blocks";
