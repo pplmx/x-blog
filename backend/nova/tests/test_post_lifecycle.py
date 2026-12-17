@@ -310,7 +310,7 @@ async def test_backup_restore_publish_stamps_and_drafting_hides_and_preserves_fi
 
     publish_payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "categories": [{"name": fx["category_name"]}],
         "tags": [{"name": fx["tag_name"]}],
         "series": [{"title": "Lifecycle Series", "slug": fx["series_slug"], "description": "d"}],
@@ -510,7 +510,7 @@ async def test_preview_links_die_on_slug_language_status_and_restore_transitions
         "/api/admin/backup/restore",
         json={
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "preview-life-renamed",
@@ -540,7 +540,7 @@ async def test_preview_links_die_on_slug_language_status_and_restore_transitions
         "/api/admin/backup/restore",
         json={
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "preview-life-renamed",
@@ -733,7 +733,7 @@ async def test_publish_fanout_runs_once_per_visibility_transition(client, auth_h
         "/api/admin/backup/restore",
         json={
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "fan-restore",

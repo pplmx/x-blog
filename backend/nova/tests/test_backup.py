@@ -2,7 +2,7 @@
 
 Covers:
 - GET /api/admin/backup is superuser-only (401 anon/reader, 403 editor) and
-  returns the whole blog as an ``x-blog-backup`` v1 snapshot — categories,
+  returns the whole blog as an ``x-blog-backup`` v2 snapshot — categories,
   tags, series, posts (category/tags/series links + view/like counters) and
   comment threads with parent ordinals and the reader-attributed marker —
   while NEVER carrying auth data (no reader accounts / users / password
@@ -118,14 +118,14 @@ class TestBackupAuthz:
         assert (
             await client.post(
                 "/api/admin/backup/restore",
-                json={"format": "x-blog-backup", "version": 1, "posts": []},
+                json={"format": "x-blog-backup", "version": 2, "posts": []},
                 headers=editor_headers,
             )
         ).status_code == 403
         assert (
             await client.post(
                 "/api/admin/backup/preview",
-                json={"format": "x-blog-backup", "version": 1, "posts": []},
+                json={"format": "x-blog-backup", "version": 2, "posts": []},
                 headers=editor_headers,
             )
         ).status_code == 403
@@ -135,7 +135,7 @@ class TestBackupAuthz:
             assert (
                 await client.post(
                     path,
-                    json={"format": "x-blog-backup", "version": 1, "posts": []},
+                    json={"format": "x-blog-backup", "version": 2, "posts": []},
                 )
             ).status_code == 401
 
@@ -347,7 +347,7 @@ class TestBackupRestore:
 
         snap = {
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "categories": [{"name": "Restored Cat"}],
             "tags": [],
             "series": [],
@@ -378,7 +378,7 @@ class TestBackupRestore:
     async def test_restore_rejects_unknown_format(self, client, auth_headers):
         response = await client.post(
             "/api/admin/backup/restore",
-            json={"format": "nope", "version": 1, "posts": []},
+            json={"format": "nope", "version": 2, "posts": []},
             headers=auth_headers,
         )
         assert response.status_code == 422
@@ -386,7 +386,7 @@ class TestBackupRestore:
     async def test_restore_rejects_too_many_posts(self, client, auth_headers):
         response = await client.post(
             "/api/admin/backup/restore",
-            json={"format": "x-blog-backup", "version": 1, "posts": [{"slug": f"p{i}"} for i in range(21_000)]},
+            json={"format": "x-blog-backup", "version": 2, "posts": [{"slug": f"p{i}"} for i in range(21_000)]},
             headers=auth_headers,
         )
         assert response.status_code == 422
@@ -401,7 +401,7 @@ async def test_restore_rejects_unbounded_comment_arrays(client, auth_headers, mo
     monkeypatch.setattr(backup_router, "MAX_RESTORE_COMMENTS", 2)
     payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "title": "Crafted",
@@ -581,7 +581,7 @@ class TestBackupV2:
         assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 2
         assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 1
 
-    async def test_v1_restore_preserves_language_groups_and_v2_entities(self, client, db_session, auth_headers):
+    async def test_restore_omitted_fields_preserve_existing_language_groups(self, client, db_session, auth_headers):
         group_key = translations_service.new_translation_group_key()
         zh = await _create_post(db_session, "legacy-zh")
         en = await _create_post(db_session, "legacy-en")
@@ -600,7 +600,7 @@ class TestBackupV2:
 
         legacy_payload = {
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "legacy-en",
@@ -800,33 +800,14 @@ class TestBackupV2:
         redirects = list((await db_session.execute(select(models.SlugRedirect))).scalars())
         assert [(row.kind, row.old_slug, row.new_slug) for row in redirects] == [("page", "privacy", "terms")]
 
-    async def test_v1_restore_ignores_v2_sections_and_legacy_self_loop(self, client, db_session, auth_headers):
-        db_session.add(models.SlugRedirect(kind="page", old_slug="loop", new_slug="loop"))
-        await db_session.flush()
-        payload = {
-            "format": "x-blog-backup",
-            "version": 1,
-            "pages": [
-                {
-                    "slug": "ignored-page",
-                    "title": "Ignored",
-                    "content": "body",
-                    "published": True,
-                }
-            ],
-            "slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "new"}],
-            "site_settings": [{"key": "unknown_setting", "value": "true"}],
-            "posts": [],
-        }
-        response = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
-        assert response.status_code == 200, response.text
-        counts = response.json()
-        assert counts["pages_created"] == counts["redirects_created"] == 0
-        assert counts["settings_restored"] == 0
-        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 0
-        assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 0
-        redirects = list((await db_session.execute(select(models.SlugRedirect))).scalars())
-        assert [(row.kind, row.old_slug, row.new_slug) for row in redirects] == [("page", "loop", "loop")]
+    async def test_v1_snapshot_is_rejected(self, client, auth_headers):
+        response = await client.post(
+            "/api/admin/backup/restore",
+            json={"format": "x-blog-backup", "version": 1, "posts": []},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422
+        assert "v2" in response.json()["error"]["message"]
 
     async def test_v2_round_trips_page_language_and_translation_group(self, client, db_session, auth_headers):
         zh = await client.post(
@@ -1387,7 +1368,7 @@ class TestBackupPreview:
         # keyed comments dedupe.
         assert again["comments_created"] == 1 and again["comments_skipped"] == 2
 
-    async def test_preview_v1_matches_restore_without_touching_v2_entities(self, client, db_session, auth_headers):
+    async def test_preview_matches_restore_and_preserves_omitted_entities(self, client, db_session, auth_headers):
         await _seed_blog(db_session)
         db_session.add_all(
             [
@@ -1397,26 +1378,23 @@ class TestBackupPreview:
             ]
         )
         await db_session.flush()
-        legacy = {
+        snapshot = {
             "format": "x-blog-backup",
-            "version": 1,
-            "categories": [{"name": "V1 Cat"}],
-            "pages": [{"slug": "ignored", "title": "Ignored", "content": "x", "published": True}],
-            "slug_redirects": [{"kind": "page", "old_slug": "ignored-old", "new_slug": "ignored"}],
-            "site_settings": [{"key": "unknown_setting", "value": "true"}],
+            "version": 2,
+            "categories": [{"name": "V2 Cat"}],
             "posts": [
                 {
-                    "slug": "v1-post",
-                    "title": "V1 Post",
+                    "slug": "v2-post",
+                    "title": "V2 Post",
                     "content": "body",
                     "published": True,
-                    "comments": [{"import_key": "v1-post#0", "nickname": "A", "content": "x"}],
+                    "comments": [{"import_key": "v2-post#0", "nickname": "A", "content": "x"}],
                 }
             ],
         }
-        preview = await client.post("/api/admin/backup/preview", json=legacy, headers=auth_headers)
+        preview = await client.post("/api/admin/backup/preview", json=snapshot, headers=auth_headers)
         assert preview.status_code == 200, preview.text
-        restored = await client.post("/api/admin/backup/restore", json=legacy, headers=auth_headers)
+        restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
         assert restored.status_code == 200, restored.text
         body = preview.json()
         assert {k: v for k, v in body.items() if k != "warnings"} == restored.json()
@@ -1426,6 +1404,9 @@ class TestBackupPreview:
         assert body["pages_created"] == body["pages_updated"] == 0
         assert body["redirects_created"] == body["redirects_updated"] == 0
         assert body["settings_restored"] == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.Page))).scalar() == 1
+        assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 1
+        assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 1
 
     async def test_preview_has_no_db_cache_notification_or_preview_link_side_effects(
         self, client, db_session, auth_headers, monkeypatch
@@ -1551,7 +1532,7 @@ class TestBackupPreview:
     @pytest.mark.parametrize(
         "payload",
         [
-            {"format": "nope", "version": 1, "posts": []},
+            {"format": "nope", "version": 2, "posts": []},
             {"format": "x-blog-backup", "version": 3, "posts": []},
             {
                 "format": "x-blog-backup",
@@ -1571,10 +1552,10 @@ class TestBackupPreview:
                 "version": 2,
                 "site_settings": [{"key": "unknown_setting", "value": "true"}],
             },
-            {"format": "x-blog-backup", "version": 1, "series": [{"slug": "no-title"}]},
+            {"format": "x-blog-backup", "version": 2, "series": [{"slug": "no-title"}]},
             {
                 "format": "x-blog-backup",
-                "version": 1,
+                "version": 2,
                 "posts": [
                     {
                         "slug": "bad",
@@ -1643,7 +1624,7 @@ class TestBackupPreview:
         monkeypatch.setattr(backup_router, "MAX_RESTORE_COMMENTS", 1)
         capped = {
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "capped",

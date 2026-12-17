@@ -2061,7 +2061,7 @@
         "type": "object"
       },
       "BackupRestoreRequest": {
-        "description": "The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).",
+        "description": "The ``x-blog-backup`` v2 snapshot (extra keys tolerated).",
         "properties": {
           "categories": {
             "items": {
@@ -11664,7 +11664,7 @@
     },
     "/api/admin/backup/preview": {
       "post": {
-        "description": "Validate a backup snapshot and report planned counts without writing.\n\nRuns the same format/v2/translation/redirect/settings/legacy/cap rules as\nrestore, returns the same 422 errors, and performs no writes, cache\ninvalidation, notification fan-out, or preview-link revocation.",
+        "description": "Validate a backup snapshot and report planned counts without writing.\n\nRuns the same format/entity/translation/redirect/settings/cap rules as\nrestore, returns the same 422 errors, and performs no writes, cache\ninvalidation, notification fan-out, or preview-link revocation.",
         "operationId": "preview_backup_api_admin_backup_preview_post",
         "requestBody": {
           "content": {
@@ -11711,7 +11711,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).\n\nCategories/tags by name, series by slug, pages by slug, redirects by\n(kind, old_slug), settings by key, media metadata by upload URL, block\nrules by (kind, value), post templates by name, posts by slug, comments by\n(post, import_key). v2 snapshots include pages/redirects/settings/media\nmetadata/block rules/post templates; v1 snapshots still restore and leave\nthose tables untouched. Returns per-entity created/updated/skipped/restored\ncounts.",
+        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key). Returns per-entity created/updated/skipped/restored\ncounts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {

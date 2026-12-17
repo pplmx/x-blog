@@ -341,25 +341,13 @@ class TestMediaMetadataBackup:
         assert cleared.status_code == 200, cleared.text
         assert url not in await _metadata_rows(db_session)
 
-    async def test_old_v2_and_v1_snapshots_preserve_existing_metadata(self, client, db_session, auth_headers):
+    async def test_old_v2_snapshot_preserves_existing_metadata(self, client, db_session, auth_headers):
         uploaded = await _upload(client, auth_headers)
         url = uploaded["url"]
         assert (await _put_metadata(client, auth_headers, url, {"alt_text": "Keep me"})).status_code == 200
 
         old_v2 = {"format": "x-blog-backup", "version": 2, "posts": []}
         assert (await client.post("/api/admin/backup/restore", json=old_v2, headers=auth_headers)).status_code == 200
-        assert (await _metadata_rows(db_session))[url] == ("Keep me", "")
-
-        # v1 ignores v2 sections, including media_metadata.
-        v1 = {
-            "format": "x-blog-backup",
-            "version": 1,
-            "posts": [],
-            "media_metadata": [{"url": url, "alt_text": "Ignored", "caption": "Ignored"}],
-        }
-        response = await client.post("/api/admin/backup/restore", json=v1, headers=auth_headers)
-        assert response.status_code == 200, response.text
-        assert response.json()["media_metadata_restored"] == 0
         assert (await _metadata_rows(db_session))[url] == ("Keep me", "")
 
     @pytest.mark.parametrize(

@@ -152,7 +152,7 @@ export interface paths {
          * Preview Backup
          * @description Validate a backup snapshot and report planned counts without writing.
          *
-         *     Runs the same format/v2/translation/redirect/settings/legacy/cap rules as
+         *     Runs the same format/entity/translation/redirect/settings/cap rules as
          *     restore, returns the same 422 errors, and performs no writes, cache
          *     invalidation, notification fan-out, or preview-link revocation.
          */
@@ -174,14 +174,12 @@ export interface paths {
         put?: never;
         /**
          * Restore Backup
-         * @description Import an ``x-blog-backup`` snapshot (natural-key upserts, idempotent).
+         * @description Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).
          *
-         *     Categories/tags by name, series by slug, pages by slug, redirects by
-         *     (kind, old_slug), settings by key, media metadata by upload URL, block
-         *     rules by (kind, value), post templates by name, posts by slug, comments by
-         *     (post, import_key). v2 snapshots include pages/redirects/settings/media
-         *     metadata/block rules/post templates; v1 snapshots still restore and leave
-         *     those tables untouched. Returns per-entity created/updated/skipped/restored
+         *     Upserts by natural key: categories/tags by name, series/pages/posts by
+         *     slug, redirects by (kind, old_slug), settings by key, media metadata by
+         *     upload URL, block rules by (kind, value), post templates by name, comments
+         *     by (post, import_key). Returns per-entity created/updated/skipped/restored
          *     counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
@@ -5980,7 +5978,7 @@ export interface components {
         };
         /**
          * BackupRestoreRequest
-         * @description The ``x-blog-backup`` v2 snapshot (v1 accepted; extra keys tolerated).
+         * @description The ``x-blog-backup`` v2 snapshot (extra keys tolerated).
          */
         BackupRestoreRequest: {
             /** Categories */

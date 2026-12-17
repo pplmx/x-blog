@@ -151,7 +151,7 @@ async def test_backup_round_trips_language_and_rejects_invalid(client, auth_head
 
     restore_payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "slug": "restored-en",
@@ -170,7 +170,7 @@ async def test_backup_round_trips_language_and_rejects_invalid(client, auth_head
 
     bad_payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "slug": "restored-bad",
@@ -209,7 +209,7 @@ async def test_backup_round_trips_translation_groups_and_rejects_conflicts(clien
     # post must preserve its pairing instead of silently ungrouping it.
     legacy_payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "slug": "backup-pair-en",
@@ -253,7 +253,7 @@ async def test_backup_round_trips_translation_groups_and_rejects_conflicts(clien
 async def test_backup_rejects_invalid_translation_group_key(client, auth_headers):
     bad_group = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "slug": "restored-bad-group",
@@ -283,7 +283,7 @@ async def test_backup_translation_language_conflict_returns_422(client, auth_hea
 
     conflict_payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "posts": [
             {
                 "slug": "conflict-pair-en",
@@ -317,7 +317,7 @@ async def test_backup_restore_conflict_is_atomic_across_snapshot(client, auth_he
 
     payload = {
         "format": "x-blog-backup",
-        "version": 1,
+        "version": 2,
         "categories": [{"name": "Should Not Exist"}],
         "posts": [
             {
@@ -369,7 +369,7 @@ async def test_backup_restore_clears_orphaned_group_when_member_leaves(client, a
         "/api/admin/backup/restore",
         json={
             "format": "x-blog-backup",
-            "version": 1,
+            "version": 2,
             "posts": [
                 {
                     "slug": "restore-orphan-zh",

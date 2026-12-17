@@ -341,7 +341,7 @@ async def get_reader_for_password_reset(token: str, db: AsyncSession) -> ReaderA
     reader_id = payload.get("sub")
     if reader_id is None:
         return None
-    token_version = payload.get("ver", 0)
+    token_version = payload.get("ver")
     reader = (await db.execute(select(ReaderAccount).where(ReaderAccount.id == reader_id))).scalar_one_or_none()
     if reader is None or token_version != (reader.token_version or 0) or reader.is_active is False:
         return None
@@ -399,7 +399,7 @@ async def get_admin_for_2fa(token: str, db: AsyncSession) -> User | None:
     user_id = payload.get("sub")
     if user_id is None:
         return None
-    token_version = payload.get("ver", 0)
+    token_version = payload.get("ver")
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if (
         user is None
@@ -425,7 +425,7 @@ async def get_reader_for_2fa(token: str, db: AsyncSession) -> ReaderAccount | No
     reader_id = payload.get("sub")
     if reader_id is None:
         return None
-    token_version = payload.get("ver", 0)
+    token_version = payload.get("ver")
     reader = (await db.execute(select(ReaderAccount).where(ReaderAccount.id == reader_id))).scalar_one_or_none()
     # `two_factor_enabled` is re-checked as defense-in-depth: a challenge issued
     # while the reader had 2FA on must not resolve for a reader who has since
@@ -626,9 +626,9 @@ def _decode_payload(token: str, audience: str | None = None) -> dict | None:
     """Decode+verify a JWT, returning its claims or None on any failure.
 
     ``audience`` is passed through to ``jwt.decode``: PyJWT only validates the
-    ``aud`` claim when the token carries one (legacy admin tokens without an
-    ``aud`` claim still decode), but a token *with* an ``aud`` must match the
-    expected audience or it is rejected. This is what makes audience separation
+    ``aud`` claim when the token carries one (admin tokens carry no ``aud``
+    by design), but a token *with* an ``aud`` must match the expected audience
+    or it is rejected. This is what makes audience separation
     hold in practice — a mismatched-audience token never reaches the guards'
     claim checks. Audience-verification failures surface as
     ``InvalidAudienceError``, a subclass of ``InvalidTokenError``, so they fall
@@ -661,28 +661,17 @@ async def get_current_user(
     payload = _decode_payload(token)
     if payload is None:
         raise credentials_exception
-    # Audience separation: a reader-scoped token (carrying
-    # aud=x-blog-reader) must never authenticate as an admin. Without this check
-    # a leaked reader token whose sub happens to match a users.id would grant
-    # admin access. Legacy admin tokens (issued before this change) carry no aud
-    # claim and still decode; only reader tokens are rejected. Note _decode_payload
-    # already rejects an aud-bearing token outright when decoding with no expected
-    # audience (PyJWT raises InvalidAudienceError) — this check is defense-in-depth
-    # against future decode-option changes, and is list-aware so a list-form
-    # aud claim (["x-blog-reader", ...]) is also rejected.
-    aud = payload.get("aud")
-    # Any audience-bearing token is a purpose-scoped credential (reader,
-    # password-reset, or reader/admin 2FA challenge), never an admin session.
-    if aud is not None:
+    # Any audience-bearing token is purpose-scoped and must never authenticate
+    # as an admin; only admin tokens (no aud claim) pass.
+    if payload.get("aud") is not None:
         raise credentials_exception
     user_id = payload.get("sub")
     if user_id is None:
         raise credentials_exception
 
-    # Tokens signed before this change have no `ver` claim -> treat as 0; the
-    # user's counter is also 0 until a password change, so they still work.
-    # After a password change the counter bumps and every older token is rejected.
-    token_version = payload.get("ver", 0)
+    # The `ver` claim must match the user's current token_version (bumped on
+    # password change so older tokens are rejected immediately).
+    token_version = payload.get("ver")
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None or token_version != (user.token_version or 0):
         raise credentials_exception
@@ -733,10 +722,8 @@ async def get_current_reader(
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    # Decode with the reader audience: a token carrying aud=x-blog-reader must
-    # match it, and a legacy admin token (no aud claim) fails PyJWT's
-    # "audience claim required" — so admin credentials can never authenticate
-    # as a reader.
+    # Decode with the reader audience: admin tokens carry no aud and fail
+    # PyJWT's audience check, so admin credentials can never authenticate here.
     payload = _decode_payload(token, audience=READER_AUDIENCE)
     if payload is None:
         raise credentials_exception
@@ -748,7 +735,7 @@ async def get_current_reader(
     if reader_id is None:
         raise credentials_exception
 
-    token_version = payload.get("ver", 0)
+    token_version = payload.get("ver")
     reader = (await db.execute(select(ReaderAccount).where(ReaderAccount.id == reader_id))).scalar_one_or_none()
     if reader is None or token_version != (reader.token_version or 0):
         raise credentials_exception

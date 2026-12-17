@@ -161,8 +161,8 @@ writes.
 
 - `POST /api/admin/backup/preview` accepts the same JSON snapshot body as
   restore and runs the identical validation and cap checks (format/version,
-  v1/v2 entity rules, page/post translation invariants, redirects, site
-  settings, legacy entries, and collection limits). It returns the same 422
+  entity rules, page/post translation invariants, redirects, site settings,
+  and collection limits). It returns the same 422
   errors as restore, or the planned per-entity counts plus a `warnings` list
   stating that existing content not present in the snapshot is preserved.
 - Preview is strictly read-only: it performs no database writes, cache
@@ -171,7 +171,7 @@ writes.
 ## Restore rules
 
 - `POST /api/admin/backup/restore` accepts `format: "x-blog-backup"` and
-  `version: 2` or `version: 1`; unknown formats/versions return 422.
+  `version: 2` only; unknown formats/versions return 422.
 - The restore is transactional: validation runs before writing where feasible,
   a mid-import error rolls back all changes, and the full import commits before
   the response is returned.
@@ -186,17 +186,13 @@ writes.
   the same snapshot is idempotent. Omitting an existing URL leaves its metadata
   untouched; an entry whose `alt_text` and `caption` are both empty clears it.
   Older v2 snapshots without `media_metadata` restore cleanly and preserve
-  existing media metadata; v1 snapshots ignore the section like the other v2
-  collections.
+  existing media metadata.
 - Comment block rules upsert by `(kind, value)` and are idempotent; omitting a
   rule leaves existing rules untouched.
 - Comments upsert by `(post, import_key)`, so re-importing the same snapshot is
   idempotent and does not duplicate threads. Parent comments are reconciled
   after all comments are inserted.
-- v1 snapshots remain restorable: omitted `pages`, `slug_redirects`,
-  `site_settings`, `media_metadata`, `comment_block_rules`, and `post_templates`
-  sections (or v2 keys carried by a v1 document) leave those tables untouched,
-  and omitted post or page `language`/`translation_group_key` fields preserve
+- Omitted post or page `language`/`translation_group_key` fields preserve
   existing values instead of silently clearing them.
 - **v2 restore validation happens before partial writes**: page entries require
   `slug`/`title`/`content`/`published` plus an optional supported `language`
@@ -215,8 +211,8 @@ writes.
   require a canonical original upload URL (not a derivative or external URL),
   unique URLs, and trimmed plain-text `alt_text`/`caption` within their length
   bounds with no NUL/control characters; block rules use the shared
-  normalization/validation and reject duplicates. Legacy categories/tags/
-  series/posts/comments are also validated for field types, lengths, NULs,
+  normalization/validation and reject duplicates. Categories/tags/series/
+  posts/comments are also validated for field types, lengths, NULs,
   booleans, numeric counters, and comment-parent cycles before writes. Post
   language and translation-group assignments go through the shared translation
   invariant checks; page language and translation-group assignments use the

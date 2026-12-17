@@ -48,12 +48,11 @@ describe("admin session expiry ", () => {
 		expect(localStorage.getItem(ADMIN_TOKEN_KEY)).not.toBeNull();
 	});
 
-	it("treats a token without an exp claim as still-valid (the server enforces)", () => {
-		// Legacy/no-claims token: keep it client-side; a server-side 401 is
-		// still caught by handleAdminUnauthorized.
+	it("does not authenticate a token without an exp claim", () => {
 		localStorage.setItem(ADMIN_TOKEN_KEY, makeJwt({ sub: 1 }));
 		const { isAuthenticated } = useAdminAuth();
-		expect(isAuthenticated.value).toBe(true);
+		expect(isAuthenticated.value).toBe(false);
+		expect(localStorage.getItem(ADMIN_TOKEN_KEY)).toBeNull();
 	});
 
 	it("isAdminAuthenticated() is false for an expired token and purges it", () => {

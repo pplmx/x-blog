@@ -4,8 +4,7 @@
  * Admin auth is a localStorage JWT. The client is responsible for dropping an
  * EXPIRED token so the admin layout's guard sends the operator back to
  * /admin/login instead of a persistent semi-authed state where every call 401s.
- * A token WITHOUT an exp claim (legacy / malformed) is kept — the server still
- * validates it and the 401 guard catches rejection.
+ * Tokens without a numeric exp claim are malformed and dropped client-side.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -53,10 +52,11 @@ describe("useAdminAuth", () => {
 	});
 
 	it("login stores the token and flips auth", () => {
+		const token = jwt({ exp: future() });
 		const { isAuthenticated, login } = useAdminAuth();
-		login("signed.jwt.token");
+		login(token);
 		expect(isAuthenticated.value).toBe(true);
-		expect(localStorage.getItem("admin_token")).toBe("signed.jwt.token");
+		expect(localStorage.getItem("admin_token")).toBe(token);
 		// A fresh call re-reads the stored token and stays authenticated.
 		expect(useAdminAuth().isAuthenticated.value).toBe(true);
 	});
@@ -89,17 +89,17 @@ describe("useAdminAuth", () => {
 		expect(isAdminAuthenticated()).toBe(true);
 	});
 
-	it("a legacy token without an exp claim is kept (server re-validates)", () => {
+	it("a token without an exp claim is dropped", () => {
 		localStorage.setItem("admin_token", jwt({}));
-		expect(useAdminAuth().isAuthenticated.value).toBe(true);
-		expect(localStorage.getItem("admin_token")).not.toBeNull();
+		expect(useAdminAuth().isAuthenticated.value).toBe(false);
+		expect(localStorage.getItem("admin_token")).toBeNull();
 	});
 
-	it("a malformed token payload is treated as legacy, not dropped", () => {
-		// `!!!` is not valid base64url — tokenExpirySeconds falls back to null.
+	it("a malformed token payload is dropped", () => {
+		// `!!!` is not valid base64url — tokenExpirySeconds returns null.
 		localStorage.setItem("admin_token", `x.!!!.sig`);
-		expect(useAdminAuth().isAuthenticated.value).toBe(true);
-		expect(localStorage.getItem("admin_token")).not.toBeNull();
+		expect(useAdminAuth().isAuthenticated.value).toBe(false);
+		expect(localStorage.getItem("admin_token")).toBeNull();
 	});
 
 	it("handleAdminUnauthorized drops the session and hard-redirects to login", () => {

@@ -481,31 +481,15 @@ class TestBackup:
         assert again.json()["templates_created"] == 0
         assert again.json()["templates_updated"] == 2
 
-    async def test_v1_and_missing_section_leave_templates_untouched(self, client, db_session, auth_headers):
+    async def test_missing_section_leaves_templates_untouched(self, client, db_session, auth_headers):
         await _seed_taxonomy(db_session)
         template = await _make_template(client, auth_headers, name="Kept", body="# Kept")
 
-        v1_payload = {
-            "format": "x-blog-backup",
-            "version": 1,
-            "post_templates": [
-                {
-                    "name": "Kept",
-                    "body": "# Changed by v1?",
-                    "created_at": "not-a-date",
-                }
-            ],
-        }
-        preview = await client.post(f"{BACKUP_URL}/preview", json=v1_payload, headers=auth_headers)
+        v2_without_templates = {"format": "x-blog-backup", "version": 2, "posts": []}
+        preview = await client.post(f"{BACKUP_URL}/preview", json=v2_without_templates, headers=auth_headers)
         assert preview.status_code == 200, preview.text
         assert preview.json()["templates_created"] == 0
         assert preview.json()["templates_updated"] == 0
-        restored = await client.post(f"{BACKUP_URL}/restore", json=v1_payload, headers=auth_headers)
-        assert restored.status_code == 200, restored.text
-        current = (await client.get(f"{URL}/{template['id']}", headers=auth_headers)).json()
-        assert current["body"] == "# Kept"
-
-        v2_without_templates = {"format": "x-blog-backup", "version": 2, "posts": []}
         restored_v2 = await client.post(f"{BACKUP_URL}/restore", json=v2_without_templates, headers=auth_headers)
         assert restored_v2.status_code == 200, restored_v2.text
         current = (await client.get(f"{URL}/{template['id']}", headers=auth_headers)).json()

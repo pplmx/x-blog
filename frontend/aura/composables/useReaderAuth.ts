@@ -76,19 +76,15 @@ export function isStaleSession(cause: unknown): boolean {
 		(cause as { statusCode?: number } | undefined)?.statusCode ??
 		(cause as { response?: { status?: number } } | undefined)?.response?.status;
 	if (status !== 401) return false;
-	// The backend wraps every reader rejection in {"error":{"message":...}} with
-	// NO top-level `detail`, surfaced by command() on
-	// `error.data` and on `error.response._data`. /me/password and /me/account
-	// raise 401 for BOTH a dead session ("Could not validate credentials") and a
-	// genuinely wrong current password ("Incorrect current password") — read the
-	// envelope message (keeping the legacy top-level detail shape too) so a
-	// wrong password is a form-level error, not a silent sign-out.
+	// The backend wraps reader rejections in {"error":{"message":...}}, surfaced
+	// by command() on `error.data` / `error.response._data`. /me/password and
+	// /me/account raise 401 for both a dead session and a wrong current password;
+	// inspect the envelope message so a wrong password is a form error, not a
+	// silent sign-out.
 	const data =
 		(cause as { response?: { _data?: unknown } } | undefined)?.response?._data ??
 		(cause as { data?: unknown } | undefined)?.data;
-	const message =
-		(data as { error?: { message?: string } } | undefined)?.error?.message ??
-		(data as { detail?: string } | undefined)?.detail;
+	const message = (data as { error?: { message?: string } } | undefined)?.error?.message;
 	// An explicit wrong-password 401 is a form-level error, not a dead session.
 	if (typeof message === "string" && message.toLowerCase().includes("password")) return false;
 	return true;

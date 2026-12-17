@@ -638,7 +638,6 @@ _RESTORE_PRESERVED_WARNING = "Existing content that is not present in the snapsh
 @dataclass
 class _RestorePlan:
     payload: dict
-    is_v2: bool
     counts: dict[str, int]
     validated_pages: list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]
     existing_pages_by_slug: dict[str, models.Page]
@@ -673,9 +672,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     plan before writing, so preview and apply accept/reject identical snapshots
     and report matching counts.
     """
-    version = payload.get("version")
-    if payload.get("format") != "x-blog-backup" or version not in (1, 2):
-        raise ValueError("Unsupported backup format (expected x-blog-backup v1 or v2)")
+    if payload.get("format") != "x-blog-backup" or payload.get("version") != 2:
+        raise ValueError("Unsupported backup format (expected x-blog-backup v2)")
     counts = {
         "categories": 0,
         "tags": 0,
@@ -696,20 +694,15 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     }
     _validate_restore_entries(payload)
 
-    is_v2 = version == 2
-    existing_pages_by_slug = (
-        {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())} if is_v2 else {}
-    )
-    validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug) if is_v2 else []
-    validated_settings = _validated_site_settings(payload.get("site_settings", [])) if is_v2 else []
-    validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", [])) if is_v2 else []
-    validated_comment_block_rules = (
-        _validated_comment_block_rules(payload.get("comment_block_rules", [])) if is_v2 else []
-    )
-    existing_templates_by_name = (
-        {row.name: row for row in list((await db.execute(select(models.PostTemplate))).scalars())} if is_v2 else {}
-    )
-    validated_post_templates = _validated_post_templates(payload.get("post_templates", [])) if is_v2 else []
+    existing_pages_by_slug = {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
+    validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug)
+    validated_settings = _validated_site_settings(payload.get("site_settings", []))
+    validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", []))
+    validated_comment_block_rules = _validated_comment_block_rules(payload.get("comment_block_rules", []))
+    existing_templates_by_name = {
+        row.name: row for row in list((await db.execute(select(models.PostTemplate))).scalars())
+    }
+    validated_post_templates = _validated_post_templates(payload.get("post_templates", []))
     final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
     final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
     for page_in, _created, _updated in validated_pages:
@@ -780,36 +773,33 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         if existing_post is not None and existing_post.translation_group_key:
             affected_group_keys.add(existing_post.translation_group_key)
 
-    validated_redirects: list[_REDIRECT_RESTORE_VALUE] = []
-    redirect_by_key: dict[tuple[str, str], models.SlugRedirect] = {}
-    if is_v2:
-        existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
-        existing_page_slugs = set((await db.execute(select(models.Page.slug))).scalars())
-        existing_series_slugs = set((await db.execute(select(models.Series.slug))).scalars())
-        snapshot_page_slugs = {page.slug for page, _created, _updated in validated_pages}
-        snapshot_series_slugs = {
-            slug
-            for item in payload.get("series", [])
-            if isinstance(item, dict)
-            for raw_slug in [item.get("slug")]
-            if isinstance(raw_slug, str) and (slug := raw_slug.strip())
-        }
-        snapshot_live_slugs = {
-            "page": snapshot_page_slugs,
-            "series": snapshot_series_slugs,
-            "post": snapshot_post_slugs,
-        }
-        live_slugs = {
-            "page": existing_page_slugs | snapshot_page_slugs,
-            "series": existing_series_slugs | snapshot_series_slugs,
-            "post": existing_post_slugs | snapshot_post_slugs,
-        }
-        validated_redirects, redirect_by_key = _validated_slug_redirects(
-            payload.get("slug_redirects", []),
-            existing_redirects,
-            live_slugs=live_slugs,
-            snapshot_live_slugs=snapshot_live_slugs,
-        )
+    existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
+    existing_page_slugs = set((await db.execute(select(models.Page.slug))).scalars())
+    existing_series_slugs = set((await db.execute(select(models.Series.slug))).scalars())
+    snapshot_page_slugs = {page.slug for page, _created, _updated in validated_pages}
+    snapshot_series_slugs = {
+        slug
+        for item in payload.get("series", [])
+        if isinstance(item, dict)
+        for raw_slug in [item.get("slug")]
+        if isinstance(raw_slug, str) and (slug := raw_slug.strip())
+    }
+    snapshot_live_slugs = {
+        "page": snapshot_page_slugs,
+        "series": snapshot_series_slugs,
+        "post": snapshot_post_slugs,
+    }
+    live_slugs = {
+        "page": existing_page_slugs | snapshot_page_slugs,
+        "series": existing_series_slugs | snapshot_series_slugs,
+        "post": existing_post_slugs | snapshot_post_slugs,
+    }
+    validated_redirects, redirect_by_key = _validated_slug_redirects(
+        payload.get("slug_redirects", []),
+        existing_redirects,
+        live_slugs=live_slugs,
+        snapshot_live_slugs=snapshot_live_slugs,
+    )
 
     categories_by_name = {c.name: c for c in list((await db.execute(select(models.Category))).scalars())}
     seen_categories = set(categories_by_name)
@@ -906,7 +896,6 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
 
     return _RestorePlan(
         payload=payload,
-        is_v2=is_v2,
         counts=counts,
         validated_pages=validated_pages,
         existing_pages_by_slug=existing_pages_by_slug,
@@ -941,14 +930,11 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     preview endpoint uses. Categories/tags upsert by name, series by slug,
     pages by slug, slug redirects by (kind, old_slug), site settings by key,
     media metadata by upload URL, comment block rules by (kind, value), posts
-    by slug, and comments by (post, import_key). v1 snapshots leave v2-only
-    tables untouched. Raises
-    ``ValueError`` for validation errors or
-    invariant conflicts so the route can return 422.
+    by slug, and comments by (post, import_key). Raises ``ValueError`` for
+    validation errors or invariant conflicts so the route can return 422.
     """
     plan = await _plan_restore(db, payload)
     payload = plan.payload
-    is_v2 = plan.is_v2
     validated_pages = plan.validated_pages
     existing_pages_by_slug = plan.existing_pages_by_slug
     validated_settings = plan.validated_settings
@@ -1009,26 +995,25 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 series.title = item.get("title") or series.title
             series.description = item.get("description")
 
-        if is_v2:
-            for template_in, created_field, updated_field in validated_post_templates:
-                template = existing_templates_by_name.get(template_in.name)
-                if template is None:
-                    template = models.PostTemplate(name=template_in.name)
-                    db.add(template)
-                    existing_templates_by_name[template_in.name] = template
-                template.description = template_in.description
-                template.title = template_in.title
-                template.slug = template_in.slug
-                template.body = template_in.body
-                template.category_name = template_in.category_name
-                template.tags_json = json.dumps(template_in.tags, ensure_ascii=False)
-                template.series_slug = template_in.series_slug
-                has_created, created_at = created_field
-                if has_created and created_at is not None:
-                    template.created_at = created_at
-                has_updated, updated_at = updated_field
-                if has_updated and updated_at is not None:
-                    template.updated_at = updated_at
+        for template_in, created_field, updated_field in validated_post_templates:
+            template = existing_templates_by_name.get(template_in.name)
+            if template is None:
+                template = models.PostTemplate(name=template_in.name)
+                db.add(template)
+                existing_templates_by_name[template_in.name] = template
+            template.description = template_in.description
+            template.title = template_in.title
+            template.slug = template_in.slug
+            template.body = template_in.body
+            template.category_name = template_in.category_name
+            template.tags_json = json.dumps(template_in.tags, ensure_ascii=False)
+            template.series_slug = template_in.series_slug
+            has_created, created_at = created_field
+            if has_created and created_at is not None:
+                template.created_at = created_at
+            has_updated, updated_at = updated_field
+            if has_updated and updated_at is not None:
+                template.updated_at = updated_at
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
         # validated above; updates and creates share the transaction below.
@@ -1095,40 +1080,36 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         for key, canonical_value in validated_settings:
             await upsert_site_setting(db, key, canonical_value, commit=False)
 
-        if is_v2:
-            media_metadata_by_url = {
-                row.url: row for row in list((await db.execute(select(models.MediaMetadata))).scalars())
-            }
-            for url, alt_text, caption in validated_media_metadata:
-                row = media_metadata_by_url.get(url)
-                if not alt_text and not caption:
-                    if row is not None:
-                        await db.delete(row)
-                        del media_metadata_by_url[url]
-                    continue
-                if row is None:
-                    row = models.MediaMetadata(url=url, alt_text=alt_text, caption=caption)
-                    db.add(row)
-                    media_metadata_by_url[url] = row
-                else:
-                    row.alt_text = alt_text
-                    row.caption = caption
+        media_metadata_by_url = {
+            row.url: row for row in list((await db.execute(select(models.MediaMetadata))).scalars())
+        }
+        for url, alt_text, caption in validated_media_metadata:
+            row = media_metadata_by_url.get(url)
+            if not alt_text and not caption:
+                if row is not None:
+                    await db.delete(row)
+                    del media_metadata_by_url[url]
+                continue
+            if row is None:
+                row = models.MediaMetadata(url=url, alt_text=alt_text, caption=caption)
+                db.add(row)
+                media_metadata_by_url[url] = row
+            else:
+                row.alt_text = alt_text
+                row.caption = caption
 
-        if is_v2:
-            existing_block_rules = {
-                (row.kind, row.value): row
-                for row in list((await db.execute(select(models.CommentBlockRule))).scalars())
-            }
-            for kind, normalized in validated_comment_block_rules:
-                key = (kind, normalized)
-                if key not in existing_block_rules:
-                    rule = models.CommentBlockRule(kind=kind, value=normalized)
-                    db.add(rule)
-                    existing_block_rules[key] = rule
+        existing_block_rules = {
+            (row.kind, row.value): row for row in list((await db.execute(select(models.CommentBlockRule))).scalars())
+        }
+        for kind, normalized in validated_comment_block_rules:
+            key = (kind, normalized)
+            if key not in existing_block_rules:
+                rule = models.CommentBlockRule(kind=kind, value=normalized)
+                db.add(rule)
+                existing_block_rules[key] = rule
 
         await db.flush()
-        if is_v2:
-            await page_translations.clear_singleton_groups(db, affected_page_group_keys)
+        await page_translations.clear_singleton_groups(db, affected_page_group_keys)
 
         # Temporarily ungroup existing posts whose pairing is rewritten by this
         # snapshot: swapping languages between paired members must not trip the

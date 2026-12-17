@@ -26,20 +26,13 @@ function tokenExpirySeconds(token: string): number | null {
 	}
 }
 
-/**
- * True when a usable admin session is stored: a token exists AND is not yet
- * expired. An expired token is dropped (so auth state reads logged-out and the
- * existing layout guard sends the admin back to /admin/login). A token without
- * an `exp` claim (legacy / malformed) is kept — the server still validates it,
- * and the 401 guard catches server-side rejection.
- */
+/** A stored admin token is usable only when it has a numeric unexpired `exp`; missing/malformed tokens are dropped. */
 function hasValidAdminToken(): boolean {
 	if (!hasLocalStorage()) return false;
 	const token = localStorage.getItem(ADMIN_TOKEN_KEY);
 	if (!token) return false;
 	const exp = tokenExpirySeconds(token);
-	if (exp === null) return true;
-	if (exp * 1000 <= Date.now()) {
+	if (exp === null || exp * 1000 <= Date.now()) {
 		localStorage.removeItem(ADMIN_TOKEN_KEY);
 		return false;
 	}
