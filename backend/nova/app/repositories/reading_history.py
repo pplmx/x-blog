@@ -106,50 +106,26 @@ async def record_reading_history(
 async def import_reader_history(
     db: AsyncSession,
     reader_id: int,
-    items: list[tuple[str, datetime | None]],
+    items: list[tuple[str, datetime]],
 ) -> tuple[int, int]:
-    """Bulk-merge a device-local reading trail into a reader's server history.
+    """Merge a device-local reading trail into the reader's server history.
 
-    Signing in switches the history source from the on-device localStorage
-    trail to the server trail; without a migration the
-    guest's reads silently vanish from the page. This
-    upserts by post slug: a public post absent from the server history is added
-    with the guest's original ``viewed_at`` (falling back to now for
-    timestamp-less legacy rows), while an already-present entry keeps the LATER
-    of the two read instants — a cross-device sync must never move a read
-    backwards. Unresolvable or non-public slugs are skipped (same
-    draft/scheduled non-leak invariant as every other history read path).
-
-    Duplicate slugs within one request fold to a single row carrying the newest
-    read instant, so a malformed client cannot trip the unique
-    (reader_id, post_id) constraint. Returns ``(imported, skipped)``.
+    Upserts by slug: new posts get the guest's ``viewed_at``; existing entries
+    keep the later instant so cross-device sync never moves a read backwards.
+    Unknown/non-public slugs are skipped. Duplicate slugs fold to the newest
+    instant. Returns ``(imported, skipped)``.
     """
     if not items:
         return 0, 0
 
-    # A fast-clock device can send a read timestamp years in the future; since
-    # the merge only ever moves a read forward, that row would pin its post at
-    # the top of history permanently. Bound each record's
-    # instant to now before folding: a timestamp a small skew window beyond now
-    # is kept as-is (a slightly-ahead but honest device), anything further is
-    # clamped so ordering stays honest.
     now = utc_now_naive()
     future_cutoff = now + HISTORY_IMPORT_CLOCK_SKEW
-
-    # Fold duplicates and normalize each record to its newest read instant.
-    # A timestamp-less (legacy) record must never clobber a real timestamp seen
-    # elsewhere in the same batch: folding it to None would import as "now" and
-    # inflate the reader's streak/activity.
-    by_slug: dict[str, datetime | None] = {}
+    by_slug: dict[str, datetime] = {}
     for slug, viewed_at in items:
-        if viewed_at is not None and viewed_at > future_cutoff:
+        if viewed_at > future_cutoff:
             viewed_at = now
         prev = by_slug.get(slug)
-        if viewed_at is None:
-            if prev is None:
-                by_slug[slug] = None
-            # else: keep the real timestamp we already folded
-        elif prev is None or viewed_at > prev:
+        if prev is None or viewed_at > prev:
             by_slug[slug] = viewed_at
 
     # The merge is idempotent (existing rows are updated in place, racing rows
@@ -169,7 +145,7 @@ async def import_reader_history(
 async def _import_reader_history_pass(
     db: AsyncSession,
     reader_id: int,
-    by_slug: dict[str, datetime | None],
+    by_slug: dict[str, datetime],
 ) -> tuple[int, int]:
     """One idempotent merge pass over the folded slug set (see caller)."""
     slugs = list(by_slug)
@@ -200,7 +176,7 @@ async def _import_reader_history_pass(
             continue
         row = existing_by_post.get(post.id)
         if row is not None:
-            if viewed_at is not None and (row.viewed_at is None or viewed_at > row.viewed_at):
+            if viewed_at > row.viewed_at:
                 row.viewed_at = viewed_at
                 # The reader re-saw the post (and possibly its edited content):
                 # refresh the denormalized estimate like record_reading_history
@@ -213,7 +189,7 @@ async def _import_reader_history_pass(
             models.ReadingHistory(
                 reader_id=reader_id,
                 post_id=post.id,
-                viewed_at=viewed_at or utc_now_naive(),
+                viewed_at=viewed_at,
                 reading_minutes=schemas.reading_minutes(post.content),
             )
         )
@@ -240,7 +216,6 @@ async def list_reader_history(
     """
     filters = [
         models.ReadingHistory.reader_id == reader_id,
-        models.ReadingHistory.viewed_at.is_not(None),
         models.Post.published.is_(True),
         or_(models.Post.publish_at.is_(None), models.Post.publish_at <= utc_now_naive()),
     ]
@@ -280,11 +255,7 @@ async def list_reader_history(
         .unique()
         .all()
     )
-    page_items = []
-    for post, viewed_at in rows:
-        assert viewed_at is not None  # Enforced by the SQL filter above.
-        page_items.append((post, viewed_at))
-    return page_items, total
+    return [(post, viewed_at) for post, viewed_at in rows], total
 
 
 async def list_reader_in_progress(
@@ -304,7 +275,6 @@ async def list_reader_in_progress(
     """
     filters = [
         models.ReadingHistory.reader_id == reader_id,
-        models.ReadingHistory.viewed_at.is_not(None),
         models.ReadingHistory.scroll_position.is_not(None),
         models.ReadingHistory.scroll_position > 0,
         models.Post.published.is_(True),
@@ -334,7 +304,7 @@ async def list_reader_in_progress(
         .unique()
         .all()
     )
-    return [(post, viewed_at) for post, viewed_at in rows if viewed_at is not None], total
+    return [(post, viewed_at) for post, viewed_at in rows], total
 
 
 async def clear_reader_history(db: AsyncSession, reader_id: int) -> int:
@@ -360,12 +330,8 @@ def _local_today(tz: tzinfo | None) -> date:
 def _read_local_date(viewed_at: datetime, tz: tzinfo | None) -> date:
     """The calendar date a read falls on in the reader's zone.
 
-    ``viewed_at`` is stored as naive UTC (the naive-UTC wire contract); when no
-    ``tz`` is supplied the UTC calendar date is the answer (the legacy
-    behavior). Otherwise the instant is re-anchored in the reader's zone so
-    the streak and heatmap agree with their own calendar. ``tzinfo`` is
-    attached rather than assumed, so an already-aware timestamp converts
-    correctly instead of being relabelled.
+    ``viewed_at`` is stored as naive UTC. Without ``tz`` the UTC date is used;
+    otherwise the instant is converted into the reader's zone.
     """
     if tz is None:
         return viewed_at.date()
@@ -422,13 +388,10 @@ async def reader_history_stats(
 
     Returns total visible posts read, the sum of their reading minutes, the
     most-recent viewed timestamp, and the ``recent_limit`` most recent
-    (post, viewed_at) pairs. Since then it also returns the
-    current/longest reading streak and a 52-week per-day activity list for the
-    gamification surface on /history. Since then the streak and activity are
-    anchored to the reader's own calendar: ``tz`` (an IANA tzinfo) shifts each
-    read and the "today" window to the reader's local date; without it the
-    legacy UTC bucketing is used. Uses the same public-visibility filter as
-    the history list so un-published posts don't leak or count.
+    (post, viewed_at) pairs, the current/longest streak, and a 52-week per-day
+    activity list. ``tz`` shifts each read and the "today" window to the
+    reader's local calendar; without it UTC is used. Uses the same
+    public-visibility filter as the history list.
 
     Cost: the summary used to scan the reader's ENTIRE history and
     materialize every post row — including `content` — to compute minutes in
@@ -476,14 +439,11 @@ async def reader_history_stats(
         select(models.ReadingHistory.viewed_at)
         .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
         .where(models.ReadingHistory.reader_id == reader_id, *visibility)
-        .where(models.ReadingHistory.viewed_at.is_not(None))
     )
     today = _local_today(tz)
     counts: dict = {}
     dates: set = set()
     for (viewed_at,) in (await db.execute(viewed_rows)).all():
-        if viewed_at is None:  # pragma: no cover - the WHERE clause excludes NULLs
-            continue
         d = _read_local_date(viewed_at, tz)
         counts[d] = counts.get(d, 0) + 1
         dates.add(d)
@@ -541,7 +501,6 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
         .where(models.ReadingHistory.reader_id == reader_id)
         .where(*visibility)
     )
-    base = base.where(models.ReadingHistory.viewed_at.is_not(None))
     grand_total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
     last_30_days = (
         await db.execute(
@@ -557,7 +516,6 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
             .join(models.Category, models.Category.id == models.Post.category_id)
             .where(
                 models.ReadingHistory.reader_id == reader_id,
-                models.ReadingHistory.viewed_at.is_not(None),
                 *visibility,
             )
             .group_by(models.Category.id, models.Category.name)

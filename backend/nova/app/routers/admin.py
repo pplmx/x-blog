@@ -904,7 +904,7 @@ def _validate_import_post(
     """Validate the draft through PostCreate so preview and import agree.
 
     The parser checks the frontmatter contract, but PostCreate owns the final
-    schema rules (NonNulStr, PostSlug's non-numeric rule, tag length caps).
+    schema rules (NonNulStr, slug pattern, tag length caps).
     Converting any ValidationError to a 422 field message keeps preview and
     import on identical validation instead of letting POST /import 500.
     """

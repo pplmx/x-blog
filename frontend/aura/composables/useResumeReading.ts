@@ -117,9 +117,8 @@ export function useResumeReading(postId: () => number | undefined): ResumeReadin
 			// below read the CURRENT document, so even the math would be against
 			// the new post — drop the whole result.
 			if (generation !== restoreGeneration) return null;
-			// Prefer the cross-viewport fraction: it restores
-			// at the same place on any viewport. Fall back to the pixel for
-			// pre-feature rows (null fraction) — today's exact behavior.
+			// Prefer the cross-viewport fraction; use the pixel when only an
+			// offset was saved (no measurable scroll range at save time).
 			let pos: number | null = null;
 			if (data?.scroll_fraction != null && data.scroll_fraction > 0) {
 				pos = fractionToPixel(data.scroll_fraction);

@@ -65,11 +65,8 @@ describe("useReadingHistory ", () => {
 	it("loads from the API when authenticated, mapping viewed_at", async () => {
 		authRef.value = true;
 		fetchHistory.mockResolvedValue({
-			items: [
-				{ id: 1, title: "Server A", slug: "s-a", viewed_at: "2024-01-15T10:30:00Z" },
-				{ id: 2, title: "Server B", slug: "s-b", viewed_at: null },
-			],
-			total: 2,
+			items: [{ id: 1, title: "Server A", slug: "s-a", viewed_at: "2024-01-15T10:30:00Z" }],
+			total: 1,
 			page: 1,
 			limit: 100,
 			total_pages: 1,
@@ -82,7 +79,6 @@ describe("useReadingHistory ", () => {
 			title: "Server A",
 			viewedAt: Date.parse("2024-01-15T10:30:00Z"),
 		});
-		expect(history.value[1]).toEqual({ slug: "s-b", title: "Server B", viewedAt: undefined });
 	});
 
 	it("maps a zone-less viewed_at as UTC, not local wall-clock (deep-dive)", async () => {
@@ -423,7 +419,7 @@ describe("useReadingHistory ", () => {
 		expect(fetchHistory).not.toHaveBeenCalled();
 	});
 
-	it("a non-parseable viewed_at maps to undefined instead of crashing (toEpoch guard)", async () => {
+	it("a non-parseable viewed_at maps to NaN instead of crashing", async () => {
 		authRef.value = true;
 		fetchHistory.mockResolvedValue({
 			items: [{ id: 1, title: "Garbage", slug: "g", viewed_at: "not-a-date" }],
@@ -434,7 +430,7 @@ describe("useReadingHistory ", () => {
 		});
 		const { load, history } = useReadingHistory();
 		await load();
-		expect(history.value[0]).toEqual({ slug: "g", title: "Garbage", viewedAt: undefined });
+		expect(Number.isNaN(history.value[0].viewedAt)).toBe(true);
 	});
 
 	it("hasMore is false for guests (the local trail is bounded)", async () => {
@@ -516,28 +512,6 @@ describe("useReadingHistory ", () => {
 		await load();
 		expect(stats.value).toBeNull();
 		expect(loading.value).toBe(false);
-	});
-
-	it("importLocalTrail maps a legacy entry with no timestamp to an undefined viewed_at", async () => {
-		authRef.value = true;
-		// A legacy local row predates viewedAt recording (no timestamp).
-		localRecent.value = [{ slug: "c", title: "C" }];
-		fetchHistory.mockResolvedValue({
-			items: [{ id: 1, title: "A", slug: "a", viewed_at: null }],
-			total: 1,
-			page: 1,
-			limit: 100,
-			total_pages: 1,
-		});
-		importHistoryApi.mockResolvedValue({ imported: 1, skipped: 0 });
-		const { load, importLocalTrail } = useReadingHistory();
-		await load();
-		await importLocalTrail();
-		const sent = importHistoryApi.mock.calls[0][0] as { slug: string; viewed_at?: string }[];
-		expect(sent).toHaveLength(1);
-		expect(sent[0].slug).toBe("c");
-		// Never fabricate a timestamp for a row that has none.
-		expect(sent[0].viewed_at).toBeUndefined();
 	});
 
 	it("loadMore is a no-op for guests (the local trail is bounded)", async () => {

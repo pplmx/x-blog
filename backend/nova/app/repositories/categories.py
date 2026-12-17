@@ -17,9 +17,8 @@ from ._base import utc_now_naive
 
 
 async def get_categories(db: AsyncSession, language: str | None = None) -> list[dict]:
-    # Check cache first. The unfiltered key stays "all_categories" for
-    # backwards compatibility with callers/tests; language views get their own
-    # key so counts never bleed across filters.
+    # Unfiltered cache key; language-filtered views use their own key so counts
+    # never bleed across filters.
     cache_key = "all_categories" if language is None else f"all_categories:{language}"
     if cache_key in categories_cache:
         return categories_cache[cache_key]

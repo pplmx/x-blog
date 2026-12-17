@@ -163,10 +163,7 @@ async function clearHistory() {
 	}
 }
 
-// Absolute viewed date, localized. Legacy entries without a timestamp fall
-// back to a "recently viewed" label.
 function viewedLabel(item: HistoryEntry): string {
-	if (!item.viewedAt) return t("history.unviewed");
 	const d = parseApiDate(item.viewedAt);
 	if (!d) return t("history.unviewed");
 	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {

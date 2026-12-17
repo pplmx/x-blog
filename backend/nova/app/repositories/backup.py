@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -16,7 +15,7 @@ from sqlalchemy.orm import joinedload
 from app import models, schemas
 from app.cache import clear_counter_caches
 from app.comment_blocklist import normalize_block_rule_value
-from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, default_content_language
+from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.media_metadata import (
     MAX_ALT_TEXT_LENGTH,
     MAX_CAPTION_LENGTH,
@@ -31,7 +30,6 @@ from app.services.redirects import redirect_map_problem, valid_redirect_slug
 from ._base import _from_iso, _iso, utc_now_naive
 from .settings import canonical_boolean_setting, upsert_site_setting
 
-_RESTORE_UNSET = object()
 _REDIRECT_KINDS = frozenset({"post", "series", "page"})
 _REDIRECT_RESTORE_VALUE = tuple[str, str, str, bool, bool, tuple[bool, datetime | None]]
 
@@ -59,7 +57,6 @@ def _snapshot_datetime_field(item: dict, key: str, context: str) -> tuple[bool, 
 
 def _validated_pages(
     raw_pages: object,
-    existing_pages: dict[str, models.Page],
 ) -> list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]:
     if not isinstance(raw_pages, list):
         raise ValueError("pages must be a list")
@@ -76,16 +73,6 @@ def _validated_pages(
         except ValidationError as exc:
             message = exc.errors()[0].get("msg", "validation error")
             raise ValueError(f"pages[{index}] invalid: {message}") from exc
-        existing = existing_pages.get(page.slug)
-        if "language" not in item:
-            if existing is not None:
-                if existing.language not in SUPPORTED_CONTENT_LANGUAGES:
-                    raise ValueError(f"pages[{index}] invalid: existing page has an unsupported language")
-                page.language = cast(ContentLanguage, existing.language)
-            else:
-                page.language = default_content_language()
-        if "translation_group_key" not in item:
-            page.translation_group_key = existing.translation_group_key if existing is not None else None
         if page.slug in seen:
             raise ValueError(f"Duplicate page slug in snapshot: {page.slug}")
         seen.add(page.slug)
@@ -99,9 +86,9 @@ def _validated_pages(
     return validated
 
 
-def _snapshot_bool_field(item: dict, key: str, default: bool, context: str) -> bool:
+def _snapshot_bool_field(item: dict, key: str, context: str) -> bool:
     if key not in item:
-        return default
+        raise ValueError(f"{context}.{key} is required")
     value = item.get(key)
     if not isinstance(value, bool):
         raise ValueError(f"{context}.{key} must be a boolean")
@@ -150,8 +137,8 @@ def _validated_slug_redirects(
                 f"slug_redirects[{index}].old_slug conflicts with a live or restored {kind} slug: {old_slug}"
             )
         seen.add(key)
-        is_manual = _snapshot_bool_field(item, "is_manual", False, f"slug_redirects[{index}]")
-        enabled = _snapshot_bool_field(item, "enabled", True, f"slug_redirects[{index}]")
+        is_manual = _snapshot_bool_field(item, "is_manual", f"slug_redirects[{index}]")
+        enabled = _snapshot_bool_field(item, "enabled", f"slug_redirects[{index}]")
         if enabled:
             snapshot_by_kind[kind].add(old_slug)
         validated.append(
@@ -695,7 +682,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     _validate_restore_entries(payload)
 
     existing_pages_by_slug = {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
-    validated_pages = _validated_pages(payload.get("pages", []), existing_pages_by_slug)
+    validated_pages = _validated_pages(payload.get("pages", []))
     validated_settings = _validated_site_settings(payload.get("site_settings", []))
     validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", []))
     validated_comment_block_rules = _validated_comment_block_rules(payload.get("comment_block_rules", []))
@@ -738,18 +725,15 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         if not slug:
             continue
         snapshot_post_slugs.add(slug)
-        existing = post_by_slug.get(slug)
         raw_language = item.get("language")
         if raw_language is None:
-            language = existing.language if existing is not None else default_content_language()
+            language = default_content_language()
         elif isinstance(raw_language, str) and raw_language in SUPPORTED_CONTENT_LANGUAGES:
             language = raw_language
         else:
             raise ValueError(f"Unsupported language: {raw_language!r}")
-        raw_group = item.get("translation_group_key", _RESTORE_UNSET)
-        if raw_group is _RESTORE_UNSET:
-            group_key = existing.translation_group_key if existing is not None else None
-        elif raw_group is None:
+        raw_group = item.get("translation_group_key")
+        if raw_group is None:
             group_key = None
         elif translations_service.is_valid_translation_group_key(raw_group):
             group_key = raw_group

@@ -575,11 +575,10 @@ function generateSlug(title: string): string {
 		.replace(/-+/g, "-")
 		.replace(/^-+|-+$/g, "")
 		.trim();
-	// Pure-CJK titles (and all-digit titles, which the post schema rejects
-	// because /posts/{segment} treats them as ids) fall back to a deterministic
-	// ASCII hash slug. Iterate UTF-16 code units so non-BMP characters hash
+	// Titles with no ASCII alphanumerics fall back to a deterministic ASCII
+	// hash slug. Iterate UTF-16 code units so non-BMP characters hash
 	// identically to the backend derive_slug().
-	if (!slug || /^\d+$/.test(slug)) {
+	if (!slug) {
 		let hash = 0;
 		for (let i = 0; i < title.length; i += 1) {
 			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
@@ -754,7 +753,7 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
 	if (isDirty.value) void runAutosave();
 	if (isDirty.value) {
 		e.preventDefault();
-		e.returnValue = ""; // legacy browsers show native prompt
+		e.returnValue = "";
 	}
 }
 

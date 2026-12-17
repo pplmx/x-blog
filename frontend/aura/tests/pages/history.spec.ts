@@ -209,12 +209,6 @@ describe("Reading-history page ", () => {
 		expect(wrapper.text()).toContain("2024");
 	});
 
-	it("falls back to the unviewed label for legacy entries without a timestamp", () => {
-		mockHistory.value = [{ slug: "a", title: "Article A" }];
-		const wrapper = mountHistory();
-		expect(wrapper.text()).toContain("最近浏览");
-	});
-
 	it("shows reading-summary cards when stats are available ", () => {
 		mockStats.value = { totalPosts: 4, totalReadingMinutes: 37 };
 		const wrapper = mountHistory();
@@ -553,12 +547,6 @@ describe("Reading-history page ", () => {
 	});
 
 	describe("date formatting edge cases", () => {
-		it("falls back to 'recently viewed' for a legacy entry with an unparseable timestamp", () => {
-			mockHistory.value = [{ slug: "a", title: "Article A", viewedAt: Number.NaN }];
-			const wrapper = mountHistory();
-			expect(wrapper.text()).toContain("最近浏览");
-		});
-
 		it("shows 'no record' when the latest activity timestamp cannot be parsed", () => {
 			mockStats.value = {
 				totalPosts: 4,

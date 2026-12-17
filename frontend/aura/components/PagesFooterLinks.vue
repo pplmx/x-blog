@@ -9,16 +9,11 @@ import { usePages } from "~~/api/public/pages";
 const { t, locale } = useLang();
 const { data: pages } = await usePages(() => locale.value);
 
-// Keep only the active UI language (the API already filters published pages by
-// language) and never repeat a slug. Missing language on legacy payloads is
-// tolerated; drafts (if ever present in a payload) are filtered defensively.
 const visiblePages = computed(() => {
 	const activeLanguage = locale.value;
 	const seen = new Set<string>();
 	return (pages.value ?? []).filter((p) => {
-		const row = p as typeof p & { published?: boolean };
-		if (row.published === false) return false;
-		if (p.language && p.language !== activeLanguage) return false;
+		if (p.language !== activeLanguage) return false;
 		if (seen.has(p.slug)) return false;
 		seen.add(p.slug);
 		return true;

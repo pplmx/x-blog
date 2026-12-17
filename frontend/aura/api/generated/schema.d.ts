@@ -2338,8 +2338,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Post */
-        get: operations["get_post_api_posts__post_id__get"];
+        get?: never;
         /** Update Post */
         put: operations["update_post_api_posts__post_id__put"];
         post?: never;
@@ -2495,6 +2494,23 @@ export interface paths {
          * @description Increment the view count for a post.
          */
         post: operations["increment_views_api_posts__post_id__view_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Post */
+        get: operations["get_post_api_posts__slug__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3575,12 +3591,8 @@ export interface paths {
          * Reading History Stats
          * @description A reader's reading summary (posts read, minutes, latest activity).
          *
-         *     The streak and 52-week activity heatmap are bucketed by the reader's local
-         *     calendar day when ``tz`` (an IANA id, e.g. ``Asia/Shanghai``) is sent —
-         *     before that, they aggregated in UTC, so a non-UTC reader's streak and
-         *     heatmap disagreed with their own calendar. Omitted → the legacy UTC view.
-         *     An unknown timezone is a 422, never a silent UTC fallback (a typo must not
-         *     quietly re-break the alignment this endpoint exists to provide).
+         *     The streak and heatmap use the reader's local calendar day when ``tz`` is
+         *     sent; omitted defaults to UTC. Unknown timezones return 422.
          */
         get: operations["reading_history_stats_api_reader_me_history_stats_get"];
         put?: never;
@@ -7203,11 +7215,8 @@ export interface components {
          * HistoryImportItem
          * @description One device-local read to merge into the server history.
          *
-         *     ``slug`` identifies the post (the localStorage trail stores slugs, not ids);
-         *     ``viewed_at`` is the guest's original read instant as naive UTC and is
-         *     preserved when newer than any server row. Timestamp-less legacy rows send
-         *     null. Declared BEFORE ``/me/history/{post_id}`` so the literal ``import``
-         *     segment never gets captured as an integer post id.
+         *     ``slug`` identifies the post and ``viewed_at`` is the guest's read instant
+         *     as naive UTC, preserved when newer than any server row.
          */
         HistoryImportItem: {
             /**
@@ -7215,8 +7224,11 @@ export interface components {
              * @description public post slug
              */
             slug: string;
-            /** Viewed At */
-            viewed_at?: string | null;
+            /**
+             * Viewed At
+             * Format: date-time
+             */
+            viewed_at: string;
         };
         /**
          * HistoryImportRequest
@@ -8845,8 +8857,11 @@ export interface components {
             tags: components["schemas"]["Tag"][];
             /** Title */
             title: string;
-            /** Viewed At */
-            viewed_at?: string | null;
+            /**
+             * Viewed At
+             * Format: date-time
+             */
+            viewed_at: string;
         };
         /** ReadingHistoryListResponse */
         ReadingHistoryListResponse: {
@@ -8899,11 +8914,7 @@ export interface components {
         };
         /**
          * ReadingPositionResponse
-         * @description A reader's saved resume offset for a post, for the post page to restore
-         *     on return (null when the post has never been viewed).
-         *
-         *     ``scroll_fraction`` is the cross-viewport fraction,
-         *     null for pre-feature rows — the client falls back to ``scroll_position``.
+         * @description A reader's saved resume offset for a post (null fields when unsaved).
          */
         ReadingPositionResponse: {
             /** Post Id */
@@ -14301,37 +14312,6 @@ export interface operations {
             };
         };
     };
-    get_post_api_posts__post_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                post_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PostDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     update_post_api_posts__post_id__put: {
         parameters: {
             query?: never;
@@ -14635,6 +14615,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_post_api_posts__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostDetail"];
                 };
             };
             /** @description Validation Error */

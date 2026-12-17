@@ -100,7 +100,7 @@ def test_peer_json_message_clears_local_caches_and_adopts_versions():
         "{not-json",
     ],
 )
-def test_legacy_or_malformed_peer_message_is_ignored(message):
+def test_malformed_peer_message_is_ignored(message):
     posts_list_cache[("p",)] = {"items": []}
     shared_cache._VERSIONS["posts"] = "old"
     invalidate_from_peer(message)

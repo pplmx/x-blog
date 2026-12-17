@@ -581,55 +581,6 @@ class TestBackupV2:
         assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 2
         assert (await db_session.execute(select(func.count()).select_from(models.SiteSetting))).scalar() == 1
 
-    async def test_restore_omitted_fields_preserve_existing_language_groups(self, client, db_session, auth_headers):
-        group_key = translations_service.new_translation_group_key()
-        zh = await _create_post(db_session, "legacy-zh")
-        en = await _create_post(db_session, "legacy-en")
-        zh.language = "zh"
-        en.language = "en"
-        zh.translation_group_key = group_key
-        en.translation_group_key = group_key
-        db_session.add_all(
-            [
-                models.Page(slug="privacy", title="Privacy", content="body", published=True),
-                models.SlugRedirect(kind="page", old_slug="old-privacy", new_slug="privacy"),
-                models.SiteSetting(key="auto_approve_reader_comments", value="true"),
-            ]
-        )
-        await db_session.flush()
-
-        legacy_payload = {
-            "format": "x-blog-backup",
-            "version": 2,
-            "posts": [
-                {
-                    "slug": "legacy-en",
-                    "title": "Legacy Updated",
-                    "content": "updated",
-                    "published": True,
-                }
-            ],
-        }
-        response = await client.post("/api/admin/backup/restore", json=legacy_payload, headers=auth_headers)
-        assert response.status_code == 200, response.text
-        counts = response.json()
-        assert counts["pages_created"] == counts["pages_updated"] == 0
-        assert counts["redirects_created"] == counts["redirects_updated"] == 0
-        assert counts["settings_restored"] == 0
-
-        en_after = (
-            (await db_session.execute(select(models.Post).where(models.Post.slug == "legacy-en"))).scalars().one()
-        )
-        assert en_after.title == "Legacy Updated"
-        assert en_after.language == "en"
-        assert en_after.translation_group_key == group_key
-        assert (await client.get("/api/pages/privacy")).status_code == 200
-        redirect = await client.get("/api/pages/old-privacy")
-        assert redirect.status_code == 404
-        assert redirect.headers.get("x-redirect-to") == "/pages/privacy"
-        setting = await client.get("/api/admin/settings/auto_approve_reader_comments", headers=auth_headers)
-        assert setting.json()["value"] == "true"
-
     @pytest.mark.parametrize(
         "patch",
         [
@@ -681,7 +632,6 @@ class TestBackupV2:
             {"slug_redirects": [{"kind": "page", "old_slug": "Bad Slug", "new_slug": "new"}]},
             {"slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "../admin"}]},
             {"slug_redirects": [{"kind": "page", "old_slug": "old", "new_slug": "line\nbreak"}]},
-            {"slug_redirects": [{"kind": "post", "old_slug": "old", "new_slug": "123"}]},
             {
                 "slug_redirects": [
                     {"kind": "page", "old_slug": "a", "new_slug": "b"},
@@ -712,7 +662,9 @@ class TestBackupV2:
             "format": "x-blog-backup",
             "version": 2,
             "pages": [{"slug": "valid-page", "title": "Valid", "content": "body", "published": True}],
-            "slug_redirects": [{"kind": "page", "old_slug": "old-page", "new_slug": "valid-page"}],
+            "slug_redirects": [
+                {"kind": "page", "old_slug": "old-page", "new_slug": "valid-page", "is_manual": True, "enabled": True}
+            ],
             "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
             "posts": [],
         }
@@ -865,64 +817,6 @@ class TestBackupV2:
         assert rows["page-pair-en"].language == "en"
         assert rows["page-pair-zh"].translation_group_key == group_key
         assert rows["page-pair-en"].translation_group_key == group_key
-
-    async def test_v2_restore_preserves_page_language_and_group_when_omitted(self, client, db_session, auth_headers):
-        group_key = translations_service.new_translation_group_key()
-        db_session.add_all(
-            [
-                models.Page(
-                    slug="legacy-page-zh",
-                    title="Legacy ZH",
-                    language="zh",
-                    translation_group_key=group_key,
-                    content="zh",
-                    published=True,
-                ),
-                models.Page(
-                    slug="legacy-page-en",
-                    title="Legacy EN",
-                    language="en",
-                    translation_group_key=group_key,
-                    content="en",
-                    published=True,
-                ),
-            ]
-        )
-        await db_session.flush()
-
-        response = await client.post(
-            "/api/admin/backup/restore",
-            json={
-                "format": "x-blog-backup",
-                "version": 2,
-                "pages": [
-                    {
-                        "slug": "legacy-page-en",
-                        "title": "Legacy EN Updated",
-                        "content": "en updated",
-                        "published": True,
-                    },
-                    {
-                        "slug": "defaulted-page",
-                        "title": "New Page",
-                        "content": "body",
-                        "published": True,
-                    },
-                ],
-            },
-            headers=auth_headers,
-        )
-        assert response.status_code == 200, response.text
-        db_session.expire_all()
-        rows = {row.slug: row for row in (await db_session.execute(select(models.Page))).scalars().all()}
-        assert rows["legacy-page-en"].title == "Legacy EN Updated"
-        assert rows["legacy-page-en"].language == "en"
-        assert rows["legacy-page-en"].translation_group_key == group_key
-        assert rows["legacy-page-zh"].translation_group_key == group_key
-        assert rows["defaulted-page"].language == "zh"
-        assert rows["defaulted-page"].translation_group_key is None
-        public_en = (await client.get("/api/pages/legacy-page-en")).json()
-        assert public_en["translations"] == [{"language": "zh", "slug": "legacy-page-zh", "title": "Legacy ZH"}]
 
     async def test_v2_restore_rejects_page_translation_conflicts_atomically(self, client, db_session, auth_headers):
         group_key = translations_service.new_translation_group_key()
@@ -1301,8 +1195,14 @@ class TestBackupPreview:
                 {"slug": "new-page", "title": "New page", "content": "body", "published": False},
             ],
             "slug_redirects": [
-                {"kind": "page", "old_slug": "old-existing", "new_slug": "new-page"},
-                {"kind": "page", "old_slug": "old-new", "new_slug": "new-page"},
+                {
+                    "kind": "page",
+                    "old_slug": "old-existing",
+                    "new_slug": "new-page",
+                    "is_manual": True,
+                    "enabled": True,
+                },
+                {"kind": "page", "old_slug": "old-new", "new_slug": "new-page", "is_manual": True, "enabled": True},
             ],
             "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
             "posts": [
@@ -1480,7 +1380,15 @@ class TestBackupPreview:
                     {"slug": "existing-page", "title": "Changed", "content": "new", "published": True},
                     {"slug": "preview-page", "title": "New", "content": "body", "published": True},
                 ],
-                "slug_redirects": [{"kind": "page", "old_slug": "preview-old", "new_slug": "preview-page"}],
+                "slug_redirects": [
+                    {
+                        "kind": "page",
+                        "old_slug": "preview-old",
+                        "new_slug": "preview-page",
+                        "is_manual": True,
+                        "enabled": True,
+                    }
+                ],
                 "site_settings": [{"key": "auto_approve_reader_comments", "value": "true"}],
                 "posts": [
                     {

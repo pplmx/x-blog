@@ -173,7 +173,7 @@ async def test_series_detail_excludes_drafts_and_scheduled(client, auth_headers)
 async def test_post_detail_includes_series(client, auth_headers):
     series = (await _create_series(client, auth_headers)).json()
     post = (await _create_post(client, auth_headers, "Part 1", "part-1", series["id"], 0)).json()
-    detail = (await client.get(f"/api/posts/{post['id']}")).json()
+    detail = (await client.get(f"/api/posts/{post['slug']}")).json()
     assert detail["series"] == {
         "id": series["id"],
         "title": "Tutorial Series",
@@ -207,7 +207,7 @@ async def test_clear_series_assignment_via_null(client, auth_headers):
         headers=auth_headers,
     )
     assert resp.status_code == 200
-    detail = (await client.get(f"/api/posts/{post['id']}")).json()
+    detail = (await client.get(f"/api/posts/{post['slug']}")).json()
     assert detail["series"] is None
     # removing the only post empties the series detail
     assert (await client.get(f"/api/series/{series['slug']}")).status_code == 200
@@ -218,7 +218,7 @@ async def test_delete_series_unlinks_posts(client, auth_headers):
     post = (await _create_post(client, auth_headers, "Part 1", "part-1", series["id"], 0)).json()
     resp = await client.delete(f"/api/series/{series['id']}", headers=auth_headers)
     assert resp.status_code == 204
-    detail = (await client.get(f"/api/posts/{post['id']}")).json()
+    detail = (await client.get(f"/api/posts/{post['slug']}")).json()
     assert detail["series"] is None
 
 

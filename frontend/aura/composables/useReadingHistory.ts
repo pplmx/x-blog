@@ -15,8 +15,8 @@ import { useRecentlyViewed } from "./useRecentlyViewed";
 export interface HistoryEntry {
 	slug: string;
 	title: string;
-	/** Epoch ms when the post was last viewed (undefined for legacy local rows). */
-	viewedAt?: number;
+	/** Epoch ms when the post was last viewed. */
+	viewedAt: number;
 }
 
 export interface ReadingStats {
@@ -52,16 +52,14 @@ function clientTimezone(): string | undefined {
 	return tz && tz !== "systemdefault" ? tz : undefined;
 }
 
-function toEpoch(viewedAt?: string | null): number | undefined {
-	if (!viewedAt) return undefined;
+function toEpoch(viewedAt: string): number {
 	// The server sends viewed_at as naive UTC (no zone marker); Date.parse would
-	// read it as the browser's LOCAL wall-clock and shift the displayed instant
-	// by the reader's UTC offset (deep-dive finding). parseApiDate asserts "Z".
+	// treat it as local wall-clock. parseApiDate appends "Z".
 	const d = parseApiDate(viewedAt);
-	return d ? d.getTime() : undefined;
+	return d ? d.getTime() : Number.NaN;
 }
 
-function fromLocal(items: { slug: string; title: string; viewedAt?: number }[]): HistoryEntry[] {
+function fromLocal(items: { slug: string; title: string; viewedAt: number }[]): HistoryEntry[] {
 	return items.map((x) => ({ slug: x.slug, title: x.title, viewedAt: x.viewedAt }));
 }
 
@@ -120,11 +118,11 @@ export function useReadingHistory() {
 		return local.recent.value.filter((l) => !serverSlugs.has(l.slug)).length;
 	});
 
-	/** Map a local trail entry to the import payload (epoch ms → naive-UTC ISO). */
-	function toImportItem(l: { slug: string; title: string; viewedAt?: number }): HistoryImportItem {
+	/** Map a local trail entry to the import payload (epoch ms → ISO instant). */
+	function toImportItem(l: { slug: string; title: string; viewedAt: number }): HistoryImportItem {
 		return {
 			slug: l.slug,
-			viewed_at: l.viewedAt !== undefined ? new Date(l.viewedAt).toISOString() : undefined,
+			viewed_at: new Date(l.viewedAt).toISOString(),
 		};
 	}
 
@@ -208,7 +206,7 @@ export function useReadingHistory() {
 				stats.value = {
 					totalPosts: sdata.total_posts,
 					totalReadingMinutes: sdata.total_reading_minutes,
-					lastViewedAt: toEpoch(sdata.last_viewed_at),
+					lastViewedAt: sdata.last_viewed_at ? toEpoch(sdata.last_viewed_at) : undefined,
 					currentStreak: sdata.current_streak ?? 0,
 					longestStreak: sdata.longest_streak ?? 0,
 					activity: sdata.activity ?? [],

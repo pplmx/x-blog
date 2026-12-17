@@ -185,7 +185,7 @@ async def test_list_posts(client, auth_headers):
 
 
 async def test_get_post(client, auth_headers):
-    create_response = await client.post(
+    await client.post(
         "/api/posts",
         json={
             "title": "Test Post",
@@ -195,14 +195,13 @@ async def test_get_post(client, auth_headers):
         },
         headers=auth_headers,
     )
-    post_id = create_response.json()["id"]
-    response = await client.get(f"/api/posts/{post_id}")
+    response = await client.get("/api/posts/test-post")
     assert response.status_code == 200
     assert response.json()["title"] == "Test Post"
 
 
 async def test_draft_post_hidden_from_public(client, auth_headers):
-    """Drafts must not be readable via the public API by id or slug."""
+    """Drafts must not be readable via the public API."""
     create_response = await client.post(
         "/api/posts",
         json={
@@ -214,9 +213,6 @@ async def test_draft_post_hidden_from_public(client, auth_headers):
         headers=auth_headers,
     )
     post_id = create_response.json()["id"]
-
-    by_id = await client.get(f"/api/posts/{post_id}")
-    assert by_id.status_code == 404
 
     by_slug = await client.get("/api/posts/draft-post")
     assert by_slug.status_code == 404
@@ -230,7 +226,7 @@ async def test_draft_post_hidden_from_public(client, auth_headers):
 
 async def test_scheduled_post_hidden_until_publish_at(client, auth_headers):
     """Future-dated posts are invisible; past-dated published posts are visible."""
-    future_response = await client.post(
+    await client.post(
         "/api/posts",
         json={
             "title": "Scheduled Post",
@@ -241,11 +237,10 @@ async def test_scheduled_post_hidden_until_publish_at(client, auth_headers):
         },
         headers=auth_headers,
     )
-    future_id = future_response.json()["id"]
-    future_get = await client.get(f"/api/posts/{future_id}")
+    future_get = await client.get("/api/posts/scheduled-post")
     assert future_get.status_code == 404
 
-    past_response = await client.post(
+    await client.post(
         "/api/posts",
         json={
             "title": "Past Post",
@@ -256,8 +251,7 @@ async def test_scheduled_post_hidden_until_publish_at(client, auth_headers):
         },
         headers=auth_headers,
     )
-    past_id = past_response.json()["id"]
-    past_get = await client.get(f"/api/posts/{past_id}")
+    past_get = await client.get("/api/posts/past-post")
     assert past_get.status_code == 200
     assert past_get.json()["title"] == "Past Post"
 
@@ -477,38 +471,14 @@ async def test_delete_post(client, auth_headers):
     post_id = create_response.json()["id"]
     response = await client.delete(f"/api/posts/{post_id}", headers=auth_headers)
     assert response.status_code == 204
-    get_response = await client.get(f"/api/posts/{post_id}")
+    get_response = await client.get("/api/posts/test-post")
     assert get_response.status_code == 404
 
 
-async def test_get_post_unicode_digit_not_treated_as_id(client):
-    """Unicode superscript digits should be treated as slugs, not post IDs.
-
-    str.isdigit() returns True for Unicode digits like '²', but int('²')
-    raises ValueError. The endpoint should not crash on such input.
-    """
-    response = await client.get("/api/posts/%C2%B2")  # '²' URL-encoded
-    # Should not be 500 (internal server error); either 404 or treated as slug
-    assert response.status_code != 500
-    assert response.status_code in (200, 404)
-
-
-async def test_get_post_huge_numeric_id_does_not_crash(client):
-    """A very long all-digit path segment must not 500.
-
-    Python 3.14 raises ValueError ('Exceeds the limit (4300 digits)') for
-    int() of >4300-digit strings, and even ~30 digits exceeds the 64-bit
-    BIGINT range the id columns use. With the ≤15-digit numeric-id bound the
-    oversized segment is treated as a slug lookup → 404, never a 500.
-    """
-    huge = "9" * 5000
-    response = await client.get(f"/api/posts/{huge}")
-    assert response.status_code == 404
-
-    over_bigint = "9" * 30  # 30 digits: beyond 64-bit, still 'all digits'
-    response = await client.get(f"/api/posts/{over_bigint}")
-    assert response.status_code in (200, 404)  # definitely not 500
-    assert response.status_code != 500
+async def test_get_post_unknown_and_extreme_slugs_are_404(client):
+    for segment in ("%C2%B2", "9" * 5000, "9" * 30):
+        response = await client.get(f"/api/posts/{segment}")
+        assert response.status_code == 404
 
 
 async def test_huge_int_params_are_422_not_500(client, auth_headers):

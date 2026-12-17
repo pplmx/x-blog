@@ -163,7 +163,7 @@ def test_counter_invalidation_keeps_taxonomy_caches_warm():
         "not json",
     ],
 )
-def test_peer_malformed_or_legacy_messages_are_ignored(message):
+def test_peer_malformed_messages_are_ignored(message):
     from app import shared_cache
 
     categories_cache["k"] = [{"id": 1, "name": "x"}]

@@ -5,8 +5,8 @@ import { ref } from "vue";
 export interface RecentlyViewedPost {
 	slug: string;
 	title: string;
-	/** Epoch ms; used for stale-pruning and the history page timestamp. Older saved entries may lack it. */
-	viewedAt?: number;
+	/** Epoch ms; used for stale-pruning and the history page timestamp. */
+	viewedAt: number;
 }
 
 const STORAGE_KEY = "recently-viewed";
@@ -36,10 +36,8 @@ function read(): RecentlyViewedPost[] {
 		return parsed
 			.filter((x): x is RecentlyViewedPost => {
 				if (!x || typeof x.slug !== "string" || typeof x.title !== "string") return false;
-				// Drop stale entries that carry a timestamp; keep legacy ones that
-				// predate the timestamp field.
 				const seenAt = (x as RecentlyViewedPost).viewedAt;
-				return seenAt === undefined || now - seenAt < MAX_AGE_MS;
+				return typeof seenAt === "number" && Number.isFinite(seenAt) && now - seenAt < MAX_AGE_MS;
 			})
 			.slice(0, HISTORY_CAP);
 	} catch {

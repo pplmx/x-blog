@@ -4832,7 +4832,7 @@
         "type": "object"
       },
       "HistoryImportItem": {
-        "description": "One device-local read to merge into the server history.\n\n``slug`` identifies the post (the localStorage trail stores slugs, not ids);\n``viewed_at`` is the guest's original read instant as naive UTC and is\npreserved when newer than any server row. Timestamp-less legacy rows send\nnull. Declared BEFORE ``/me/history/{post_id}`` so the literal ``import``\nsegment never gets captured as an integer post id.",
+        "description": "One device-local read to merge into the server history.\n\n``slug`` identifies the post and ``viewed_at`` is the guest's read instant\nas naive UTC, preserved when newer than any server row.",
         "properties": {
           "slug": {
             "description": "public post slug",
@@ -4842,20 +4842,14 @@
             "type": "string"
           },
           "viewed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Viewed At"
+            "format": "date-time",
+            "title": "Viewed At",
+            "type": "string"
           }
         },
         "required": [
-          "slug"
+          "slug",
+          "viewed_at"
         ],
         "title": "HistoryImportItem",
         "type": "object"
@@ -8797,22 +8791,16 @@
             "type": "string"
           },
           "viewed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Viewed At"
+            "format": "date-time",
+            "title": "Viewed At",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "title",
-          "slug"
+          "slug",
+          "viewed_at"
         ],
         "title": "ReadingHistoryItem",
         "type": "object"
@@ -8879,7 +8867,7 @@
         "type": "object"
       },
       "ReadingPositionResponse": {
-        "description": "A reader's saved resume offset for a post, for the post page to restore\non return (null when the post has never been viewed).\n\n``scroll_fraction`` is the cross-viewport fraction,\nnull for pre-feature rows — the client falls back to ``scroll_position``.",
+        "description": "A reader's saved resume offset for a post (null fields when unsaved).",
         "properties": {
           "post_id": {
             "title": "Post Id",
@@ -18644,46 +18632,6 @@
           "posts"
         ]
       },
-      "get": {
-        "operationId": "get_post_api_posts__post_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "post_id",
-            "required": true,
-            "schema": {
-              "title": "Post Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PostDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Post",
-        "tags": [
-          "posts"
-        ]
-      },
       "put": {
         "operationId": "update_post_api_posts__post_id__put",
         "parameters": [
@@ -19125,6 +19073,48 @@
           }
         },
         "summary": "Increment Views",
+        "tags": [
+          "posts"
+        ]
+      }
+    },
+    "/api/posts/{slug}": {
+      "get": {
+        "operationId": "get_post_api_posts__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post",
         "tags": [
           "posts"
         ]
@@ -21672,7 +21662,7 @@
     },
     "/api/reader/me/history/stats": {
       "get": {
-        "description": "A reader's reading summary (posts read, minutes, latest activity).\n\nThe streak and 52-week activity heatmap are bucketed by the reader's local\ncalendar day when ``tz`` (an IANA id, e.g. ``Asia/Shanghai``) is sent —\nbefore that, they aggregated in UTC, so a non-UTC reader's streak and\nheatmap disagreed with their own calendar. Omitted → the legacy UTC view.\nAn unknown timezone is a 422, never a silent UTC fallback (a typo must not\nquietly re-break the alignment this endpoint exists to provide).",
+        "description": "A reader's reading summary (posts read, minutes, latest activity).\n\nThe streak and heatmap use the reader's local calendar day when ``tz`` is\nsent; omitted defaults to UTC. Unknown timezones return 422.",
         "operationId": "reading_history_stats_api_reader_me_history_stats_get",
         "parameters": [
           {

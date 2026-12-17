@@ -90,32 +90,9 @@ def _validate_translation_group_key(value: str | None) -> str | None:
     return value
 
 
-def _reject_numeric_slug(value: str | None) -> str | None:
-    """Reject an all-digit post slug (e.g. ``"123"``) at create/update.
-
-    The public post route resolves a segment by ID first when it is a plain
-    ASCII digits string (posts.py: ``is_numeric_id``), so an all-digit slug is
-    shadowed: its canonical URL (RSS/Atom/sitemap emit ``/posts/{slug}``)
-    serves whichever post owns that numeric id instead, and deleting that post
-    silently flips the URL to a different article. SLUG_PATTERN already admits
-    all-digit slugs, so the schema must refuse them for posts — a numeric slug
-    can never be reached as written.
-    """
-    # PostUpdate.slug is Optional: None means "don't change the field" and
-    # must pass through untouched (test_post_update_slug_none_means_no_update).
-    if value is None:
-        return value
-    if value.isdigit() and value.isascii():
-        raise ValueError("slug must contain at least one non-digit character")
-    return value
-
-
-# A post slug: base shape (NonNulStr) plus the numeric-slug refusal. The
-# AfterValidator lives INSIDE the alias (like NonNulStr's own NUL check) so
-# ``PostSlug | None`` short-circuits None before it — an Outer Annotated
-# AfterValidator would run on None and break PostUpdate(slug=None) (the
-# ``| None`` "don't touch this field" contract, test_post_update_slug_none).
-PostSlug = Annotated[NonNulStr, AfterValidator(_reject_numeric_slug)]
+# A post slug uses the shared non-empty, NUL-free string shape; the extra
+# length/pattern constraints live on the individual fields.
+PostSlug = NonNulStr
 
 # Shared email shape for every address the API accepts (reader registration and
 # anonymous comment submission) so a malformed "email" can't be persisted and
@@ -1295,13 +1272,8 @@ class Comment(CommentBase):
     def _redact_reader_nickname(self):
         """Never expose a reader's account email as the public nickname.
 
-        Round-427 audit: create_comment used to stamp
-        ``display_name or email`` into the nickname column, so a reader who
-        registered without a display_name had their address published on every
-        comment surface. The write path now stores a ``reader-{id}`` handle,
-        but this read-time guard also normalizes legacy rows uniformly: a
-        reader-attributed comment without a display_name always serializes the
-        deterministic non-PII handle, never whatever old value the row holds.
+        A reader-attributed comment without a display_name always serializes
+        the deterministic non-PII ``reader-{id}`` handle.
         """
         if self.reader is not None and not self.reader.display_name:
             self.nickname = f"reader-{self.reader.id}"
@@ -1392,13 +1364,7 @@ class CommentPublic(CommentBase):
 
     @model_validator(mode="after")
     def _redact_reader_nickname(self):
-        """Never expose a reader's account email as the public nickname.
-
-        Same guard as Comment._redact_reader_nickname: a
-        reader-attributed comment without a display_name always serializes the
-        deterministic non-PII handle, protecting legacy rows that stored the
-        account email in the nickname column.
-        """
+        """Same PII guard as Comment._redact_reader_nickname."""
         if self.reader is not None and not self.reader.display_name:
             self.nickname = f"reader-{self.reader.id}"
         return self

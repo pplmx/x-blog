@@ -101,7 +101,7 @@ describe("useRecentlyViewed", () => {
 			localStorage.setItem(
 				"recently-viewed",
 				JSON.stringify([
-					{ slug: "ok", title: "T" },
+					{ slug: "ok", title: "T", viewedAt: Date.now() },
 					{ title: "no slug" },
 					{ slug: "no title" },
 					null,
@@ -111,17 +111,17 @@ describe("useRecentlyViewed", () => {
 			expect(useRecentlyViewed().recent.value.map((x) => x.slug)).toEqual(["ok"]);
 		});
 
-		it("prunes stale timestamps while keeping legacy entries that predate them", async () => {
+		it("prunes stale and timestamp-less entries", async () => {
 			vi.resetModules();
 			localStorage.clear();
 			const stale = { slug: "old", title: "Old", viewedAt: Date.now() - (MAX_AGE_MS + 1000) };
-			const legacy = { slug: "legacy", title: "Legacy" }; // no timestamp field
+			const missing = { slug: "missing", title: "Missing" };
 			const fresh = { slug: "fresh", title: "Fresh", viewedAt: Date.now() };
-			localStorage.setItem("recently-viewed", JSON.stringify([stale, legacy, fresh]));
+			localStorage.setItem("recently-viewed", JSON.stringify([stale, missing, fresh]));
 
 			const { useRecentlyViewed } = await import("~~/composables/useRecentlyViewed");
 			const { recent } = useRecentlyViewed();
-			expect(recent.value.map((x) => x.slug)).toEqual(["legacy", "fresh"]);
+			expect(recent.value.map((x) => x.slug)).toEqual(["fresh"]);
 		});
 	});
 

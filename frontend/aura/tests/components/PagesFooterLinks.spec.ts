@@ -65,25 +65,23 @@ describe("PagesFooterLinks", () => {
 
 	it("renders a link per published page", async () => {
 		const wrapper = await mountLinks({
-			pages: [{ slug: "privacy", title: "Privacy Policy" }],
+			pages: [{ slug: "privacy", title: "Privacy Policy", language: "zh" }],
 		});
 		expect(wrapper.text()).toContain("Privacy Policy");
 		const link = wrapper.find('a[href="/pages/privacy"]');
 		expect(link.exists()).toBe(true);
 	});
 
-	it("renders only the active language variant without drafts", async () => {
+	it("renders only the active language variant", async () => {
 		Object.defineProperty(window.navigator, "language", { value: "en-US", configurable: true });
 		const wrapper = await mountLinks({
 			pages: [
-				{ slug: "privacy-zh", title: "隐私政策", language: "zh", published: true },
-				{ slug: "privacy-en", title: "Privacy Policy", language: "en", published: true },
-				{ slug: "draft-en", title: "Draft", language: "en", published: false },
+				{ slug: "privacy-zh", title: "隐私政策", language: "zh" },
+				{ slug: "privacy-en", title: "Privacy Policy", language: "en" },
 			],
 		});
 		expect(wrapper.find('a[href="/pages/privacy-en"]').exists()).toBe(true);
 		expect(wrapper.find('a[href="/pages/privacy-zh"]').exists()).toBe(false);
-		expect(wrapper.find('a[href="/pages/draft-en"]').exists()).toBe(false);
 		expect(wrapper.find('a[href="/pages/privacy-en"]').attributes("hreflang")).toBe("en");
 	});
 

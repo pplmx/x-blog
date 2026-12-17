@@ -104,10 +104,8 @@ def invalidate_from_peer(message: str) -> None:
     """Pub/sub callback: another worker wrote, so drop this worker's copies.
 
     Messages must be the versioned JSON payload ``{"scope": ..., "versions":
-    {...}}`` (versions may be empty for local-only namespaces). Adopting the
-    version tokens makes this worker's next L2 read use the new keys.
-    Malformed or legacy scope-only messages are ignored without touching
-    caches or local versions.
+    {...}}`` (versions may be empty for local-only namespaces). Malformed or
+    incomplete messages are ignored without touching caches or versions.
     """
     try:
         payload = json.loads(message)

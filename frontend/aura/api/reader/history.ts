@@ -49,9 +49,7 @@ export function recordReaderHistory(
 	});
 }
 
-/** The reader's saved resume offset for a post, if any;
- * ``scroll_fraction`` is the cross-viewport fraction, null
- * for pre-feature rows. */
+/** The reader's saved resume offset for a post, if any. */
 export function getReaderReadingPosition(
 	postId: number,
 ): Promise<{ post_id: number; scroll_position: number | null; scroll_fraction: number | null }> {

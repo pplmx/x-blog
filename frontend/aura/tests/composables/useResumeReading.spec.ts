@@ -533,7 +533,7 @@ describe("useResumeReading cross-viewport fraction ", () => {
 		wrapper.unmount();
 	});
 
-	it("restore falls back to the pixel for a legacy (null fraction) row", async () => {
+	it("restore falls back to the pixel when no fraction is saved", async () => {
 		authRef.value = true;
 		fetchPosition.mockResolvedValue({ post_id: 7, scroll_position: 1200, scroll_fraction: null });
 		const { api, wrapper } = mountResume(7);

@@ -539,12 +539,12 @@ class ReadingHistoryItem(BaseModel):
     slug: str
     excerpt: str | None = None
     cover_image: str | None = None
-    viewed_at: datetime | None = None
+    viewed_at: datetime
     category: schemas.Category | None = None
     tags: list[schemas.Tag] = []
 
     @classmethod
-    def from_post(cls, post: models.Post, viewed_at: datetime | None) -> ReadingHistoryItem:
+    def from_post(cls, post: models.Post, viewed_at: datetime) -> ReadingHistoryItem:
         return cls(
             id=post.id,
             title=post.title,
@@ -590,12 +590,7 @@ class RecordHistoryRequest(BaseModel):
 
 
 class ReadingPositionResponse(BaseModel):
-    """A reader's saved resume offset for a post, for the post page to restore
-    on return (null when the post has never been viewed).
-
-    ``scroll_fraction`` is the cross-viewport fraction,
-    null for pre-feature rows — the client falls back to ``scroll_position``.
-    """
+    """A reader's saved resume offset for a post (null fields when unsaved)."""
 
     post_id: int
     scroll_position: int | None = None
@@ -2377,12 +2372,8 @@ async def reading_history_stats(
 ):
     """A reader's reading summary (posts read, minutes, latest activity).
 
-    The streak and 52-week activity heatmap are bucketed by the reader's local
-    calendar day when ``tz`` (an IANA id, e.g. ``Asia/Shanghai``) is sent —
-    before that, they aggregated in UTC, so a non-UTC reader's streak and
-    heatmap disagreed with their own calendar. Omitted → the legacy UTC view.
-    An unknown timezone is a 422, never a silent UTC fallback (a typo must not
-    quietly re-break the alignment this endpoint exists to provide).
+    The streak and heatmap use the reader's local calendar day when ``tz`` is
+    sent; omitted defaults to UTC. Unknown timezones return 422.
     """
     tz_info = None
     if tz:
@@ -2421,24 +2412,19 @@ async def reading_history_insights(
 class HistoryImportItem(BaseModel):
     """One device-local read to merge into the server history.
 
-    ``slug`` identifies the post (the localStorage trail stores slugs, not ids);
-    ``viewed_at`` is the guest's original read instant as naive UTC and is
-    preserved when newer than any server row. Timestamp-less legacy rows send
-    null. Declared BEFORE ``/me/history/{post_id}`` so the literal ``import``
-    segment never gets captured as an integer post id.
+    ``slug`` identifies the post and ``viewed_at`` is the guest's read instant
+    as naive UTC, preserved when newer than any server row.
     """
 
     slug: Annotated[NonNulStr, Field(min_length=1, max_length=150, description="public post slug")]
-    viewed_at: datetime | None = None
+    viewed_at: datetime
 
     @field_validator("viewed_at", mode="after")
     @classmethod
-    def _coerce_naive_utc(cls, value: datetime | None) -> datetime | None:
-        # Same naive-UTC coercion every schema timestamp uses: a
-        # zone-marked ISO from a device is stored as the same instant the
-        # author read, never a local-wall-clock shift, so downstream compares
-        # against stored naive-UTC rows cannot raise.
-        return schemas._normalize_naive_utc(value)
+    def _coerce_naive_utc(cls, value: datetime) -> datetime:
+        normalized = schemas._normalize_naive_utc(value)
+        assert normalized is not None
+        return normalized
 
 
 class HistoryImportRequest(BaseModel):

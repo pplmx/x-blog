@@ -1532,7 +1532,9 @@ class TestReaderUpsertIdempotency:
             DEFAULT,
         ]
 
-        imported, skipped = await crud.import_reader_history(mock_db, 1, [("race-post", None)])
+        imported, skipped = await crud.import_reader_history(
+            mock_db, 1, [("race-post", datetime(2024, 3, 1, 10, 30, 0))]
+        )
 
         assert (imported, skipped) == (1, 0)
         # Initial commit + recovery commit; the failed one was rolled back.

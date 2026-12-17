@@ -89,7 +89,7 @@ class TestScheduledCrossing:
         await _cross_now(db_session, post["id"])
 
         # The first public read after the crossing triggers the fan-out.
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         inbox = (await client.get(NOTIFS, headers=_auth(token))).json()
         assert inbox["total"] == 1
         assert inbox["items"][0]["kind"] == "new_post"
@@ -97,7 +97,7 @@ class TestScheduledCrossing:
 
         # The durable stamp persists: a second read fires nothing new.
         assert (await db_session.get(models.Post, post["id"])).new_post_notified_at is not None
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         assert await _inbox_total(client, token) == 1
 
     async def test_list_path_also_fires_the_sweep(self, client, db_session, auth_headers):
@@ -181,7 +181,7 @@ class TestScheduledCrossing:
         post = await _create_scheduled_post(client, auth_headers, "sched-s1", future, series_id=series.json()["id"])
         await _cross_now(db_session, post["id"])
 
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         inbox = (await client.get(NOTIFS, headers=_auth(token))).json()
         assert inbox["total"] == 1
         assert inbox["items"][0]["kind"] == "series_new_part"
@@ -197,16 +197,16 @@ class TestScheduledCrossing:
 
         future = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None)
         post = await _create_scheduled_post(client, auth_headers, "sched-push", future)
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 404  # invisible before crossing
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 404  # invisible before crossing
         await _cross_now(db_session, post["id"])
 
         with patch("app.webpush.send_push") as mock_send:
-            assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+            assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
 
         assert mock_send.call_count == 1
         # Repeat read after the stamp does not push again.
         with patch("app.webpush.send_push") as mock_send2:
-            assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+            assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         assert mock_send2.call_count == 0
 
 
@@ -223,7 +223,7 @@ class TestNoPrematureFire:
         post = await _create_scheduled_post(client, auth_headers, "sched-future", future)
 
         # Invisible to the public and totally silent.
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 404
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 404
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 0
         assert (await db_session.get(models.Post, post["id"])).new_post_notified_at is None
@@ -249,7 +249,7 @@ class TestNoPrematureFire:
         post_id = resp.json()["id"]
 
         # Crossing with published=False stays private: detail 404, sweep silent.
-        assert (await client.get(f"/api/posts/{post_id}")).status_code == 404
+        assert (await client.get("/api/posts/sched-draft")).status_code == 404
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 0
         assert (await db_session.get(models.Post, post_id)).new_post_notified_at is None
@@ -275,7 +275,7 @@ class TestNoDoubleFire:
         assert p.new_post_notified_at is not None  # stamped so the sweep skips it
 
         # Reads and the bare sweep must not re-fire.
-        assert (await client.get(f"/api/posts/{post['id']}")).status_code == 200
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 1
 
@@ -315,7 +315,7 @@ class TestNoDoubleFire:
         assert (await db_session.get(models.Post, post_id)).new_post_notified_at is not None
 
         # Sweep and reads do not duplicate.
-        assert (await client.get(f"/api/posts/{post_id}")).status_code == 200
+        assert (await client.get("/api/posts/sched-upd-draft")).status_code == 200
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 1
 
@@ -354,7 +354,7 @@ class TestNoDoubleFire:
         assert (await db_session.get(models.Post, post_id)).new_post_notified_at is not None
 
         # Sweep on a public read must not duplicate the admin-editor fan-out.
-        assert (await client.get(f"/api/posts/{post_id}")).status_code == 200
+        assert (await client.get("/api/posts/sched-admin-d")).status_code == 200
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 1
 

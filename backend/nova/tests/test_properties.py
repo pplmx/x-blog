@@ -499,18 +499,13 @@ async def test_slug_redirect_map_stays_acyclic_and_one_hop(db_session, renames):
 @PROP
 @given(
     specs=st.lists(
-        st.tuples(st.integers(min_value=0, max_value=3), st.none() | st.integers(min_value=1, max_value=5_000)),
+        st.tuples(st.integers(min_value=0, max_value=3), st.integers(min_value=1, max_value=5_000)),
         max_size=8,
     )
 )
 async def test_history_import_is_idempotent_and_monotonic(db_session, specs):
     """Device-trail import folds duplicates, never moves a read backwards, and
-    never leaks a non-public post.
-
-    The batch is replayed twice (same result) and then replayed with older
-    instants (no row regresses). Timestamp-less legacy rows land at "now", not
-    at an arbitrary epoch.
-    """
+    never leaks a non-public post. Replaying with older instants changes nothing."""
     reader = auth.ReaderAccount(email=f"prop-{uuid.uuid4().hex[:12]}@example.com", password="x")
     db_session.add(reader)
     await db_session.commit()
@@ -522,11 +517,9 @@ async def test_history_import_is_idempotent_and_monotonic(db_session, specs):
     ]
     draft = await _make_post(db_session, "历史草稿", published=False)
     slugs = [post.slug for post in public] + [draft.slug, "missing-post"]
-    items = [(slugs[index], None if minutes is None else now - timedelta(minutes=minutes)) for index, minutes in specs]
+    items = [(slugs[index], now - timedelta(minutes=minutes)) for index, minutes in specs]
 
-    before = utc_now_naive()
     await import_reader_history(db_session, reader.id, items)
-    after = utc_now_naive()
     rows = list(
         (
             await db_session.execute(
@@ -540,11 +533,8 @@ async def test_history_import_is_idempotent_and_monotonic(db_session, specs):
     expected_slugs = {slug for slug, _ in items if slug in {p.slug for p in public}}
     assert set(by_slug) == expected_slugs
     for slug in expected_slugs:
-        instants = [instant for candidate, instant in items if candidate == slug and instant is not None]
-        if instants:
-            assert by_slug[slug] == max(instants)
-        else:
-            assert before <= by_slug[slug] <= after
+        instants = [instant for candidate, instant in items if candidate == slug]
+        assert by_slug[slug] == max(instants)
 
     snapshot = dict(by_slug)
     await import_reader_history(db_session, reader.id, items)

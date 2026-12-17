@@ -176,7 +176,6 @@ class TestCrud:
             {"body": "bad\x00body"},
             {"body": "bad\x07body"},
             {"slug": "Not A Slug"},
-            {"slug": "123"},
             {"category_name": "Missing"},
             {"tags": ["missing-tag"]},
             {"series_slug": "missing-series"},

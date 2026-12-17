@@ -624,29 +624,16 @@ class ReadingHistory(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     reader_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     post_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    # Naive-UTC contract: this column is declared DateTime
-    # without tz and every consumer compares against naive UTC — the default
-    # must not smuggle an aware offset in.
-    viewed_at: Mapped[datetime | None] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
-    # Denormalized reading-time estimate: `reading_minutes(content)`
-    # as of the reader's last view of the post, maintained by the history
-    # write paths. Without it, /me/history/stats materialized every read row's
-    # full content per pageview (multi-MB at scale); with it the summary is
-    # pure SQL aggregation. Recomputed on every upsert so an edited post's
-    # minutes track the content actually last read. server_default keeps
-    # pre-migration rows valid until the data backfill re-computes them.
+    # Naive UTC (naive DateTime column matching the API wire contract).
+    viewed_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+    # Denormalized `reading_minutes(content)` as of the last view (maintained
+    # by the history write paths so stats aggregate in SQL).
     reading_minutes: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1", default=1)
-    # Per-post resume position: last saved vertical scroll
-    # offset in px, so a returning reader can be dropped back where they left
-    # off. Nullable + additive. Updated in place by the record endpoint only
-    # when the client sends an explicit value (plain views preserve it).
+    # Saved scroll offset in px; updated only when the client sends a value.
     scroll_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # Cross-viewport resume fraction: the same position as
-    # a 0..1 fraction of the scrollable document height, saved alongside the
-    # pixel so a continuation on a DIFFERENT viewport (phone -> desktop) lands
-    # at the same place instead of an absolute-pixel offset that means a
-    # different fraction on the new layout. NULL for pre-feature rows — the
-    # client falls back to ``scroll_position`` exactly as before.
+    # Cross-viewport resume fraction (0..1 of scrollable height).
     scroll_fraction: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     __table_args__ = (

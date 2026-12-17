@@ -31,20 +31,17 @@ class RedirectConflictError(ValueError):
     """The proposed redirect duplicates an existing row or live slug (409)."""
 
 
-def valid_redirect_slug(kind: str, value: object) -> bool:
-    """Whether ``value`` is a valid public slug for ``kind``.
+def valid_redirect_slug(_kind: str, value: object) -> bool:
+    """Whether ``value`` is a valid public slug.
 
-    Mirrors the entity schemas: bounded length, SLUG_PATTERN, no control
-    characters, and post slugs cannot be all-digit (the public post route
-    resolves numeric segments as ids first).
+    Mirrors the entity schemas: bounded length, SLUG_PATTERN, and no control
+    characters.
     """
     if not isinstance(value, str) or len(value) > 200:
         return False
     if schemas.SLUG_PATTERN.fullmatch(value) is None:
         return False
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
-        return False
-    return not (kind == "post" and value.isascii() and value.isdigit())
+    return not any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
 
 
 def redirect_map_problem(mapping: dict[str, str], start: str) -> str | None:

@@ -178,7 +178,7 @@ async def test_create_comment_on_draft_post_returns_404(client, draft_post):
     (201 for drafts vs 400 "Post not found" for unknown ids) and let visitors
     queue comments on drafts that surface once the post goes public.
     """
-    assert (await client.get(f"/api/posts/{draft_post['id']}")).status_code == 404
+    assert (await client.get(f"/api/posts/{draft_post['slug']}")).status_code == 404
     response = await client.post(
         f"/api/comments/post/{draft_post['id']}",
         json={
@@ -212,7 +212,7 @@ async def test_create_comment_on_scheduled_future_post_returns_404(client, auth_
     assert response.status_code == 201
     post_id = response.json()["id"]
 
-    assert (await client.get(f"/api/posts/{post_id}")).status_code == 404
+    assert (await client.get("/api/posts/scheduled-post")).status_code == 404
     comment = await client.post(
         f"/api/comments/post/{post_id}",
         json={

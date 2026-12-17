@@ -765,7 +765,7 @@ async def increment_views(db: AsyncSession, post_id: int) -> models.Post | None:
     payloads embed the view counter, so a pageview invalidates them.
     """
     # COALESCE the NULL out of the increment: Post.views is nullable with only
-    # a Python-side default (a raw-SQL/COPY/legacy insert can land a NULL), and
+    # a Python-side default (a manual or raw-SQL insert can land a NULL), and
     # NULL+1 is NULL on both SQLite and Postgres — the counter would stay null
     # forever and rank FIRST on Postgres (NULLS FIRST default for DESC) in the
     # popular list. Coalescing makes the increment dialect-parity.
@@ -884,7 +884,7 @@ async def get_popular_posts(db: AsyncSession, limit: int = 5) -> list[models.Pos
                 )
                 # COALESCE NULL views to 0 in the ORDER BY: Post.views is nullable
                 # (Python-side default only), and Postgres ranks NULLs FIRST on DESC by
-                # default — a raw/legacy NULL-counter row would top the popular list on
+                # default — a NULL-counter row would top the popular list on
                 # PG while SQLite (NULLS LAST) put it bottom. Coalescing makes the
                 # ranking dialect-parity (mirrors increment_views).
                 .order_by(func.coalesce(models.Post.views, 0).desc(), models.Post.id.desc())

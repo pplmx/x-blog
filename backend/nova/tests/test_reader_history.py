@@ -7,7 +7,7 @@ a clear-history action. Mirrors the bookmark contract (auth scoping, no
 draft-oracle, hidden-post read-path invariant).
 """
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 HISTORY = "/api/reader/me/history"
 
@@ -195,36 +195,6 @@ class TestListHistory:
         for statement in (history_queries[0], count_queries[0]):
             assert "posts.published" in statement
             assert "posts.publish_at" in statement
-
-    async def test_history_without_viewed_timestamp_is_excluded(self, client, db_session):
-        from app import auth, models
-
-        token = await _token(client)
-        reader = (
-            await db_session.execute(
-                select(auth.ReaderAccount).where(auth.ReaderAccount.email == "historian@example.com")
-            )
-        ).scalar_one()
-        post = await _create_post(db_session)
-        db_session.add(models.ReadingHistory(reader_id=reader.id, post_id=post.id, viewed_at=None))
-        await db_session.flush()
-        (
-            await db_session.execute(
-                update(models.ReadingHistory)
-                .where(
-                    models.ReadingHistory.reader_id == reader.id,
-                    models.ReadingHistory.post_id == post.id,
-                )
-                .values({models.ReadingHistory.viewed_at: None})
-            )
-        )
-        await db_session.flush()
-
-        response = await client.get(HISTORY, headers=_auth(token))
-
-        assert response.status_code == 200
-        assert response.json()["total"] == 0
-        assert response.json()["items"] == []
 
     async def test_unpublished_post_disappears_from_list(self, client, db_session):
         from app.repositories import update_post
@@ -502,36 +472,6 @@ class TestScrollFraction:
             assert resp.status_code == 422, resp.text
         assert (await client.get(f"{HISTORY}/{post.id}", headers=_auth(token))).json()["scroll_fraction"] is None
 
-    async def test_legacy_row_reads_back_null_fraction(self, client, db_session):
-        """Rows saved before the fraction existed keep null fraction + pixel —
-        the client falls back to the pixel, so old data still resumes."""
-        from app import models
-
-        token = await _token(client, email="fr-legacy@example.com")
-        post = await _create_post(db_session, slug="fr-legacy")
-        # Simulate a pre-feature row: pixel only, no fraction.
-        from app.auth import ReaderAccount
-
-        rid = (
-            (await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == "fr-legacy@example.com")))
-            .scalar_one()
-            .id
-        )
-        from app.repositories import utc_now_naive
-
-        db_session.add(
-            models.ReadingHistory(
-                reader_id=rid,
-                post_id=post.id,
-                viewed_at=utc_now_naive(),
-                scroll_position=1200,
-            )
-        )
-        await db_session.commit()
-        got = (await client.get(f"{HISTORY}/{post.id}", headers=_auth(token))).json()
-        assert got["scroll_position"] == 1200
-        assert got["scroll_fraction"] is None
-
 
 class TestInProgress:
     """Server-trail continue reading.
@@ -581,9 +521,7 @@ class TestInProgress:
         assert item["viewed_at"] is not None
         assert "content" not in item
 
-    async def test_legacy_row_without_fraction_is_in_progress(self, client, db_session):
-        """Rows saved before the fraction existed carry a pixel only; the
-        predicate is on scroll_position, so they still count as in-progress."""
+    async def test_pixel_only_position_is_in_progress(self, client, db_session):
         token = await _token(client)
         post = await _create_post(db_session, slug="ip-legacy")
         await client.post(f"{HISTORY}/{post.id}", json={"scroll_position": 1200}, headers=_auth(token))

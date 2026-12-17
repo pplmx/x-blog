@@ -245,13 +245,6 @@ async def test_redirect_validation_errors_are_clear(client, auth_headers, db_ses
     assert invalid.status_code == 422
     assert "old_slug" in invalid.json()["error"]["message"]
 
-    numeric = await client.post(
-        REDIRECTS,
-        json={"kind": "post", "old_slug": "123", "new_slug": "live-post"},
-        headers=auth_headers,
-    )
-    assert numeric.status_code == 422
-
     unknown = await client.post(
         REDIRECTS,
         json={"kind": "post", "old_slug": "ghost-old", "new_slug": "ghost-target"},
@@ -327,7 +320,7 @@ async def test_redirect_validation_errors_are_clear(client, auth_headers, db_ses
     assert "loop" in toggled.json()["error"]["message"].lower()
 
 
-async def test_backup_v2_preserves_redirect_flags_and_defaults_legacy_rows(client, auth_headers, db_session):
+async def test_backup_v2_preserves_redirect_flags_and_requires_them(client, auth_headers, db_session):
     await _seed_entities(db_session)
     payload = {
         "format": "x-blog-backup",
@@ -340,11 +333,6 @@ async def test_backup_v2_preserves_redirect_flags_and_defaults_legacy_rows(clien
                 "is_manual": True,
                 "enabled": False,
             },
-            {
-                "kind": "page",
-                "old_slug": "legacy-old",
-                "new_slug": "live-page",
-            },
         ],
         "posts": [],
     }
@@ -352,13 +340,11 @@ async def test_backup_v2_preserves_redirect_flags_and_defaults_legacy_rows(clien
     assert preview.status_code == 200, preview.text
     restored = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
     assert restored.status_code == 200, restored.text
-    assert restored.json()["redirects_created"] == 2
+    assert restored.json()["redirects_created"] == 1
 
     rows = {row.old_slug: row for row in (await db_session.execute(select(models.SlugRedirect))).scalars()}
     assert rows["manual-disabled"].is_manual is True
     assert rows["manual-disabled"].enabled is False
-    assert rows["legacy-old"].is_manual is False
-    assert rows["legacy-old"].enabled is True
 
     # Disabled restored rows do not redirect publicly.
     old_manual = await client.get("/api/posts/manual-disabled")
@@ -369,8 +355,6 @@ async def test_backup_v2_preserves_redirect_flags_and_defaults_legacy_rows(clien
     by_old = {item["old_slug"]: item for item in snapshot["slug_redirects"]}
     assert by_old["manual-disabled"]["is_manual"] is True
     assert by_old["manual-disabled"]["enabled"] is False
-    assert by_old["legacy-old"]["is_manual"] is False
-    assert by_old["legacy-old"]["enabled"] is True
 
     bad_payload = {
         "format": "x-blog-backup",

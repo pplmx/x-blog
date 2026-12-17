@@ -41,20 +41,21 @@ async def _set_pen_name(client, headers, user_id: int, display_name: str | None)
     assert r.status_code == 200, r.text
 
 
-async def _create_post(client, headers, *, slug: str | None = None, published: bool = True, **extra) -> int:
+async def _create_post(client, headers, *, slug: str | None = None, published: bool = True, **extra) -> tuple[int, str]:
+    post_slug = slug or f"author-{uuid4().hex[:10]}"
     r = await client.post(
         "/api/admin/posts",
         headers=headers,
         json={
             "title": "Author attribution post",
-            "slug": slug or f"author-{uuid4().hex[:10]}",
+            "slug": post_slug,
             "content": "# Hi from the author",
             "published": published,
             **extra,
         },
     )
     assert r.status_code == 201, r.text
-    return r.json()["id"]
+    return r.json()["id"], post_slug
 
 
 def _no_username_leak(payload: dict) -> None:
@@ -65,9 +66,9 @@ def _no_username_leak(payload: dict) -> None:
 
 async def test_admin_create_defaults_author_to_writing_admin(client, admin_token, admin_user, db_session):
     await _set_pen_name(client, _admin_headers(admin_token), admin_user.id, "Riki the Writer")
-    pid = await _create_post(client, _admin_headers(admin_token))
+    _pid, slug = await _create_post(client, _admin_headers(admin_token))
 
-    detail = (await client.get(f"/api/posts/{pid}")).json()
+    detail = (await client.get(f"/api/posts/{slug}")).json()
     assert detail["author"] == {"id": admin_user.id, "display_name": "Riki the Writer", "avatar_url": None}
     _no_username_leak(detail)
 
@@ -80,19 +81,19 @@ async def test_admin_create_route_also_authors_to_writing_admin(client, admin_to
     # the writing admin too — a post created there with no explicit author
     # would otherwise never get a byline.
     await _set_pen_name(client, _admin_headers(admin_token), admin_user.id, "Route Writer")
+    slug = f"route-author-{uuid4().hex[:10]}"
     r = await client.post(
         "/api/posts",
         headers=_admin_headers(admin_token),
         json={
             "title": "Route-authored post",
-            "slug": f"route-author-{uuid4().hex[:10]}",
+            "slug": slug,
             "content": "# hi",
             "published": True,
         },
     )
     assert r.status_code == 201, r.text
-    pid = r.json()["id"]
-    detail = (await client.get(f"/api/posts/{pid}")).json()
+    detail = (await client.get(f"/api/posts/{slug}")).json()
     assert detail["author"] == {"id": admin_user.id, "display_name": "Route Writer", "avatar_url": None}
     _no_username_leak(detail)
 
@@ -109,8 +110,8 @@ async def test_editor_created_post_is_authored_by_editor(client, db_session):
     await db_session.flush()
     editor_token = await _login(client, editor.username, "editorpass123")
 
-    pid = await _create_post(client, _admin_headers(editor_token))
-    detail = (await client.get(f"/api/posts/{pid}")).json()
+    _pid, slug = await _create_post(client, _admin_headers(editor_token))
+    detail = (await client.get(f"/api/posts/{slug}")).json()
     assert detail["author"] == {"id": editor.id, "display_name": "Editor Person", "avatar_url": None}
     _no_username_leak(detail)
 
@@ -126,20 +127,20 @@ async def test_explicit_author_id_overrides_writer(client, admin_token, db_sessi
     db_session.add(editor)
     await db_session.flush()
 
-    pid = await _create_post(
+    _pid, slug = await _create_post(
         client,
         _admin_headers(admin_token),
         author_id=editor.id,
     )
-    detail = (await client.get(f"/api/posts/{pid}")).json()
+    detail = (await client.get(f"/api/posts/{slug}")).json()
     assert detail["author"] == {"id": editor.id, "display_name": "Ghostwriter", "avatar_url": None}
 
 
 async def test_post_without_pen_name_has_no_author(client, admin_token):
     # No pen name set on the writing admin: the byline must be absent entirely
     # (never an empty-named author, never the username).
-    pid = await _create_post(client, _admin_headers(admin_token))
-    detail = (await client.get(f"/api/posts/{pid}")).json()
+    _pid, slug = await _create_post(client, _admin_headers(admin_token))
+    detail = (await client.get(f"/api/posts/{slug}")).json()
     assert detail["author"] is None
     _no_username_leak(detail)
 
@@ -338,8 +339,8 @@ async def test_admin_user_create_stores_pen_name(client, admin_token):
 async def test_author_archive_returns_published_posts_newest_first(client, admin_token, admin_user):
     await _set_pen_name(client, _admin_headers(admin_token), admin_user.id, "Archive Writer")
     published = [
-        await _create_post(client, _admin_headers(admin_token), slug=f"arch-{uuid4().hex[:8]}"),
-        await _create_post(client, _admin_headers(admin_token), slug=f"arch-{uuid4().hex[:8]}"),
+        (await _create_post(client, _admin_headers(admin_token), slug=f"arch-{uuid4().hex[:8]}"))[0],
+        (await _create_post(client, _admin_headers(admin_token), slug=f"arch-{uuid4().hex[:8]}"))[0],
     ]
     # A draft must never surface on the public archive.
     await _create_post(client, _admin_headers(admin_token), slug=f"arch-{uuid4().hex[:8]}", published=False)
@@ -434,7 +435,7 @@ async def test_admin_update_post_reassigns_author(client, admin_token, admin_use
     db_session.add(editor)
     await db_session.flush()
 
-    pid = await _create_post(client, _admin_headers(admin_token))
+    pid, slug = await _create_post(client, _admin_headers(admin_token))
     # Admin detail exposes author_id for the picker's pre-selection.
     detail = (await client.get(f"/api/admin/posts/{pid}", headers=_admin_headers(admin_token))).json()
     assert detail["author_id"] == admin_user.id
@@ -446,7 +447,7 @@ async def test_admin_update_post_reassigns_author(client, admin_token, admin_use
     )
     assert r.status_code == 200, r.text
 
-    public = (await client.get(f"/api/posts/{pid}")).json()
+    public = (await client.get(f"/api/posts/{slug}")).json()
     assert public["author"] == {"id": editor.id, "display_name": "Reassigned Writer", "avatar_url": None}
     detail = (await client.get(f"/api/admin/posts/{pid}", headers=_admin_headers(admin_token))).json()
     assert detail["author_id"] == editor.id

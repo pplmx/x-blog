@@ -100,39 +100,18 @@ async def list_posts(
     return conditional_json(serialized, request)
 
 
-@router.get("/{post_id}", response_model=schemas.PostDetail)
+@router.get("/{slug}", response_model=schemas.PostDetail)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_post(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     response: Response,
-    post_id: str,
+    slug: str,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    # Post ids are SQLite/Postgres autoincrement integers, so a "numeric"
-    # segment longer than 15 digits (64-bit int range) is never a real id —
-    # only a slug or garbage. Cap the int() path: Python 3.14 raises
-    # ValueError for >4300-digit int strings (unhandled 500 on a public
-    # route) and Postgres would reject an out-of-range bind otherwise.
-    # SLUG_PATTERN permits all-digit slugs (e.g. "123"), so a numeric segment
-    # is tried as an id first and falls back to a slug lookup when no post
-    # has that id.
-    is_numeric_id = len(post_id) <= 15 and post_id.isdigit() and post_id.isascii()
-    post = (
-        await posts_service.get_post(db, int(post_id))
-        if is_numeric_id
-        else await posts_service.get_post_by_slug(db, post_id)
-    )
-    legacy_numeric_id = is_numeric_id and post is not None
-    if is_numeric_id and post is None:
-        post = await posts_service.get_post_by_slug(db, post_id)
+    post = await posts_service.get_post_by_slug(db, slug)
     # Drafts and not-yet-published scheduled posts are invisible to the public.
     if not post or not posts_service.is_publicly_visible(post):
-        # Slug-change redirect: when a post was re-slugged after
-        # this slug lived publicly, surface the canonical target so the web
-        # layer can emit a permanent 301 instead of a soft 404 — old links
-        # keep working. The 404 contract is unchanged (detail untouched); the
-        # redirect rides a response header the frontend reads.
-        redirect_target = await posts_service.resolve_slug_redirect(db, "post", post_id)
+        redirect_target = await posts_service.resolve_slug_redirect(db, "post", slug)
         if redirect_target:
             visible_target = await posts_service.get_post_by_slug(db, redirect_target)
             if visible_target and posts_service.is_publicly_visible(visible_target):
@@ -142,17 +121,8 @@ async def get_post(
                     headers={"X-Redirect-To": f"/posts/{redirect_target}"},
                 )
         raise HTTPException(status_code=404, detail="Post not found")
-    # A scheduled post that crossed its publish_at since it was written needs
-    # its first public read to fire the new-post fan-out (no background scheduler). Sweep the whole late set: cheap
-    # indexed no-op when nothing crossed, exactly-once per post by stamp.
     await posts_service.maybe_notify_due_scheduled_posts(db)
     response.headers["X-API-Version"] = "1"
-    if legacy_numeric_id and post:
-        # Numeric ids remain a permanent read alias, but slugs are the
-        # canonical, stable resource identifier. Surface the preference
-        # without breaking old links.
-        response.headers["Deprecation"] = "true"
-        response.headers["Link"] = f'</api/posts/{post.slug}>; rel="canonical"'
     detail = schemas.PostDetail.model_validate(post)
     detail.image_metadata = upload_module.image_metadata_for_content(post.content)
     detail.translations = [

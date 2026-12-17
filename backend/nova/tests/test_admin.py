@@ -191,29 +191,18 @@ class TestAdminPosts:
         )
         assert too_long.status_code == 422, too_long.text
 
-    async def test_create_post_rejects_all_digit_slug(self, client, auth_headers):
-        # An all-digit slug (e.g. "1") is shadowed by the id-first public post
-        # route: /api/posts/{segment} resolves a plain-digits segment as a post
-        # ID, so the post's canonical /posts/1 URL (RSS/Atom/sitemap emit it)
-        # would serve whichever post owns that numeric id — and deleting that
-        # row silently flips the article at that URL. The schema rejects
-        # numeric slugs at create/update so this can never be reachable.
+    async def test_create_post_accepts_all_digit_slug(self, client, auth_headers):
         response = await client.post(
             "/api/admin/posts",
             headers={**auth_headers, "Content-Type": "application/json"},
             json={"title": "Numeric", "slug": "1", "content": "body", "published": True},
         )
-        assert response.status_code == 422, response.text
+        assert response.status_code == 201, response.text
+        public = await client.get("/api/posts/1")
+        assert public.status_code == 200
+        assert public.json()["title"] == "Numeric"
 
-        # A hyphen-bearing slug still passes (it contains non-digits).
-        ok = await client.post(
-            "/api/admin/posts",
-            headers={**auth_headers, "Content-Type": "application/json"},
-            json={"title": "Hyphen", "slug": "123-abc", "content": "body", "published": True},
-        )
-        assert ok.status_code == 201, ok.text
-
-    async def test_update_post_rejects_all_digit_slug(self, client, auth_headers):
+    async def test_update_post_accepts_all_digit_slug(self, client, auth_headers):
         created = await client.post(
             "/api/admin/posts",
             headers={**auth_headers, "Content-Type": "application/json"},
@@ -221,12 +210,14 @@ class TestAdminPosts:
         )
         assert created.status_code == 201, created.text
         pid = created.json()["id"]
-        bad = await client.put(
+        updated = await client.put(
             f"/api/admin/posts/{pid}",
             headers={**auth_headers, "Content-Type": "application/json"},
             json={"slug": "42"},
         )
-        assert bad.status_code == 422, bad.text
+        assert updated.status_code == 200, updated.text
+        assert (await client.get("/api/posts/42")).json()["title"] == "Retarget"
+        assert (await client.get("/api/posts/retarget")).status_code == 404
 
     async def test_update_post_rejects_too_many_tag_ids(self, client, auth_headers):
         created = await client.post(

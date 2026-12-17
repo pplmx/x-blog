@@ -538,8 +538,7 @@ async def confirm_email_change(
         raise ValueError("Invalid or expired verification link")
 
     target = reader.email_change_pending
-    # Case-insensitive occupied check (the login path matches emails the same
-    # defensive way): current writers always store lowercase, but a legacy
+    # Case-insensitive occupied check (matches login email normalization): a
     # mixed-case address must trip a clean 409 rather than a unique-index 500.
     occupied = (
         await db.execute(

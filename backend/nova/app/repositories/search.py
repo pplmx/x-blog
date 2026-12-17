@@ -269,7 +269,7 @@ async def search_posts(
             return (_effective_publish_col().asc(), models.Post.id.asc())
         if sort == "views":
             # COALESCE NULL views — same PG/SQLite parity as the
-            # popular-posts ranking; a raw/legacy NULL row must rank as 0.
+            # popular-posts ranking; a NULL counter ranks as 0.
             return (func.coalesce(models.Post.views, 0).desc(), models.Post.id.desc())
         if sort == "relevance" and ts_vector is not None:
             return (func.ts_rank(ts_vector, ts_query).desc(), models.Post.id.desc())

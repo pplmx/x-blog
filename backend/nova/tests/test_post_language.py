@@ -205,28 +205,6 @@ async def test_backup_round_trips_translation_groups_and_rejects_conflicts(clien
     assert by_slug["backup-pair-zh"]["language"] == "zh"
     assert by_slug["backup-pair-en"]["language"] == "en"
 
-    # A pre-translation-group snapshot omits the key: updating an existing
-    # post must preserve its pairing instead of silently ungrouping it.
-    legacy_payload = {
-        "format": "x-blog-backup",
-        "version": 2,
-        "posts": [
-            {
-                "slug": "backup-pair-en",
-                "title": "Updated EN",
-                "content": "updated",
-                "language": "en",
-                "published": True,
-            }
-        ],
-    }
-    legacy = await client.post("/api/admin/backup/restore", json=legacy_payload, headers=auth_headers)
-    assert legacy.status_code == 200, legacy.text
-    en_after_legacy = await _detail(client, auth_headers, en_id)
-    assert en_after_legacy["title"] == "Updated EN"
-    assert en_after_legacy["translation_group_key"] == group_key
-    assert en_after_legacy["translations"][0]["slug"] == "backup-pair-zh"
-
     # Restore the full snapshot into a fresh content state: both posts and
     # their translation pairing must round-trip.
     assert (await client.delete(f"/api/admin/posts/{zh_id}", headers=auth_headers)).status_code == 204
@@ -333,6 +311,7 @@ async def test_backup_restore_conflict_is_atomic_across_snapshot(client, auth_he
                 "title": "Changed",
                 "content": "changed",
                 "language": "zh",
+                "translation_group_key": group_key,
                 "published": True,
             },
         ],

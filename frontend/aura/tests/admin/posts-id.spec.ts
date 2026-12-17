@@ -660,7 +660,7 @@ describe("Admin Post Editor Page", () => {
 			const cases: Array<[string, string]> = [
 				["🚀", "post-1202r"],
 				["foo_bar", "foobar"],
-				["2026", "post-wy6a"],
+				["2026", "2026"],
 			];
 			for (const [title, expected] of cases) {
 				mockCreateAdminPost.mockClear();
