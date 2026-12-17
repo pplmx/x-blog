@@ -53,7 +53,7 @@ superuser) and append a `category.merge` / `tag.merge` audit event.
 
 ```text
 x-blog/
-├── backend/nova/            # FastAPI backend (Python 3.15, uv)
+├── backend/nova/            # FastAPI backend (uv)
 │   ├── app/                 # main.py, config, models, schemas
 │   │   ├── repositories/    # data-access layer (async SQLAlchemy)
 │   │   ├── services/        # business-orchestration layer

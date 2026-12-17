@@ -5,16 +5,16 @@ The reasoning behind those notes lives here.
 
 ## Why actions use release tags
 
-GitHub Actions are referenced by readable release tags such as
-`actions/checkout@v7.0.1`. This makes the workflow easy to inspect and keeps
-the exact action release visible without cross-referencing a digest.
+GitHub Actions are referenced by readable release tags rather than commit
+SHAs. This makes the workflow easy to inspect and keeps the exact action
+release visible without cross-referencing a digest.
 
 Tags are mutable: if a release is withdrawn, moved, or compromised, the
 workflow follows that ref on the next run. That is the deliberate trade-off:
 the tag is also the version audit surface. Renovate uses
 `config:recommended` and updates these refs through its normal PR flow.
 Renovate's `minimumReleaseAge` is set to `1 day` so dependency PRs respect
-pnpm 12's 24-hour release-age policy rather than failing at install time.
+pnpm's 24-hour release-age policy rather than failing at install time.
 If the project later needs immutable supply-chain pins, switch the refs back
 to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
@@ -44,10 +44,10 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   config (`backend/nova` or the repo root for rumdl).
 - The PostgreSQL job is the deployment-dialect gate. It exists because SQLite
   does not exercise tsvector, advisory locks, or the naive-UTC/String(N)
-  behavior. `tests/conftest.py` gives each xdist worker its own schema, so `-n 8`
-  is safe and bounded. Coverage is enforced once by the SQLite `backend-test`
-  job; this parity job runs `--no-cov` so the same 2k tests are not traced and
-  combined a second time.
+  behavior. `tests/conftest.py` gives each xdist worker its own schema, so the
+  configured worker count is safe and bounded. Coverage is enforced once by the
+  SQLite `backend-test` job; this parity job runs `--no-cov` so the same backend
+  suite is not traced and combined a second time.
 - E2E generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
   read/write rate limits, and polls `/health` after starting uvicorn. These are
   test-harness details, not production defaults.
@@ -63,12 +63,12 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 ## Pre-commit / local hooks
 
 - The EOF hook must not add a newline to Playwright snapshot files.
-- `check-yaml` skips `pnpm-lock.yaml` because pnpm 12 writes it as
-  multi-document YAML.
+- `check-yaml` skips `pnpm-lock.yaml` because pnpm writes it as multi-document
+  YAML.
 - ty's hook keeps `--python .venv` explicit because prek's sandbox sets
   `VIRTUAL_ENV` to its own environment, which hides FastAPI/SQLAlchemy.
-- The `uv-lock` hook is pinned by `uv-pre-commit` (`0.13.13`), so lock
-  regeneration is reproducible and independent of the host's `uv`. CI's
+- The `uv-lock` hook is pinned by `uv-pre-commit`, so lock regeneration is
+  reproducible and independent of the host's `uv`. CI's
   `uv lock --check` runs the current `uv` against the committed lockfile to
   catch a lock the newer resolver cannot reproduce.
 - The pre-push `ci-gate` checks the whole repo, so `pass_filenames: false`
@@ -84,17 +84,17 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - The backend image installs the latest uv with the official curl installer,
   then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
   reproducibility boundary; the resolver is intentionally unpinned.
-- The frontend image installs pnpm explicitly because Node 26 no longer ships
+- The frontend image installs pnpm explicitly because Node no longer ships
   corepack. `pnpm-workspace.yaml` is copied for the catalog/overrides config
-  that the frozen lockfile validates. The runner starts from Alpine 3.25,
-  refreshes its OS packages, and removes npm/npx: Nitro runs on `node` alone,
+  that the frozen lockfile validates. The runner starts from the pinned Alpine
+  image, refreshes its OS packages, and removes npm/npx: Nitro runs on `node` alone,
   and npm's bundled `tar` otherwise adds unrelated HIGH advisories to the
   runtime scan.
 - `--ignore-scripts` skips dependency lifecycle scripts (esbuild's platform
   binary still resolves through its optional-dependency package) and avoids
   `nuxt prepare` before `nuxt.config.ts` exists; the builder stage performs the
   real build.
-- Local installs keep `allowBuilds.esbuild` because pnpm 12 rejects unapproved
+- Local installs keep `allowBuilds.esbuild` because pnpm rejects unapproved
   dependency build scripts and Nitro still depends on esbuild even though Vite+
   bundles the app with Rolldown.
 - The runner copies Nitro's self-contained `.output`; copying `public/` again

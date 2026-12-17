@@ -107,8 +107,8 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
   `aud == x-blog-reader`，同样无法冒充读者。
 - 读者账户存于独立表 `reader_accounts`（与 `users` 分离），bcrypt 密码哈希复用
   `auth.get_password_hash`；`token_version` 支持改密后即时吊销 token。
-- 注册走独立且更严的限流桶 `RATE_LIMIT_REGISTER_PER_MINUTE`（默认 5/min/IP），
-  登录复用 `RATE_LIMIT_AUTH_PER_MINUTE`（默认 10/min/IP），防开放注册被滥用。
+- 注册走独立且更严的限流桶 `RATE_LIMIT_REGISTER_PER_MINUTE`，
+  登录复用 `RATE_LIMIT_AUTH_PER_MINUTE`（默认值见 [deployment.md](./deployment.md#限流与可信代理)），防开放注册被滥用。
 - 管理员和读者都支持 TOTP 2FA。启用后，密码登录只返回短期的 2FA challenge
   token（`aud=x-blog-admin-2fa` / `x-blog-reader-2fa`），验证码步骤才换取正式
   访问令牌；admin 守卫拒绝任何带 `aud` 的 token，challenge 不能直接访问 API。
@@ -167,7 +167,7 @@ nosniff、XFO、XSS、HSTS）与前端一致，由 `add_security_headers` 中间
 ## 验证
 
 - **单元测试**：`frontend/aura/tests/server/csp.spec.ts`（nonce 注入、策略构建、
-  开发放宽、离线图标不依赖 iconify CDN、apiUrl 放行；16 例）；`backend/nova/tests/test_errors.py`
+  开发放宽、离线图标不依赖 iconify CDN、apiUrl 放行）；`backend/nova/tests/test_errors.py`
   （后端安全头与 `/docs` CSP 放行回归）。
 - **浏览器验证（关键）**：`frontend/aura/e2e/csp.spec.ts` 提供 live-browser
   验证（曾因无法在真实浏览器验证而推迟本项）：断言 CSP 头带 nonce、所有内联

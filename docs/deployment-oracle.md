@@ -171,9 +171,9 @@ docker compose up -d --wait
 
 首次启动会：
 
-1. 启动 PostgreSQL 19 与 Valkey；
+1. 启动 compose 中定义的 PostgreSQL 与 Valkey；
 2. 后端执行 `alembic upgrade head`（含 `pg_trgm` 扩展与 GIN 索引）；
-3. 启动 backend（2 个 uvicorn worker）、worker、frontend。
+3. 启动 backend、worker、frontend。
 
 创建初始管理员（只在首次需要）：
 
@@ -196,7 +196,7 @@ unset ADMIN_PASSWORD
 > 部署，发布本身也不部署。下面的部署只能在配置好服务器和 secrets 后显式
 > 手动触发。
 
-部署前必须在 GitHub 仓库配置全部 4 个 Actions secrets；缺少任意一项时，
+部署前必须在 GitHub 仓库配置全部必需的 Actions secrets；缺少任意一项时，
 `Deploy` 的 `preflight` job 会在构建前直接失败：
 
 | Secret               | 值                                                        |
@@ -334,7 +334,7 @@ df -h
 | -------------------------------------- | ------------------------------------------------------------------------ |
 | `Out of host capacity`                 | 换可用性域/区域，或稍后重试                                              |
 | `no matching manifest for linux/arm64` | 镜像不是 arm64 构建；重新运行 `Deploy`                                   |
-| `Deploy` 在 `preflight` 快速失败       | 4 个 Actions secrets 未配齐（日志会列出缺失项）                          |
+| `Deploy` 在 `preflight` 快速失败       | 必需的 Actions secrets 未配齐（日志会列出缺失项）                        |
 | Caddy 申请证书失败                     | DNS 未生效、Cloudflare 橙云代理、80/443 未放行                           |
 | 502 Bad Gateway                        | `docker compose ps` 看容器是否健康；看 backend/frontend 日志             |
 | `/static/uploads/...` 404              | 确认 Caddy 使用仓库当前版本的反代规则，且后端已挂载 `/static`            |

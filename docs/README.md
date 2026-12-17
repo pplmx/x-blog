@@ -4,7 +4,9 @@ This is the authoritative index of X-Blog documentation. The root
 [README.md](../README.md) is the project entry point (features, quick start,
 and links); [AGENTS.md](../AGENTS.md) holds engineering working conventions.
 Long-lived facts below have one owning document — update that authority rather
-than copying it elsewhere.
+than copying it elsewhere. Fast-moving counts (test totals, router/file/line
+counts, patch versions) are deliberately not repeated here; point to manifests,
+`just --list`, or dated historical snapshots instead.
 
 ## Current guides (authoritative)
 
@@ -23,7 +25,6 @@ than copying it elsewhere.
 | [search-router-integration.md](./search-router-integration.md) | Implemented CJK search routing, sidecar backfill, observability                  | Current (authoritative)    |
 | [media-derivatives.md](./media-derivatives.md)                 | Responsive image derivative storage/API contract and backfill command            | Current (authoritative)    |
 | [verification.md](./verification.md)                           | Invariants, property tests, proofs, and regression evidence                      | Current (authoritative)    |
-| [code-reduction.md](./code-reduction.md)                       | Code-reduction audit and current line measurements                               | Current audit snapshot     |
 | [agents/domain.md](./agents/domain.md)                         | How engineering skills consume domain docs                                       | Current (agent workflow)   |
 | [agents/issue-tracker.md](./agents/issue-tracker.md)           | GitHub issue/PR tracker operations and wayfinding                                | Current (agent workflow)   |
 | [agents/triage-labels.md](./agents/triage-labels.md)           | Triage role-to-label mapping                                                     | Current (agent workflow)   |
@@ -44,6 +45,7 @@ guides above.
 | [search-selectivity-sampling.md](./search-selectivity-sampling.md) | Real-search-log sampling attempt and threshold-sweep findings                 | Historical snapshot |
 | [search-router-benchmark.md](./search-router-benchmark.md)         | Integrated 50k benchmark and threshold decision (2026-12-10/12)               | Historical snapshot |
 | [performance-baseline.md](./performance-baseline.md)               | Hot-path, bundle, Lighthouse, and frontend performance measurements (2026-12) | Historical snapshot |
+| [code-reduction.md](./code-reduction.md)                           | 2026-12-16 code-reduction audit for the 50% request (no live line counts)     | Historical snapshot |
 
 ## Other entry points
 

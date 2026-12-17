@@ -131,7 +131,7 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   (`OFFLINE_BOOKMARKS_CACHE`). **Keep the two in sync** — the page JS opens the
   exact cache the SW writes.
 - **Route dependencies use `Annotated`.** Declare them as
-  `param: Annotated[T, Depends(...)]` with no default; FastAPI 0.166 rejects
+  `param: Annotated[T, Depends(...)]` with no default; FastAPI rejects
   `Annotated` plus a `Depends` default. The same applies to `Query`, `Path`,
   `File`, and other FastAPI parameter functions: put the metadata in
   `Annotated` and leave the default value (if any) on the parameter. Ruff's
@@ -154,10 +154,10 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   dashboard's views/follows/searches/comments analytics routes are covered too.
 - **Supply chain is automated, not remembered.** `.github/renovate.json5`
   uses Renovate's recommended defaults, with two deliberate settings:
-  `minimumReleaseAge: "1 day"` matches pnpm 12's 24-hour release-age policy so
+  `minimumReleaseAge: "1 day"` matches pnpm's 24-hour release-age policy so
   Renovate does not open PRs the frontend install rejects, and the
-  TypeScript 7.1 / `@vue/content-mapper` preview pair is frozen (move them
-  together by hand). CI's `security` job lints the workflows with actionlint,
+  TypeScript / `@vue/content-mapper` preview pair is frozen (move them
+  together by hand; exact pins live in `package.json`). CI's `security` job lints the workflows with actionlint,
   validates the Renovate config, runs Trivy over the lockfiles
   (HIGH/CRITICAL, fixed-only), and uploads a CycloneDX SBOM; the Docker-build
   job also scans both built images' OS packages. `just audit` runs `uv audit`
@@ -170,7 +170,7 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
 
 ## Testing expectations
 
-- **Backend:** `pytest -n auto` enforces an **80% app-coverage gate** on the
+- **Backend:** `just test-backend` enforces an **80% app-coverage gate** on the
   full suite (`source = ["app"]`). Dialect parity verified by running the suite
   against PostgreSQL. Never delete or weaken tests to make the suite pass.
   The shared `client` fixture initializes FastAPI's lifespan-dependency layer
@@ -179,11 +179,11 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `Depends(..., scope="lifespan")` therefore work without re-running startup
   (migrations, Sentry, Valkey) for every test.
 - **Live Valkey tests:** `tests/test_valkey_integration.py` is skipped unless
-  `VALKEY_URL` is set. CI's `valkey-integration` job starts `valkey:9-alpine`;
+  `VALKEY_URL` is set. CI's `valkey-integration` job starts the Valkey service;
   locally run `just valkey` in one terminal and `just test-valkey` in another
   (defaults to `redis://127.0.0.1:6380/0`).
 - **Frontend unit tests:** `just test-nuxt` (`pnpm test:coverage` → `vp test
-  --coverage`, Vitest 5 bundled with Vite+). Coverage is on in the gate on
+  --coverage`, bundled Vitest). Coverage is on in the gate on
   purpose: `vite-plus` asserts that `@vitest/coverage-v8` matches the vitest it
   bundles. Run `pnpm check` (`vp check`: Oxfmt format + Oxlint lint in one
   pass) and `pnpm typecheck` (native `tsc` + `@vue/content-mapper`) as part of the
@@ -202,13 +202,13 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `vite-plus/test` (never `vitest`) — that is what the bundled runner is, and
   what `vp migrate` rewrites. Toolchain versions live once in the `catalog:`
   block of `frontend/aura/pnpm-workspace.yaml`
-  (`vite: npm:@voidzero-dev/vite-plus-core@8.4.2000`, `vitest`, `vite-plus`,
-  `@vitest/coverage-v8`), referenced as `"catalog:"` from `package.json` and
-  from the `vite@*` / `vitest@*` overrides; bump a tool by editing the catalog
-  line only. `peerDependencyRules.allowAny: [vitest]` keeps Nuxt plugins that
-  peer-declare `vitest` from pulling a second copy. `pnpm install` stays the
-  bootstrap (the `vp` binary lives in `node_modules`; the docs sanction
-  `pnpm exec vp …`), and `vp install` is the entry point once it exists.
+  (`vite`, `vitest`, `vite-plus`, `@vitest/coverage-v8`), referenced as
+  `"catalog:"` from `package.json` and from the `vite@*` / `vitest@*`
+  overrides; bump a tool by editing the catalog line only. Nuxt plugins that
+  peer-declare `vitest` resolve to the bundled copy through the
+  catalog-backed override. `pnpm install` stays the bootstrap (the `vp` binary
+  lives in `node_modules`; the docs sanction `pnpm exec vp …`), and
+  `vp install` is the entry point once it exists.
 - **Import paths.** Nuxt owns three aliases — `~/` and `@/` for `app/`, `~~/`
   for the project root — and `frontend/aura/vite.config.ts` mirrors them under
   `resolve.alias` so `vp test` resolves the same specifiers. Specs import app
@@ -219,11 +219,12 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   is `tsc --runExternalCode --noEmit -p tsconfig.typecheck.json`: the native TS
   compiler checks `.vue` files through `@vue/content-mapper`, which turns each
   SFC into the TypeScript it consumes. Script and template errors are both
-  caught without `vue-tsc` patching compiler internals. Pin TypeScript exactly
-  (`7.1.1-rc` until 7.1 ships stable) and the mapper exactly
-  (`4.0.0-alpha.12`): both are pre-release, so `pnpm up --latest` must not move
-  them. `tsconfig.typecheck.json` extends the generated `.nuxt/tsconfig.json` and
-  carries the mapper options; Nuxt's top-level `vueCompilerOptions` is not read
+  caught without `vue-tsc` patching compiler internals. Pin TypeScript and the
+  mapper exactly (current pins live in `package.json`; Renovate's package rule
+  freezes the preview pair), because both are pre-release, so `pnpm up
+  --latest` must not move them. `tsconfig.typecheck.json` extends the generated
+  `.nuxt/tsconfig.json` and carries the mapper options; Nuxt's top-level
+  `vueCompilerOptions` is not read
   by the mapper. The v3 `vue-router/volar/sfc-route-blocks` plugin is
   incompatible with the v4 IR plugin API and is omitted (no `<route>` blocks in
   this repo). Do not add `vue-tsc` back — it requires TS 6 and conflicts with
@@ -233,18 +234,17 @@ Hard-won rules — respect them or you'll reintroduce known bugs:
   `tsconfig.typecheck.json` so the editor reads the mapper config instead of
   the default `tsconfig.json`. The CLI gate does not need the extension.
 - **No `typeAware`/`typeCheck` in `vp check`, measured, not assumed.** Oxlint's
-  TypeScript 7 backend (`tsrs` 7.1.0-beta in Vite+ 1.7.0, `tsgolint` before it)
-  is fast but blind to this project: on `vp check` with both flags on it
-  reported 746 diagnostics in 194 of 462 files in 0.8 s, of which 293 were
-  `TS2307 Cannot find module '~~/…'`, 58 `TS2304 Cannot find name 'useFetch'`,
-  29 `TS2593 beforeEach` — the Nuxt aliases and auto-import globals simply do
-  not resolve. Passing `--tsconfig .nuxt/tsconfig.app.json` (or a hand-written
-  tsconfig whose `paths` plain `tsc` resolves) changes nothing, so it is not a
-  config mistake we can fix. Worse, it never type-checks `.vue` at all: the
-  same `const bad: number = "…"` yields `TS2322` in a `.ts` file and silence in
-  an SFC, and 31.5 k of the ~42 k app-side lines live in `.vue`. The content
-  mapper (`pnpm typecheck`, ~4–7 s) covers those files; Oxlint's type-aware
-  backend stays disabled.
+  TypeScript backend is fast but blind to this project: with both flags on it
+  reports many false positives (`TS2307 Cannot find module '~~/…'`,
+  missing Nuxt auto-import globals, test globals) because the Nuxt aliases and
+  auto-import globals simply do not resolve. Passing
+  `--tsconfig .nuxt/tsconfig.app.json` (or a hand-written tsconfig whose
+  `paths` plain `tsc` resolves) changes nothing, so it is not a config mistake
+  we can fix. Worse, it never type-checks `.vue` at all: the same
+  `const bad: number = "…"` yields `TS2322` in a `.ts` file and silence in an
+  SFC, and the majority of app-side lines live in `.vue`. The content mapper
+  (`pnpm typecheck`) covers those files; Oxlint's type-aware backend stays
+  disabled.
 - **Service-worker behaviour** is tested by loading `public/sw.js` in a **fake
   `self` scope** inside vitest (`frontend/aura/tests/sw.spec.ts`), exercising
   its pure helpers with a stubbed CacheStorage. When you change `sw.js`, extend
@@ -270,10 +270,9 @@ reference pattern for how user-visible features land here:
 - `useOfflineBookmarks` composable bridging `/bookmarks` to the SW cache
   (precache/prune + a per-row **"available offline" badge** from real cache
   state).
-- Tested at every level: 5 new `sw.spec.ts` unit cases (fake-`self` harness) +
-  2 new Playwright e2e specs.
+- Tested at every level: `sw.spec.ts` unit cases (fake-`self` harness) plus
+  Playwright e2e specs.
 
 Pattern to imitate: **one cohesive vertical slice** — backend + frontend +
 unit/e2e tests + docs landed together so it is testable end-to-end, even when
-that pushes a single commit past the usual 300-line diff budget (the offline
-commit documents exactly why).
+that makes a single commit larger than usual.

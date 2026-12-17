@@ -14,6 +14,8 @@
 | uv                | -     | Python 包管理 (推荐)             |
 | PostgreSQL (可选) | -     | 生产环境数据库 (默认使用 SQLite) |
 
+以上为最低版本；实际锁定版本以项目清单和 Docker 镜像标签为准。
+
 ---
 
 ## 数据库配置
@@ -174,7 +176,7 @@ docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql
 
 ### GitHub Actions 手动部署
 
-持续部署（CD）已暂停：向 `main` 推送提交或发布 release tag 都不会触发部署，发布本身也不部署。`Deploy` 工作流只保留显式手动触发（`workflow_dispatch`），需要配置全部四个服务器 secrets；缺少任意一项时 `preflight` job 会在构建前快速失败，不会把镜像推进 GHCR。
+持续部署（CD）已暂停：向 `main` 推送提交或发布 release tag 都不会触发部署，发布本身也不部署。`Deploy` 工作流只保留显式手动触发（`workflow_dispatch`），需要配置全部必需的服务器 secrets；缺少任意一项时 `preflight` job 会在构建前快速失败，不会把镜像推进 GHCR。
 
 `Deploy` 会为手动选择的 commit 构建并推送后端、前端镜像，再按镜像 digest 部署。两个镜像同时由 `Test` 的 `docker-build` job 构建（`push: false`），所以 Dockerfile 出问题会在测试阶段就失败，而不是等到部署。
 
@@ -276,7 +278,7 @@ uv sync
 uv run uvicorn app.main:app --host 0.0.0.0 --port 18888
 ```
 
-FastAPI CLI（0.166+）也可用：entrypoint 已在 `backend/nova/pyproject.toml` 配置为
+FastAPI CLI 也可用：entrypoint 已在 `backend/nova/pyproject.toml` 配置为
 `app.main:app`，因此在 backend 目录执行 `uv run fastapi dev` 或 `uv run fastapi run`
 即可；现有 `just backend` 的 uvicorn 路径保持不变。应用层还设置了 6MB 的
 `max_body_size`，与 Caddy/Nuxt proxy 的上限一致，作为直连后端时的兜底；上传接口仍有
@@ -293,7 +295,7 @@ pnpm dev
 前端自带同源 API 代理（`server/routes/api/[...path].ts`）：浏览器只请求 Nuxt 自身的
 `/api/**`，由 Nuxt 服务端转发到后端。因此**本地开发默认无需新建 `.env` 文件** —— 代理
 默认目标即本机 `http://localhost:18888`，无论用 `http://localhost:34567` 还是
-`http://10.112.9.49:34567`（局域网 IP）访问都走同源代理，不产生跨域。
+`http://<主机IP>:34567`（局域网 IP）访问都走同源代理，不产生跨域。
 
 后端在**别的机器**上时，用服务端专属变量指定代理目标（不会注入浏览器端）：
 
@@ -448,7 +450,7 @@ CJK 搜索：
 just load-test BASE=http://localhost:34567 DURATION=30 CONCURRENCY=20
 ```
 
-输出请求数、RPS、错误率和 p50/p95/p99。先在 compose（2 个 uvicorn worker +
+输出请求数、RPS、错误率和 p50/p95/p99。先在 compose（uvicorn workers +
 Valkey）或本地 e2e 栈上跑一次基线，再变更缓存/索引/搜索路由后复测。负载测试会
 触发限流；如需要纯吞吐基线，请使用测试环境放宽 `RATE_LIMIT_*` 或设置
 `TRUSTED_PROXIES`。

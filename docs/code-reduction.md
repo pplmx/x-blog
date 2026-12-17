@@ -4,28 +4,17 @@ The request was to delete half the codebase without breaking anything. This
 document records what is actually removable, what was removed, and why the
 50% target is not compatible with the second half of that sentence.
 
-## Measurements (2026-12-16)
+> **Historical snapshot (2026-12-16).** Exact line counts are deliberately not
+> maintained here: they drift with every feature change and are easy to misread
+> as current metrics. To measure a revision, run
+> `git ls-files -z -- <paths> | xargs -0 cat | wc -l`.
 
-Tracked source lines (`git ls-files -z -- <paths> | xargs -0 cat | wc -l`),
-re-measured at current HEAD after all v0.6.0 media, content-health, and
-page-language changes and the v0.7.0 editorial safety/authoring slices:
+## Measurements
 
-| Area                                                            |   Lines |
-| --------------------------------------------------------------- | ------: |
-| Backend application (`backend/nova/app`)                        |  36,434 |
-| Backend tests (`backend/nova/tests`)                            |  48,551 |
-| Frontend app/components/composables/utils/api (excl. generated) |  46,029 |
-| Frontend tests (`frontend/aura/tests`)                          |  56,734 |
-| Frontend e2e (`frontend/aura/e2e`)                              |   3,264 |
-| Generated OpenAPI + TS contract                                 |  41,621 |
-| Migrations                                                      |   4,723 |
-| Locales                                                         |   4,688 |
-| All tracked `.py`/`.ts`/`.vue`/`.js`                            | 220,410 |
-
-The frontend source row excludes `frontend/aura/api/generated/**` and
-`frontend/aura/api/openapi.json`, which are counted in the generated contract
-row. The e2e row includes tracked snapshot files under
-`frontend/aura/e2e/theme-visual.spec.ts-snapshots/`.
+The 2026-12-16 audit found substantial tracked volume across the backend,
+tests, frontend source, generated contracts, migrations, and locales. The
+conclusion below depends on the app behavior and coverage gate, not on a line
+count snapshot, so those numbers are not repeated here.
 
 ## Dead-code scans (2026-12-16)
 
@@ -77,32 +66,27 @@ The earlier dead-code change removed four dependencies with no source/config
 references (`class-variance-authority`, `clsx`, `@testing-library/vue`,
 `globals`), ten unused type aliases plus one re-export, and fourteen
 unnecessary `export` markers; `knip` still listed the config/generator/
-generated-contract false positives noted above. `git diff --stat` for that
-change was **52 source/config lines deleted** and **623 lockfile lines
-deleted**, plus frontend property tests. No runtime/UI behavior was removed.
+generated-contract false positives noted above. No runtime/UI behavior was
+removed by that pass.
 
 ## Retirement slices (for a product decision)
 
 If the 50% target is a product-scope instruction, the largest removable
-slices are feature surfaces, not dead code. Approximate tracked lines
-(`git ls-files` + `wc -l`, app + UI + tests; boundaries overlap and are not
-additive):
+slices are feature surfaces, not dead code; boundaries overlap and are not
+additive:
 
-| Slice                  | Files |  Lines |
-| ---------------------- | ----: | -----: |
-| Admin console          |    34 | 16,064 |
-| Reader accounts/auth   |    22 | 12,358 |
-| Comments/threads       |    18 |  8,496 |
-| Newsletter/push/digest |    15 |  5,769 |
-| Series/taxonomy/pages  |    21 |  4,390 |
-| Search                 |     6 |  2,862 |
-| Uploads/media          |     4 |  1,305 |
+- Admin console
+- Reader accounts/auth
+- Comments/threads
+- Newsletter/push/digest
+- Series/taxonomy/pages
+- Search
+- Uploads/media
 
-Their union is roughly **51k lines, ~26% of the ~199k tracked app/UI/test
-lines** — and retiring all of them would remove the blog's account, discussion,
-distribution and discovery surfaces. Reaching 50% requires deleting core
-plumbing (models, repositories, the generated contract) or most of the
-remaining product as well.
+Together these cover the blog's account, discussion, distribution and discovery
+surfaces. Reaching 50% requires deleting core plumbing (models, repositories,
+the generated contract) or most of the remaining product as well. Sizes are not
+tracked here because they move with every feature change.
 
 ## Why 50% cannot be removed "without breaking anything"
 
@@ -117,14 +101,14 @@ exercise**.
 
 Concrete counterexamples:
 
-- `app/models.py` (1,274 lines) is imported by the routers, repositories,
-  services, migrations and tests; removing it fails collection before a single
-  request runs.
+- `app/models.py` is imported by the routers, repositories, services,
+  migrations and tests; removing it fails collection before a single request
+  runs.
 - `app/routers/search.py` is three public endpoints and dozens of contract
   tests; removing it changes the API, so the OpenAPI drift gate and the
   frontend contract both fail.
-- The generated OpenAPI/TS files (37,540 lines) are build artifacts, not
-  optional code: deleting them breaks the frontend type gate and `api-check`.
+- The generated OpenAPI/TS files are build artifacts, not optional code:
+  deleting them breaks the frontend type gate and `api-check`.
 
 A 50% cut is a **product-scope** decision (drop search, comments, reader
 accounts, 2FA, push, newsletter, etc.), not a refactor. It requires an explicit
@@ -136,5 +120,6 @@ feature-retirement list from the owner. The honest options are:
 3. Move rarely used features behind a build flag, which reduces the shipped
    bundle but not the repository line count.
 
-This change takes option 2. The measured safe deletion is ~30 lines plus one
-dead test file; claiming more would be deleting live behavior.
+This change takes option 2. The safe deletion is limited to verified-dead
+helpers, unused exports, and one dead test file; claiming more would be
+deleting live behavior.

@@ -9,13 +9,13 @@ command**. One standalone `vite.config.ts` holds the Vite/Vitest config; `vp` ma
 package manager and owns the toolchain:
 
 - `pnpm install` → `vp install` (delegates to the resolved package manager)
-- `pnpm test` → `vp test` (Vitest 5, bundled)
+- `pnpm test` → `vp test` (bundled Vitest)
 - `pnpm lint` / `pnpm check` / `pnpm format` → `vp lint` / `vp check` / `vp fmt` (Oxlint/Oxfmt)
 - `pnpm build` / `pnpm dev` → `vp run nuxt:*` → Nuxt's own
   `nuxt build` / `nuxt dev` (Nitro/SSR build stays Nuxt's — the `vp` built-in
   `dev`/`build` are for plain Vite apps only)
 - `pnpm typecheck` → `tsc --runExternalCode --noEmit -p tsconfig.typecheck.json`
-  (TypeScript 7.1 native compiler + `@vue/content-mapper` for `.vue` files).
+  (TypeScript native compiler + `@vue/content-mapper` for `.vue` files).
   For editor support install the **TypeScript 7 (Native Preview)** extension;
   `.vscode/settings.json` enables `js/ts.experimental.useTsgo` and points
   `js/ts.customConfigFileName` at `tsconfig.typecheck.json`.
@@ -37,7 +37,7 @@ pnpm dev
 `/api/**`，由 Nuxt 服务端转发到后端（默认目标 `http://localhost:18888`）。因此**开发时
 不要设置 `NUXT_API_URL`** —— 该变量会被注入浏览器端 `runtimeConfig.public.apiUrl`，使
 浏览器绕过代理跨源直连后端并触发 CORS 预检；一旦用局域网 IP（如
-`http://10.112.9.49:34567`）访问站点，所有接口都会 `Failed to fetch`
+`http://<主机IP>:34567`）访问站点，所有接口都会 `Failed to fetch`
 （详见 `docs/deployment.md`「本地分离部署」）。无论用 `localhost` 还是 IP 访问，走同源
 代理都不产生跨域。
 

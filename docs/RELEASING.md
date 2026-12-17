@@ -5,7 +5,7 @@ release checklist, and how releases relate to deployment.
 
 > **Continuous deployment is paused.** Cutting and pushing a release tag does
 > not deploy anything. Production deployment is manual only, through an
-> explicit `workflow_dispatch` of the `Deploy` workflow, and requires all four
+> explicit `workflow_dispatch` of the `Deploy` workflow, and requires the
 > server secrets (`SERVER_HOST`, `SERVER_USER`, `SSH_KEY`,
 > `SERVER_KNOWN_HOSTS`). The workflow fails fast before building if any is
 > absent. See [docs/deployment-oracle.md](./deployment-oracle.md) for the
@@ -36,7 +36,7 @@ that does not carry its own version):
 A release is cut only on `main` **after the `Test` workflow is green on the
 exact commit being tagged**. Releases are artifacts and provenance only:
 pushing a release tag does not trigger a deployment and does not change
-production. Deployment is a separate manual step that requires all four server
+production. Deployment is a separate manual step that requires the server
 secrets.
 
 1. **Confirm `main` is green.**
@@ -51,11 +51,12 @@ secrets.
 
 2. **Choose a version** per the policy above (for example, `vx.y.z`).
 
-3. **Update the version** (replace the current version, today `0.5.1`, with the
-   chosen `x.y.z` everywhere):
+3. **Update the version** (read the current version from
+   `backend/nova/pyproject.toml`, then replace it with the chosen `x.y.z`
+   everywhere):
 
    ```bash
-   OLD=0.5.1   # current version in the files
+   OLD=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/nova/pyproject.toml)
    NEW=x.y.z   # replace x.y.z with the version being cut
 
    # backend/nova/pyproject.toml
@@ -124,8 +125,8 @@ secrets.
   workflow is manual only (`workflow_dispatch`), builds and pushes
   `ghcr.io/.../backend|frontend@<sha>` images for the dispatched commit, and
   rolls them via SSH to `/opt/x-blog` (`docker compose pull` + `up -d`). It
-  requires all four server secrets and its `preflight` job fails fast when any
-  is missing.
+  requires the server secrets and its `preflight` job fails fast when any is
+  missing.
 - Release tags are **pushed, never force-moved**. Any release correction is a
   new PATCH version.
 
@@ -135,8 +136,8 @@ For an urgent production fix, cut a branch from `main` and open a PR (the
 `Test` workflow runs), or commit directly on `main` as the maintainer and let
 the pre-push hook and post-push `Test` verify it. Production does not pick up
 pushes automatically (CD is paused); once `main` is green and the fix is
-ready, trigger the manual `Deploy` workflow with `workflow_dispatch` and all
-four server secrets configured. Do not tag from a hotfix branch; the release
+ready, trigger the manual `Deploy` workflow with `workflow_dispatch` and the
+required server secrets configured. Do not tag from a hotfix branch; the release
 tag must be on `main`.
 
 ## References
@@ -145,4 +146,4 @@ tag must be on `main`.
   tuning, and the SSH/GHCR deploy details.
 - `.github/workflows/test.yml` — the CI gate.
 - `.github/workflows/deploy.yml` — manual `workflow_dispatch` build + roll
-  to production (requires the four server secrets).
+  to production (requires the server secrets).

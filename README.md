@@ -3,8 +3,8 @@
 <div align="center">
 
 ![Nuxt](https://img.shields.io/badge/Nuxt-4-0F172A?style=for-the-badge&logo=nuxt)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009989?style=for-the-badge&logo=fastapi)
-![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?style=for-the-badge&logo=typescript)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009989?style=for-the-badge&logo=fastapi)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript)
 ![Python](https://img.shields.io/badge/Python-3.15%2B-3776AB?style=for-the-badge&logo=python)
 
 A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nuxt 4 + Vue** frontend, driven end-to-end by `just`. Highlights: bilingual publishing with translation pairing, content operations (preview links, Markdown import/export, bulk edits), an installable PWA with offline reading of saved posts, cloud-synced reader data, a full notification stack, and a hermetic local CI gate.
@@ -69,6 +69,10 @@ and status (current vs historical snapshot). Long-lived facts have one owner:
 | Node.js | 26+     | [Node.js](https://nodejs.org/)        |
 | pnpm    | 12+     | `npm install -g pnpm`                 |
 | just    | 1.0+    | [just](https://github.com/casey/just) |
+
+These are minimum prerequisites; exact pins live in
+`backend/nova/pyproject.toml`, `frontend/aura/package.json`, and
+`frontend/aura/pnpm-workspace.yaml`.
 
 ```bash
 # Install uv (Python package manager)
@@ -161,7 +165,7 @@ See [docs/deployment.md](./docs/deployment.md) for full deployment options.
 
 **Production deployment is manual.** Continuous deployment is paused; pushing
 commits or release tags to `main` does not deploy. The `Deploy` workflow runs
-only through an explicit `workflow_dispatch` and requires the four server
+only through an explicit `workflow_dispatch` and requires the server
 secrets (`SERVER_HOST`, `SERVER_USER`, `SSH_KEY`, `SERVER_KNOWN_HOSTS`); it
 fails fast when any of them is missing. See
 [docs/RELEASING.md](./docs/RELEASING.md) and
