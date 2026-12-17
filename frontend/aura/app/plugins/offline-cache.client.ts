@@ -1,14 +1,4 @@
-/**
- * App-wide service-worker registration for offline reading.
- *
- * The push path (usePushSubscription) only registers /sw.js after a reader
- * opts into web push — so visitors who never touched that button had no
- * service worker and, with it, no offline story. Register the same classic
- * SW on every app boot in the PRODUCTION build only (in dev, HMR churns the
- * chunk URLs and there is nothing to serve offline anyway). The SW's network-
- * first fetch handler is harmless while online (cache is only an offline
- * fallback), and a failed registration is not worth erroring the page for.
- */
+/** Register `/sw.js` on app boot in production for offline reading (best effort). */
 export default defineNuxtPlugin(() => {
 	// import.meta.env.PROD (Vite) is replaced at build time; Nuxt's
 	// import.meta.prod alias is not replaced in client-side bundles here.
