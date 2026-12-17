@@ -185,23 +185,18 @@ writes.
 - Media metadata upserts by canonical original upload `url`, so re-importing
   the same snapshot is idempotent. Omitting an existing URL leaves its metadata
   untouched; an entry whose `alt_text` and `caption` are both empty clears it.
-  Older v2 snapshots without `media_metadata` restore cleanly and preserve
-  existing media metadata.
 - Comment block rules upsert by `(kind, value)` and are idempotent; omitting a
   rule leaves existing rules untouched.
 - Comments upsert by `(post, import_key)`, so re-importing the same snapshot is
   idempotent and does not duplicate threads. Parent comments are reconciled
   after all comments are inserted.
-- Omitted post or page `language`/`translation_group_key` fields preserve
-  existing values instead of silently clearing them.
 - **v2 restore validation happens before partial writes**: page entries require
   `slug`/`title`/`content`/`published` plus an optional supported `language`
   and canonical translation-group key; they reject NUL/invalid slugs, bad
   timestamps, and duplicate page slugs; redirects must use valid slugs, be one
   hop without cycles, and must not use a live or restored entity slug as
-  `old_slug`. Redirect `is_manual`/`enabled` flags are optional for older v2
-  snapshots (defaulting to automatic + enabled) and must be booleans when
-  present; disabled redirects keep their status without being treated as active
+  `old_slug`. Redirect `is_manual`/`enabled` flags are required booleans;
+  disabled redirects keep their status without being treated as active
   hops; setting keys/values
   use the shared whitelist and boolean canonicalizer. `post_templates` entries
   require a unique bounded `name`, a non-empty bounded Markdown `body` with no

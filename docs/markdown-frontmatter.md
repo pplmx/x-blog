@@ -70,8 +70,7 @@ The body starts immediately after the closing `---` delimiter.
   natural keys fail the import before any post is written.
 - A slug collision returns 409 with the conflicting slug; edit the frontmatter
   and retry. A missing slug is derived with the editor's ASCII slug rule,
-  including its deterministic fallback for pure-CJK and all-digit titles.
-  Explicit all-digit slugs are rejected (the public route treats them as ids).
+  including its deterministic fallback for titles with no ASCII alphanumerics.
 - `language` must be `zh` or `en`; `translation_group` must be a 32-character
   lowercase hex key. Invalid values return a 422 field-level error before any
   write, matching the v1 frontmatter/natural-key validation behavior.
