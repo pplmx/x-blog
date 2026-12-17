@@ -1,6 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  // pnpm 12 refuses packages younger than 24 hours; wait in Renovate too so it
+  // never opens dependency PRs that the frontend install cannot accept.
+  "minimumReleaseAge": "1 day",
   "packageRules": [
     {
       "description": "TypeScript 7.1 and @vue/content-mapper are a pinned preview pair; move them together by hand.",

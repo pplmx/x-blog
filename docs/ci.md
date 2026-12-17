@@ -13,6 +13,8 @@ Tags are mutable: if a release is withdrawn, moved, or compromised, the
 workflow follows that ref on the next run. That is the deliberate trade-off:
 the tag is also the version audit surface. Renovate uses
 `config:recommended` and updates these refs through its normal PR flow.
+Renovate's `minimumReleaseAge` is set to `1 day` so dependency PRs respect
+pnpm 12's 24-hour release-age policy rather than failing at install time.
 If the project later needs immutable supply-chain pins, switch the refs back
 to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 
