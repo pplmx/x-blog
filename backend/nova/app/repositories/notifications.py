@@ -173,13 +173,9 @@ def notification_copy(
 
 
 async def reader_locale_map(db: AsyncSession, reader_ids: Collection[int]) -> dict[int, str | None]:
-    """``ReaderAccount.id`` → stored copy locale for the given readers
-    , NULL left as the zh site default for callers.
+    """Batch-load ``ReaderAccount.id`` → stored locale for notification fan-out.
 
-    Loads reader language for a notification fan-out in ONE batch query (the
-    locale lives on the account, separate from the prefs row). Indexed by row
-    index rather than ``dict(Row(...))`` so pyright sees ``dict[int, str]``
-    instead of modeling a SQLAlchemy ``Row`` (which it types as bytes).
+    Empty/NULL locales are omitted (callers apply the site default).
     """
     if not reader_ids:
         return {}

@@ -47,8 +47,7 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
       ALLOWED_ORIGINS: http://localhost:34567,http://frontend:3000
       # Per-endpoint rate limits (requests/minute), each independently
-      # overridable. NOTE: RATE_LIMIT_PER_MINUTE is legacy dead config — the
-      # limiter reads the per-endpoint vars only (see app/limiter.py).
+      # overridable (see app/limiter.py).
       RATE_LIMIT_READ_PER_MINUTE: ${RATE_LIMIT_READ_PER_MINUTE:-120}
       RATE_LIMIT_WRITE_PER_MINUTE: ${RATE_LIMIT_WRITE_PER_MINUTE:-30}
       RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}

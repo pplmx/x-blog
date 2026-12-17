@@ -132,9 +132,8 @@ async def get_archive(db: AsyncSession, language: str | None = None) -> list[tup
             )
         )
     ).all()
-    # Positional Row access (year, month, count — the SELECT order): pyright
-    # cannot resolve label attributes on an untyped SQLAlchemy Row, and
-    # getattr() with a constant trips ruff B009.
+    # Positional Row access (year, month, count — SELECT order) satisfies
+    # both ``ty`` and ruff B009.
     return [(int(r[0]), int(r[1]), int(r[2])) for r in rows]
 
 
@@ -781,8 +780,8 @@ async def increment_views(db: AsyncSession, post_id: int) -> models.Post | None:
     # UPDATE used for Post.views; insert (views=1) only when no row exists yet.
     today = utc_now_naive().date()
     # rowcount distinguishes "incremented an existing row" from "no row yet".
-    # CursorResult is what Session.execute returns for DML; cast past the
-    # generic Result[Any] typing (which has no rowcount) so pyright is quiet.
+    # CursorResult is what Session.execute returns for DML; cast past generic
+    # Result[Any] (which has no rowcount) for ``ty``.
     daily_updated = cast(
         CursorResult[Any],
         await db.execute(

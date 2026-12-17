@@ -503,9 +503,8 @@ async def list_comments(
                 select(auth.ReaderAccount.id, auth.ReaderAccount.email).where(auth.ReaderAccount.id.in_(reader_ids))
             )
         ).all()
-        # C416: ruff prefers `dict(reader_rows)`, but pyright cannot type a
-        # SQLAlchemy Row list into dict(); the explicit comprehension keeps
-        # both green (`dict` on rows mis-infers bytes keys).
+        # Explicit comprehension keeps both ruff C416 and ``ty`` happy
+        # (``dict(rows)`` mis-infers bytes keys).
         reader_id_to_email = {rid: email for rid, email in reader_rows}  # noqa: C416
     result = []
     for c, post_title in comment_rows:
@@ -1437,9 +1436,8 @@ async def list_readers(
     comment_counts: dict[int, int] = {}
     bookmark_counts: dict[int, int] = {}
     if reader_ids:
-        # Explicit typed comprehensions keep pyright happy (the plain
-        # dict(row_list) idiom resolves rows to bytes). Comment
-        # reader_id is nullable (anonymous comments) -> drop None keys.
+        # Explicit typed comprehension keeps ``ty`` happy (``dict(rows)``
+        # resolves rows to bytes); reader_id is nullable, so drop None keys.
         comment_rows = (
             await db.execute(
                 select(models.Comment.reader_id, func.count(models.Comment.id))

@@ -25,11 +25,8 @@ from app.valkey import publish_invalidation
 
 logger = get_logger(__name__)
 
-# Cache instances. Key/value types are explicit (3-arg cachetools generic:
-# key, value, size type) so pyright can type the subscript reads in
-# crud.get_categories/get_tags. The constructor cannot bind KT/VT from its
-# args, so assignments are typed-declared with an ignore; readers see the
-# declared type.
+# Explicit 3-arg generic (key, value, size) so ``ty`` types cache reads and
+# writes; cachetools cannot infer KT/VT from its constructor arguments.
 # Category/Tag lists cached as plain dicts (not ORM objects) so they survive
 # across per-request Sessions; see get_categories/get_tags in crud.py.
 categories_cache: TTLCache[str, list[dict], float] = TTLCache(  # type: ignore[reportAssignmentType]

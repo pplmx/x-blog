@@ -47,9 +47,6 @@ def admin_token_expire_days() -> float:
     return float(os.getenv("JWT_EXPIRE_DAYS", "1"))
 
 
-# Kept for backwards compatibility / tests that read it directly; the live
-# value is re-read per token, so an env change takes effect without a restart.
-ACCESS_TOKEN_EXPIRE_DAYS = admin_token_expire_days()
 # Reader JWT expiry (shorter than admin: readers authenticate from many
 # browsers/scripts, and cloud-sync clients should re-login periodically).
 READER_TOKEN_EXPIRE_DAYS = int(os.getenv("READER_TOKEN_EXPIRE_DAYS", "30"))

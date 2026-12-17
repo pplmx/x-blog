@@ -99,8 +99,7 @@ spam protection.
 
 - Added `docs/media-derivatives.md`, `docs/content-health.md`,
   `docs/translations.md`, `docs/backup.md` expansions, and
-  `docs/security.md` audit/blocklist contracts; refreshed
-  `docs/code-reduction.md` measurements.
+  `docs/security.md` audit/blocklist contracts.
 
 ## [0.5.0] - 2026-12-16
 
@@ -132,9 +131,7 @@ unified; obsolete compatibility code is removed and paused CD is explicit.
   secrets, and builds from the dispatched commit SHA.
 - **Authoritative documentation map** — `docs/README.md` indexes every guide
   with authority and current-vs-historical status; new `docs/architecture.md`
-  and `docs/backup.md`; READMEs and `AGENTS.md` link to owning docs; historical
-  performance snapshots are labeled and `docs/code-reduction.md` measurements
-  are refreshed.
+  and `docs/backup.md`; READMEs and `AGENTS.md` link to owning docs.
 
 ### Changed
 

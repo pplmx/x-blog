@@ -5,8 +5,8 @@ This is the authoritative index of X-Blog documentation. The root
 and links); [AGENTS.md](../AGENTS.md) holds engineering working conventions.
 Long-lived facts below have one owning document — update that authority rather
 than copying it elsewhere. Fast-moving counts (test totals, router/file/line
-counts, patch versions) are deliberately not repeated here; point to manifests,
-`just --list`, or dated historical snapshots instead.
+counts, patch versions) are deliberately not repeated here; point to manifests
+or `just --list` instead.
 
 ## Current guides (authoritative)
 
@@ -30,22 +30,6 @@ counts, patch versions) are deliberately not repeated here; point to manifests,
 | [agents/triage-labels.md](./agents/triage-labels.md)           | Triage role-to-label mapping                                                     | Current (agent workflow)   |
 | [../frontend/aura/README.md](../frontend/aura/README.md)       | Aura frontend toolchain, dev proxy, environment variables                        | Current (component README) |
 | [../infra/README.md](../infra/README.md)                       | Deployment-side infra files, deploy flow, what stays outside `infra/`            | Current (component README) |
-
-## Historical snapshots (not current operating docs)
-
-These notes record point-in-time experiments and measurements. They are kept
-for rationale and tuning history; current behavior is owned by
-[search-router-integration.md](./search-router-integration.md) and the current
-guides above.
-
-| Document                                                           | What it records                                                               | Status              |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------- |
-| [cjk-search-prototype.md](./cjk-search-prototype.md)               | 50k-post prototype comparing `pg_trgm` and a CJK bigram sidecar (not shipped) | Historical snapshot |
-| [cjk-selectivity-router.md](./cjk-selectivity-router.md)           | 50k-post selectivity-aware router prototype (pre-integration)                 | Historical snapshot |
-| [search-selectivity-sampling.md](./search-selectivity-sampling.md) | Real-search-log sampling attempt and threshold-sweep findings                 | Historical snapshot |
-| [search-router-benchmark.md](./search-router-benchmark.md)         | Integrated 50k benchmark and threshold decision (2026-12-10/12)               | Historical snapshot |
-| [performance-baseline.md](./performance-baseline.md)               | Hot-path, bundle, Lighthouse, and frontend performance measurements (2026-12) | Historical snapshot |
-| [code-reduction.md](./code-reduction.md)                           | 2026-12-16 code-reduction audit for the 50% request (no live line counts)     | Historical snapshot |
 
 ## Other entry points
 

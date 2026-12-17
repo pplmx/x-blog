@@ -70,7 +70,7 @@
 
 - 新增 `docs/media-derivatives.md`、`docs/content-health.md`、
   `docs/translations.md`，扩充 `docs/backup.md` 与 `docs/security.md` 的审计/
-  拦截契约，并刷新 `docs/code-reduction.md` 测量。
+  拦截契约。
 
 ## [0.5.0] - 2026-12-16
 
@@ -95,7 +95,7 @@
   `workflow_dispatch`，缺少四个服务器密钥时快速失败，并按触发的提交 SHA 构建。
 - **权威文档地图**——新增 `docs/README.md` 文档索引（标注权威与当前/历史状态）、
   `docs/architecture.md` 与 `docs/backup.md`；README 与 `AGENTS.md` 指向权威
-  文档，历史性能快照明确标注，并刷新 `docs/code-reduction.md` 测量。
+  文档。
 
 ### 变更
 

@@ -1,13 +1,8 @@
 """SQLAlchemy ORM models, typed in the SQLAlchemy 2.0 style.
 
-Models use ``Mapped[...] = mapped_column(...)`` so class attribute access on
-*instances* carries the true Python type (``post.published`` is ``bool | None``,
-not ``Column[bool]``). This makes static type checking (pyright) meaningful.
-
-Nullability intentionally mirrors the legacy schema 1:1: columns that were
-declared without ``nullable=False`` stay Optional even where the app always
-provides a value (e.g. ``published``, ``views``, timestamps). Tightening those
-constraints is a separate, deliberate schema migration, not this refactor.
+``Mapped[...] = mapped_column(...)`` keeps instance attribute types precise
+for ``ty``. Columns without ``nullable=False`` stay optional to match the
+existing schema; tightening them requires a dedicated migration.
 """
 
 from __future__ import annotations
@@ -45,10 +40,8 @@ from app.post_templates import (
 )
 
 if TYPE_CHECKING:
-    # ReaderAccount and the admin User live in app.auth (deliberately, next to
-    # the other account models); import only for type checking so the
-    # string-based relationship annotations resolve under pyright without a
-    # runtime import cycle.
+    # ReaderAccount and User live in app.auth; import for type-checking only
+    # so relationship annotations resolve without a runtime import cycle.
     from app.auth import ReaderAccount, User
 
 post_tags = Table(

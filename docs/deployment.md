@@ -96,7 +96,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ## 限流、信任代理与观测
 
-- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`。默认值见 `docker-compose.yml`。`RATE_LIMIT_PER_MINUTE` 是已废弃的无效变量。
+- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`。默认值见 `docker-compose.yml`。
 - **信任代理**：`TRUSTED_PROXIES` / `FRONTEND_TRUSTED_PROXIES` 接受逗号分隔的 IP/CIDR 或 `*`。compose 默认端口只绑定 `127.0.0.1`，因此默认 `*`；若放宽绑定到局域网/公网，必须同时改成实际代理 IP/CIDR，否则客户端可伪造 `X-Forwarded-For` 绕过限流。未设置时忽略 XFF，所有客户端按 TCP 对端共享一个桶。
 - **指标**：设置 `METRICS_TOKEN` 后暴露 `GET /metrics`（Bearer 鉴权，未设置返回 404）。多 worker 使用 `PROMETHEUS_MULTIPROC_DIR`（compose 已配置）；应用、队列、worker 心跳和 Web Vitals 指标定义见 `backend/nova/app/metrics.py`，告警与仪表盘在 `infra/prometheus/`、`infra/grafana/`。
 - **负载测试**：`just load-test BASE=http://localhost:34567 DURATION=30 CONCURRENCY=20`。先测基线，再改缓存/索引；测试会触发限流，必要时在测试环境放宽 `RATE_LIMIT_*`。

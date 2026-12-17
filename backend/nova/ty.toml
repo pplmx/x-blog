@@ -1,6 +1,6 @@
 # Python type checking (Astral `ty`, a global `uv tool` — not a project dep).
-# Runs on app/ only (tests/migrations/scripts excluded), matching the previous
-# pyright scope. `ty` discovers ty.toml automatically.
+# Runs on app/ only (tests/migrations/scripts excluded); `ty` finds this file
+# automatically.
 [src]
 include = ["app"]
 

@@ -90,10 +90,9 @@ candidates, and mixed/one-character exclusions. The existing CJK search suite
 remains the semantic contract.
 
 The threshold is still provisional because the development database has no
-representative search-log sample; see
-[`search-selectivity-sampling.md`](./search-selectivity-sampling.md). The
-sidecar is a candidate/exact-set accelerator, not a replacement for the
-`ILIKE` verifier on longer terms or a substitute for a production tokenizer.
+representative search-log sample. The sidecar is a candidate/exact-set
+accelerator, not a replacement for the `ILIKE` verifier on longer terms or a
+substitute for a production tokenizer.
 
 ## Route observability
 
@@ -142,6 +141,4 @@ journalctl -u xblog-backend -o cat \
 ```
 
 The integration tests cover the event shape and assert the query text is not
-present. The integrated benchmark, the 40k threshold decision, exact
-two-character results, and the trigram measurements are in
-[`search-router-benchmark.md`](./search-router-benchmark.md).
+present.
