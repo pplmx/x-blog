@@ -33,6 +33,10 @@ RATE_LIMIT_EXPORT = os.getenv("RATE_LIMIT_EXPORT_PER_MINUTE", "10")
 RATE_LIMIT_PREVIEW_MINT = os.getenv("RATE_LIMIT_PREVIEW_MINT_PER_MINUTE", "10")
 RATE_LIMIT_PREVIEW_OPEN = os.getenv("RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE", "60")
 
+# Webmention receiver is unauthenticated and triggers an outbound source fetch;
+# keep its per-IP bucket tight (and configurable).
+RATE_LIMIT_WEBMENTION = os.getenv("RATE_LIMIT_WEBMENTION_PER_MINUTE", "10")
+
 
 def _xff_client(xff: str) -> str | None:
     """The original client IP from an X-Forwarded-For entry, or None.

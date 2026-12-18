@@ -22,6 +22,7 @@ or `just --list` instead.
 | [security.md](./security.md)                                   | Security headers/CSP, admin/reader auth separation, HTTP caching                 | Current (authoritative)    |
 | [passkeys.md](./passkeys.md)                                   | Admin WebAuthn passkeys: registration, passwordless login, configuration         | Current (authoritative)    |
 | [agent-surface.md](./agent-surface.md)                         | Public llms.txt, Markdown post URLs, and read-only MCP endpoint contract         | Current (authoritative)    |
+| [webmentions.md](./webmentions.md)                             | Default-off Webmention receiver, SSRF boundary, moderation queue, rate limits    | Current (experimental)     |
 | [backup.md](./backup.md)                                       | Portable JSON backup/restore contract and server-backup pointers                 | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)           | Markdown export/import contract (frontmatter v2)                                 | Current (authoritative)    |
 | [translations.md](./translations.md)                           | Translation-group invariants, language switching/SEO/search, admin health report | Current (authoritative)    |

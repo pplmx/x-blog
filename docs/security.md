@@ -86,7 +86,8 @@ form-action 'self'
 （`POST /api/reader/login/2fa/passkey/*`），同一读者可同时保留 TOTP。挑战一次性
 存储、要求 user verification，凭据按账号隔离并写入管理员审计日志。完整流程、配置
 与安全边界见 [passkeys.md](./passkeys.md)。公开的 `llms.txt`、Markdown 文章与只读
-MCP 接口的边界见 [agent-surface.md](./agent-surface.md)。
+MCP 接口的边界见 [agent-surface.md](./agent-surface.md)。默认关闭的 Webmention 接收端点及其
+SSRF 防护、来源验证与审核队列见 [webmentions.md](./webmentions.md)。
 
 ## 管理员审计日志
 

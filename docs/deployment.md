@@ -89,6 +89,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 
 - **Valkey**：compose 默认启动 `valkey` 服务，提供跨 worker 限流桶、L2 缓存与缓存失效广播。设置 `VALKEY_URL` 启用；不可用时回退到进程内状态（多 worker 下各自持有副本）。`VALKEY_RECONNECT_SECONDS` 控制重连间隔。
 - **Web Push**：生成 VAPID 密钥对（P-256 ES256）填入 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`。未配置时 `/api/push/*` 返回 503，前端隐藏订阅按钮。生成命令见 `backend/nova/.env.example` 相关说明。
+- **Webmention（可选，默认关闭）**：设置 `WEBMENTION_ENABLED=true` 并配对前端 `NUXT_PUBLIC_WEBMENTION_ENABLED=true`；接收与审核边界见 [webmentions.md](./webmentions.md)。
 - **邮件**：设置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`。未配置时邮件 fail-closed。`worker` 服务运行 Procrastinate（PostgreSQL only），每分钟 sweep 定时文章，并在周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选；可用 `SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` 覆盖。升级已有数据库时，迁移 `f1c59affd4eb` 与 worker 启动会自动把已到期历史文章标记为已通知，避免补发。
 - **手动触发/预览**：`just worker`；`uv run python -m app.digest_cli send-weekly [--dry-run]`；或管理员 `POST /api/admin/digests/send-weekly?dry_run=true`。没有 worker 时公开读路径仍有 fire-on-read 定时文章 sweep（每次最多 `SCHEDULED_POST_READ_FANOUT_LIMIT` 篇）。
 - **本地 Valkey 集成测试**：`just valkey` + `just test-valkey`。
@@ -107,7 +108,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ## 限流、信任代理与观测
 
-- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`。默认值见 `docker-compose.yml`。
+- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`、`RATE_LIMIT_WEBMENTION_PER_MINUTE`。默认值见 `docker-compose.yml`。
 - **信任代理**：`TRUSTED_PROXIES` / `FRONTEND_TRUSTED_PROXIES` 接受逗号分隔的 IP/CIDR 或 `*`。compose 默认端口只绑定 `127.0.0.1`，因此默认 `*`；若放宽绑定到局域网/公网，必须同时改成实际代理 IP/CIDR，否则客户端可伪造 `X-Forwarded-For` 绕过限流。未设置时忽略 XFF，所有客户端按 TCP 对端共享一个桶。
 - **指标**：设置 `METRICS_TOKEN` 后暴露 `GET /metrics`（Bearer 鉴权，未设置返回 404）。多 worker 使用 `PROMETHEUS_MULTIPROC_DIR`（compose 已配置）；应用、队列、worker 心跳和 Web Vitals 指标定义见 `backend/nova/app/metrics.py`，告警与仪表盘在 `infra/prometheus/`、`infra/grafana/`。
 - **负载测试**：`just load-test BASE=http://localhost:34567 DURATION=30 CONCURRENCY=20`。先测基线，再改缓存/索引；测试会触发限流，必要时在测试环境放宽 `RATE_LIMIT_*`。

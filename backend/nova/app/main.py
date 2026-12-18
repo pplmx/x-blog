@@ -53,6 +53,7 @@ from app.routers import (
     tags,
     upload,
     vitals,
+    webmentions,
 )
 from app.routers.export import router as export_router
 from app.routers.health import router as health_router
@@ -315,6 +316,8 @@ app.include_router(categories.router)
 app.include_router(tags.router)
 app.include_router(series.router)
 app.include_router(comments.router)
+app.include_router(webmentions.router)
+app.include_router(webmentions.admin_router)
 app.include_router(newsletter.router)
 app.include_router(newsletter.admin_router)
 app.include_router(pages.router)

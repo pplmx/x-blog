@@ -444,6 +444,48 @@ class Comment(Base):
     )
 
 
+class Webmention(Base):
+    """A verified external mention awaiting or carrying moderation status.
+
+    Additive table with a plain-integer post_id (no DB-level FK, matching the
+    other post-child tables); delete_post purges rows explicitly. Rows are
+    only created by the default-off Webmention receiver after the source page
+    is fetched and verified to link the target post.
+    """
+
+    __tablename__ = "webmentions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    post_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    target_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    source_title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    source_ip: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+        index=True,
+    )
+    reject_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (UniqueConstraint("post_id", "source_url", name="uq_webmentions_post_source"),)
+
+    post: Mapped[Post | None] = relationship(
+        "Post",
+        primaryjoin="Webmention.post_id == Post.id",
+        foreign_keys="Webmention.post_id",
+        viewonly=True,
+    )
+
+
 class CommentFlag(Base):
     """A reader flagging a comment for moderation.
 

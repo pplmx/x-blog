@@ -115,6 +115,21 @@ describe("App Root", () => {
 			expect(links.some((l) => l.href === "/rss/atom.xml")).toBe(true);
 			expect(links.some((l) => l.href === "/rss/feed.xml?lang=zh")).toBe(false);
 		});
+
+		it("does not advertise a Webmention endpoint by default", () => {
+			mountApp();
+			expect(feedLinks().some((l) => l.rel === "webmention")).toBe(false);
+		});
+
+		it("advertises the Webmention endpoint when the runtime flag is enabled", () => {
+			vi.stubGlobal("useRuntimeConfig", () => ({
+				public: { siteUrl: "https://share.test", webmentionEnabled: "1" },
+			}));
+			mountApp();
+			const link = feedLinks().find((l) => l.rel === "webmention");
+			expect(link).toBeTruthy();
+			expect(link?.href).toBe("/api/webmentions");
+		});
 	});
 
 	describe("Site-default URL-dependent head ", () => {

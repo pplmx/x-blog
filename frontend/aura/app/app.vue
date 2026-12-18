@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { useExperimentFlag } from "~~/composables/useExperiments";
+import { experimentEnabled } from "~~/utils/experiments";
 import { buildSpeculationRules } from "~~/utils/navigationExperiment";
 
 const { locale, t } = useLang();
 const navigationExperiment = useExperimentFlag("navigation");
+const webmentionEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
+);
 
 // A tiny hydration marker for e2e synchronization; production behavior is unchanged.
 onMounted(() => {
@@ -45,6 +49,9 @@ useHead(() => {
 				title: t("common.feed.atomLanguage", { language: languageLabel }),
 				href: `/rss/atom.xml?lang=${locale.value}`,
 			},
+			...(webmentionEnabled
+				? [{ rel: "webmention" as const, href: "/api/webmentions" as const }]
+				: []),
 		],
 	};
 });

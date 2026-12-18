@@ -1763,6 +1763,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Webmentions
+         * @description Moderation queue, newest-first with exact pagination.
+         */
+        get: operations["list_admin_webmentions_api_admin_webmentions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/webmentions/{webmention_id}/moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Moderate Webmention
+         * @description Approve or reject a pending mention; approval is required for publication.
+         */
+        post: operations["moderate_webmention_api_admin_webmentions__webmention_id__moderate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/authors": {
         parameters: {
             query?: never;
@@ -4981,6 +5021,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/webmentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Webmention
+         * @description Accept and synchronously verify a Webmention for a public post.
+         */
+        post: operations["receive_webmention_api_webmentions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webmentions/post/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Post Webmentions
+         * @description Approved mentions for a public post (never pending/rejected or PII).
+         */
+        get: operations["list_post_webmentions_api_webmentions_post__post_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -5938,6 +6018,52 @@ export interface components {
             /** Secret */
             secret: string;
         };
+        /** AdminWebmentionItem */
+        AdminWebmentionItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Post Id */
+            post_id: number;
+            /** Post Slug */
+            post_slug: string | null;
+            /** Post Title */
+            post_title: string | null;
+            /** Reject Reason */
+            reject_reason: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Source Ip */
+            source_ip: string | null;
+            /** Source Title */
+            source_title: string | null;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Target Url */
+            target_url: string;
+        };
+        /** AdminWebmentionListResponse */
+        AdminWebmentionListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminWebmentionItem"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
         /**
          * ArchiveEntry
          * @description A single (year, month) bucket with its post count, for the archive index.
@@ -6426,6 +6552,13 @@ export interface components {
             scope: string;
             /** Username */
             username: string;
+        };
+        /** Body_receive_webmention_api_webmentions_post */
+        Body_receive_webmention_api_webmentions_post: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
         };
         /** Body_restore_media_archive_api_admin_backup_media_restore_post */
         Body_restore_media_archive_api_admin_backup_media_restore_post: {
@@ -8663,6 +8796,29 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PublicWebmentionItem */
+        PublicWebmentionItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Source Title */
+            source_title: string | null;
+            /** Source Url */
+            source_url: string;
+            /** Target Url */
+            target_url: string;
+        };
+        /** PublicWebmentionListResponse */
+        PublicWebmentionListResponse: {
+            /** Items */
+            items: components["schemas"]["PublicWebmentionItem"][];
+            /** Total */
+            total: number;
+        };
         /**
          * PushNotifyResponse
          * @description Broadcast dispatch totals; dead endpoints are retired, not errors.
@@ -10390,6 +10546,28 @@ export interface components {
             route: "home" | "post" | "search" | "admin" | "reader" | "content" | "other";
             /** Value */
             value: number;
+        };
+        /** WebmentionAcceptedResponse */
+        WebmentionAcceptedResponse: {
+            /** Duplicate */
+            duplicate: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+        };
+        /** WebmentionModerationBody */
+        WebmentionModerationBody: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+            /** Reason */
+            reason?: string | null;
         };
     };
     responses: never;
@@ -13751,6 +13929,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_webmentions_api_admin_webmentions_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "approved" | "rejected") | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWebmentionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderate_webmention_api_admin_webmentions__webmention_id__moderate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webmention_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebmentionModerationBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWebmentionItem"];
                 };
             };
             /** @description Validation Error */
@@ -18996,6 +19242,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_webmention_api_webmentions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_receive_webmention_api_webmentions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionAcceptedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_post_webmentions_api_webmentions_post__post_id__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicWebmentionListResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

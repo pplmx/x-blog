@@ -1,0 +1,86 @@
+# Webmention 接收模块
+
+默认关闭的最小 Webmention 接收与审核实验：验证外站页面确实链接到本站文章，
+再把提及写入 `pending` 审核队列；不会自动发布，也不走评论审核的自动批准路径。
+当前模块只提供后端 API 与前端发现标签，尚无后台 UI、发送端（outbox）或自动重发。
+
+## 开启方式
+
+```bash
+# 后端
+WEBMENTION_ENABLED=true
+RATE_LIMIT_WEBMENTION_PER_MINUTE=10
+
+# 前端（输出 <link rel="webmention" href="/api/webmentions">）
+NUXT_PUBLIC_WEBMENTION_ENABLED=true
+```
+
+两者都默认关闭；关闭时后端所有 Webmention 路由返回 404，前端不输出发现标签。
+`SITE_URL` 必须与文章对外 URL 的 origin 一致（如 `https://blog.example`），目标
+只接受 `SITE_URL` 下 `/posts/<slug>` 的已发布且已到发布时间的文章；草稿、定时未到期
+或不存在的文章统一返回 404。
+
+## 协议与端点
+
+| 端点                                             | 说明                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| `POST /api/webmentions`                          | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证 |
+| `GET /api/webmentions/post/{post_id}`            | 公开读取已 `approved` 的提及；不返回来源 IP                          |
+| `GET /api/admin/webmentions?status=pending`      | 管理员审核队列，支持 `status` 过滤与分页                             |
+| `POST /api/admin/webmentions/{id}/moderate`      | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）       |
+
+接收成功（新验证通过或重复提交）返回 `202`：
+
+```json
+{ "id": 1, "status": "pending", "duplicate": false }
+```
+
+重复提交由唯一约束 `(post_id, source_url)` 保证幂等，并在验证外站前直接返回已有记录，
+不会重复发起外站请求。错误使用现有统一错误信封，可能为：
+
+| 状态 | `error.message`               | 含义                                            |
+| ---- | ----------------------------- | ----------------------------------------------- |
+| 400  | `invalid_source`              | `source` URL 格式/端口/凭据非法                 |
+| 400  | `invalid_target`              | `target` 不在 `SITE_URL` 或不是 `/posts/<slug>` |
+| 404  | `target_not_found`            | 文章不存在、未发布或尚未到发布时间              |
+| 422  | `source_unverifiable`         | 来源不可公开访问、超限、非 HTML 或重定向非法    |
+| 422  | `source_does_not_link_target` | 已抓取来源 HTML，但未找到指向目标文章的链接     |
+| 422  | `source_must_be_external`     | 来源与本站同源，拒绝自提及                      |
+| 429  | 限流                          | 超过 `RATE_LIMIT_WEBMENTION_PER_MINUTE`         |
+
+## 验证与 SSRF 边界
+
+实现位于 `app/services/webmentions.py`：
+
+- 只接受 `http`/`https`；来源禁止用户名/密码、控制字符、反斜杠，且只允许默认端口
+  `80/443`；来源与目标必须不同源。
+- DNS 解析后检查**所有**返回地址：仅允许公网单播地址；私网、回环、链路本地（含
+  `169.254.169.254`）、CGNAT、组播、保留、未指定、文档网段及 IPv4-mapped 私网地址
+  全部拒绝；`localhost`、`.localhost`、`.local`、`.internal` 主机直接拒绝。
+- 实际连接固定到已校验的 IP，同时保留原始主机名做 TLS SNI 与证书校验，避免 DNS
+  rebinding 把请求导向内网；HTTP 请求显式发送原 `Host` 头。
+- 最多跟随 3 次重定向，每一跳都重新解析目标并重新执行上述校验；超时 5 秒、最多读取
+  512 KiB，只接受 `text/html` / `application/xhtml+xml`。
+- 用标准库 HTMLParser 收集 `href`/`src`，相对链接按最终 URL 解析后与目标匹配（忽略
+  fragment、query 与尾斜杠）；仅保存 `<title>`（折叠空白、截断 300 字符），不保存来源
+  正文。
+
+## 审核与限流记录
+
+- 接收端点按客户端 IP 使用独立桶 `RATE_LIMIT_WEBMENTION_PER_MINUTE`（默认 10/分钟）；
+  配置 `VALKEY_URL` 时经现有共享限流器跨 worker 生效，未配置时退回进程内桶。管理端
+  列表/审核分别使用 `RATE_LIMIT_READ` / `RATE_LIMIT_WRITE`。
+- 新提及记录提交来源 IP（`source_ip`，仅管理员审核队列可见）、抓取到的标题和 UTC 时间。
+- 只有管理员调用 `moderate` 且 `action=approve` 后，`GET /api/webmentions/post/{post_id}`
+  才会返回该提及；拒绝会保存 `status=rejected` 与 `reject_reason`。审核成功写入
+  审计日志 `webmention.approve` / `webmention.reject`（含操作者与原因）。
+- 该队列与文章评论独立：Webmention 不会创建评论、不会触发评论自动批准，也不会绕过
+  评论审核策略。
+
+## 当前限制
+
+- 审核只有 API，没有后台页面；已批准提及目前也没有文章页展示组件。
+- 未实现发送端/outbox、`Update`/`Delete` 协议、Vouch 或签名验证；如需公开大规模接入需
+  继续评估反垃圾与审核负担。
+- Webmentions 表目前不进入全站 JSON 备份快照；恢复备份时旧行可能仍保留（按 `post_id`
+  关联，文章删除会显式清理）。

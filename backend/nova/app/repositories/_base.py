@@ -53,6 +53,7 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     # Preview links are scoped to the post and must not survive a delete
     # (otherwise SQLite id reuse could revive a link against an unrelated post).
     (models.PostPreviewLink, models.PostPreviewLink.post_id),
+    (models.Webmention, models.Webmention.post_id),
 ]
 
 

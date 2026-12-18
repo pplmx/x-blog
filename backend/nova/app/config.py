@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # are always candidates, and the exact ILIKE verifier remains in place.
     search_router_enabled: bool = True
     search_router_candidate_limit: int = 40_000
+    # Default-off experimental Webmention receiver (POST /api/webmentions).
+    # Keep disabled until the operator opts in and exposes the endpoint.
+    webmention_enabled: bool = False
     # Bound a public search request; broad 2-char terms can otherwise occupy a
     # worker for seconds while the client has already disconnected.
     search_timeout_seconds: float = 8.0
