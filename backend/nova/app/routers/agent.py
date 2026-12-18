@@ -1,0 +1,462 @@
+"""Agent-facing public surfaces: llms.txt, post Markdown, and read-only MCP.
+
+Everything here is public, read-only, and limited to the same published-post
+visibility rules as the HTML site. The MCP endpoint speaks stateless JSON-RPC
+over the Streamable HTTP transport (POST returns application/json; no SSE
+stream or session is required), exposing only search/read tools.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Annotated, Any, cast
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import models, shared_cache
+from app.conditional import conditional_response
+from app.config import ContentLanguage, settings
+from app.database import get_db
+from app.limiter import RATE_LIMIT_READ, limiter
+from app.repositories import series as series_repository
+from app.services import posts as posts_service
+from app.services import search as search_service
+from app.services.search import _has_cjk
+
+router = APIRouter(tags=["agent"])
+
+LLMS_POST_PAGE = 500
+LATEST_MCP_PROTOCOL_VERSION = "2025-06-18"
+SUPPORTED_MCP_PROTOCOL_VERSIONS = (LATEST_MCP_PROTOCOL_VERSION, "2025-03-26", "2024-11-05")
+MAX_MCP_QUERY_TERMS = 10
+
+
+def _site_url() -> str:
+    return settings.site_url.rstrip("/")
+
+
+def _one_line(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def _md_text(text: str) -> str:
+    """Keep titles/excerpts from breaking a Markdown list item."""
+    return _one_line(text).replace("[", "\\[").replace("]", "\\]")
+
+
+def _public_post_url(post: models.Post) -> str:
+    return f"{_site_url()}/posts/{post.slug}"
+
+
+def _post_excerpt(post: models.Post, fallback_limit: int = 180) -> str:
+    excerpt = _one_line(post.excerpt)
+    if excerpt:
+        return excerpt[:fallback_limit]
+    raw = _one_line(post.content)
+    return raw[:fallback_limit]
+
+
+def _post_metadata(post: models.Post) -> dict[str, Any]:
+    published = post.publish_at or post.created_at
+    return {
+        "title": post.title,
+        "slug": post.slug,
+        "language": post.language,
+        "url": _public_post_url(post),
+        "published_at": published.isoformat() if published else None,
+        "updated_at": post.updated_at.isoformat() if post.updated_at else None,
+        "excerpt": post.excerpt,
+        "category": post.category.name if post.category else None,
+        "tags": sorted(tag.name for tag in post.tags),
+        "series": post.series.title if post.series else None,
+    }
+
+
+async def _all_public_posts(db: AsyncSession) -> list[models.Post]:
+    posts: list[models.Post] = []
+    offset = 0
+    while True:
+        page, _ = await posts_service.get_posts(
+            db,
+            skip=offset,
+            limit=LLMS_POST_PAGE,
+            published=True,
+            pinned_first=False,
+        )
+        posts.extend(page)
+        offset += len(page)
+        if len(page) < LLMS_POST_PAGE:
+            return posts
+
+
+def _render_llms_txt(posts: list[models.Post], series: list[models.Series], counts: dict[int, int]) -> str:
+    site_url = _site_url()
+    site_title = settings.site_title or "X-Blog"
+    description = _one_line(settings.site_description)
+    lines = [f"# {site_title}", "", f"> {description}", ""]
+
+    lines.append("## Posts")
+    lines.append("")
+    if posts:
+        for post in posts:
+            excerpt = _post_excerpt(post)
+            suffix = f" — {_md_text(excerpt)}" if excerpt else ""
+            lines.append(f"- [{_md_text(post.title)}]({_public_post_url(post)}) [{post.language}]{suffix}")
+    else:
+        lines.append("No published posts yet.")
+    lines.append("")
+
+    lines.append("## Series")
+    lines.append("")
+    if series:
+        for item in series:
+            count = counts.get(item.id, 0)
+            desc = _one_line(item.description)
+            suffix = f" — {_md_text(desc)}" if desc else ""
+            lines.append(f"- [{_md_text(item.title)}]({site_url}/series/{item.slug}) ({count} posts){suffix}")
+    else:
+        lines.append("No published series yet.")
+    lines.append("")
+
+    lines.extend(
+        [
+            "## Agent resources",
+            "",
+            f"- [RSS feed]({site_url}/rss/feed.xml)",
+            f"- [Atom feed]({site_url}/rss/atom.xml)",
+            f"- [Sitemap]({site_url}/sitemap.xml)",
+            f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
+            f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
+            "",
+            "MCP tools: `search_posts`, `get_post`, `list_series`. All content is public and read-only.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+@router.get("/llms.txt")
+async def get_llms_txt(request: Request, db: Annotated[AsyncSession, Depends(get_db)]) -> Response:
+    """Curated site index for LLM/agent consumption (llmstxt.org format)."""
+    await posts_service.maybe_notify_due_scheduled_posts(db)
+    cached = await shared_cache.get("feeds", "llms.txt")
+    if cached is not None:
+        return conditional_response(cached, "text/markdown; charset=utf-8", request)
+    cache_version = await shared_cache.version("feeds")
+    posts = await _all_public_posts(db)
+    series = await series_repository.list_series(db)
+    counts = await series_repository.visible_series_post_counts(db)
+    body = _render_llms_txt(posts, series, counts)
+    await shared_cache.set_value("feeds", "llms.txt", body, expected_version=cache_version)
+    return conditional_response(body, "text/markdown; charset=utf-8", request)
+
+
+@router.get("/api/posts/{slug}/markdown")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_post_markdown(
+    request: Request,
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Stored Markdown body of one publicly visible post (UTF-8, conditional GET)."""
+    post = await posts_service.get_post_by_slug(db, slug)
+    if not post or not posts_service.is_publicly_visible(post):
+        redirect_target = await posts_service.resolve_slug_redirect(db, "post", slug)
+        if redirect_target:
+            visible_target = await posts_service.get_post_by_slug(db, redirect_target)
+            if visible_target and posts_service.is_publicly_visible(visible_target):
+                raise HTTPException(
+                    status_code=404,
+                    detail="Post not found",
+                    headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+                )
+        raise HTTPException(status_code=404, detail="Post not found")
+    response = conditional_response(post.content, "text/markdown; charset=utf-8", request)
+    response.headers["Link"] = f'<{_public_post_url(post)}>; rel="canonical"'
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Read-only MCP (JSON-RPC 2.0 over Streamable HTTP, stateless)
+# ---------------------------------------------------------------------------
+
+
+class SearchPostsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: Annotated[str, Field(min_length=1, max_length=200)]
+    language: ContentLanguage | None = None
+    limit: Annotated[int, Field(ge=1, le=20)] = 10
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def strip_query(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class GetPostArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: Annotated[str, Field(min_length=1, max_length=200)]
+
+    @field_validator("slug", mode="before")
+    @classmethod
+    def strip_slug(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class ListSeriesArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+MCP_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "search_posts",
+        "description": "Search published X-Blog posts by title, excerpt, and Markdown content.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["query"],
+            "properties": {
+                "query": {"type": "string", "minLength": 1, "maxLength": 200},
+                "language": {"type": "string", "enum": ["zh", "en"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+            },
+        },
+    },
+    {
+        "name": "get_post",
+        "description": "Fetch one published post as Markdown with its public metadata.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["slug"],
+            "properties": {
+                "slug": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
+        },
+    },
+    {
+        "name": "list_series",
+        "description": "List public post series with titles, slugs, descriptions, and visible post counts.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
+        },
+    },
+]
+
+
+def _mcp_text_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def _jsonrpc_result(request_id: Any, result: dict[str, Any]) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+def _jsonrpc_error(request_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": request_id, "error": error}
+
+
+def _pick_protocol_version(params: dict[str, Any]) -> str:
+    requested = params.get("protocolVersion")
+    if isinstance(requested, str) and requested in SUPPORTED_MCP_PROTOCOL_VERSIONS:
+        return requested
+    return LATEST_MCP_PROTOCOL_VERSION
+
+
+async def _validate_tool_args(model: type[BaseModel], arguments: Any) -> BaseModel:
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("Tool arguments must be a JSON object")
+    return model.model_validate(arguments)
+
+
+async def _tool_search_posts(db: AsyncSession, args: SearchPostsArgs) -> dict[str, Any]:
+    if _has_cjk(args.query) and len(args.query) == 1:
+        return _mcp_text_result("CJK search needs at least two characters.", is_error=True)
+    if len(args.query.split()) > MAX_MCP_QUERY_TERMS:
+        return _mcp_text_result(f"query must contain at most {MAX_MCP_QUERY_TERMS} terms", is_error=True)
+    await search_service.maybe_notify_due_scheduled_posts(db)
+    try:
+        posts, total = await asyncio.wait_for(
+            search_service.search_posts(
+                db,
+                args.query,
+                page=1,
+                limit=args.limit,
+                language=args.language,
+            ),
+            timeout=settings.search_timeout_seconds,
+        )
+    except TimeoutError:
+        return _mcp_text_result("Search timed out; retry.", is_error=True)
+    payload = {
+        "query": args.query,
+        "total": total,
+        "items": [_post_metadata(post) for post in posts],
+    }
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
+async def _tool_get_post(db: AsyncSession, args: GetPostArgs) -> dict[str, Any]:
+    post = await posts_service.get_post_by_slug(db, args.slug)
+    if not post or not posts_service.is_publicly_visible(post):
+        return _mcp_text_result(f"Post not found: {args.slug}", is_error=True)
+    metadata = _post_metadata(post)
+    header = [
+        f"# {post.title}",
+        "",
+        f"- URL: {metadata['url']}",
+        f"- Language: {metadata['language']}",
+    ]
+    if metadata["published_at"]:
+        header.append(f"- Published: {metadata['published_at']}")
+    if metadata["category"]:
+        header.append(f"- Category: {metadata['category']}")
+    if metadata["tags"]:
+        header.append(f"- Tags: {', '.join(metadata['tags'])}")
+    if metadata["series"]:
+        header.append(f"- Series: {metadata['series']}")
+    header.extend(["", "---", "", post.content])
+    return _mcp_text_result("\n".join(header))
+
+
+async def _tool_list_series(db: AsyncSession, _args: ListSeriesArgs) -> dict[str, Any]:
+    series = await series_repository.list_series(db)
+    counts = await series_repository.visible_series_post_counts(db)
+    site_url = _site_url()
+    payload = {
+        "items": [
+            {
+                "title": item.title,
+                "slug": item.slug,
+                "description": item.description or "",
+                "url": f"{site_url}/series/{item.slug}",
+                "post_count": counts.get(item.id, 0),
+            }
+            for item in series
+        ]
+    }
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
+async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        if name == "search_posts":
+            parsed = cast(SearchPostsArgs, await _validate_tool_args(SearchPostsArgs, arguments))
+            return await _tool_search_posts(db, parsed), None
+        if name == "get_post":
+            parsed = cast(GetPostArgs, await _validate_tool_args(GetPostArgs, arguments))
+            return await _tool_get_post(db, parsed), None
+        if name == "list_series":
+            parsed = cast(ListSeriesArgs, await _validate_tool_args(ListSeriesArgs, arguments))
+            return await _tool_list_series(db, parsed), None
+    except (ValueError, ValidationError) as exc:
+        return None, f"Invalid arguments for {name}: {exc}"
+    return None, f"Unknown tool: {name}"
+
+
+async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] | None:
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
+        return _jsonrpc_error(message.get("id") if isinstance(message, dict) else None, -32600, "Invalid Request")
+    request_id = message.get("id")
+    is_notification = "id" not in message
+    method = message["method"]
+    params = message.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        return None if is_notification else _jsonrpc_error(request_id, -32602, "Invalid params")
+
+    if is_notification:
+        # notifications/initialized and other notifications need no response.
+        return None
+
+    if method == "initialize":
+        version = _pick_protocol_version(params)
+        return _jsonrpc_result(
+            request_id,
+            {
+                "protocolVersion": version,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "x-blog", "version": "0.5.1"},
+                "instructions": (
+                    "Public read-only access to X-Blog. Use search_posts and get_post; "
+                    "all posts are published, public content."
+                ),
+            },
+        )
+    if method == "ping":
+        return _jsonrpc_result(request_id, {})
+    if method == "tools/list":
+        return _jsonrpc_result(request_id, {"tools": MCP_TOOLS})
+    if method == "tools/call":
+        name = params.get("name")
+        if not isinstance(name, str):
+            return _jsonrpc_error(request_id, -32602, "Invalid params: missing tool name")
+        if name not in {tool["name"] for tool in MCP_TOOLS}:
+            return _jsonrpc_error(request_id, -32602, f"Unknown tool: {name}")
+        result, error = await _call_tool(db, name, params.get("arguments"))
+        if error is not None:
+            return _jsonrpc_error(request_id, -32602, error)
+        return _jsonrpc_result(request_id, result or _mcp_text_result("Tool returned no result", is_error=True))
+    return _jsonrpc_error(request_id, -32601, f"Method not found: {method}")
+
+
+@router.post("/mcp")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def mcp_endpoint(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Stateless Streamable HTTP MCP endpoint (JSON-RPC POST, tools only)."""
+    raw = await request.body()
+    try:
+        payload = json.loads(raw)
+    except UnicodeDecodeError, json.JSONDecodeError:
+        response = JSONResponse(_jsonrpc_error(None, -32700, "Parse error"), status_code=400)
+        return response
+    protocol_version = LATEST_MCP_PROTOCOL_VERSION
+    if isinstance(payload, dict):
+        params = payload.get("params")
+        if isinstance(params, dict):
+            protocol_version = _pick_protocol_version(params)
+    if isinstance(payload, list):
+        if not payload:
+            return JSONResponse(_jsonrpc_error(None, -32600, "Invalid Request"), status_code=400)
+        results: list[dict[str, Any]] = []
+        for item in payload:
+            result = await _handle_mcp_message(db, item)
+            if result is not None:
+                results.append(result)
+        if not results:
+            response = Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version})
+            return response
+        response = JSONResponse(results, headers={"MCP-Protocol-Version": protocol_version})
+        return response
+    result = await _handle_mcp_message(db, payload)
+    if result is None:
+        return Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version})
+    return JSONResponse(result, headers={"MCP-Protocol-Version": protocol_version})
+
+
+@router.get("/mcp")
+async def mcp_get_not_allowed() -> Response:
+    return Response(status_code=405, headers={"Allow": "POST"})
+
+
+@router.delete("/mcp")
+async def mcp_delete_not_allowed() -> Response:
+    return Response(status_code=405, headers={"Allow": "POST"})

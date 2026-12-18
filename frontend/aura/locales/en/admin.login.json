@@ -9,12 +9,17 @@
 		"passwordPlaceholder": "Password",
 		"loggingIn": "Signing in...",
 		"login": "Sign in",
+		"or": "or",
+		"passkeyLogin": "Sign in with a passkey",
+		"passkeyLoggingIn": "Waiting for passkey...",
 		"backToBlog": "Back to blog home",
 		"errors": {
 			"invalidCredentials": "Login failed: incorrect username or password",
 			"noToken": "Login failed: no access token received",
 			"network": "Login failed: network error",
-			"invalidCode": "Invalid authentication or recovery code."
+			"invalidCode": "Invalid authentication or recovery code.",
+			"passkeyFailed": "Passkey sign-in failed. Try again or use your password.",
+			"passkeyCancelled": "Passkey sign-in was cancelled."
 		},
 		"sessionExpired": "Your session expired. Sign in again to continue where you left off.",
 		"twoFactorSubtitle": "Enter the 6-digit authenticator code or a one-time recovery code.",

@@ -39,12 +39,14 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 **Identity & privacy**
 
 - Reader accounts with **2FA (TOTP)**, password reset, email change, and GDPR-style data export
+- Admin **passkeys (WebAuthn)** for passwordless sign-in, alongside password + TOTP fallback
 - Public reader profiles, avatars, bios, opt-in public liked/saved lists, and reader blocks
 
 **Admin, search & SEO**
 
 - Admin dashboard, media library, JSON backup/restore, CSV export
 - Full-text + comment search (CJK-aware), language-scoped RSS/Atom feeds, sitemap, Open Graph / JSON-LD
+- **Agent-readable content surface**: `/llms.txt`, per-post Markdown (`/posts/{slug}.md`), and a read-only MCP server at `/mcp`
 - **Installable PWA** with offline reading of saved posts (service worker)
 
 ## 📚 Documentation
@@ -57,6 +59,7 @@ and status (current vs historical snapshot). Long-lived facts have one owner:
 - [Release process](./docs/RELEASING.md) — versioning and release checklist; CD is paused and production deploys are manual
 - [CI and local gates](./docs/ci.md) — workflows, hooks, and Docker rationale
 - [Security](./docs/security.md) — headers/CSP, auth boundaries, HTTP caching
+- [Passkeys](./docs/passkeys.md) and [agent surface](./docs/agent-surface.md) — admin WebAuthn, llms.txt/Markdown/MCP contracts
 - [Backup/restore](./docs/backup.md) and [Markdown frontmatter](./docs/markdown-frontmatter.md) — portable data contracts
 
 ## 🚀 Getting Started

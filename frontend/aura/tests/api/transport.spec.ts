@@ -262,6 +262,23 @@ describe("admin session-expiry 401 handling ", () => {
 		expect(window.location.replace).not.toHaveBeenCalled();
 	});
 
+	it("does NOT redirect for a 401 from passkey login verification", async () => {
+		localStorage.setItem("admin_token", "admin-jwt");
+		vi.stubGlobal(
+			"$fetch",
+			vi.fn(async () => {
+				const err = new Error("Unauthorized") as Error & { response: { status: number } };
+				err.response = { status: 401 };
+				throw err;
+			}),
+		);
+
+		await expect(command("/api/admin/passkeys/login/verify")).rejects.toThrow("Unauthorized");
+
+		expect(localStorage.getItem("admin_token")).toBe("admin-jwt");
+		expect(window.location.replace).not.toHaveBeenCalled();
+	});
+
 	it("does NOT touch the session on a non-401 admin failure", async () => {
 		localStorage.setItem("admin_token", "admin-jwt");
 		vi.stubGlobal(

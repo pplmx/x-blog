@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import {
 	disableAdmin2FA,
 	enableAdmin2FA,
 	regenerateAdminRecoveryCodes,
 	setupAdmin2FA,
 } from "~~/api/admin/auth";
+import { type AdminPasskey, deleteAdminPasskey, getAdminPasskeys } from "~~/api/admin/passkeys";
 import { useCurrentAdmin } from "~~/api/admin/users";
+import {
+	isPasskeyCancellation,
+	passkeysSupported,
+	registerAdminPasskey,
+} from "~~/composables/usePasskeys";
 
 definePageMeta({ layout: "admin" });
 
-const { t } = useLang();
+const { t, locale } = useLang();
 useHead({ title: computed(() => `${t("admin.security.title")} - X-Blog`) });
 
 const { data: admin, refresh } = useCurrentAdmin();
@@ -28,6 +34,84 @@ const regenPassword = ref("");
 const regenCode = ref("");
 const disablePassword = ref("");
 const disableCode = ref("");
+const passkeys = ref<AdminPasskey[]>([]);
+const passkeysLoading = ref(true);
+const passkeySupported = ref(false);
+const passkeyBusy = ref(false);
+const passkeyName = ref("");
+const passkeyError = ref<string | null>(null);
+const passkeyNotice = ref<string | null>(null);
+
+onMounted(async () => {
+	passkeySupported.value = passkeysSupported();
+	if (!passkeySupported.value) {
+		passkeysLoading.value = false;
+		return;
+	}
+	await loadPasskeys();
+});
+
+async function loadPasskeys() {
+	passkeysLoading.value = true;
+	try {
+		passkeys.value = await getAdminPasskeys();
+	} catch {
+		passkeyError.value = t("admin.security.passkeys.loadFailed");
+	} finally {
+		passkeysLoading.value = false;
+	}
+}
+
+async function handleRegisterPasskey() {
+	const name = passkeyName.value.trim();
+	if (passkeyBusy.value || !name) return;
+	passkeyBusy.value = true;
+	passkeyError.value = null;
+	passkeyNotice.value = null;
+	try {
+		await registerAdminPasskey(name);
+		passkeyName.value = "";
+		passkeyNotice.value = t("admin.security.passkeys.added");
+		await loadPasskeys();
+	} catch (err) {
+		passkeyError.value = isPasskeyCancellation(err)
+			? t("admin.security.passkeys.cancelled")
+			: t("admin.security.passkeys.addFailed");
+	} finally {
+		passkeyBusy.value = false;
+	}
+}
+
+async function handleDeletePasskey(passkey: AdminPasskey) {
+	if (passkeyBusy.value) return;
+	if (
+		typeof window !== "undefined" &&
+		typeof window.confirm === "function" &&
+		!window.confirm(t("admin.security.passkeys.deleteConfirm", { name: passkey.name }))
+	) {
+		return;
+	}
+	passkeyBusy.value = true;
+	passkeyError.value = null;
+	passkeyNotice.value = null;
+	try {
+		await deleteAdminPasskey(passkey.id);
+		passkeyNotice.value = t("admin.security.passkeys.deleted");
+		await loadPasskeys();
+	} catch {
+		passkeyError.value = t("admin.security.passkeys.deleteFailed");
+	} finally {
+		passkeyBusy.value = false;
+	}
+}
+
+function formatPasskeyDate(value: string | null): string {
+	if (!value) return t("admin.security.passkeys.neverUsed");
+	const normalized = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
+	const parsed = new Date(normalized);
+	if (Number.isNaN(parsed.getTime())) return value;
+	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US");
+}
 
 async function startSetup() {
 	if (busy.value || enabled.value) return;
@@ -327,6 +411,90 @@ async function submitDisable() {
 					{{ t("account.twoFactor.enableStart") }}
 				</button>
 			</div>
+		</section>
+
+		<section class="mt-6 rounded-xl border border-gray-100 p-5 dark:border-gray-700">
+			<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100">
+				{{ t("admin.security.passkeys.title") }}
+			</h2>
+			<p class="mb-4 mt-1 text-xs text-gray-400">
+				{{ t("admin.security.passkeys.description") }}
+			</p>
+			<p v-if="passkeyError" role="alert" class="mb-3 text-sm text-red-600 dark:text-red-400">
+				{{ passkeyError }}
+			</p>
+			<p
+				v-if="passkeyNotice"
+				role="status"
+				class="mb-3 text-sm text-emerald-600 dark:text-emerald-400"
+			>
+				{{ passkeyNotice }}
+			</p>
+			<p v-if="!passkeySupported" class="text-sm text-gray-500 dark:text-gray-400">
+				{{ t("admin.security.passkeys.unsupported") }}
+			</p>
+			<template v-else>
+				<p v-if="passkeysLoading" class="text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.security.passkeys.loading") }}
+				</p>
+				<p v-else-if="!passkeys.length" class="text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.security.passkeys.empty") }}
+				</p>
+				<ul v-else class="mb-4 space-y-2">
+					<li
+						v-for="passkey in passkeys"
+						:key="passkey.id"
+						class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700"
+					>
+						<div>
+							<p class="font-medium text-gray-800 dark:text-gray-100">
+								{{ passkey.name }}
+							</p>
+							<p class="text-xs text-gray-500 dark:text-gray-400">
+								{{ t("admin.security.passkeys.created") }}:
+								{{ formatPasskeyDate(passkey.created_at) }} ·
+								{{ t("admin.security.passkeys.lastUsed") }}:
+								{{ formatPasskeyDate(passkey.last_used_at) }}
+							</p>
+						</div>
+						<button
+							type="button"
+							:disabled="passkeyBusy"
+							class="text-xs text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+							@click="handleDeletePasskey(passkey)"
+						>
+							{{ t("admin.security.passkeys.delete") }}
+						</button>
+					</li>
+				</ul>
+				<form
+					class="flex max-w-md flex-col gap-3 sm:flex-row"
+					@submit.prevent="handleRegisterPasskey"
+				>
+					<label class="flex flex-1 flex-col gap-1 text-sm">
+						<span class="sr-only">{{ t("admin.security.passkeys.nameLabel") }}</span>
+						<input
+							v-model="passkeyName"
+							type="text"
+							maxlength="100"
+							required
+							:placeholder="t('admin.security.passkeys.namePlaceholder')"
+							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+						/>
+					</label>
+					<button
+						type="submit"
+						:disabled="passkeyBusy || !passkeyName.trim()"
+						class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+					>
+						<span v-if="passkeyBusy" class="flex items-center gap-1.5">
+							<Icon icon="lucide:loader-2" class="h-4 w-4 animate-spin" aria-hidden="true" />
+							{{ t("admin.security.passkeys.adding") }}
+						</span>
+						<span v-else>{{ t("admin.security.passkeys.add") }}</span>
+					</button>
+				</form>
+			</template>
 		</section>
 	</div>
 </template>

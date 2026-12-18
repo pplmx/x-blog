@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     site_url: str = "http://localhost:3000"
     site_title: str = "X-Blog"
     site_description: str = "A modern blog built with FastAPI and Nuxt"
+    # WebAuthn relying-party settings. Unset values derive from SITE_URL and
+    # SITE_TITLE; set WEBAUTHN_ORIGIN explicitly when the browser origin differs
+    # from SITE_URL (for example the local :34567 dev frontend).
+    webauthn_rp_id: str | None = None
+    webauthn_rp_name: str | None = None
+    webauthn_origin: str | None = None
     # Language tag for site-wide discussion comment feeds (RSS <language> +
     # Atom xml:lang). zh-CN preserves the long-standing default; an
     # English-configured site can set SITE_LANGUAGE. Post feeds instead declare

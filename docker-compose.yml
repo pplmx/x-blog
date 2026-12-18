@@ -92,6 +92,10 @@ services:
       SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
       SITE_TITLE: ${SITE_TITLE:-X-Blog}
       SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
+      # Optional WebAuthn overrides; unset values derive from SITE_URL/SITE_TITLE.
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-}
       SENTRY_DSN: ${SENTRY_DSN:-}
       # Outbound email and Web Push are backend-side features too (password
       # reset, guest newsletter, comment replies). Without SMTP they fail

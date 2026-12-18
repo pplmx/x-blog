@@ -179,7 +179,12 @@ function resolveRequestPath(path: ApiQueryPath): string {
 function flagAdminUnauthorized(response: { status?: number } | undefined, path: string): void {
 	if (response?.status !== 401) return;
 	const isAdminPath = path.startsWith("/api/admin/") || path.startsWith("/api/export/");
-	if (!isAdminPath || path.startsWith("/api/admin/login")) return;
+	if (
+		!isAdminPath ||
+		path.startsWith("/api/admin/login") ||
+		path.startsWith("/api/admin/passkeys/login")
+	)
+		return;
 	const returnTo =
 		typeof window !== "undefined" && window.location.pathname.startsWith("/admin/")
 			? window.location.pathname + window.location.search

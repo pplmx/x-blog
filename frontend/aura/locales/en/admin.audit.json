@@ -82,6 +82,10 @@
 				"update": "Updated slug redirect",
 				"toggle": "Toggled slug redirect",
 				"delete": "Deleted slug redirect"
+			},
+			"admin_passkey": {
+				"register": "Registered admin passkey",
+				"delete": "Removed admin passkey"
 			}
 		}
 	}

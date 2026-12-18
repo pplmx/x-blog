@@ -1,0 +1,174 @@
+import {
+	type AdminPasskey,
+	beginAdminPasskeyLogin,
+	beginAdminPasskeyRegistration,
+	type PasskeyLoginResult,
+	verifyAdminPasskeyLogin,
+	verifyAdminPasskeyRegistration,
+} from "~~/api/admin/passkeys";
+
+interface RawDescriptor {
+	id: string;
+	type?: PublicKeyCredentialType;
+	transports?: AuthenticatorTransport[];
+}
+
+interface RawCreationOptions {
+	challenge: string;
+	rp: { id: string; name: string };
+	user: { id: string; name: string; displayName?: string };
+	pubKeyCredParams: PublicKeyCredentialParameters[];
+	timeout?: number;
+	excludeCredentials?: RawDescriptor[];
+	authenticatorSelection?: AuthenticatorSelectionCriteria;
+	attestation?: AttestationConveyancePreference;
+	extensions?: AuthenticationExtensionsClientInputs;
+}
+
+interface RawRequestOptions {
+	challenge: string;
+	timeout?: number;
+	rpId?: string;
+	allowCredentials?: RawDescriptor[];
+	userVerification?: UserVerificationRequirement;
+	extensions?: AuthenticationExtensionsClientInputs;
+}
+
+export function bytesToBase64url(value: ArrayBuffer | ArrayBufferView): string {
+	const bytes =
+		value instanceof ArrayBuffer
+			? new Uint8Array(value)
+			: new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+	let binary = "";
+	const chunkSize = 0x8000;
+	for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+		binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+	}
+	return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function base64urlToBytes(value: string): Uint8Array<ArrayBuffer> {
+	const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+	const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+	const binary = atob(padded);
+	const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+	for (let index = 0; index < binary.length; index += 1) {
+		bytes[index] = binary.charCodeAt(index);
+	}
+	return bytes;
+}
+
+export function buildCreationOptions(
+	raw: Record<string, unknown>,
+): PublicKeyCredentialCreationOptions {
+	const source = raw as unknown as RawCreationOptions;
+	return {
+		...raw,
+		challenge: base64urlToBytes(source.challenge),
+		user: { ...source.user, id: base64urlToBytes(source.user.id) },
+		excludeCredentials: (source.excludeCredentials ?? []).map((descriptor) => ({
+			...descriptor,
+			id: base64urlToBytes(descriptor.id),
+		})),
+	} as unknown as PublicKeyCredentialCreationOptions;
+}
+
+export function buildRequestOptions(
+	raw: Record<string, unknown>,
+): PublicKeyCredentialRequestOptions {
+	const source = raw as unknown as RawRequestOptions;
+	return {
+		...raw,
+		challenge: base64urlToBytes(source.challenge),
+		allowCredentials: (source.allowCredentials ?? []).map((descriptor) => ({
+			...descriptor,
+			id: base64urlToBytes(descriptor.id),
+		})),
+	} as unknown as PublicKeyCredentialRequestOptions;
+}
+
+export function serializeAttestationCredential(
+	credential: PublicKeyCredential,
+): Record<string, unknown> {
+	const response = credential.response as AuthenticatorAttestationResponse;
+	const transports = typeof response.getTransports === "function" ? response.getTransports() : [];
+	return {
+		id: credential.id,
+		rawId: bytesToBase64url(credential.rawId),
+		type: credential.type,
+		response: {
+			clientDataJSON: bytesToBase64url(response.clientDataJSON),
+			attestationObject: bytesToBase64url(response.attestationObject),
+			transports,
+		},
+		authenticatorAttachment: credential.authenticatorAttachment ?? undefined,
+		clientExtensionResults: credential.getClientExtensionResults?.() ?? {},
+	};
+}
+
+export function serializeAssertionCredential(
+	credential: PublicKeyCredential,
+): Record<string, unknown> {
+	const response = credential.response as AuthenticatorAssertionResponse;
+	const serializedResponse: Record<string, unknown> = {
+		authenticatorData: bytesToBase64url(response.authenticatorData),
+		clientDataJSON: bytesToBase64url(response.clientDataJSON),
+		signature: bytesToBase64url(response.signature),
+	};
+	if (response.userHandle) serializedResponse.userHandle = bytesToBase64url(response.userHandle);
+	return {
+		id: credential.id,
+		rawId: bytesToBase64url(credential.rawId),
+		type: credential.type,
+		response: serializedResponse,
+		authenticatorAttachment: credential.authenticatorAttachment ?? undefined,
+		clientExtensionResults: credential.getClientExtensionResults?.() ?? {},
+	};
+}
+
+export function passkeysSupported(): boolean {
+	return (
+		typeof window !== "undefined" &&
+		typeof window.PublicKeyCredential !== "undefined" &&
+		typeof navigator !== "undefined" &&
+		typeof navigator.credentials !== "undefined" &&
+		typeof navigator.credentials.create === "function" &&
+		typeof navigator.credentials.get === "function"
+	);
+}
+
+export function isPasskeyCancellation(error: unknown): boolean {
+	if (!(error instanceof Error)) return false;
+	return (
+		error.name === "NotAllowedError" ||
+		error.name === "AbortError" ||
+		error.message === "PASSKEY_CANCELLED"
+	);
+}
+
+export async function registerAdminPasskey(name: string): Promise<AdminPasskey> {
+	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
+	const { challenge_id, options } = await beginAdminPasskeyRegistration();
+	const credential = await navigator.credentials.create({
+		publicKey: buildCreationOptions(options),
+	});
+	if (!credential) throw new Error("PASSKEY_CANCELLED");
+	return verifyAdminPasskeyRegistration(
+		challenge_id,
+		name,
+		serializeAttestationCredential(credential as PublicKeyCredential),
+	);
+}
+
+export async function loginWithPasskey(): Promise<PasskeyLoginResult> {
+	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
+	const { challenge_id, options } = await beginAdminPasskeyLogin();
+	const assertion = await navigator.credentials.get({
+		publicKey: buildRequestOptions(options),
+	});
+	if (!assertion) throw new Error("PASSKEY_CANCELLED");
+	return verifyAdminPasskeyLogin(
+		challenge_id,
+		serializeAssertionCredential(assertion as PublicKeyCredential),
+	);
+}

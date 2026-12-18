@@ -204,7 +204,29 @@
 		},
 		"security": {
 			"title": "Security",
-			"subtitle": "Protect this admin account with an authenticator app."
+			"subtitle": "Protect this admin account with an authenticator app or passkeys.",
+			"passkeys": {
+				"title": "Passkeys",
+				"description": "Sign in without a password using a passkey stored on this device or a password manager. Passkeys require user verification (biometric or device PIN).",
+				"loading": "Loading passkeys…",
+				"empty": "No passkeys registered yet.",
+				"unsupported": "This browser does not support passkeys.",
+				"nameLabel": "Passkey name",
+				"namePlaceholder": "e.g. Laptop or YubiKey",
+				"add": "Add passkey",
+				"adding": "Adding passkey…",
+				"added": "Passkey added.",
+				"delete": "Remove",
+				"deleteConfirm": "Remove passkey \"{name}\"? You can still sign in with your password and authenticator.",
+				"deleted": "Passkey removed.",
+				"created": "Added",
+				"lastUsed": "Last used",
+				"neverUsed": "Never",
+				"cancelled": "Passkey operation was cancelled.",
+				"addFailed": "Could not add the passkey. Please try again.",
+				"deleteFailed": "Could not remove the passkey. Please try again.",
+				"loadFailed": "Could not load passkeys. Please try again."
+			}
 		}
 	}
 }

@@ -4,22 +4,46 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 
-const { mockSetup, mockEnable, mockDisable, mockRegenerate, mockRefresh, state } = vi.hoisted(
-	() => ({
-		mockSetup: vi.fn(),
-		mockEnable: vi.fn(),
-		mockDisable: vi.fn(),
-		mockRegenerate: vi.fn(),
-		mockRefresh: vi.fn(),
-		state: { enabled: false },
-	}),
-);
+const {
+	mockSetup,
+	mockEnable,
+	mockDisable,
+	mockRegenerate,
+	mockRefresh,
+	mockGetPasskeys,
+	mockDeletePasskey,
+	mockRegisterPasskey,
+	mockPasskeysSupported,
+	mockIsPasskeyCancellation,
+	state,
+} = vi.hoisted(() => ({
+	mockSetup: vi.fn(),
+	mockEnable: vi.fn(),
+	mockDisable: vi.fn(),
+	mockRegenerate: vi.fn(),
+	mockRefresh: vi.fn(),
+	mockGetPasskeys: vi.fn(),
+	mockDeletePasskey: vi.fn(),
+	mockRegisterPasskey: vi.fn(),
+	mockPasskeysSupported: vi.fn(),
+	mockIsPasskeyCancellation: vi.fn(),
+	state: { enabled: false },
+}));
 
 vi.mock("~~/api/admin/auth", () => ({
 	setupAdmin2FA: mockSetup,
 	enableAdmin2FA: mockEnable,
 	disableAdmin2FA: mockDisable,
 	regenerateAdminRecoveryCodes: mockRegenerate,
+}));
+vi.mock("~~/api/admin/passkeys", () => ({
+	getAdminPasskeys: mockGetPasskeys,
+	deleteAdminPasskey: mockDeletePasskey,
+}));
+vi.mock("~~/composables/usePasskeys", () => ({
+	passkeysSupported: mockPasskeysSupported,
+	registerAdminPasskey: mockRegisterPasskey,
+	isPasskeyCancellation: mockIsPasskeyCancellation,
 }));
 vi.mock("~~/api/admin/users", () => ({
 	useCurrentAdmin: () => ({
@@ -44,6 +68,9 @@ describe("admin security page", () => {
 	afterEach(() => {
 		vi.clearAllMocks();
 		state.enabled = false;
+		mockPasskeysSupported.mockReturnValue(false);
+		mockGetPasskeys.mockResolvedValue([]);
+		mockIsPasskeyCancellation.mockReturnValue(false);
 	});
 
 	it("starts enrollment and enables TOTP with password and code", async () => {
@@ -89,5 +116,57 @@ describe("admin security page", () => {
 
 		expect(mockRegenerate).toHaveBeenCalledWith("testpass123", "123456");
 		expect(wrapper.text()).toContain("NEW-CODE");
+	});
+
+	it("lists registered passkeys and deletes one after confirmation", async () => {
+		mockPasskeysSupported.mockReturnValue(true);
+		mockGetPasskeys
+			.mockResolvedValueOnce([
+				{
+					id: 7,
+					name: "Laptop",
+					created_at: "2026-01-02T03:04:05",
+					last_used_at: null,
+					transports: ["internal"],
+				},
+			])
+			.mockResolvedValueOnce([]);
+		mockDeletePasskey.mockResolvedValue(undefined);
+		const confirmMock = vi.fn().mockReturnValue(true);
+		Object.defineProperty(window, "confirm", { value: confirmMock, configurable: true });
+		const wrapper = mount(SecurityPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Laptop");
+		const remove = wrapper.findAll("button").find((button) => button.text() === "移除");
+		await remove!.trigger("click");
+		await flushPromises();
+		expect(mockDeletePasskey).toHaveBeenCalledWith(7);
+		expect(mockGetPasskeys).toHaveBeenCalledTimes(2);
+		expect(confirmMock).toHaveBeenCalled();
+		Reflect.deleteProperty(window, "confirm");
+	});
+
+	it("registers a passkey with the entered name", async () => {
+		mockPasskeysSupported.mockReturnValue(true);
+		mockGetPasskeys.mockResolvedValue([]);
+		mockRegisterPasskey.mockResolvedValue({
+			id: 8,
+			name: "YubiKey",
+			created_at: "2026-01-02T03:04:05",
+			last_used_at: null,
+			transports: ["usb"],
+		});
+		const wrapper = mount(SecurityPage, { global: { stubs } });
+		await flushPromises();
+		const input = wrapper.find('input[placeholder="例如：笔记本或 YubiKey"]');
+		await input.setValue("YubiKey");
+		const form = input.element.closest("form")!;
+		await wrapper
+			.findAll("form")
+			.find((candidate) => candidate.element === form)!
+			.trigger("submit");
+		await flushPromises();
+		expect(mockRegisterPasskey).toHaveBeenCalledWith("YubiKey");
+		expect(wrapper.text()).toContain("Passkey 已添加。");
 	});
 });

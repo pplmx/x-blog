@@ -27,8 +27,10 @@ from app.observability import MetricsMiddleware, mark_process_dead
 from app.rate_limit import enforce_shared_rate_limit
 from app.routers import (
     admin,
+    admin_passkeys,
     admin_post_templates,
     admin_push,
+    agent,
     analytics,
     audit,
     authors,
@@ -305,6 +307,7 @@ app.include_router(site.router)
 app.include_router(metrics_router)
 app.include_router(stats_router)
 app.include_router(posts.router)
+app.include_router(agent.router)
 app.include_router(preview.router)
 app.include_router(authors.router)
 app.include_router(categories.router)
@@ -318,6 +321,7 @@ app.include_router(pages.admin_router)
 app.include_router(search.router)
 app.include_router(vitals.router)
 app.include_router(admin.router)
+app.include_router(admin_passkeys.router)
 app.include_router(admin_post_templates.router)
 app.include_router(audit.router)
 app.include_router(content_health.router)

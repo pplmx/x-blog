@@ -48,6 +48,13 @@ cp backend/nova/.env.example backend/nova/.env
 
 后台会话过期时间：`JWT_EXPIRE_DAYS`（默认 1 天）、`JWT_EXPIRE_MINUTES`（设置后优先，适合短会话）、`READER_TOKEN_EXPIRE_DAYS`（读者端默认 30 天）。
 
+管理员 Passkey（WebAuthn）默认从 `SITE_URL` 推导 RP ID 与 origin；浏览器访问
+的 origin 与 `SITE_URL` 不同时设置 `WEBAUTHN_ORIGIN`（多个 origin 逗号分隔），
+需要时设置 `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME`。本地开发默认也接受
+`http://localhost:34567` 与 `http://localhost:3000`，详见
+[passkeys.md](./passkeys.md)。公开的 `/llms.txt`、`/posts/{slug}.md` 与 `/mcp`
+只读内容面由同一站点提供，契约见 [agent-surface.md](./agent-surface.md)。
+
 ### 启动与数据卷
 
 ```bash

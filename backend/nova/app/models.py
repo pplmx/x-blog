@@ -1299,6 +1299,59 @@ class PostTemplate(Base):
         return [str(item) for item in parsed]
 
 
+class AdminPasskeyCredential(Base):
+    """WebAuthn credential registered by an admin account.
+
+    ``credential_id``/``public_key`` are base64url strings so the table stays
+    portable across SQLite and PostgreSQL without a BLOB dialect branch. The
+    credential belongs to one admin (no DB-level FK, matching other additive
+    auth-side tables) and never exposes its public key or credential id through
+    the admin API beyond its row id and label.
+    """
+
+    __tablename__ = "admin_passkey_credentials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    credential_id: Mapped[str] = mapped_column(String(1024), unique=True, nullable=False, index=True)
+    public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    sign_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    transports: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    device_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    backed_up: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AdminPasskeyChallenge(Base):
+    """Short-lived, single-use WebAuthn challenge.
+
+    Stored in the database rather than signed into a token so a challenge can
+    only be redeemed once even with multiple workers; ``purpose`` segregates
+    registration and authentication ceremonies and ``user_id`` binds a
+    registration challenge to the authenticated admin.
+    """
+
+    __tablename__ = "admin_passkey_challenges"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(20), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    challenge: Mapped[str] = mapped_column(String(255), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+
 class AuditLog(Base):
     """Persistent admin audit trail for security-sensitive mutations.
 

@@ -90,6 +90,16 @@ x-blog.example.com {
 			header_up X-Real-IP {remote_host}
 		}
 	}
+	handle /llms.txt {
+		reverse_proxy 127.0.0.1:18888 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle /mcp {
+		reverse_proxy 127.0.0.1:18888 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
 	handle /sitemap.xml {
 		reverse_proxy 127.0.0.1:18888 {
 			header_up X-Real-IP {remote_host}

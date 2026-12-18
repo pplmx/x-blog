@@ -9,12 +9,17 @@
 		"passwordPlaceholder": "密码",
 		"loggingIn": "登录中...",
 		"login": "登录",
+		"or": "或",
+		"passkeyLogin": "使用 Passkey 登录",
+		"passkeyLoggingIn": "等待 Passkey 验证...",
 		"backToBlog": "返回博客首页",
 		"errors": {
 			"invalidCredentials": "登录失败：用户名或密码错误",
 			"noToken": "登录失败：未收到访问令牌",
 			"network": "登录失败：网络错误",
-			"invalidCode": "验证码或恢复码无效。"
+			"invalidCode": "验证码或恢复码无效。",
+			"passkeyFailed": "Passkey 登录失败，请重试或使用密码登录。",
+			"passkeyCancelled": "已取消 Passkey 登录。"
 		},
 		"sessionExpired": "你的登录已过期，请重新登录以继续编辑。",
 		"twoFactorSubtitle": "请输入身份验证器 6 位验证码或一次性恢复码。",

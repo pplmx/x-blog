@@ -4,10 +4,15 @@
   Uses useAdminAuth composable for token storage + navigation.
 -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { adminLogin2FA } from "~~/api/admin/auth";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
+import {
+	isPasskeyCancellation,
+	loginWithPasskey,
+	passkeysSupported,
+} from "~~/composables/usePasskeys";
 
 definePageMeta({ layout: "admin" });
 
@@ -23,6 +28,12 @@ const isPending = ref(false);
 const twoFactorStep = ref(false);
 const mfaToken = ref("");
 const twoFactorCode = ref("");
+const passkeyAvailable = ref(false);
+const passkeyPending = ref(false);
+
+onMounted(() => {
+	passkeyAvailable.value = passkeysSupported();
+});
 
 // Session-expired return landing: the transport's admin-401 handler
 // carries the path the operator was editing via ?next= when their session died
@@ -77,6 +88,26 @@ async function handleLogin() {
 		error.value = t("admin.login.errors.network");
 	} finally {
 		isPending.value = false;
+	}
+}
+
+async function handlePasskeyLogin() {
+	if (isPending.value || passkeyPending.value) return;
+	error.value = null;
+	passkeyPending.value = true;
+	try {
+		const result = await loginWithPasskey();
+		if (result.access_token) {
+			await completeLogin(result.access_token);
+		} else {
+			error.value = t("admin.login.errors.passkeyFailed");
+		}
+	} catch (err) {
+		error.value = isPasskeyCancellation(err)
+			? t("admin.login.errors.passkeyCancelled")
+			: t("admin.login.errors.passkeyFailed");
+	} finally {
+		passkeyPending.value = false;
 	}
 }
 
@@ -201,7 +232,7 @@ function cancelTwoFactor() {
 
 				<button
 					type="submit"
-					:disabled="isPending || !username || !password"
+					:disabled="isPending || passkeyPending || !username || !password"
 					class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
 				>
 					<span v-if="isPending" class="flex items-center justify-center gap-2">
@@ -212,7 +243,31 @@ function cancelTwoFactor() {
 				</button>
 			</form>
 
-			<form v-else @submit.prevent="handleTwoFactorLogin" class="space-y-5">
+			<template v-if="!twoFactorStep && passkeyAvailable">
+				<div class="my-5 flex items-center gap-3 text-xs text-gray-400">
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+					{{ t("admin.login.or") }}
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+				</div>
+				<button
+					type="button"
+					data-testid="passkey-login"
+					:disabled="isPending || passkeyPending"
+					class="w-full py-3 px-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					@click="handlePasskeyLogin"
+				>
+					<span v-if="passkeyPending" class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+						{{ t("admin.login.passkeyLoggingIn") }}
+					</span>
+					<span v-else class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:fingerprint" class="w-4 h-4" />
+						{{ t("admin.login.passkeyLogin") }}
+					</span>
+				</button>
+			</template>
+
+			<form v-if="twoFactorStep" @submit.prevent="handleTwoFactorLogin" class="space-y-5">
 				<p class="text-sm text-gray-600 dark:text-gray-300">
 					{{ t("admin.login.twoFactorSubtitle") }}
 				</p>

@@ -39,12 +39,14 @@
 **身份与隐私**
 
 - 读者账号支持 **两步验证（TOTP）**、密码重置、更换登录邮箱与 GDPR 式数据导出
+- 管理员 **Passkey（WebAuthn）** 免密登录，保留密码 + TOTP 回退
 - 读者公开主页、头像、个人简介，以及默认关闭的公开喜欢 / 收藏列表与读者屏蔽
 
 **管理、搜索与 SEO**
 
 - 管理后台、媒体库、JSON 备份 / 恢复、CSV 导出
 - 全文 + 评论搜索（中文感知）、按语言筛选的 RSS / Atom 订阅源、站点地图、Open Graph / JSON-LD
+- **Agent 可读内容接口**：`/llms.txt`、逐篇 Markdown（`/posts/{slug}.md`）与 `/mcp` 只读 MCP server
 - **可安装的 PWA**，支持离线阅读已收藏文章（service worker）
 
 ## 📚 文档
@@ -57,6 +59,7 @@
 - [发布流程](./docs/RELEASING.md)——版本策略与发布清单；CD 已暂停，生产部署仅手动触发
 - [CI 与本地门槛](./docs/ci.md)——工作流、hooks 与 Docker 设计依据
 - [安全](./docs/security.md)——安全响应头 / CSP、认证边界与 HTTP 缓存
+- [Passkeys](./docs/passkeys.md) 与 [Agent 接口](./docs/agent-surface.md)——管理员 WebAuthn、llms.txt / Markdown / MCP 契约
 - [备份 / 恢复](./docs/backup.md) 与 [Markdown frontmatter](./docs/markdown-frontmatter.md)——可移植数据契约
 
 ## 🚀 快速开始

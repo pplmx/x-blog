@@ -739,6 +739,11 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     # Preview links are scoped to the issuing admin; deleting the account
     # removes them (plus the public route's creator check fails closed).
     await db.execute(delete(models.PostPreviewLink).where(models.PostPreviewLink.created_by_id == user_id))
+    # Passkeys belong to the deleted account; leaving them behind would keep
+    # orphan credential rows that can never authenticate (login re-checks the
+    # admin account).
+    await db.execute(delete(models.AdminPasskeyCredential).where(models.AdminPasskeyCredential.user_id == user_id))
+    await db.execute(delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == user_id))
     await db.delete(user)
     await db.commit()
 

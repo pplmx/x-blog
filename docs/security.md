@@ -79,6 +79,14 @@ form-action 'self'
 - 启用 2FA 后密码重置不绕过验证码；admin 2FA 的 setup/enable/disable 需要当前密码与有效验证码。管理员丢失验证器和 recovery codes 时仅可本地执行 `just reset-admin-2fa <username>`。
 - `/api/reader/*` 为私有端点，默认 `Cache-Control: no-store`。
 
+### 管理员 Passkeys
+
+管理员可以注册 WebAuthn passkey 并通过 `POST /api/admin/passkeys/login/*` 免密
+登录；密码 + TOTP 仍是回退路径。挑战一次性存储、要求 user verification 与
+discoverable credential，凭据按管理员隔离并写入审计日志。完整流程、配置与安全
+边界见 [passkeys.md](./passkeys.md)。公开的 `llms.txt`、Markdown 文章与只读 MCP
+接口的边界见 [agent-surface.md](./agent-surface.md)。
+
 ## 管理员审计日志
 
 安全敏感写操作写入 `audit_logs`，通过仅管理员可访问的 `GET /api/admin/audit-logs` 查询，前端在 `/admin/audit`。

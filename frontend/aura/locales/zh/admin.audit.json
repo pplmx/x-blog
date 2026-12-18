@@ -82,6 +82,10 @@
 				"update": "更新了 Slug 重定向",
 				"toggle": "切换了 Slug 重定向状态",
 				"delete": "删除了 Slug 重定向"
+			},
+			"admin_passkey": {
+				"register": "注册了管理员 Passkey",
+				"delete": "移除了管理员 Passkey"
 			}
 		}
 	}
