@@ -73,6 +73,38 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
     - 若导航指标无可见改善，或出现重复计数 / 错误预渲染，直接关闭开关并移除实验代码；不做
       SPA 化改造作为替代。
 
+## 实验记录：Nitro Bun preset vs Node（2026-12-18）
+
+- **环境**：x86_64 Linux 开发机（不是生产 Oracle ARM64），Node `26.15.1`，Bun `1.4.5`，
+  Nuxt 4.7.1 / Nitro 2.14.0，`NITRO_PRESET=bun pnpm exec nuxt build` 对比默认
+  `node-server`；两者共用同一个临时 SQLite 后端和种子数据。
+
+- **方法**：每轮交替启动冷进程并测 `/about` 首字节就绪时间，预热后以
+  `scripts/load_test.py --duration 6 --concurrency 20 --path /about --path
+  /posts/welcome-to-x-blog` 压测，取 3 轮中位数，同时读取 `/proc/<pid>/status` 的
+  `VmRSS`。产物大小：Node 38,543,716 B，Bun 38,148,092 B。
+
+- **结果（3 轮中位数）**：
+
+  | 指标            | Node                     | Bun                      |
+  | --------------- | ------------------------ | ------------------------ |
+  | 冷启动到可响应  | 284.6 ms                 | 273.3 ms                 |
+  | 空闲 RSS        | 123,000 KB               | 101,208 KB               |
+  | 压测后 RSS      | 357,084 KB               | 183,564 KB               |
+  | 吞吐            | 93.2 rps                 | 107.2 rps                |
+  | p50 / p95 / p99 | 217.1 / 268.3 / 606.3 ms | 192.1 / 247.1 / 272.6 ms |
+  | 错误            | 0                        | 0                        |
+
+- **兼容性**：Bun 产物上跑通 Playwright `home-hydration`、`agent-surface`、`offline-reading`、
+  `passkeys` 五个用例（含 PWA 离线和 Passkey 虚拟 authenticator）。
+
+- **结论/决策**：Bun 在本机 x86_64 上显示可观收益（延迟与内存更低、吞吐约 +15%），但还缺
+  生产 Oracle ARM64 同条件复测、容器镜像供应链评估与完整 e2e 矩阵，因此**保持 Node 为默认
+  运行时**；`NITRO_PRESET=bun` 可继续作为实验开关进行复测，不为实验切换 Docker 基础镜像。
+
+- **Granian**：`uv run --with granian` 拉取镜像超时，未确认 Python 3.15 + ARM64 预编译
+  wheel 可用，按约定不引入自建 Rust 工具链，保持 uvicorn 默认。
+
 ## 预览验证路径
 
 当前部署只有单机 Oracle ARM64，不额外引入预览集群。实验验收采用：
