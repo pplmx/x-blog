@@ -64,6 +64,8 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
+          provenance: true
+          sbom: true
           cache-from: type=gha,scope=backend
 
       - name: Build and push frontend
@@ -74,6 +76,8 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
+          provenance: true
+          sbom: true
 
   deploy:
     needs: build-and-push

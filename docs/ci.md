@@ -57,6 +57,12 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   backend health plus the frontend root, catching runtime/CMD failures that an
   image scan cannot see. The `security` job scans lockfiles and uploads a
   CycloneDX SBOM.
+- `deploy` builds the arm64 backend/frontend images with `provenance: true` and
+  `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
+  alongside each pushed digest; the deploy job runs the digest outputs rather
+  than mutable tags. Inspect them with
+  `docker buildx imagetools inspect ghcr.io/<owner>/<repo>/<component>@sha256:<digest>`
+  (or `cosign verify-attestation` when cosign is available).
 - Keep `NUXT_PROXY_TARGET` pointed at the backend port for Playwright while the
   browser stays same-origin on the Nuxt server.
 
