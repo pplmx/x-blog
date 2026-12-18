@@ -17,7 +17,22 @@ import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilte
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useSeo } from "~~/composables/useSeo";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
-import { LazyHydration } from "@vercube/vue-lazy-hydration";
+import { defineAsyncComponent, defineComponent, hydrateOnVisible } from "vue";
+
+// Render the feed during SSR, then defer client hydration until its root
+// scrolls into view. Vue 3.5 pairs async components with hydration
+// strategies; this local wrapper replaces @vercube/vue-lazy-hydration.
+const VisibleSlot = defineComponent({
+	name: "VisibleSlot",
+	setup(_, { slots }) {
+		return () => slots.default?.();
+	},
+});
+
+const LazyVisible = defineAsyncComponent({
+	loader: async () => VisibleSlot,
+	hydrate: hydrateOnVisible(),
+});
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -806,7 +821,7 @@ const sidebarStats = computed(() => [
 				</div>
 
 				<div v-else-if="posts?.items?.length" class="space-y-5">
-					<LazyHydration when-visible>
+					<LazyVisible>
 						<div class="space-y-5">
 							<PostCard v-for="post in posts.items" :key="post.id" :post="post" />
 
@@ -834,7 +849,7 @@ const sidebarStats = computed(() => [
 								</button>
 							</div>
 						</div>
-					</LazyHydration>
+					</LazyVisible>
 				</div>
 
 				<div v-else class="text-center py-16 text-gray-500 dark:text-gray-400">
