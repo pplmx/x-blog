@@ -48,6 +48,13 @@ minimumReleaseAgeExclude:
   - "@mermaid-js/mermaid-base@13.0.0"
   - "@mermaid-js/shared@13.0.0"
   - mermaid@13.0.0
+  - "@isaacs/nonrecursive-glob-match@1.1.7 || 1.1.8"
+  - glob@15.0.8
+  - minimatch@11.0.16 || 11.0.17
+  - "@playwright/test@1.66.1"
+  - "@vitejs/plugin-vue@6.1.2"
+  - playwright-core@1.66.1
+  - playwright@1.66.1
 
 # Force patched versions for transitive advisories tracked on the default
 # branch. All are dev/build-tooling chains; both the
@@ -58,9 +65,9 @@ overrides:
   ansi-regex@<6: ^6.0.0
   fflate@<0.8.3: 0.8.4
   fflate@0.7.3: 0.8.4
-  glob@<14.0.7: 15.0.5
+  glob@<14.0.7: 15.0.8
   ini@1.3.4: 7.0.0
-  minimatch@<11.0.8: 11.0.13
+  minimatch@<11.0.8: 11.0.17
   postcss: ^8.5.23
   # @mapbox/node-pre-gyp (via @vercel/nft, build-time only) still declares
   # tar ^7.4.0; tar 8 is the first version without the 20 high-severity
@@ -76,12 +83,12 @@ overrides:
 # overrides above — the shape `vp migrate` generates, so a toolchain bump is a
 # single-line change here instead of three files drifting apart.
 catalog:
-  # vite-plus 1.10.0 bundles Vite core 8.4.2000 and Vitest 5.1.2 (its package.json
+  # vite-plus 1.11.0 bundles Vite core 8.4.4000 and Vitest 5.1.2 (its package.json
   # pins both exactly); keep the catalog on the bundled versions so plugins,
   # dependencies, and `vp test` share a single copy.
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
   vitest: 5.1.2
-  vite-plus: 1.10.0
+  vite-plus: 1.11.0
   "@vitest/coverage-v8": 5.1.2
 
 # Nuxt plugins peer-declare `vitest`; the catalog-backed `vitest@*` override
