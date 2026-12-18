@@ -146,29 +146,36 @@ export function isPasskeyCancellation(error: unknown): boolean {
 	);
 }
 
-export async function registerAdminPasskey(name: string): Promise<AdminPasskey> {
-	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
-	const { challenge_id, options } = await beginAdminPasskeyRegistration();
+export async function createPasskeyCredential(
+	options: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
 	const credential = await navigator.credentials.create({
 		publicKey: buildCreationOptions(options),
 	});
 	if (!credential) throw new Error("PASSKEY_CANCELLED");
-	return verifyAdminPasskeyRegistration(
-		challenge_id,
-		name,
-		serializeAttestationCredential(credential as PublicKeyCredential),
-	);
+	return serializeAttestationCredential(credential as PublicKeyCredential);
+}
+
+export async function getPasskeyAssertion(
+	options: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	const assertion = await navigator.credentials.get({
+		publicKey: buildRequestOptions(options),
+	});
+	if (!assertion) throw new Error("PASSKEY_CANCELLED");
+	return serializeAssertionCredential(assertion as PublicKeyCredential);
+}
+
+export async function registerAdminPasskey(name: string): Promise<AdminPasskey> {
+	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
+	const { challenge_id, options } = await beginAdminPasskeyRegistration();
+	const credential = await createPasskeyCredential(options);
+	return verifyAdminPasskeyRegistration(challenge_id, name, credential);
 }
 
 export async function loginWithPasskey(): Promise<PasskeyLoginResult> {
 	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
 	const { challenge_id, options } = await beginAdminPasskeyLogin();
-	const assertion = await navigator.credentials.get({
-		publicKey: buildRequestOptions(options),
-	});
-	if (!assertion) throw new Error("PASSKEY_CANCELLED");
-	return verifyAdminPasskeyLogin(
-		challenge_id,
-		serializeAssertionCredential(assertion as PublicKeyCredential),
-	);
+	const assertion = await getPasskeyAssertion(options);
+	return verifyAdminPasskeyLogin(challenge_id, assertion);
 }

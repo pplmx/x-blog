@@ -24,8 +24,13 @@
 				"network": "A network error occurred. Please try again.",
 				"invalidCredentials": "Incorrect email or password.",
 				"twoFactorCode": "Invalid authenticator or recovery code. Please try again.",
-				"emailRegistered": "This email is already registered."
+				"emailRegistered": "This email is already registered.",
+				"passkeyFailed": "Passkey verification failed. Try again or use another method.",
+				"passkeyCancelled": "Passkey verification was cancelled."
 			},
+			"or": "or",
+			"passkeyLogin": "Use a passkey",
+			"passkeyLoggingIn": "Waiting for passkey…",
 			"twoFactorTitle": "Enter your authentication code",
 			"twoFactorSubtitle": "It's you, {email} — enter an authenticator code or a recovery code.",
 			"twoFactorCodeLabel": "Authenticator or recovery code",

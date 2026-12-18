@@ -6,17 +6,26 @@ import { ref } from "vue";
 
 const loginMock = vi.fn();
 const login2FAMock = vi.fn();
+const login2FAPasskeyMock = vi.fn();
 const registerMock = vi.fn();
 const isAuthenticated = ref(false);
+const passkeysSupportedMock = vi.fn(() => false);
 
 vi.mock("~~/composables/useReaderAuth", () => ({
 	useReaderAuth: () => ({
 		isAuthenticated,
 		login: loginMock,
 		login2FA: login2FAMock,
+		login2FAPasskey: login2FAPasskeyMock,
 		register: registerMock,
 		logout: vi.fn(),
 	}),
+}));
+vi.mock("~~/composables/usePasskeys", () => ({
+	passkeysSupported: () => passkeysSupportedMock(),
+	isPasskeyCancellation: (error: unknown) =>
+		error instanceof Error &&
+		(error.name === "NotAllowedError" || error.message === "PASSKEY_CANCELLED"),
 }));
 
 vi.mock("~~/composables/useSeo", () => ({ useSeo: vi.fn() }));
@@ -334,6 +343,74 @@ describe("two-factor login step ", () => {
 		expect(wrapper.text()).toContain("验证器验证码或恢复码错误");
 		expect(wrapper.text()).not.toContain("Invalid or expired login attempt");
 		expect(navMock).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it("offers passkey verification when advertised and supported", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		loginMock.mockResolvedValue({
+			...challenge,
+			passkey_available: true,
+			totp_available: true,
+		});
+		login2FAPasskeyMock.mockResolvedValue(full);
+		vi.stubGlobal("useBookmarkSync", () => ({ mergeLocalToCloud: vi.fn(() => Promise.resolve()) }));
+		const navMock = vi.fn();
+		vi.stubGlobal("navigateTo", navMock);
+
+		const wrapper = mountLogin();
+		await wrapper.find('input[type="email"]').setValue("r@example.com");
+		await wrapper.find('input[type="password"]').setValue("secret123");
+		await wrapper.find("form").trigger("submit.prevent");
+		await flushPromises();
+
+		expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(true);
+		const passkeyButton = wrapper.find('[data-testid="reader-passkey-login"]');
+		expect(passkeyButton.exists()).toBe(true);
+		await passkeyButton.trigger("click");
+		await vi.waitFor(() => expect(navMock).toHaveBeenCalledWith("/bookmarks", { replace: true }));
+		expect(login2FAPasskeyMock).toHaveBeenCalledWith("mfa-xyz");
+		vi.unstubAllGlobals();
+	});
+
+	it("shows only the passkey action for passkey-only 2FA readers", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		loginMock.mockResolvedValue({
+			...challenge,
+			passkey_available: true,
+			totp_available: false,
+		});
+		const wrapper = mountLogin();
+		await wrapper.find('input[type="email"]').setValue("r@example.com");
+		await wrapper.find('input[type="password"]').setValue("secret123");
+		await wrapper.find("form").trigger("submit.prevent");
+		await flushPromises();
+
+		expect(wrapper.find('input[autocomplete="one-time-code"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="reader-passkey-login"]').exists()).toBe(true);
+		vi.unstubAllGlobals();
+	});
+
+	it("shows the localized cancelled line when passkey verification is dismissed", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		loginMock.mockResolvedValue({
+			...challenge,
+			passkey_available: true,
+			totp_available: true,
+		});
+		login2FAPasskeyMock.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
+		const wrapper = mountLogin();
+		await wrapper.find('input[type="email"]').setValue("r@example.com");
+		await wrapper.find('input[type="password"]').setValue("secret123");
+		await wrapper.find("form").trigger("submit.prevent");
+		await flushPromises();
+
+		await wrapper.find('[data-testid="reader-passkey-login"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("已取消 Passkey 验证。");
 		vi.unstubAllGlobals();
 	});
 });

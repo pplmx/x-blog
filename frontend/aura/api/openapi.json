@@ -8273,6 +8273,11 @@
             ],
             "title": "Mfa Token"
           },
+          "passkey_available": {
+            "default": false,
+            "title": "Passkey Available",
+            "type": "boolean"
+          },
           "reader": {
             "anyOf": [
               {
@@ -8293,6 +8298,11 @@
               }
             ],
             "title": "Token Type"
+          },
+          "totp_available": {
+            "default": false,
+            "title": "Totp Available",
+            "type": "boolean"
           },
           "two_factor_required": {
             "default": false,
@@ -8331,6 +8341,170 @@
           "display_name"
         ],
         "title": "ReaderMentionSuggestion",
+        "type": "object"
+      },
+      "ReaderPasskeyChallengeResponse": {
+        "properties": {
+          "challenge_id": {
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "options"
+        ],
+        "title": "ReaderPasskeyChallengeResponse",
+        "type": "object"
+      },
+      "ReaderPasskeyCredentialView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "transports": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Transports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at"
+        ],
+        "title": "ReaderPasskeyCredentialView",
+        "type": "object"
+      },
+      "ReaderPasskeyDeleteRequest": {
+        "properties": {
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "title": "ReaderPasskeyDeleteRequest",
+        "type": "object"
+      },
+      "ReaderPasskeyLogin2FAOptions": {
+        "properties": {
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token"
+        ],
+        "title": "ReaderPasskeyLogin2FAOptions",
+        "type": "object"
+      },
+      "ReaderPasskeyLogin2FAVerify": {
+        "properties": {
+          "challenge_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          },
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "challenge_id",
+          "credential"
+        ],
+        "title": "ReaderPasskeyLogin2FAVerify",
+        "type": "object"
+      },
+      "ReaderPasskeyRegistrationOptionsRequest": {
+        "properties": {
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "title": "ReaderPasskeyRegistrationOptionsRequest",
+        "type": "object"
+      },
+      "ReaderPasskeyRegistrationVerify": {
+        "properties": {
+          "challenge_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "name",
+          "credential"
+        ],
+        "title": "ReaderPasskeyRegistrationVerify",
         "type": "object"
       },
       "ReaderPasswordChange": {
@@ -19774,6 +19948,90 @@
         ]
       }
     },
+    "/api/reader/login/2fa/passkey/options": {
+      "post": {
+        "description": "Issue an assertion challenge for the reader named by a valid mfa_token.",
+        "operationId": "reader_login_passkey_options_api_reader_login_2fa_passkey_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyLogin2FAOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderPasskeyChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reader Login Passkey Options",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/login/2fa/passkey/verify": {
+      "post": {
+        "description": "Exchange a valid mfa_token + passkey assertion for a reader session.",
+        "operationId": "reader_login_passkey_verify_api_reader_login_2fa_passkey_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyLogin2FAVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderLoginResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reader Login Passkey Verify",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
     "/api/reader/me": {
       "get": {
         "description": "Return the authenticated reader's own profile.",
@@ -22698,6 +22956,181 @@
         "summary": "Mark Notification Read",
         "tags": [
           "reader"
+        ]
+      }
+    },
+    "/api/reader/me/passkeys": {
+      "get": {
+        "operationId": "list_reader_passkeys_api_reader_me_passkeys_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReaderPasskeyCredentialView"
+                  },
+                  "title": "Response List Reader Passkeys Api Reader Me Passkeys Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Reader Passkeys",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/me/passkeys/register/options": {
+      "post": {
+        "description": "Begin passkey enrollment after proving the account password.",
+        "operationId": "reader_register_options_api_reader_me_passkeys_register_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyRegistrationOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderPasskeyChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reader Register Options",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/me/passkeys/register/verify": {
+      "post": {
+        "operationId": "reader_register_verify_api_reader_me_passkeys_register_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyRegistrationVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderPasskeyCredentialView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reader Register Verify",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/me/passkeys/{passkey_id}": {
+      "delete": {
+        "operationId": "reader_delete_passkey_api_reader_me_passkeys__passkey_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "passkey_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Passkey Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reader Delete Passkey",
+        "tags": [
+          "reader-passkeys"
         ]
       }
     },

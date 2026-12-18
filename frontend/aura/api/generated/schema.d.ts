@@ -2812,6 +2812,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/login/2fa/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reader Login Passkey Options
+         * @description Issue an assertion challenge for the reader named by a valid mfa_token.
+         */
+        post: operations["reader_login_passkey_options_api_reader_login_2fa_passkey_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/login/2fa/passkey/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reader Login Passkey Verify
+         * @description Exchange a valid mfa_token + passkey assertion for a reader session.
+         */
+        post: operations["reader_login_passkey_verify_api_reader_login_2fa_passkey_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/me": {
         parameters: {
             query?: never;
@@ -3968,6 +4008,77 @@ export interface paths {
          */
         post: operations["mark_notification_read_api_reader_me_notifications__notification_id__read_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reader Passkeys */
+        get: operations["list_reader_passkeys_api_reader_me_passkeys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/passkeys/register/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reader Register Options
+         * @description Begin passkey enrollment after proving the account password.
+         */
+        post: operations["reader_register_options_api_reader_me_passkeys_register_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/passkeys/register/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reader Register Verify */
+        post: operations["reader_register_verify_api_reader_me_passkeys_register_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/passkeys/{passkey_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Reader Delete Passkey */
+        delete: operations["reader_delete_passkey_api_reader_me_passkeys__passkey_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8808,9 +8919,19 @@ export interface components {
             access_token?: string | null;
             /** Mfa Token */
             mfa_token?: string | null;
+            /**
+             * Passkey Available
+             * @default false
+             */
+            passkey_available: boolean;
             reader?: components["schemas"]["ReaderProfile"] | null;
             /** Token Type */
             token_type?: string | null;
+            /**
+             * Totp Available
+             * @default false
+             */
+            totp_available: boolean;
             /**
              * Two Factor Required
              * @default false
@@ -8828,6 +8949,71 @@ export interface components {
             display_name: string;
             /** Id */
             id: number;
+        };
+        /** ReaderPasskeyChallengeResponse */
+        ReaderPasskeyChallengeResponse: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReaderPasskeyCredentialView */
+        ReaderPasskeyCredentialView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Transports
+             * @default []
+             */
+            transports: string[];
+        };
+        /** ReaderPasskeyDeleteRequest */
+        ReaderPasskeyDeleteRequest: {
+            /** Current Password */
+            current_password: string;
+        };
+        /** ReaderPasskeyLogin2FAOptions */
+        ReaderPasskeyLogin2FAOptions: {
+            /** Mfa Token */
+            mfa_token: string;
+        };
+        /** ReaderPasskeyLogin2FAVerify */
+        ReaderPasskeyLogin2FAVerify: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
+            /** Mfa Token */
+            mfa_token: string;
+        };
+        /** ReaderPasskeyRegistrationOptionsRequest */
+        ReaderPasskeyRegistrationOptionsRequest: {
+            /** Current Password */
+            current_password: string;
+        };
+        /** ReaderPasskeyRegistrationVerify */
+        ReaderPasskeyRegistrationVerify: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
         };
         /**
          * ReaderPasswordChange
@@ -15281,6 +15467,72 @@ export interface operations {
             };
         };
     };
+    reader_login_passkey_options_api_reader_login_2fa_passkey_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyLogin2FAOptions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_login_passkey_verify_api_reader_login_2fa_passkey_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyLogin2FAVerify"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderLoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     me_api_reader_me_get: {
         parameters: {
             query?: never;
@@ -17095,6 +17347,125 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationItem"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reader_passkeys_api_reader_me_passkeys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyCredentialView"][];
+                };
+            };
+        };
+    };
+    reader_register_options_api_reader_me_passkeys_register_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyRegistrationOptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_register_verify_api_reader_me_passkeys_register_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyRegistrationVerify"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyCredentialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_delete_passkey_api_reader_me_passkeys__passkey_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

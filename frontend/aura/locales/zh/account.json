@@ -183,6 +183,32 @@
 			"regenerate": "生成新恢复码",
 			"regenerateHint": "请输入当前密码和有效的验证器/恢复码。旧的恢复码将立即失效。",
 			"regenerateFailed": "无法重新生成恢复码，请检查密码和验证码。"
+		},
+		"passkeys": {
+			"title": "Passkey",
+			"note": "使用本设备或密码管理器中的 Passkey 作为登录时的第二因素，替代验证器验证码。登录时仍需要先输入密码。",
+			"loading": "正在加载 Passkey…",
+			"empty": "还没有注册 Passkey。",
+			"unsupported": "当前浏览器不支持 Passkey。",
+			"nameLabel": "Passkey 名称",
+			"namePlaceholder": "例如：笔记本或 YubiKey",
+			"passwordLabel": "当前密码",
+			"passwordHint": "添加或移除 Passkey 需要验证当前密码，防止仅凭被盗的会话修改你的验证方式。",
+			"add": "添加 Passkey",
+			"adding": "正在添加 Passkey…",
+			"added": "Passkey 已添加。",
+			"delete": "移除",
+			"deleteConfirm": "移除 Passkey「{name}」？你仍然可以使用密码和其他验证方式登录。",
+			"deleted": "Passkey 已移除。",
+			"passwordRequired": "请先输入当前密码。",
+			"wrongPassword": "当前密码不正确。",
+			"created": "添加时间",
+			"lastUsed": "最近使用",
+			"neverUsed": "从未使用",
+			"cancelled": "已取消 Passkey 操作。",
+			"addFailed": "添加 Passkey 失败，请重试。",
+			"deleteFailed": "移除 Passkey 失败，请重试。",
+			"loadFailed": "加载 Passkey 失败，请重试。"
 		}
 	}
 }

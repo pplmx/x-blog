@@ -1,0 +1,208 @@
+"""Reader passkey management and passkey-as-second-factor login endpoints."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import auth, models
+from app.database import get_db
+from app.limiter import RATE_LIMIT_AUTH, limiter
+from app.repositories._base import utc_now_naive
+from app.routers.reader import ReaderLoginResponse, ReaderProfile
+from app.schemas import IdInt, NonNulStr
+from app.services import passkeys as passkey_service
+from app.services.passkeys import PasskeyError
+
+router = APIRouter(prefix="/api/reader", tags=["reader-passkeys"])
+
+CurrentReader = Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)]
+
+
+class ReaderPasskeyCredentialView(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+    transports: list[str] = []
+
+    @classmethod
+    def from_credential(cls, row: models.ReaderPasskeyCredential) -> ReaderPasskeyCredentialView:
+        transports = [item for item in (row.transports or "").split(",") if item]
+        return cls(
+            id=row.id,
+            name=row.name,
+            created_at=row.created_at,
+            last_used_at=row.last_used_at,
+            transports=transports,
+        )
+
+
+class ReaderPasskeyChallengeResponse(BaseModel):
+    challenge_id: str
+    options: dict[str, Any]
+
+
+class ReaderPasskeyRegistrationOptionsRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+
+
+class ReaderPasskeyRegistrationVerify(BaseModel):
+    challenge_id: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
+    name: Annotated[str, Field(min_length=1, max_length=100)]
+    credential: dict[str, Any]
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class ReaderPasskeyDeleteRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+
+
+class ReaderPasskeyLogin2FAOptions(BaseModel):
+    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
+
+
+class ReaderPasskeyLogin2FAVerify(BaseModel):
+    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
+    challenge_id: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
+    credential: dict[str, Any]
+
+
+def _require_current_password(reader: auth.ReaderAccount, password: str) -> None:
+    if not auth.verify_password(password, reader.password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect current password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+def _invalid_second_factor() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired login attempt",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+@router.get("/me/passkeys", response_model=list[ReaderPasskeyCredentialView])
+async def list_reader_passkeys(
+    current_reader: CurrentReader,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    rows = await passkey_service.reader_list_credentials(db, current_reader.id)
+    return [ReaderPasskeyCredentialView.from_credential(row) for row in rows]
+
+
+@router.post("/me/passkeys/register/options", response_model=ReaderPasskeyChallengeResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_register_options(
+    request: Request,  # noqa: ARG001
+    payload: ReaderPasskeyRegistrationOptionsRequest,
+    current_reader: CurrentReader,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Begin passkey enrollment after proving the account password."""
+    _require_current_password(current_reader, payload.current_password)
+    try:
+        challenge_id, options = await passkey_service.reader_begin_registration(db, current_reader)
+    except PasskeyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return {"challenge_id": challenge_id, "options": options}
+
+
+@router.post(
+    "/me/passkeys/register/verify",
+    response_model=ReaderPasskeyCredentialView,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_register_verify(
+    request: Request,  # noqa: ARG001
+    payload: ReaderPasskeyRegistrationVerify,
+    current_reader: CurrentReader,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        row = await passkey_service.reader_finish_registration(
+            db,
+            current_reader,
+            challenge_id=payload.challenge_id,
+            name=payload.name,
+            credential=payload.credential,
+        )
+    except PasskeyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return ReaderPasskeyCredentialView.from_credential(row)
+
+
+@router.delete("/me/passkeys/{passkey_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_delete_passkey(
+    request: Request,  # noqa: ARG001
+    passkey_id: IdInt,
+    payload: ReaderPasskeyDeleteRequest,
+    current_reader: CurrentReader,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    _require_current_password(current_reader, payload.current_password)
+    row = await passkey_service.reader_delete_credential(db, current_reader.id, passkey_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Passkey not found")
+
+
+@router.post("/login/2fa/passkey/options", response_model=ReaderPasskeyChallengeResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_login_passkey_options(
+    request: Request,  # noqa: ARG001
+    payload: ReaderPasskeyLogin2FAOptions,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Issue an assertion challenge for the reader named by a valid mfa_token."""
+    reader = await auth.get_reader_for_2fa(payload.mfa_token, db, require_totp=False)
+    if reader is None or not await passkey_service.reader_has_credentials(db, reader.id):
+        raise _invalid_second_factor()
+    try:
+        challenge_id, options = await passkey_service.reader_begin_second_factor(db, reader)
+    except PasskeyError as exc:
+        raise _invalid_second_factor() from exc
+    return {"challenge_id": challenge_id, "options": options}
+
+
+@router.post("/login/2fa/passkey/verify", response_model=ReaderLoginResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_login_passkey_verify(
+    request: Request,  # noqa: ARG001
+    payload: ReaderPasskeyLogin2FAVerify,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Exchange a valid mfa_token + passkey assertion for a reader session."""
+    reader = await auth.get_reader_for_2fa(payload.mfa_token, db, require_totp=False)
+    if reader is None:
+        raise _invalid_second_factor()
+    try:
+        await passkey_service.reader_finish_second_factor(
+            db,
+            reader,
+            challenge_id=payload.challenge_id,
+            credential=payload.credential,
+        )
+    except PasskeyError as exc:
+        raise _invalid_second_factor() from exc
+    reader.last_login_at = utc_now_naive()
+    await db.commit()
+    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "reader": ReaderProfile.model_validate(reader),
+        "two_factor_required": False,
+    }

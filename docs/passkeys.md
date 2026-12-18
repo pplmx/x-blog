@@ -1,8 +1,12 @@
-# Admin passkeys（WebAuthn）
+# Passkeys（WebAuthn）
 
-管理员可以使用 Passkey 免密码登录后台，同时保留密码 + TOTP / 恢复码作为回退路径。实现位置：`app/services/passkeys.py`、`app/routers/admin_passkeys.py`、`frontend/aura/app/pages/admin/login.vue`、`frontend/aura/app/pages/admin/security.vue`。
+管理员可以使用 Passkey 免密码登录后台；读者可以注册 Passkey 作为 TOTP 之外的第二因素
+（仍先验证密码）。两类账号的凭据与 challenge 表隔离，密码 + TOTP / 恢复码仍是管理员的
+回退路径。实现位置：`app/services/passkeys.py`、`app/routers/admin_passkeys.py`、
+`app/routers/reader_passkeys.py`、`frontend/aura/composables/usePasskeys.ts`、
+`frontend/aura/composables/useReaderPasskeys.ts`。
 
-## 流程与契约
+## 管理员流程与契约
 
 - **注册**（需已登录管理员）：`POST /api/admin/passkeys/register/options` → 浏览器
   `navigator.credentials.create()` → `POST /api/admin/passkeys/register/verify`。
@@ -17,15 +21,38 @@
   （`admin_passkey.register` / `admin_passkey.delete`）。
 - 密码 + TOTP 流程不变，删除所有 Passkey 也不会锁死后台。
 
+## 读者流程与契约
+
+- **注册**（需已登录读者 + 当前密码）：`POST /api/reader/me/passkeys/register/options`
+  先校验 `current_password`；验证通过后返回 WebAuthn 注册选项，再经
+  `POST /api/reader/me/passkeys/register/verify` 保存凭据。`GET
+  /api/reader/me/passkeys` 只列出自己的凭据；`DELETE /api/reader/me/passkeys/{id}`
+  需要请求体 `{current_password}`，防止仅凭被盗会话修改验证因素。
+- **密码 + Passkey 第二因素登录**：`POST /api/reader/login` 在读者启用了 TOTP 或至少
+  注册了一个 Passkey 时返回 `two_factor_required=true` 与短时效 `mfa_token`，并附带
+  `totp_available` / `passkey_available` 告知前端可用方式：
+    - TOTP / 恢复码：`POST /api/reader/login/2fa`（保持原契约，要求 TOTP 已启用）。
+    - Passkey：`POST /api/reader/login/2fa/passkey/options`（body `{mfa_token}`）返回绑定
+      该读者的断言 challenge（`allowCredentials` 仅含本人凭据），再经
+      `POST /api/reader/login/2fa/passkey/verify` 提交 `{mfa_token, challenge_id,
+      credential}` 换取 reader JWT 与 profile。
+- `mfa_token` 仍然绑定 reader 受众、`token_version` 与短有效期；改密码/重置密码/停用账号
+  后失效。只注册了 Passkey、未启用 TOTP 的读者会被要求完成 Passkey 第二因素，不能走
+  TOTP 端点；两者都启用时任一方式均可完成登录。
+- 删除账号会同步删除 `reader_passkey_credentials` 与 `reader_passkey_challenges`。
+
 ## 安全边界
 
-- challenge 存于 `admin_passkey_challenges` 表，5 分钟过期、一次性消费；消费
-  发生在验证之前（失败尝试也会烧掉 challenge），并区分 `register` /
-  `authenticate` 用途与所属管理员。
+- challenge 分别存于 `admin_passkey_challenges` / `reader_passkey_challenges` 表，5 分钟
+  过期、一次性消费；消费发生在验证之前（失败尝试也会烧掉 challenge），并区分
+  `register` / `authenticate` / `login_2fa` 用途与所属用户。
 - 校验 RP ID / Origin / UP / UV / 签名与 sign count；sign count 回退会按库行为
-  拒绝（防止克隆凭据重放）。
-- 凭据表按管理员 `user_id` 隔离；删除管理员账号会同步清除其凭据与 challenge。
-- 登录接口使用 `RATE_LIMIT_AUTH`，注册/删除使用 `RATE_LIMIT_WRITE`。
+  拒绝（防止克隆凭据重放）。读者第二因素的 `credential_id` 查询按 `reader_id` 限定，
+  跨账号凭据无法通过验证，所有登录失败返回同一个 401。
+- 凭据表按管理员 `user_id` / 读者 `reader_id` 隔离；删除账号会同步清除对应凭据与
+  challenge。
+- 管理端登录接口使用 `RATE_LIMIT_AUTH`，注册/删除使用 `RATE_LIMIT_WRITE`；读者
+  passkey 管理与第二因素接口使用 `RATE_LIMIT_AUTH`。
 
 ## 配置
 
@@ -43,7 +70,12 @@ WEBAUTHN_RP_NAME=X-Blog  # 可选，默认 SITE_TITLE
 
 ## 验证
 
-- 后端：`tests/test_passkeys.py` 使用虚拟 authenticator 覆盖注册、排除已有
-  凭据、登录、replay/过期/origin 校验、跨管理员隔离和删除账号清理。
+- 后端：`tests/test_passkeys.py` 与 `tests/test_reader_passkeys.py` 使用虚拟
+  authenticator 覆盖注册、排除已有凭据、登录、replay/过期/origin 校验、跨账号隔离、
+  TOTP/Passkey 共存与删除账号清理。
 - 前端：`tests/composables/usePasskeys.spec.ts`、
-  `tests/admin/passkey-login.spec.ts`、`tests/admin/security.spec.ts`。
+  `tests/composables/useReaderPasskeys.spec.ts`、`tests/api/reader/passkeys.spec.ts`、
+  `tests/admin/passkey-login.spec.ts`、`tests/admin/security.spec.ts`、
+  `tests/pages/login.spec.ts`、`tests/pages/account.spec.ts`。
+- E2E：`e2e/passkeys.spec.ts` 覆盖管理员 Passkey 注册 + 免密登录，以及读者 Passkey
+  注册 + 密码后的 Passkey 第二因素登录。

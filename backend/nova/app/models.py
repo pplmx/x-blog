@@ -1352,6 +1352,46 @@ class AdminPasskeyChallenge(Base):
     )
 
 
+class ReaderPasskeyCredential(Base):
+    """WebAuthn credential registered by a reader as an alternative second factor."""
+
+    __tablename__ = "reader_passkey_credentials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    reader_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    credential_id: Mapped[str] = mapped_column(String(1024), unique=True, nullable=False, index=True)
+    public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    sign_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    transports: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    device_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    backed_up: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ReaderPasskeyChallenge(Base):
+    """Short-lived single-use WebAuthn challenge for a reader ceremony."""
+
+    __tablename__ = "reader_passkey_challenges"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(20), nullable=False)
+    reader_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    challenge: Mapped[str] = mapped_column(String(255), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+
 class AuditLog(Base):
     """Persistent admin audit trail for security-sensitive mutations.
 

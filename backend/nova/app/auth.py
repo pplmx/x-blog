@@ -411,13 +411,20 @@ async def get_admin_for_2fa(token: str, db: AsyncSession) -> User | None:
     return user
 
 
-async def get_reader_for_2fa(token: str, db: AsyncSession) -> ReaderAccount | None:
+async def get_reader_for_2fa(
+    token: str,
+    db: AsyncSession,
+    *,
+    require_totp: bool = True,
+) -> ReaderAccount | None:
     """Resolve the reader a valid 2FA challenge token names, else None.
 
     Mirrors ``get_reader_for_password_reset``: the audience must be the 2FA
     audience, ``ver`` must equal the reader's current ``token_version``, and the
     account must be active — the same invariants that keep every other token
-    kind from crossing into a different purpose.
+    kind from crossing into a different purpose. ``require_totp`` guards the
+    TOTP exchange; the passkey second-factor endpoints pass ``False`` because a
+    reader may enroll passkeys without enabling TOTP.
     """
     payload = _decode_payload(token, audience=READER_2FA_AUDIENCE)
     if payload is None or payload.get("aud") != READER_2FA_AUDIENCE:
@@ -427,16 +434,12 @@ async def get_reader_for_2fa(token: str, db: AsyncSession) -> ReaderAccount | No
         return None
     token_version = payload.get("ver")
     reader = (await db.execute(select(ReaderAccount).where(ReaderAccount.id == reader_id))).scalar_one_or_none()
-    # `two_factor_enabled` is re-checked as defense-in-depth: a challenge issued
-    # while the reader had 2FA on must not resolve for a reader who has since
-    # turned it off (the secret transition also fails closed, but the flag makes
-    # the invariant explicit). (security review)
-    if (
-        reader is None
-        or reader.two_factor_enabled is False
-        or token_version != (reader.token_version or 0)
-        or reader.is_active is False
-    ):
+    # `two_factor_enabled` is re-checked as defense-in-depth for the TOTP path:
+    # a challenge issued while the reader had TOTP on must not resolve for a
+    # reader who has since turned it off. (security review)
+    if reader is None or token_version != (reader.token_version or 0) or reader.is_active is False:
+        return None
+    if require_totp and reader.two_factor_enabled is False:
         return None
     return reader
 

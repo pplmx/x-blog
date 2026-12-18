@@ -94,6 +94,11 @@ const mockUnfollowReaderTag = vi.fn();
 const mockSetTagFollowNotify = vi.fn();
 const mockFetchMyPostSubscriptions = vi.fn();
 const mockUnsubscribeFromPostThread = vi.fn();
+const mockGetReaderPasskeys = vi.fn();
+const mockDeleteReaderPasskey = vi.fn();
+const mockRegisterReaderPasskey = vi.fn();
+const mockPasskeysSupported = vi.fn(() => false);
+const mockIsPasskeyCancellation = vi.fn(() => false);
 
 vi.mock("~~/api/reader/follows", () => ({
 	getReaderSeriesFollows: mockFetchReaderSeriesFollows,
@@ -149,6 +154,17 @@ vi.mock("~~/api/reader/subscriptions", () => ({
 vi.mock("~~/api/public/taxonomy", () => ({
 	getCategories: mockFetchCategories,
 }));
+vi.mock("~~/api/reader/passkeys", () => ({
+	getReaderPasskeys: mockGetReaderPasskeys,
+	deleteReaderPasskey: mockDeleteReaderPasskey,
+}));
+vi.mock("~~/composables/usePasskeys", () => ({
+	passkeysSupported: mockPasskeysSupported,
+	isPasskeyCancellation: mockIsPasskeyCancellation,
+}));
+vi.mock("~~/composables/useReaderPasskeys", () => ({
+	registerReaderPasskey: mockRegisterReaderPasskey,
+}));
 
 const stubs = {
 	Icon: { template: '<svg class="icon-stub" />' },
@@ -193,9 +209,81 @@ afterEach(() => {
 	vi.clearAllMocks();
 	isAuthenticated.value = false;
 	reader.value = null;
+	mockPasskeysSupported.mockReturnValue(false);
+	mockGetReaderPasskeys.mockResolvedValue([]);
+	mockIsPasskeyCancellation.mockReturnValue(false);
 });
 
 describe("Account settings page", () => {
+	it("lists reader passkeys and registers/removes one with password proof", async () => {
+		isAuthenticated.value = true;
+		mockPasskeysSupported.mockReturnValue(true);
+		mockGetReaderPasskeys
+			.mockResolvedValueOnce([
+				{
+					id: 3,
+					name: "Phone",
+					created_at: "2026-01-02T03:04:05",
+					last_used_at: null,
+					transports: ["internal"],
+				},
+			])
+			.mockResolvedValueOnce([
+				{
+					id: 3,
+					name: "Phone",
+					created_at: "2026-01-02T03:04:05",
+					last_used_at: null,
+					transports: ["internal"],
+				},
+				{
+					id: 4,
+					name: "Laptop",
+					created_at: "2026-01-03T03:04:05",
+					last_used_at: null,
+					transports: ["internal"],
+				},
+			])
+			.mockResolvedValueOnce([
+				{
+					id: 4,
+					name: "Laptop",
+					created_at: "2026-01-03T03:04:05",
+					last_used_at: null,
+					transports: ["internal"],
+				},
+			]);
+		mockRegisterReaderPasskey.mockResolvedValue({
+			id: 4,
+			name: "Laptop",
+			created_at: "2026-01-03T03:04:05",
+			last_used_at: null,
+			transports: ["internal"],
+		});
+		mockDeleteReaderPasskey.mockResolvedValue(undefined);
+		const confirmMock = vi.fn().mockReturnValue(true);
+		Object.defineProperty(window, "confirm", { value: confirmMock, configurable: true });
+
+		const wrapper = await mountPage();
+		const section = sectionByText(wrapper, "Passkey");
+		expect(section.text()).toContain("Phone");
+		const passwordInput = section.find('input[type="password"]');
+		await passwordInput.setValue("readerpass123");
+		await section.find('input[type="text"]').setValue("Laptop");
+		await section.find("form").trigger("submit.prevent");
+		await flushPromises();
+		expect(mockRegisterReaderPasskey).toHaveBeenCalledWith("Laptop", "readerpass123");
+		expect(section.text()).toContain("Passkey 已添加。");
+
+		// Delete with the re-entered password and confirmation.
+		await section.find('input[type="password"]').setValue("readerpass123");
+		const remove = section.findAll("button").find((button) => button.text() === "移除");
+		await remove!.trigger("click");
+		await flushPromises();
+		expect(mockDeleteReaderPasskey).toHaveBeenCalledWith(3, "readerpass123");
+		Reflect.deleteProperty(window, "confirm");
+	});
+
 	it("shows a sign-in prompt when logged out", async () => {
 		const wrapper = await mountPage();
 		expect(wrapper.text()).toContain("登录后可以管理你的账号设置");

@@ -43,6 +43,10 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     await db.execute(delete(models.CommentSubscription).where(models.CommentSubscription.reader_id == reader_id))
     await db.execute(delete(models.PushSubscription).where(models.PushSubscription.reader_id == reader_id))
     await db.execute(delete(models.ReaderNotification).where(models.ReaderNotification.reader_id == reader_id))
+    await db.execute(
+        delete(models.ReaderPasskeyCredential).where(models.ReaderPasskeyCredential.reader_id == reader_id)
+    )
+    await db.execute(delete(models.ReaderPasskeyChallenge).where(models.ReaderPasskeyChallenge.reader_id == reader_id))
     # Account-private rows the old deletion missed (backend deep-dive): category/
     # tag/series follows, bookmark folders, reading history, notification prefs,
     # post likes, author follows, and both directions of reader-to-reader

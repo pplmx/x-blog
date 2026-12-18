@@ -39,7 +39,7 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 **Identity & privacy**
 
 - Reader accounts with **2FA (TOTP)**, password reset, email change, and GDPR-style data export
-- Admin **passkeys (WebAuthn)** for passwordless sign-in, alongside password + TOTP fallback
+- **Passkeys (WebAuthn)**: passwordless admin sign-in plus reader passkeys as a second factor, with password/TOTP fallback
 - Public reader profiles, avatars, bios, opt-in public liked/saved lists, and reader blocks
 
 **Admin, search & SEO**

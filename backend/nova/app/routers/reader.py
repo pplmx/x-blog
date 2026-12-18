@@ -33,6 +33,7 @@ from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER,
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS, _notify_comment_approved
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
+from app.services import passkeys as passkey_service
 from app.services import reader as reader_service
 from app.services.reader import _delete_avatar_file
 
@@ -104,6 +105,10 @@ class ReaderLoginResponse(BaseModel):
     reader: ReaderProfile | None = None
     two_factor_required: bool = False
     mfa_token: str | None = None
+    # Which second-factor methods the reader can complete after the password
+    # step. Additive fields; older clients ignore them.
+    totp_available: bool = False
+    passkey_available: bool = False
 
 
 class ReaderLogin2FA(BaseModel):
@@ -760,10 +765,14 @@ async def login(
         )
     # Operator-deactivated accounts cannot sign in again.
     _reject_inactive(reader)
-    if reader.two_factor_enabled:
+    totp_available = bool(reader.two_factor_enabled)
+    passkey_available = await passkey_service.reader_has_credentials(db, reader.id)
+    if totp_available or passkey_available:
         return {
             "two_factor_required": True,
             "mfa_token": auth.create_reader_2fa_token(reader.id, token_version=reader.token_version or 0),
+            "totp_available": totp_available,
+            "passkey_available": passkey_available,
         }
     reader.last_login_at = reader_service.utc_now_naive()
     await db.commit()

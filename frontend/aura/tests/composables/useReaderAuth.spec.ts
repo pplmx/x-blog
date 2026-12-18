@@ -7,7 +7,21 @@ const readerLogin2FAMock = vi.fn();
 const readerRegisterMock = vi.fn();
 const completeEmailChangeMock = vi.fn();
 const confirmPasswordResetMock = vi.fn();
+const beginPasskeyLoginMock = vi.fn();
+const verifyPasskeyLoginMock = vi.fn();
+const getPasskeyAssertionMock = vi.fn();
 
+vi.mock("~~/api/reader/passkeys", () => ({
+	beginReaderPasskeyLogin2FA: beginPasskeyLoginMock,
+	verifyReaderPasskeyLogin2FA: verifyPasskeyLoginMock,
+}));
+vi.mock("~~/composables/usePasskeys", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../composables/usePasskeys")>();
+	return {
+		...actual,
+		getPasskeyAssertion: getPasskeyAssertionMock,
+	};
+});
 vi.mock("~~/api/reader/auth", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../../api/reader/auth")>();
 	return {
@@ -38,6 +52,9 @@ beforeEach(() => {
 	readerRegisterMock.mockReset();
 	completeEmailChangeMock.mockReset();
 	confirmPasswordResetMock.mockReset();
+	beginPasskeyLoginMock.mockReset();
+	verifyPasskeyLoginMock.mockReset();
+	getPasskeyAssertionMock.mockReset();
 });
 
 afterEach(() => {
@@ -121,6 +138,48 @@ describe("useReaderAuth", () => {
 		localStorage.setItem("reader_token", "saved.jwt.token");
 		const { isAuthenticated } = useReaderAuth();
 		expect(isAuthenticated.value).toBe(true);
+	});
+
+	it("login2FAPasskey obtains assertions and stores the returned session", async () => {
+		beginPasskeyLoginMock.mockResolvedValue({
+			challenge_id: "challenge-1",
+			options: { challenge: "AQID", rpId: "example.test" },
+		});
+		getPasskeyAssertionMock.mockResolvedValue({ id: "cred", response: {} });
+		verifyPasskeyLoginMock.mockResolvedValue(session);
+		const { login2FAPasskey, isAuthenticated } = useReaderAuth();
+
+		const result = await login2FAPasskey("mfa-token");
+
+		expect(result.access_token).toBe("reader.jwt.token");
+		expect(beginPasskeyLoginMock).toHaveBeenCalledWith("mfa-token");
+		expect(getPasskeyAssertionMock).toHaveBeenCalledWith({
+			challenge: "AQID",
+			rpId: "example.test",
+		});
+		expect(verifyPasskeyLoginMock).toHaveBeenCalledWith("mfa-token", "challenge-1", {
+			id: "cred",
+			response: {},
+		});
+		expect(isAuthenticated.value).toBe(true);
+		expect(localStorage.getItem("reader_token")).toBe("reader.jwt.token");
+	});
+
+	it("login2FAPasskey rethrows browser cancellation so the page can localize it", async () => {
+		beginPasskeyLoginMock.mockResolvedValue({ challenge_id: "c", options: {} });
+		getPasskeyAssertionMock.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
+		const { login2FAPasskey } = useReaderAuth();
+		await expect(login2FAPasskey("mfa-token")).rejects.toMatchObject({ name: "NotAllowedError" });
+	});
+
+	it("login2FAPasskey preserves API status codes", async () => {
+		beginPasskeyLoginMock.mockResolvedValue({ challenge_id: "c", options: {} });
+		getPasskeyAssertionMock.mockResolvedValue({ id: "cred" });
+		verifyPasskeyLoginMock.mockRejectedValue(
+			Object.assign(new Error("Invalid or expired login attempt"), { statusCode: 401 }),
+		);
+		const { login2FAPasskey } = useReaderAuth();
+		await expect(login2FAPasskey("mfa-token")).rejects.toMatchObject({ statusCode: 401 });
 	});
 
 	it("login falls back to 'Login failed' when the API sends no token and no error message", async () => {

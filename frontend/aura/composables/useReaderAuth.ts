@@ -161,6 +161,37 @@ export function useReaderAuth() {
 		return data.value;
 	};
 
+	/** Complete a 2FA login with a passkey assertion instead of a TOTP code. */
+	const login2FAPasskey = async (mfaToken: string): Promise<ReaderLoginResponse> => {
+		const { beginReaderPasskeyLogin2FA, verifyReaderPasskeyLogin2FA } =
+			await import("~~/api/reader/passkeys");
+		const { getPasskeyAssertion } = await import("~~/composables/usePasskeys");
+		try {
+			const { challenge_id, options } = await beginReaderPasskeyLogin2FA(mfaToken);
+			const credential = await getPasskeyAssertion(options);
+			const data = await verifyReaderPasskeyLogin2FA(mfaToken, challenge_id, credential);
+			if (!data.access_token) {
+				throw new Error("Login failed");
+			}
+			setSession(data);
+			return data;
+		} catch (err) {
+			// Preserve browser cancellations / unsupported errors so the login
+			// page can show the localized "cancelled" line instead of a generic
+			// network failure.
+			if (
+				err instanceof Error &&
+				(err.name === "NotAllowedError" ||
+					err.name === "AbortError" ||
+					err.message === "PASSKEY_CANCELLED" ||
+					err.message === "PASSKEYS_UNSUPPORTED")
+			) {
+				throw err;
+			}
+			throw toAuthError(err, "Login failed");
+		}
+	};
+
 	const register = async (
 		email: string,
 		password: string,
@@ -234,7 +265,7 @@ export function useReaderAuth() {
 	 * after a password change returns a fresh token whose version supersedes
 	 * the stored one. Login/register use setSession.
 	 */
-	const updateToken = (session: ReaderLoginResponse): void => {
+	const updateToken = (session: Pick<ReaderLoginResponse, "access_token" | "reader">): void => {
 		// Same completeness guard as setSession — a fresh rotated token is the
 		// only path here (password change / email confirm), which always has one.
 		if (!session.access_token || !session.reader) return;
@@ -255,6 +286,7 @@ export function useReaderAuth() {
 		reader,
 		login,
 		login2FA,
+		login2FAPasskey,
 		register,
 		resetPassword,
 		confirmEmailChange,

@@ -3,6 +3,7 @@
 import { ref } from "vue";
 
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
+import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 
 const readerAuth = useReaderAuth();
@@ -37,6 +38,9 @@ const isPending = ref(false);
 const twoFactorStep = ref(false);
 const mfaToken = ref("");
 const totpCode = ref("");
+const totpAvailable = ref(true);
+const passkeyAvailable = ref(false);
+const passkeyPending = ref(false);
 
 /** Map 401 to localized credentials/2FA text; other errors fall back to backend envelope or generic message. */
 function readerAuthErrorMessage(e: unknown): string {
@@ -106,6 +110,11 @@ async function handleSubmit() {
 			if (res?.two_factor_required && res.mfa_token) {
 				mfaToken.value = res.mfa_token;
 				twoFactorStep.value = true;
+				// Backward-compatible defaults: an older backend omits both flags
+				// (TOTP-only); only show passkey when explicitly advertised and
+				// supported by this browser.
+				totpAvailable.value = res.totp_available !== false;
+				passkeyAvailable.value = res.passkey_available === true && passkeysSupported();
 				return;
 			}
 		}
@@ -126,7 +135,7 @@ async function handleSubmit() {
 }
 
 async function handle2faSubmit() {
-	if (isPending.value) return;
+	if (isPending.value || passkeyPending.value) return;
 	if (!mfaToken.value || !totpCode.value) return;
 	error.value = null;
 	isPending.value = true;
@@ -143,6 +152,25 @@ async function handle2faSubmit() {
 	}
 }
 
+async function handlePasskey2fa() {
+	if (isPending.value || passkeyPending.value) return;
+	error.value = null;
+	passkeyPending.value = true;
+	try {
+		await readerAuth.login2FAPasskey(mfaToken.value);
+		await mergeLocalToCloud();
+		const { useLikeSync } = await import("~~/composables/useLikeSync");
+		await useLikeSync().mergeLocalToCloud();
+		navigateTo(redirectTarget.value, { replace: true });
+	} catch (e) {
+		error.value = isPasskeyCancellation(e)
+			? t("reader.login.errors.passkeyCancelled")
+			: readerAuthErrorMessage(e);
+	} finally {
+		passkeyPending.value = false;
+	}
+}
+
 // Back out of the code step to re-enter the password (a wrong code leaves the
 // challenge open server-side for a few minutes, but a fresh password submit
 // always issues a fresh challenge token).
@@ -150,6 +178,8 @@ function cancel2fa() {
 	twoFactorStep.value = false;
 	mfaToken.value = "";
 	totpCode.value = "";
+	totpAvailable.value = true;
+	passkeyAvailable.value = false;
 	error.value = null;
 }
 </script>
@@ -317,31 +347,9 @@ function cancel2fa() {
 				</button>
 			</form>
 
-			<!-- Second step for a 2FA-enabled reader: the
-           password was accepted; enter the authenticator's 6-digit code. -->
-			<form v-else @submit.prevent="handle2faSubmit" class="space-y-5">
-				<div>
-					<label
-						for="reader-totp-code"
-						class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-						>{{ t("reader.login.twoFactorCodeLabel") }}
-					</label>
-					<input
-						id="reader-totp-code"
-						v-model="totpCode"
-						type="text"
-						inputmode="numeric"
-						autocomplete="one-time-code"
-						maxlength="64"
-						:placeholder="t('reader.login.twoFactorCodePlaceholder')"
-						required
-						class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors text-center tracking-[0.5em] font-mono text-lg"
-					/>
-					<p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
-						{{ t("reader.login.twoFactorHint") }}
-					</p>
-				</div>
-
+			<!-- Second step for a 2FA reader: password accepted; either prove the
+           TOTP code or use a registered passkey. -->
+			<div v-else class="space-y-5">
 				<div
 					v-if="error"
 					role="alert"
@@ -350,27 +358,78 @@ function cancel2fa() {
 					<p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 				</div>
 
-				<button
-					type="submit"
-					:disabled="isPending || !totpCode"
-					class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
+				<form v-if="totpAvailable" @submit.prevent="handle2faSubmit" class="space-y-5">
+					<div>
+						<label
+							for="reader-totp-code"
+							class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+							>{{ t("reader.login.twoFactorCodeLabel") }}
+						</label>
+						<input
+							id="reader-totp-code"
+							v-model="totpCode"
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							maxlength="64"
+							:placeholder="t('reader.login.twoFactorCodePlaceholder')"
+							required
+							class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors text-center tracking-[0.5em] font-mono text-lg"
+						/>
+						<p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+							{{ t("reader.login.twoFactorHint") }}
+						</p>
+					</div>
+
+					<button
+						type="submit"
+						:disabled="isPending || passkeyPending || !totpCode"
+						class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
+					>
+						<span v-if="isPending" class="flex items-center justify-center gap-2">
+							<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+							{{ t("reader.login.verifying") }}
+						</span>
+						<span v-else>{{ t("reader.login.verify") }}</span>
+					</button>
+				</form>
+
+				<div
+					v-if="totpAvailable && passkeyAvailable"
+					class="flex items-center gap-3 text-xs text-gray-400"
 				>
-					<span v-if="isPending" class="flex items-center justify-center gap-2">
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+					{{ t("reader.login.or") }}
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+				</div>
+
+				<button
+					v-if="passkeyAvailable"
+					type="button"
+					data-testid="reader-passkey-login"
+					:disabled="isPending || passkeyPending"
+					class="w-full py-3 px-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					@click="handlePasskey2fa"
+				>
+					<span v-if="passkeyPending" class="flex items-center justify-center gap-2">
 						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-						{{ t("reader.login.verifying") }}
+						{{ t("reader.login.passkeyLoggingIn") }}
 					</span>
-					<span v-else>{{ t("reader.login.verify") }}</span>
+					<span v-else class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:fingerprint" class="w-4 h-4" />
+						{{ t("reader.login.passkeyLogin") }}
+					</span>
 				</button>
 
 				<button
 					type="button"
-					:disabled="isPending"
+					:disabled="isPending || passkeyPending"
 					class="w-full text-center text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 transition-colors"
 					@click="cancel2fa"
 				>
 					{{ t("reader.login.twoFactorBack") }}
 				</button>
-			</form>
+			</div>
 
 			<div class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 text-center">
 				<NuxtLink
