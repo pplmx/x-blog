@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -17,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models, shared_cache
+from app import models, observability, shared_cache
 from app.conditional import conditional_response
 from app.config import ContentLanguage, settings
 from app.database import get_db
@@ -139,9 +140,7 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
     return "\n".join(lines)
 
 
-@router.get("/llms.txt")
-async def get_llms_txt(request: Request, db: Annotated[AsyncSession, Depends(get_db)]) -> Response:
-    """Curated site index for LLM/agent consumption (llmstxt.org format)."""
+async def _llms_txt_response(request: Request, db: AsyncSession) -> Response:
     await posts_service.maybe_notify_due_scheduled_posts(db)
     cached = await shared_cache.get("feeds", "llms.txt")
     if cached is not None:
@@ -155,14 +154,21 @@ async def get_llms_txt(request: Request, db: Annotated[AsyncSession, Depends(get
     return conditional_response(body, "text/markdown; charset=utf-8", request)
 
 
-@router.get("/api/posts/{slug}/markdown")
-@limiter.limit(f"{RATE_LIMIT_READ}/minute")
-async def get_post_markdown(
-    request: Request,
-    slug: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> Response:
-    """Stored Markdown body of one publicly visible post (UTF-8, conditional GET)."""
+@router.get("/llms.txt")
+async def get_llms_txt(request: Request, db: Annotated[AsyncSession, Depends(get_db)]) -> Response:
+    """Curated site index for LLM/agent consumption (llmstxt.org format)."""
+    started = time.perf_counter()
+    try:
+        response = await _llms_txt_response(request, db)
+    except Exception:
+        observability.record_agent_request("llms_txt", "error", time.perf_counter() - started)
+        raise
+    outcome = "not_modified" if response.status_code == 304 else "ok"
+    observability.record_agent_request("llms_txt", outcome, time.perf_counter() - started)
+    return response
+
+
+async def _post_markdown_response(request: Request, slug: str, db: AsyncSession) -> Response:
     post = await posts_service.get_post_by_slug(db, slug)
     if not post or not posts_service.is_publicly_visible(post):
         redirect_target = await posts_service.resolve_slug_redirect(db, "post", slug)
@@ -178,6 +184,28 @@ async def get_post_markdown(
     response = conditional_response(post.content, "text/markdown; charset=utf-8", request)
     response.headers["Link"] = f'<{_public_post_url(post)}>; rel="canonical"'
     response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+@router.get("/api/posts/{slug}/markdown")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_post_markdown(
+    request: Request,
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Stored Markdown body of one publicly visible post (UTF-8, conditional GET)."""
+    started = time.perf_counter()
+    try:
+        response = await _post_markdown_response(request, slug, db)
+    except HTTPException:
+        observability.record_agent_request("post_markdown", "not_found", time.perf_counter() - started)
+        raise
+    except Exception:
+        observability.record_agent_request("post_markdown", "error", time.perf_counter() - started)
+        raise
+    outcome = "not_modified" if response.status_code == 304 else "ok"
+    observability.record_agent_request("post_markdown", outcome, time.perf_counter() - started)
     return response
 
 
@@ -405,14 +433,55 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
     if method == "tools/call":
         name = params.get("name")
         if not isinstance(name, str):
+            observability.record_agent_tool_call("unknown", "invalid_arguments")
             return _jsonrpc_error(request_id, -32602, "Invalid params: missing tool name")
         if name not in {tool["name"] for tool in MCP_TOOLS}:
+            observability.record_agent_tool_call("unknown", "unknown_tool")
             return _jsonrpc_error(request_id, -32602, f"Unknown tool: {name}")
-        result, error = await _call_tool(db, name, params.get("arguments"))
+        try:
+            result, error = await _call_tool(db, name, params.get("arguments"))
+        except Exception:
+            observability.record_agent_tool_call(name, "error")
+            raise
         if error is not None:
+            outcome = "invalid_arguments" if error.startswith("Invalid arguments") else "unknown_tool"
+            observability.record_agent_tool_call(name, outcome)
             return _jsonrpc_error(request_id, -32602, error)
-        return _jsonrpc_result(request_id, result or _mcp_text_result("Tool returned no result", is_error=True))
+        payload_result = result or _mcp_text_result("Tool returned no result", is_error=True)
+        outcome = "tool_error" if payload_result.get("isError") else "ok"
+        observability.record_agent_tool_call(name, outcome)
+        return _jsonrpc_result(request_id, payload_result)
     return _jsonrpc_error(request_id, -32601, f"Method not found: {method}")
+
+
+async def _process_mcp_request(request: Request, db: AsyncSession) -> tuple[Response, str]:
+    raw = await request.body()
+    try:
+        payload = json.loads(raw)
+    except UnicodeDecodeError, json.JSONDecodeError:
+        return JSONResponse(_jsonrpc_error(None, -32700, "Parse error"), status_code=400), "parse_error"
+    protocol_version = LATEST_MCP_PROTOCOL_VERSION
+    if isinstance(payload, dict):
+        params = payload.get("params")
+        if isinstance(params, dict):
+            protocol_version = _pick_protocol_version(params)
+    if isinstance(payload, list):
+        if not payload:
+            return JSONResponse(_jsonrpc_error(None, -32600, "Invalid Request"), status_code=400), "invalid_request"
+        results: list[dict[str, Any]] = []
+        for item in payload:
+            result = await _handle_mcp_message(db, item)
+            if result is not None:
+                results.append(result)
+        if not results:
+            return Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version}), "ok"
+        outcome = "rpc_error" if any("error" in result for result in results) else "ok"
+        return JSONResponse(results, headers={"MCP-Protocol-Version": protocol_version}), outcome
+    result = await _handle_mcp_message(db, payload)
+    if result is None:
+        return Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version}), "ok"
+    outcome = "rpc_error" if "error" in result else "ok"
+    return JSONResponse(result, headers={"MCP-Protocol-Version": protocol_version}), outcome
 
 
 @router.post("/mcp")
@@ -422,34 +491,14 @@ async def mcp_endpoint(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Response:
     """Stateless Streamable HTTP MCP endpoint (JSON-RPC POST, tools only)."""
-    raw = await request.body()
+    started = time.perf_counter()
     try:
-        payload = json.loads(raw)
-    except UnicodeDecodeError, json.JSONDecodeError:
-        response = JSONResponse(_jsonrpc_error(None, -32700, "Parse error"), status_code=400)
-        return response
-    protocol_version = LATEST_MCP_PROTOCOL_VERSION
-    if isinstance(payload, dict):
-        params = payload.get("params")
-        if isinstance(params, dict):
-            protocol_version = _pick_protocol_version(params)
-    if isinstance(payload, list):
-        if not payload:
-            return JSONResponse(_jsonrpc_error(None, -32600, "Invalid Request"), status_code=400)
-        results: list[dict[str, Any]] = []
-        for item in payload:
-            result = await _handle_mcp_message(db, item)
-            if result is not None:
-                results.append(result)
-        if not results:
-            response = Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version})
-            return response
-        response = JSONResponse(results, headers={"MCP-Protocol-Version": protocol_version})
-        return response
-    result = await _handle_mcp_message(db, payload)
-    if result is None:
-        return Response(status_code=202, headers={"MCP-Protocol-Version": protocol_version})
-    return JSONResponse(result, headers={"MCP-Protocol-Version": protocol_version})
+        response, outcome = await _process_mcp_request(request, db)
+    except Exception:
+        observability.record_agent_request("mcp", "error", time.perf_counter() - started)
+        raise
+    observability.record_agent_request("mcp", outcome, time.perf_counter() - started)
+    return response
 
 
 @router.get("/mcp")

@@ -64,6 +64,25 @@ SEARCH_ROUTE_CANDIDATES = Histogram(
     buckets=(0, 1, 10, 100, 1_000, 5_000, 10_000, 20_000, 50_000, 100_000),
     registry=REGISTRY,
 )
+AGENT_REQUESTS_TOTAL = Counter(
+    "xblog_agent_requests_total",
+    "Public agent surface requests by surface and outcome.",
+    ["surface", "outcome"],
+    registry=REGISTRY,
+)
+AGENT_REQUEST_DURATION = Histogram(
+    "xblog_agent_request_duration_seconds",
+    "Duration of public agent surface requests by surface.",
+    ["surface"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+    registry=REGISTRY,
+)
+AGENT_MCP_TOOL_CALLS_TOTAL = Counter(
+    "xblog_agent_mcp_tool_calls_total",
+    "Read-only MCP tool calls by tool and outcome.",
+    ["tool", "outcome"],
+    registry=REGISTRY,
+)
 WEB_VITAL_LCP = Histogram(
     "xblog_web_vital_lcp_milliseconds",
     "Browser LCP values reported by the web-vitals beacon.",
@@ -128,6 +147,17 @@ def record_search_route(route: str, reason: str, candidate_count: int | None, pl
     SEARCH_ROUTE_PLAN_SECONDS.observe(max(0.0, plan_ms) / 1000.0)
     if candidate_count is not None:
         SEARCH_ROUTE_CANDIDATES.observe(candidate_count)
+
+
+def record_agent_request(surface: str, outcome: str, elapsed_seconds: float) -> None:
+    """Record one public agent surface request (surface/outcome are fixed sets)."""
+    AGENT_REQUESTS_TOTAL.labels(surface=surface, outcome=outcome).inc()
+    AGENT_REQUEST_DURATION.labels(surface=surface).observe(max(0.0, elapsed_seconds))
+
+
+def record_agent_tool_call(tool: str, outcome: str) -> None:
+    """Record one read-only MCP tool call without retaining arguments or slugs."""
+    AGENT_MCP_TOOL_CALLS_TOTAL.labels(tool=tool, outcome=outcome).inc()
 
 
 def _scrape_registry() -> CollectorRegistry | None:

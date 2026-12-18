@@ -41,6 +41,36 @@
 因此发布、编辑或删除文章后无需等待 TTL 即可在下一次请求重建；响应本身仍带
 60 秒浏览器缓存与强 ETag。
 
+## 观测指标
+
+`app/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
+slug 标签）：
+
+| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                        |
+| -------------------------------------- | --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error` |
+| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 三类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                              |
+| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `list_series` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error`            |
+
+Grafana 面板 `infra/grafana/xblog-dashboard.json` 新增 Agent surface request rate、p95
+latency 与 MCP tool calls 三块；PromQL 示例：
+
+```promql
+sum(rate(xblog_agent_requests_total[5m])) by (surface, outcome)
+histogram_quantile(0.95, sum(rate(xblog_agent_request_duration_seconds_bucket[5m])) by (le, surface))
+sum(rate(xblog_agent_mcp_tool_calls_total[5m])) by (tool, outcome)
+```
+
+## 真实客户端验证（2026-12-18）
+
+在本地 SQLite 种子数据后端上，用两个官方 MCP 客户端库走通初始化、工具发现、搜索、
+取文与系列列表，均无需服务端兼容改动：
+
+| 客户端库                                                                      | 版本   | 结果                                                                               |
+| ----------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| Node `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport`) | 1.32.2 | `initialize` → `x-blog 0.5.1`，`tools/list` 返回三个工具，三类 `tools/call` 均成功 |
+| Python `mcp` (`streamable_http_client` + `ClientSession`)                     | 2.3.0  | `initialize` → `x-blog` / `2025-06-18`，`tools/list` 与三类 `tools/call` 均成功    |
+
 ## 验证
 
 - 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、Markdown 可见性与

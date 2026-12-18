@@ -105,6 +105,79 @@ async def _mcp(client, payload):
     return await client.post("/mcp", json=payload)
 
 
+def _sample(name: str, labels: dict[str, str]) -> float:
+    from prometheus_client import REGISTRY
+
+    return float(REGISTRY.get_sample_value(name, labels) or 0.0)
+
+
+async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db_session):
+    await _add_post(db_session, slug="metrics-post", title="Metrics Post", content="metrics body")
+    await db_session.commit()
+
+    before_llms = _sample("xblog_agent_requests_total", {"surface": "llms_txt", "outcome": "ok"})
+    before_llms_duration = _sample("xblog_agent_request_duration_seconds_count", {"surface": "llms_txt"})
+    assert (await client.get("/llms.txt")).status_code == 200
+    assert _sample("xblog_agent_requests_total", {"surface": "llms_txt", "outcome": "ok"}) == before_llms + 1
+    assert _sample("xblog_agent_request_duration_seconds_count", {"surface": "llms_txt"}) == before_llms_duration + 1
+
+    before_md = _sample("xblog_agent_requests_total", {"surface": "post_markdown", "outcome": "ok"})
+    before_missing = _sample("xblog_agent_requests_total", {"surface": "post_markdown", "outcome": "not_found"})
+    assert (await client.get("/api/posts/metrics-post/markdown")).status_code == 200
+    assert (await client.get("/api/posts/missing-post/markdown")).status_code == 404
+    assert _sample("xblog_agent_requests_total", {"surface": "post_markdown", "outcome": "ok"}) == before_md + 1
+    assert (
+        _sample("xblog_agent_requests_total", {"surface": "post_markdown", "outcome": "not_found"})
+        == before_missing + 1
+    )
+
+    before_search = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "search_posts", "outcome": "ok"})
+    before_tool_error = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_post", "outcome": "tool_error"})
+    before_invalid = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_post", "outcome": "invalid_arguments"})
+    before_unknown = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "unknown", "outcome": "unknown_tool"})
+    before_mcp_rpc_error = _sample("xblog_agent_requests_total", {"surface": "mcp", "outcome": "rpc_error"})
+    await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "search_posts", "arguments": {"query": "metrics"}},
+        },
+    )
+    await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "get_post", "arguments": {"slug": "missing"}},
+        },
+    )
+    await _mcp(
+        client,
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_post", "arguments": {}}},
+    )
+    await _mcp(
+        client,
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},
+    )
+    assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "search_posts", "outcome": "ok"}) == before_search + 1
+    assert (
+        _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_post", "outcome": "tool_error"})
+        == before_tool_error + 1
+    )
+    assert (
+        _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_post", "outcome": "invalid_arguments"})
+        == before_invalid + 1
+    )
+    assert (
+        _sample("xblog_agent_mcp_tool_calls_total", {"tool": "unknown", "outcome": "unknown_tool"})
+        == before_unknown + 1
+    )
+    assert _sample("xblog_agent_requests_total", {"surface": "mcp", "outcome": "rpc_error"}) == before_mcp_rpc_error + 2
+
+
 async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatch):
     from app.config import settings
 
