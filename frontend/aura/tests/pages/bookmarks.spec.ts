@@ -54,8 +54,10 @@ vi.mock("~~/composables/useBookmarkSync", () => ({
 // the prune call verifies the offline set stays in sync with the saved set.
 const mockPrune = vi.fn(async () => {});
 const mockRefreshOfflineStatus = vi.fn(async () => {});
+const mockOfflineSlugs = ref(new Set<string>());
 vi.mock("~~/composables/useOfflineBookmarks", () => ({
 	useOfflineBookmarks: () => ({
+		offlineSlugs: mockOfflineSlugs,
 		isAvailable: () => false,
 		precache: vi.fn(),
 		prune: (...args: unknown[]) => mockPrune(...args),
@@ -63,10 +65,24 @@ vi.mock("~~/composables/useOfflineBookmarks", () => ({
 	}),
 }));
 
+const mockOfflineMatches = vi.fn((_slug: string, _query: string) => false);
+const mockOfflineSnippet = vi.fn((_slug: string, _query: string) => null as string | null);
+const mockRefreshOfflineIndex = vi.fn(async (_bookmarks: unknown) => {});
+vi.mock("~~/composables/useOfflineSearchIndex", () => ({
+	useOfflineSearchIndex: () => ({
+		refresh: (bookmarks: unknown) => mockRefreshOfflineIndex(bookmarks),
+		matches: (slug: string, query: string) => mockOfflineMatches(slug, query),
+		snippet: (slug: string, query: string) => mockOfflineSnippet(slug, query),
+	}),
+}));
+
 // After each test, reset the offline-mock records so counts don't leak.
 afterEach(() => {
 	mockPrune.mockClear();
 	mockRefreshOfflineStatus.mockClear();
+	mockRefreshOfflineIndex.mockClear();
+	mockOfflineMatches.mockReset().mockReturnValue(false);
+	mockOfflineSnippet.mockReset().mockReturnValue(null);
 });
 
 // Mock useSeo composable
@@ -496,6 +512,23 @@ describe("Bookmarks page", () => {
 			await wrapper.find('button[aria-label="清除搜索"]').trigger("click");
 			expect(wrapper.text()).toContain("Go Internals");
 			expect(wrapper.text()).toContain("Vue Guide");
+		});
+
+		it("matches cached offline body text and shows the matched snippet", async () => {
+			mockBookmarks.value = [vueBookmark, goBookmark];
+			mockOfflineMatches.mockImplementation(
+				(slug: string, query: string) => slug === "go-internals" && query === "goroutine",
+			);
+			mockOfflineSnippet.mockImplementation((slug: string) =>
+				slug === "go-internals" ? "…lightweight goroutine scheduler…" : null,
+			);
+			const wrapper = mountBookmarks();
+			await wrapper.find('input[type="search"]').setValue("goroutine");
+			expect(wrapper.text()).toContain("Go Internals");
+			expect(wrapper.text()).not.toContain("Vue Guide");
+			expect(wrapper.text()).toContain("离线全文匹配");
+			expect(wrapper.text()).toContain("lightweight goroutine scheduler");
+			expect(mockRefreshOfflineIndex).toHaveBeenCalled();
 		});
 
 		it("hidden when there are no bookmarks", () => {

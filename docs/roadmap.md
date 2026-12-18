@@ -23,7 +23,7 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 ## 当前基线（2026-12）
 
 - 版本 `0.5.1`；后端 Python 3.15 + FastAPI + SQLAlchemy 2 + PostgreSQL 19 + Valkey +
-  Procrastinate；前端 Nuxt 4.7 + Vue 3.5 + Vite+（pnpm）并带 PWA 离线阅读。
+  Procrastinate；前端 Nuxt 4.7 + Vue 3.5 + Vite+（pnpm）并带 PWA 离线阅读与离线书签全文搜索。
 - 已落地：管理员与读者 Passkeys（WebAuthn，读者先作为 TOTP 替代 2FA）、`/llms.txt`、
   逐篇 Markdown 与只读 `/mcp`（含 Prometheus/Grafana 观测及两套官方客户端验证）；
   默认关闭的 Webmention 接收与审核队列；响应式图片与媒体归档；双语静态页；搜索路由/旁路
@@ -72,6 +72,9 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   [`bilingual-search-evaluation.md`](bilingual-search-evaluation.md)。双语检索因 worker
   RSS 与镜像成本暂不实现；OpenTelemetry tracing 已评估，现有 Sentry + Prometheus
   足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）。
+- **阶段三**：离线体验升级的首个纯客户端切片已落地——缓存书签的离线全文搜索索引与匹配
+  片段（复用 `xblog-bookmarks-v1` 缓存，无服务端/同步改动），由
+  `useOfflineSearchIndex.ts`、书签页、单测与 PWA 离线 e2e 覆盖。
 
 ## 明确暂不做
 

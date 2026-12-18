@@ -118,10 +118,49 @@ test("a signed-in reader can read a bookmarked post offline", async ({
 	await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible({ timeout: 10000 });
 	await expect(page.locator("text=可离线").first()).toBeVisible({ timeout: 20000 });
 
+	// Pick a body-only token (not present in the bookmark card metadata) so the
+	// offline search below must come from the cached article text, not title/excerpt.
+	const postHtml = await (await request.get(href)).text();
+	const bodyText = await page.evaluate((html) => {
+		const doc = new DOMParser().parseFromString(html, "text/html");
+		return doc.querySelector(".prose-config")?.textContent ?? "";
+	}, postHtml);
+	const cardText = (await page.locator("main").innerText()).toLowerCase();
+	const tokens = bodyText.match(/[A-Za-z][A-Za-z0-9-]{3,}|[\u4e00-\u9fff]{2,8}/g) ?? [];
+	const query = tokens.find((token) => {
+		const lowered = token.toLowerCase();
+		return (
+			!cardText.includes(lowered) &&
+			lowered !== "mermaid" &&
+			lowered !== "typescript" &&
+			!lowered.includes("x-blog")
+		);
+	});
+	expect(query).toBeTruthy();
+
+	// Wait until the /bookmarks document itself is cached so an offline reload
+	// can render the page and rebuild the client-side index from cached posts.
+	await page.waitForFunction(
+		() =>
+			window.caches
+				.open("xblog-offline-v1")
+				.then((cache) => cache.keys())
+				.then((keys) => keys.some((k) => new URL(k.url).pathname === "/bookmarks")),
+		undefined,
+		{ timeout: 15000 },
+	);
+
 	// The post was never visited while online (we only bookmarked it), so this
 	// proves the SW's proactive cache, not an accidental visit-cache hit.
 	await context.setOffline(true);
 	try {
+		await page.reload({ waitUntil: "domcontentloaded" });
+		const search = page.locator('main input[type="search"]');
+		await expect(search).toBeVisible({ timeout: 20000 });
+		await search.fill(query as string);
+		await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible({ timeout: 20000 });
+		await expect(page.locator("text=离线全文匹配").first()).toBeVisible({ timeout: 10000 });
+
 		await page.goto(href, { waitUntil: "domcontentloaded" });
 		await expect(page.locator("h1").first()).toBeVisible({ timeout: 20000 });
 	} finally {

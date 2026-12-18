@@ -5,6 +5,7 @@ import { useBookmarkFolders } from "~~/composables/useBookmarkFolders";
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
 import { type Bookmark, useBookmarks } from "~~/composables/useBookmarks";
 import { useOfflineBookmarks } from "~~/composables/useOfflineBookmarks";
+import { useOfflineSearchIndex } from "~~/composables/useOfflineSearchIndex";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
 
@@ -26,7 +27,15 @@ const {
 // sync with the SW's bookmarks cache so each row can render an "available
 // offline" badge; `precache`/`prune` tell the SW to fetch-and-cache (or drop)
 // saved posts.
-const { isAvailable, precache, prune, refreshOfflineStatus } = useOfflineBookmarks();
+const { offlineSlugs, isAvailable, precache, prune, refreshOfflineStatus } = useOfflineBookmarks();
+// Full-text search over the bookmarked posts already stored in Cache Storage.
+// Indexing is entirely client-side: it rebuilds when the saved set or the
+// offline cache changes and never makes a network request.
+const {
+	refresh: refreshOfflineIndex,
+	matches: matchesOfflineText,
+	snippet: offlineMatchSnippet,
+} = useOfflineSearchIndex();
 
 useSeo(() => ({
 	title: t("bookmarks.seoTitle"),
@@ -204,6 +213,11 @@ onMounted(async () => {
 		void precache(bookmarks.value.map(postPath));
 	}
 	await refreshOfflineStatus();
+	await refreshOfflineIndex(bookmarks.value);
+});
+
+watch([offlineSlugs, () => bookmarks.value.map((bookmark) => bookmark.slug).join("|")], () => {
+	void refreshOfflineIndex(bookmarks.value);
 });
 
 // --- Folders ------------------------------------------
@@ -240,9 +254,15 @@ const searchedBookmarks = computed<Bookmark[]>(() => {
 	return filteredBookmarks.value.filter((b) => {
 		if ((b.title || "").toLowerCase().includes(q)) return true;
 		if (b.category?.name?.toLowerCase().includes(q)) return true;
-		return b.tags.some((t) => t.name.toLowerCase().includes(q));
+		if (b.tags.some((t) => t.name.toLowerCase().includes(q))) return true;
+		return matchesOfflineText(b.slug, q);
 	});
 });
+
+function offlineSnippet(bookmark: Bookmark): string | null {
+	if (!searching.value) return null;
+	return offlineMatchSnippet(bookmark.slug, searchText.value);
+}
 
 // Matches the rendered list in every case (folder filter, search, or neither).
 const showingCount = computed(() => searchedBookmarks.value.length);
@@ -689,6 +709,13 @@ function handleToggleDone(bookmark: Bookmark) {
 							class="text-gray-600 dark:text-gray-300 mt-2 text-sm line-clamp-2"
 						>
 							{{ bookmark.excerpt }}
+						</p>
+						<p
+							v-if="offlineSnippet(bookmark)"
+							class="mt-2 text-xs text-blue-700 dark:text-blue-300 break-words"
+						>
+							<span class="font-medium">{{ t("bookmarks.offlineContentMatch") }}:</span>
+							{{ offlineSnippet(bookmark) }}
 						</p>
 
 						<div class="flex items-center gap-4 mt-3 text-sm text-gray-500 dark:text-gray-400">
