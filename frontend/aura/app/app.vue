@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { useExperimentFlag } from "~~/composables/useExperiments";
 import { experimentEnabled } from "~~/utils/experiments";
-import { buildSpeculationRules } from "~~/utils/navigationExperiment";
 
 const { locale, t } = useLang();
-const navigationExperiment = useExperimentFlag("navigation");
 const webmentionEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
 );
@@ -52,22 +49,6 @@ useHead(() => {
 			...(webmentionEnabled
 				? [{ rel: "webmention" as const, href: "/api/webmentions" as const }]
 				: []),
-		],
-	};
-});
-
-// Navigation experiment: opt-in Speculation Rules + cross-document View
-// Transitions. Off by default; flip NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1 to
-// evaluate, and remove this block + utils/navigationExperiment.ts after review.
-useHead(() => {
-	if (!navigationExperiment.value) return {};
-	return {
-		link: [{ rel: "stylesheet", href: "/experiments/view-transitions.css" }],
-		script: [
-			{
-				type: "speculationrules",
-				textContent: JSON.stringify(buildSpeculationRules()),
-			},
 		],
 	};
 });

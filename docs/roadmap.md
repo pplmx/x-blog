@@ -24,11 +24,13 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 
 - 版本 `0.5.1`；后端 Python 3.15 + FastAPI + SQLAlchemy 2 + PostgreSQL 19 + Valkey +
   Procrastinate；前端 Nuxt 4.7 + Vue 3.5 + Vite+（pnpm）并带 PWA 离线阅读。
-- 已落地：管理员 Passkeys（WebAuthn）、`/llms.txt`、逐篇 Markdown（`/posts/{slug}.md`）
-  与 `/mcp` 只读 MCP；响应式图片与媒体归档；双语静态页；搜索路由/旁路索引；内容与翻译
-  健康检查；审计日志；备份预览与恢复计划；较完整的单测 + Playwright e2e + 本地 CI 门槛。
-- 已知不完善：Passkeys 仅管理员可用；MCP 只有只读工具且没有使用指标；实验功能的预览
-  环境/开关约定尚未标准化；依赖的小版本仍靠 Renovate 逐条更新。
+- 已落地：管理员与读者 Passkeys（WebAuthn，读者先作为 TOTP 替代 2FA）、`/llms.txt`、
+  逐篇 Markdown 与只读 `/mcp`（含 Prometheus/Grafana 观测及两套官方客户端验证）；
+  默认关闭的 Webmention 接收与审核队列；响应式图片与媒体归档；双语静态页；搜索路由/旁路
+  索引；内容与翻译健康检查；审计日志；备份预览与恢复计划；实验开关约定与本地预览路径；
+  较完整的单测 + Playwright e2e + 本地 CI 门槛。
+- 已知不完善：MCP 仍只有只读工具且没有真实流量使用数据；实验护栏的 PR 预览依赖本地
+  compose/e2e 等价路径（单机不额外部署预览环境）；依赖的小版本仍靠 Renovate 逐条更新。
 
 ## 阶段一：接下来 2–4 周 — 把新能力产品化并建立实验护栏
 
@@ -57,6 +59,19 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 - **离线体验升级**：在 PWA 已缓存书签的基础上评估离线搜索索引或离线草稿，优先纯客户端方案，不引入新的同步服务。
 - **容器与供应链强化**：distroless 等最小运行时在 Python 3.15 生态可行后重新评估；探索镜像来源证明/签名与更细的权限降级，保持现有 Trivy/SBOM/依赖门禁。
 - **性能与边缘缓存**：在真实流量数据（缓存命中、TTFB、图片体积）出来后优化 Nitro route rules/缓存策略，而不是先上 CDN 或重构渲染层。
+
+## 进展记录（2026-12-18）
+
+- **阶段一**：Agent 指标与两套真实 MCP 客户端验证完成（[`agent-surface.md`](agent-surface.md)）；
+  读者 Passkeys 已落地；导航 Speculation Rules / View Transitions 实验实测对 NuxtLink
+  SPA 导航无收益，已按止损移除并记录于 [`experiments.md`](experiments.md)；实验开关约定、
+  本地预览路径与 `.github/pull_request_template.md` 已补齐。
+- **阶段二**：运行时对照、组件岛屿试点、Webmention 模块与双语混合检索可行性评估均已
+  给出实测结论，详见 [`experiments.md`](experiments.md)、
+  [`webmentions.md`](webmentions.md) 与
+  [`bilingual-search-evaluation.md`](bilingual-search-evaluation.md)。双语检索因 worker
+  RSS 与镜像成本暂不实现；OpenTelemetry tracing 已评估，现有 Sentry + Prometheus
+  足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）。
 
 ## 明确暂不做
 

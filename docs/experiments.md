@@ -5,9 +5,9 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 
 ## 开关约定
 
-- 前端实验开关使用 `NUXT_PUBLIC_EXPERIMENTS_<NAME>` 环境变量，在 `nuxt.config.ts` 的
-  `runtimeConfig.public` 显式声明默认值（空 / off），并通过
-  `useExperimentFlag("<name>")`（`composables/useExperiments.ts`）读取。
+- 前端实验/功能开关在 `nuxt.config.ts` 的 `runtimeConfig.public` 显式声明默认值
+  （空 / off），在消费点用 `utils/experiments.ts` 的 `experimentEnabled()` 读取；
+  不保留按实验命名的永久 key 映射。
 - 真值只接受 `1`、`true`、`on`、`yes`（忽略大小写 / 空白；Nitro 会把运行时环境里的
   `1` 解析为数字 1，`experimentEnabled` 一并处理），其余一律关闭；默认必须关闭，
   不得因部署环境未设置而悄悄开启。
@@ -26,7 +26,7 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 - 假设（要改善的用户结果/指标）：
 - 主要指标与基线：
 - 护栏指标（零回归/安全/SEO/PWA）：
-- 开关：`NUXT_PUBLIC_EXPERIMENTS_<NAME>`（默认 off）
+- 开关：`NUXT_PUBLIC_<FLAG>` 或后端 `Settings` 布尔项（默认 off）
 - 验证路径：本地 production build/preview + 定向 Playwright + `just ci`（必要时 PR 预览）
 - 指标观察窗口：
 - 回滚步骤：关闭开关即恢复默认路径；不可回滚的副作用不得依赖开关
@@ -34,44 +34,33 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 - 清理日期：
 ```
 
-## 当前实验：导航体验（Speculation Rules + View Transitions）
+## 实验记录：导航体验（Speculation Rules + View Transitions，已移除）
 
 - **假设**：在内容页链接上按需预渲染、用跨文档 View Transitions 过渡页面，可以缩短读者
   感知的导航延迟 / INP，而不增加无效请求或写操作。
-- **开关**：`NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1`。关闭时页面不输出任何
-  `<script type="speculationrules">`、不加载 `/experiments/view-transitions.css`，保持
-  现有 SSR 导航行为。
-- **启用时**：
-    - `utils/navigationExperiment.ts` 生成 Speculation Rules：只对
-      `/`、`/posts/*`、`/series/*`、`/pages/*`、`/archive`、`/categories/*`、
-      `/tags/*`、`/authors/*` 的链接以 `eagerness: "moderate"` 预渲染，并显式排除
-      `/admin*`、`/account*`、`/login*`、`/search*`、`/preview*`、`/api/*`。
-    - 规则以 inline `<script type="speculationrules">` 注入；现有 CSP 响应头 / HTML 处理
-      插件（`server/plugins/csp.ts`）会为它补上每请求 nonce，无需放宽 `script-src`。
-    - `public/experiments/view-transitions.css` 声明 `@view-transition { navigation: auto; }`，
-      并在 `prefers-reduced-motion: reduce` 下关闭过渡动画。浏览器不支持时自动退化。
-- **预渲染副作用防护**：
-    - 文章页的浏览量、阅读历史与续读恢复通过 `utils/pageActivation.ts` 的
-      `whenPageActive()` 延迟到页面真正激活（`document.prerendering === false` +
-      `prerenderingchange`）后才执行；未被读者打开的预渲染页不会刷计数，离开页面时取消回调。
-    - 管理端、账号、登录、搜索与预览页面被规则排除，且这些页面不做会被预渲染触发的写操作。
-- **验证与指标**：
-    - 现有 Web Vitals beacon（`xblog_web_vital_{lcp,inp,cls,ttfb}_*`）与 Prometheus/Grafana
-      面板对比开关前后；再用 `just load-test` / 首屏测量脚本记录 TTFB、LCP、INP。
 
-    - 本地启用预览：
+- **实测结果（2026-12-18）**：生产 `node-server` 构建 + 临时 SQLite 后端，用 Playwright
+  新上下文从首页 hover 并点击 `/posts/prose-only-demo`，开关 off/on 各 2 轮、每轮 3 个
+  样本：
 
-      ```bash
-      cd frontend/aura
-      NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1 pnpm build
-      NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1 pnpm preview --port 34567
-      ```
+  | 指标                               | 开关 off              | 开关 on                  |
+  | ---------------------------------- | --------------------- | ------------------------ |
+  | `<script type="speculationrules">` | 不输出                | 输出                     |
+  | hover 后目标页请求                 | 0                     | 1 次（资源类型 `other`） |
+  | 正常点击后 `activationStart`       | 0                     | 0                        |
+  | 点击到目标 `h1` 可见（ms）         | 117/131/104；78/76/76 | 113/100/140；79/80/83    |
+  | hover 后 / 点击后 view 请求        | 0 / 1（全部样本）     | 0 / 1（全部样本）        |
 
-      用临时 SQLite 后端做一次真实浏览并确认 DevTools 中 `document.prerendering` 的预渲染
-      行为、计数只发生一次；`just ci` 等回归保持通过。
+- **原因**：站内链接使用 `NuxtLink`，点击由 Vue Router 做客户端 SPA 导航，不会触发
+  Speculation Rules 的跨文档预渲染激活，也不会触发 `@view-transition`；`activationStart`
+  始终为 0，且没有新的 navigation timing 条目。开关开启时 hover 反而发出一次不会被消费的
+  页面预渲染请求（只有原始 `<a>` 链接可能跨文档受益，主流程无收益）。view/history 防护
+  逻辑验证不会重复计数，但没有可测的导航改善，因此按止损线移除。
 
-    - 若导航指标无可见改善，或出现重复计数 / 错误预渲染，直接关闭开关并移除实验代码；不做
-      SPA 化改造作为替代。
+- **清理（2026-12-18）**：删除 `utils/navigationExperiment.ts`、`utils/pageActivation.ts`、
+  `composables/useExperiments.ts`、`public/experiments/view-transitions.css` 及对应测试；
+  移除 `NUXT_PUBLIC_EXPERIMENTS_NAVIGATION` 配置/文档/部署变量；文章页恢复直接记录 view /
+  history。默认行为与 SPA 导航不变，不引入 SPA 化改造。
 
 ## 实验记录：Nitro Bun preset vs Node（2026-12-18）
 
@@ -125,6 +114,26 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   shipped JS 反而增加 4,100 B（+1.2%）；LCP 差异在噪声内。试点代码与开关已回退，不再扩大
   岛屿改造；若未来要再评估，需先找到能抵消运行时开销的大体积静态区块（或按路由隔离岛屿
   运行时），并以同一测量脚本复测。
+
+## 评估记录：OpenTelemetry tracing（2026-12-18，暂不引入）
+
+- **现有覆盖**：
+    - 后端设置 `SENTRY_DSN` 时启用 Sentry（FastAPI + SQLAlchemy 集成，10% 采样，关闭
+      PII/请求体/查询参数采集）；用于后端请求与 DB 的异常和采样瀑布。
+    - Prometheus 暴露 `xblog_http_requests_total`、`xblog_http_request_duration_seconds`、
+      L2 缓存、搜索路由、Agent 表面、Web Vitals、队列/worker 心跳等指标，已有
+      `infra/prometheus/xblog-alerts.yml` 与 `infra/grafana/xblog-dashboard.json`；
+      `X-Request-ID` 响应头 + 慢请求（>1s）结构化日志可用于把客户端请求关联到后端日志。
+- **缺口**：Nuxt SSR / 浏览器 / Procrastinate worker 未接入分布式 trace；没有跨
+  SSR→API→DB→worker 的 `traceparent` 传播；Caddy 配置未启用访问日志；worker 未初始化
+  Sentry。
+- **不引入的理由**：当前是单机博客且没有“Sentry + Prometheus 无法定位跨服务延迟”的
+  实际事件；要获得可视化瀑布需新增 OTLP Collector 和 trace 存储（Tempo/Jaeger）常驻服务
+  及存储/维护成本，超出单机默认预算。现有指标足以定位慢路由、队列积压、worker 心跳、
+  Web Vitals 与后端采样异常。
+- **重新评估条件**：连续出现慢请求/worker 延迟无法用现有指标与慢日志定位，或引入新的
+  多服务链路后单机预算允许；届时优先评估只加轻量 `traceparent`/请求关联头，再决定是否
+  增加 Tempo；所有 span 必须保持不采集查询文本、用户 PII 与凭据。
 
 ## 预览验证路径
 

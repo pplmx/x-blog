@@ -197,8 +197,6 @@ services:
       # at runtime via the NUXT_PUBLIC_<key> convention. The URL-dependent head
       # tags (og:url / og:image / WebSite JSON-LD, app.vue) read this.
       NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}
-      # Opt-in experiment flags (default empty/off); see docs/experiments.md.
-      NUXT_PUBLIC_EXPERIMENTS_NAVIGATION: ${NUXT_PUBLIC_EXPERIMENTS_NAVIGATION:-}
       # Pair with backend WEBMENTION_ENABLED; exposes <link rel="webmention">.
       NUXT_PUBLIC_WEBMENTION_ENABLED: ${NUXT_PUBLIC_WEBMENTION_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so

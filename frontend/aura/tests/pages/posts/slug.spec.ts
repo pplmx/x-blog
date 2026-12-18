@@ -2528,32 +2528,3 @@ describe("Post Detail Page", () => {
 		});
 	});
 });
-
-describe("Prerender activation guard", () => {
-	it("does not count a view during prerendering until the page activates", async () => {
-		Object.defineProperty(document, "prerendering", {
-			value: true,
-			configurable: true,
-			writable: true,
-		});
-		try {
-			const fetchMock = vi.fn(() => Promise.resolve(mockPost));
-			const wrapper = await mountPostPage({ $fetchImpl: fetchMock });
-			await flushPromises();
-			const viewCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/view"));
-			expect(viewCalls()).toHaveLength(0);
-
-			Object.defineProperty(document, "prerendering", {
-				value: false,
-				configurable: true,
-				writable: true,
-			});
-			document.dispatchEvent(new Event("prerenderingchange"));
-			await flushPromises();
-			expect(viewCalls()).toHaveLength(1);
-			wrapper.unmount();
-		} finally {
-			Reflect.deleteProperty(document, "prerendering");
-		}
-	});
-});
