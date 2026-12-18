@@ -1,10 +1,10 @@
 # Build stage
-FROM node:26.15.1-alpine3.25 AS base
+FROM node:26-alpine AS base
 WORKDIR /app
 
-# Keep this exact tag on a live official-images manifest: pruned tags break
-# buildx. Node 26 no longer ships corepack, so install the pnpm version declared
-# in package.json instead of duplicating it here.
+# Floating major tag: rebuilds pick up Node 26 patch/minor releases without a
+# manifest bump. Node 26 no longer ships corepack, so install the pnpm version
+# declared in package.json instead of duplicating it here.
 COPY package.json ./
 RUN PNPM_VERSION="$(node -p 'require("./package.json").packageManager.split("@").pop()')" \
     && npm install -g "pnpm@${PNPM_VERSION}"
@@ -30,7 +30,7 @@ ENV NUXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 # Nitro's .output is self-contained; pnpm is not needed at runtime.
-FROM node:26.15.1-alpine3.25 AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \

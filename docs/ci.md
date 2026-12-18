@@ -36,9 +36,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - CI installs frozen (`uv sync --frozen`, `pnpm install --frozen-lockfile`);
   `just ci` starts with `lock-check` so a manifest/lock mismatch cannot pass
   locally while the runner silently re-resolves it.
-- The Docker base image tags still pin Node/Python explicitly because `FROM`
-  cannot read a project manifest; those tags are the only duplicated runtime
-  pins.
+- The Docker base image tags track floating `node:26-alpine` and
+  `python:3.15-slim-trixie` lines because `FROM` cannot read a project
+  manifest; rebuilds pick up patch releases without manifest churn.
 - Ruff, ty, and rumdl are invoked ephemerally (`uvx`) because they are global
   tools, not project dependencies. Run them from the directory that owns their
   config (`backend/nova` or the repo root for rumdl).
@@ -86,8 +86,8 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   reproducibility boundary; the resolver is intentionally unpinned.
 - The frontend image installs pnpm explicitly because Node no longer ships
   corepack. `pnpm-workspace.yaml` is copied for the catalog/overrides config
-  that the frozen lockfile validates. The runner starts from the pinned Alpine
-  image, refreshes its OS packages, and removes npm/npx: Nitro runs on `node` alone,
+  that the frozen lockfile validates. The runner starts from `node:26-alpine`,
+  refreshes its OS packages, and removes npm/npx: Nitro runs on `node` alone,
   and npm's bundled `tar` otherwise adds unrelated HIGH advisories to the
   runtime scan.
 - `--ignore-scripts` skips dependency lifecycle scripts (esbuild's platform

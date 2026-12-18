@@ -1,5 +1,5 @@
 # Build stage
-FROM python:3.15.3-slim-trixie AS builder
+FROM python:3.15-slim-trixie AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1
 RUN uv sync --frozen --no-dev
 
-FROM python:3.15.3-slim-trixie AS production
+FROM python:3.15-slim-trixie AS production
 
 WORKDIR /app
 
