@@ -105,6 +105,27 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 - **Granian**：`uv run --with granian` 拉取镜像超时，未确认 Python 3.15 + ARM64 预编译
   wheel 可用，按约定不引入自建 Rust 工具链，保持 uvicorn 默认。
 
+## 实验记录：Nuxt component island 试点（2026-12-18）
+
+- **试点**：将文章页“相关文章”列表抽为 `components/islands/PostRelated.vue`（服务端渲染、
+  无客户端脚本，链接用原生 `<a>`），开启 `experimental.componentIslands` 并用
+  `<NuxtIsland name="PostRelated">` 渲染；SSR HTML 正常内联（带 `data-island-uid`），
+  `slug.spec.ts` 90 项单测通过。
+
+- **测量**：生产 node-server 构建，临时后端种子库，Playwright 新上下文打开
+  `/posts/welcome-to-x-blog`，统计 `/_nuxt/*.js` 的 `encodedBodySize` 与 LCP，3 次取中位数：
+
+  | 指标       | 试点前                | 试点后                |
+  | ---------- | --------------------- | --------------------- |
+  | JS 文件数  | 46                    | 46                    |
+  | JS 总字节  | 329,722 B             | 333,822 B             |
+  | LCP 中位数 | 232 ms（420/232/200） | 220 ms（232/208/220） |
+
+- **结论/决策**：该组件被移除的客户端代码不足以抵消岛屿运行时本身的客户端开销，文章页
+  shipped JS 反而增加 4,100 B（+1.2%）；LCP 差异在噪声内。试点代码与开关已回退，不再扩大
+  岛屿改造；若未来要再评估，需先找到能抵消运行时开销的大体积静态区块（或按路由隔离岛屿
+  运行时），并以同一测量脚本复测。
+
 ## 预览验证路径
 
 当前部署只有单机 Oracle ARM64，不额外引入预览集群。实验验收采用：
