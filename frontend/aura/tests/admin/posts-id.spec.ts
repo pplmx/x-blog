@@ -13,6 +13,11 @@ import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 import MarkdownContent from "~~/components/MarkdownContent.vue";
+import {
+	readOfflinePostDraft,
+	sanitizeOfflineDraftForm,
+	writeOfflinePostDraft,
+} from "~~/composables/useOfflinePostDraft";
 import { mountWithSuspense as baseMountWithSuspense } from "./helpers.ts";
 
 /**
@@ -303,12 +308,17 @@ async function loadPage() {
 }
 
 describe("Admin Post Editor Page", () => {
+	beforeEach(() => {
+		localStorage.clear();
+	});
+
 	afterEach(() => {
 		// Unmount any editor wrappers a test left live so their per-instance
 		// real debounce timers are cleared — this runs after the
 		// Draft auto-save describe's own fake-timer-aware unmount, so already-
 		// unmounted wrappers here are safe no-ops.
 		for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
+		localStorage.clear();
 		vi.restoreAllMocks();
 	});
 
@@ -3117,6 +3127,127 @@ describe("Admin Post Editor Page", () => {
 			await wrapper.find('[data-testid="template-apply"]').trigger("click");
 			await flushPromises();
 			expect(wrapper.text()).toContain("Tag 'React' not found");
+		});
+	});
+
+	describe("Offline drafts", () => {
+		beforeEach(() => {
+			vi.stubGlobal(
+				"navigateTo",
+				vi.fn(() => Promise.resolve()),
+			);
+		});
+
+		it("offers to restore or discard a differing local draft on load", async () => {
+			setupRoute("1");
+			setupMocks();
+			writeOfflinePostDraft("1", { title: "Recovered Local Title", content: "# Local Body" });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="offline-draft-recovery"]').exists()).toBe(true);
+			expect(wrapper.text()).toContain("发现本机离线草稿");
+			expect((wrapper.find('input[type="text"]').element as HTMLInputElement).value).toBe(
+				"Existing Post",
+			);
+
+			await wrapper.find('[data-testid="offline-draft-discard"]').trigger("click");
+			expect(wrapper.find('[data-testid="offline-draft-recovery"]').exists()).toBe(false);
+			expect(readOfflinePostDraft("1")).toBeNull();
+		});
+
+		it("restores a local draft into the form and keeps it locally until saved", async () => {
+			setupRoute("1");
+			setupMocks();
+			writeOfflinePostDraft("1", { title: "Recovered Local Title", content: "# Local Body" });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			await wrapper.find('[data-testid="offline-draft-restore"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="offline-draft-recovery"]').exists()).toBe(false);
+			expect((wrapper.find('input[type="text"]').element as HTMLInputElement).value).toBe(
+				"Recovered Local Title",
+			);
+			const stored = readOfflinePostDraft("1");
+			expect(stored).not.toBeNull();
+			expect(sanitizeOfflineDraftForm(stored?.form, {}).title).toBe("Recovered Local Title");
+			expect(wrapper.find('[data-testid="offline-draft-saved"]').exists()).toBe(true);
+		});
+
+		it("persists a local draft when autosave fails and clears it after a later save succeeds", async () => {
+			vi.useFakeTimers();
+			let wrapper: VueWrapper | null = null;
+			try {
+				setupRoute("1");
+				setupMocks();
+				mockUpdateAdminPost.mockRejectedValueOnce({ data: { detail: "network down" } });
+				const PostEditor = await loadPage();
+				wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				const titleInput = wrapper.find('input[type="text"]');
+
+				await titleInput.setValue("Offline Edit");
+				await flushPromises();
+				await vi.advanceTimersByTimeAsync(800);
+				await flushPromises();
+
+				expect(mockUpdateAdminPost).toHaveBeenCalled();
+				const draft = readOfflinePostDraft("1");
+				expect(draft).not.toBeNull();
+				expect(sanitizeOfflineDraftForm(draft?.form, {}).title).toBe("Offline Edit");
+				expect(wrapper.find('[data-testid="offline-draft-saved"]').exists()).toBe(true);
+
+				mockUpdateAdminPost.mockResolvedValueOnce({ id: 1 });
+				await titleInput.setValue("Back Online");
+				await flushPromises();
+				await vi.advanceTimersByTimeAsync(800);
+				await flushPromises();
+
+				expect(readOfflinePostDraft("1")).toBeNull();
+				expect(wrapper.find('[data-testid="offline-draft-saved"]').exists()).toBe(false);
+			} finally {
+				wrapper?.unmount();
+				vi.useRealTimers();
+			}
+		});
+
+		it("recovers a failed new-post draft from /admin/posts/new", async () => {
+			vi.useFakeTimers();
+			let firstWrapper: VueWrapper | null = null;
+			try {
+				setupRoute("new");
+				setupMocks();
+				mockCreateAdminPost.mockRejectedValueOnce({ data: { detail: "offline" } });
+				const PostEditor = await loadPage();
+				firstWrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				await firstWrapper.find('input[type="text"]').setValue("Offline New Post");
+				await flushPromises();
+				await vi.advanceTimersByTimeAsync(800);
+				await flushPromises();
+
+				const draft = readOfflinePostDraft("new");
+				expect(draft).not.toBeNull();
+				expect(sanitizeOfflineDraftForm(draft?.form, {}).title).toBe("Offline New Post");
+			} finally {
+				firstWrapper?.unmount();
+				vi.useRealTimers();
+			}
+
+			setupRoute("new");
+			setupMocks();
+			const PostEditor = await loadPage();
+			const secondWrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			expect(secondWrapper.find('[data-testid="offline-draft-recovery"]').exists()).toBe(true);
+			await secondWrapper.find('[data-testid="offline-draft-restore"]').trigger("click");
+			await flushPromises();
+			expect((secondWrapper.find('input[type="text"]').element as HTMLInputElement).value).toBe(
+				"Offline New Post",
+			);
 		});
 	});
 });

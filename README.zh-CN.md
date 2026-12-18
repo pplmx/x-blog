@@ -47,7 +47,7 @@
 - 管理后台、媒体库、JSON 备份 / 恢复、CSV 导出
 - 全文 + 评论搜索（中文感知）、按语言筛选的 RSS / Atom 订阅源、站点地图、Open Graph / JSON-LD
 - **Agent 可读内容接口**：`/llms.txt`、逐篇 Markdown（`/posts/{slug}.md`）与 `/mcp` 只读 MCP server
-- **可安装的 PWA**，支持离线阅读已收藏文章并离线全文搜索（service worker）
+- **可安装的 PWA**，支持离线阅读已收藏文章、离线全文搜索，以及编辑器本地离线草稿恢复
 
 ## 📚 文档
 

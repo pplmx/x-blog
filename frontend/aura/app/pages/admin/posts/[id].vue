@@ -38,6 +38,12 @@ import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { parseApiDate } from "~~/composables/apiDate";
+import {
+	clearOfflinePostDraft,
+	readOfflinePostDraft,
+	sanitizeOfflineDraftForm,
+	writeOfflinePostDraft,
+} from "~~/composables/useOfflinePostDraft";
 
 definePageMeta({ layout: "admin" });
 
@@ -404,6 +410,87 @@ function snapshot(): string {
 	return JSON.stringify(formData.value);
 }
 
+// Offline draft fallback: keep a local snapshot while dirty so losing the
+// network or closing the tab before autosave lands never drops edits. A
+// recoverable snapshot from an earlier visit is surfaced explicitly instead of
+// silently overwriting the server copy.
+const OFFLINE_DRAFT_DEBOUNCE_MS = 300;
+const offlineDraft = ref<{ savedAt: string; form: PostForm } | null>(null);
+const offlineDraftSavedAt = ref<string | null>(null);
+let offlineDraftTimer: ReturnType<typeof setTimeout> | null = null;
+let offlineDraftCheckedScope: string | null = null;
+let offlineDraftSuppressed = false;
+
+function draftScope(): string {
+	const id = currentPostId.value;
+	return id == null ? "new" : String(id);
+}
+
+function cancelOfflineDraftTimer(): void {
+	if (offlineDraftTimer) {
+		clearTimeout(offlineDraftTimer);
+		offlineDraftTimer = null;
+	}
+}
+
+function persistOfflineDraft(): void {
+	if (!isDirty.value || loadedSnapshot === "") return;
+	offlineDraftSavedAt.value = writeOfflinePostDraft(draftScope(), formData.value);
+}
+
+function scheduleOfflineDraft(): void {
+	cancelOfflineDraftTimer();
+	offlineDraftTimer = setTimeout(() => {
+		offlineDraftTimer = null;
+		persistOfflineDraft();
+	}, OFFLINE_DRAFT_DEBOUNCE_MS);
+}
+
+function clearCurrentOfflineDraft(): void {
+	cancelOfflineDraftTimer();
+	clearOfflinePostDraft(draftScope());
+	offlineDraftSavedAt.value = null;
+}
+
+function checkOfflineDraft(): void {
+	const scope = draftScope();
+	if (offlineDraftCheckedScope === scope) return;
+	offlineDraftCheckedScope = scope;
+	const draft = readOfflinePostDraft(scope);
+	if (!draft) return;
+	const restored = sanitizeOfflineDraftForm(draft.form, formData.value);
+	if (JSON.stringify(restored) === snapshot()) {
+		clearOfflinePostDraft(scope);
+		return;
+	}
+	offlineDraft.value = { savedAt: draft.savedAt, form: restored };
+	offlineDraftSavedAt.value = draft.savedAt;
+}
+
+function restoreOfflineDraft(): void {
+	if (!offlineDraft.value) return;
+	const restored = offlineDraft.value.form;
+	offlineDraft.value = null;
+	formData.value = restored;
+	offlineDraftSavedAt.value = writeOfflinePostDraft(draftScope(), restored);
+}
+
+function discardOfflineDraft(): void {
+	offlineDraft.value = null;
+	clearCurrentOfflineDraft();
+}
+
+function formatOfflineDraftTime(savedAt: string): string {
+	const parsed = new Date(savedAt);
+	if (Number.isNaN(parsed.getTime())) return savedAt;
+	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
 /** Normalize form → wire payload: empty `publish_at` and unset category/series become explicit nulls for clearing fields. */
 function serializePayload(): PostUpdate {
 	// Spread of the Partial form needs no cast; the honest type keeps a future
@@ -562,6 +649,7 @@ watch(
 			};
 			loadedSnapshot = snapshot();
 			isDirty.value = false;
+			checkOfflineDraft();
 		}
 	},
 	{ immediate: true },
@@ -632,6 +720,7 @@ watch(
 		if (loadedSnapshot !== "" && snapshot() !== loadedSnapshot) {
 			isDirty.value = true;
 			scheduleAutosave();
+			scheduleOfflineDraft();
 		}
 	},
 	{ deep: true },
@@ -668,6 +757,7 @@ async function runAutosave() {
 	// lost tail as "saved" — disabling the beforeunload/route-leave guards too
 	// (regression found in the deep-dive re-audit).
 	const startedSnapshot = snapshot();
+	const draftScopeAtStart = draftScope();
 
 	const payload = serializePayload();
 	// Snapshot of exactly what we're about to persist, used below to decide
@@ -722,6 +812,12 @@ async function runAutosave() {
 		// the unload guards stay armed. The queued re-run then flips the status.
 		isDirty.value = snapshot() !== startedSnapshot;
 		autoSaveStatus.value = isDirty.value ? "saving" : "saved";
+		if (draftScope() !== draftScopeAtStart) clearOfflinePostDraft(draftScopeAtStart);
+		if (isDirty.value) {
+			persistOfflineDraft();
+		} else {
+			clearCurrentOfflineDraft();
+		}
 		// A saved status/publish_at change revokes or re-scopes preview links;
 		// refresh the active-link list instead of leaving stale entries.
 		void loadPreviewLinks();
@@ -729,6 +825,7 @@ async function runAutosave() {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
 		autoSaveError.value = typeof detail === "string" ? detail : t("admin.postEdit.autoSaveError");
 		autoSaveStatus.value = "error";
+		persistOfflineDraft();
 	} finally {
 		autosaveInFlight = false;
 		if (autosaveQueued) {
@@ -750,6 +847,7 @@ async function runAutosave() {
 function onBeforeUnload(e: BeforeUnloadEvent) {
 	// Best-effort flush on unload; the native prompt below still guards the
 	// (already-saved) state and lets the author choose not to lose anything.
+	if (isDirty.value) persistOfflineDraft();
 	if (isDirty.value) void runAutosave();
 	if (isDirty.value) {
 		e.preventDefault();
@@ -763,12 +861,19 @@ onMounted(() => {
 	// save path and was previously unprotected (the guard only registered for
 	// new posts — deep-dive finding). Existing posts get their snapshot in the
 	// postData watch; new posts snapshot the empty form here.
-	if (!postId) loadedSnapshot = snapshot();
+	if (!postId) {
+		loadedSnapshot = snapshot();
+		checkOfflineDraft();
+	}
 	window.addEventListener("beforeunload", onBeforeUnload);
 });
 
 onBeforeUnmount(() => {
 	if (autosaveTimer) clearTimeout(autosaveTimer);
+	cancelOfflineDraftTimer();
+	if (isDirty.value && !discardRequested.value && !offlineDraftSuppressed) {
+		persistOfflineDraft();
+	}
 	window.removeEventListener("beforeunload", onBeforeUnload);
 });
 
@@ -786,9 +891,16 @@ onBeforeRouteLeave(async () => {
 		// The flush didn't clear dirty (it failed or couldn't run): surface the
 		// loss the fire-and-forget version hid. Fall back to allowing the
 		// departure when confirm is unavailable (non-browser / test harness).
-		return typeof window !== "undefined" && typeof window.confirm === "function"
-			? window.confirm(t("admin.postEdit.confirmDiscard"))
-			: true;
+		const confirmed =
+			typeof window !== "undefined" && typeof window.confirm === "function"
+				? window.confirm(t("admin.postEdit.confirmDiscard"))
+				: true;
+		if (confirmed) {
+			offlineDraftSuppressed = true;
+			offlineDraft.value = null;
+			clearCurrentOfflineDraft();
+		}
+		return confirmed;
 	}
 	return true;
 });
@@ -821,6 +933,7 @@ async function handleSubmit(e: Event) {
 		// the live form, so keystrokes that land while the request is in flight are
 		// never mislabeled "saved".
 		const startedSnapshot = snapshot();
+		const draftScopeAtStart = draftScope();
 		const payload = serializePayload();
 		// New posts start with an empty slug, which fails the backend schema
 		// pattern (^[a-z0-9]+(?:-[a-z0-9]+)*$) with a 422. Generate one from the
@@ -890,15 +1003,19 @@ async function handleSubmit(e: Event) {
 		// targets the known draft id.
 		loadedSnapshot = startedSnapshot;
 		isDirty.value = snapshot() !== startedSnapshot;
+		if (draftScope() !== draftScopeAtStart) clearOfflinePostDraft(draftScopeAtStart);
 		if (isDirty.value) {
 			autoSaveStatus.value = "saving";
+			persistOfflineDraft();
 			scheduleAutosave();
 		} else {
 			autoSaveStatus.value = "saved";
+			clearCurrentOfflineDraft();
 		}
 	} catch (err) {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
 		submitError.value = typeof detail === "string" ? detail : t("admin.postEdit.saveError");
+		persistOfflineDraft();
 		// A FAILED save must not leave an earlier save's success flash on
 		// screen — it would claim "just saved" over the error. Clear any
 		// pending flash timer (the success path that armed it also cancelled
@@ -936,6 +1053,9 @@ function handleCancel() {
 	// fighting the cancel and stranding the operator on the editor (deep-dive
 	// finding).
 	isLeavingRoute = true;
+	offlineDraftSuppressed = true;
+	offlineDraft.value = null;
+	clearCurrentOfflineDraft();
 	navigateTo("/admin/posts", { replace: true });
 }
 
@@ -1096,6 +1216,8 @@ async function handleRestoreRevision(revId: number) {
 		revisionMessage.value = t("admin.postEdit.revisionRestored");
 		revisionFailed.value = false;
 		closeRevisionDiff();
+		offlineDraft.value = null;
+		clearCurrentOfflineDraft();
 		// Re-fetch the live post so the form reflects the restored state.
 		await postRefresh();
 		// Refresh the history list (restore also snapshots the pre-restore state).
@@ -1464,6 +1586,40 @@ function handleFileInput(e: Event) {
 				</button>
 			</div>
 
+			<!-- Offline draft recovery: never silently overwrite the server copy. -->
+			<div
+				v-if="offlineDraft"
+				data-testid="offline-draft-recovery"
+				role="alert"
+				class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-200"
+			>
+				<p>
+					{{
+						t("admin.postEdit.offlineDraftFound", {
+							time: formatOfflineDraftTime(offlineDraft.savedAt),
+						})
+					}}
+				</p>
+				<div class="flex shrink-0 items-center gap-2">
+					<button
+						type="button"
+						data-testid="offline-draft-restore"
+						class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600 text-white hover:bg-amber-700 transition-colors"
+						@click="restoreOfflineDraft"
+					>
+						{{ t("admin.postEdit.offlineDraftRestore") }}
+					</button>
+					<button
+						type="button"
+						data-testid="offline-draft-discard"
+						class="px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+						@click="discardOfflineDraft"
+					>
+						{{ t("admin.postEdit.offlineDraftDiscard") }}
+					</button>
+				</div>
+			</div>
+
 			<!-- Auto-save status indicator -->
 			<div
 				v-if="autoSaveStatus !== 'idle'"
@@ -1495,6 +1651,13 @@ function handleFileInput(e: Event) {
 				}}</template>
 				<template v-else>{{ autoSaveError || t("admin.postEdit.autoSaveError") }}</template>
 			</div>
+			<p
+				v-if="!offlineDraft && offlineDraftSavedAt"
+				data-testid="offline-draft-saved"
+				class="text-xs px-1 text-amber-700 dark:text-amber-300"
+			>
+				{{ t("admin.postEdit.offlineDraftSaved") }}
+			</p>
 			<div
 				v-if="submitError"
 				role="alert"
