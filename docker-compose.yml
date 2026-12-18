@@ -194,6 +194,8 @@ services:
       # at runtime via the NUXT_PUBLIC_<key> convention. The URL-dependent head
       # tags (og:url / og:image / WebSite JSON-LD, app.vue) read this.
       NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}
+      # Opt-in experiment flags (default empty/off); see docs/experiments.md.
+      NUXT_PUBLIC_EXPERIMENTS_NAVIGATION: ${NUXT_PUBLIC_EXPERIMENTS_NAVIGATION:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

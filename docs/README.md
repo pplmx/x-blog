@@ -14,6 +14,7 @@ or `just --list` instead.
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------- |
 | [architecture.md](./architecture.md)                           | System architecture, component/data flow, project structure, tech stack          | Current (authoritative)    |
 | [roadmap.md](./roadmap.md)                                     | Active product/technology roadmap, experiment gates, phases and non-goals        | Current (planning)         |
+| [experiments.md](./experiments.md)                             | Experiment flag convention, validation path, and active navigation experiment    | Current (authoritative)    |
 | [deployment.md](./deployment.md)                               | Deployment topology and options, server environment, rate limits, observability  | Current (authoritative)    |
 | [deployment-oracle.md](./deployment-oracle.md)                 | Oracle Cloud Always Free runbook, manual deploy steps, server backup/restore ops | Current (authoritative)    |
 | [RELEASING.md](./RELEASING.md)                                 | Version policy, release checklist, release/deploy relationship (CD paused)       | Current (authoritative)    |

@@ -48,6 +48,10 @@ cp backend/nova/.env.example backend/nova/.env
 
 后台会话过期时间：`JWT_EXPIRE_DAYS`（默认 1 天）、`JWT_EXPIRE_MINUTES`（设置后优先，适合短会话）、`READER_TOKEN_EXPIRE_DAYS`（读者端默认 30 天）。
 
+实验开关默认关闭，通过 `NUXT_PUBLIC_EXPERIMENTS_<NAME>`（例如
+`NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1`）在运行时开启；约定与回滚步骤见
+[experiments.md](./experiments.md)。
+
 管理员 Passkey（WebAuthn）默认从 `SITE_URL` 推导 RP ID 与 origin；浏览器访问
 的 origin 与 `SITE_URL` 不同时设置 `WEBAUTHN_ORIGIN`（多个 origin 逗号分隔），
 需要时设置 `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME`。本地开发默认也接受

@@ -23,6 +23,7 @@ import { useResumeReading } from "~~/composables/useResumeReading";
 import { useArticleHighlights } from "~~/composables/useArticleHighlights";
 import { usePostSeo } from "~~/composables/useSeo";
 import { extractToc } from "~~/composables/useToc";
+import { whenPageActive } from "~~/utils/pageActivation";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -424,25 +425,31 @@ function showResumeChip() {
  * History/resume still re-record on return — the reader deliberately came back
  * to a saved place. */
 const countedViewsThisSession = new Set<number>();
+let cancelReadingActivation: (() => void) | null = null;
 
 /** Client-only per-post session: count the view, sync reading history, and
- * restore/save the signed-in reader's resume position. */
+ * restore/save the signed-in reader's resume position. Deferred until the
+ * page is actually active so Speculation Rules prerenders do not write a view
+ * or history row before the reader navigates. */
 function beginReadingSession(postId: number) {
-	if (!countedViewsThisSession.has(postId)) {
-		countedViewsThisSession.add(postId);
-		recordPostView(postId).catch(() => {});
-	}
-	if (isAuthenticated.value) {
-		recordReaderHistory(postId).catch(() => {});
-		// Drop the reader back where they left off, surfacing a small chip so
-		// the jump is not unexplained.
-		resume.restore().then((pos) => {
-			if (pos != null) {
-				resumeChipVisible.value = true;
-				showResumeChip();
-			}
-		});
-	}
+	cancelReadingActivation?.();
+	cancelReadingActivation = whenPageActive(() => {
+		if (!countedViewsThisSession.has(postId)) {
+			countedViewsThisSession.add(postId);
+			recordPostView(postId).catch(() => {});
+		}
+		if (isAuthenticated.value) {
+			recordReaderHistory(postId).catch(() => {});
+			// Drop the reader back where they left off, surfacing a small chip so
+			// the jump is not unexplained.
+			resume.restore().then((pos) => {
+				if (pos != null) {
+					resumeChipVisible.value = true;
+					showResumeChip();
+				}
+			});
+		}
+	});
 }
 
 // Personalized "Recommended for you": the homepage has
@@ -530,6 +537,8 @@ onMounted(() => {
 	updateProgress();
 	setupTocObserver();
 	onUnmounted(() => {
+		cancelReadingActivation?.();
+		cancelReadingActivation = null;
 		window.removeEventListener("scroll", updateProgress);
 		tocObserver?.disconnect();
 		tocObserver = null;

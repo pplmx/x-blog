@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { useExperimentFlag } from "~~/composables/useExperiments";
+import { buildSpeculationRules } from "~~/utils/navigationExperiment";
+
 const { locale, t } = useLang();
+const navigationExperiment = useExperimentFlag("navigation");
 
 // A tiny hydration marker for e2e synchronization; production behavior is unchanged.
 onMounted(() => {
@@ -40,6 +44,22 @@ useHead(() => {
 				type: "application/atom+xml",
 				title: t("common.feed.atomLanguage", { language: languageLabel }),
 				href: `/rss/atom.xml?lang=${locale.value}`,
+			},
+		],
+	};
+});
+
+// Navigation experiment: opt-in Speculation Rules + cross-document View
+// Transitions. Off by default; flip NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1 to
+// evaluate, and remove this block + utils/navigationExperiment.ts after review.
+useHead(() => {
+	if (!navigationExperiment.value) return {};
+	return {
+		link: [{ rel: "stylesheet", href: "/experiments/view-transitions.css" }],
+		script: [
+			{
+				type: "speculationrules",
+				textContent: JSON.stringify(buildSpeculationRules()),
 			},
 		],
 	};

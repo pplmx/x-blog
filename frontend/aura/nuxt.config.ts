@@ -120,6 +120,9 @@ export default defineNuxtConfig({
 		public: {
 			apiUrl: process.env.NUXT_API_URL || "",
 			siteUrl: process.env.NUXT_SITE_URL || "http://localhost:3000",
+			// Experiment flags default empty/off; override at runtime with
+			// NUXT_PUBLIC_EXPERIMENTS_NAVIGATION=1 (see docs/experiments.md).
+			experimentsNavigation: process.env.NUXT_PUBLIC_EXPERIMENTS_NAVIGATION || "",
 		},
 	},
 	// Nuxt 4's srcDir is app/, so the default composables scan looks in
