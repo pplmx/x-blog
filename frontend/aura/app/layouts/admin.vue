@@ -10,10 +10,14 @@
 import { changeAdminPassword } from "~~/api/admin/auth";
 import { useAdminAuth } from "~~/composables/useAdminAuth";
 import { useTheme } from "~~/composables/useTheme";
+import { experimentEnabled } from "~~/utils/experiments";
 
 const { isAuthenticated, logout } = useAdminAuth();
 const { t } = useLang();
 const route = useRoute();
+const webmentionEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
+);
 // The whole /admin/* tree (incl. the login page) must never be indexed: admin
 // sessions and the editor are private surfaces that crawlers have no business
 // ranking, and a stale indexed login shell just attracts credential probes.
@@ -282,6 +286,15 @@ const navItems = computed(() => {
 		},
 		{ href: "/admin/calendar", labelKey: "admin.nav.calendar", icon: "lucide:calendar-days" },
 		{ href: "/admin/comments", labelKey: "admin.nav.comments", icon: "lucide:message-circle" },
+		...(webmentionEnabled
+			? [
+					{
+						href: "/admin/webmentions",
+						labelKey: "admin.nav.webmentions",
+						icon: "lucide:at-sign",
+					},
+				]
+			: []),
 		{ href: "/admin/categories", labelKey: "admin.nav.categories", icon: "lucide:folder" },
 		{ href: "/admin/tags", labelKey: "admin.nav.tags", icon: "lucide:tag" },
 		{ href: "/admin/series", labelKey: "admin.nav.series", icon: "lucide:layers" },

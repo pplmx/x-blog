@@ -89,6 +89,28 @@ describe("Admin Layout", () => {
 			expect(wrapper.text()).toContain("标签");
 		});
 
+		it("shows the Webmention moderation link only when the runtime flag is enabled", async () => {
+			vi.stubGlobal("useRuntimeConfig", () => ({
+				public: { apiUrl: "http://localhost:18888", webmentionEnabled: "1" },
+			}));
+			try {
+				vi.stubGlobal("useRoute", () => ({ path: "/admin", params: {}, query: {} }));
+				const { default: AdminLayout } = await import("@/layouts/admin.vue");
+				const wrapper = mount(AdminLayout, {
+					global: {
+						stubs: { Icon: IconStubComponent, NuxtLink: NuxtLinkStub },
+					},
+					slots: { default: "<div />" },
+				});
+				expect(wrapper.text()).toContain("Webmention 审核");
+				expect(wrapper.find('a[href="/admin/webmentions"]').exists()).toBe(true);
+			} finally {
+				vi.stubGlobal("useRuntimeConfig", () => ({
+					public: { apiUrl: "http://localhost:18888" },
+				}));
+			}
+		});
+
 		it("renders the page content in the main slot", async () => {
 			vi.stubGlobal("useRoute", () => ({
 				path: "/admin",

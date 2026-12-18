@@ -77,9 +77,19 @@ NUXT_PUBLIC_WEBMENTION_ENABLED=true
 - 该队列与文章评论独立：Webmention 不会创建评论、不会触发评论自动批准，也不会绕过
   评论审核策略。
 
+## 管理端与文章页展示
+
+- 审核界面位于 `/admin/webmentions`，仅在前端 `NUXT_PUBLIC_WEBMENTION_ENABLED=true` 时出现在
+  管理员侧栏；需与后端 `WEBMENTION_ENABLED=true` 配对，否则页面显示未开启提示且不请求接口。
+- 队列默认筛选 `pending`，可切换已通过 / 已拒绝 / 全部、刷新与分页；每行展示文章来源、
+  标题、URL、来源 IP、状态与拒绝原因，可执行通过 / 拒绝（可选原因）并写审计日志
+  `webmention.approve` / `webmention.reject`。
+- 文章页仅在前端开关开启时请求 `GET /api/webmentions/post/{post_id}` 并展示已 `approved`
+  的提及；链接使用 `target="_blank"` 与 `rel="noopener noreferrer nofollow ugc"`，只展示
+  来源标题与域名，不展示 `pending`/`rejected` 或来源 IP。开关关闭时不请求、不渲染。
+
 ## 当前限制
 
-- 审核只有 API，没有后台页面；已批准提及目前也没有文章页展示组件。
 - 未实现发送端/outbox、`Update`/`Delete` 协议、Vouch 或签名验证；如需公开大规模接入需
   继续评估反垃圾与审核负担。
 - Webmentions 表目前不进入全站 JSON 备份快照；恢复备份时旧行可能仍保留（按 `post_id`

@@ -70,5 +70,7 @@ describe("admin audit query", () => {
 		expect(AUDIT_ACTIONS).toContain("backup.restore");
 		expect(AUDIT_ACTIONS).toContain("media.cleanup");
 		expect(AUDIT_ACTIONS).toContain("admin_user.role_change");
+		expect(AUDIT_ACTIONS).toContain("webmention.approve");
+		expect(AUDIT_ACTIONS).toContain("webmention.reject");
 	});
 });

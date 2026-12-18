@@ -86,6 +86,10 @@
 			"admin_passkey": {
 				"register": "Registered admin passkey",
 				"delete": "Removed admin passkey"
+			},
+			"webmention": {
+				"approve": "Approved Webmention",
+				"reject": "Rejected Webmention"
 			}
 		}
 	}

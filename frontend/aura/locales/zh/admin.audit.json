@@ -86,6 +86,10 @@
 			"admin_passkey": {
 				"register": "注册了管理员 Passkey",
 				"delete": "移除了管理员 Passkey"
+			},
+			"webmention": {
+				"approve": "批准了 Webmention",
+				"reject": "拒绝了 Webmention"
 			}
 		}
 	}

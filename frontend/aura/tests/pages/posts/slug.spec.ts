@@ -121,6 +121,8 @@ async function mountPostPage({
 	seriesDetail = null,
 	authorArchive = null,
 	siteInfo = { default_post_language: "zh" },
+	webmentionEnabled = false,
+	webmentions = [],
 	$fetchImpl,
 	attachToDoc = false,
 	useHeadImpl = vi.fn(),
@@ -136,6 +138,8 @@ async function mountPostPage({
 	authorArchive?: Record<string, unknown> | null;
 	/** Public /api/site metadata (configured default content language). */
 	siteInfo?: { default_post_language: string } | null;
+	webmentionEnabled?: boolean;
+	webmentions?: Array<Record<string, unknown>>;
 	/** Override the global $fetch mock (e.g. to serve a saved resume position). */
 	$fetchImpl?: (url: string, opts?: Record<string, unknown>) => Promise<unknown>;
 	/** Attach to document.body so document.getElementById resolves rendered nodes
@@ -147,6 +151,7 @@ async function mountPostPage({
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: {
 			apiUrl: "http://localhost:18888",
+			webmentionEnabled: webmentionEnabled ? "1" : "",
 		},
 	}));
 
@@ -191,6 +196,14 @@ async function mountPostPage({
 			if (typeof url === "string" && url.includes("/api/authors/")) {
 				return {
 					data: ref(authorArchive),
+					pending: ref(false),
+					error: ref(null),
+					refresh: vi.fn(),
+				};
+			}
+			if (typeof url === "string" && url.includes("/webmentions/post/")) {
+				return {
+					data: ref({ items: webmentions, total: webmentions.length }),
 					pending: ref(false),
 					error: ref(null),
 					refresh: vi.fn(),
@@ -2525,6 +2538,62 @@ describe("Post Detail Page", () => {
 				wrapper.findAll("a").some((a) => a.attributes("href") === "/posts/test-article-post-en"),
 			).toBe(false);
 			expect(wrapper.text()).not.toContain("English");
+		});
+	});
+
+	describe("Webmention mentions", () => {
+		it("renders approved external mentions as safe outbound links when enabled", async () => {
+			const wrapper = await mountPostPage({
+				webmentionEnabled: true,
+				webmentions: [
+					{
+						id: 1,
+						source_url: "https://friend.example/note",
+						target_url: "https://blog.example/posts/test-article-post",
+						source_title: "A Friend's Note",
+						created_at: "2026-12-18T10:00:00Z",
+					},
+					{
+						id: 2,
+						source_url: "https://other.example:8443/post",
+						target_url: "https://blog.example/posts/test-article-post",
+						source_title: null,
+						created_at: "2026-12-18T11:00:00Z",
+					},
+				],
+			});
+			expect(wrapper.text()).toContain("外站提及");
+			const link = wrapper.find('a[href="https://friend.example/note"]');
+			expect(link.exists()).toBe(true);
+			expect(link.text()).toContain("A Friend's Note");
+			expect(link.attributes("target")).toBe("_blank");
+			expect(link.attributes("rel")).toBe("noopener noreferrer nofollow ugc");
+			expect(wrapper.text()).toContain("other.example:8443");
+		});
+
+		it("hides the section when disabled or no approved mentions", async () => {
+			const disabled = await mountPostPage({ webmentionEnabled: false });
+			expect(disabled.text()).not.toContain("外站提及");
+			const empty = await mountPostPage({ webmentionEnabled: true, webmentions: [] });
+			expect(empty.text()).not.toContain("外站提及");
+		});
+
+		it("ignores malformed source URLs without crashing", async () => {
+			const wrapper = await mountPostPage({
+				webmentionEnabled: true,
+				webmentions: [
+					{
+						id: 3,
+						source_url: "not-a-url",
+						target_url: "https://blog.example/posts/test-article-post",
+						source_title: null,
+						created_at: "2026-12-18T10:00:00Z",
+					},
+				],
+			});
+			const link = wrapper.find('a[href="not-a-url"]');
+			expect(link.exists()).toBe(true);
+			expect(link.text()).toContain("not-a-url");
 		});
 	});
 });

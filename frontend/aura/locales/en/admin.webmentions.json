@@ -1,0 +1,42 @@
+{
+	"admin.webmentions": {
+		"seoTitle": "Webmention moderation - X-Blog",
+		"title": "Webmention moderation",
+		"subtitle": "Review external mentions verified by the receiver; approved mentions appear on the post page.",
+		"disabled": "The Webmention receiver is disabled (set backend WEBMENTION_ENABLED and frontend NUXT_PUBLIC_WEBMENTION_ENABLED together).",
+		"filters": {
+			"pending": "Pending",
+			"approved": "Approved",
+			"rejected": "Rejected",
+			"all": "All"
+		},
+		"refresh": "Refresh",
+		"loading": "Loading Webmentions…",
+		"loadFailed": "Could not load the Webmention queue. Please try again.",
+		"empty": "No Webmentions match this filter.",
+		"total": "{count} Webmentions",
+		"prevPage": "Previous",
+		"nextPage": "Next",
+		"pageOf": "Page {page} of {total}",
+		"columns": {
+			"received": "Received",
+			"post": "Post",
+			"source": "Source",
+			"status": "Status",
+			"moderation": "Moderation"
+		},
+		"status": {
+			"pending": "Pending",
+			"approved": "Approved",
+			"rejected": "Rejected"
+		},
+		"rejectReason": "Reject reason: {reason}",
+		"reasonLabel": "Reject reason",
+		"reasonPlaceholder": "Reject reason (optional)",
+		"approve": "Approve",
+		"reject": "Reject",
+		"approved": "Approved Webmention #{id}",
+		"rejected": "Rejected Webmention #{id}",
+		"operationFailed": "That action failed. Please try again."
+	}
+}

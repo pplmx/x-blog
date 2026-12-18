@@ -11,6 +11,7 @@ import {
 	usePost,
 	useRelatedPosts,
 } from "~~/api/public/posts";
+import { usePostWebmentions } from "~~/api/public/webmentions";
 import { useSeriesBySlug } from "~~/api/public/series";
 import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
 import { parseApiDate } from "~~/composables/apiDate";
@@ -23,6 +24,7 @@ import { useResumeReading } from "~~/composables/useResumeReading";
 import { useArticleHighlights } from "~~/composables/useArticleHighlights";
 import { usePostSeo } from "~~/composables/useSeo";
 import { extractToc } from "~~/composables/useToc";
+import { experimentEnabled } from "~~/utils/experiments";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -107,6 +109,20 @@ const updatedAt = computed(() => {
 // post's "Related Posts"/prev-next/series cards under the new article.
 const postId = computed(() => post.value?.id);
 const { data: relatedPosts, pending: relatedPending } = await useRelatedPosts(() => postId.value);
+const webmentionEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
+);
+const webmentionState = webmentionEnabled ? await usePostWebmentions(() => postId.value) : null;
+const webmentions = computed(() => webmentionState?.data.value?.items ?? []);
+const webmentionPending = computed(() => webmentionState?.pending.value ?? false);
+
+function webmentionSourceHost(url: string): string {
+	try {
+		return new URL(url).host;
+	} catch {
+		return url;
+	}
+}
 
 // Reader passage highlights: select-to-save
 // inside the article for signed-in readers, plus best-effort re-render of the
@@ -1262,6 +1278,38 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							</div>
 						</NuxtLink>
 					</div>
+				</section>
+
+				<!-- Approved external mentions (Webmention), server-rendered when enabled. -->
+				<section
+					v-if="webmentionEnabled && !webmentionPending && webmentions.length"
+					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
+				>
+					<h2
+						class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2"
+					>
+						<Icon icon="lucide:at-sign" class="w-5 h-5 text-emerald-500" />
+						{{ t("post.webmentions") }}
+					</h2>
+					<ul class="grid gap-3 sm:grid-cols-2">
+						<li v-for="mention in webmentions" :key="mention.id">
+							<a
+								:href="mention.source_url"
+								target="_blank"
+								rel="noopener noreferrer nofollow ugc"
+								class="block p-4 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-sm transition-all duration-200"
+							>
+								<span
+									class="block font-medium text-gray-900 dark:text-gray-100 line-clamp-2 break-words"
+								>
+									{{ mention.source_title || webmentionSourceHost(mention.source_url) }}
+								</span>
+								<span class="mt-1 block text-xs text-gray-500 dark:text-gray-400 break-all">
+									{{ webmentionSourceHost(mention.source_url) }}
+								</span>
+							</a>
+						</li>
+					</ul>
 				</section>
 
 				<!-- More from this author: the person-shaped discovery strip.

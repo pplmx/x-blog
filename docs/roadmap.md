@@ -71,7 +71,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   [`webmentions.md`](webmentions.md) 与
   [`bilingual-search-evaluation.md`](bilingual-search-evaluation.md)。双语检索因 worker
   RSS 与镜像成本暂不实现；OpenTelemetry tracing 已评估，现有 Sentry + Prometheus
-  足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）。
+  足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）；
+  Webmention 已补齐 `/admin/webmentions` 审核页与文章页已批准提及展示，仍保持前后端默认关闭。
 - **阶段三**：离线体验升级的首个纯客户端切片已落地——缓存书签的离线全文搜索索引与匹配
   片段（复用 `xblog-bookmarks-v1` 缓存，无服务端/同步改动），由
   `useOfflineSearchIndex.ts`、书签页、单测与 PWA 离线 e2e 覆盖；供应链强化为发布镜像

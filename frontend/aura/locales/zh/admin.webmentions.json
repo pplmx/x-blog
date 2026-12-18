@@ -1,0 +1,42 @@
+{
+	"admin.webmentions": {
+		"seoTitle": "Webmention 审核 - X-Blog",
+		"title": "Webmention 审核",
+		"subtitle": "审核从外站验证后进入队列的提及；只有通过后才会公开显示在文章页。",
+		"disabled": "Webmention 接收未开启（需同时配置后端 WEBMENTION_ENABLED 与前端 NUXT_PUBLIC_WEBMENTION_ENABLED）。",
+		"filters": {
+			"pending": "待审核",
+			"approved": "已通过",
+			"rejected": "已拒绝",
+			"all": "全部"
+		},
+		"refresh": "刷新",
+		"loading": "正在加载 Webmention…",
+		"loadFailed": "加载 Webmention 队列失败，请重试。",
+		"empty": "暂无符合条件的 Webmention。",
+		"total": "共 {count} 条 Webmention",
+		"prevPage": "上一页",
+		"nextPage": "下一页",
+		"pageOf": "第 {page} / {total} 页",
+		"columns": {
+			"received": "接收时间",
+			"post": "文章",
+			"source": "来源",
+			"status": "状态",
+			"moderation": "审核"
+		},
+		"status": {
+			"pending": "待审核",
+			"approved": "已通过",
+			"rejected": "已拒绝"
+		},
+		"rejectReason": "拒绝原因：{reason}",
+		"reasonLabel": "拒绝原因",
+		"reasonPlaceholder": "拒绝原因（可选）",
+		"approve": "通过",
+		"reject": "拒绝",
+		"approved": "已通过 Webmention #{id}",
+		"rejected": "已拒绝 Webmention #{id}",
+		"operationFailed": "操作失败，请重试。"
+	}
+}
