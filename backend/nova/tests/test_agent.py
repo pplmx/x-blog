@@ -74,6 +74,8 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "SECRET-CONTENT" not in body
     assert "https://blog.example/series/deep-dive" in body
     assert "https://blog.example/mcp" in body
+    assert "https://blog.example/rss/feed.json" in body
+    assert "`list_posts`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
     assert response.headers["etag"]
@@ -218,7 +220,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
 
     tools = await _mcp(client, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = {tool["name"] for tool in tools.json()["result"]["tools"]}
-    assert names == {"search_posts", "get_post", "list_series"}
+    assert names == {"search_posts", "get_post", "list_posts", "list_series"}
 
     search = await _mcp(
         client,
@@ -270,6 +272,96 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     series_payload = json.loads(series_result.json()["result"]["content"][0]["text"])
     assert series_payload["items"][0]["slug"] == "series-one"
     assert series_payload["items"][0]["post_count"] == 0
+
+
+async def test_mcp_list_posts_respects_visibility_language_and_pagination(client, db_session, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    await _add_post(
+        db_session,
+        slug="older-zh",
+        title="Older ZH",
+        language="zh",
+        publish_at=datetime(2024, 1, 1, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(
+        db_session,
+        slug="newer-zh",
+        title="Newer ZH",
+        language="zh",
+        publish_at=datetime(2024, 6, 1, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(db_session, slug="only-en", title="Only EN", language="en")
+    await _add_post(db_session, slug="draft-post", title="Draft", published=False)
+    await _add_post(
+        db_session,
+        slug="future-post",
+        title="Future",
+        published=True,
+        publish_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1),
+    )
+    await db_session.commit()
+
+    first_page = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 20,
+            "method": "tools/call",
+            "params": {"name": "list_posts", "arguments": {"language": "zh", "limit": 1}},
+        },
+    )
+    payload = json.loads(first_page.json()["result"]["content"][0]["text"])
+    assert payload["offset"] == 0
+    assert payload["limit"] == 1
+    assert payload["total"] == 2
+    assert [item["slug"] for item in payload["items"]] == ["newer-zh"]
+    assert payload["items"][0]["url"] == "https://blog.example/posts/newer-zh"
+    assert all(item["slug"] not in {"draft-post", "future-post"} for item in payload["items"])
+
+    second_page = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 21,
+            "method": "tools/call",
+            "params": {"name": "list_posts", "arguments": {"language": "zh", "limit": 1, "offset": 1}},
+        },
+    )
+    second_payload = json.loads(second_page.json()["result"]["content"][0]["text"])
+    assert [item["slug"] for item in second_payload["items"]] == ["older-zh"]
+
+    english = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {"name": "list_posts", "arguments": {"language": "en"}},
+        },
+    )
+    english_payload = json.loads(english.json()["result"]["content"][0]["text"])
+    assert [item["slug"] for item in english_payload["items"]] == ["only-en"]
+
+    for bad_args in (
+        {"limit": 0},
+        {"limit": 21},
+        {"offset": -1},
+        {"offset": 1001},
+        {"language": "fr"},
+        {"extra": True},
+    ):
+        bad = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 23,
+                "method": "tools/call",
+                "params": {"name": "list_posts", "arguments": bad_args},
+            },
+        )
+        assert bad.json()["error"]["code"] == -32602, bad_args
 
 
 async def test_mcp_protocol_errors_and_methods(client):

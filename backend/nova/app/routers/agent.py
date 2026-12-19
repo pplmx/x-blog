@@ -129,11 +129,12 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
             "",
             f"- [RSS feed]({site_url}/rss/feed.xml)",
             f"- [Atom feed]({site_url}/rss/atom.xml)",
+            f"- [JSON Feed]({site_url}/rss/feed.json)",
             f"- [Sitemap]({site_url}/sitemap.xml)",
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
-            "MCP tools: `search_posts`, `get_post`, `list_series`. All content is public and read-only.",
+            "MCP tools: `search_posts`, `get_post`, `list_posts`, `list_series`. All content is public and read-only.",
             "",
         ]
     )
@@ -238,6 +239,14 @@ class GetPostArgs(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+class ListPostsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: ContentLanguage | None = None
+    limit: Annotated[int, Field(ge=1, le=20)] = 10
+    offset: Annotated[int, Field(ge=0, le=1000)] = 0
+
+
 class ListSeriesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -266,6 +275,22 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["slug"],
             "properties": {
                 "slug": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
+        },
+    },
+    {
+        "name": "list_posts",
+        "description": (
+            "List published posts newest-first with metadata only (no Markdown body); "
+            "use get_post with a returned slug to read the body."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "language": {"type": "string", "enum": ["zh", "en"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+                "offset": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
             },
         },
     },
@@ -361,6 +386,25 @@ async def _tool_get_post(db: AsyncSession, args: GetPostArgs) -> dict[str, Any]:
     return _mcp_text_result("\n".join(header))
 
 
+async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, Any]:
+    await posts_service.maybe_notify_due_scheduled_posts(db)
+    posts, total = await posts_service.get_posts(
+        db,
+        skip=args.offset,
+        limit=args.limit,
+        published=True,
+        language=args.language,
+        pinned_first=False,
+    )
+    payload = {
+        "offset": args.offset,
+        "limit": args.limit,
+        "total": total,
+        "items": [_post_metadata(post) for post in posts],
+    }
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
 async def _tool_list_series(db: AsyncSession, _args: ListSeriesArgs) -> dict[str, Any]:
     series = await series_repository.list_series(db)
     counts = await series_repository.visible_series_post_counts(db)
@@ -388,6 +432,9 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "get_post":
             parsed = cast(GetPostArgs, await _validate_tool_args(GetPostArgs, arguments))
             return await _tool_get_post(db, parsed), None
+        if name == "list_posts":
+            parsed = cast(ListPostsArgs, await _validate_tool_args(ListPostsArgs, arguments))
+            return await _tool_list_posts(db, parsed), None
         if name == "list_series":
             parsed = cast(ListSeriesArgs, await _validate_tool_args(ListSeriesArgs, arguments))
             return await _tool_list_series(db, parsed), None
@@ -421,8 +468,9 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "x-blog", "version": "0.5.1"},
                 "instructions": (
-                    "Public read-only access to X-Blog. Use search_posts and get_post; "
-                    "all posts are published, public content."
+                    "Public read-only access to X-Blog. Use list_posts or search_posts "
+                    "to discover posts and get_post for the Markdown body; all posts are "
+                    "published, public content."
                 ),
             },
         )
