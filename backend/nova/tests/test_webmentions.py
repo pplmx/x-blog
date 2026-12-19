@@ -188,12 +188,16 @@ async def test_reject_duplicate_and_public_filtering(client, db_session, auth_he
     assert rejected.json()["reject_reason"] == "spam"
 
     calls: list[str] = []
-    _mock_source(monkeypatch, "<html>never fetched</html>", calls=calls)
+    _mock_source(
+        monkeypatch,
+        f'<html><title>Still linked</title><a href="{POST_URL}">x</a></html>',
+        calls=calls,
+    )
     duplicate = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
     assert duplicate.status_code == 202
     assert duplicate.json()["duplicate"] is True
     assert duplicate.json()["status"] == "approved"
-    assert calls == []
+    assert calls == [SOURCE_URL]
 
     public_items = (await client.get(f"/api/webmentions/post/{post.id}")).json()
     assert public_items["total"] == 1
@@ -208,6 +212,133 @@ async def test_reject_duplicate_and_public_filtering(client, db_session, auth_he
 
     audits = (await db_session.execute(select(models.AuditLog))).scalars().all()
     assert {row.action for row in audits} == {"webmention.approve", "webmention.reject"}
+
+
+@pytest.mark.usefixtures("webmention_enabled")
+async def test_duplicate_updates_title_and_keeps_state_on_transient_failure(
+    client, db_session, auth_headers, monkeypatch
+):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    _mock_source(monkeypatch, f'<title>Old title</title><a href="{POST_URL}">x</a>')
+    first = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    row_id = first.json()["id"]
+    assert (
+        await client.post(
+            f"/api/admin/webmentions/{row_id}/moderate",
+            json={"action": "approve"},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+
+    calls: list[str] = []
+    _mock_source(
+        monkeypatch,
+        f'<title>Updated title</title><a href="{POST_URL}">x</a>',
+        calls=calls,
+    )
+    updated = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert updated.status_code == 202
+    assert updated.json()["duplicate"] is True
+    assert updated.json()["status"] == "approved"
+    assert calls == [SOURCE_URL]
+    row = (await db_session.execute(select(models.Webmention).where(models.Webmention.id == row_id))).scalars().one()
+    assert row.source_title == "Updated title"
+    public_items = (await client.get(f"/api/webmentions/post/{post.id}")).json()
+    assert public_items["items"][0]["source_title"] == "Updated title"
+
+    def fail_fetch(_url: str):
+        raise WebmentionError("source_unverifiable", 422)
+
+    monkeypatch.setattr(webmentions, "fetch_source_page", fail_fetch)
+    transient = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert transient.status_code == 202
+    assert transient.json()["duplicate"] is True
+    assert transient.json()["status"] == "approved"
+    await db_session.refresh(row)
+    assert row.source_title == "Updated title"
+
+
+@pytest.mark.usefixtures("webmention_enabled")
+async def test_duplicate_removes_mention_when_source_unlinks_or_is_gone(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    _mock_source(monkeypatch, f'<title>Linked</title><a href="{POST_URL}">x</a>')
+    row_id = (await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})).json()["id"]
+    assert (
+        await client.post(
+            f"/api/admin/webmentions/{row_id}/moderate",
+            json={"action": "approve"},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+    assert (await client.get(f"/api/webmentions/post/{post.id}")).json()["total"] == 1
+
+    _mock_source(monkeypatch, "<html><title>Link removed</title><body>no link</body></html>")
+    unlinked = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert unlinked.status_code == 202
+    assert unlinked.json()["duplicate"] is True
+    assert unlinked.json()["status"] == "rejected"
+    row = (await db_session.execute(select(models.Webmention).where(models.Webmention.id == row_id))).scalars().one()
+    assert row.reject_reason == "source_link_removed"
+    assert row.reviewed_at is not None
+    assert (await client.get(f"/api/webmentions/post/{post.id}")).json()["total"] == 0
+    rejected = (await client.get("/api/admin/webmentions?status=rejected", headers=auth_headers)).json()
+    assert rejected["items"][0]["reject_reason"] == "source_link_removed"
+
+    _mock_source(monkeypatch, f'<title>Back again</title><a href="{POST_URL}">x</a>')
+    reappeared = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert reappeared.status_code == 202
+    assert reappeared.json()["status"] == "pending"
+    await db_session.refresh(row)
+    assert row.reject_reason is None
+    assert row.reviewed_at is None
+    assert row.source_title == "Back again"
+    assert (await client.get(f"/api/webmentions/post/{post.id}")).json()["total"] == 0
+
+    assert (
+        await client.post(
+            f"/api/admin/webmentions/{row_id}/moderate",
+            json={"action": "approve"},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+
+    def gone_fetch(_url: str):
+        raise webmentions.SourceGoneError()
+
+    monkeypatch.setattr(webmentions, "fetch_source_page", gone_fetch)
+    gone = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert gone.status_code == 202
+    assert gone.json()["status"] == "rejected"
+    await db_session.refresh(row)
+    assert row.reject_reason == "source_gone"
+    assert (await client.get(f"/api/webmentions/post/{post.id}")).json()["total"] == 0
+
+
+@pytest.mark.usefixtures("webmention_enabled")
+async def test_duplicate_preserves_admin_rejection_without_fetch(client, db_session, auth_headers, monkeypatch):
+    await _add_post(db_session)
+    await db_session.commit()
+    _mock_source(monkeypatch, f'<a href="{POST_URL}">x</a>')
+    row_id = (await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})).json()["id"]
+    assert (
+        await client.post(
+            f"/api/admin/webmentions/{row_id}/moderate",
+            json={"action": "reject", "reason": "spam"},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+
+    calls: list[str] = []
+    _mock_source(monkeypatch, "<html>never fetched</html>", calls=calls)
+    duplicate = await client.post("/api/webmentions", data={"source": SOURCE_URL, "target": POST_URL})
+    assert duplicate.status_code == 202
+    assert duplicate.json()["duplicate"] is True
+    assert duplicate.json()["status"] == "rejected"
+    assert calls == []
+    row = (await db_session.execute(select(models.Webmention).where(models.Webmention.id == row_id))).scalars().one()
+    assert row.reject_reason == "spam"
 
 
 @pytest.mark.usefixtures("webmention_enabled")
@@ -448,6 +579,20 @@ def test_extract_source_mention_relative_src_title_and_non_match():
 
 def _fake_response(status: int, *, content_type: str = "text/html", location: str | None = None, body: bytes = b""):
     return webmentions._FetchResponse(status, content_type, location, body)
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_fetch_source_page_marks_gone_statuses(monkeypatch, status):
+    monkeypatch.setattr(webmentions, "_resolve_public_ip", lambda current: "93.184.216.34")
+    monkeypatch.setattr(
+        webmentions,
+        "_request_once",
+        lambda current, ip: _fake_response(status, body=b"gone"),
+    )
+    with pytest.raises(webmentions.SourceGoneError) as exc:
+        fetch_source_page(SOURCE_URL)
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "source_unverifiable"
 
 
 def test_fetch_source_page_redirects_content_type_and_bounds(monkeypatch):

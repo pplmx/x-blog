@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models
 from app.config import settings
 from app.middleware import get_logger
-from app.repositories._base import is_publicly_visible
+from app.repositories._base import is_publicly_visible, utc_now_naive
 
 logger = get_logger(__name__)
 
@@ -59,6 +59,16 @@ class WebmentionError(Exception):
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+
+
+class SourceGoneError(WebmentionError):
+    """Source returned 404/410 during revalidation; public responses keep 422."""
+
+    def __init__(self) -> None:
+        super().__init__("source_unverifiable", status_code=422)
+
+
+SYSTEM_REMOVAL_REASONS = frozenset({"source_gone", "source_link_removed"})
 
 
 @dataclass(frozen=True)
@@ -291,6 +301,8 @@ def fetch_source_page(url: str) -> FetchedSource:
             except WebmentionError as exc:
                 raise WebmentionError("source_unverifiable", 422) from exc
             continue
+        if response.status in (404, 410):
+            raise SourceGoneError()
         if response.status < 200 or response.status >= 300:
             raise WebmentionError("source_unverifiable", 422)
         if response.content_type not in ALLOWED_SOURCE_CONTENT_TYPES:
@@ -381,10 +393,17 @@ async def accept_webmention(
             )
         )
     ).scalar_one_or_none()
+    target_canonical = f"{target_parsed.origin}/posts/{slug}"
     if existing is not None:
+        await _revalidate_existing(
+            db,
+            existing,
+            source_parsed,
+            target_canonical,
+            source_ip=source_ip,
+        )
         return existing, True
     fetched = await asyncio.to_thread(fetch_source_page, source_parsed.canonical)
-    target_canonical = f"{target_parsed.origin}/posts/{slug}"
     mention = extract_source_mention(fetched.html, fetched.final_url, target_canonical)
     if mention is None:
         raise WebmentionError("source_does_not_link_target", 422)
@@ -418,3 +437,73 @@ async def accept_webmention(
         extra={"post_id": post.id, "source_host": source_parsed.hostname},
     )
     return row, False
+
+
+async def _revalidate_existing(
+    db: AsyncSession,
+    existing: models.Webmention,
+    source_parsed: ParsedHttpUrl,
+    target_canonical: str,
+    *,
+    source_ip: str | None,
+) -> None:
+    """Apply receiver-side Update/Delete semantics on a duplicate Webmention.
+
+    A source that still links the target refreshes the stored title in place
+    without clearing its moderation status. A source that is gone (404/410) or
+    no longer links the target is soft-deleted by marking the row rejected with
+    a stable reason, so it disappears from the public list but stays visible in
+    the admin queue. Transient fetch failures leave the existing row untouched.
+    """
+    if existing.status == "rejected" and existing.reject_reason not in SYSTEM_REMOVAL_REASONS:
+        # Preserve an admin rejection; only system-removed rows are eligible to
+        # return to pending when the source links the target again.
+        return
+    try:
+        fetched = await asyncio.to_thread(fetch_source_page, source_parsed.canonical)
+    except SourceGoneError:
+        existing.status = "rejected"
+        existing.reject_reason = "source_gone"
+        existing.reviewed_at = utc_now_naive()
+        if source_ip:
+            existing.source_ip = source_ip
+        await db.commit()
+        await db.refresh(existing)
+        logger.info(
+            "webmention_removed",
+            extra={"post_id": existing.post_id, "reason": "source_gone"},
+        )
+        return
+    except WebmentionError:
+        # Unreachable/invalid source during a duplicate: keep the last verified
+        # state rather than deleting or failing the idempotent request.
+        return
+    mention = extract_source_mention(fetched.html, fetched.final_url, target_canonical)
+    if mention is None:
+        existing.status = "rejected"
+        existing.reject_reason = "source_link_removed"
+        existing.reviewed_at = utc_now_naive()
+        if source_ip:
+            existing.source_ip = source_ip
+        await db.commit()
+        await db.refresh(existing)
+        logger.info(
+            "webmention_removed",
+            extra={"post_id": existing.post_id, "reason": "source_link_removed"},
+        )
+        return
+    changed = False
+    if mention.title != existing.source_title:
+        existing.source_title = mention.title
+        changed = True
+    if source_ip and source_ip != existing.source_ip:
+        existing.source_ip = source_ip
+        changed = True
+    if existing.status == "rejected" and existing.reject_reason in SYSTEM_REMOVAL_REASONS:
+        existing.status = "pending"
+        existing.reject_reason = None
+        existing.reviewed_at = None
+        changed = True
+    if changed:
+        await db.commit()
+        await db.refresh(existing)

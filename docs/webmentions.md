@@ -41,8 +41,17 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 { "id": 1, "status": "pending", "duplicate": false }
 ```
 
-重复提交由唯一约束 `(post_id, source_url)` 保证幂等，并在验证外站前直接返回已有记录，
-不会重复发起外站请求。错误使用现有统一错误信封，可能为：
+重复提交由唯一约束 `(post_id, source_url)` 保证幂等，并按接收端 Update/Delete 语义重新验证
+来源页：
+
+- 来源仍链接目标文章时更新 `source_title`（保持原审核状态）；此前被系统标记移除的记录重新
+  进入 `pending` 队列，不会绕过审核自动公开。
+- 来源返回 `404`/`410` 或不再链接目标时，记录标记为 `rejected`，`reject_reason` 分别为
+  `source_gone` / `source_link_removed`，并从公开提及列表移除；记录仍保留在管理审核队列。
+- 已由管理员手动拒绝的记录保持原拒绝原因，重复提交不再抓取来源页。
+- 来源暂时不可达或抓取校验失败时保留上次已验证状态，不因瞬时失败删除记录。
+
+错误使用现有统一错误信封，可能为：
 
 | 状态 | `error.message`               | 含义                                            |
 | ---- | ----------------------------- | ----------------------------------------------- |
@@ -116,8 +125,9 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 
 ## 当前限制
 
-- 未实现 Webmention `Update`/`Delete` 协议、Vouch 或签名验证，也没有自动发送/重试队列
-  （发送和重试都需管理员显式操作）；如需公开大规模接入需继续评估反垃圾与审核负担。
+- 接收端已按上述规则处理重复提交的 Update/Delete 语义；发送端仍未实现自动 Update/Delete
+  通知或自动发送/重试队列（发送和重试都需管理员显式操作），也未实现 Vouch 或签名验证。
+  如需公开大规模接入需继续评估反垃圾与审核负担。
 - `webmentions` 与 `webmention_outbox` 已纳入管理员便携 JSON 备份/恢复（按文章 slug 与
   URL 自然键 upsert；导出含 `source_ip`/`source_title`，仅超级管理员可下载）。恢复只
   还原记录的审核/发送状态，不会重新抓取来源页或触发外发；恢复后仍由管理员显式操作。
