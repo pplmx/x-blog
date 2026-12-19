@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,6 +16,7 @@ from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import audit as audit_service
 from app.services import publication_manifest as manifest_service
+from app.services import publication_manifest_anchor as anchor_service
 
 router = APIRouter(prefix="/api", tags=["publication-manifests"])
 
@@ -53,8 +55,57 @@ class PublicationKeyringResponse(BaseModel):
     keys: list[PublicationKey]
 
 
+class PublicationManifestAnchorAttestation(BaseModel):
+    type: Literal["pending", "bitcoin", "unknown"]
+    uri: str | None = None
+    height: int | None = None
+
+
+class PublicationManifestAnchorEnvelope(BaseModel):
+    schema_version: str = anchor_service.ANCHOR_SCHEMA
+    provider: Literal["opentimestamps"] = anchor_service.ANCHOR_PROVIDER
+    manifest_sha256: str
+    status: Literal["pending", "bitcoin", "unknown"]
+    proof: str
+    proof_sha256: str
+    attestations: list[PublicationManifestAnchorAttestation]
+    block_heights: list[int]
+    created_at: datetime
+    updated_at: datetime
+    confirmed_at: datetime | None = None
+
+
+class PublicationManifestAnchorResponse(BaseModel):
+    anchor: PublicationManifestAnchorEnvelope
+    reused: bool = False
+    upgraded: bool = False
+
+
 def _http_error(exc: manifest_service.PublicationManifestError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
+
+
+async def _record_anchor_audit(
+    db: AsyncSession,
+    current_user: auth.User,
+    post_id: int,
+    version: int,
+    anchor: dict[str, Any],
+) -> None:
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PUBLICATION_MANIFEST_ANCHOR,
+        f"post #{post_id} manifest v{version}",
+        {
+            "post_id": post_id,
+            "version": version,
+            "manifest_sha256": anchor.get("manifest_sha256"),
+            "provider": anchor.get("provider"),
+            "status": anchor.get("status"),
+            "block_heights": anchor.get("block_heights"),
+        },
+    )
 
 
 @router.get("/publication-manifests/keyring", response_model=PublicationKeyringResponse)
@@ -95,6 +146,21 @@ async def get_latest_publication_manifest(
     """Get the latest signed publication manifest for a public post."""
     try:
         return await manifest_service.get_public_manifest(db, slug, None)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/posts/{slug}/manifests/{version}/anchor", response_model=PublicationManifestAnchorEnvelope)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_publication_manifest_anchor(
+    request: Request,  # noqa: ARG001
+    slug: str,
+    version: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Get the optional OpenTimestamps anchor proof for a public manifest."""
+    try:
+        return await anchor_service.get_public_anchor(db, slug, version)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
 
@@ -146,3 +212,47 @@ async def admin_issue_publication_manifest(
             },
         )
     return {"manifest": envelope, "reused": reused}
+
+
+@router.post(
+    "/admin/posts/{post_id}/manifests/{version}/anchor",
+    response_model=PublicationManifestAnchorResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_anchor_publication_manifest(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    version: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Submit a manifest hash to configured OpenTimestamps calendars."""
+    try:
+        anchor, reused = await anchor_service.anchor_manifest(db, post_id, version)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+    if not reused:
+        await _record_anchor_audit(db, current_user, post_id, version, anchor)
+    return {"anchor": anchor, "reused": reused}
+
+
+@router.post(
+    "/admin/posts/{post_id}/manifests/{version}/anchor/refresh",
+    response_model=PublicationManifestAnchorResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_refresh_publication_manifest_anchor(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    version: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Ask configured OpenTimestamps calendars for a Bitcoin upgrade."""
+    try:
+        anchor, upgraded = await anchor_service.refresh_manifest_anchor(db, post_id, version)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+    if upgraded:
+        await _record_anchor_audit(db, current_user, post_id, version, anchor)
+    return {"anchor": anchor, "upgraded": upgraded}

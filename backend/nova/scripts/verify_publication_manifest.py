@@ -20,6 +20,10 @@ from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAttestation
+from opentimestamps.core.op import OpSHA256
+from opentimestamps.core.serialize import BytesDeserializationContext, DeserializationError
+from opentimestamps.core.timestamp import DetachedTimestampFile
 
 
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -51,12 +55,70 @@ def verify_manifest_signature(canonical: bytes, signature_b64: str, public_key_b
         return False
 
 
+def verify_anchor(
+    anchor: object,
+    canonical_sha: str,
+    checks: list[str],
+    errors: list[str],
+) -> None:
+    if not isinstance(anchor, dict):
+        errors.append("anchor must be a JSON object")
+        return
+    if anchor.get("schema_version") != "xblog.publication-manifest-anchor.v1":
+        errors.append("anchor schema_version is unsupported")
+    if anchor.get("provider") != "opentimestamps":
+        errors.append("anchor provider is unsupported")
+    if anchor.get("manifest_sha256") != canonical_sha:
+        errors.append("anchor manifest_sha256 does not match the manifest")
+    proof_b64 = anchor.get("proof")
+    if not isinstance(proof_b64, str) or not proof_b64:
+        errors.append("anchor proof must be a base64url string")
+        return
+    try:
+        raw = b64url_decode(proof_b64)
+    except ValueError, TypeError:
+        errors.append("anchor proof is not valid base64url")
+        return
+    if anchor.get("proof_sha256") != hashlib.sha256(raw).hexdigest():
+        errors.append("anchor proof_sha256 does not match the proof bytes")
+    else:
+        checks.append("ots_proof_sha256")
+    try:
+        ctx = BytesDeserializationContext(raw)
+        detached = DetachedTimestampFile.deserialize(ctx)
+        ctx.assert_eof()
+    except DeserializationError, ValueError, TypeError:
+        errors.append("anchor proof is not a valid OpenTimestamps detached timestamp")
+        return
+    if not isinstance(detached.file_hash_op, OpSHA256):
+        errors.append("anchor proof must use SHA-256")
+    elif detached.file_digest.hex() != canonical_sha:
+        errors.append("anchor proof digest does not match the manifest hash")
+    else:
+        checks.append("ots_digest")
+    attestations = [attestation for _msg, attestation in detached.timestamp.all_attestations()]
+    pending = [item for item in attestations if isinstance(item, PendingAttestation)]
+    bitcoin = [item for item in attestations if isinstance(item, BitcoinBlockHeaderAttestation)]
+    if not pending and not bitcoin:
+        errors.append("anchor proof has no OpenTimestamps attestation")
+    else:
+        checks.append("ots_attestation")
+    if pending:
+        checks.append("ots_pending")
+    if bitcoin:
+        checks.append("ots_bitcoin_attestation")
+        heights = sorted({item.height for item in bitcoin})
+        if anchor.get("block_heights") != heights:
+            errors.append("anchor block_heights do not match Bitcoin attestations")
+
+
 def verify_envelope(
     envelope: dict[str, Any],
     keys: dict[str, str],
     *,
     markdown: bytes | None = None,
     previous: dict[str, Any] | None = None,
+    anchor: object | None = None,
 ) -> tuple[list[str], list[str]]:
     checks: list[str] = []
     errors: list[str] = []
@@ -93,6 +155,9 @@ def verify_envelope(
         errors.append("publication_sha256 does not match manifest.publication")
     else:
         checks.append("publication_sha256")
+
+    if anchor is not None:
+        verify_anchor(anchor, canonical_sha, checks, errors)
 
     if markdown is not None:
         digest = hashlib.sha256(markdown).hexdigest()
@@ -132,6 +197,7 @@ def main() -> int:
     )
     parser.add_argument("--markdown", help="Markdown source file to verify content hash/bytes")
     parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
+    parser.add_argument("--anchor", help="OpenTimestamps anchor JSON from the public anchor endpoint")
     args = parser.parse_args()
 
     keys: dict[str, str] = {}
@@ -155,7 +221,14 @@ def main() -> int:
     envelope = load_json(args.manifest)
     markdown = Path(args.markdown).read_bytes() if args.markdown else None
     previous = load_json(args.previous) if args.previous else None
-    checks, errors = verify_envelope(envelope, keys, markdown=markdown, previous=previous)
+    anchor = load_json(args.anchor) if args.anchor else None
+    checks, errors = verify_envelope(
+        envelope,
+        keys,
+        markdown=markdown,
+        previous=previous,
+        anchor=anchor,
+    )
     result = {"valid": not errors, "checks": checks, "errors": errors}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not errors else 1

@@ -13,11 +13,16 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAttestation
+from opentimestamps.core.op import OpSHA256
+from opentimestamps.core.serialize import BytesDeserializationContext
+from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
 from sqlalchemy import func, select
 
 from app import models
 from app.config import settings
 from app.services import publication_manifest as manifest_service
+from app.services import publication_manifest_anchor as anchor_service
 
 
 def _private_key_b64() -> str:
@@ -365,3 +370,298 @@ async def test_offline_verifier_script(client, db_session, auth_headers, admin_u
     report = json.loads(invalid.stdout)
     assert report["valid"] is False
     assert any("content_sha256" in error for error in report["errors"])
+
+
+CALENDAR_URL = "https://calendar.example"
+
+
+def _pending_calendar_timestamp(digest: bytes, uri: str = CALENDAR_URL) -> Timestamp:
+    timestamp = Timestamp(digest)
+    commitment = timestamp.ops.add(OpSHA256())
+    commitment.attestations.add(PendingAttestation(uri))
+    return timestamp
+
+
+@pytest.fixture
+def anchor_enabled(manifest_enabled, monkeypatch):
+    monkeypatch.setattr(settings, "publication_manifest_anchor_enabled", True)
+    monkeypatch.setattr(settings, "publication_manifest_ots_calendars", CALENDAR_URL)
+    monkeypatch.setattr(settings, "publication_manifest_ots_timeout_seconds", 5)
+    return manifest_enabled
+
+
+@pytest.mark.usefixtures("anchor_enabled")
+async def test_opentimestamps_anchor_stamp_public_refresh_and_verify(
+    client, db_session, auth_headers, admin_user, monkeypatch, tmp_path: Path
+):
+    submit_calls: list[tuple[str, bytes, int]] = []
+
+    def fake_submit(url: str, digest: bytes, timeout: int) -> Timestamp:
+        submit_calls.append((url, digest, timeout))
+        return _pending_calendar_timestamp(digest, url)
+
+    monkeypatch.setattr(anchor_service, "_submit_digest_to_calendar", fake_submit)
+
+    post = await _add_manifest_post(db_session, admin_user)
+    issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert issued.status_code == 200, issued.text
+    envelope = issued.json()["manifest"]
+    canonical_sha = envelope["canonical_sha256"]
+    version = envelope["manifest"]["version"]
+
+    missing_public = await client.get(f"/api/posts/manifest-post/manifests/{version}/anchor")
+    assert missing_public.status_code == 404
+    unauth = await client.post(f"/api/admin/posts/{post.id}/manifests/{version}/anchor")
+    assert unauth.status_code == 401
+
+    stamped = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/{version}/anchor",
+        headers=auth_headers,
+    )
+    assert stamped.status_code == 200, stamped.text
+    stamped_body = stamped.json()
+    assert stamped_body["reused"] is False
+    anchor = stamped_body["anchor"]
+    assert anchor["schema_version"] == anchor_service.ANCHOR_SCHEMA
+    assert anchor["provider"] == anchor_service.ANCHOR_PROVIDER
+    assert anchor["manifest_sha256"] == canonical_sha
+    assert anchor["status"] == "pending"
+    assert anchor["block_heights"] == []
+    assert anchor["confirmed_at"] is None
+    assert anchor["attestations"] == [{"type": "pending", "uri": CALENDAR_URL, "height": None}]
+    assert len(anchor["proof_sha256"]) == 64
+    assert submit_calls == [(CALENDAR_URL, bytes.fromhex(canonical_sha), 5)]
+
+    raw_proof = manifest_service.b64url_decode(anchor["proof"])
+    ctx = BytesDeserializationContext(raw_proof)
+    detached = DetachedTimestampFile.deserialize(ctx)
+    ctx.assert_eof()
+    assert detached.file_digest.hex() == canonical_sha
+
+    public = await client.get(f"/api/posts/manifest-post/manifests/{version}/anchor")
+    assert public.status_code == 200, public.text
+    assert public.json() == anchor
+
+    reused = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/{version}/anchor",
+        headers=auth_headers,
+    )
+    assert reused.status_code == 200, reused.text
+    assert reused.json()["reused"] is True
+    assert reused.json()["anchor"]["proof"] == anchor["proof"]
+    assert len(submit_calls) == 1
+
+    fetch_calls: list[tuple[str, bytes, int]] = []
+
+    def fake_fetch(url: str, commitment: bytes, timeout: int) -> Timestamp:
+        fetch_calls.append((url, commitment, timeout))
+        unlocked = Timestamp(commitment)
+        unlocked.attestations.add(BitcoinBlockHeaderAttestation(900123))
+        return unlocked
+
+    monkeypatch.setattr(anchor_service, "_fetch_timestamp_from_calendar", fake_fetch)
+    refreshed = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/{version}/anchor/refresh",
+        headers=auth_headers,
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    refreshed_body = refreshed.json()
+    assert refreshed_body["upgraded"] is True
+    upgraded = refreshed_body["anchor"]
+    assert upgraded["status"] == "bitcoin"
+    assert upgraded["block_heights"] == [900123]
+    assert upgraded["confirmed_at"] is not None
+    assert {"type": "bitcoin", "uri": None, "height": 900123} in upgraded["attestations"]
+    assert len(fetch_calls) == 1 and fetch_calls[0][0] == CALENDAR_URL
+    assert fetch_calls[0][2] == 5
+
+    fetch_calls.clear()
+    refreshed_again = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/{version}/anchor/refresh",
+        headers=auth_headers,
+    )
+    assert refreshed_again.status_code == 200
+    assert refreshed_again.json()["upgraded"] is False
+    assert fetch_calls == []
+
+    audits = list(
+        (
+            await db_session.execute(
+                select(models.AuditLog)
+                .where(models.AuditLog.action == "publication_manifest.anchor")
+                .order_by(models.AuditLog.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(audits) == 2
+    metadata = json.loads(audits[0].metadata_json)
+    assert metadata["post_id"] == post.id
+    assert metadata["version"] == version
+    assert metadata["manifest_sha256"] == canonical_sha
+    assert metadata["status"] == "pending"
+    assert json.loads(audits[1].metadata_json)["status"] == "bitcoin"
+
+    keyring = (await client.get("/api/publication-manifests/keyring")).json()
+    manifest_file = tmp_path / "manifest.json"
+    keyring_file = tmp_path / "keyring.json"
+    anchor_file = tmp_path / "anchor.json"
+    manifest_file.write_text(json.dumps(envelope), encoding="utf-8")
+    keyring_file.write_text(json.dumps(keyring), encoding="utf-8")
+    anchor_file.write_text(json.dumps(upgraded), encoding="utf-8")
+    script = Path(__file__).parent.parent / "scripts" / "verify_publication_manifest.py"
+    verified = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified.returncode == 0, verified.stderr
+    report = json.loads(verified.stdout)
+    assert report["valid"] is True
+    assert {"ots_proof_sha256", "ots_digest", "ots_attestation", "ots_bitcoin_attestation"} <= set(report["checks"])
+
+    tampered_proof = ("B" if upgraded["proof"][0] != "B" else "C") + upgraded["proof"][1:]
+    anchor_file.write_text(
+        json.dumps({**upgraded, "proof": tampered_proof}),
+        encoding="utf-8",
+    )
+    tampered = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert tampered.returncode == 1
+    assert json.loads(tampered.stdout)["valid"] is False
+
+
+@pytest.mark.usefixtures("manifest_enabled")
+async def test_anchor_disabled_config_errors_visibility_and_refresh_missing(
+    client,
+    db_session,
+    auth_headers,
+    admin_user,
+    monkeypatch,
+):
+    post = await _add_manifest_post(db_session, admin_user)
+    issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert issued.status_code == 200, issued.text
+    assert (await client.get("/api/posts/manifest-post/manifests/1/anchor")).status_code == 404
+    assert (
+        await client.post(f"/api/admin/posts/{post.id}/manifests/1/anchor", headers=auth_headers)
+    ).status_code == 404
+    assert (
+        await client.post(f"/api/admin/posts/{post.id}/manifests/1/anchor/refresh", headers=auth_headers)
+    ).status_code == 404
+
+    monkeypatch.setattr(settings, "publication_manifest_anchor_enabled", True)
+    invalid_cases = [
+        ("http://calendar.example", 5, "HTTPS origin"),
+        ("https://calendar.example/path", 5, "HTTPS origin"),
+        ("", 5, "No OpenTimestamps calendars"),
+        (CALENDAR_URL, 0, "TIMEOUT_SECONDS"),
+        (CALENDAR_URL, 31, "TIMEOUT_SECONDS"),
+    ]
+    for calendars, timeout, message in invalid_cases:
+        monkeypatch.setattr(settings, "publication_manifest_ots_calendars", calendars)
+        monkeypatch.setattr(settings, "publication_manifest_ots_timeout_seconds", timeout)
+        response = await client.post(
+            f"/api/admin/posts/{post.id}/manifests/1/anchor",
+            headers=auth_headers,
+        )
+        assert response.status_code == 503, response.text
+        assert message in response.json()["error"]["message"]
+
+    monkeypatch.setattr(settings, "publication_manifest_ots_calendars", CALENDAR_URL)
+    monkeypatch.setattr(settings, "publication_manifest_ots_timeout_seconds", 5)
+
+    def unavailable(_url: str, _digest: bytes, _timeout: int) -> Timestamp:
+        raise RuntimeError("calendar down")
+
+    monkeypatch.setattr(anchor_service, "_submit_digest_to_calendar", unavailable)
+    failed = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/1/anchor",
+        headers=auth_headers,
+    )
+    assert failed.status_code == 502, failed.text
+    assert "calendars unavailable" in failed.json()["error"]["message"]
+    assert (await db_session.execute(select(func.count()).select_from(models.PostManifestAnchor))).scalar() == 0
+
+    missing_refresh = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/1/anchor/refresh",
+        headers=auth_headers,
+    )
+    assert missing_refresh.status_code == 404
+    assert "not anchored" in missing_refresh.json()["error"]["message"]
+    assert (
+        await client.post(
+            "/api/admin/posts/999999/manifests/1/anchor",
+            headers=auth_headers,
+        )
+    ).status_code == 404
+
+    monkeypatch.setattr(
+        anchor_service,
+        "_submit_digest_to_calendar",
+        lambda url, digest, timeout: _pending_calendar_timestamp(digest, url),
+    )
+    stamped = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/1/anchor",
+        headers=auth_headers,
+    )
+    assert stamped.status_code == 200, stamped.text
+    post.published = False
+    await db_session.commit()
+    assert (await client.get("/api/posts/manifest-post/manifests/1/anchor")).status_code == 404
+
+
+@pytest.mark.usefixtures("anchor_enabled")
+async def test_post_delete_purges_manifest_anchors(client, db_session, auth_headers, admin_user, monkeypatch):
+    monkeypatch.setattr(
+        anchor_service,
+        "_submit_digest_to_calendar",
+        lambda url, digest, timeout: _pending_calendar_timestamp(digest, url),
+    )
+    post = await _add_manifest_post(db_session, admin_user)
+    issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert issued.status_code == 200, issued.text
+    anchored = await client.post(
+        f"/api/admin/posts/{post.id}/manifests/1/anchor",
+        headers=auth_headers,
+    )
+    assert anchored.status_code == 200, anchored.text
+    assert (
+        await db_session.execute(
+            select(func.count())
+            .select_from(models.PostManifestAnchor)
+            .where(models.PostManifestAnchor.post_id == post.id)
+        )
+    ).scalar() == 1
+    deleted = await client.delete(f"/api/admin/posts/{post.id}", headers=auth_headers)
+    assert deleted.status_code == 204
+    assert (
+        await db_session.execute(
+            select(func.count())
+            .select_from(models.PostManifestAnchor)
+            .where(models.PostManifestAnchor.post_id == post.id)
+        )
+    ).scalar() == 0
+    assert (await client.get("/api/posts/manifest-post/manifests/1/anchor")).status_code == 404

@@ -99,6 +99,10 @@ keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-2
 数据。签名仅证明密钥持有者签过该规范化载荷，不证明内容真实性或服务器时钟准确性，详见
 [publication-manifests.md](./publication-manifests.md)。
 
+可选的 OpenTimestamps 锚定侧车默认关闭；启用后只向配置的 HTTPS 日历 origin 提交公开
+manifest 摘要，刷新时仅查询同一 allowlist，不访问证明中任意 URI，也不上传正文、评论、
+读者数据或私钥。证明与 Bitcoin 区块高度只是待外部验证的公开数据，详见同上文档。
+
 ## 管理员审计日志
 
 安全敏感写操作写入 `audit_logs`，通过仅管理员可访问的 `GET /api/admin/audit-logs` 查询，前端在 `/admin/audit`。

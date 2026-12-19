@@ -3,6 +3,7 @@ import { onBeforeRouteLeave } from "vue-router";
 import type {
 	AdminAIReviewResponse,
 	AdminPostDetail,
+	PublicationManifestAnchorResponse,
 	PublicationManifestIssueResponse,
 	AdminPostTranslationItem,
 	PostCreate,
@@ -20,6 +21,8 @@ import {
 	generateAISummary,
 	createPostPreviewLink,
 	issuePublicationManifest,
+	anchorPublicationManifest,
+	refreshPublicationManifestAnchor,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
@@ -67,6 +70,9 @@ const aiReviewEnabled = experimentEnabled(
 );
 const publicationManifestEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
+);
+const publicationManifestAnchorEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestAnchorEnabled,
 );
 const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
@@ -176,6 +182,10 @@ const aiReviewError = ref<string | null>(null);
 const manifestBusy = ref(false);
 const manifestResult = ref<PublicationManifestIssueResponse | null>(null);
 const manifestError = ref<string | null>(null);
+const manifestAnchorBusy = ref(false);
+const manifestAnchorRefreshing = ref(false);
+const manifestAnchorResult = ref<PublicationManifestAnchorResponse | null>(null);
+const manifestAnchorError = ref<string | null>(null);
 const manifestView = computed(() => {
 	const result = manifestResult.value;
 	if (!result) return null;
@@ -187,6 +197,16 @@ const manifestView = computed(() => {
 		keyId,
 		canonicalSha256: result.manifest.canonical_sha256,
 		reused: result.reused,
+	};
+});
+const manifestAnchorView = computed(() => {
+	const result = manifestAnchorResult.value;
+	if (!result) return null;
+	const anchor = result.anchor;
+	return {
+		status: anchor.status,
+		blockHeights: anchor.block_heights,
+		proofSha256: anchor.proof_sha256,
 	};
 });
 const linkTranslationSlug = ref("");
@@ -374,10 +394,60 @@ async function issuePublicationManifestAction() {
 			return;
 		}
 		manifestResult.value = await issuePublicationManifest(id);
+		manifestAnchorResult.value = null;
+		manifestAnchorError.value = null;
 	} catch (err) {
 		manifestError.value = apiErrorMessage(err, t("admin.postEdit.manifestFailed"));
 	} finally {
 		manifestBusy.value = false;
+	}
+}
+
+async function anchorPublicationManifestAction() {
+	const id = currentPostId.value;
+	const version = manifestView.value?.version ?? null;
+	if (
+		!id ||
+		version == null ||
+		manifestAnchorBusy.value ||
+		!publicationManifestEnabled ||
+		!publicationManifestAnchorEnabled
+	)
+		return;
+	manifestAnchorBusy.value = true;
+	manifestAnchorError.value = null;
+	try {
+		manifestAnchorResult.value = await anchorPublicationManifest(id, version);
+	} catch (err) {
+		manifestAnchorError.value = apiErrorMessage(err, t("admin.postEdit.manifestAnchorFailed"));
+	} finally {
+		manifestAnchorBusy.value = false;
+	}
+}
+
+async function refreshPublicationManifestAnchorAction() {
+	const id = currentPostId.value;
+	const version = manifestView.value?.version ?? null;
+	if (
+		!id ||
+		version == null ||
+		manifestAnchorRefreshing.value ||
+		manifestAnchorView.value?.status !== "pending" ||
+		!publicationManifestEnabled ||
+		!publicationManifestAnchorEnabled
+	)
+		return;
+	manifestAnchorRefreshing.value = true;
+	manifestAnchorError.value = null;
+	try {
+		manifestAnchorResult.value = await refreshPublicationManifestAnchor(id, version);
+	} catch (err) {
+		manifestAnchorError.value = apiErrorMessage(
+			err,
+			t("admin.postEdit.manifestAnchorRefreshFailed"),
+		);
+	} finally {
+		manifestAnchorRefreshing.value = false;
 	}
 }
 
@@ -1940,6 +2010,97 @@ function handleFileInput(e: Event) {
 							{{ t("admin.postEdit.manifestOpen") }}
 						</a>
 					</p>
+				</div>
+				<div
+					v-if="publicationManifestAnchorEnabled && manifestView"
+					data-testid="manifest-anchor"
+					class="rounded-xl border border-gray-200 p-3 text-xs text-gray-600 space-y-2 dark:border-gray-700 dark:text-gray-300"
+				>
+					<div class="flex flex-wrap items-start justify-between gap-2">
+						<p class="font-medium text-gray-700 dark:text-gray-200">
+							{{ t("admin.postEdit.manifestAnchorTitle") }}
+						</p>
+						<div class="flex flex-wrap gap-2">
+							<button
+								type="button"
+								data-testid="anchor-publication-manifest"
+								class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+								:disabled="manifestAnchorBusy"
+								@click="anchorPublicationManifestAction"
+							>
+								<Icon
+									:icon="manifestAnchorBusy ? 'lucide:loader-2' : 'lucide:shield-check'"
+									class="w-3 h-3"
+									:class="{ 'animate-spin': manifestAnchorBusy }"
+								/>
+								{{
+									manifestAnchorBusy
+										? t("admin.postEdit.manifestAnchorSubmitting")
+										: t("admin.postEdit.manifestAnchorSubmit")
+								}}
+							</button>
+							<button
+								v-if="manifestAnchorView?.status === 'pending'"
+								type="button"
+								data-testid="refresh-manifest-anchor"
+								class="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+								:disabled="manifestAnchorRefreshing"
+								@click="refreshPublicationManifestAnchorAction"
+							>
+								<Icon
+									:icon="manifestAnchorRefreshing ? 'lucide:loader-2' : 'lucide:refresh-cw'"
+									class="w-3 h-3"
+									:class="{ 'animate-spin': manifestAnchorRefreshing }"
+								/>
+								{{
+									manifestAnchorRefreshing
+										? t("admin.postEdit.manifestAnchorRefreshing")
+										: t("admin.postEdit.manifestAnchorRefresh")
+								}}
+							</button>
+						</div>
+					</div>
+					<p class="text-gray-500 dark:text-gray-400">
+						{{ t("admin.postEdit.manifestAnchorHint") }}
+					</p>
+					<p
+						v-if="manifestAnchorError"
+						data-testid="manifest-anchor-error"
+						role="alert"
+						class="text-red-600 dark:text-red-400"
+					>
+						{{ manifestAnchorError }}
+					</p>
+					<div
+						v-if="manifestAnchorView"
+						data-testid="manifest-anchor-result"
+						class="rounded-lg border border-gray-100 bg-gray-50/70 p-2 dark:border-gray-800 dark:bg-gray-800/40"
+					>
+						<p class="font-medium text-gray-700 dark:text-gray-200">
+							{{
+								manifestAnchorView.status === "bitcoin"
+									? t("admin.postEdit.manifestAnchorBitcoin", {
+											heights: manifestAnchorView.blockHeights.join(", "),
+										})
+									: t("admin.postEdit.manifestAnchorPending")
+							}}
+						</p>
+						<p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">
+							{{ manifestAnchorView.proofSha256 }}
+						</p>
+						<p v-if="manifestView.version != null" class="mt-2">
+							<a
+								data-testid="manifest-anchor-link"
+								:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/${manifestView.version}/anchor`"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="inline-flex items-center gap-1 text-amber-600 hover:underline dark:text-amber-400"
+							>
+								<Icon icon="lucide:external-link" class="w-3 h-3" />
+								{{ t("admin.postEdit.manifestAnchorOpen") }}
+							</a>
+						</p>
+					</div>
 				</div>
 			</div>
 

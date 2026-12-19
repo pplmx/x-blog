@@ -1162,6 +1162,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/manifests/{version}/anchor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Anchor Publication Manifest
+         * @description Submit a manifest hash to configured OpenTimestamps calendars.
+         */
+        post: operations["admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/posts/{post_id}/manifests/{version}/anchor/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Refresh Publication Manifest Anchor
+         * @description Ask configured OpenTimestamps calendars for a Bitcoin upgrade.
+         */
+        post: operations["admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/preview-link": {
         parameters: {
             query?: never;
@@ -2821,6 +2861,26 @@ export interface paths {
          * @description Get one signed publication manifest version for a public post.
          */
         get: operations["get_publication_manifest_version_api_posts__slug__manifests__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{slug}/manifests/{version}/anchor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publication Manifest Anchor
+         * @description Get the optional OpenTimestamps anchor proof for a public manifest.
+         */
+        get: operations["get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9190,6 +9250,73 @@ export interface components {
              */
             schema_version: string;
         };
+        /** PublicationManifestAnchorAttestation */
+        PublicationManifestAnchorAttestation: {
+            /** Height */
+            height?: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "pending" | "bitcoin" | "unknown";
+            /** Uri */
+            uri?: string | null;
+        };
+        /** PublicationManifestAnchorEnvelope */
+        PublicationManifestAnchorEnvelope: {
+            /** Attestations */
+            attestations: components["schemas"]["PublicationManifestAnchorAttestation"][];
+            /** Block Heights */
+            block_heights: number[];
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Proof */
+            proof: string;
+            /** Proof Sha256 */
+            proof_sha256: string;
+            /**
+             * Provider
+             * @default opentimestamps
+             * @constant
+             */
+            provider: "opentimestamps";
+            /**
+             * Schema Version
+             * @default xblog.publication-manifest-anchor.v1
+             */
+            schema_version: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "bitcoin" | "unknown";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PublicationManifestAnchorResponse */
+        PublicationManifestAnchorResponse: {
+            anchor: components["schemas"]["PublicationManifestAnchorEnvelope"];
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+            /**
+             * Upgraded
+             * @default false
+             */
+            upgraded: boolean;
+        };
         /** PublicationManifestEnvelope */
         PublicationManifestEnvelope: {
             /** Canonical Sha256 */
@@ -13194,6 +13321,70 @@ export interface operations {
             };
         };
     };
+    admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestAnchorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestAnchorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_create_post_preview_link_api_admin_posts__post_id__preview_link_post: {
         parameters: {
             query?: never;
@@ -16224,6 +16415,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationManifestEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestAnchorEnvelope"];
                 };
             };
             /** @description Validation Error */

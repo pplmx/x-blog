@@ -196,6 +196,9 @@ image. The following never round-trip and are never emitted:
 - the publication manifest signing private key — manifests export only their
   signatures, public keys, and canonical payloads; the signing key stays in
   server configuration
+- experimental OpenTimestamps anchor proofs (`post_manifest_anchors`) — they
+  are recreated through the explicit anchor action and are not part of this
+  snapshot version
 
 Webmention moderation and outbox rows are included because they are part of
 admin-managed content state; like comment `ip_address`, the superuser-only

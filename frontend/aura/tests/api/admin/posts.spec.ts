@@ -9,6 +9,8 @@ import {
 	generateAIReview,
 	generateAISummary,
 	issuePublicationManifest,
+	anchorPublicationManifest,
+	refreshPublicationManifestAnchor,
 	createPostPreviewLink,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -272,6 +274,20 @@ describe("admin post command", () => {
 		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("anchors and refreshes a publication manifest with admin POSTs and no body", async () => {
+		await anchorPublicationManifest(42, 3);
+		await refreshPublicationManifestAnchor(42, 3);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/manifests/3/anchor");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.body).toBeUndefined();
+		expect(commandCalls[1].path).toBe("/api/admin/posts/42/manifests/3/anchor/refresh");
+		expect(commandCalls[1].options.method).toBe("POST");
+		expect(commandCalls[1].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[1].options.body).toBeUndefined();
 	});
 
 	it("requests an AI summary suggestion with an admin POST and no body", async () => {

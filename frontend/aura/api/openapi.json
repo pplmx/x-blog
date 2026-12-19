@@ -8089,6 +8089,152 @@
         "title": "PublicationKeyringResponse",
         "type": "object"
       },
+      "PublicationManifestAnchorAttestation": {
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "type": {
+            "enum": [
+              "pending",
+              "bitcoin",
+              "unknown"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "PublicationManifestAnchorAttestation",
+        "type": "object"
+      },
+      "PublicationManifestAnchorEnvelope": {
+        "properties": {
+          "attestations": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationManifestAnchorAttestation"
+            },
+            "title": "Attestations",
+            "type": "array"
+          },
+          "block_heights": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Block Heights",
+            "type": "array"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "manifest_sha256": {
+            "title": "Manifest Sha256",
+            "type": "string"
+          },
+          "proof": {
+            "title": "Proof",
+            "type": "string"
+          },
+          "proof_sha256": {
+            "title": "Proof Sha256",
+            "type": "string"
+          },
+          "provider": {
+            "const": "opentimestamps",
+            "default": "opentimestamps",
+            "title": "Provider",
+            "type": "string"
+          },
+          "schema_version": {
+            "default": "xblog.publication-manifest-anchor.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "bitcoin",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest_sha256",
+          "status",
+          "proof",
+          "proof_sha256",
+          "attestations",
+          "block_heights",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PublicationManifestAnchorEnvelope",
+        "type": "object"
+      },
+      "PublicationManifestAnchorResponse": {
+        "properties": {
+          "anchor": {
+            "$ref": "#/components/schemas/PublicationManifestAnchorEnvelope"
+          },
+          "reused": {
+            "default": false,
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "upgraded": {
+            "default": false,
+            "title": "Upgraded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "anchor"
+        ],
+        "title": "PublicationManifestAnchorResponse",
+        "type": "object"
+      },
       "PublicationManifestEnvelope": {
         "properties": {
           "canonical_sha256": {
@@ -15845,6 +15991,128 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/manifests/{version}/anchor": {
+      "post": {
+        "description": "Submit a manifest hash to configured OpenTimestamps calendars.",
+        "operationId": "admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestAnchorResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Anchor Publication Manifest",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/manifests/{version}/anchor/refresh": {
+      "post": {
+        "description": "Ask configured OpenTimestamps calendars for a Bitcoin upgrade.",
+        "operationId": "admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestAnchorResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Refresh Publication Manifest Anchor",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
     "/api/admin/posts/{post_id}/preview-link": {
       "post": {
         "description": "Mint a read-only preview link for a draft or scheduled post.",
@@ -21001,6 +21269,60 @@
           }
         },
         "summary": "Get Publication Manifest Version",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/posts/{slug}/manifests/{version}/anchor": {
+      "get": {
+        "description": "Get the optional OpenTimestamps anchor proof for a public manifest.",
+        "operationId": "get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestAnchorEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Publication Manifest Anchor",
         "tags": [
           "publication-manifests"
         ]

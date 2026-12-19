@@ -20,6 +20,8 @@ export type PublicationManifestEnvelope = Schema<"PublicationManifestEnvelope">;
 
 export type PublicationManifestIssueResponse = Schema<"PublicationManifestIssueResponse">;
 
+export type PublicationManifestAnchorResponse = Schema<"PublicationManifestAnchorResponse">;
+
 type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
@@ -182,6 +184,34 @@ export function issuePublicationManifest(id: number): Promise<PublicationManifes
 		method: "POST",
 		headers: adminAuthHeaders(),
 	});
+}
+
+/** Submit a stored manifest hash to configured OpenTimestamps calendars. */
+export function anchorPublicationManifest(
+	id: number,
+	version: number,
+): Promise<PublicationManifestAnchorResponse> {
+	return command<PublicationManifestAnchorResponse>(
+		`/api/admin/posts/${id}/manifests/${version}/anchor`,
+		{
+			method: "POST",
+			headers: adminAuthHeaders(),
+		},
+	);
+}
+
+/** Ask OpenTimestamps calendars for a Bitcoin attestation upgrade. */
+export function refreshPublicationManifestAnchor(
+	id: number,
+	version: number,
+): Promise<PublicationManifestAnchorResponse> {
+	return command<PublicationManifestAnchorResponse>(
+		`/api/admin/posts/${id}/manifests/${version}/anchor/refresh`,
+		{
+			method: "POST",
+			headers: adminAuthHeaders(),
+		},
+	);
 }
 
 export function restorePostRevision(id: number, revisionId: number): Promise<Schema<"Post">> {

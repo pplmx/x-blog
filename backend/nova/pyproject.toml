@@ -15,6 +15,7 @@ dependencies = [
     # aiohttp 3.14 (via pywebpush) allows multidict <8; keep the patched major
     # (6.9.1 fixed an items-view memory leak) but no longer pin below 7.
     "multidict>=7.3.0",
+    "opentimestamps>=0.5.0",
     "pillow>=13.0.0",
     "procrastinate>=3.12.0",
     "prometheus-client>=0.27.0",

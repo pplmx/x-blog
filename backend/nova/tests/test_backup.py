@@ -88,6 +88,7 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.Comment))
     await db_session.execute(delete(models.Webmention))
     await db_session.execute(delete(models.WebmentionOutbox))
+    await db_session.execute(delete(models.PostManifestAnchor))
     await db_session.execute(delete(models.PostManifest))
     # post_tags is the join table with FKs into posts/tags — clear it before
     # deleting either side (SQLite enforces FKs in the test engine).

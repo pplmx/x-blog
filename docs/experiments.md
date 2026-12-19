@@ -159,6 +159,31 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   需求、密钥轮换/保管成本高于收益，或验证流程无法被独立使用。**清理日期**：2027-03-31。
   详细契约见 [`publication-manifests.md`](publication-manifests.md)。
 
+## 实验记录：发布版本 Manifest 的 OpenTimestamps 锚定侧车（2026-12-19）
+
+- **假设（要改善的用户结果/指标）**：在不引入钱包、私钥或常驻 Bitcoin 节点的前提下，为
+  已签发的公开 manifest 摘要获得独立于本站时钟的外部时间锚定：管理员显式提交后得到日历
+  pending 证明，后续刷新可在日历返回 Bitcoin 区块 attestation 时记录区块高度。
+  **主要指标与基线**：提交/刷新在模拟日历下本地毫秒级完成、不阻塞编辑/发布路径；相同
+  manifest 重复提交复用已有 anchor；日历失败返回 502 且不写库；公开读取仅在 post 可见时
+  返回证明。**护栏指标（零回归/安全/SEO/PWA）**：前后端开关默认关闭时所有 anchor 路由
+  404；只联系配置的 HTTPS origin 日历，只发送公开摘要；不新增 worker/队列；OpenAPI/类型
+  检查、迁移检查、定向测试与 `just ci` 通过。
+- **开关**：后端 `PUBLICATION_MANIFEST_ANCHOR_ENABLED=false` +
+  `PUBLICATION_MANIFEST_OTS_CALENDARS` + `PUBLICATION_MANIFEST_OTS_TIMEOUT_SECONDS`，
+  需同时开启 `PUBLICATION_MANIFEST_ENABLED`；前端
+  `NUXT_PUBLIC_PUBLICATION_MANIFEST_ANCHOR_ENABLED` 默认关闭。
+- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖禁用/配置校验/认证/
+  可见性/日历失败/幂等提交/刷新升级/删除清理/审计/离线 `--anchor` 验证；前端
+  `posts-id.spec.ts`、`api/admin/posts.spec.ts`、`api/admin/audit.spec.ts` 覆盖编辑器入口、
+  API 客户端与审计动作；`just migrate-check`、定向测试与 `just ci`。
+- **指标观察窗口**：2027-01-19 至 2027-03-19；记录真实日历提交成功率、从 pending 到
+  Bitcoin attestation 的等待时间、刷新次数与外部验证需求。**回滚步骤**：关闭前后端开关
+  即恢复默认路径；路由、UI、服务、迁移与测试可随实验一起删除（`post_manifest_anchors`
+  表通过迁移降级/删除，不影响其它表）。**放弃条件**：公开日历不可用/不稳定、没有外部
+  时间证明需求，或运维/验证成本高于收益。**清理日期**：2027-03-31。详细契约见
+  [`publication-manifests.md`](publication-manifests.md)。
+
 ## 预览验证路径
 
 当前部署只有单机 Oracle ARM64，不额外引入预览集群。实验验收采用：
