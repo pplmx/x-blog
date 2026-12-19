@@ -52,6 +52,23 @@ export function deleteReaderPasskey(id: number, currentPassword: string): Promis
 	});
 }
 
+export function beginReaderPasskeyLogin(): Promise<ReaderPasskeyChallenge> {
+	return command<ReaderPasskeyChallenge>("/api/reader/login/passkey/options", {
+		method: "POST",
+	});
+}
+
+export function verifyReaderPasskeyLogin(
+	challengeId: string,
+	credential: Record<string, unknown>,
+): Promise<ReaderLoginResponse> {
+	return command<ReaderLoginResponse>("/api/reader/login/passkey/verify", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: { challenge_id: challengeId, credential },
+	});
+}
+
 export function beginReaderPasskeyLogin2FA(mfaToken: string): Promise<ReaderPasskeyChallenge> {
 	return command<ReaderPasskeyChallenge>("/api/reader/login/2fa/passkey/options", {
 		method: "POST",

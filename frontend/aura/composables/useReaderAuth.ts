@@ -161,6 +161,37 @@ export function useReaderAuth() {
 		return data.value;
 	};
 
+	/** Sign in with a discoverable passkey (no email or password) and store the session. */
+	const loginWithPasskey = async (): Promise<ReaderLoginResponse> => {
+		const { beginReaderPasskeyLogin, verifyReaderPasskeyLogin } =
+			await import("~~/api/reader/passkeys");
+		const { getPasskeyAssertion } = await import("~~/composables/usePasskeys");
+		try {
+			const { challenge_id, options } = await beginReaderPasskeyLogin();
+			const credential = await getPasskeyAssertion(options);
+			const session = await verifyReaderPasskeyLogin(challenge_id, credential);
+			if (!session.access_token) {
+				throw new Error("Login failed");
+			}
+			setSession(session);
+			return session;
+		} catch (err) {
+			// Preserve browser cancellations / unsupported errors so the login
+			// page can show the localized "cancelled" line instead of a generic
+			// network failure.
+			if (
+				err instanceof Error &&
+				(err.name === "NotAllowedError" ||
+					err.name === "AbortError" ||
+					err.message === "PASSKEY_CANCELLED" ||
+					err.message === "PASSKEYS_UNSUPPORTED")
+			) {
+				throw err;
+			}
+			throw toAuthError(err, "Login failed");
+		}
+	};
+
 	/** Complete a 2FA login with a passkey assertion instead of a TOTP code. */
 	const login2FAPasskey = async (mfaToken: string): Promise<ReaderLoginResponse> => {
 		const { beginReaderPasskeyLogin2FA, verifyReaderPasskeyLogin2FA } =
@@ -287,6 +318,7 @@ export function useReaderAuth() {
 		login,
 		login2FA,
 		login2FAPasskey,
+		loginWithPasskey,
 		register,
 		resetPassword,
 		confirmEmailChange,

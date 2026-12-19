@@ -1,6 +1,6 @@
 <!-- Reader login/register; credentials go to /api/reader/{login,register}, JWT stored by useReaderAuth. -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
 import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
@@ -41,6 +41,11 @@ const totpCode = ref("");
 const totpAvailable = ref(true);
 const passkeyAvailable = ref(false);
 const passkeyPending = ref(false);
+const passkeySigninAvailable = ref(false);
+
+onMounted(() => {
+	passkeySigninAvailable.value = passkeysSupported();
+});
 
 /** Map 401 to localized credentials/2FA text; other errors fall back to backend envelope or generic message. */
 function readerAuthErrorMessage(e: unknown): string {
@@ -90,6 +95,17 @@ const redirectTarget = computed(() => {
 	return "/bookmarks";
 });
 
+async function finishSignedIn() {
+	// Once authenticated, push any local bookmarks up and adopt the merged
+	// server list so /bookmarks is consistent post-login.
+	await mergeLocalToCloud();
+	// Same for liked-post markers: a reader who liked posts while signed-out
+	// (or on an old device) keeps those likes — they're now durable cloud rows.
+	const { useLikeSync } = await import("~~/composables/useLikeSync");
+	await useLikeSync().mergeLocalToCloud();
+	navigateTo(redirectTarget.value, { replace: true });
+}
+
 async function handleSubmit() {
 	// The submit button is disabled while pending, but a redundant submit event
 	// (Enter then click, or a double fire before the disabled state paints)
@@ -118,15 +134,7 @@ async function handleSubmit() {
 				return;
 			}
 		}
-		// Once authenticated, push any local bookmarks up and adopt the merged
-		// server list so /bookmarks is consistent post-login.
-		await mergeLocalToCloud();
-		// Same for liked-post markers: a reader who liked posts
-		// while signed-out (or on an old device) keeps those likes — they're
-		// now durable cloud rows visible on /liked.
-		const { useLikeSync } = await import("~~/composables/useLikeSync");
-		await useLikeSync().mergeLocalToCloud();
-		navigateTo(redirectTarget.value, { replace: true });
+		await finishSignedIn();
 	} catch (e) {
 		error.value = readerAuthErrorMessage(e);
 	} finally {
@@ -141,10 +149,7 @@ async function handle2faSubmit() {
 	isPending.value = true;
 	try {
 		await readerAuth.login2FA(mfaToken.value, totpCode.value);
-		await mergeLocalToCloud();
-		const { useLikeSync } = await import("~~/composables/useLikeSync");
-		await useLikeSync().mergeLocalToCloud();
-		navigateTo(redirectTarget.value, { replace: true });
+		await finishSignedIn();
 	} catch (e) {
 		error.value = readerAuthErrorMessage(e);
 	} finally {
@@ -158,14 +163,27 @@ async function handlePasskey2fa() {
 	passkeyPending.value = true;
 	try {
 		await readerAuth.login2FAPasskey(mfaToken.value);
-		await mergeLocalToCloud();
-		const { useLikeSync } = await import("~~/composables/useLikeSync");
-		await useLikeSync().mergeLocalToCloud();
-		navigateTo(redirectTarget.value, { replace: true });
+		await finishSignedIn();
 	} catch (e) {
 		error.value = isPasskeyCancellation(e)
 			? t("reader.login.errors.passkeyCancelled")
 			: readerAuthErrorMessage(e);
+	} finally {
+		passkeyPending.value = false;
+	}
+}
+
+async function handlePasskeySignin() {
+	if (isPending.value || passkeyPending.value) return;
+	error.value = null;
+	passkeyPending.value = true;
+	try {
+		await readerAuth.loginWithPasskey();
+		await finishSignedIn();
+	} catch (e) {
+		error.value = isPasskeyCancellation(e)
+			? t("reader.login.errors.passkeyCancelled")
+			: t("reader.login.errors.passkeyFailed");
 	} finally {
 		passkeyPending.value = false;
 	}
@@ -345,6 +363,30 @@ function cancel2fa() {
 						{{ mode === "login" ? t("reader.login.login") : t("reader.login.registerAction") }}
 					</span>
 				</button>
+
+				<div v-if="mode === 'login' && passkeySigninAvailable" class="space-y-4">
+					<div class="flex items-center gap-3 text-xs text-gray-400">
+						<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+						{{ t("reader.login.or") }}
+						<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700" />
+					</div>
+					<button
+						type="button"
+						data-testid="reader-passkey-signin"
+						:disabled="isPending || passkeyPending"
+						class="w-full py-3 px-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+						@click="handlePasskeySignin"
+					>
+						<span v-if="passkeyPending" class="flex items-center justify-center gap-2">
+							<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+							{{ t("reader.login.passkeyLoggingIn") }}
+						</span>
+						<span v-else class="flex items-center justify-center gap-2">
+							<Icon icon="lucide:fingerprint" class="w-4 h-4" />
+							{{ t("reader.login.passkeySignIn") }}
+						</span>
+					</button>
+				</div>
 			</form>
 
 			<!-- Second step for a 2FA reader: password accepted; either prove the

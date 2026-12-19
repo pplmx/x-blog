@@ -1,4 +1,4 @@
-"""Reader passkey management and passkey-as-second-factor login endpoints."""
+"""Reader passkey management, passwordless login and second-factor endpoints."""
 
 from __future__ import annotations
 
@@ -66,6 +66,11 @@ class ReaderPasskeyDeleteRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=72)
 
 
+class ReaderPasskeyLoginVerify(BaseModel):
+    challenge_id: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
+    credential: dict[str, Any]
+
+
 class ReaderPasskeyLogin2FAOptions(BaseModel):
     mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
 
@@ -89,6 +94,14 @@ def _invalid_second_factor() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or expired login attempt",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _invalid_passkey_login() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired passkey login",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -157,6 +170,57 @@ async def reader_delete_passkey(
     row = await passkey_service.reader_delete_credential(db, current_reader.id, passkey_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Passkey not found")
+
+
+@router.post("/login/passkey/options", response_model=ReaderPasskeyChallengeResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_login_passkey_passwordless_options(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Issue a discoverable-credential assertion challenge (no email needed)."""
+    try:
+        challenge_id, options = await passkey_service.reader_begin_authentication(db)
+    except PasskeyError as exc:
+        raise _invalid_passkey_login() from exc
+    return {"challenge_id": challenge_id, "options": options}
+
+
+@router.post("/login/passkey/verify", response_model=ReaderLoginResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def reader_login_passkey_passwordless_verify(
+    request: Request,  # noqa: ARG001
+    payload: ReaderPasskeyLoginVerify,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Exchange a passwordless passkey assertion for a reader session.
+
+    A passkey assertion requires user verification (PIN/biometric) plus
+    possession of the private key, so it satisfies the second-factor gate even
+    when the account also has TOTP or a passkey registered.
+    """
+    try:
+        reader = await passkey_service.reader_finish_authentication(
+            db,
+            challenge_id=payload.challenge_id,
+            credential=payload.credential,
+        )
+    except PasskeyError as exc:
+        if exc.status_code == status.HTTP_403_FORBIDDEN:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=exc.message,
+            ) from exc
+        raise _invalid_passkey_login() from exc
+    reader.last_login_at = utc_now_naive()
+    await db.commit()
+    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "reader": ReaderProfile.model_validate(reader),
+        "two_factor_required": False,
+    }
 
 
 @router.post("/login/2fa/passkey/options", response_model=ReaderPasskeyChallengeResponse)

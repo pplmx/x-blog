@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 
-from app import models
+from app import auth, models
 from app.config import settings
 
 REGISTER_OPTIONS = "/api/reader/me/passkeys/register/options"
@@ -24,6 +24,8 @@ LOGIN = "/api/reader/login"
 LOGIN_2FA = "/api/reader/login/2fa"
 LOGIN_PASSKEY_OPTIONS = "/api/reader/login/2fa/passkey/options"
 LOGIN_PASSKEY_VERIFY = "/api/reader/login/2fa/passkey/verify"
+PASSWORDLESS_OPTIONS = "/api/reader/login/passkey/options"
+PASSWORDLESS_VERIFY = "/api/reader/login/passkey/verify"
 ME = "/api/reader/me"
 PASSWORD_PATH = "/api/reader/me/password"
 PASSWORD = "readerpass123"
@@ -156,6 +158,17 @@ async def _password_login(client, email: str, password: str = PASSWORD) -> dict:
     response = await client.post(LOGIN, json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return response.json()
+
+
+async def _passkey_passwordless_login(client, authenticator: VirtualAuthenticator):
+    options_response = await client.post(PASSWORDLESS_OPTIONS)
+    assert options_response.status_code == 200, options_response.text
+    body = options_response.json()
+    credential = authenticator.assertion_credential(body["options"])
+    return await client.post(
+        PASSWORDLESS_VERIFY,
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
 
 
 async def _passkey_second_factor(
@@ -376,6 +389,9 @@ async def test_totp_and_passkey_can_coexist_and_disabling_totp_keeps_passkey_gat
     assert after["passkey_available"] is True
     assert after["access_token"] is None
     assert (await _passkey_second_factor(client, after["mfa_token"], authenticator)).status_code == 200
+    passwordless = await _passkey_passwordless_login(client, authenticator)
+    assert passwordless.status_code == 200, passwordless.text
+    assert passwordless.json()["access_token"]
 
 
 async def test_deleting_last_passkey_restores_single_step_login_and_account_delete_cleans_up(client, db_session):
@@ -412,3 +428,109 @@ async def test_deleting_last_passkey_restores_single_step_login_and_account_dele
             select(models.ReaderPasskeyChallenge).where(models.ReaderPasskeyChallenge.reader_id == reader_id)
         )
     ).scalars().all() == []
+
+
+async def test_reader_passwordless_passkey_login_without_email_or_password(client):
+    token, _ = await _register_reader(client, "pk-passwordless@example.com")
+    authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, authenticator, name="Laptop")
+
+    options_response = await client.post(PASSWORDLESS_OPTIONS)
+    assert options_response.status_code == 200, options_response.text
+    body = options_response.json()
+    assert body["options"]["userVerification"] == "required"
+    assert body["options"]["rpId"] == RP_ID
+    assert not body["options"].get("allowCredentials")
+
+    credential = authenticator.assertion_credential(body["options"])
+    login = await client.post(
+        PASSWORDLESS_VERIFY,
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
+    assert login.status_code == 200, login.text
+    result = login.json()
+    assert result["two_factor_required"] is False
+    assert result["reader"]["email"] == "pk-passwordless@example.com"
+    assert result["access_token"]
+    me = await client.get(ME, headers=_auth(result["access_token"]))
+    assert me.status_code == 200
+    listed = (await client.get(LIST, headers=_auth(result["access_token"]))).json()
+    assert listed[0]["last_used_at"] is not None
+
+    replay = await client.post(
+        PASSWORDLESS_VERIFY,
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
+    assert replay.status_code == 401
+    assert replay.json()["error"]["message"] == "Invalid or expired passkey login"
+
+    unknown = VirtualAuthenticator()
+    unknown_options = (await client.post(PASSWORDLESS_OPTIONS)).json()
+    unknown_login = await client.post(
+        PASSWORDLESS_VERIFY,
+        json={
+            "challenge_id": unknown_options["challenge_id"],
+            "credential": unknown.assertion_credential(unknown_options["options"]),
+        },
+    )
+    assert unknown_login.status_code == 401
+
+    fresh = (await client.post(PASSWORDLESS_OPTIONS)).json()
+    bad_credential = authenticator.assertion_credential(fresh["options"])
+    bad_credential["response"]["signature"] = _b64(b"broken")
+    bad_signature = await client.post(
+        PASSWORDLESS_VERIFY,
+        json={"challenge_id": fresh["challenge_id"], "credential": bad_credential},
+    )
+    assert bad_signature.status_code == 401
+    assert bad_signature.json()["error"]["message"] == "Invalid or expired passkey login"
+
+    # A credential always resolves to its owning reader, never another account.
+    token_b, _ = await _register_reader(client, "pk-passwordless-b@example.com")
+    authenticator_b = VirtualAuthenticator()
+    await _register_passkey(client, token_b, authenticator_b, name="B key")
+    login_b = await _passkey_passwordless_login(client, authenticator_b)
+    assert login_b.status_code == 200, login_b.text
+    assert login_b.json()["reader"]["email"] == "pk-passwordless-b@example.com"
+
+
+async def test_reader_passwordless_passkey_challenge_is_purpose_isolated(client):
+    token, _ = await _register_reader(client, "pk-purpose@example.com")
+    authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, authenticator)
+    mfa_token = (await _password_login(client, "pk-purpose@example.com"))["mfa_token"]
+
+    passwordless = (await client.post(PASSWORDLESS_OPTIONS)).json()
+    cross_use = await client.post(
+        LOGIN_PASSKEY_VERIFY,
+        json={
+            "mfa_token": mfa_token,
+            "challenge_id": passwordless["challenge_id"],
+            "credential": authenticator.assertion_credential(passwordless["options"]),
+        },
+    )
+    assert cross_use.status_code == 401
+    # The second-factor attempt did not consume the passwordless challenge.
+    login = await client.post(
+        PASSWORDLESS_VERIFY,
+        json={
+            "challenge_id": passwordless["challenge_id"],
+            "credential": authenticator.assertion_credential(passwordless["options"]),
+        },
+    )
+    assert login.status_code == 200, login.text
+
+
+async def test_reader_passwordless_passkey_login_rejects_deactivated_account(client, db_session):
+    token, reader_id = await _register_reader(client, "pk-inactive@example.com")
+    authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, authenticator)
+    reader = await db_session.get(auth.ReaderAccount, reader_id)
+    assert reader is not None
+    reader.is_active = False
+    await db_session.commit()
+
+    login = await _passkey_passwordless_login(client, authenticator)
+    assert login.status_code == 403
+    assert login.json()["error"]["message"] == "Account deactivated"
+    assert "access_token" not in login.json()

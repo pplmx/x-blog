@@ -186,7 +186,7 @@
 		},
 		"passkeys": {
 			"title": "Passkey",
-			"note": "使用本设备或密码管理器中的 Passkey 作为登录时的第二因素，替代验证器验证码。登录时仍需要先输入密码。",
+			"note": "使用本设备或密码管理器中的 Passkey 免密登录，或作为登录时的第二因素替代验证器验证码。",
 			"loading": "正在加载 Passkey…",
 			"empty": "还没有注册 Passkey。",
 			"unsupported": "当前浏览器不支持 Passkey。",

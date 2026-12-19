@@ -39,7 +39,7 @@
 **身份与隐私**
 
 - 读者账号支持 **两步验证（TOTP）**、密码重置、更换登录邮箱与 GDPR 式数据导出
-- **Passkey（WebAuthn）**：管理员免密登录，读者可作为第二因素，保留密码 + TOTP 回退
+- **Passkey（WebAuthn）**：管理员与读者免密登录，读者也可作为第二因素，保留密码 + TOTP 回退
 - 读者公开主页、头像、个人简介，以及默认关闭的公开喜欢 / 收藏列表与读者屏蔽
 
 **管理、搜索与 SEO**
@@ -59,7 +59,7 @@
 - [发布流程](./docs/RELEASING.md)——版本策略与发布清单；CD 已暂停，生产部署仅手动触发
 - [CI 与本地门槛](./docs/ci.md)——工作流、hooks 与 Docker 设计依据
 - [安全](./docs/security.md)——安全响应头 / CSP、认证边界与 HTTP 缓存
-- [Passkeys](./docs/passkeys.md) 与 [Agent 接口](./docs/agent-surface.md)——管理员 WebAuthn、llms.txt / Markdown / MCP 契约
+- [Passkeys](./docs/passkeys.md) 与 [Agent 接口](./docs/agent-surface.md)——WebAuthn Passkeys、llms.txt / Markdown / MCP 契约
 - [备份 / 恢复](./docs/backup.md) 与 [Markdown frontmatter](./docs/markdown-frontmatter.md)——可移植数据契约
 
 ## 🚀 快速开始

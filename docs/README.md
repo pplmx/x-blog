@@ -20,7 +20,7 @@ or `just --list` instead.
 | [RELEASING.md](./RELEASING.md)                                     | Version policy, release checklist, release/deploy relationship (CD paused)          | Current (authoritative)    |
 | [ci.md](./ci.md)                                                   | CI workflows, action pinning, pre-commit/hooks, Docker build rationale              | Current (authoritative)    |
 | [security.md](./security.md)                                       | Security headers/CSP, admin/reader auth separation, HTTP caching                    | Current (authoritative)    |
-| [passkeys.md](./passkeys.md)                                       | Admin WebAuthn passkeys: registration, passwordless login, configuration            | Current (authoritative)    |
+| [passkeys.md](./passkeys.md)                                       | Admin/reader WebAuthn passkeys: registration, passwordless login, configuration     | Current (authoritative)    |
 | [agent-surface.md](./agent-surface.md)                             | Public llms.txt, Markdown post URLs, and read-only MCP endpoint contract            | Current (authoritative)    |
 | [webmentions.md](./webmentions.md)                                 | Default-off Webmention receiver/sender, SSRF boundary, admin/public UI, rate limits | Current (experimental)     |
 | [backup.md](./backup.md)                                           | Portable JSON backup/restore contract and server-backup pointers                    | Current (authoritative)    |

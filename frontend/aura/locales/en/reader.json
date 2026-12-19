@@ -30,6 +30,7 @@
 			},
 			"or": "or",
 			"passkeyLogin": "Use a passkey",
+			"passkeySignIn": "Sign in with a passkey",
 			"passkeyLoggingIn": "Waiting for passkey…",
 			"twoFactorTitle": "Enter your authentication code",
 			"twoFactorSubtitle": "It's you, {email} — enter an authenticator code or a recovery code.",

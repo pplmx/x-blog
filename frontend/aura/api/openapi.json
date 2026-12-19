@@ -8697,6 +8697,27 @@
         "title": "ReaderPasskeyLogin2FAVerify",
         "type": "object"
       },
+      "ReaderPasskeyLoginVerify": {
+        "properties": {
+          "challenge_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ],
+        "title": "ReaderPasskeyLoginVerify",
+        "type": "object"
+      },
       "ReaderPasskeyRegistrationOptionsRequest": {
         "properties": {
           "current_password": {
@@ -20774,6 +20795,70 @@
           }
         },
         "summary": "Reader Login Passkey Verify",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/login/passkey/options": {
+      "post": {
+        "description": "Issue a discoverable-credential assertion challenge (no email needed).",
+        "operationId": "reader_login_passkey_passwordless_options_api_reader_login_passkey_options_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderPasskeyChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reader Login Passkey Passwordless Options",
+        "tags": [
+          "reader-passkeys"
+        ]
+      }
+    },
+    "/api/reader/login/passkey/verify": {
+      "post": {
+        "description": "Exchange a passwordless passkey assertion for a reader session.\n\nA passkey assertion requires user verification (PIN/biometric) plus\npossession of the private key, so it satisfies the second-factor gate even\nwhen the account also has TOTP or a passkey registered.",
+        "operationId": "reader_login_passkey_passwordless_verify_api_reader_login_passkey_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderPasskeyLoginVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderLoginResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reader Login Passkey Passwordless Verify",
         "tags": [
           "reader-passkeys"
         ]

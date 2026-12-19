@@ -186,7 +186,7 @@
 		},
 		"passkeys": {
 			"title": "Passkeys",
-			"note": "Use a passkey on this device or in a password manager as an alternative to an authenticator code at sign-in. Your password is still required first.",
+			"note": "Use a passkey on this device or in a password manager to sign in without a password, or as an alternative to an authenticator code at sign-in.",
 			"loading": "Loading passkeys…",
 			"empty": "No passkeys registered yet.",
 			"unsupported": "This browser does not support passkeys.",

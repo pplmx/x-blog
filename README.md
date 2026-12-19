@@ -39,7 +39,7 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 **Identity & privacy**
 
 - Reader accounts with **2FA (TOTP)**, password reset, email change, and GDPR-style data export
-- **Passkeys (WebAuthn)**: passwordless admin sign-in plus reader passkeys as a second factor, with password/TOTP fallback
+- **Passkeys (WebAuthn)**: passwordless admin and reader sign-in plus reader passkeys as a second factor, with password/TOTP fallback
 - Public reader profiles, avatars, bios, opt-in public liked/saved lists, and reader blocks
 
 **Admin, search & SEO**
@@ -59,7 +59,7 @@ and status (current vs historical snapshot). Long-lived facts have one owner:
 - [Release process](./docs/RELEASING.md) — versioning and release checklist; CD is paused and production deploys are manual
 - [CI and local gates](./docs/ci.md) — workflows, hooks, and Docker rationale
 - [Security](./docs/security.md) — headers/CSP, auth boundaries, HTTP caching
-- [Passkeys](./docs/passkeys.md) and [agent surface](./docs/agent-surface.md) — admin WebAuthn, llms.txt/Markdown/MCP contracts
+- [Passkeys](./docs/passkeys.md) and [agent surface](./docs/agent-surface.md) — WebAuthn passkeys, llms.txt/Markdown/MCP contracts
 - [Backup/restore](./docs/backup.md) and [Markdown frontmatter](./docs/markdown-frontmatter.md) — portable data contracts
 
 ## 🚀 Getting Started

@@ -24,7 +24,7 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 
 - 版本 `0.5.1`；后端 Python 3.15 + FastAPI + SQLAlchemy 2 + PostgreSQL 19 + Valkey +
   Procrastinate；前端 Nuxt 4.7 + Vue 3.5 + Vite+（pnpm）并带 PWA 离线阅读与离线书签全文搜索。
-- 已落地：管理员与读者 Passkeys（WebAuthn，读者先作为 TOTP 替代 2FA）、`/llms.txt`、
+- 已落地：管理员与读者 Passkeys（WebAuthn，含免密登录与读者第二因素）、`/llms.txt`、
   逐篇 Markdown 与只读 `/mcp`（含 Prometheus/Grafana 观测及两套官方客户端验证）；
   默认关闭的 Webmention 接收与审核队列；响应式图片与媒体归档；双语静态页；搜索路由/旁路
   索引；内容与翻译健康检查；审计日志；备份预览与恢复计划；实验开关约定与本地预览路径；
@@ -63,7 +63,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 ## 进展记录（2026-12-18）
 
 - **阶段一**：Agent 指标与两套真实 MCP 客户端验证完成（[`agent-surface.md`](agent-surface.md)）；
-  读者 Passkeys 已落地；导航 Speculation Rules / View Transitions 实验实测对 NuxtLink
+  读者 Passkeys 已落地并补上可发现凭据免密登录（保留密码 + TOTP / Passkey 第二因素回退，
+  详见 [`passkeys.md`](passkeys.md)）；导航 Speculation Rules / View Transitions 实验实测对 NuxtLink
   SPA 导航无收益，已按止损移除并记录于 [`experiments.md`](experiments.md)；实验开关约定、
   本地预览路径与 `.github/pull_request_template.md` 已补齐。
 - **阶段二**：运行时对照、组件岛屿试点、Webmention 模块与双语混合检索可行性评估均已

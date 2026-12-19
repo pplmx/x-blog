@@ -9,9 +9,13 @@ const completeEmailChangeMock = vi.fn();
 const confirmPasswordResetMock = vi.fn();
 const beginPasskeyLoginMock = vi.fn();
 const verifyPasskeyLoginMock = vi.fn();
+const beginPasswordlessLoginMock = vi.fn();
+const verifyPasswordlessLoginMock = vi.fn();
 const getPasskeyAssertionMock = vi.fn();
 
 vi.mock("~~/api/reader/passkeys", () => ({
+	beginReaderPasskeyLogin: beginPasswordlessLoginMock,
+	verifyReaderPasskeyLogin: verifyPasswordlessLoginMock,
 	beginReaderPasskeyLogin2FA: beginPasskeyLoginMock,
 	verifyReaderPasskeyLogin2FA: verifyPasskeyLoginMock,
 }));
@@ -54,6 +58,8 @@ beforeEach(() => {
 	confirmPasswordResetMock.mockReset();
 	beginPasskeyLoginMock.mockReset();
 	verifyPasskeyLoginMock.mockReset();
+	beginPasswordlessLoginMock.mockReset();
+	verifyPasswordlessLoginMock.mockReset();
 	getPasskeyAssertionMock.mockReset();
 });
 
@@ -180,6 +186,48 @@ describe("useReaderAuth", () => {
 		);
 		const { login2FAPasskey } = useReaderAuth();
 		await expect(login2FAPasskey("mfa-token")).rejects.toMatchObject({ statusCode: 401 });
+	});
+
+	it("loginWithPasskey runs discoverable login and stores the returned session", async () => {
+		beginPasswordlessLoginMock.mockResolvedValue({
+			challenge_id: "challenge-pw",
+			options: { challenge: "AQID", rpId: "example.test" },
+		});
+		getPasskeyAssertionMock.mockResolvedValue({ id: "cred-pw", response: {} });
+		verifyPasswordlessLoginMock.mockResolvedValue(session);
+		const { loginWithPasskey, isAuthenticated } = useReaderAuth();
+
+		const result = await loginWithPasskey();
+
+		expect(result.access_token).toBe("reader.jwt.token");
+		expect(beginPasswordlessLoginMock).toHaveBeenCalledWith();
+		expect(getPasskeyAssertionMock).toHaveBeenCalledWith({
+			challenge: "AQID",
+			rpId: "example.test",
+		});
+		expect(verifyPasswordlessLoginMock).toHaveBeenCalledWith("challenge-pw", {
+			id: "cred-pw",
+			response: {},
+		});
+		expect(isAuthenticated.value).toBe(true);
+		expect(localStorage.getItem("reader_token")).toBe("reader.jwt.token");
+	});
+
+	it("loginWithPasskey rethrows browser cancellation so the page can localize it", async () => {
+		beginPasswordlessLoginMock.mockResolvedValue({ challenge_id: "c", options: {} });
+		getPasskeyAssertionMock.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
+		const { loginWithPasskey } = useReaderAuth();
+		await expect(loginWithPasskey()).rejects.toMatchObject({ name: "NotAllowedError" });
+	});
+
+	it("loginWithPasskey preserves API status codes", async () => {
+		beginPasswordlessLoginMock.mockResolvedValue({ challenge_id: "c", options: {} });
+		getPasskeyAssertionMock.mockResolvedValue({ id: "cred" });
+		verifyPasswordlessLoginMock.mockRejectedValue(
+			Object.assign(new Error("Invalid or expired passkey login"), { statusCode: 401 }),
+		);
+		const { loginWithPasskey } = useReaderAuth();
+		await expect(loginWithPasskey()).rejects.toMatchObject({ statusCode: 401 });
 	});
 
 	it("login falls back to 'Login failed' when the API sends no token and no error message", async () => {

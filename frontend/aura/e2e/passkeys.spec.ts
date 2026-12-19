@@ -91,6 +91,18 @@ test.describe("Admin passkeys", () => {
 		});
 		await page.goto("/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
+		const signInButton = page.getByTestId("reader-passkey-signin");
+		await expect(signInButton).toBeVisible({ timeout: 10000 });
+		await signInButton.click();
+		await page.waitForURL("**/bookmarks", { timeout: 15000 });
+		expect(await page.evaluate(() => localStorage.getItem("reader_token"))).toBeTruthy();
+
+		await page.evaluate(() => {
+			localStorage.removeItem("reader_token");
+			localStorage.removeItem("reader_profile");
+		});
+		await page.goto("/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill("#reader-email", email);
 		await page.fill("#reader-password", "readerpass123");
 		await page.click('button[type="submit"]');

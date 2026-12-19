@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
+	beginReaderPasskeyLogin,
 	beginReaderPasskeyLogin2FA,
 	beginReaderPasskeyRegistration,
 	deleteReaderPasskey,
 	getReaderPasskeys,
+	verifyReaderPasskeyLogin,
 	verifyReaderPasskeyLogin2FA,
 	verifyReaderPasskeyRegistration,
 } from "~~/api/reader/passkeys";
@@ -81,6 +83,31 @@ describe("reader passkey API client", () => {
 				path: "/api/reader/login/2fa/passkey/verify",
 				method: "POST",
 				body: { mfa_token: "mfa", challenge_id: "c2", credential: { id: "cred" } },
+				auth: undefined,
+			},
+		]);
+	});
+
+	it("runs passwordless passkey login without reader/auth headers", async () => {
+		await beginReaderPasskeyLogin();
+		await verifyReaderPasskeyLogin("c3", { id: "cred" });
+		const calls = fetchCalls.map(({ path, options }) => ({
+			path,
+			method: options.method,
+			body: options.body,
+			auth: (options.headers as Record<string, string> | undefined)?.Authorization,
+		}));
+		expect(calls).toEqual([
+			{
+				path: "/api/reader/login/passkey/options",
+				method: "POST",
+				body: undefined,
+				auth: undefined,
+			},
+			{
+				path: "/api/reader/login/passkey/verify",
+				method: "POST",
+				body: { challenge_id: "c3", credential: { id: "cred" } },
 				auth: undefined,
 			},
 		]);

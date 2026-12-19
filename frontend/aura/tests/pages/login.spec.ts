@@ -7,6 +7,7 @@ import { ref } from "vue";
 const loginMock = vi.fn();
 const login2FAMock = vi.fn();
 const login2FAPasskeyMock = vi.fn();
+const loginWithPasskeyMock = vi.fn();
 const registerMock = vi.fn();
 const isAuthenticated = ref(false);
 const passkeysSupportedMock = vi.fn(() => false);
@@ -17,6 +18,7 @@ vi.mock("~~/composables/useReaderAuth", () => ({
 		login: loginMock,
 		login2FA: login2FAMock,
 		login2FAPasskey: login2FAPasskeyMock,
+		loginWithPasskey: loginWithPasskeyMock,
 		register: registerMock,
 		logout: vi.fn(),
 	}),
@@ -411,6 +413,66 @@ describe("two-factor login step ", () => {
 		await wrapper.find('[data-testid="reader-passkey-login"]').trigger("click");
 		await flushPromises();
 		expect(wrapper.text()).toContain("已取消 Passkey 验证。");
+		vi.unstubAllGlobals();
+	});
+});
+
+describe("passwordless reader passkey sign-in", () => {
+	const signedIn = {
+		access_token: "passkey-token",
+		token_type: "bearer",
+		reader: { id: 1, email: "r@example.com", display_name: null, created_at: null },
+	};
+
+	it("signs in from the login tab and lands on the redirect target", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: { redirect: "/account" } }));
+		passkeysSupportedMock.mockReturnValue(true);
+		loginWithPasskeyMock.mockReset().mockResolvedValue(signedIn);
+		vi.stubGlobal("useBookmarkSync", () => ({ mergeLocalToCloud: vi.fn(() => Promise.resolve()) }));
+		const navMock = vi.fn();
+		vi.stubGlobal("navigateTo", navMock);
+
+		const wrapper = mountLogin();
+		await flushPromises();
+		const button = wrapper.find('[data-testid="reader-passkey-signin"]');
+		expect(button.exists()).toBe(true);
+		await button.trigger("click");
+		await vi.waitFor(() => expect(navMock).toHaveBeenCalledWith("/account", { replace: true }));
+		expect(loginWithPasskeyMock).toHaveBeenCalledTimes(1);
+		vi.unstubAllGlobals();
+	});
+
+	it("shows the localized cancelled line without navigating", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		loginWithPasskeyMock
+			.mockReset()
+			.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
+		const navMock = vi.fn();
+		vi.stubGlobal("navigateTo", navMock);
+
+		const wrapper = mountLogin();
+		await flushPromises();
+		await wrapper.find('[data-testid="reader-passkey-signin"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("已取消 Passkey 验证。");
+		expect(navMock).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it("is hidden when WebAuthn is unavailable or in register mode", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(false);
+		const unsupported = mountLogin();
+		await flushPromises();
+		expect(unsupported.find('[data-testid="reader-passkey-signin"]').exists()).toBe(false);
+
+		passkeysSupportedMock.mockReturnValue(true);
+		const registerMode = mountLogin();
+		await flushPromises();
+		expect(registerMode.find('[data-testid="reader-passkey-signin"]').exists()).toBe(true);
+		await registerMode.findAll("button")[1].trigger("click");
+		expect(registerMode.find('[data-testid="reader-passkey-signin"]').exists()).toBe(false);
 		vi.unstubAllGlobals();
 	});
 });

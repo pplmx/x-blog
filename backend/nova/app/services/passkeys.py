@@ -1,10 +1,11 @@
-"""WebAuthn passkeys for admins (passwordless) and readers (2FA alternative).
+"""WebAuthn passkeys for admins and readers.
 
 Challenges are opaque single-use database rows (not signed JWTs) so every
 ceremony is bound to one server-side challenge and cannot be replayed across
-workers. Admin credentials use discoverable resident keys for passwordless
-login; reader credentials are offered as a second-factor assertion bound to a
-specific reader after the password step issues an mfa_token.
+workers. Admin and reader credentials use discoverable resident keys, enabling
+passwordless login; readers can additionally use a passkey as a second-factor
+assertion bound to a specific reader after the password step issues an
+mfa_token.
 """
 
 from __future__ import annotations
@@ -541,7 +542,7 @@ async def delete_credential(
 
 
 # ---------------------------------------------------------------------------
-# Reader passkeys (second factor after password, bound to mfa_token)
+# Reader passkeys (discoverable passwordless login + optional second factor)
 # ---------------------------------------------------------------------------
 
 
@@ -603,6 +604,76 @@ async def reader_finish_registration(
         credential=credential,
     )
     return row
+
+
+async def reader_begin_authentication(db: AsyncSession) -> tuple[str, dict[str, Any]]:
+    """Generate discoverable-credential login options (no email needed)."""
+    challenge = secrets.token_bytes(32)
+    options = generate_authentication_options(
+        rp_id=rp_id(),
+        challenge=challenge,
+        timeout=PASSKEY_TIMEOUT_MS,
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    challenge_id = await _store_challenge(
+        db,
+        challenge_model=models.ReaderPasskeyChallenge,
+        owner_field="reader_id",
+        owner_id=None,
+        purpose="authenticate",
+        challenge=challenge,
+    )
+    return challenge_id, options_to_json_dict(options)
+
+
+async def reader_finish_authentication(
+    db: AsyncSession,
+    *,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> auth.ReaderAccount:
+    """Verify a reader passkey assertion and return the owning active reader.
+
+    The credential ID resolves the owner only after a single-use purpose-bound
+    challenge is consumed; all unknown/replayed/invalid attempts share one
+    generic error so the endpoint is not an account oracle. A valid assertion
+    for a deactivated account still fails closed (403) without minting a token.
+    """
+    challenge = await _consume_challenge(
+        db,
+        challenge_model=models.ReaderPasskeyChallenge,
+        owner_field="reader_id",
+        challenge_id=challenge_id,
+        purpose="authenticate",
+    )
+    if challenge is None:
+        raise PasskeyError(_GENERIC_LOGIN_ERROR, status_code=401)
+    try:
+        credential_id = _credential_id_from_payload(credential)
+    except PasskeyError as exc:
+        raise PasskeyError(_GENERIC_LOGIN_ERROR, status_code=401) from exc
+    stored = (
+        await db.execute(
+            select(models.ReaderPasskeyCredential).where(models.ReaderPasskeyCredential.credential_id == credential_id)
+        )
+    ).scalar_one_or_none()
+    if stored is None:
+        raise PasskeyError(_GENERIC_LOGIN_ERROR, status_code=401)
+    await _verify_assertion(
+        db,
+        credential=credential,
+        challenge=challenge,
+        stored=stored,
+        error_message=_GENERIC_LOGIN_ERROR,
+    )
+    reader = (
+        await db.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id == stored.reader_id))
+    ).scalar_one_or_none()
+    if reader is None:
+        raise PasskeyError(_GENERIC_LOGIN_ERROR, status_code=401)
+    if reader.is_active is False:
+        raise PasskeyError("Account deactivated", status_code=403)
+    return reader
 
 
 async def reader_begin_second_factor(
