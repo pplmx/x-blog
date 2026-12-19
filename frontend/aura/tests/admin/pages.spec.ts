@@ -20,6 +20,8 @@ const {
 	mockUpdateAdminPage,
 	mockDeleteAdminPage,
 	mockFetchAdminPageMarkdown,
+	mockPreviewAdminPageImport,
+	mockImportAdminPage,
 	mockCreatePageTranslationDraft,
 	mockLinkPageTranslation,
 	mockUnlinkPageTranslation,
@@ -29,6 +31,8 @@ const {
 	mockUpdateAdminPage: vi.fn(),
 	mockDeleteAdminPage: vi.fn(),
 	mockFetchAdminPageMarkdown: vi.fn(),
+	mockPreviewAdminPageImport: vi.fn(),
+	mockImportAdminPage: vi.fn(),
 	mockCreatePageTranslationDraft: vi.fn(),
 	mockLinkPageTranslation: vi.fn(),
 	mockUnlinkPageTranslation: vi.fn(),
@@ -40,6 +44,8 @@ vi.mock("~~/api/admin/pages", () => ({
 	updateAdminPage: mockUpdateAdminPage,
 	deleteAdminPage: mockDeleteAdminPage,
 	fetchAdminPageMarkdown: mockFetchAdminPageMarkdown,
+	previewAdminPageImport: mockPreviewAdminPageImport,
+	importAdminPage: mockImportAdminPage,
 	createPageTranslationDraft: mockCreatePageTranslationDraft,
 	linkPageTranslation: mockLinkPageTranslation,
 	unlinkPageTranslation: mockUnlinkPageTranslation,
@@ -389,6 +395,60 @@ describe("Admin Pages Page", () => {
 			expect(wrapper.find('[data-testid="page-export-error"]').text()).toContain(
 				"导出 Markdown 失败，请重试。",
 			);
+		});
+
+		it("previews and imports a page Markdown file as a draft", async () => {
+			const state = mockFetchResult(mockPages);
+			mockFetchAdminPages.mockReturnValue(state);
+			mockPreviewAdminPageImport.mockResolvedValue({
+				title: "Imported Page",
+				slug: "imported-page",
+				content: "## Imported",
+				status: "draft",
+				language: "en",
+				translation_group: null,
+				joins_existing_translation_group: false,
+			});
+			mockImportAdminPage.mockResolvedValue({ id: 3, language: "en" });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			const file = new File(['---\nkind: "page"\n---\n## Imported'], "imported.md", {
+				type: "text/markdown",
+			});
+			const input = wrapper.find('[data-testid="page-import-input"]');
+			Object.defineProperty(input.element, "files", { value: [file], configurable: true });
+			await input.trigger("change");
+			await flushPromises();
+
+			expect(mockPreviewAdminPageImport).toHaveBeenCalledWith(file);
+			const preview = wrapper.find('[data-testid="page-import-preview"]');
+			expect(preview.exists()).toBe(true);
+			expect(preview.text()).toContain("Imported Page");
+			expect(preview.text()).toContain("imported-page");
+			expect(preview.text()).toContain("不加入翻译组");
+
+			await wrapper.find('[data-testid="page-import-confirm"]').trigger("click");
+			await flushPromises();
+			expect(mockImportAdminPage).toHaveBeenCalledWith(file);
+			expect(state.refresh).toHaveBeenCalled();
+			expect(wrapper.find('[data-testid="page-import-preview"]').exists()).toBe(false);
+			expect(wrapper.find('[data-testid="page-import-notice"]').text()).toContain("已导入为草稿。");
+		});
+
+		it("surfaces page import validation failures inline", async () => {
+			mockFetchAdminPages.mockReturnValue(mockFetchResult(mockPages));
+			mockPreviewAdminPageImport.mockRejectedValue({ status: 422 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			const file = new File(["not markdown"], "bad.md", { type: "text/markdown" });
+			const input = wrapper.find('[data-testid="page-import-input"]');
+			Object.defineProperty(input.element, "files", { value: [file], configurable: true });
+			await input.trigger("change");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="page-import-error"]').text()).toContain(
+				"无法校验这个 Markdown 文件",
+			);
+			expect(wrapper.find('[data-testid="page-import-preview"]').exists()).toBe(false);
 		});
 
 		it("unpublishes a page from the row toggle", async () => {

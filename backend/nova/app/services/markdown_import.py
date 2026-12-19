@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models, schemas
 from app.config import ContentLanguage, default_content_language
 from app.repositories import posts as posts_repo
+from app.services import page_translations
 from app.services import translations as translations_service
 
 MAX_IMPORT_BYTES = 2_000_000
@@ -39,6 +40,14 @@ _ALLOWED_FRONTMATTER_KEYS = {
     "tags",
     "series",
     "published_at",
+    "language",
+    "translation_group",
+}
+_PAGE_ALLOWED_FRONTMATTER_KEYS = {
+    "kind",
+    "title",
+    "slug",
+    "status",
     "language",
     "translation_group",
 }
@@ -81,6 +90,21 @@ class ResolvedImport:
     joins_existing_translation_group: bool
 
 
+@dataclass(frozen=True)
+class ParsedPageImport:
+    title: str
+    slug: str
+    content: str
+    language: str
+    translation_group: str | None
+
+
+@dataclass(frozen=True)
+class ResolvedPageImport:
+    translation_group_key: str | None
+    joins_existing_translation_group: bool
+
+
 def _base36(value: int) -> str:
     digits = "0123456789abcdefghijklmnopqrstuvwxyz"
     if value == 0:
@@ -92,7 +116,7 @@ def _base36(value: int) -> str:
     return "".join(reversed(out))
 
 
-def derive_slug(title: str) -> str:
+def derive_slug(title: str, *, prefix: str = "post") -> str:
     """Match the editor's ASCII slug rule, with a deterministic fallback.
 
     All-digit slugs are rejected by the post schema (the public route treats
@@ -110,7 +134,7 @@ def derive_slug(title: str) -> str:
     for index in range(0, len(encoded), 2):
         code_unit = encoded[index] | (encoded[index + 1] << 8)
         value = (value * 31 + code_unit) & 0x7FFFFFFF
-    return f"post-{_base36(value)}"
+    return f"{prefix}-{_base36(value)}"
 
 
 def _split_frontmatter(text: str) -> tuple[str, str]:
@@ -243,6 +267,113 @@ def parse_markdown_import(text: str) -> ParsedImport:
         series=series,
         language=language,
         translation_group=translation_group,
+    )
+
+
+def parse_page_markdown_import(text: str) -> ParsedPageImport:
+    """Parse a page Markdown export/import file (``kind: "page"``)."""
+    frontmatter, body = _split_frontmatter(text)
+    if len(frontmatter) > MAX_FRONTMATTER_CHARS:
+        raise ImportValidationError([("frontmatter", f"must be at most {MAX_FRONTMATTER_CHARS} characters")])
+    try:
+        raw = yaml.safe_load(frontmatter)
+    except yaml.YAMLError as exc:
+        raise ImportValidationError([("frontmatter", f"invalid YAML: {exc}")]) from exc
+    if not isinstance(raw, dict):
+        raise ImportValidationError([("frontmatter", "must be a YAML mapping")])
+    unknown = [key for key in raw if not isinstance(key, str) or key not in _PAGE_ALLOWED_FRONTMATTER_KEYS]
+    if unknown:
+        labels = ", ".join(sorted(str(key) for key in unknown))
+        raise ImportValidationError([("frontmatter", f"unknown field(s): {labels}")])
+
+    errors: list[tuple[str, str]] = []
+    if raw.get("kind") != "page":
+        errors.append(("kind", 'must be "page"'))
+    raw_title = raw.get("title")
+    title = _as_string(raw_title, "title", errors, max_len=MAX_TITLE_LEN)
+    if raw_title is None:
+        errors.append(("title", "is required"))
+    raw_slug = raw.get("slug")
+    slug: str | None = None
+    if raw_slug is not None:
+        slug = _as_string(raw_slug, "slug", errors, max_len=MAX_SLUG_LEN)
+        if slug is not None:
+            if not schemas.SLUG_PATTERN.fullmatch(slug):
+                errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
+                slug = None
+            elif slug.isdigit() and slug.isascii():
+                errors.append(("slug", "must contain at least one non-digit character"))
+                slug = None
+    elif title is not None:
+        slug = derive_slug(title, prefix="page")
+
+    status = raw.get("status")
+    if status is not None and (not isinstance(status, str) or status.strip() not in {"draft", "published"}):
+        errors.append(("status", "must be one of: draft, published"))
+
+    language = default_content_language()
+    if "language" in raw:
+        raw_language = raw.get("language")
+        if not isinstance(raw_language, str):
+            errors.append(("language", "must be a string"))
+        else:
+            candidate_language = raw_language.strip()
+            if candidate_language not in _SUPPORTED_LANGUAGES:
+                errors.append(("language", "must be one of: en, zh"))
+            else:
+                language = candidate_language
+
+    translation_group: str | None = None
+    if "translation_group" in raw:
+        raw_group = raw.get("translation_group")
+        if not isinstance(raw_group, str):
+            errors.append(("translation_group", "must be a string"))
+        else:
+            candidate_group = raw_group.strip()
+            if not translations_service.is_valid_translation_group_key(candidate_group):
+                errors.append(("translation_group", "must be a 32-character lowercase hex key"))
+            else:
+                translation_group = candidate_group
+
+    if "\x00" in body:
+        errors.append(("content", "must not contain NUL characters"))
+    if errors or title is None or slug is None:
+        raise ImportValidationError(errors or [("frontmatter", "title and slug are required")])
+    return ParsedPageImport(
+        title=title,
+        slug=slug,
+        content=body,
+        language=language,
+        translation_group=translation_group,
+    )
+
+
+async def resolve_page_import(db: AsyncSession, parsed: ParsedPageImport) -> ResolvedPageImport:
+    """Reject slug and translation-group conflicts before any page write."""
+    existing_page = (
+        await db.execute(select(models.Page.id).where(models.Page.slug == parsed.slug))
+    ).scalar_one_or_none()
+    if existing_page is not None:
+        raise ImportConflictError(parsed.slug)
+    joins_existing_group = False
+    if parsed.translation_group is not None:
+        try:
+            await page_translations.ensure_language_available(db, parsed.translation_group, parsed.language)
+        except page_translations.TranslationError as exc:
+            raise ImportGroupConflictError(
+                f"Translation group '{parsed.translation_group}' already contains a page in "
+                f"language '{parsed.language}'; change the frontmatter language or "
+                "translation_group and try again"
+            ) from exc
+        peer = (
+            await db.execute(
+                select(models.Page.id).where(models.Page.translation_group_key == parsed.translation_group).limit(1)
+            )
+        ).scalar_one_or_none()
+        joins_existing_group = peer is not None
+    return ResolvedPageImport(
+        translation_group_key=parsed.translation_group,
+        joins_existing_translation_group=joins_existing_group,
     )
 
 

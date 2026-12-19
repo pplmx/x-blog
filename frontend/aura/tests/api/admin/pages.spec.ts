@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
-import { fetchAdminPageMarkdown } from "~~/api/admin/pages";
+import {
+	fetchAdminPageMarkdown,
+	importAdminPage,
+	previewAdminPageImport,
+} from "~~/api/admin/pages";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
 
@@ -34,5 +38,35 @@ describe("admin pages API client", () => {
 			headers: { Authorization: "Bearer admin-jwt" },
 			responseType: "text",
 		});
+	});
+
+	it("previews a page Markdown import as multipart form data", async () => {
+		const file = new File(['---\nkind: "page"\n---\nBody'], "page.md", {
+			type: "text/markdown",
+		});
+		await previewAdminPageImport(file);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages/import/preview");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+		const form = fetchCalls[0].options.body as FormData;
+		expect(form).toBeInstanceOf(FormData);
+		expect((form.get("file") as File).name).toBe("page.md");
+	});
+
+	it("imports a page Markdown file as multipart form data", async () => {
+		const file = new File(['---\nkind: "page"\n---\nBody'], "page.md", {
+			type: "text/markdown",
+		});
+		await importAdminPage(file);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages/import");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+		const form = fetchCalls[0].options.body as FormData;
+		expect(form).toBeInstanceOf(FormData);
+		expect((form.get("file") as File).name).toBe("page.md");
 	});
 });

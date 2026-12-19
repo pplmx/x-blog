@@ -16,9 +16,10 @@ language translations only.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +34,7 @@ from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.routers import upload as upload_module
 from app.schemas import IdInt
 from app.services import audit as audit_service
-from app.services import markdown_export, page_translations
+from app.services import markdown_export, markdown_import, page_translations
 from app.services import series as series_service
 
 router = APIRouter(prefix="/api/pages", tags=["pages"])
@@ -52,6 +53,52 @@ def _admin_page_detail(
 
 async def _single_page_translations(db: AsyncSession, page: models.Page) -> list[dict[str, object]]:
     return await page_translations.admin_page_translations(db, page)
+
+
+async def _read_page_import(file: UploadFile) -> str:
+    raw = await file.read(markdown_import.MAX_IMPORT_BYTES + 1)
+    if len(raw) > markdown_import.MAX_IMPORT_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Markdown file is too large (max {markdown_import.MAX_IMPORT_BYTES} bytes)",
+        )
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="Markdown file must be UTF-8") from exc
+
+
+def _page_import_error_detail(error: markdown_import.ImportValidationError) -> str:
+    return "; ".join(f"{field}: {message}" for field, message in error.errors)
+
+
+async def _parse_and_resolve_page_import(
+    file: UploadFile,
+    db: AsyncSession,
+) -> tuple[markdown_import.ParsedPageImport, markdown_import.ResolvedPageImport]:
+    parsed = markdown_import.parse_page_markdown_import(await _read_page_import(file))
+    resolved = await markdown_import.resolve_page_import(db, parsed)
+    return parsed, resolved
+
+
+def _validate_import_page(
+    parsed: markdown_import.ParsedPageImport,
+    resolved: markdown_import.ResolvedPageImport,
+) -> schemas.PageCreate:
+    try:
+        return schemas.PageCreate(
+            title=parsed.title,
+            slug=parsed.slug,
+            language=cast(ContentLanguage, parsed.language),
+            content=parsed.content,
+            published=False,
+            translation_group_key=resolved.translation_group_key,
+        )
+    except ValidationError as exc:
+        detail = "; ".join(
+            f"{'.'.join(str(part) for part in err['loc']) or 'frontmatter'}: {err['msg']}" for err in exc.errors()
+        )
+        raise HTTPException(status_code=422, detail=detail) from exc
 
 
 @router.get("", response_model=list[schemas.PageLink])
@@ -177,6 +224,84 @@ async def admin_create_page(
     # sitemap derives from the published page set, so bust just the feed cache.
     clear_feeds_cache()
     return _admin_page_detail(page, translations)
+
+
+@admin_router.post("/import/preview", response_model=schemas.PageImportPreview)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_preview_page_import(
+    request: Request,  # noqa: ARG001
+    file: Annotated[UploadFile, File()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Validate a page Markdown file and show the draft it would create."""
+    try:
+        parsed, resolved = await _parse_and_resolve_page_import(file, db)
+    except markdown_import.ImportValidationError as exc:
+        raise HTTPException(status_code=422, detail=_page_import_error_detail(exc)) from exc
+    except markdown_import.ImportConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{exc}; edit the frontmatter slug and try again",
+        ) from exc
+    except markdown_import.ImportGroupConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    _validate_import_page(parsed, resolved)
+    return schemas.PageImportPreview(
+        title=parsed.title,
+        slug=parsed.slug,
+        content=parsed.content,
+        language=cast(ContentLanguage, parsed.language),
+        translation_group=resolved.translation_group_key,
+        joins_existing_translation_group=resolved.joins_existing_translation_group,
+    )
+
+
+@admin_router.post(
+    "/import",
+    response_model=schemas.AdminPageIdResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_import_page_markdown(
+    request: Request,  # noqa: ARG001
+    file: Annotated[UploadFile, File()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Create a draft page from a validated Markdown file; never publishes."""
+    try:
+        parsed, resolved = await _parse_and_resolve_page_import(file, db)
+    except markdown_import.ImportValidationError as exc:
+        raise HTTPException(status_code=422, detail=_page_import_error_detail(exc)) from exc
+    except markdown_import.ImportConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{exc}; edit the frontmatter slug and try again",
+        ) from exc
+    except markdown_import.ImportGroupConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    page_data = _validate_import_page(parsed, resolved)
+    page = models.Page(**page_data.model_dump())
+    db.add(page)
+    await series_service.clear_stale_slug_redirect(db, "page", page.slug)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "translation_group" in str(exc.orig).lower():
+            raise HTTPException(
+                status_code=409,
+                detail="Translation group already contains a matching language",
+            ) from exc
+        raise HTTPException(
+            status_code=409,
+            detail=f"Slug '{parsed.slug}' already exists; edit the frontmatter slug and try again",
+        ) from exc
+    await db.refresh(page)
+    clear_feeds_cache()
+    return {"id": page.id, "language": page.language}
 
 
 @admin_router.get("/{page_id}/export")

@@ -254,6 +254,126 @@ async def test_admin_export_page_markdown(client, auth_headers, editor_headers):
     assert (await client.get("/api/admin/pages/999999/export", headers=auth_headers)).status_code == 404
 
 
+async def test_admin_page_markdown_import_preview_and_create_draft(client, auth_headers, editor_headers):
+    source = (
+        "---\n"
+        'kind: "page"\n'
+        'title: "Imported Page"\n'
+        'slug: "imported-page"\n'
+        'status: "published"\n'
+        'language: "en"\n'
+        "---\n"
+        "## Imported\n\nBody\n"
+    )
+    files = {"file": ("imported-page.md", source, "text/markdown")}
+    assert (await client.post("/api/admin/pages/import/preview", files=files)).status_code == 401
+    preview = await client.post("/api/admin/pages/import/preview", files=files, headers=editor_headers)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {
+        "title": "Imported Page",
+        "slug": "imported-page",
+        "content": "## Imported\n\nBody\n",
+        "status": "draft",
+        "language": "en",
+        "translation_group": None,
+        "joins_existing_translation_group": False,
+    }
+    assert (await client.get("/api/pages/imported-page")).status_code == 404
+
+    imported = await client.post("/api/admin/pages/import", files=files, headers=editor_headers)
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["language"] == "en"
+    # Import always creates a draft, even when frontmatter says published.
+    assert (await client.get("/api/pages/imported-page")).status_code == 404
+    listed = await client.get("/api/admin/pages", headers=auth_headers)
+    created = next(page for page in listed.json() if page["slug"] == "imported-page")
+    assert created["published"] is False
+    assert created["language"] == "en"
+    assert created["content"] == "## Imported\n\nBody\n"
+
+    conflict = await client.post("/api/admin/pages/import/preview", files=files, headers=auth_headers)
+    assert conflict.status_code == 409
+    assert "Slug 'imported-page' already exists" in conflict.json()["error"]["message"]
+    assert (await client.post("/api/admin/pages/import", files=files, headers=auth_headers)).status_code == 409
+
+
+async def test_admin_page_markdown_import_validates_contract_and_groups(client, auth_headers):
+    bad_cases = [
+        ('---\ntitle: "Missing kind"\nslug: "missing-kind"\n---\nbody', "kind"),
+        (
+            '---\nkind: "post"\ntitle: "Wrong kind"\nslug: "wrong-kind"\n---\nbody',
+            "kind",
+        ),
+        (
+            '---\nkind: "page"\ntitle: "Unknown"\nslug: "unknown"\ncategory: "AI"\n---\nbody',
+            "unknown field",
+        ),
+        (
+            '---\nkind: "page"\nslug: "missing-title"\n---\nbody',
+            "title",
+        ),
+        (
+            '---\nkind: "page"\ntitle: "Bad Lang"\nslug: "bad-lang"\nlanguage: "fr"\n---\nbody',
+            "language",
+        ),
+        (
+            '---\nkind: "page"\ntitle: "Bad Status"\nslug: "bad-status"\nstatus: "archived"\n---\nbody',
+            "status",
+        ),
+    ]
+    for source, expected in bad_cases:
+        response = await client.post(
+            "/api/admin/pages/import/preview",
+            files={"file": ("page.md", source, "text/markdown")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422, (expected, response.text)
+        assert expected in response.json()["error"]["message"]
+
+    group_key = new_translation_group_key()
+    existing = await _create(
+        client,
+        auth_headers,
+        slug="group-zh",
+        language="zh",
+        translation_group_key=group_key,
+    )
+    assert existing.status_code == 201, existing.text
+    join_source = (
+        "---\n"
+        'kind: "page"\n'
+        'title: "Group English"\n'
+        'slug: "group-en"\n'
+        'language: "en"\n'
+        f'translation_group: "{group_key}"\n'
+        "---\n"
+        "English body\n"
+    )
+    join_preview = await client.post(
+        "/api/admin/pages/import/preview",
+        files={"file": ("group-en.md", join_source, "text/markdown")},
+        headers=auth_headers,
+    )
+    assert join_preview.status_code == 200, join_preview.text
+    assert join_preview.json()["joins_existing_translation_group"] is True
+    assert join_preview.json()["translation_group"] == group_key
+    imported = await client.post(
+        "/api/admin/pages/import",
+        files={"file": ("group-en.md", join_source, "text/markdown")},
+        headers=auth_headers,
+    )
+    assert imported.status_code == 201, imported.text
+
+    duplicate_language = join_source.replace('slug: "group-en"', 'slug: "group-en-2"')
+    assert (
+        await client.post(
+            "/api/admin/pages/import/preview",
+            files={"file": ("dup.md", duplicate_language, "text/markdown")},
+            headers=auth_headers,
+        )
+    ).status_code == 409
+
+
 async def test_admin_delete_removes_public_page(client, auth_headers):
     pid = (await _create(client, auth_headers, slug="changelog", title="Changelog", published=True)).json()["id"]
     assert (await client.get("/api/pages/changelog")).status_code == 200

@@ -94,9 +94,10 @@ The body starts immediately after the closing `---` delimiter.
 
 `GET /api/admin/pages/{id}/export` downloads one static page as UTF-8
 Markdown named `<slug>.md` (`page-<id>.md` if the slug sanitizes to empty).
-It is an archival/portable snapshot for the pages CMS, not a post-import
-file: the frontmatter carries an explicit `kind: "page"` field that the post
-importer rejects as unknown.
+It round-trips through the page importer (see
+[Static page Markdown import](#static-page-markdown-import)): the frontmatter
+carries an explicit `kind: "page"` field that the post importer rejects as
+unknown.
 
 ```markdown
 ---
@@ -123,3 +124,28 @@ translation_group: "0123456789abcdef0123456789abcdef"
 The body after the closing `---` delimiter is byte-for-byte the stored
 Markdown, including trailing newlines. The admin pages manager exposes an
 **Export Markdown / 导出 Markdown** row action that downloads this file.
+
+## Static page Markdown import
+
+`POST /api/admin/pages/import/preview` and `POST /api/admin/pages/import`
+accept a UTF-8 page Markdown file (max 2 MB) as multipart field `file`. The
+preview validates the file and returns `PageImportPreview` without writing;
+the import endpoint re-validates and creates a **draft** page, never
+publishing it. Both endpoints are admin-only and rate-limited.
+
+- `kind` is required and must equal `"page"`.
+- Allowed frontmatter fields are `kind`, `title`, `slug`, `status`,
+  `language`, and `translation_group`; unknown fields are rejected with 422.
+- `title` is required; `slug` is optional and derived with the same
+  CJK-safe hash fallback as the editor (using the `page-` prefix). Slugs
+  already used by a page return 409.
+- `status` accepts `draft` or `published` for compatibility with exports,
+  but import always creates a draft.
+- `language` defaults to the site default language and must be `zh` or `en`.
+- `translation_group` is an optional 32-character lowercase hex key. When
+  present, the preview reports whether it joins an existing page group;
+  adding a second page in the same language to that group returns 409.
+- The body after the closing `---` delimiter is preserved byte-for-byte.
+
+The admin pages manager exposes an **Import Markdown / 导入 Markdown** file
+picker with a preview of the draft and an explicit confirmation step.

@@ -12,6 +12,8 @@ export type AdminPageTranslationItem = Schema<"AdminPageTranslationItem">;
 
 export type AdminPageIdResponse = Schema<"AdminPageIdResponse">;
 
+export type AdminPageImportPreview = Schema<"PageImportPreview">;
+
 type AdminPageTranslationsResponse = Schema<"AdminPageTranslationsResponse">;
 
 export interface AdminPagesQuery {
@@ -33,6 +35,30 @@ export function fetchAdminPageMarkdown(id: number): Promise<string> {
 	return command<string>(`/api/admin/pages/${id}/export`, {
 		headers: adminAuthHeaders(),
 		responseType: "text",
+	});
+}
+
+function pageMarkdownImportForm(file: File): FormData {
+	const form = new FormData();
+	form.append("file", file);
+	return form;
+}
+
+/** Validate a page Markdown file and return the draft it would create. */
+export function previewAdminPageImport(file: File): Promise<AdminPageImportPreview> {
+	return command<AdminPageImportPreview>("/api/admin/pages/import/preview", {
+		method: "POST",
+		headers: adminAuthHeaders(),
+		body: pageMarkdownImportForm(file),
+	});
+}
+
+/** Create a draft page from a validated Markdown file; the backend never publishes. */
+export function importAdminPage(file: File): Promise<AdminPageIdResponse> {
+	return command<AdminPageIdResponse>("/api/admin/pages/import", {
+		method: "POST",
+		headers: adminAuthHeaders(),
+		body: pageMarkdownImportForm(file),
 	});
 }
 

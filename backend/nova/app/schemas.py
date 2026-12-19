@@ -356,6 +356,18 @@ class AdminPageIdResponse(BaseModel):
     language: ContentLanguage = Field(default_factory=default_content_language)
 
 
+class PageImportPreview(BaseModel):
+    """Validated draft page that a Markdown import will create."""
+
+    title: str
+    slug: str
+    content: str
+    status: Literal["draft"] = "draft"
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    translation_group: str | None = None
+    joins_existing_translation_group: bool = False
+
+
 class AdminPageTranslationsResponse(BaseModel):
     translation_group_key: str | None = None
     translations: list[AdminPageTranslationItem] = []

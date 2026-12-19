@@ -730,6 +730,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pages/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Import Page Markdown
+         * @description Create a draft page from a validated Markdown file; never publishes.
+         */
+        post: operations["admin_import_page_markdown_api_admin_pages_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Preview Page Import
+         * @description Validate a page Markdown file and show the draft it would create.
+         */
+        post: operations["admin_preview_page_import_api_admin_pages_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pages/{page_id}": {
         parameters: {
             query?: never;
@@ -7228,8 +7268,24 @@ export interface components {
             /** Total Views */
             total_views: number;
         };
+        /** Body_admin_import_page_markdown_api_admin_pages_import_post */
+        Body_admin_import_page_markdown_api_admin_pages_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_admin_import_post_markdown_api_admin_posts_import_post */
         Body_admin_import_post_markdown_api_admin_posts_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_admin_preview_page_import_api_admin_pages_import_preview_post */
+        Body_admin_preview_page_import_api_admin_pages_import_preview_post: {
             /**
              * File
              * Format: binary
@@ -8642,6 +8698,36 @@ export interface components {
             title: string;
             /** Translation Group Key */
             translation_group_key?: string | null;
+        };
+        /**
+         * PageImportPreview
+         * @description Validated draft page that a Markdown import will create.
+         */
+        PageImportPreview: {
+            /** Content */
+            content: string;
+            /**
+             * Joins Existing Translation Group
+             * @default false
+             */
+            joins_existing_translation_group: boolean;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @default draft
+             * @constant
+             */
+            status: "draft";
+            /** Title */
+            title: string;
+            /** Translation Group */
+            translation_group?: string | null;
         };
         /**
          * PageLink
@@ -12808,6 +12894,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPageDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_import_page_markdown_api_admin_pages_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_admin_import_page_markdown_api_admin_pages_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPageIdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_preview_page_import_api_admin_pages_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_admin_preview_page_import_api_admin_pages_import_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageImportPreview"];
                 };
             };
             /** @description Validation Error */

@@ -8,13 +8,20 @@
 -->
 <script setup lang="ts">
 import { ref } from "vue";
-import type { AdminPageDetail, AdminPageInput, AdminPageTranslationItem } from "~~/api/admin/pages";
+import type {
+	AdminPageDetail,
+	AdminPageImportPreview,
+	AdminPageInput,
+	AdminPageTranslationItem,
+} from "~~/api/admin/pages";
 import {
 	createAdminPage,
 	createPageTranslationDraft,
 	deleteAdminPage,
 	fetchAdminPageMarkdown,
+	importAdminPage,
 	linkPageTranslation,
+	previewAdminPageImport,
 	unlinkPageTranslation,
 	updateAdminPage,
 	useAdminPages,
@@ -35,6 +42,13 @@ const isProcessing = ref(false);
 const actionError = ref<string | null>(null);
 const exportingId = ref<number | null>(null);
 const exportError = ref<string | null>(null);
+
+const pageImportInput = ref<HTMLInputElement | null>(null);
+const pageImportFile = ref<File | null>(null);
+const pageImportPreview = ref<AdminPageImportPreview | null>(null);
+const pageImportError = ref<string | null>(null);
+const pageImportBusy = ref(false);
+const pageImportNotice = ref<string | null>(null);
 
 const editingId = ref<number | null>(null);
 
@@ -85,6 +99,58 @@ function translationStatusLabel(status: string): string {
 	return status === "published"
 		? t("admin.pages.translationStatusPublished")
 		: t("admin.pages.translationStatusDraft");
+}
+
+function pageImportGroupLabel(): string {
+	if (!pageImportPreview.value?.translation_group) return t("admin.pages.importGroupNone");
+	return pageImportPreview.value.joins_existing_translation_group
+		? t("admin.pages.importGroupJoin")
+		: t("admin.pages.importGroupNew");
+}
+
+function choosePageImport() {
+	pageImportInput.value?.click();
+}
+
+function resetPageImport() {
+	pageImportFile.value = null;
+	pageImportPreview.value = null;
+	pageImportError.value = null;
+	if (pageImportInput.value) pageImportInput.value.value = "";
+}
+
+async function onPageImportFile(event: Event) {
+	const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+	pageImportFile.value = file;
+	pageImportPreview.value = null;
+	pageImportError.value = null;
+	pageImportNotice.value = null;
+	if (!file) return;
+	pageImportBusy.value = true;
+	try {
+		pageImportPreview.value = await previewAdminPageImport(file);
+	} catch (e) {
+		pageImportError.value = apiErrorMessage(e, t("admin.pages.importPreviewFailed"));
+	} finally {
+		pageImportBusy.value = false;
+	}
+}
+
+async function confirmPageImport() {
+	const file = pageImportFile.value;
+	if (!file || !pageImportPreview.value || pageImportBusy.value) return;
+	pageImportBusy.value = true;
+	pageImportError.value = null;
+	try {
+		await importAdminPage(file);
+		resetPageImport();
+		pageImportNotice.value = t("admin.pages.imported");
+		await refresh();
+	} catch (e) {
+		pageImportError.value = apiErrorMessage(e, t("admin.pages.importFailed"));
+	} finally {
+		pageImportBusy.value = false;
+	}
 }
 
 // Same CJK-safe slug fallback as the series manager and post editor: a
@@ -307,6 +373,110 @@ async function createTranslationAction(id: number) {
 		>
 			{{ exportError }}
 		</p>
+
+		<!-- Page Markdown import -->
+		<div
+			class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-6 mb-6"
+		>
+			<div class="flex flex-wrap items-center gap-3">
+				<input
+					ref="pageImportInput"
+					data-testid="page-import-input"
+					type="file"
+					accept=".md,.markdown,text/markdown,text/plain"
+					class="sr-only"
+					@change="onPageImportFile"
+				/>
+				<button
+					type="button"
+					data-testid="page-import-choose"
+					:disabled="pageImportBusy"
+					class="px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					@click="choosePageImport"
+				>
+					{{ pageImportBusy ? t("admin.pages.importing") : t("admin.pages.import") }}
+				</button>
+				<span v-if="pageImportFile" class="text-sm text-gray-500 dark:text-gray-400">
+					{{ pageImportFile.name }}
+				</span>
+			</div>
+			<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+				{{ t("admin.pages.importHint") }}
+			</p>
+			<p
+				v-if="pageImportError"
+				role="alert"
+				data-testid="page-import-error"
+				class="mt-3 text-sm text-red-600 dark:text-red-400"
+			>
+				{{ pageImportError }}
+			</p>
+			<div
+				v-if="pageImportPreview"
+				data-testid="page-import-preview"
+				class="mt-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950/40 p-4 text-sm"
+			>
+				<p class="font-medium text-gray-900 dark:text-gray-100">
+					{{ t("admin.pages.importPreviewTitle") }}
+				</p>
+				<dl class="mt-2 grid gap-1 sm:grid-cols-2">
+					<div class="flex gap-2">
+						<dt class="text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.importTitleLabel") }}
+						</dt>
+						<dd class="text-gray-900 dark:text-gray-100">{{ pageImportPreview.title }}</dd>
+					</div>
+					<div class="flex gap-2">
+						<dt class="text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.importSlugLabel") }}
+						</dt>
+						<dd class="text-gray-900 dark:text-gray-100">{{ pageImportPreview.slug }}</dd>
+					</div>
+					<div class="flex gap-2">
+						<dt class="text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.importLanguageLabel") }}
+						</dt>
+						<dd class="text-gray-900 dark:text-gray-100">
+							{{ languageLabel(pageImportPreview.language) }}
+						</dd>
+					</div>
+					<div class="flex gap-2">
+						<dt class="text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.importGroupLabel") }}
+						</dt>
+						<dd class="text-gray-900 dark:text-gray-100">{{ pageImportGroupLabel() }}</dd>
+					</div>
+				</dl>
+				<div class="mt-3 flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						data-testid="page-import-confirm"
+						:disabled="pageImportBusy"
+						class="px-4 py-2 rounded-lg text-sm font-medium bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50 transition-colors"
+						@click="confirmPageImport"
+					>
+						{{ t("admin.pages.importConfirm") }}
+					</button>
+					<button
+						type="button"
+						data-testid="page-import-cancel"
+						:disabled="pageImportBusy"
+						class="px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 transition-colors"
+						@click="resetPageImport"
+					>
+						{{ t("admin.pages.cancel") }}
+					</button>
+				</div>
+			</div>
+			<p
+				v-if="pageImportNotice"
+				role="status"
+				data-testid="page-import-notice"
+				class="mt-3 text-sm text-green-600 dark:text-green-400"
+			>
+				{{ pageImportNotice }}
+			</p>
+		</div>
 
 		<!-- Create form -->
 		<div
