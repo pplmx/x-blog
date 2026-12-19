@@ -467,6 +467,24 @@ async function issuePublicationManifestAction() {
 		manifestStatusSeq += 1;
 		manifestStatusLoading.value = false;
 		manifestStatusError.value = null;
+		const manifestVersion = typeof manifest.version === "number" ? manifest.version : null;
+		const manifestSignedAt = typeof manifest.signed_at === "string" ? manifest.signed_at : "";
+		const manifestKeyId = typeof manifest.key_id === "string" ? manifest.key_id : "";
+		const previousVersions = manifestStatus.value?.versions ?? [];
+		const nextVersions =
+			manifestVersion != null
+				? [
+						{
+							version: manifestVersion,
+							signed_at: manifestSignedAt,
+							key_id: manifestKeyId,
+							canonical_sha256: result.manifest.canonical_sha256,
+							publication_sha256:
+								typeof manifest.publication_sha256 === "string" ? manifest.publication_sha256 : "",
+						},
+						...previousVersions.filter((item) => item.version !== manifestVersion),
+					]
+				: previousVersions;
 		manifestStatus.value = {
 			schema_version: "xblog.publication-manifest-status.v1",
 			eligible: true,
@@ -476,6 +494,7 @@ async function issuePublicationManifestAction() {
 			signing_key_id: typeof manifest.key_id === "string" ? manifest.key_id : null,
 			changed_fields: [],
 			latest: result.manifest,
+			versions: nextVersions,
 		};
 	} catch (err) {
 		manifestError.value = apiErrorMessage(err, t("admin.postEdit.manifestFailed"));
@@ -2077,6 +2096,37 @@ function handleFileInput(e: Event) {
 							</a>
 						</p>
 					</template>
+				</div>
+				<div
+					v-if="manifestStatus?.versions?.length"
+					data-testid="manifest-history"
+					class="space-y-1"
+				>
+					<p class="text-xs font-medium text-gray-600 dark:text-gray-400">
+						{{ t("admin.postEdit.manifestHistory") }}
+					</p>
+					<ul class="space-y-1">
+						<li
+							v-for="item in manifestStatus.versions"
+							:key="item.version"
+							data-testid="manifest-history-item"
+							class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600 dark:text-gray-400"
+						>
+							<span class="font-mono text-gray-700 dark:text-gray-300">v{{ item.version }}</span>
+							<span>{{ item.signed_at }}</span>
+							<span class="font-mono text-[11px]">{{ item.key_id }}</span>
+							<a
+								v-if="manifestStatus.eligible"
+								data-testid="manifest-history-link"
+								:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/${item.version}`"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="underline decoration-dotted hover:no-underline"
+							>
+								{{ t("admin.postEdit.manifestHistoryOpen") }}
+							</a>
+						</li>
+					</ul>
 				</div>
 				<div
 					v-if="manifestView"

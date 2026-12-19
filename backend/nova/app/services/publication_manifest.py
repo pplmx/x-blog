@@ -325,18 +325,18 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
     )
     if not post:
         raise PublicationManifestError("Post not found", 404)
-    latest = (
+    manifest_rows = (
         (
             await db.execute(
                 select(models.PostManifest)
                 .where(models.PostManifest.post_id == post.id)
                 .order_by(models.PostManifest.version.desc(), models.PostManifest.id.desc())
-                .limit(1)
             )
         )
         .scalars()
-        .first()
+        .all()
     )
+    latest = manifest_rows[0] if manifest_rows else None
     try:
         signing_key_id: str | None = load_signing_key().key_id
     except PublicationManifestError:
@@ -389,6 +389,16 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
         "signing_key_id": signing_key_id,
         "changed_fields": changed_fields,
         "latest": envelope_from_row(latest) if latest is not None else None,
+        "versions": [
+            {
+                "version": row.version,
+                "signed_at": _rfc3339_z(row.signed_at),
+                "key_id": row.key_id,
+                "canonical_sha256": row.manifest_sha256,
+                "publication_sha256": row.publication_sha256,
+            }
+            for row in manifest_rows
+        ],
     }
 
 

@@ -9478,6 +9478,21 @@ export interface components {
              * @enum {string}
              */
             status: "ineligible" | "unsigned" | "current" | "changed" | "key_changed";
+            /** Versions */
+            versions?: components["schemas"]["PublicationManifestVersionSummary"][];
+        };
+        /** PublicationManifestVersionSummary */
+        PublicationManifestVersionSummary: {
+            /** Canonical Sha256 */
+            canonical_sha256: string;
+            /** Key Id */
+            key_id: string;
+            /** Publication Sha256 */
+            publication_sha256: string;
+            /** Signed At */
+            signed_at: string;
+            /** Version */
+            version: number;
         };
         /**
          * PushNotifyResponse

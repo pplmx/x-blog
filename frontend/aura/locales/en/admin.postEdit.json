@@ -105,6 +105,8 @@
 		"manifestStatusKeyChanged": "The signing key changed since manifest v{version}; issue a new manifest to chain the new key.",
 		"manifestStatusIneligible": "Publish the post before issuing a publication manifest.",
 		"manifestChangedFields": "Changed since latest manifest: {fields}",
+		"manifestHistory": "Signed versions",
+		"manifestHistoryOpen": "View JSON",
 		"manifestFieldTitle": "title",
 		"manifestFieldExcerpt": "excerpt",
 		"manifestFieldCoverImage": "cover image",

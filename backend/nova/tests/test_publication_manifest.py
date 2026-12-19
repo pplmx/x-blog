@@ -192,6 +192,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert unsigned_body["current_publication_sha256"]
     assert unsigned_body["signing_key_id"]
     assert unsigned_body["changed_fields"] == []
+    assert unsigned_body["versions"] == []
 
     issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
     assert issued.status_code == 200
@@ -204,6 +205,15 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert current_body["current_publication_sha256"] == issued_envelope["manifest"]["publication_sha256"]
     assert current_body["signing_key_id"] == issued_envelope["manifest"]["key_id"]
     assert current_body["changed_fields"] == []
+    assert current_body["versions"] == [
+        {
+            "version": 1,
+            "signed_at": issued_envelope["manifest"]["signed_at"],
+            "key_id": issued_envelope["manifest"]["key_id"],
+            "canonical_sha256": issued_envelope["canonical_sha256"],
+            "publication_sha256": issued_envelope["manifest"]["publication_sha256"],
+        }
+    ]
 
     rotated_private = _private_key_b64()
     monkeypatch.setattr(settings, "publication_manifest_private_key", rotated_private)
@@ -214,6 +224,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert key_changed_body["signing_key_id"] != issued_envelope["manifest"]["key_id"]
     assert key_changed_body["latest"]["manifest"]["version"] == 1
     assert key_changed_body["changed_fields"] == []
+    assert [item["version"] for item in key_changed_body["versions"]] == [1]
 
     second = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
     assert second.status_code == 200
@@ -231,6 +242,9 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert changed_body["latest"]["manifest"]["version"] == 2
     assert changed_body["current_publication_sha256"] != changed_body["latest"]["manifest"]["publication_sha256"]
     assert changed_body["changed_fields"] == ["content"]
+    assert [item["version"] for item in changed_body["versions"]] == [2, 1]
+    assert changed_body["versions"][0]["key_id"] == key_changed_body["signing_key_id"]
+    assert changed_body["versions"][1]["key_id"] == issued_envelope["manifest"]["key_id"]
     titled = await client.put(
         f"/api/admin/posts/{post.id}",
         headers=auth_headers,
@@ -254,6 +268,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert ineligible.json()["current_publication_sha256"] is None
     assert ineligible.json()["changed_fields"] == []
     assert ineligible.json()["latest"]["manifest"]["version"] == 2
+    assert [item["version"] for item in ineligible.json()["versions"]] == [2, 1]
 
 
 @pytest.mark.usefixtures("manifest_enabled")

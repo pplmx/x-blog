@@ -105,6 +105,8 @@
 		"manifestStatusKeyChanged": "签名密钥相对 manifest v{version} 已轮换，请签发新的 Manifest 以链接新密钥。",
 		"manifestStatusIneligible": "请先发布文章再签发发布 Manifest。",
 		"manifestChangedFields": "相对最新 Manifest 变化：{fields}",
+		"manifestHistory": "历史签名版本",
+		"manifestHistoryOpen": "查看 JSON",
 		"manifestFieldTitle": "标题",
 		"manifestFieldExcerpt": "摘要",
 		"manifestFieldCoverImage": "封面图",

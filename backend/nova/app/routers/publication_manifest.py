@@ -42,6 +42,14 @@ class PublicationManifestListResponse(BaseModel):
     manifests: list[PublicationManifestEnvelope]
 
 
+class PublicationManifestVersionSummary(BaseModel):
+    version: int
+    signed_at: str
+    key_id: str
+    canonical_sha256: str
+    publication_sha256: str
+
+
 class PublicationManifestStatusResponse(BaseModel):
     schema_version: str = manifest_service.MANIFEST_STATUS_SCHEMA
     eligible: bool
@@ -50,6 +58,7 @@ class PublicationManifestStatusResponse(BaseModel):
     signing_key_id: str | None = None
     changed_fields: list[str] = Field(default_factory=list)
     latest: PublicationManifestEnvelope | None = None
+    versions: list[PublicationManifestVersionSummary] = Field(default_factory=list)
 
 
 class PublicationKey(BaseModel):

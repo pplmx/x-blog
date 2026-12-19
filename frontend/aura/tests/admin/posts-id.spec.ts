@@ -284,6 +284,7 @@ function setupMocks() {
 		signing_key_id: "ed25519:abcdef0123456789",
 		changed_fields: [],
 		latest: null,
+		versions: [],
 	});
 	mockIssuePublicationManifest.mockResolvedValue({
 		reused: false,
@@ -295,6 +296,7 @@ function setupMocks() {
 				key_id: "ed25519:abcdef0123456789",
 				site_url: "https://blog.example",
 				publication_sha256: "pubsha",
+				signed_at: "2026-12-19T12:00:00Z",
 				publication: {
 					slug: "existing-post",
 					content_sha256: "content",
@@ -906,6 +908,13 @@ describe("Admin Post Editor Page", () => {
 			expect(wrapper.find('[data-testid="manifest-status"]').text()).toContain(
 				"最新已发布内容与 manifest v1 一致",
 			);
+			const historyItems = wrapper.findAll('[data-testid="manifest-history-item"]');
+			expect(historyItems).toHaveLength(1);
+			expect(historyItems[0].text()).toContain("v1");
+			expect(historyItems[0].text()).toContain("2026-12-19T12:00:00Z");
+			expect(wrapper.find('[data-testid="manifest-history-link"]').attributes("href")).toBe(
+				"/api/posts/existing-post/manifests/1",
+			);
 			const link = wrapper.find('[data-testid="manifest-link"]');
 			expect(link.attributes("href")).toBe("/api/posts/existing-post/manifests/latest");
 		});
@@ -918,6 +927,22 @@ describe("Admin Post Editor Page", () => {
 				current_publication_sha256: "new-sha",
 				signing_key_id: "ed25519:abcdef0123456789",
 				changed_fields: ["title", "content"],
+				versions: [
+					{
+						version: 2,
+						signed_at: "2026-12-19T12:00:00Z",
+						key_id: "ed25519:abcdef0123456789",
+						canonical_sha256: "latest-manifest-sha",
+						publication_sha256: "old-sha",
+					},
+					{
+						version: 1,
+						signed_at: "2026-12-18T12:00:00Z",
+						key_id: "ed25519:0000000000000000",
+						canonical_sha256: "first-manifest-sha",
+						publication_sha256: "first-sha",
+					},
+				],
 				latest: {
 					schema_version: "xblog.publication-manifest-envelope.v1",
 					manifest: {
@@ -948,6 +973,15 @@ describe("Admin Post Editor Page", () => {
 			expect(wrapper.find('[data-testid="manifest-status-link"]').attributes("href")).toBe(
 				"/api/posts/existing-post/manifests/latest",
 			);
+			const historyItems = wrapper.findAll('[data-testid="manifest-history-item"]');
+			expect(historyItems).toHaveLength(2);
+			expect(historyItems[0].text()).toContain("v2");
+			expect(historyItems[1].text()).toContain("v1");
+			expect(
+				wrapper
+					.findAll('[data-testid="manifest-history-link"]')
+					.map((item) => item.attributes("href")),
+			).toEqual(["/api/posts/existing-post/manifests/2", "/api/posts/existing-post/manifests/1"]);
 		});
 
 		it("shows a retryable status error without hiding the issue action", async () => {
@@ -961,6 +995,7 @@ describe("Admin Post Editor Page", () => {
 					signing_key_id: "ed25519:abcdef0123456789",
 					changed_fields: [],
 					latest: null,
+					versions: [],
 				});
 			const PostEditor = await loadPage();
 			const wrapper = await mountWithSuspense(PostEditor);

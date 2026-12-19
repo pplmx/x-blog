@@ -8429,6 +8429,13 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationManifestVersionSummary"
+            },
+            "title": "Versions",
+            "type": "array"
           }
         },
         "required": [
@@ -8436,6 +8443,39 @@
           "status"
         ],
         "title": "PublicationManifestStatusResponse",
+        "type": "object"
+      },
+      "PublicationManifestVersionSummary": {
+        "properties": {
+          "canonical_sha256": {
+            "title": "Canonical Sha256",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "publication_sha256": {
+            "title": "Publication Sha256",
+            "type": "string"
+          },
+          "signed_at": {
+            "title": "Signed At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "signed_at",
+          "key_id",
+          "canonical_sha256",
+          "publication_sha256"
+        ],
+        "title": "PublicationManifestVersionSummary",
         "type": "object"
       },
       "PushNotifyResponse": {
