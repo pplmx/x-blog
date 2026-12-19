@@ -40,6 +40,7 @@ async def get_posts(
     month: int | None = None,
     pinned_first: bool = True,
     language: str | None = None,
+    series_id: int | None = None,
 ) -> tuple[list[models.Post], int]:
     query = select(models.Post)
 
@@ -55,6 +56,9 @@ async def get_posts(
 
     if tag_id:
         query = query.join(models.Post.tags).where(models.Tag.id == tag_id).distinct()
+
+    if series_id:
+        query = query.where(models.Post.series_id == series_id)
 
     if author_id:
         query = query.where(models.Post.author_id == author_id)

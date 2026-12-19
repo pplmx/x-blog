@@ -57,6 +57,8 @@ test.describe("Agent content surface", () => {
 			"get_post_manifest",
 			"list_posts",
 			"list_series",
+			"list_categories",
+			"list_tags",
 			"list_pages",
 			"get_page",
 			"get_site_info",

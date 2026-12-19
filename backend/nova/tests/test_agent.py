@@ -84,6 +84,8 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "`get_post_manifest`" in body
     assert "`list_pages`" in body
     assert "`get_page`" in body
+    assert "`list_categories`" in body
+    assert "`list_tags`" in body
     assert "`get_site_info`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
@@ -323,6 +325,8 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         "get_post_manifest",
         "list_posts",
         "list_series",
+        "list_categories",
+        "list_tags",
         "list_pages",
         "get_page",
         "get_site_info",
@@ -647,6 +651,140 @@ async def test_mcp_list_posts_respects_visibility_language_and_pagination(client
             },
         )
         assert bad.json()["error"]["code"] == -32602, bad_args
+
+
+async def test_mcp_taxonomy_discovery_and_post_filters(client, db_session, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    ai = models.Category(name="AI")
+    notes = models.Category(name="Notes")
+    python = models.Tag(name="Python")
+    rust = models.Tag(name="Rust")
+    series = models.Series(title="Series One", slug="series-one", description="Series")
+    db_session.add_all([ai, notes, python, rust, series])
+    await db_session.flush()
+
+    db_session.add_all(
+        [
+            models.Post(
+                title="AI Python",
+                slug="ai-python",
+                language="zh",
+                content="# Hello\n\nAI Python body.",
+                published=True,
+                publish_at=datetime(2024, 6, 1, tzinfo=UTC).replace(tzinfo=None),
+                category_id=ai.id,
+                series_id=series.id,
+                tags=[python],
+            ),
+            models.Post(
+                title="Notes Rust",
+                slug="notes-rust",
+                language="en",
+                content="# Hello\n\nNotes Rust body.",
+                published=True,
+                publish_at=datetime(2024, 5, 1, tzinfo=UTC).replace(tzinfo=None),
+                category_id=notes.id,
+                tags=[rust],
+            ),
+            models.Post(
+                title="AI Draft",
+                slug="ai-draft",
+                language="zh",
+                content="draft",
+                published=False,
+                category_id=ai.id,
+                series_id=series.id,
+                tags=[python],
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    async def call_tool(name: str, arguments: dict, expected_id: int = 100):
+        response = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": expected_id,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()["result"]
+        assert result["isError"] is False, result
+        return json.loads(result["content"][0]["text"])
+
+    categories = await call_tool("list_categories", {})
+    assert categories["items"] == [
+        {"name": "AI", "post_count": 1},
+        {"name": "Notes", "post_count": 1},
+    ]
+    zh_categories = await call_tool("list_categories", {"language": "zh"})
+    assert zh_categories["items"] == [
+        {"name": "AI", "post_count": 1},
+        {"name": "Notes", "post_count": 0},
+    ]
+    en_categories = await call_tool("list_categories", {"language": "en"})
+    assert en_categories["items"] == [
+        {"name": "AI", "post_count": 0},
+        {"name": "Notes", "post_count": 1},
+    ]
+
+    tags = await call_tool("list_tags", {})
+    assert tags["items"] == [
+        {"name": "Python", "post_count": 1},
+        {"name": "Rust", "post_count": 1},
+    ]
+    zh_tags = await call_tool("list_tags", {"language": "zh"})
+    assert zh_tags["items"] == [
+        {"name": "Python", "post_count": 1},
+        {"name": "Rust", "post_count": 0},
+    ]
+
+    by_category = await call_tool("list_posts", {"category": "AI"})
+    assert by_category["total"] == 1
+    assert [item["slug"] for item in by_category["items"]] == ["ai-python"]
+    by_tag = await call_tool("list_posts", {"tag": "Rust"})
+    assert by_tag["total"] == 1
+    assert [item["slug"] for item in by_tag["items"]] == ["notes-rust"]
+    by_series = await call_tool("list_posts", {"series": "series-one"})
+    assert by_series["total"] == 1
+    assert [item["slug"] for item in by_series["items"]] == ["ai-python"]
+    combined = await call_tool(
+        "list_posts",
+        {"category": " AI ", "tag": "Python", "series": "series-one", "language": "zh"},
+    )
+    assert combined["total"] == 1
+    assert [item["slug"] for item in combined["items"]] == ["ai-python"]
+
+    for missing in (
+        {"category": "Missing"},
+        {"tag": "Missing"},
+        {"series": "missing-series"},
+    ):
+        empty = await call_tool("list_posts", missing)
+        assert empty["total"] == 0
+        assert empty["items"] == []
+
+    for name, arguments in (
+        ("list_categories", {"language": "fr"}),
+        ("list_tags", {"extra": True}),
+        ("list_posts", {"category": "   "}),
+        ("list_posts", {"tag": "unknown", "limit": 0}),
+    ):
+        bad = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 200,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+        )
+        assert bad.json()["error"]["code"] == -32602, (name, arguments)
 
 
 async def test_mcp_protocol_errors_and_methods(client):

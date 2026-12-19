@@ -25,10 +25,12 @@ from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
 from app.repositories import series as series_repository
+from app.services import categories as categories_service
 from app.services import posts as posts_service
 from app.services import publication_manifest as manifest_service
 from app.services import search as search_service
 from app.services import series as series_service
+from app.services import tags as tags_service
 from app.services.search import _has_cjk
 
 router = APIRouter(tags=["agent"])
@@ -184,8 +186,8 @@ def _render_llms_txt(
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
             "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
-            "`list_series`, `list_pages`, `get_page`, `get_site_info`. All content is "
-            "public and read-only.",
+            "`list_series`, `list_categories`, `list_tags`, `list_pages`, `get_page`, "
+            "`get_site_info`. All content is public and read-only.",
             "",
         ]
     )
@@ -346,12 +348,26 @@ class ListPostsArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: ContentLanguage | None = None
+    category: Annotated[str, Field(min_length=1, max_length=50)] | None = None
+    tag: Annotated[str, Field(min_length=1, max_length=50)] | None = None
+    series: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     limit: Annotated[int, Field(ge=1, le=20)] = 10
     offset: Annotated[int, Field(ge=0, le=1000)] = 0
+
+    @field_validator("category", "tag", "series", mode="before")
+    @classmethod
+    def strip_taxonomy_filters(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class ListSeriesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class ListTaxonomyArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: ContentLanguage | None = None
 
 
 class GetPageArgs(BaseModel):
@@ -423,13 +439,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "name": "list_posts",
         "description": (
             "List published posts newest-first with metadata only (no Markdown body); "
-            "use get_post with a returned slug to read the body."
+            "use get_post with a returned slug to read the body. Optional filters narrow "
+            "by exact category name, exact tag name, series slug, and language."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
                 "language": {"type": "string", "enum": ["zh", "en"]},
+                "category": {"type": "string", "minLength": 1, "maxLength": 50},
+                "tag": {"type": "string", "minLength": 1, "maxLength": 50},
+                "series": {"type": "string", "minLength": 1, "maxLength": 200},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
                 "offset": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
             },
@@ -442,6 +462,30 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "additionalProperties": False,
             "properties": {},
+        },
+    },
+    {
+        "name": "list_categories",
+        "description": (
+            "List public post categories with visible post counts; optional language filter scopes the counts."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "language": {"type": "string", "enum": ["zh", "en"]},
+            },
+        },
+    },
+    {
+        "name": "list_tags",
+        "description": ("List public tags with visible post counts; optional language filter scopes the counts."),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "language": {"type": "string", "enum": ["zh", "en"]},
+            },
         },
     },
     {
@@ -576,6 +620,39 @@ async def _tool_get_post_manifest(db: AsyncSession, args: GetPostManifestArgs) -
 
 async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, Any]:
     await posts_service.maybe_notify_due_scheduled_posts(db)
+    category_id: int | None = None
+    if args.category is not None:
+        category = await categories_service.get_category_by_name(db, args.category)
+        if category is None:
+            return _mcp_text_result(
+                json.dumps(
+                    {"offset": args.offset, "limit": args.limit, "total": 0, "items": []},
+                    ensure_ascii=False,
+                )
+            )
+        category_id = category.id
+    tag_id: int | None = None
+    if args.tag is not None:
+        tag = await tags_service.get_tag_by_name(db, args.tag)
+        if tag is None:
+            return _mcp_text_result(
+                json.dumps(
+                    {"offset": args.offset, "limit": args.limit, "total": 0, "items": []},
+                    ensure_ascii=False,
+                )
+            )
+        tag_id = tag.id
+    series_id: int | None = None
+    if args.series is not None:
+        series = await series_service.get_series_by_slug(db, args.series)
+        if series is None:
+            return _mcp_text_result(
+                json.dumps(
+                    {"offset": args.offset, "limit": args.limit, "total": 0, "items": []},
+                    ensure_ascii=False,
+                )
+            )
+        series_id = series.id
     posts, total = await posts_service.get_posts(
         db,
         skip=args.offset,
@@ -583,6 +660,9 @@ async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, A
         published=True,
         language=args.language,
         pinned_first=False,
+        category_id=category_id,
+        tag_id=tag_id,
+        series_id=series_id,
     )
     payload = {
         "offset": args.offset,
@@ -610,6 +690,21 @@ async def _tool_list_series(db: AsyncSession, _args: ListSeriesArgs) -> dict[str
         ]
     }
     return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
+def _taxonomy_items(rows: list[dict]) -> list[dict[str, object]]:
+    ordered = sorted(rows, key=lambda row: str(row["name"]).casefold())
+    return [{"name": str(row["name"]), "post_count": int(row["post_count"])} for row in ordered]
+
+
+async def _tool_list_categories(db: AsyncSession, args: ListTaxonomyArgs) -> dict[str, Any]:
+    rows = await categories_service.get_categories(db, language=args.language)
+    return _mcp_text_result(json.dumps({"items": _taxonomy_items(rows)}, ensure_ascii=False))
+
+
+async def _tool_list_tags(db: AsyncSession, args: ListTaxonomyArgs) -> dict[str, Any]:
+    rows = await tags_service.get_tags(db, language=args.language)
+    return _mcp_text_result(json.dumps({"items": _taxonomy_items(rows)}, ensure_ascii=False))
 
 
 async def _tool_list_pages(db: AsyncSession, args: ListPagesArgs) -> dict[str, Any]:
@@ -696,6 +791,12 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "list_series":
             parsed = cast(ListSeriesArgs, await _validate_tool_args(ListSeriesArgs, arguments))
             return await _tool_list_series(db, parsed), None
+        if name == "list_categories":
+            parsed = cast(ListTaxonomyArgs, await _validate_tool_args(ListTaxonomyArgs, arguments))
+            return await _tool_list_categories(db, parsed), None
+        if name == "list_tags":
+            parsed = cast(ListTaxonomyArgs, await _validate_tool_args(ListTaxonomyArgs, arguments))
+            return await _tool_list_tags(db, parsed), None
         if name == "list_pages":
             parsed = cast(ListPagesArgs, await _validate_tool_args(ListPagesArgs, arguments))
             return await _tool_list_pages(db, parsed), None
@@ -737,6 +838,7 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "instructions": (
                     "Public read-only access to X-Blog. Use get_site_info for site "
                     "metadata and endpoints, list_posts or search_posts to discover posts, "
+                    "list_series, list_categories, and list_tags for taxonomy discovery, "
                     "get_post for the Markdown body, list_pages and get_page for published "
                     "static pages, and get_post_manifest for signed publication manifests; "
                     "all content is published, public content."
