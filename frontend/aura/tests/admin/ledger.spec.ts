@@ -65,11 +65,24 @@ function entry(sequence: number, slug: string, version: number) {
 	};
 }
 
-const empty = { schema_version: "xblog.publication-ledger.v1", entries: [] };
-const populated = {
-	schema_version: "xblog.publication-ledger.v1",
-	entries: [entry(1, "hello-world", 1), entry(2, "second-post", 2)],
-};
+function pageResponse(
+	entries: Array<Record<string, unknown>>,
+	overrides: Record<string, unknown> = {},
+) {
+	return {
+		schema_version: "xblog.publication-ledger.v1",
+		entries,
+		total: entries.length,
+		page: 1,
+		limit: 20,
+		total_pages: entries.length > 0 ? 1 : 0,
+		latest: entries.at(-1) ?? null,
+		...overrides,
+	};
+}
+
+const empty = pageResponse([]);
+const populated = pageResponse([entry(1, "hello-world", 1), entry(2, "second-post", 2)]);
 const coverage = {
 	schema_version: "xblog.publication-manifest-coverage.v1",
 	total_published: 2,
@@ -184,6 +197,40 @@ describe("admin publication ledger page", () => {
 		expect(wrapper.find('[data-testid="coverage-post-42"]').attributes("href")).toBe(
 			"/admin/posts/42",
 		);
+	});
+
+	it("paginates ledger entries while keeping the total and latest summary", async () => {
+		mockGetPublicationLedger
+			.mockResolvedValueOnce(
+				pageResponse([entry(1, "hello-world", 1)], {
+					total: 21,
+					page: 1,
+					total_pages: 2,
+					latest: entry(21, "latest-post", 3),
+				}),
+			)
+			.mockResolvedValueOnce(
+				pageResponse([entry(21, "latest-post", 3)], {
+					total: 21,
+					page: 2,
+					total_pages: 2,
+				}),
+			);
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		expect(mockGetPublicationLedger).toHaveBeenLastCalledWith({ page: 1, limit: 20 });
+		expect(wrapper.find('[data-testid="ledger-total"]').text()).toBe("21");
+		expect(wrapper.find('[data-testid="ledger-latest-sequence"]').text()).toBe("#21");
+		expect(wrapper.find('[data-testid="ledger-page-of"]').text()).toContain("第 1 / 2 页");
+		expect(wrapper.findAll('[data-testid="ledger-row"]')).toHaveLength(1);
+
+		await wrapper.find('[data-testid="ledger-next"]').trigger("click");
+		await flushPromises();
+		expect(mockGetPublicationLedger).toHaveBeenLastCalledWith({ page: 2, limit: 20 });
+		expect(wrapper.find('[data-testid="ledger-page-of"]').text()).toContain("第 2 / 2 页");
+		expect(wrapper.find('[data-testid="ledger-latest-sequence"]').text()).toBe("#21");
+		expect(wrapper.find('[data-testid="ledger-prev"]').attributes("disabled")).toBeUndefined();
+		expect(wrapper.find('[data-testid="ledger-next"]').attributes("disabled")).toBeDefined();
 	});
 
 	it("shows chain verification errors when the ledger is tampered", async () => {

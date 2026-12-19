@@ -28,13 +28,20 @@ afterEach(() => {
 });
 
 describe("admin publication ledger client", () => {
-	it("loads the ledger with an authenticated GET", async () => {
+	it("loads the paginated ledger with an authenticated GET", async () => {
 		await getPublicationLedger();
 
-		expect(commandCalls[0].path).toBe("/api/publication-manifests/ledger");
+		expect(commandCalls[0].path).toBe("/api/admin/publication-manifests/ledger?page=1&limit=20");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.method).toBeUndefined();
 		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("passes page and limit overrides to the admin ledger endpoint", async () => {
+		await getPublicationLedger({ page: 3, limit: 50 });
+
+		expect(commandCalls[0].path).toBe("/api/admin/publication-manifests/ledger?page=3&limit=50");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
 	it("backfills with an authenticated POST and no body", async () => {

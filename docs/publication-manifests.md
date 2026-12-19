@@ -116,6 +116,10 @@ Admin (requires admin token, `subject` to existing auth/role checks):
   `versions` summaries (version, signed_at, key_id, canonical/publication
   hashes, newest first), and the latest manifest envelope when present. `404`
   when disabled or the post is missing; unauthenticated returns `401`.
+- `GET /api/admin/publication-manifests/ledger` — paginated oldest-first admin
+  view of the local ledger (`page` ≥ 1, `limit` 1–100, default 20) returning
+  `entries`, `total`, `page`, `limit`, `total_pages`, and the `latest` entry
+  (or null when empty); `404` when disabled; `401` without admin auth.
 - `GET /api/admin/publication-manifests/coverage` — summarizes every publicly
   visible published post against its latest manifest:
   `xblog.publication-manifest-coverage.v1` with `total_published`, `counts`
@@ -237,7 +241,10 @@ issued after this feature is deployed; administrators can backfill pre-existing
 manifests into an empty ledger from the `/admin/ledger` page (or the backfill
 endpoint above), which shows entries, latest sequence/head hash, a ledger JSON
 download, a self-contained proof-bundle download, a latest-checkpoint JSON
-download, and the live `/ledger/verify` chain-verification status. A signing
+download, and the live `/ledger/verify` chain-verification status. The admin
+ledger table asks the paginated admin endpoint for 20 entries per page with
+previous/next controls while the summary cards use the response's `total` and
+`latest` entry; downloads still return the complete ledger/bundle. A signing
 coverage panel summarizes current/changed/unsigned/key-rotated counts for
 published posts and links posts needing attention to their editors, with an
 inline retry when the coverage request fails.

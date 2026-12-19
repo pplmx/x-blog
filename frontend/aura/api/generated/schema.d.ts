@@ -1400,6 +1400,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/publication-manifests/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin List Publication Ledger
+         * @description Paginated oldest-first admin view of the local signed ledger.
+         */
+        get: operations["admin_list_publication_ledger_api_admin_publication_manifests_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/publication-manifests/ledger/backfill": {
         parameters: {
             query?: never;
@@ -9441,6 +9461,25 @@ export interface components {
             schema_version: string;
             signature: components["schemas"]["PublicationManifestSignature"];
         };
+        /** PublicationLedgerPageResponse */
+        PublicationLedgerPageResponse: {
+            /** Entries */
+            entries: components["schemas"]["PublicationLedgerEntryEnvelope"][];
+            latest?: components["schemas"]["PublicationLedgerEntryEnvelope"] | null;
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /**
+             * Schema Version
+             * @default xblog.publication-ledger.v1
+             */
+            schema_version: string;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
         /** PublicationLedgerResponse */
         PublicationLedgerResponse: {
             /** Entries */
@@ -14007,6 +14046,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationManifestCoverageResponse"];
+                };
+            };
+        };
+    };
+    admin_list_publication_ledger_api_admin_publication_manifests_ledger_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

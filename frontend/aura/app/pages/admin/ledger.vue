@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {
 	PublicationLedgerEntryEnvelope,
-	PublicationLedgerResponse,
+	PublicationLedgerPageResponse,
 	PublicationLedgerVerificationResponse,
 	PublicationManifestCoverageResponse,
 } from "~~/api/admin/publicationLedger";
@@ -51,7 +51,9 @@ function toRow(item: PublicationLedgerEntryEnvelope): LedgerRow {
 	};
 }
 
-const data = ref<PublicationLedgerResponse | null>(null);
+const PAGE_SIZE = 20;
+const currentPage = ref(1);
+const data = ref<PublicationLedgerPageResponse | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const actionError = ref<string | null>(null);
@@ -66,7 +68,11 @@ const coverageError = ref<string | null>(null);
 let loadSeq = 0;
 
 const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
-const latestRow = computed<LedgerRow | null>(() => rows.value.at(-1) ?? null);
+const total = computed(() => data.value?.total ?? 0);
+const totalPages = computed(() => data.value?.total_pages ?? 0);
+const latestRow = computed<LedgerRow | null>(() =>
+	data.value?.latest ? toRow(data.value.latest) : null,
+);
 const coverageAttention = computed(() => coverage.value?.attention ?? []);
 
 function isNotFound(err: unknown): boolean {
@@ -104,7 +110,7 @@ async function loadCoverage() {
 	}
 }
 
-async function loadLedger() {
+async function loadLedger(page = currentPage.value) {
 	if (!enabled) {
 		loading.value = false;
 		return;
@@ -112,8 +118,15 @@ async function loadLedger() {
 	const seq = ++loadSeq;
 	loading.value = true;
 	try {
-		const result = await getPublicationLedger();
+		const result = await getPublicationLedger({ page, limit: PAGE_SIZE });
 		if (seq !== loadSeq) return;
+		if (result.total_pages > 0 && page > result.total_pages) {
+			currentPage.value = result.total_pages;
+			await loadLedger(result.total_pages);
+			return;
+		}
+		if (result.total_pages === 0) currentPage.value = 1;
+		else currentPage.value = page;
 		data.value = result;
 		error.value = null;
 		void loadVerification();
@@ -137,8 +150,14 @@ onMounted(() => {
 		loading.value = false;
 		return;
 	}
-	void loadLedger();
+	void loadLedger(1);
 });
+
+function goToPage(page: number) {
+	if (loading.value || page < 1 || page > totalPages.value) return;
+	currentPage.value = page;
+	void loadLedger(page);
+}
 
 async function backfillLedger() {
 	if (!enabled || backfillBusy.value) return;
@@ -151,7 +170,8 @@ async function backfillLedger() {
 			result.appended > 0
 				? t("admin.ledger.backfilled", { count: result.appended })
 				: t("admin.ledger.nothingToBackfill");
-		await loadLedger();
+		currentPage.value = 1;
+		await loadLedger(1);
 	} catch (err) {
 		actionError.value = apiErrorMessage(err, t("admin.ledger.backfillFailed"));
 	} finally {
@@ -250,7 +270,7 @@ function shortHash(value: string | null | undefined): string {
 			<button
 				type="button"
 				class="mt-3 rounded-xl border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-900/30"
-				@click="loadLedger"
+				@click="loadLedger(currentPage)"
 			>
 				{{ t("admin.ledger.retry") }}
 			</button>
@@ -458,7 +478,7 @@ function shortHash(value: string | null | undefined): string {
 							data-testid="ledger-total"
 							class="mt-1 text-2xl font-bold text-gray-900 dark:text-white"
 						>
-							{{ rows.length }}
+							{{ total }}
 						</p>
 					</div>
 					<div
@@ -534,6 +554,33 @@ function shortHash(value: string | null | undefined): string {
 							</tr>
 						</tbody>
 					</table>
+				</div>
+				<div
+					v-if="totalPages > 1"
+					data-testid="ledger-pagination"
+					class="mt-4 flex flex-wrap items-center justify-between gap-3"
+				>
+					<button
+						type="button"
+						data-testid="ledger-prev"
+						:disabled="loading || currentPage <= 1"
+						class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+						@click="goToPage(currentPage - 1)"
+					>
+						{{ t("admin.ledger.prevPage") }}
+					</button>
+					<span data-testid="ledger-page-of" class="text-xs text-gray-500 dark:text-gray-400">
+						{{ t("admin.ledger.pageOf", { page: currentPage, total: totalPages }) }}
+					</span>
+					<button
+						type="button"
+						data-testid="ledger-next"
+						:disabled="loading || currentPage >= totalPages"
+						class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+						@click="goToPage(currentPage + 1)"
+					>
+						{{ t("admin.ledger.nextPage") }}
+					</button>
 				</div>
 				<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
 					{{ t("admin.ledger.verifyHint") }}

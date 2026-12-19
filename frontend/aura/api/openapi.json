@@ -8187,6 +8187,57 @@
         "title": "PublicationLedgerEntryEnvelope",
         "type": "object"
       },
+      "PublicationLedgerPageResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationLedgerEntryEnvelope"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationLedgerEntryEnvelope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "schema_version": {
+            "default": "xblog.publication-ledger.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "total",
+          "page",
+          "limit",
+          "total_pages"
+        ],
+        "title": "PublicationLedgerPageResponse",
+        "type": "object"
+      },
       "PublicationLedgerResponse": {
         "properties": {
           "entries": {
@@ -17042,6 +17093,69 @@
           }
         ],
         "summary": "Admin Get Publication Manifest Coverage",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/admin/publication-manifests/ledger": {
+      "get": {
+        "description": "Paginated oldest-first admin view of the local signed ledger.",
+        "operationId": "admin_list_publication_ledger_api_admin_publication_manifests_ledger_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Publication Ledger",
         "tags": [
           "publication-manifests"
         ]

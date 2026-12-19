@@ -430,6 +430,7 @@ async def test_disabled_auth_visibility_and_key_errors(
     assert (await client.get("/api/publication-manifests/ledger/1")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/verify")).status_code == 404
     assert (await client.get("/api/publication-manifests/bundle")).status_code == 404
+    assert (await client.get("/api/admin/publication-manifests/ledger", headers=auth_headers)).status_code == 404
     assert (
         await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     ).status_code == 404
@@ -507,6 +508,17 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     empty = await client.get("/api/publication-manifests/ledger")
     assert empty.status_code == 200
     assert empty.json() == {"schema_version": manifest_service.LEDGER_SCHEMA, "entries": []}
+    empty_admin = await client.get("/api/admin/publication-manifests/ledger", headers=auth_headers)
+    assert empty_admin.status_code == 200
+    assert empty_admin.json() == {
+        "schema_version": manifest_service.LEDGER_SCHEMA,
+        "entries": [],
+        "total": 0,
+        "page": 1,
+        "limit": 20,
+        "total_pages": 0,
+        "latest": None,
+    }
     assert (await client.get("/api/publication-manifests/ledger/latest")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/1")).status_code == 404
 
@@ -532,6 +544,33 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     assert ledger["schema_version"] == manifest_service.LEDGER_SCHEMA
     entries = ledger["entries"]
     assert [entry["entry"]["sequence"] for entry in entries] == [1, 2, 3]
+
+    assert (await client.get("/api/admin/publication-manifests/ledger")).status_code == 401
+    page_one = await client.get("/api/admin/publication-manifests/ledger?page=1&limit=2", headers=auth_headers)
+    assert page_one.status_code == 200, page_one.text
+    page_one_body = page_one.json()
+    assert page_one_body["schema_version"] == manifest_service.LEDGER_SCHEMA
+    assert page_one_body["total"] == 3
+    assert page_one_body["page"] == 1
+    assert page_one_body["limit"] == 2
+    assert page_one_body["total_pages"] == 2
+    assert page_one_body["latest"] == entries[-1]
+    assert [entry["entry"]["sequence"] for entry in page_one_body["entries"]] == [1, 2]
+    page_two = await client.get("/api/admin/publication-manifests/ledger?page=2&limit=2", headers=auth_headers)
+    assert page_two.status_code == 200
+    page_two_body = page_two.json()
+    assert [entry["entry"]["sequence"] for entry in page_two_body["entries"]] == [3]
+    assert page_two_body["total"] == 3
+    assert page_two_body["total_pages"] == 2
+    assert page_two_body["latest"] == entries[-1]
+    default_page = await client.get("/api/admin/publication-manifests/ledger", headers=auth_headers)
+    assert default_page.status_code == 200
+    assert default_page.json()["limit"] == 20
+    assert [entry["entry"]["sequence"] for entry in default_page.json()["entries"]] == [1, 2, 3]
+    assert (await client.get("/api/admin/publication-manifests/ledger?page=0", headers=auth_headers)).status_code == 422
+    assert (
+        await client.get("/api/admin/publication-manifests/ledger?limit=101", headers=auth_headers)
+    ).status_code == 422
     assert [entry["entry"]["post"]["manifest_version"] for entry in entries] == [1, 2, 3]
     assert [entry["entry"]["post"]["manifest_sha256"] for entry in entries] == [
         first["canonical_sha256"],

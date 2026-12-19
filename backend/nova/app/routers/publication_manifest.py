@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,7 @@ from app import auth
 from app.auth import get_current_admin
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.schemas import IdInt
+from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
 from app.services import publication_manifest as manifest_service
 
@@ -105,6 +105,14 @@ class PublicationLedgerEntryEnvelope(BaseModel):
 class PublicationLedgerResponse(BaseModel):
     schema_version: str = manifest_service.LEDGER_SCHEMA
     entries: list[PublicationLedgerEntryEnvelope]
+
+
+class PublicationLedgerPageResponse(PublicationLedgerResponse):
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+    latest: PublicationLedgerEntryEnvelope | None = None
 
 
 class PublicationLedgerBackfillResponse(BaseModel):
@@ -236,6 +244,32 @@ async def admin_get_publication_manifest_coverage(
         return await manifest_service.get_manifest_coverage(db)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
+
+
+@router.get("/admin/publication-manifests/ledger", response_model=PublicationLedgerPageResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_list_publication_ledger(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+    page: PageInt = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    """Paginated oldest-first admin view of the local signed ledger."""
+    try:
+        entries, total, latest = await manifest_service.list_ledger_entries_page(db, page=page, limit=limit)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    return {
+        "schema_version": manifest_service.LEDGER_SCHEMA,
+        "entries": entries,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "latest": latest,
+    }
 
 
 @router.post(

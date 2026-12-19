@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -533,6 +533,43 @@ async def list_ledger_entries(db: AsyncSession) -> list[dict[str, Any]]:
         .all()
     )
     return [ledger_envelope_from_row(row) for row in rows]
+
+
+async def list_ledger_entries_page(
+    db: AsyncSession,
+    *,
+    page: int,
+    limit: int,
+) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None]:
+    """Return one oldest-first ledger page with total count and latest entry."""
+    _ensure_enabled()
+    total = int((await db.execute(select(func.count()).select_from(models.PublicationLedgerEntry))).scalar() or 0)
+    rows = (
+        (
+            await db.execute(
+                select(models.PublicationLedgerEntry)
+                .order_by(models.PublicationLedgerEntry.sequence.asc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    latest = (
+        (
+            await db.execute(
+                select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence.desc()).limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    return (
+        [ledger_envelope_from_row(row) for row in rows],
+        total,
+        ledger_envelope_from_row(latest) if latest is not None else None,
+    )
 
 
 async def get_latest_ledger_entry(db: AsyncSession) -> dict[str, Any]:

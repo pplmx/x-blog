@@ -1,10 +1,12 @@
 import { adminAuthHeaders } from "../auth";
 import type { Schema } from "../generated";
-import { command } from "../transport";
+import { command, withQuery } from "../transport";
 
 export type PublicationLedgerEntryEnvelope = Schema<"PublicationLedgerEntryEnvelope">;
 
 export type PublicationLedgerResponse = Schema<"PublicationLedgerResponse">;
+
+export type PublicationLedgerPageResponse = Schema<"PublicationLedgerPageResponse">;
 
 export type PublicationLedgerBackfillResponse = Schema<"PublicationLedgerBackfillResponse">;
 
@@ -12,9 +14,15 @@ export type PublicationLedgerVerificationResponse = Schema<"PublicationLedgerVer
 
 export type PublicationManifestCoverageResponse = Schema<"PublicationManifestCoverageResponse">;
 
-/** Local signed publication ledger entries (oldest first). */
-export function getPublicationLedger(): Promise<PublicationLedgerResponse> {
-	return command<PublicationLedgerResponse>("/api/publication-manifests/ledger", {
+/** Paginated admin view of local signed publication ledger entries (oldest first). */
+export function getPublicationLedger(
+	params: { page?: number; limit?: number } = {},
+): Promise<PublicationLedgerPageResponse> {
+	const path = withQuery("/api/admin/publication-manifests/ledger", {
+		page: params.page ?? 1,
+		limit: params.limit ?? 20,
+	});
+	return command<PublicationLedgerPageResponse>(path, {
 		headers: adminAuthHeaders(),
 	});
 }
