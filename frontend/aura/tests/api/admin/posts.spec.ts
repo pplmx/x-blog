@@ -6,6 +6,7 @@ import {
 	batchUpdateAdminPostTaxonomy,
 	createAdminPost,
 	createAITranslationDraft,
+	generateAIReview,
 	generateAISummary,
 	createPostPreviewLink,
 	createTranslationDraft,
@@ -267,6 +268,15 @@ describe("admin post command", () => {
 		await generateAISummary(42);
 
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/ai-summary");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("requests an AI review suggestion with an admin POST and no body", async () => {
+		await generateAIReview(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/ai-review");
 		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.body).toBeUndefined();

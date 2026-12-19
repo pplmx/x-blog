@@ -1057,6 +1057,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/ai-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Generate Ai Review
+         * @description Return editorial suggestions from the configured remote API without modifying the post.
+         */
+        post: operations["admin_generate_ai_review_api_admin_posts__post_id__ai_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/ai-summary": {
         parameters: {
             query?: never;
@@ -5513,6 +5533,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AIReviewResponse
+         * @description Editorial suggestions for the editor to review (never auto-applied).
+         */
+        AIReviewResponse: {
+            /** Suggestions */
+            suggestions: components["schemas"]["AIReviewSuggestionResponse"][];
+            /** Summary */
+            summary: string;
+        };
+        /** AIReviewSuggestionResponse */
+        AIReviewSuggestionResponse: {
+            /** Category */
+            category: string;
+            /** Issue */
+            issue: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "low" | "medium" | "high";
+            /** Suggestion */
+            suggestion: string;
+        };
         /**
          * AISummaryResponse
          * @description Suggested excerpt returned to the editor for human review (never auto-saved).
@@ -12764,6 +12808,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_generate_ai_review_api_admin_posts__post_id__ai_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIReviewResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

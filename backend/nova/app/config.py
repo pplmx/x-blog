@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     # Default-off AI excerpt suggestion; shares the provider connection
     # settings above.
     ai_summary_enabled: bool = False
+    # Default-off AI editorial review suggestions; shares the provider
+    # connection settings above.
+    ai_review_enabled: bool = False
     ai_translation_api_url: str = "https://api.openai.com/v1"
     # Provider request/response shape: OpenAI-compatible chat completions,
     # OpenAI Responses API, or Anthropic Messages API.

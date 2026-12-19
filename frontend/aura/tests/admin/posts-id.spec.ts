@@ -45,6 +45,7 @@ const {
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
 	mockCreateAITranslationDraft,
+	mockGenerateAIReview,
 	mockGenerateAISummary,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
@@ -72,6 +73,7 @@ const {
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
 	mockCreateAITranslationDraft: vi.fn(),
+	mockGenerateAIReview: vi.fn(),
 	mockGenerateAISummary: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
@@ -107,6 +109,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
 	createAITranslationDraft: mockCreateAITranslationDraft,
+	generateAIReview: mockGenerateAIReview,
 	generateAISummary: mockGenerateAISummary,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
@@ -139,12 +142,14 @@ vi.mock("~~/api/admin/users", () => ({
 const runtimeFeatureFlags = vi.hoisted(() => ({
 	aiTranslationEnabled: "1",
 	aiSummaryEnabled: "1",
+	aiReviewEnabled: "1",
 }));
 vi.stubGlobal("useRuntimeConfig", () => ({
 	public: {
 		apiUrl: "http://localhost:18888",
 		aiTranslationEnabled: runtimeFeatureFlags.aiTranslationEnabled,
 		aiSummaryEnabled: runtimeFeatureFlags.aiSummaryEnabled,
+		aiReviewEnabled: runtimeFeatureFlags.aiReviewEnabled,
 	},
 }));
 vi.stubGlobal("useHead", vi.fn());
@@ -263,6 +268,23 @@ function setupMocks() {
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
 	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
 	mockGenerateAISummary.mockResolvedValue({ excerpt: "AI suggested excerpt" });
+	mockGenerateAIReview.mockResolvedValue({
+		summary: "Overall clear",
+		suggestions: [
+			{
+				category: "Clarity",
+				priority: "high",
+				issue: "The opening is dense",
+				suggestion: "Split it into shorter sentences",
+			},
+			{
+				category: "Structure",
+				priority: "medium",
+				issue: "No section headings",
+				suggestion: "Add headings for each topic",
+			},
+		],
+	});
 	mockLinkPostTranslation.mockResolvedValue({
 		translation_group_key: "group-key",
 		translations: [
@@ -714,6 +736,103 @@ describe("Admin Post Editor Page", () => {
 				"AI provider request failed",
 			);
 			expect(wrapper.find('[data-testid="ai-summary-suggestion"]').exists()).toBe(false);
+		});
+	});
+
+	describe("AI review suggestions", () => {
+		beforeEach(() => {
+			setupRoute("1");
+			setupMocks();
+		});
+
+		it("shows suggestions after confirmation without mutating the post and closes them", async () => {
+			const confirmMock = vi.fn(() => true);
+			vi.stubGlobal("confirm", confirmMock);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const button = wrapper.find('[data-testid="generate-ai-review"]');
+			expect(button.exists()).toBe(true);
+			const contentBefore = (wrapper.find("#post-content").element as HTMLTextAreaElement).value;
+			await button.trigger("click");
+			await flushPromises();
+
+			expect(confirmMock).toHaveBeenCalledTimes(1);
+			expect(confirmMock.mock.calls[0]?.[0]).toContain("审阅建议");
+			expect(mockGenerateAIReview).toHaveBeenCalledWith(1);
+			const result = wrapper.find('[data-testid="ai-review-result"]');
+			expect(result.exists()).toBe(true);
+			expect(result.text()).toContain("Overall clear");
+			expect(result.text()).toContain("The opening is dense");
+			expect(result.text()).toContain("Split it into shorter sentences");
+			expect(result.text()).toContain("Structure");
+			expect(wrapper.find("#post-content").element).toHaveProperty("value", contentBefore);
+
+			await wrapper.find('[data-testid="close-ai-review"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="ai-review-result"]').exists()).toBe(false);
+		});
+
+		it("shows the empty state when the model returns no suggestions", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => true),
+			);
+			mockGenerateAIReview.mockResolvedValueOnce({ summary: "Looks fine", suggestions: [] });
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-review"]').trigger("click");
+			await flushPromises();
+			const result = wrapper.find('[data-testid="ai-review-result"]');
+			expect(result.text()).toContain("Looks fine");
+			expect(result.text()).toContain("未发现明显问题");
+		});
+
+		it("does not call the AI endpoint when confirmation is cancelled", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => false),
+			);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-review"]').trigger("click");
+			await flushPromises();
+			expect(mockGenerateAIReview).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-testid="ai-review-result"]').exists()).toBe(false);
+		});
+
+		it("hides the AI review action when the runtime flag is off", async () => {
+			runtimeFeatureFlags.aiReviewEnabled = "";
+			try {
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				expect(wrapper.find('[data-testid="generate-ai-review"]').exists()).toBe(false);
+			} finally {
+				runtimeFeatureFlags.aiReviewEnabled = "1";
+			}
+		});
+
+		it("shows the backend error when AI review fails", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => true),
+			);
+			mockGenerateAIReview.mockRejectedValueOnce({
+				data: { error: { message: "AI provider request failed" } },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-review"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="ai-review-error"]').text()).toContain(
+				"AI provider request failed",
+			);
+			expect(wrapper.find('[data-testid="ai-review-result"]').exists()).toBe(false);
 		});
 	});
 

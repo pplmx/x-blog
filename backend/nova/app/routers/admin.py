@@ -561,6 +561,20 @@ class AISummaryResponse(BaseModel):
     excerpt: str
 
 
+class AIReviewSuggestionResponse(BaseModel):
+    category: str
+    priority: Literal["low", "medium", "high"]
+    issue: str
+    suggestion: str
+
+
+class AIReviewResponse(BaseModel):
+    """Editorial suggestions for the editor to review (never auto-applied)."""
+
+    summary: str
+    suggestions: list[AIReviewSuggestionResponse]
+
+
 class AdminPostIdResponse(BaseModel):
     """The id and content language result of create/clone/update/import."""
 
@@ -1312,6 +1326,50 @@ async def admin_generate_ai_summary(
         },
     )
     return {"excerpt": excerpt}
+
+
+@router.post("/posts/{post_id}/ai-review", response_model=AIReviewResponse)
+@limiter.limit(f"{RATE_LIMIT_AI}/minute")
+async def admin_generate_ai_review(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Return editorial suggestions from the configured remote API without modifying the post."""
+    if not settings.ai_review_enabled:
+        raise HTTPException(status_code=404, detail="AI review is disabled")
+    post = await posts_service.get_post(db, post_id)
+    if not post:
+        raise HTTPException(status_code=422, detail="Source post not found")
+    try:
+        review = await ai_translation_service.generate_review_draft(post)
+    except ai_translation_service.AITranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_AI_REVIEW_GENERATE,
+        f"post {post.slug} (#{post.id})",
+        {
+            "post_id": post.id,
+            "language": post.language,
+            "model": settings.ai_translation_model.strip(),
+            "suggestion_count": len(review.suggestions),
+        },
+    )
+    return {
+        "summary": review.summary,
+        "suggestions": [
+            {
+                "category": item.category,
+                "priority": item.priority,
+                "issue": item.issue,
+                "suggestion": item.suggestion,
+            }
+            for item in review.suggestions
+        ],
+    }
 
 
 @router.post(

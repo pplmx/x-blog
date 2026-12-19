@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeRouteLeave } from "vue-router";
 import type {
+	AdminAIReviewResponse,
 	AdminPostDetail,
 	AdminPostTranslationItem,
 	PostCreate,
@@ -14,6 +15,7 @@ import type {
 import {
 	createAdminPost,
 	createAITranslationDraft,
+	generateAIReview,
 	generateAISummary,
 	createPostPreviewLink,
 	createTranslationDraft,
@@ -57,6 +59,9 @@ const aiTranslationEnabled = experimentEnabled(
 );
 const aiSummaryEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).aiSummaryEnabled,
+);
+const aiReviewEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).aiReviewEnabled,
 );
 const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
@@ -160,6 +165,9 @@ const translationError = ref<string | null>(null);
 const aiSummaryBusy = ref(false);
 const aiSummarySuggestion = ref<string | null>(null);
 const aiSummaryError = ref<string | null>(null);
+const aiReviewBusy = ref(false);
+const aiReviewResult = ref<AdminAIReviewResponse | null>(null);
+const aiReviewError = ref<string | null>(null);
 const linkTranslationSlug = ref("");
 
 function translationLanguageLabel(language: string): string {
@@ -244,7 +252,7 @@ async function createTranslationAction() {
 	}
 }
 
-async function ensureSavedForAiSummary(): Promise<boolean> {
+async function ensureSavedForAiAction(): Promise<boolean> {
 	if (isDirty.value) {
 		await waitForAutosaveIdle();
 		if (isDirty.value) {
@@ -265,7 +273,7 @@ async function generateAISummaryAction() {
 	aiSummaryError.value = null;
 	aiSummarySuggestion.value = null;
 	try {
-		if (!(await ensureSavedForAiSummary())) {
+		if (!(await ensureSavedForAiAction())) {
 			aiSummaryError.value = t("admin.postEdit.aiSummarySaveFirst");
 			return;
 		}
@@ -289,6 +297,49 @@ function applyAISummarySuggestion() {
 function discardAISummarySuggestion() {
 	aiSummarySuggestion.value = null;
 	aiSummaryError.value = null;
+}
+
+function aiReviewPriorityLabel(priority: string): string {
+	if (priority === "high") return t("admin.postEdit.aiReviewPriorityHigh");
+	if (priority === "medium") return t("admin.postEdit.aiReviewPriorityMedium");
+	return t("admin.postEdit.aiReviewPriorityLow");
+}
+
+function aiReviewPriorityClass(priority: string): string {
+	if (priority === "high") {
+		return "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300";
+	}
+	if (priority === "medium") {
+		return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
+	}
+	return "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300";
+}
+
+async function generateAIReviewAction() {
+	const id = currentPostId.value;
+	if (!id || aiReviewBusy.value || !aiReviewEnabled) return;
+	if (typeof window !== "undefined" && typeof window.confirm === "function") {
+		if (!window.confirm(t("admin.postEdit.aiReviewConfirm"))) return;
+	}
+	aiReviewBusy.value = true;
+	aiReviewError.value = null;
+	aiReviewResult.value = null;
+	try {
+		if (!(await ensureSavedForAiAction())) {
+			aiReviewError.value = t("admin.postEdit.aiReviewSaveFirst");
+			return;
+		}
+		aiReviewResult.value = await generateAIReview(id);
+	} catch (err) {
+		aiReviewError.value = apiErrorMessage(err, t("admin.postEdit.aiReviewFailed"));
+	} finally {
+		aiReviewBusy.value = false;
+	}
+}
+
+function clearAIReview() {
+	aiReviewResult.value = null;
+	aiReviewError.value = null;
 }
 
 async function createAITranslationAction() {
@@ -2445,22 +2496,43 @@ function handleFileInput(e: Event) {
 						<Icon icon="lucide:edit-3" class="w-4 h-4 text-blue-500" />
 						{{ t("admin.postEdit.contentLabel") }} <span class="text-red-500">*</span>
 					</label>
-					<button
-						type="button"
-						@click="showPreview = !showPreview"
-						class="text-xs px-3 py-1 rounded-lg transition-colors"
-						:class="
-							showPreview
-								? 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'
-								: 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
-						"
-					>
-						<Icon
-							:icon="showPreview ? 'lucide:edit-3' : 'lucide:eye'"
-							class="w-3.5 h-3.5 inline mr-1"
-						/>
-						{{ showPreview ? t("admin.postEdit.edit") : t("admin.postEdit.preview") }}
-					</button>
+					<div class="flex items-center gap-2">
+						<button
+							v-if="aiReviewEnabled && currentPostId"
+							type="button"
+							data-testid="generate-ai-review"
+							class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-sky-900/40 dark:bg-sky-900/20 dark:text-sky-300 dark:hover:bg-sky-900/40 transition-colors"
+							:disabled="aiReviewBusy"
+							@click="generateAIReviewAction"
+						>
+							<Icon
+								:icon="aiReviewBusy ? 'lucide:loader-2' : 'lucide:scan-search'"
+								class="w-3.5 h-3.5"
+								:class="{ 'animate-spin': aiReviewBusy }"
+							/>
+							{{
+								aiReviewBusy
+									? t("admin.postEdit.aiReviewGenerating")
+									: t("admin.postEdit.aiReviewGenerate")
+							}}
+						</button>
+						<button
+							type="button"
+							@click="showPreview = !showPreview"
+							class="text-xs px-3 py-1 rounded-lg transition-colors"
+							:class="
+								showPreview
+									? 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'
+									: 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
+							"
+						>
+							<Icon
+								:icon="showPreview ? 'lucide:edit-3' : 'lucide:eye'"
+								class="w-3.5 h-3.5 inline mr-1"
+							/>
+							{{ showPreview ? t("admin.postEdit.edit") : t("admin.postEdit.preview") }}
+						</button>
+					</div>
 				</div>
 
 				<div class="flex items-center gap-1 mb-3 flex-wrap">
@@ -2610,6 +2682,71 @@ function handleFileInput(e: Event) {
 
 				<p class="text-xs text-gray-600 dark:text-gray-300 mt-2">
 					{{ t("admin.postEdit.contentHint") }}
+				</p>
+				<div
+					v-if="aiReviewResult"
+					data-testid="ai-review-result"
+					class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-900/40 dark:bg-sky-900/20"
+				>
+					<div class="flex items-start justify-between gap-3">
+						<div class="min-w-0">
+							<p class="text-xs font-semibold text-sky-700 dark:text-sky-300">
+								{{ t("admin.postEdit.aiReviewTitle") }}
+							</p>
+							<p
+								class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200"
+							>
+								{{ aiReviewResult.summary }}
+							</p>
+						</div>
+						<button
+							type="button"
+							data-testid="close-ai-review"
+							class="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-gray-500 hover:bg-white/70 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800/70 dark:hover:text-gray-200 transition-colors"
+							@click="clearAIReview"
+						>
+							{{ t("admin.postEdit.aiReviewClose") }}
+						</button>
+					</div>
+					<p
+						v-if="!aiReviewResult.suggestions.length"
+						class="mt-2 text-sm text-gray-600 dark:text-gray-300"
+					>
+						{{ t("admin.postEdit.aiReviewEmpty") }}
+					</p>
+					<ul v-else class="mt-3 space-y-2">
+						<li
+							v-for="(item, index) in aiReviewResult.suggestions"
+							:key="index"
+							class="rounded-lg border border-sky-100 bg-white/70 p-3 dark:border-sky-900/30 dark:bg-gray-900/40"
+						>
+							<div class="flex flex-wrap items-center gap-2 text-xs">
+								<span
+									:class="[
+										'rounded-full px-2 py-0.5 font-medium',
+										aiReviewPriorityClass(item.priority),
+									]"
+								>
+									{{ aiReviewPriorityLabel(item.priority) }}
+								</span>
+								<span class="text-gray-500 dark:text-gray-400">{{ item.category }}</span>
+							</div>
+							<p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">
+								{{ item.issue }}
+							</p>
+							<p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+								{{ item.suggestion }}
+							</p>
+						</li>
+					</ul>
+				</div>
+				<p
+					v-if="aiReviewError"
+					data-testid="ai-review-error"
+					role="alert"
+					class="mt-2 text-xs text-red-600 dark:text-red-400"
+				>
+					{{ aiReviewError }}
 				</p>
 			</div>
 

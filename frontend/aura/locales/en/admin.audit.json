@@ -97,6 +97,9 @@
 			},
 			"ai_summary": {
 				"generate": "Generated AI summary suggestion"
+			},
+			"ai_review": {
+				"generate": "Generated AI review suggestions"
 			}
 		}
 	}

@@ -29,6 +29,11 @@ logger = get_logger(__name__)
 
 MAX_TITLE_LENGTH = 200
 MAX_EXCERPT_LENGTH = 500
+MAX_REVIEW_CATEGORY_LENGTH = 40
+MAX_REVIEW_ISSUE_LENGTH = 500
+MAX_REVIEW_SUGGESTION_LENGTH = 1000
+MAX_REVIEW_SUGGESTIONS = 8
+REVIEW_PRIORITIES = frozenset({"low", "medium", "high"})
 MAX_CONTENT_LENGTH = 200_000
 MAX_RESPONSE_BYTES = 2_000_000
 MAX_OUTPUT_TOKENS_CAP = 65_536
@@ -48,6 +53,16 @@ _SUMMARY_SYSTEM_PROMPT = (
     "idea faithfully in its own language (Simplified Chinese for zh, English for en), in "
     "plain text without Markdown formatting, no fabricated facts, and at most 500 characters. "
     'Return ONLY one JSON object with string key "excerpt".'
+)
+
+_REVIEW_SYSTEM_PROMPT = (
+    "You review Markdown blog articles for clarity, structure, accuracy, accessibility, "
+    "and editorial quality. Do not rewrite the article or invent facts. Review in the "
+    "article's own language (Simplified Chinese for zh, English for en). Return ONLY one "
+    'JSON object with keys "summary" (one or two plain-text sentences) and "suggestions" '
+    '(an array of at most 8 objects with string keys "category" (short label), '
+    '"priority" (one of low, medium, high), "issue" (what to improve), and "suggestion" '
+    "(concrete actionable advice))."
 )
 
 _SYSTEM_PROMPT = (
@@ -74,6 +89,20 @@ class AITranslationDraft:
     title: str
     excerpt: str | None
     content: str
+
+
+@dataclass(frozen=True)
+class AIReviewSuggestion:
+    category: str
+    priority: str
+    issue: str
+    suggestion: str
+
+
+@dataclass(frozen=True)
+class AIReviewDraft:
+    summary: str
+    suggestions: list[AIReviewSuggestion]
 
 
 def _invalid_response() -> AITranslationError:
@@ -225,6 +254,64 @@ def parse_summary_response(
 ) -> str:
     """Extract and validate the assistant JSON excerpt from a provider response."""
     return _parse_summary_content(_extract_response_text(data, api_format))
+
+
+def _parse_review_content(raw_content: str) -> AIReviewDraft:
+    text = _strip_code_fence(raw_content)
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError) as exc:
+        raise _invalid_response() from exc
+    if not isinstance(parsed, dict):
+        raise _invalid_response()
+    summary = parsed.get("summary")
+    raw_suggestions = parsed.get("suggestions")
+    if not isinstance(summary, str) or not summary.strip() or not isinstance(raw_suggestions, list):
+        raise _invalid_response()
+    suggestions: list[AIReviewSuggestion] = []
+    for raw_item in raw_suggestions[:MAX_REVIEW_SUGGESTIONS]:
+        if not isinstance(raw_item, dict):
+            raise _invalid_response()
+        category = raw_item.get("category")
+        priority = raw_item.get("priority")
+        issue = raw_item.get("issue")
+        suggestion = raw_item.get("suggestion")
+        if (
+            not isinstance(category, str)
+            or not category.strip()
+            or not isinstance(priority, str)
+            or priority.strip().lower() not in REVIEW_PRIORITIES
+            or not isinstance(issue, str)
+            or not issue.strip()
+            or not isinstance(suggestion, str)
+            or not suggestion.strip()
+        ):
+            raise _invalid_response()
+        clean_category = category.strip()[:MAX_REVIEW_CATEGORY_LENGTH].rstrip()
+        clean_issue = issue.strip()[:MAX_REVIEW_ISSUE_LENGTH].rstrip()
+        clean_suggestion = suggestion.strip()[:MAX_REVIEW_SUGGESTION_LENGTH].rstrip()
+        if not clean_category or not clean_issue or not clean_suggestion:
+            raise _invalid_response()
+        suggestions.append(
+            AIReviewSuggestion(
+                category=clean_category,
+                priority=priority.strip().lower(),
+                issue=clean_issue,
+                suggestion=clean_suggestion,
+            )
+        )
+    return AIReviewDraft(
+        summary=summary.strip()[:MAX_EXCERPT_LENGTH].rstrip(),
+        suggestions=suggestions,
+    )
+
+
+def parse_review_response(
+    data: object,
+    api_format: str = "chat-completions",
+) -> AIReviewDraft:
+    """Extract and validate the assistant JSON review from a provider response."""
+    return _parse_review_content(_extract_response_text(data, api_format))
 
 
 def _request_headers(api_format: str, api_key: str) -> dict[str, str]:
@@ -397,6 +484,42 @@ def build_messages(
     ]
 
 
+async def _request_model(
+    api_url: str,
+    api_key: str,
+    model: str,
+    timeout: float,
+    api_format: str,
+    max_output: int,
+    messages: list[dict[str, str]],
+) -> object:
+    payload = build_request_payload(api_format, model, messages, max_output)
+    if api_format == "chat-completions":
+        return await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
+    return await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
+
+
+def _validate_source_content(
+    post: models.Post,
+    max_chars: int,
+    *,
+    action: str,
+    include_excerpt: bool = False,
+) -> tuple[str, str, str]:
+    title = post.title or ""
+    excerpt = post.excerpt or ""
+    content = post.content or ""
+    if not content.strip():
+        raise AITranslationError(f"Source post has no content to {action}", status_code=422)
+    input_chars = len(title) + len(content) + (len(excerpt) if include_excerpt else 0)
+    if input_chars > max_chars:
+        raise AITranslationError(
+            f"Post content exceeds the AI {action} input limit ({max_chars} characters)",
+            status_code=422,
+        )
+    return title, excerpt, content
+
+
 async def generate_translation_draft(
     post: models.Post,
     target_language: str,
@@ -413,22 +536,9 @@ async def generate_translation_draft(
             "A translation must use a different content language than its source",
             status_code=422,
         )
-    title = post.title or ""
-    excerpt = post.excerpt or ""
-    content = post.content or ""
-    if not content.strip():
-        raise AITranslationError("Source post has no content to translate", status_code=422)
-    if len(title) + len(excerpt) + len(content) > max_chars:
-        raise AITranslationError(
-            f"Post content exceeds the AI translation input limit ({max_chars} characters)",
-            status_code=422,
-        )
+    _validate_source_content(post, max_chars, action="translate", include_excerpt=True)
     messages = build_messages(post, target_language)
-    payload = build_request_payload(api_format, model, messages, max_output)
-    if api_format == "chat-completions":
-        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
-    else:
-        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
+    data = await _request_model(api_url, api_key, model, timeout, api_format, max_output, messages)
     return parse_provider_response(data, api_format)
 
 
@@ -438,15 +548,7 @@ async def generate_summary_draft(post: models.Post) -> str:
         enabled=settings.ai_summary_enabled,
         disabled_message="AI summary is disabled",
     )
-    title = post.title or ""
-    content = post.content or ""
-    if not content.strip():
-        raise AITranslationError("Source post has no content to summarize", status_code=422)
-    if len(title) + len(content) > max_chars:
-        raise AITranslationError(
-            f"Post content exceeds the AI summary input limit ({max_chars} characters)",
-            status_code=422,
-        )
+    title, _excerpt, content = _validate_source_content(post, max_chars, action="summarize")
     messages = [
         {"role": "system", "content": _SUMMARY_SYSTEM_PROMPT},
         {
@@ -454,16 +556,43 @@ async def generate_summary_draft(post: models.Post) -> str:
             "content": json.dumps(
                 {
                     "language": _language_name(post.language),
-                    "title": post.title,
-                    "content": post.content,
+                    "title": title,
+                    "content": content,
                 },
                 ensure_ascii=False,
             ),
         },
     ]
-    payload = build_request_payload(api_format, model, messages, max_output)
-    if api_format == "chat-completions":
-        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
-    else:
-        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
+    data = await _request_model(api_url, api_key, model, timeout, api_format, max_output, messages)
     return parse_summary_response(data, api_format)
+
+
+async def generate_review_draft(post: models.Post) -> AIReviewDraft:
+    """Call the configured remote model API and return editorial review suggestions."""
+    api_url, api_key, model, timeout, max_chars, api_format, max_output = _resolve_config(
+        enabled=settings.ai_review_enabled,
+        disabled_message="AI review is disabled",
+    )
+    title, excerpt, content = _validate_source_content(
+        post,
+        max_chars,
+        action="review",
+        include_excerpt=True,
+    )
+    messages = [
+        {"role": "system", "content": _REVIEW_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "language": _language_name(post.language),
+                    "title": title,
+                    "excerpt": excerpt,
+                    "content": content,
+                },
+                ensure_ascii=False,
+            ),
+        },
+    ]
+    data = await _request_model(api_url, api_key, model, timeout, api_format, max_output, messages)
+    return parse_review_response(data, api_format)

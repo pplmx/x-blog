@@ -16,6 +16,7 @@ from app.services import ai_translation as ai_service
 
 AI_DRAFT = "/api/admin/posts/{post_id}/translations/ai-draft"
 AI_SUMMARY = "/api/admin/posts/{post_id}/ai-summary"
+AI_REVIEW = "/api/admin/posts/{post_id}/ai-review"
 SOURCE_CONTENT = "# 你好\n\n这是**正文**，包含 `code` 与 https://example.com 。"
 
 
@@ -908,6 +909,314 @@ class TestSummary:
 
         audits = (
             (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "ai_summary.generate")))
+            .scalars()
+            .all()
+        )
+        assert audits == []
+
+
+def _provider_review(
+    summary: str = "Review summary",
+    suggestions: list[dict[str, object]] | None = None,
+) -> dict:
+    items = suggestions
+    if items is None:
+        items = [
+            {
+                "category": "Clarity",
+                "priority": "high",
+                "issue": "The opening paragraph is dense",
+                "suggestion": "Split it into shorter sentences",
+            }
+        ]
+    return {
+        "choices": [
+            {"message": {"content": json.dumps({"summary": summary, "suggestions": items}, ensure_ascii=False)}}
+        ]
+    }
+
+
+class TestReview:
+    def test_parses_fenced_json_and_bounds_suggestions(self):
+        items = [
+            {
+                "category": "  " + "C" * 60 + "  ",
+                "priority": " MEDIUM ",
+                "issue": "  " + "I" * 600 + "  ",
+                "suggestion": "  " + "S" * 1100 + "  ",
+            }
+            for _ in range(9)
+        ]
+        response = _provider_review(summary="  " + "S" * 600 + "  ", suggestions=items)
+        response["choices"][0]["message"]["content"] = (
+            "```json\n" + response["choices"][0]["message"]["content"] + "\n```"
+        )
+        review = ai_service.parse_review_response(response)
+        assert len(review.summary) == ai_service.MAX_EXCERPT_LENGTH
+        assert len(review.suggestions) == ai_service.MAX_REVIEW_SUGGESTIONS
+        first = review.suggestions[0]
+        assert first.priority == "medium"
+        assert len(first.category) == ai_service.MAX_REVIEW_CATEGORY_LENGTH
+        assert len(first.issue) == ai_service.MAX_REVIEW_ISSUE_LENGTH
+        assert len(first.suggestion) == ai_service.MAX_REVIEW_SUGGESTION_LENGTH
+
+    def test_allows_empty_suggestions_list(self):
+        review = ai_service.parse_review_response(_provider_review("All good", []))
+        assert review.summary == "All good"
+        assert review.suggestions == []
+
+    @pytest.mark.parametrize(
+        "api_format,response",
+        [
+            (
+                "responses",
+                {"output_text": json.dumps({"summary": "Responses review", "suggestions": []})},
+            ),
+            (
+                "anthropic-messages",
+                {"content": [{"type": "text", "text": json.dumps({"summary": "Anthropic review", "suggestions": []})}]},
+            ),
+        ],
+    )
+    def test_parses_responses_and_anthropic_shapes(self, api_format, response):
+        review = ai_service.parse_review_response(response, api_format)
+        assert review.summary.endswith("review")
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {},
+            {"summary": "s", "suggestions": "not a list"},
+            {"summary": "  ", "suggestions": []},
+            {"summary": "s"},
+            {"summary": "s", "suggestions": ["not a dict"]},
+            {"summary": "s", "suggestions": [{"category": "c", "priority": "high", "issue": "i"}]},
+            {"summary": "s", "suggestions": [{"category": "c", "priority": "urgent", "issue": "i", "suggestion": "s"}]},
+            {"summary": "s", "suggestions": [{"category": " ", "priority": "low", "issue": "i", "suggestion": "s"}]},
+            {"summary": "s", "suggestions": [{"category": "c", "priority": "low", "issue": " ", "suggestion": "s"}]},
+            {"summary": "s", "suggestions": [{"category": "c", "priority": "low", "issue": "i", "suggestion": " "}]},
+        ],
+    )
+    def test_rejects_malformed_review_payloads(self, payload):
+        response = {"choices": [{"message": {"content": json.dumps(payload)}}]}
+        with pytest.raises(ai_service.AITranslationError) as exc:
+            ai_service.parse_review_response(response)
+        assert exc.value.status_code == 502
+        assert "invalid response" in exc.value.detail
+
+    async def test_builds_review_prompt_and_payload(self, db_session, monkeypatch):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_review_enabled=True)
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout):
+            calls.append({"url": url, "payload": payload, "api_key": api_key, "timeout": timeout})
+            return _provider_review()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        review = await ai_service.generate_review_draft(source)
+        assert review.suggestions[0].priority == "high"
+        assert len(calls) == 1
+        payload = calls[0]["payload"]
+        assert isinstance(payload, dict)
+        messages = payload["messages"]
+        assert messages[0]["content"] == ai_service._REVIEW_SYSTEM_PROMPT
+        source_json = json.loads(messages[1]["content"])
+        assert source_json["language"].startswith("Simplified Chinese")
+        assert source_json["title"] == source.title
+        assert source_json["excerpt"] == "原始摘要"
+        assert source_json["content"] == SOURCE_CONTENT
+        assert "sk-test-secret" not in json.dumps(payload, ensure_ascii=False)
+
+    async def test_endpoint_returns_suggestions_without_mutating_and_audits(
+        self, client, db_session, editor_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_review_enabled=True)
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout):
+            calls.append({"url": url, "payload": payload, "api_key": api_key, "timeout": timeout})
+            return _provider_review(
+                "Overall clear",
+                [
+                    {
+                        "category": "Structure",
+                        "priority": "medium",
+                        "issue": "No section headings",
+                        "suggestion": "Add headings for each topic",
+                    },
+                    {
+                        "category": "Accessibility",
+                        "priority": "low",
+                        "issue": "Link text is generic",
+                        "suggestion": "Describe the destination in link text",
+                    },
+                ],
+            )
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        response = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=editor_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "summary": "Overall clear",
+            "suggestions": [
+                {
+                    "category": "Structure",
+                    "priority": "medium",
+                    "issue": "No section headings",
+                    "suggestion": "Add headings for each topic",
+                },
+                {
+                    "category": "Accessibility",
+                    "priority": "low",
+                    "issue": "Link text is generic",
+                    "suggestion": "Describe the destination in link text",
+                },
+            ],
+        }
+
+        refreshed = (await db_session.execute(select(models.Post).where(models.Post.id == source.id))).scalars().one()
+        assert refreshed.title == source.title
+        assert refreshed.excerpt == "原始摘要"
+        assert refreshed.content == SOURCE_CONTENT
+        all_posts = (await db_session.execute(select(models.Post))).scalars().all()
+        assert [post.id for post in all_posts] == [source.id]
+
+        assert len(calls) == 1
+        assert calls[0]["api_key"] == "sk-test-secret"
+        payload = calls[0]["payload"]
+        assert isinstance(payload, dict)
+        assert payload["model"] == "test-model"
+        assert "sk-test-secret" not in json.dumps(payload, ensure_ascii=False)
+
+        audit = (
+            (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "ai_review.generate")))
+            .scalars()
+            .one()
+        )
+        metadata = json.loads(audit.metadata_json)
+        assert metadata == {
+            "post_id": source.id,
+            "language": "zh",
+            "model": "test-model",
+            "suggestion_count": 2,
+        }
+        assert "sk-test-secret" not in audit.metadata_json
+
+    async def test_disabled_unauthenticated_and_missing_source_fail_before_provider(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_review()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        monkeypatch.setattr(settings, "ai_review_enabled", False)
+        disabled = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert disabled.status_code == 404
+        assert called is False
+
+        _configure(monkeypatch, ai_review_enabled=True)
+        unauth = await client.post(AI_REVIEW.format(post_id=source.id))
+        assert unauth.status_code == 401
+        assert called is False
+
+        missing = await client.post(
+            AI_REVIEW.format(post_id=999_999),
+            headers=auth_headers,
+        )
+        assert missing.status_code == 422
+        assert "Source post not found" in missing.json()["error"]["message"]
+        assert called is False
+
+    async def test_validates_config_and_input_before_provider(self, client, db_session, auth_headers, monkeypatch):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_review_enabled=True, ai_translation_api_key=None)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_review()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        unconfigured = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert unconfigured.status_code == 503
+        assert "not configured" in unconfigured.json()["error"]["message"]
+        assert called is False
+
+        _configure(monkeypatch, ai_review_enabled=True, ai_translation_max_input_chars=10)
+        too_long = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert too_long.status_code == 422
+        assert "input limit" in too_long.json()["error"]["message"]
+        assert called is False
+
+        _configure(monkeypatch, ai_review_enabled=True)
+        empty = models.Post(
+            title="Empty",
+            slug="empty-review",
+            language="en",
+            content="   ",
+            published=False,
+        )
+        db_session.add(empty)
+        await db_session.flush()
+        empty_response = await client.post(
+            AI_REVIEW.format(post_id=empty.id),
+            headers=auth_headers,
+        )
+        assert empty_response.status_code == 422
+        assert "no content" in empty_response.json()["error"]["message"]
+        assert called is False
+
+    async def test_provider_failure_or_invalid_response_creates_no_audit(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_review_enabled=True)
+
+        def fail(*_args, **_kwargs):
+            raise ai_service.AITranslationError("AI provider request failed", status_code=502)
+
+        monkeypatch.setattr(ai_service, "_post_json", fail)
+        failed = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert failed.status_code == 502
+        assert "request failed" in failed.json()["error"]["message"]
+
+        monkeypatch.setattr(
+            ai_service,
+            "_post_json",
+            lambda *_args, **_kwargs: {"choices": [{"message": {"content": "not json"}}]},
+        )
+        invalid = await client.post(
+            AI_REVIEW.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert invalid.status_code == 502
+        assert "invalid response" in invalid.json()["error"]["message"]
+
+        audits = (
+            (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "ai_review.generate")))
             .scalars()
             .all()
         )

@@ -1,6 +1,61 @@
 {
   "components": {
     "schemas": {
+      "AIReviewResponse": {
+        "description": "Editorial suggestions for the editor to review (never auto-applied).",
+        "properties": {
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/AIReviewSuggestionResponse"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "suggestions"
+        ],
+        "title": "AIReviewResponse",
+        "type": "object"
+      },
+      "AIReviewSuggestionResponse": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "issue": {
+            "title": "Issue",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "suggestion": {
+            "title": "Suggestion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "priority",
+          "issue",
+          "suggestion"
+        ],
+        "title": "AIReviewSuggestionResponse",
+        "type": "object"
+      },
       "AISummaryResponse": {
         "description": "Suggested excerpt returned to the editor for human review (never auto-saved).",
         "properties": {
@@ -15382,6 +15437,56 @@
           }
         ],
         "summary": "Admin Update Post",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/ai-review": {
+      "post": {
+        "description": "Return editorial suggestions from the configured remote API without modifying the post.",
+        "operationId": "admin_generate_ai_review_api_admin_posts__post_id__ai_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Generate Ai Review",
         "tags": [
           "admin"
         ]

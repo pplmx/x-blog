@@ -58,6 +58,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > .env
 | `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED` | 空（关闭）               | 为真时管理员侧栏出现 Webmention 发送页；需与后端 `WEBMENTION_OUTBOX_ENABLED` 配对                |
 | `NUXT_PUBLIC_AI_TRANSLATION_ENABLED`    | 空（关闭）               | 为真时文章编辑器出现“生成 AI 翻译草稿”按钮；需与后端 `AI_TRANSLATION_ENABLED` 配对               |
 | `NUXT_PUBLIC_AI_SUMMARY_ENABLED`        | 空（关闭）               | 为真时文章摘要旁出现“AI 生成摘要”按钮；需与后端 `AI_SUMMARY_ENABLED` 配对                        |
+| `NUXT_PUBLIC_AI_REVIEW_ENABLED`         | 空（关闭）               | 为真时文章编辑器出现“AI 审阅”按钮；需与后端 `AI_REVIEW_ENABLED` 配对                             |
 
 ## Build
 

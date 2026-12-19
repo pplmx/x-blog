@@ -97,6 +97,9 @@
 			},
 			"ai_summary": {
 				"generate": "生成了 AI 摘要建议"
+			},
+			"ai_review": {
+				"generate": "生成了 AI 审阅建议"
 			}
 		}
 	}

@@ -122,7 +122,7 @@ Backend coverage lives in `tests/test_pages.py`, `tests/test_rss.py`, and
 `tests/test_search_language.py`; frontend coverage lives in the page detail,
 footer, SEO composable, and public pages API specs.
 
-## AI translation drafts and excerpt suggestions (default off, remote API)
+## AI translation drafts, excerpt suggestions, and review suggestions (default off, remote API)
 
 The editor can optionally generate a counterpart draft with a remote model API
 using one of three request/response formats: OpenAI-compatible Chat Completions
@@ -141,6 +141,9 @@ unset):
 - `AI_SUMMARY_ENABLED` — master switch for editor excerpt suggestions
   (default `false`); reuses the provider connection settings below with its
   own endpoint `POST /api/admin/posts/{post_id}/ai-summary`.
+- `AI_REVIEW_ENABLED` — master switch for editorial review suggestions
+  (default `false`); reuses the provider connection settings below with its
+  own endpoint `POST /api/admin/posts/{post_id}/ai-review`.
 - `AI_TRANSLATION_API_URL` — remote API base URL (`https://host/v1`) or full
   endpoint URL; base URLs have the format's endpoint appended automatically
   (`/chat/completions`, `/responses`, or `/messages`) and must be `https://`
@@ -166,12 +169,13 @@ unset):
 - `AI_TRANSLATION_MAX_OUTPUT_TOKENS` — output cap sent as `max_tokens` (chat
   completions / Anthropic) or `max_output_tokens` (Responses); default `8192`,
   capped at `65536`.
-- `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for both AI endpoints
+- `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for all AI endpoints
   (default `10`).
 - Frontend pairing: `NUXT_PUBLIC_AI_TRANSLATION_ENABLED=true` shows the
   “生成 … AI 翻译草稿” action in the editor's Translations panel;
   `NUXT_PUBLIC_AI_SUMMARY_ENABLED=true` shows the “AI 生成摘要” action next to
-  the excerpt field. Both flags are read at runtime and default off.
+  the excerpt field; `NUXT_PUBLIC_AI_REVIEW_ENABLED=true` shows the “AI 审阅”
+  action in the content editor. All flags are read at runtime and default off.
 
 ### Flow and human-review rule
 
@@ -224,14 +228,35 @@ When `AI_SUMMARY_ENABLED=true` and the frontend flag is on, an editor can click
    `ai_summary.generate` with post id, language, and model id (no API key,
    prompt, or body text).
 
-Summary errors mirror translation errors (404 disabled, 503 unconfigured,
+### AI editorial review suggestions
+
+When `AI_REVIEW_ENABLED=true` and the frontend flag is on, an editor can click
+**AI 审阅** in the content editor header:
+
+1. A confirmation dialog explains that the post title, excerpt, and content
+   will be sent to the configured model API. Unsaved edits are flushed through
+   the normal autosave gate first.
+2. `POST /api/admin/posts/{post_id}/ai-review` calls the same configured
+   provider/format with a prompt requiring a strict JSON object
+   `{"summary": "...", "suggestions": [{"category", "priority", "issue",
+   "suggestion"}]}` in the post's language. Priority is `low`, `medium`, or
+   `high`; the parser bounds up to 8 suggestions, summary 500 chars, category
+   40 chars, issue 500 chars, and suggestion 1000 chars. No database post or
+   draft is created or modified by the endpoint.
+3. Suggestions are rendered in the editor panel for human review only; the
+   admin can close the panel and nothing is auto-applied or auto-published.
+4. Every successful generation writes admin audit action
+   `ai_review.generate` with post id, language, model id, and suggestion count
+   (no API key, prompt, or body text).
+
+Review errors mirror translation errors (404 disabled, 503 unconfigured,
 422 empty/missing/oversized source, 502 provider failure/invalid response)
-and failed calls create no audit record. Both features share the provider
+and failed calls create no audit record. All AI features share the provider
 settings and server-side rate limit.
 
-Coverage: backend `tests/test_ai_translation.py` (translation and summary
-parsers, HTTP request/headers, credential non-leakage, config guards,
-draft/audit creation, suggestion/audit without mutation, validation and
+Coverage: backend `tests/test_ai_translation.py` (translation, summary, and
+review parsers, HTTP request/headers, credential non-leakage, config guards,
+draft/audit creation, suggestion/review audit without mutation, validation and
 provider failures); frontend API/page tests cover hidden-when-off,
-confirmation cancel/accept, suggestion apply/discard, navigation to the new
-draft, and error display.
+confirmation cancel/accept, suggestion apply/discard, review panel
+display/close/empty state, navigation to the new draft, and error display.
