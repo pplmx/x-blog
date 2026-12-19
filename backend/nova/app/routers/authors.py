@@ -13,13 +13,14 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas
+from app import auth, schemas
 from app.conditional import conditional_json
 from app.database import get_db
 from app.schemas import IdInt, PageInt
+from app.services import authors as authors_service
 from app.services import posts as posts_service
 
 router = APIRouter(prefix="/api/authors", tags=["authors"])
@@ -35,28 +36,7 @@ async def list_authors(db: Annotated[AsyncSession, Depends(get_db)]):
     username, admin login is no-oracle). The count is published posts only, so
     a writer with nothing live yet still appears with a zero.
     """
-    writers_result = await db.execute(
-        select(auth.User).where(auth.User.display_name.isnot(None)).order_by(auth.User.display_name)
-    )
-    writers = writers_result.scalars().all()
-    post_counts_result = await db.execute(
-        select(models.Post.author_id, func.count(models.Post.id))
-        .where(models.Post.author_id.isnot(None), models.Post.published.is_(True))
-        .group_by(models.Post.author_id)
-    )
-    post_counts = post_counts_result.all()
-    counts = {author_id: int(count) for author_id, count in post_counts}
-    items = [
-        {
-            "id": u.id,
-            "display_name": u.display_name,
-            "post_count": counts.get(u.id, 0),
-            "bio": u.bio,
-            "avatar_url": u.avatar_url,
-        }
-        for u in writers
-    ]
-    return items
+    return await authors_service.list_public_authors(db)
 
 
 @router.get("/{author_id}/posts", response_model=schemas.AuthorPostsResponse)

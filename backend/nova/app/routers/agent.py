@@ -25,6 +25,7 @@ from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
 from app.repositories import series as series_repository
+from app.services import authors as authors_service
 from app.services import categories as categories_service
 from app.services import posts as posts_service
 from app.services import publication_manifest as manifest_service
@@ -72,6 +73,16 @@ def _post_excerpt(post: models.Post, fallback_limit: int = 180) -> str:
 
 def _post_metadata(post: models.Post) -> dict[str, Any]:
     published = post.publish_at or post.created_at
+    author = post.author
+    author_payload = (
+        {
+            "id": author.id,
+            "display_name": author.display_name,
+            "url": f"{_site_url()}/authors/{author.id}",
+        }
+        if author is not None and author.display_name
+        else None
+    )
     return {
         "title": post.title,
         "slug": post.slug,
@@ -83,6 +94,7 @@ def _post_metadata(post: models.Post) -> dict[str, Any]:
         "category": post.category.name if post.category else None,
         "tags": sorted(tag.name for tag in post.tags),
         "series": post.series.title if post.series else None,
+        "author": author_payload,
     }
 
 
@@ -186,8 +198,8 @@ def _render_llms_txt(
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
             "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
-            "`list_series`, `list_categories`, `list_tags`, `list_pages`, `get_page`, "
-            "`get_site_info`. All content is public and read-only.",
+            "`list_series`, `list_categories`, `list_tags`, `list_authors`, `list_pages`, "
+            "`get_page`, `get_site_info`. All content is public and read-only.",
             "",
         ]
     )
@@ -351,6 +363,7 @@ class ListPostsArgs(BaseModel):
     category: Annotated[str, Field(min_length=1, max_length=50)] | None = None
     tag: Annotated[str, Field(min_length=1, max_length=50)] | None = None
     series: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    author_id: Annotated[int, Field(ge=1, le=2_147_483_647)] | None = None
     limit: Annotated[int, Field(ge=1, le=20)] = 10
     offset: Annotated[int, Field(ge=0, le=1000)] = 0
 
@@ -368,6 +381,10 @@ class ListTaxonomyArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: ContentLanguage | None = None
+
+
+class ListAuthorsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
 
 class GetPageArgs(BaseModel):
@@ -440,7 +457,8 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "description": (
             "List published posts newest-first with metadata only (no Markdown body); "
             "use get_post with a returned slug to read the body. Optional filters narrow "
-            "by exact category name, exact tag name, series slug, and language."
+            "by exact category name, exact tag name, series slug, author_id from "
+            "list_authors, and language."
         ),
         "inputSchema": {
             "type": "object",
@@ -450,6 +468,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "category": {"type": "string", "minLength": 1, "maxLength": 50},
                 "tag": {"type": "string", "minLength": 1, "maxLength": 50},
                 "series": {"type": "string", "minLength": 1, "maxLength": 200},
+                "author_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
                 "offset": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
             },
@@ -486,6 +505,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "language": {"type": "string", "enum": ["zh", "en"]},
             },
+        },
+    },
+    {
+        "name": "list_authors",
+        "description": (
+            "List public writers (pen-named admins) with IDs, visible post counts, bios, avatars, and archive URLs."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
         },
     },
     {
@@ -599,6 +629,8 @@ async def _tool_get_post(db: AsyncSession, args: GetPostArgs) -> dict[str, Any]:
     ]
     if metadata["published_at"]:
         header.append(f"- Published: {metadata['published_at']}")
+    if metadata["author"]:
+        header.append(f"- Author: {metadata['author']['display_name']}")
     if metadata["category"]:
         header.append(f"- Category: {metadata['category']}")
     if metadata["tags"]:
@@ -653,6 +685,13 @@ async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, A
                 )
             )
         series_id = series.id
+    if args.author_id is not None and await authors_service.get_public_author(db, args.author_id) is None:
+        return _mcp_text_result(
+            json.dumps(
+                {"offset": args.offset, "limit": args.limit, "total": 0, "items": []},
+                ensure_ascii=False,
+            )
+        )
     posts, total = await posts_service.get_posts(
         db,
         skip=args.offset,
@@ -663,6 +702,7 @@ async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, A
         category_id=category_id,
         tag_id=tag_id,
         series_id=series_id,
+        author_id=args.author_id,
     )
     payload = {
         "offset": args.offset,
@@ -705,6 +745,25 @@ async def _tool_list_categories(db: AsyncSession, args: ListTaxonomyArgs) -> dic
 async def _tool_list_tags(db: AsyncSession, args: ListTaxonomyArgs) -> dict[str, Any]:
     rows = await tags_service.get_tags(db, language=args.language)
     return _mcp_text_result(json.dumps({"items": _taxonomy_items(rows)}, ensure_ascii=False))
+
+
+async def _tool_list_authors(db: AsyncSession, _args: ListAuthorsArgs) -> dict[str, Any]:
+    authors = await authors_service.list_public_authors(db)
+    site_url = _site_url()
+    payload = {
+        "items": [
+            {
+                "id": author.id,
+                "display_name": author.display_name,
+                "post_count": author.post_count,
+                "bio": author.bio,
+                "avatar_url": author.avatar_url,
+                "url": f"{site_url}/authors/{author.id}",
+            }
+            for author in authors
+        ]
+    }
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
 
 
 async def _tool_list_pages(db: AsyncSession, args: ListPagesArgs) -> dict[str, Any]:
@@ -797,6 +856,9 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "list_tags":
             parsed = cast(ListTaxonomyArgs, await _validate_tool_args(ListTaxonomyArgs, arguments))
             return await _tool_list_tags(db, parsed), None
+        if name == "list_authors":
+            parsed = cast(ListAuthorsArgs, await _validate_tool_args(ListAuthorsArgs, arguments))
+            return await _tool_list_authors(db, parsed), None
         if name == "list_pages":
             parsed = cast(ListPagesArgs, await _validate_tool_args(ListPagesArgs, arguments))
             return await _tool_list_pages(db, parsed), None
@@ -838,8 +900,9 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "instructions": (
                     "Public read-only access to X-Blog. Use get_site_info for site "
                     "metadata and endpoints, list_posts or search_posts to discover posts, "
-                    "list_series, list_categories, and list_tags for taxonomy discovery, "
-                    "get_post for the Markdown body, list_pages and get_page for published "
+                    "list_series, list_categories, list_tags, and list_authors for taxonomy "
+                    "and writer discovery, get_post for the Markdown body, list_pages and "
+                    "get_page for published "
                     "static pages, and get_post_manifest for signed publication manifests; "
                     "all content is published, public content."
                 ),

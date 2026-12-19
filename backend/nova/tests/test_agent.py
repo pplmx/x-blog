@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from app import models
+from app import auth, models
 
 
 async def _add_post(
@@ -18,6 +18,7 @@ async def _add_post(
     published: bool = True,
     publish_at: datetime | None = None,
     excerpt: str | None = None,
+    author_id: int | None = None,
 ) -> models.Post:
     post = models.Post(
         title=title,
@@ -27,6 +28,7 @@ async def _add_post(
         excerpt=excerpt,
         published=published,
         publish_at=publish_at,
+        author_id=author_id,
     )
     db_session.add(post)
     await db_session.flush()
@@ -86,6 +88,7 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "`get_page`" in body
     assert "`list_categories`" in body
     assert "`list_tags`" in body
+    assert "`list_authors`" in body
     assert "`get_site_info`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
@@ -327,6 +330,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         "list_series",
         "list_categories",
         "list_tags",
+        "list_authors",
         "list_pages",
         "get_page",
         "get_site_info",
@@ -785,6 +789,139 @@ async def test_mcp_taxonomy_discovery_and_post_filters(client, db_session, monke
             },
         )
         assert bad.json()["error"]["code"] == -32602, (name, arguments)
+
+
+async def test_mcp_authors_discovery_and_post_filter(client, db_session, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    writer = auth.User(
+        username="writer-one",
+        password=auth.get_password_hash("writerpass123"),
+        role=auth.ROLE_EDITOR,
+        is_superuser=False,
+        display_name="Writer One",
+        bio="Writes about systems.",
+        avatar_url="/static/avatars/writer-one.png",
+    )
+    plain = auth.User(
+        username="plain-admin",
+        password=auth.get_password_hash("plainpass123"),
+        role=auth.ROLE_EDITOR,
+        is_superuser=False,
+        display_name=None,
+    )
+    db_session.add_all([writer, plain])
+    await db_session.flush()
+    await _add_post(
+        db_session,
+        slug="authored-visible",
+        title="Authored Visible",
+        publish_at=datetime(2024, 6, 1, tzinfo=UTC).replace(tzinfo=None),
+        author_id=writer.id,
+    )
+    await _add_post(
+        db_session,
+        slug="authored-future",
+        title="Authored Future",
+        publish_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1),
+        author_id=writer.id,
+    )
+    await _add_post(
+        db_session,
+        slug="authored-draft",
+        title="Authored Draft",
+        published=False,
+        author_id=writer.id,
+    )
+    await _add_post(
+        db_session,
+        slug="plain-visible",
+        title="Plain Visible",
+        author_id=plain.id,
+    )
+    await db_session.commit()
+
+    async def call_tool(name: str, arguments: dict):
+        response = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 300,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()["result"]
+        assert result["isError"] is False, result
+        return json.loads(result["content"][0]["text"])
+
+    authors = await call_tool("list_authors", {})
+    assert authors["items"] == [
+        {
+            "id": writer.id,
+            "display_name": "Writer One",
+            "post_count": 1,
+            "bio": "Writes about systems.",
+            "avatar_url": "/static/avatars/writer-one.png",
+            "url": f"https://blog.example/authors/{writer.id}",
+        }
+    ]
+
+    filtered = await call_tool("list_posts", {"author_id": writer.id})
+    assert filtered["total"] == 1
+    assert [item["slug"] for item in filtered["items"]] == ["authored-visible"]
+    assert filtered["items"][0]["author"] == {
+        "id": writer.id,
+        "display_name": "Writer One",
+        "url": f"https://blog.example/authors/{writer.id}",
+    }
+
+    plain_posts = await call_tool("list_posts", {"author_id": plain.id})
+    assert plain_posts["total"] == 0
+    assert plain_posts["items"] == []
+    missing_author = await call_tool("list_posts", {"author_id": 999999})
+    assert missing_author["total"] == 0
+
+    fetched = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 303,
+            "method": "tools/call",
+            "params": {"name": "get_post", "arguments": {"slug": "authored-visible"}},
+        },
+    )
+    fetched_result = fetched.json()["result"]
+    assert fetched_result["isError"] is False
+    assert "- Author: Writer One" in fetched_result["content"][0]["text"]
+
+    plain_post = await call_tool("list_posts", {"tag": "missing", "author_id": writer.id})
+    assert plain_post["total"] == 0
+
+    for bad_args in ({"author_id": 0}, {"author_id": -1}, {"author_id": "abc"}):
+        bad = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 301,
+                "method": "tools/call",
+                "params": {"name": "list_posts", "arguments": bad_args},
+            },
+        )
+        assert bad.json()["error"]["code"] == -32602, bad_args
+
+    bad_authors = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 302,
+            "method": "tools/call",
+            "params": {"name": "list_authors", "arguments": {"extra": True}},
+        },
+    )
+    assert bad_authors.json()["error"]["code"] == -32602
 
 
 async def test_mcp_protocol_errors_and_methods(client):

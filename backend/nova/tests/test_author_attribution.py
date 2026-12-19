@@ -19,6 +19,7 @@ Key properties:
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -535,6 +536,22 @@ async def test_public_authors_index_lists_pennamed_with_counts(client, admin_tok
     assert other.id in by_id  # pen-named: listed even with nothing published
     assert plain.id not in by_id  # no pen name: no public presence
     assert "username" not in json.dumps(r.json())
+
+
+async def test_public_authors_index_excludes_scheduled_posts_from_counts(client, admin_token, admin_user):
+    headers = _admin_headers(admin_token)
+    await _set_pen_name(client, headers, admin_user.id, "Visible Count Writer")
+    _visible_id, visible_slug = await _create_post(client, headers)
+    future = (datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1)).isoformat()
+    await _create_post(client, headers, published=True, publish_at=future)
+    await _create_post(client, headers, published=False)
+
+    rows = (await client.get("/api/authors")).json()
+    entry = next(row for row in rows if row["id"] == admin_user.id)
+    assert entry["post_count"] == 1
+
+    archive = await client.get(f"/api/authors/{admin_user.id}/posts")
+    assert [item["slug"] for item in archive.json()["items"]] == [visible_slug]
 
 
 async def test_author_archive_envelope_identifies_author_even_when_empty(client, admin_token, admin_user):
