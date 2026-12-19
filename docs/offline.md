@@ -30,6 +30,10 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
   reject with `Unreachable and not cached`.
 - Explicit offline saves only accept `/posts/...` paths (validated again in the
   service worker on every message).
+- `/offline` shows the runtime cache entry count separately and offers
+  **清理临时缓存 / Clear temporary cache** while `xblog-offline-v1` has entries.
+  Clearing deletes only that runtime cache through `CacheStorage.delete`; the
+  explicit offline-posts, bookmarks, and static fallback caches are untouched.
 
 ## Update activation
 

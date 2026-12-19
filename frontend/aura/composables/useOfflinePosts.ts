@@ -3,6 +3,8 @@ import { ref } from "vue";
 
 /** Must match OFFLINE_POSTS_CACHE_NAME in public/sw.js. */
 export const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
+/** Must match OFFLINE_CACHE_NAME in public/sw.js (bounded runtime cache). */
+export const OFFLINE_RUNTIME_CACHE_NAME = "xblog-offline-v1";
 export const OFFLINE_POSTS_STORAGE_KEY = "xblog_offline_posts_v1";
 const MAX_SAVED_POSTS = 200;
 
@@ -17,6 +19,7 @@ export interface OfflineStorageInfo {
 	usage: number | null;
 	quota: number | null;
 	entries: number | null;
+	runtimeEntries: number | null;
 }
 
 /** Best-effort device storage estimate + entry count across xblog-* caches. */
@@ -24,6 +27,7 @@ export async function readOfflineStorageInfo(): Promise<OfflineStorageInfo> {
 	let usage: number | null = null;
 	let quota: number | null = null;
 	let entries: number | null = null;
+	let runtimeEntries: number | null = null;
 	if (isClient()) {
 		try {
 			if (navigator.storage && typeof navigator.storage.estimate === "function") {
@@ -42,18 +46,37 @@ export async function readOfflineStorageInfo(): Promise<OfflineStorageInfo> {
 			try {
 				const names = await window.caches.keys();
 				let total = 0;
+				let runtime = 0;
 				for (const name of names) {
 					if (!name.startsWith("xblog-")) continue;
 					const cache = await window.caches.open(name);
-					total += (await cache.keys()).length;
+					const count = (await cache.keys()).length;
+					total += count;
+					if (name === OFFLINE_RUNTIME_CACHE_NAME) runtime = count;
 				}
 				entries = total;
+				runtimeEntries = runtime;
 			} catch {
 				entries = null;
+				runtimeEntries = null;
 			}
 		}
 	}
-	return { usage, quota, entries };
+	return { usage, quota, entries, runtimeEntries };
+}
+
+/** Clear the runtime (visited-pages) cache only; explicit offline posts and
+ *  bookmarked offline copies live in separate caches and stay intact. */
+export async function clearOfflineRuntimeCache(): Promise<boolean> {
+	if (!isClient() || !("caches" in window) || typeof window.caches.delete !== "function") {
+		return false;
+	}
+	try {
+		await window.caches.delete(OFFLINE_RUNTIME_CACHE_NAME);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 // Module-scoped shared state (like useOfflineBookmarks/useRecentlyViewed).

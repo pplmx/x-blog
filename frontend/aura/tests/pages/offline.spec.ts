@@ -211,6 +211,54 @@ describe("/offline page", () => {
 		wrapper.unmount();
 	});
 
+	it("clears only the temporary runtime cache and updates the storage summary", async () => {
+		const cacheEntries: Record<string, string[]> = {
+			"xblog-offline-v1": ["/", "/_nuxt/app.js"],
+			"xblog-offline-posts-v1": ["/posts/hello"],
+		};
+		const deleteCache = vi.fn(async (name: string) => {
+			return delete cacheEntries[name];
+		});
+		Object.defineProperty(window, "caches", {
+			value: {
+				keys: vi.fn(async () => Object.keys(cacheEntries)),
+				open: vi.fn(async (name: string) => ({
+					match: vi.fn(async () => undefined),
+					keys: vi.fn(async () => cacheEntries[name] ?? []),
+				})),
+				delete: deleteCache,
+			},
+			configurable: true,
+		});
+		installServiceWorker(() => {});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		const storage = wrapper.find('[data-testid="offline-storage"]');
+		expect(storage.text()).toContain("临时缓存 2 项");
+		const clear = wrapper.find('[data-testid="offline-clear-runtime"]');
+		expect(clear.exists()).toBe(true);
+		await clear.trigger("click");
+		await flushPromises();
+
+		expect(deleteCache).toHaveBeenCalledWith("xblog-offline-v1");
+		expect(cacheEntries["xblog-offline-posts-v1"]).toEqual(["/posts/hello"]);
+		expect(wrapper.find('[data-testid="offline-storage"]').text()).toContain("临时缓存 0 项");
+		expect(wrapper.find('[data-testid="offline-clear-runtime"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="offline-action-error"]').exists()).toBe(false);
+
+		cacheEntries["xblog-offline-v1"] = ["/"];
+		deleteCache.mockRejectedValueOnce(new Error("blocked"));
+		await wrapper.find('[data-testid="offline-refresh"]').trigger("click");
+		await flushPromises();
+		await wrapper.find('[data-testid="offline-clear-runtime"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="offline-action-error"]').text()).toContain(
+			"清理临时缓存失败",
+		);
+		expect(wrapper.find('[data-testid="offline-clear-runtime"]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+
 	it("shows the unsupported notice and disables save actions without SW/cache support", async () => {
 		seedPosts([{ slug: "hello", title: "Hello" }]);
 		installCaches(new Set(["/posts/hello"]));

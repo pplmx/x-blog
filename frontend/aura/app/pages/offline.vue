@@ -4,6 +4,7 @@ import { formatPostDate } from "~~/composables/apiDate";
 import {
 	type OfflinePost,
 	type OfflineStorageInfo,
+	clearOfflineRuntimeCache,
 	offlineSaveSupported,
 	readOfflineStorageInfo,
 	useOfflinePosts,
@@ -25,6 +26,7 @@ const loading = ref(true);
 const supported = ref(true);
 const actionError = ref<string | null>(null);
 const storageInfo = ref<OfflineStorageInfo | null>(null);
+const clearingRuntime = ref(false);
 const availableCount = computed(() => posts.value.filter((post) => isAvailable(post.slug)).length);
 
 function formatBytes(bytes: number): string {
@@ -45,6 +47,9 @@ const storageSummary = computed(() => {
 	if (storageInfo.value.entries !== null) {
 		parts.push(t("offline.storageEntries", { count: storageInfo.value.entries }));
 	}
+	if (storageInfo.value.runtimeEntries !== null) {
+		parts.push(t("offline.storageRuntime", { count: storageInfo.value.runtimeEntries }));
+	}
 	if (storageInfo.value.usage !== null) {
 		parts.push(t("offline.storageUsage", { size: formatBytes(storageInfo.value.usage) }));
 	}
@@ -53,6 +58,22 @@ const storageSummary = computed(() => {
 
 async function refreshStorage() {
 	storageInfo.value = await readOfflineStorageInfo();
+}
+
+async function handleClearRuntime() {
+	if (clearingRuntime.value) return;
+	actionError.value = null;
+	clearingRuntime.value = true;
+	try {
+		const cleared = await clearOfflineRuntimeCache();
+		if (!cleared) {
+			actionError.value = t("offline.clearRuntimeFailed");
+			return;
+		}
+		await refreshStorage();
+	} finally {
+		clearingRuntime.value = false;
+	}
 }
 
 onMounted(async () => {
@@ -100,17 +121,40 @@ async function refresh() {
 				>
 					{{ storageSummary }}
 				</p>
+				<p
+					v-if="supported && storageInfo && storageInfo.runtimeEntries"
+					class="mt-1 text-xs text-gray-500 dark:text-gray-400"
+				>
+					{{ t("offline.clearRuntimeHint") }}
+				</p>
 			</div>
-			<button
-				type="button"
-				data-testid="offline-refresh"
-				class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
-				:disabled="loading"
-				@click="refresh"
-			>
-				<Icon icon="lucide:refresh-cw" class="w-4 h-4" />
-				{{ t("offline.refresh") }}
-			</button>
+			<div class="flex flex-wrap items-center gap-2">
+				<button
+					v-if="supported && storageInfo && storageInfo.runtimeEntries"
+					type="button"
+					data-testid="offline-clear-runtime"
+					:disabled="loading || clearingRuntime"
+					class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+					@click="handleClearRuntime"
+				>
+					<Icon
+						:icon="clearingRuntime ? 'lucide:loader-2' : 'lucide:eraser'"
+						class="w-4 h-4"
+						:class="{ 'animate-spin': clearingRuntime }"
+					/>
+					{{ clearingRuntime ? t("offline.clearingRuntime") : t("offline.clearRuntime") }}
+				</button>
+				<button
+					type="button"
+					data-testid="offline-refresh"
+					class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+					:disabled="loading"
+					@click="refresh"
+				>
+					<Icon icon="lucide:refresh-cw" class="w-4 h-4" />
+					{{ t("offline.refresh") }}
+				</button>
+			</div>
 		</header>
 
 		<p

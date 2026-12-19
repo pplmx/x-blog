@@ -82,7 +82,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   重新打开可恢复/丢弃、保存成功后清理），以及显式离线文章保存与管理页 `/offline`
   （独立 `xblog-offline-posts-v1` 缓存、MessageChannel 确认、访客可用、无服务端/同步
   改动，详见 [`offline.md`](offline.md)）、未缓存离线导航的静态回退页 `/offline.html`
-  与离线存储占用/缓存项统计，并补上默认不自动 `skipWaiting` 的 Service Worker 更新提示
+  与离线存储占用/缓存项统计、`/offline` 临时运行时缓存的独立计数与一键清理（保留显式离线
+  文章、书签副本与静态回退缓存），并补上默认不自动 `skipWaiting` 的 Service Worker 更新提示
   （等待中的新 worker 由页内横幅显式触发 `skip-waiting` 后单次刷新，后台可见性检查节流
   30 分钟，详见 [`offline.md`](offline.md)）；供应链强化为发布镜像启用 BuildKit provenance +
   SPDX SBOM attestation，仍以 digest 部署。AI 辅助翻译以默认关闭的远程模型 API

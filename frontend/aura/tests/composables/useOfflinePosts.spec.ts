@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
 	OFFLINE_POSTS_CACHE_NAME,
 	OFFLINE_POSTS_STORAGE_KEY,
+	OFFLINE_RUNTIME_CACHE_NAME,
+	clearOfflineRuntimeCache,
 	offlineSaveSupported,
 	readOfflineStorageInfo,
 	useOfflinePosts,
@@ -199,6 +201,7 @@ describe("useOfflinePosts", () => {
 			usage: 2_097_152,
 			quota: 100_000_000,
 			entries: 3,
+			runtimeEntries: 1,
 		});
 
 		Object.defineProperty(navigator, "storage", {
@@ -210,7 +213,24 @@ describe("useOfflinePosts", () => {
 			usage: null,
 			quota: null,
 			entries: null,
+			runtimeEntries: null,
 		});
+	});
+
+	it("clears only the runtime cache and reports failures safely", async () => {
+		const deleteCache = vi.fn(async () => true);
+		Object.defineProperty(window, "caches", {
+			value: { delete: deleteCache },
+			configurable: true,
+		});
+		await expect(clearOfflineRuntimeCache()).resolves.toBe(true);
+		expect(deleteCache).toHaveBeenCalledWith(OFFLINE_RUNTIME_CACHE_NAME);
+
+		deleteCache.mockRejectedValueOnce(new Error("blocked"));
+		await expect(clearOfflineRuntimeCache()).resolves.toBe(false);
+
+		Reflect.deleteProperty(window, "caches");
+		await expect(clearOfflineRuntimeCache()).resolves.toBe(false);
 	});
 
 	it("filters corrupt/duplicate stored metadata and tolerates missing caches", async () => {

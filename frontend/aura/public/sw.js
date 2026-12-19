@@ -36,7 +36,8 @@
  * `tests/sw.spec.ts`, which loads this file with a fake `self`.
  */
 
-/** Runtime offline cache: name + bounded entry count (LRU-ish via key order). */
+/** Runtime offline cache: name + bounded entry count (LRU-ish via key order).
+ *  Must match OFFLINE_RUNTIME_CACHE_NAME in composables/useOfflinePosts.ts. */
 const OFFLINE_CACHE_NAME = "xblog-offline-v1";
 const OFFLINE_CACHE_MAX = 60;
 
