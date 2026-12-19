@@ -30,6 +30,9 @@
       搜索与超时保护，返回 JSON 文本 `{query,total,items}`。
     - `get_post`：`slug`；返回文章元数据 + 原始 Markdown 正文，未知/未发布返回
       `isError: true`。
+    - `get_post_manifest`：`slug`、可选 `version`（≥1，默认最新）；返回已发布文章的签名
+      `publication manifest` 信封 JSON。功能开关关闭、文章未发布/未知或版本不存在时返回
+      `isError: true`。
     - `list_posts`：`language`（`zh`/`en`）、`limit`（1–20，默认 10）、`offset`（0–1000，默认 0）；按发布时间倒序返回公开文章元数据（不含正文），并用 `get_post` 读取正文。
     - `list_series`：返回公开系列标题、slug、描述、URL 与可见文章数。
 - 未知工具和非法参数返回 JSON-RPC `-32602`；未知方法 `-32601`；解析失败
@@ -47,11 +50,11 @@
 `app/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
 slug 标签）：
 
-| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                            |
-| -------------------------------------- | --------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`     |
-| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 三类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                  |
-| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `list_posts` / `list_series` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
+| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                  |
+| -------------------------------------- | --------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`                           |
+| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 三类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                                        |
+| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `get_post_manifest` / `list_posts` / `list_series` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
 
 Grafana 面板 `infra/grafana/xblog-dashboard.json` 新增 Agent surface request rate、p95
 latency 与 MCP tool calls 三块；PromQL 示例：
@@ -75,6 +78,6 @@ sum(rate(xblog_agent_mcp_tool_calls_total[5m])) by (tool, outcome)
 ## 验证
 
 - 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、Markdown 可见性与
-  条件请求、MCP 初始化、工具列表、搜索/读取/分页列表/系列工具、错误处理、batch 与 405。
+  条件请求、MCP 初始化、工具列表、搜索/读取/分页列表/系列工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
 - 前端：`tests/server/agent-surface.spec.ts` 覆盖 `llms.txt`、`/mcp`、
   `/posts/{slug}.md` 代理的 URL、请求头转发、错误状态与 304。

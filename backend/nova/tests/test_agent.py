@@ -77,6 +77,7 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "https://blog.example/rss/feed.json" in body
     assert "https://blog.example/rss/comments.json" in body
     assert "`list_posts`" in body
+    assert "`get_post_manifest`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
     assert response.headers["etag"]
@@ -185,6 +186,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     from app.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    monkeypatch.setattr(settings, "publication_manifest_enabled", False)
     await _add_post(
         db_session,
         slug="agent-post",
@@ -221,7 +223,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
 
     tools = await _mcp(client, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = {tool["name"] for tool in tools.json()["result"]["tools"]}
-    assert names == {"search_posts", "get_post", "list_posts", "list_series"}
+    assert names == {"search_posts", "get_post", "get_post_manifest", "list_posts", "list_series"}
 
     search = await _mcp(
         client,
@@ -273,6 +275,104 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     series_payload = json.loads(series_result.json()["result"]["content"][0]["text"])
     assert series_payload["items"][0]["slug"] == "series-one"
     assert series_payload["items"][0]["post_count"] == 0
+
+    manifest_disabled = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "agent-post"}},
+        },
+    )
+    assert manifest_disabled.json()["result"]["isError"] is True
+    assert "disabled" in manifest_disabled.json()["result"]["content"][0]["text"].lower()
+
+
+async def test_mcp_get_post_manifest_returns_latest_and_specific_version(client, db_session, monkeypatch):
+    import base64
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+    from app.config import settings
+    from app.services import publication_manifest as manifest_service
+
+    raw_key = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    monkeypatch.setattr(settings, "publication_manifest_enabled", True)
+    monkeypatch.setattr(
+        settings, "publication_manifest_private_key", base64.urlsafe_b64encode(raw_key).rstrip(b"=").decode("ascii")
+    )
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    post = await _add_post(db_session, slug="signed-agent", title="Signed Agent", content="# v1 body")
+    await _add_post(db_session, slug="draft-agent", title="Draft Agent", published=False)
+    first, reused = await manifest_service.issue_manifest(db_session, post.id)
+    assert reused is False
+    post.content = "# v2 body"
+    await db_session.flush()
+    second, reused = await manifest_service.issue_manifest(db_session, post.id)
+    assert reused is False
+
+    latest = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "signed-agent"}},
+        },
+    )
+    latest_result = latest.json()["result"]
+    assert latest_result["isError"] is False
+    latest_payload = json.loads(latest_result["content"][0]["text"])
+    assert latest_payload["slug"] == "signed-agent"
+    assert latest_payload["manifest"] == second
+    assert latest_payload["manifest"]["manifest"]["version"] == 2
+
+    version_one = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "signed-agent", "version": 1}},
+        },
+    )
+    version_one_payload = json.loads(version_one.json()["result"]["content"][0]["text"])
+    assert version_one_payload["manifest"] == first
+
+    missing_version = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "signed-agent", "version": 99}},
+        },
+    )
+    assert missing_version.json()["result"]["isError"] is True
+
+    draft = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "draft-agent"}},
+        },
+    )
+    assert draft.json()["result"]["isError"] is True
+
+    bad_version = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "get_post_manifest", "arguments": {"slug": "signed-agent", "version": 0}},
+        },
+    )
+    assert bad_version.json()["error"]["code"] == -32602
 
 
 async def test_mcp_list_posts_respects_visibility_language_and_pagination(client, db_session, monkeypatch):

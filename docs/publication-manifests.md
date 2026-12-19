@@ -161,7 +161,11 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
   is not detectable without an external checkpoint.
 - `GET /api/posts/{slug}/manifests` — newest-first `{post_slug, manifests}`.
 - `GET /api/posts/{slug}/manifests/latest` — latest envelope; `404` when none.
-- `GET /api/posts/{slug}/manifests/{version}` — specific version envelope.
+- `GET /api/posts/{slug}/manifests/{version}` — specific version envelope;
+  `404` when missing.
+- Read-only MCP tool `get_post_manifest` (`slug`, optional `version`) returns the same
+  latest/specific manifest envelope JSON for published posts when the experiment is
+  enabled; disabled/unknown/unpublished/missing-version calls return `isError: true`.
 
 The editor shows a manifest panel when the frontend flag is enabled; it loads
 the current status on open and after saves, showing whether the saved

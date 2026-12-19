@@ -25,6 +25,7 @@ from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
 from app.repositories import series as series_repository
 from app.services import posts as posts_service
+from app.services import publication_manifest as manifest_service
 from app.services import search as search_service
 from app.services.search import _has_cjk
 
@@ -135,7 +136,8 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
-            "MCP tools: `search_posts`, `get_post`, `list_posts`, `list_series`. All content is public and read-only.",
+            "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
+            "`list_series`. All content is public and read-only.",
             "",
         ]
     )
@@ -240,6 +242,18 @@ class GetPostArgs(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+class GetPostManifestArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: Annotated[str, Field(min_length=1, max_length=200)]
+    version: Annotated[int, Field(ge=1)] | None = None
+
+    @field_validator("slug", mode="before")
+    @classmethod
+    def strip_slug(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
 class ListPostsArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -276,6 +290,23 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["slug"],
             "properties": {
                 "slug": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
+        },
+    },
+    {
+        "name": "get_post_manifest",
+        "description": (
+            "Fetch the signed publication manifest (latest by default, or a specific version) "
+            "for a published post. Returns JSON with the manifest envelope; requires the "
+            "publication manifest feature to be enabled."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["slug"],
+            "properties": {
+                "slug": {"type": "string", "minLength": 1, "maxLength": 200},
+                "version": {"type": "integer", "minimum": 1},
             },
         },
     },
@@ -387,6 +418,15 @@ async def _tool_get_post(db: AsyncSession, args: GetPostArgs) -> dict[str, Any]:
     return _mcp_text_result("\n".join(header))
 
 
+async def _tool_get_post_manifest(db: AsyncSession, args: GetPostManifestArgs) -> dict[str, Any]:
+    try:
+        envelope = await manifest_service.get_public_manifest(db, args.slug, args.version)
+    except manifest_service.PublicationManifestError as exc:
+        return _mcp_text_result(exc.detail, is_error=True)
+    payload = {"slug": args.slug, "manifest": envelope}
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
 async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, Any]:
     await posts_service.maybe_notify_due_scheduled_posts(db)
     posts, total = await posts_service.get_posts(
@@ -433,6 +473,12 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "get_post":
             parsed = cast(GetPostArgs, await _validate_tool_args(GetPostArgs, arguments))
             return await _tool_get_post(db, parsed), None
+        if name == "get_post_manifest":
+            parsed = cast(
+                GetPostManifestArgs,
+                await _validate_tool_args(GetPostManifestArgs, arguments),
+            )
+            return await _tool_get_post_manifest(db, parsed), None
         if name == "list_posts":
             parsed = cast(ListPostsArgs, await _validate_tool_args(ListPostsArgs, arguments))
             return await _tool_list_posts(db, parsed), None
@@ -470,7 +516,8 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "serverInfo": {"name": "x-blog", "version": "0.5.1"},
                 "instructions": (
                     "Public read-only access to X-Blog. Use list_posts or search_posts "
-                    "to discover posts and get_post for the Markdown body; all posts are "
+                    "to discover posts, get_post for the Markdown body, and "
+                    "get_post_manifest for signed publication manifests; all posts are "
                     "published, public content."
                 ),
             },
