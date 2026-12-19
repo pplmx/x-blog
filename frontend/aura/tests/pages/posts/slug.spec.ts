@@ -123,6 +123,8 @@ async function mountPostPage({
 	siteInfo = { default_post_language: "zh" },
 	webmentionEnabled = false,
 	webmentions = [],
+	publicationManifestEnabled = false,
+	publicationManifest = null,
 	$fetchImpl,
 	attachToDoc = false,
 	useHeadImpl = vi.fn(),
@@ -140,6 +142,8 @@ async function mountPostPage({
 	siteInfo?: { default_post_language: string } | null;
 	webmentionEnabled?: boolean;
 	webmentions?: Array<Record<string, unknown>>;
+	publicationManifestEnabled?: boolean;
+	publicationManifest?: Record<string, unknown> | null;
 	/** Override the global $fetch mock (e.g. to serve a saved resume position). */
 	$fetchImpl?: (url: string, opts?: Record<string, unknown>) => Promise<unknown>;
 	/** Attach to document.body so document.getElementById resolves rendered nodes
@@ -152,6 +156,7 @@ async function mountPostPage({
 		public: {
 			apiUrl: "http://localhost:18888",
 			webmentionEnabled: webmentionEnabled ? "1" : "",
+			publicationManifestEnabled: publicationManifestEnabled ? "1" : "",
 		},
 	}));
 
@@ -206,6 +211,14 @@ async function mountPostPage({
 					data: ref({ items: webmentions, total: webmentions.length }),
 					pending: ref(false),
 					error: ref(null),
+					refresh: vi.fn(),
+				};
+			}
+			if (typeof url === "string" && url.includes("/manifests/latest")) {
+				return {
+					data: ref(publicationManifest),
+					pending: ref(false),
+					error: ref(publicationManifest ? null : { statusCode: 404 }),
 					refresh: vi.fn(),
 				};
 			}
@@ -2538,6 +2551,59 @@ describe("Post Detail Page", () => {
 				wrapper.findAll("a").some((a) => a.attributes("href") === "/posts/test-article-post-en"),
 			).toBe(false);
 			expect(wrapper.text()).not.toContain("English");
+		});
+	});
+
+	describe("Publication manifest proof", () => {
+		const manifestEnvelope = {
+			schema_version: "xblog.publication-manifest-envelope.v1",
+			manifest: {
+				version: 2,
+				signed_at: "2026-12-19T12:00:00Z",
+				key_id: "ed25519:0123456789abcdef",
+				publication_sha256: "b".repeat(64),
+			},
+			canonical_sha256: "a".repeat(64),
+			signature: {
+				algorithm: "Ed25519",
+				key_id: "ed25519:0123456789abcdef",
+				value: "c".repeat(88),
+			},
+		};
+
+		it("renders the signed release metadata and proof links when enabled", async () => {
+			const wrapper = await mountPostPage({
+				publicationManifestEnabled: true,
+				publicationManifest: manifestEnvelope,
+			});
+			const section = wrapper.find('[data-testid="post-publication-manifest"]');
+			expect(section.exists()).toBe(true);
+			expect(section.text()).toContain("已签名发布版本");
+			expect(section.text()).toContain("版本 v2");
+			expect(section.text()).toContain("2026年12月19日");
+			expect(section.text()).toContain("ed25519:0123456789abcdef");
+			expect(section.text()).toContain("aaaaaaaaaaaa…");
+			expect(section.text()).toContain("公开字段与正文哈希由本站 Ed25519 密钥签名");
+
+			const jsonLink = wrapper.find('[data-testid="public-manifest-json"]');
+			expect(jsonLink.attributes("href")).toBe("/api/posts/test-article-post/manifests/latest");
+			expect(jsonLink.attributes("target")).toBe("_blank");
+			expect(jsonLink.attributes("rel")).toBe("noopener noreferrer");
+			const bundleLink = wrapper.find('[data-testid="public-manifest-bundle"]');
+			expect(bundleLink.attributes("href")).toBe("/api/publication-manifests/bundle");
+		});
+
+		it("hides the section when disabled or no manifest exists", async () => {
+			const disabled = await mountPostPage({
+				publicationManifestEnabled: false,
+				publicationManifest: manifestEnvelope,
+			});
+			expect(disabled.find('[data-testid="post-publication-manifest"]').exists()).toBe(false);
+			const unsigned = await mountPostPage({
+				publicationManifestEnabled: true,
+				publicationManifest: null,
+			});
+			expect(unsigned.find('[data-testid="post-publication-manifest"]').exists()).toBe(false);
 		});
 	});
 

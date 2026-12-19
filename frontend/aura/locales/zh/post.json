@@ -3,6 +3,15 @@
 		"notFound": "文章不存在",
 		"related": "相关文章",
 		"webmentions": "外站提及",
+		"manifest": {
+			"title": "已签名发布版本",
+			"version": "版本 v{version}",
+			"signedAt": "签名于 {date}",
+			"canonicalHash": "规范化 SHA-256",
+			"hint": "公开字段与正文哈希由本站 Ed25519 密钥签名，可下载离线验签包独立核验。",
+			"json": "Manifest JSON",
+			"bundle": "离线验签包"
+		},
 		"commentsClosed": "这篇文章的评论已关闭。",
 		"followAuthor": "关注",
 		"followingAuthor": "已关注",

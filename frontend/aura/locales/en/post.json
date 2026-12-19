@@ -3,6 +3,15 @@
 		"notFound": "Post not found",
 		"related": "Related Posts",
 		"webmentions": "Webmentions",
+		"manifest": {
+			"title": "Signed publication",
+			"version": "Version {version}",
+			"signedAt": "Signed {date}",
+			"canonicalHash": "Canonical SHA-256",
+			"hint": "Public fields and content hash are signed with this site's Ed25519 key; download the proof bundle to verify offline.",
+			"json": "Manifest JSON",
+			"bundle": "Proof bundle"
+		},
 		"commentsClosed": "Comments are closed on this post.",
 		"followAuthor": "Follow",
 		"followingAuthor": "Following",

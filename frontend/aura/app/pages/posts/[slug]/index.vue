@@ -13,9 +13,10 @@ import {
 	useRelatedPosts,
 } from "~~/api/public/posts";
 import { usePostWebmentions } from "~~/api/public/webmentions";
+import { useLatestPostManifest } from "~~/api/public/manifests";
 import { useSeriesBySlug } from "~~/api/public/series";
 import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
 import { markdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReadingDensity } from "~~/composables/useReadingDensity";
@@ -123,6 +124,35 @@ function webmentionSourceHost(url: string): string {
 	} catch {
 		return url;
 	}
+}
+
+const publicationManifestEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
+);
+const publicationManifestState = publicationManifestEnabled
+	? await useLatestPostManifest(() => post.value?.slug ?? null)
+	: null;
+const publicationManifestPending = computed(() => publicationManifestState?.pending.value ?? false);
+const publicationManifestView = computed(() => {
+	const state = publicationManifestState;
+	if (!state || publicationManifestPending.value || state.error.value) return null;
+	const envelope = state.data.value;
+	if (!envelope) return null;
+	const manifest = envelope.manifest as Record<string, unknown>;
+	return {
+		version: typeof manifest.version === "number" ? manifest.version : null,
+		signedAt: typeof manifest.signed_at === "string" ? manifest.signed_at : "",
+		keyId: typeof manifest.key_id === "string" ? manifest.key_id : "",
+		canonicalSha256: envelope.canonical_sha256,
+	};
+});
+const publicationManifestSignedDate = computed(() =>
+	publicationManifestView.value?.signedAt
+		? formatPostDate(publicationManifestView.value.signedAt, locale.value)
+		: "",
+);
+function shortHash(value: string): string {
+	return value.length <= 16 ? value : `${value.slice(0, 12)}…`;
 }
 
 // Reader passage highlights: select-to-save
@@ -1313,6 +1343,68 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							</a>
 						</li>
 					</ul>
+				</section>
+
+				<!-- Latest signed publication manifest (default-off experiment).
+             Renders only when the frontend flag is enabled and the post has
+             a signed version; hidden while an SPA refetch is pending. -->
+				<section
+					v-if="publicationManifestEnabled && publicationManifestView"
+					data-testid="post-publication-manifest"
+					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
+				>
+					<div class="flex flex-wrap items-start justify-between gap-4">
+						<div class="min-w-0">
+							<h2
+								class="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2"
+							>
+								<Icon icon="lucide:badge-check" class="w-5 h-5 text-emerald-500" />
+								{{ t("post.manifest.title") }}
+							</h2>
+							<p class="mt-2 text-sm text-gray-600 dark:text-gray-400 flex flex-wrap gap-x-2">
+								<span v-if="publicationManifestView.version != null">
+									{{ t("post.manifest.version", { version: publicationManifestView.version }) }}
+								</span>
+								<span v-if="publicationManifestSignedDate">
+									{{ t("post.manifest.signedAt", { date: publicationManifestSignedDate }) }}
+								</span>
+								<span v-if="publicationManifestView.keyId">{{
+									publicationManifestView.keyId
+								}}</span>
+							</p>
+							<p class="mt-1 text-xs text-gray-500 dark:text-gray-400 font-mono break-all">
+								{{ t("post.manifest.canonicalHash") }}:
+								<span :title="publicationManifestView.canonicalSha256">
+									{{ shortHash(publicationManifestView.canonicalSha256) }}
+								</span>
+							</p>
+							<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+								{{ t("post.manifest.hint") }}
+							</p>
+						</div>
+						<div class="flex flex-wrap items-center gap-2 shrink-0">
+							<a
+								:href="`/api/posts/${encodeURIComponent(post.slug)}/manifests/latest`"
+								target="_blank"
+								rel="noopener noreferrer"
+								data-testid="public-manifest-json"
+								class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-4 py-2 text-xs font-medium text-gray-600 hover:border-emerald-200 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-emerald-800 dark:hover:text-emerald-400 transition-colors"
+							>
+								<Icon icon="lucide:file-json" class="w-3.5 h-3.5" />
+								{{ t("post.manifest.json") }}
+							</a>
+							<a
+								href="/api/publication-manifests/bundle"
+								target="_blank"
+								rel="noopener noreferrer"
+								data-testid="public-manifest-bundle"
+								class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-4 py-2 text-xs font-medium text-gray-600 hover:border-emerald-200 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-emerald-800 dark:hover:text-emerald-400 transition-colors"
+							>
+								<Icon icon="lucide:package" class="w-3.5 h-3.5" />
+								{{ t("post.manifest.bundle") }}
+							</a>
+						</div>
+					</div>
 				</section>
 
 				<!-- More from this author: the person-shaped discovery strip.

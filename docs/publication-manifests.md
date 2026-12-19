@@ -30,7 +30,7 @@ public fields listed below and hashes are returned.
 | ------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PUBLICATION_MANIFEST_ENABLED`             | `false`   | Enables manifest routes and signing when true. Disabled routes return `404`.                                                                                                                                                                               |
 | `PUBLICATION_MANIFEST_PRIVATE_KEY`         | unset     | Raw 32-byte Ed25519 private key as unpadded base64url. Required for issuance; missing/invalid returns `503` for admin issuance, while public verification endpoints still work with historical keys. Server-side only; never returned, logged, or audited. |
-| `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED` | empty/off | Shows the **签发版本 Manifest / Issue version manifest** panel in the post editor; pair with backend `PUBLICATION_MANIFEST_ENABLED`.                                                                                                                       |
+| `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED` | empty/off | Shows the editor manifest panel, admin ledger navigation, and public post signed-release section; pair with backend `PUBLICATION_MANIFEST_ENABLED`.                                                                                                        |
 
 Generate a key once (store only in the untracked backend `.env` or secret
 manager):
@@ -183,6 +183,13 @@ public. Issuing flushes unsaved edits through the normal autosave gate before
 signing and shows the version, canonical hash, reused/issued state, and public
 link. Signing is explicit; publishing/editing
 does not automatically sign or alter existing manifests.
+
+When the same frontend flag is enabled and a post has at least one manifest,
+its public page renders a server-side signed-release section showing the
+latest version, signed date, key id, canonical SHA-256, and links to the
+latest manifest JSON and proof bundle. Posts without manifests (or backend
+routes returning 404) hide the section without surfacing an error, and a
+disabled flag makes no request or markup.
 
 ## Local signed publication ledger (self-managed, offline)
 
