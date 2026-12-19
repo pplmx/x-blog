@@ -121,3 +121,67 @@ rows or duplicate slugs never appear as links.
 Backend coverage lives in `tests/test_pages.py`, `tests/test_rss.py`, and
 `tests/test_search_language.py`; frontend coverage lives in the page detail,
 footer, SEO composable, and public pages API specs.
+
+## AI translation drafts (default off, remote API)
+
+The editor can optionally generate a counterpart draft with a remote
+OpenAI-compatible Chat Completions API. There is no self-hosted model runtime
+and no local model deployment; the backend only makes an outbound HTTPS request
+to the operator-configured API when an admin explicitly clicks the action.
+
+### Configuration
+
+Backend env (all default off/unset; `AI_TRANSLATION_ENABLED=false` keeps the
+route returning 404 and the editor hides the button when the frontend flag is
+unset):
+
+- `AI_TRANSLATION_ENABLED` — master switch (default `false`).
+- `AI_TRANSLATION_API_URL` — full remote Chat Completions endpoint URL; must be
+  `https://` without embedded credentials (default
+  `https://api.openai.com/v1/chat/completions`).
+- `AI_TRANSLATION_API_KEY` — provider key, stored server-side only; never sent
+  to the frontend, logged, or stored in audit metadata.
+- `AI_TRANSLATION_MODEL` — provider model id; required when enabled.
+- `AI_TRANSLATION_TIMEOUT_SECONDS` — request timeout (default `60`, capped at
+  180).
+- `AI_TRANSLATION_MAX_INPUT_CHARS` — source title+excerpt+content cap (default
+  `30_000`).
+- `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for the draft endpoint
+  (default `10`).
+- Frontend pairing: `NUXT_PUBLIC_AI_TRANSLATION_ENABLED=true` shows the
+  “生成 … AI 翻译草稿” action in the editor's Translations panel. The flag is
+  read at runtime and defaults off.
+
+### Flow and human-review rule
+
+1. An editor/admin opens a post and clicks **生成 AI 翻译草稿** (explicit button;
+   a confirmation dialog explains that the current post's title, excerpt, and
+   content will be sent to the configured model API).
+2. Unsaved edits are flushed first (same autosave gate as creating a manual
+   translation draft).
+3. `POST /api/admin/posts/{post_id}/translations/ai-draft` with
+   `{"language": "zh"|"en"}` (defaults to the opposite content language) calls
+   the remote API with a system prompt requiring a strict JSON object
+   `{title, excerpt, content}`. Only title, excerpt, and content are sent; no
+   credentials, taxonomy, or author data are included.
+4. The endpoint validates the assistant JSON, bounds title (200), excerpt
+   (500), and content (200,000 chars) plus the 2 MB provider response, and
+   creates a **normal unpublished draft** in the source post's translation
+   group (slug derived with `unique_translation_slug`, taxonomy/cover/series
+   copied, `published=false`, `publish_at=null`). AI never publishes; the editor
+   opens the draft for human editing and later publishes through the normal
+   review flow.
+5. Every successful generation writes admin audit action
+   `ai_translation.generate` with source/draft post ids, target language, and
+   model id (no API key or prompt/body text).
+
+Errors: disabled → 404; missing API key/model or non-HTTPS endpoint → 503;
+same-language target, missing source, empty/oversized input → 422; provider
+HTTP/transport failure or invalid response → 502 with a safe message (upstream
+response bodies and keys are never returned or logged). Failed generations
+create no draft.
+
+Coverage: backend `tests/test_ai_translation.py` (parser, HTTP request/headers,
+credential non-leakage, config guards, draft/audit creation, validation and
+provider failures); frontend API/page tests cover hidden-when-off, confirmation
+cancel/accept, navigation to the new draft, and error display.

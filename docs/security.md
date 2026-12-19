@@ -88,6 +88,8 @@ form-action 'self'
 与安全边界见 [passkeys.md](./passkeys.md)。公开的 `llms.txt`、Markdown 文章与只读
 MCP 接口的边界见 [agent-surface.md](./agent-surface.md)。默认关闭的 Webmention 接收端点及其
 SSRF 防护、来源验证、审核队列与显式出站发送端见 [webmentions.md](./webmentions.md)。
+默认关闭的 AI 翻译草稿仅通过管理员显式确认调用远程 HTTPS 模型 API，API key 只存后端且
+不写日志/审计元数据，生成内容只落为未发布草稿，详见 [translations.md](./translations.md)。
 
 ## 管理员审计日志
 

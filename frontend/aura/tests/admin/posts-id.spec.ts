@@ -44,6 +44,7 @@ const {
 	mockFetchAdminPost,
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
+	mockCreateAITranslationDraft,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
 	mockLinkPostTranslation,
@@ -69,6 +70,7 @@ const {
 	mockFetchAdminPost: vi.fn(),
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
+	mockCreateAITranslationDraft: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
 	mockLinkPostTranslation: vi.fn(),
@@ -102,6 +104,7 @@ vi.mock("~~/api/admin/push", () => ({
 vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
+	createAITranslationDraft: mockCreateAITranslationDraft,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
 	linkPostTranslation: mockLinkPostTranslation,
@@ -130,8 +133,12 @@ vi.mock("~~/api/admin/users", () => ({
 	useCurrentAdmin: mockCurrentAdmin,
 }));
 
+const runtimeFeatureFlags = vi.hoisted(() => ({ aiTranslationEnabled: "1" }));
 vi.stubGlobal("useRuntimeConfig", () => ({
-	public: { apiUrl: "http://localhost:18888" },
+	public: {
+		apiUrl: "http://localhost:18888",
+		aiTranslationEnabled: runtimeFeatureFlags.aiTranslationEnabled,
+	},
 }));
 vi.stubGlobal("useHead", vi.fn());
 vi.stubGlobal("definePageMeta", vi.fn());
@@ -247,6 +254,7 @@ function setupMocks() {
 	});
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
+	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
 	mockLinkPostTranslation.mockResolvedValue({
 		translation_group_key: "group-key",
 		translations: [
@@ -467,6 +475,114 @@ describe("Admin Post Editor Page", () => {
 				for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
 				vi.useRealTimers();
 			}
+		});
+
+		it("generates an AI translation draft after confirmation and navigates to it", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const confirmMock = vi.fn(() => true);
+			vi.stubGlobal("confirm", confirmMock);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			const button = wrapper.find('[data-testid="create-ai-translation"]');
+			expect(button.exists()).toBe(true);
+			expect(button.text()).toContain("生成English AI 翻译草稿");
+			expect(wrapper.text()).toContain("AI 只生成未发布草稿");
+
+			await button.trigger("click");
+			await flushPromises();
+
+			expect(confirmMock).toHaveBeenCalledTimes(1);
+			expect(confirmMock.mock.calls[0]?.[0]).toContain("人工审核");
+			expect(mockCreateAITranslationDraft).toHaveBeenCalledWith(1, "en");
+			expect(navigateTo).toHaveBeenCalledWith("/admin/posts/11");
+		});
+
+		it("does not call the AI endpoint when confirmation is cancelled", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => false),
+			);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="create-ai-translation"]').trigger("click");
+			await flushPromises();
+			expect(mockCreateAITranslationDraft).not.toHaveBeenCalled();
+			expect(navigateTo).not.toHaveBeenCalled();
+		});
+
+		it("hides the AI translation action when the runtime flag is off", async () => {
+			runtimeFeatureFlags.aiTranslationEnabled = "";
+			try {
+				mockFetchAdminPost.mockReturnValue({
+					data: ref({
+						...mockExistingPost,
+						language: "zh",
+						translation_group_key: null,
+						translations: [],
+					}),
+					pending: ref(false),
+					error: ref(null),
+					refresh: vi.fn(),
+				});
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				expect(wrapper.find('[data-testid="create-ai-translation"]').exists()).toBe(false);
+				expect(wrapper.text()).not.toContain("AI 只生成未发布草稿");
+			} finally {
+				runtimeFeatureFlags.aiTranslationEnabled = "1";
+			}
+		});
+
+		it("shows the backend error when AI draft generation fails", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					language: "zh",
+					translation_group_key: null,
+					translations: [],
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => true),
+			);
+			mockCreateAITranslationDraft.mockRejectedValueOnce({
+				data: { error: { message: "AI provider request failed" } },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="create-ai-translation"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[role="alert"]').text()).toContain("AI provider request failed");
+			expect(navigateTo).not.toHaveBeenCalled();
 		});
 
 		it("shows the backend error when linking fails", async () => {

@@ -91,6 +91,9 @@
 				"approve": "Approved Webmention",
 				"reject": "Rejected Webmention",
 				"send": "Sent Webmention"
+			},
+			"ai_translation": {
+				"generate": "Generated AI translation draft"
 			}
 		}
 	}

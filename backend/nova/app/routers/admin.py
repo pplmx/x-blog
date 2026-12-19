@@ -15,11 +15,12 @@ from sqlalchemy.orm import joinedload
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
 from app.comment_blocklist import normalize_block_rule_value
-from app.config import ContentLanguage, default_content_language
+from app.config import ContentLanguage, default_content_language, settings
 from app.database import get_db
 from app.exceptions import AppException
 from app.image_validation import MAX_SIZE
 from app.limiter import (
+    RATE_LIMIT_AI,
     RATE_LIMIT_AUTH,
     RATE_LIMIT_EXPORT,
     RATE_LIMIT_PREVIEW_MINT,
@@ -53,6 +54,7 @@ from app.schemas import (
     UploadImageMetadata,
 )
 from app.services import admin as admin_service
+from app.services import ai_translation as ai_translation_service
 from app.services import audit as audit_service
 from app.services import comment_blocklist as comment_blocklist_service
 from app.services import markdown_export, markdown_import
@@ -1271,6 +1273,78 @@ async def admin_create_translation_draft(
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": post.id, "language": post.language}
+
+
+@router.post(
+    "/posts/{post_id}/translations/ai-draft",
+    response_model=AdminPostIdResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(f"{RATE_LIMIT_AI}/minute")
+async def admin_create_ai_translation_draft(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    body: CreateTranslationDraftRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Create an unpublished AI-translated draft through the configured remote API.
+
+    Human review is required: the endpoint never publishes, sends only the
+    source post title/excerpt/content, and creates a normal draft in the
+    source post's translation group. Provider credentials stay server-side.
+    """
+    if not settings.ai_translation_enabled:
+        raise HTTPException(status_code=404, detail="AI translation is disabled")
+    source = await posts_service.get_post(db, post_id)
+    if not source:
+        raise HTTPException(status_code=422, detail="Source post not found")
+    target_language = body.language or ("en" if source.language == "zh" else "zh")
+    if target_language == source.language:
+        raise HTTPException(
+            status_code=422,
+            detail="A translation must use a different content language than its source",
+        )
+    try:
+        draft = await ai_translation_service.generate_translation_draft(source, target_language)
+    except ai_translation_service.AITranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail) from e
+    slug = await translations_service.unique_translation_slug(db, source.slug, target_language)
+    payload = PostCreate(
+        title=draft.title,
+        slug=slug,
+        language=target_language,
+        content=draft.content,
+        excerpt=draft.excerpt,
+        published=False,
+        pinned=False,
+        publish_at=None,
+        category_id=source.category_id,
+        series_id=source.series_id,
+        series_order=source.series_order,
+        cover_image=source.cover_image or None,
+        tags=[tag.name for tag in source.tags],
+        translation_of_id=source.id,
+    )
+    try:
+        post = await admin_service.create_post(db, payload, author_id=source.author_id or current_user.id)
+    except translations_service.TranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_AI_TRANSLATION_GENERATE,
+        f"post {post.slug} (#{post.id}) from post {source.slug} (#{source.id})",
+        {
+            "source_post_id": source.id,
+            "draft_post_id": post.id,
+            "target_language": target_language,
+            "model": settings.ai_translation_model.strip(),
+        },
+    )
     return {"id": post.id, "language": post.language}
 
 

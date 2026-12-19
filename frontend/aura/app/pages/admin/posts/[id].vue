@@ -13,6 +13,7 @@ import type {
 } from "~~/api/admin/posts";
 import {
 	createAdminPost,
+	createAITranslationDraft,
 	createPostPreviewLink,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -38,6 +39,7 @@ import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { parseApiDate } from "~~/composables/apiDate";
+import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
 	readOfflinePostDraft,
@@ -49,6 +51,9 @@ definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 const { data: siteInfo } = await useSiteInfo();
+const aiTranslationEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).aiTranslationEnabled,
+);
 const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
 );
@@ -146,6 +151,7 @@ const previewLinksBusy = ref(false);
 const translations = ref<AdminPostTranslationItem[]>([]);
 const translationGroupKey = ref<string | null>(null);
 const translationBusy = ref(false);
+const aiTranslationPending = ref(false);
 const translationError = ref<string | null>(null);
 const linkTranslationSlug = ref("");
 
@@ -201,28 +207,59 @@ async function unlinkTranslationAction() {
 	}
 }
 
+async function ensureSavedForTranslation(): Promise<boolean> {
+	if (isDirty.value) {
+		await waitForAutosaveIdle();
+		if (isDirty.value) {
+			await runAutosave();
+		}
+		if (isDirty.value) {
+			translationError.value = t("admin.postEdit.translationSaveFirst");
+			return false;
+		}
+	}
+	return true;
+}
+
 async function createTranslationAction() {
 	const id = currentPostId.value;
 	if (!id || translationBusy.value || hasTargetTranslation.value) return;
 	translationBusy.value = true;
 	translationError.value = null;
 	try {
-		if (isDirty.value) {
-			await waitForAutosaveIdle();
-			if (isDirty.value) {
-				await runAutosave();
-			}
-			if (isDirty.value) {
-				translationError.value = t("admin.postEdit.translationSaveFirst");
-				return;
-			}
-		}
+		if (!(await ensureSavedForTranslation())) return;
 		const created = await createTranslationDraft(id, targetTranslationLanguage.value);
 		await navigateTo(`/admin/posts/${created.id}`);
 	} catch (err) {
 		translationError.value = apiErrorMessage(err, t("admin.postEdit.createTranslationFailed"));
 	} finally {
 		translationBusy.value = false;
+	}
+}
+
+async function createAITranslationAction() {
+	const id = currentPostId.value;
+	if (!id || translationBusy.value || hasTargetTranslation.value || !aiTranslationEnabled) return;
+	const targetLanguageLabel = translationLanguageLabel(targetTranslationLanguage.value);
+	if (typeof window !== "undefined" && typeof window.confirm === "function") {
+		if (
+			!window.confirm(t("admin.postEdit.aiTranslationConfirm", { language: targetLanguageLabel }))
+		) {
+			return;
+		}
+	}
+	translationBusy.value = true;
+	aiTranslationPending.value = true;
+	translationError.value = null;
+	try {
+		if (!(await ensureSavedForTranslation())) return;
+		const created = await createAITranslationDraft(id, targetTranslationLanguage.value);
+		await navigateTo(`/admin/posts/${created.id}`);
+	} catch (err) {
+		translationError.value = apiErrorMessage(err, t("admin.postEdit.createAiTranslationFailed"));
+	} finally {
+		translationBusy.value = false;
+		aiTranslationPending.value = false;
 	}
 }
 
@@ -2861,7 +2898,7 @@ function handleFileInput(e: Event) {
 					{{ t("admin.postEdit.linkTranslation") }}
 				</button>
 			</div>
-			<div v-if="!hasTargetTranslation" class="mt-3">
+			<div v-if="!hasTargetTranslation" class="mt-3 flex flex-wrap items-center gap-2">
 				<button
 					type="button"
 					:disabled="translationBusy"
@@ -2874,7 +2911,29 @@ function handleFileInput(e: Event) {
 						})
 					}}
 				</button>
+				<button
+					v-if="aiTranslationEnabled"
+					type="button"
+					data-testid="create-ai-translation"
+					:disabled="translationBusy"
+					class="px-4 py-2 text-sm font-medium rounded-xl border border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 disabled:opacity-50"
+					@click="createAITranslationAction"
+				>
+					{{
+						aiTranslationPending
+							? t("admin.postEdit.creatingAiTranslation")
+							: t("admin.postEdit.createAiTranslation", {
+									language: translationLanguageLabel(targetTranslationLanguage),
+								})
+					}}
+				</button>
 			</div>
+			<p
+				v-if="aiTranslationEnabled && !hasTargetTranslation"
+				class="mt-2 text-xs text-gray-500 dark:text-gray-400"
+			>
+				{{ t("admin.postEdit.aiTranslationHint") }}
+			</p>
 			<p v-if="translationError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
 				{{ translationError }}
 			</p>

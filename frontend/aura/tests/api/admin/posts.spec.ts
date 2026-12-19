@@ -5,6 +5,7 @@ import {
 	batchUpdateAdminPostStatus,
 	batchUpdateAdminPostTaxonomy,
 	createAdminPost,
+	createAITranslationDraft,
 	createPostPreviewLink,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -238,6 +239,7 @@ describe("admin post command", () => {
 
 	it("creates, links, and unlinks translations with admin calls", async () => {
 		await createTranslationDraft(42, "en");
+		await createAITranslationDraft(42, "en");
 		await linkPostTranslation(42, "english-slug");
 		await linkPostTranslation(42, 7);
 		await unlinkPostTranslation(42);
@@ -245,12 +247,19 @@ describe("admin post command", () => {
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/translations/new");
 		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.body).toEqual({ language: "en" });
-		expect(commandCalls[1].path).toBe("/api/admin/posts/42/translations");
-		expect(commandCalls[1].options.body).toEqual({ target_slug: "english-slug" });
-		expect(commandCalls[2].options.body).toEqual({ target_post_id: 7 });
-		expect(commandCalls[3].path).toBe("/api/admin/posts/42/translations");
-		expect(commandCalls[3].options.method).toBe("DELETE");
-		expect(commandCalls[3].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[1].path).toBe("/api/admin/posts/42/translations/ai-draft");
+		expect(commandCalls[1].options.method).toBe("POST");
+		expect(commandCalls[1].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+		expect(commandCalls[1].options.body).toEqual({ language: "en" });
+		expect(commandCalls[2].path).toBe("/api/admin/posts/42/translations");
+		expect(commandCalls[2].options.body).toEqual({ target_slug: "english-slug" });
+		expect(commandCalls[3].options.body).toEqual({ target_post_id: 7 });
+		expect(commandCalls[4].path).toBe("/api/admin/posts/42/translations");
+		expect(commandCalls[4].options.method).toBe("DELETE");
+		expect(commandCalls[4].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
 	it("creates a preview link with an admin POST", async () => {

@@ -75,6 +75,14 @@ class Settings(BaseSettings):
     webmention_enabled: bool = False
     # Default-off outbound Webmention sender (explicit admin trigger only).
     webmention_outbox_enabled: bool = False
+    # Default-off AI translation draft generation through a remote
+    # OpenAI-compatible chat-completions API. No self-hosted model runtime.
+    ai_translation_enabled: bool = False
+    ai_translation_api_url: str = "https://api.openai.com/v1/chat/completions"
+    ai_translation_api_key: str | None = None
+    ai_translation_model: str = ""
+    ai_translation_timeout_seconds: float = 60.0
+    ai_translation_max_input_chars: int = 30_000
     # Bound a public search request; broad 2-char terms can otherwise occupy a
     # worker for seconds while the client has already disconnected.
     search_timeout_seconds: float = 8.0

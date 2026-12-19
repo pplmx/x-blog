@@ -20,6 +20,7 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 - Markdown posts with code highlighting, Mermaid diagrams, and KaTeX math
 - Tags, categories, **series** (ordered multi-part), pinned posts, and a static-pages CMS
 - **Bilingual publishing** — per-post content language (`zh`/`en`), translation pairing with a published-language switcher, language-aware browsing/search/comments/RSS/Atom, and `hreflang` / Open Graph locale / sitemap language metadata
+- **Optional AI translation drafts** — default-off, remote OpenAI-compatible model API, explicit confirmation, unpublished drafts for human review
 - **Content operations** — shareable draft preview links, portable Markdown export/import with frontmatter v2, and bulk post publish/draft or taxonomy editing
 - Editorial calendar with scheduled publishing and exactly-once fan-out; one-click duplicate-post seeding; per-post comment control
 - Slug-change **301 redirects**, so re-slugging never orphans an old URL

@@ -89,6 +89,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 - **Valkey**：compose 默认启动 `valkey` 服务，提供跨 worker 限流桶、L2 缓存与缓存失效广播。设置 `VALKEY_URL` 启用；不可用时回退到进程内状态（多 worker 下各自持有副本）。`VALKEY_RECONNECT_SECONDS` 控制重连间隔。
 - **Web Push**：生成 VAPID 密钥对（P-256 ES256）填入 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`。未配置时 `/api/push/*` 返回 503，前端隐藏订阅按钮。生成命令见 `backend/nova/.env.example` 相关说明。
 - **Webmention（可选，默认关闭）**：接收设 `WEBMENTION_ENABLED=true` 并配对前端 `NUXT_PUBLIC_WEBMENTION_ENABLED=true`；出站发送另设 `WEBMENTION_OUTBOX_ENABLED=true` 与 `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true`；边界见 [webmentions.md](./webmentions.md)。
+- **AI 翻译草稿（可选，默认关闭）**：使用远程 OpenAI 兼容模型 API（不自托管模型），设置 `AI_TRANSLATION_ENABLED=true`、`AI_TRANSLATION_API_URL=https://.../chat/completions`、`AI_TRANSLATION_API_KEY`、`AI_TRANSLATION_MODEL`，并配对前端 `NUXT_PUBLIC_AI_TRANSLATION_ENABLED=true`；仅管理员显式确认后发送标题/摘要/正文并创建未发布草稿供人工审核，详见 [translations.md](./translations.md)。
 - **邮件**：设置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`。未配置时邮件 fail-closed。`worker` 服务运行 Procrastinate（PostgreSQL only），每分钟 sweep 定时文章，并在周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选；可用 `SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` 覆盖。升级已有数据库时，迁移 `f1c59affd4eb` 与 worker 启动会自动把已到期历史文章标记为已通知，避免补发。
 - **手动触发/预览**：`just worker`；`uv run python -m app.digest_cli send-weekly [--dry-run]`；或管理员 `POST /api/admin/digests/send-weekly?dry_run=true`。没有 worker 时公开读路径仍有 fire-on-read 定时文章 sweep（每次最多 `SCHEDULED_POST_READ_FANOUT_LIMIT` 篇）。
 - **本地 Valkey 集成测试**：`just valkey` + `just test-valkey`。

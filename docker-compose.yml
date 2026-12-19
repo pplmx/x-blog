@@ -68,6 +68,14 @@ services:
       RATE_LIMIT_WEBMENTION_PER_MINUTE: ${RATE_LIMIT_WEBMENTION_PER_MINUTE:-10}
       WEBMENTION_ENABLED: ${WEBMENTION_ENABLED:-false}
       WEBMENTION_OUTBOX_ENABLED: ${WEBMENTION_OUTBOX_ENABLED:-false}
+      # Default-off AI translation drafts via a remote OpenAI-compatible API.
+      AI_TRANSLATION_ENABLED: ${AI_TRANSLATION_ENABLED:-false}
+      AI_TRANSLATION_API_URL: ${AI_TRANSLATION_API_URL:-https://api.openai.com/v1/chat/completions}
+      AI_TRANSLATION_API_KEY: ${AI_TRANSLATION_API_KEY:-}
+      AI_TRANSLATION_MODEL: ${AI_TRANSLATION_MODEL:-}
+      AI_TRANSLATION_TIMEOUT_SECONDS: ${AI_TRANSLATION_TIMEOUT_SECONDS:-60}
+      AI_TRANSLATION_MAX_INPUT_CHARS: ${AI_TRANSLATION_MAX_INPUT_CHARS:-30000}
+      RATE_LIMIT_AI_PER_MINUTE: ${RATE_LIMIT_AI_PER_MINUTE:-10}
       # The backend port is published on loopback only (see ports above), so
       # trusting the local Caddy/Nuxt proxy is safe: an external client cannot
       # reach 18888 to forge X-Forwarded-For. If BACKEND_BIND is widened, set
@@ -201,6 +209,8 @@ services:
       # Pair with backend WEBMENTION_ENABLED; exposes <link rel="webmention">.
       NUXT_PUBLIC_WEBMENTION_ENABLED: ${NUXT_PUBLIC_WEBMENTION_ENABLED:-}
       NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED: ${NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED:-}
+      # Pair with backend AI_TRANSLATION_ENABLED; shows the AI draft action in the post editor.
+      NUXT_PUBLIC_AI_TRANSLATION_ENABLED: ${NUXT_PUBLIC_AI_TRANSLATION_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

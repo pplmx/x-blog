@@ -274,6 +274,18 @@ export function createTranslationDraft(
 	});
 }
 
+/** Ask the configured remote model API for an unpublished opposite-language draft. */
+export function createAITranslationDraft(
+	id: number,
+	language?: "zh" | "en",
+): Promise<AdminPostIdResponse> {
+	return command<AdminPostIdResponse>(`/api/admin/posts/${id}/translations/ai-draft`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: language ? { language } : {},
+	});
+}
+
 export function linkPostTranslation(
 	id: number,
 	target: string | number,

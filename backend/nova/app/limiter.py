@@ -36,6 +36,9 @@ RATE_LIMIT_PREVIEW_OPEN = os.getenv("RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE", "60")
 # Webmention receiver is unauthenticated and triggers an outbound source fetch;
 # keep its per-IP bucket tight (and configurable).
 RATE_LIMIT_WEBMENTION = os.getenv("RATE_LIMIT_WEBMENTION_PER_MINUTE", "10")
+# AI translation draft generation invokes a paid external API on explicit
+# admin action; keep the per-admin/IP bucket tight and configurable.
+RATE_LIMIT_AI = os.getenv("RATE_LIMIT_AI_PER_MINUTE", "10")
 
 
 def _xff_client(xff: str) -> str | None:

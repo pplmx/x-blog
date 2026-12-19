@@ -16026,6 +16026,66 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/translations/ai-draft": {
+      "post": {
+        "description": "Create an unpublished AI-translated draft through the configured remote API.\n\nHuman review is required: the endpoint never publishes, sends only the\nsource post title/excerpt/content, and creates a normal draft in the\nsource post's translation group. Provider credentials stay server-side.",
+        "operationId": "admin_create_ai_translation_draft_api_admin_posts__post_id__translations_ai_draft_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTranslationDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostIdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Ai Translation Draft",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/posts/{post_id}/translations/new": {
       "post": {
         "description": "Create a draft in the source post's translation group.",

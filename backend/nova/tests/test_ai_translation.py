@@ -1,0 +1,377 @@
+"""AI translation draft tests: strict parser, remote API config, endpoint guardrails."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+
+from app import models
+from app.config import settings
+from app.services import ai_translation as ai_service
+
+AI_DRAFT = "/api/admin/posts/{post_id}/translations/ai-draft"
+SOURCE_CONTENT = "# 你好\n\n这是**正文**，包含 `code` 与 https://example.com 。"
+
+
+async def _add_source(db_session, *, slug: str = "ai-source", language: str = "zh", published: bool = True):
+    post = models.Post(
+        title="原始标题",
+        slug=slug,
+        language=language,
+        content=SOURCE_CONTENT,
+        excerpt="原始摘要",
+        published=published,
+        pinned=False,
+        comments_enabled=True,
+    )
+    db_session.add(post)
+    await db_session.flush()
+    return post
+
+
+def _configure(monkeypatch, **overrides):
+    values = {
+        "ai_translation_enabled": True,
+        "ai_translation_api_url": "https://api.example.test/v1/chat/completions",
+        "ai_translation_api_key": "sk-test-secret",
+        "ai_translation_model": "test-model",
+        "ai_translation_timeout_seconds": 12.0,
+        "ai_translation_max_input_chars": 30_000,
+    }
+    values.update(overrides)
+    for name, value in values.items():
+        monkeypatch.setattr(settings, name, value)
+
+
+def _provider_completion(
+    title: str = "Translated title",
+    excerpt: str | None = "Translated excerpt",
+    content: str = "# Translated body\n\nBody.",
+) -> dict:
+    payload = {"title": title, "excerpt": excerpt, "content": content}
+    return {"choices": [{"message": {"content": json.dumps(payload, ensure_ascii=False)}}]}
+
+
+class TestParser:
+    def test_parses_plain_and_code_fenced_json_and_trims_fields(self):
+        fenced = _provider_completion(
+            title="  Translated title  ",
+            excerpt="  ",
+            content="  正文内容  ",
+        )
+        fenced["choices"][0]["message"]["content"] = "```json\n" + fenced["choices"][0]["message"]["content"] + "\n```"
+        draft = ai_service.parse_provider_response(fenced)
+        assert draft.title == "Translated title"
+        assert draft.excerpt is None
+        assert draft.content == "正文内容"
+
+        plain = _provider_completion(title="T", excerpt="E", content="C")
+        assert ai_service.parse_provider_response(plain).excerpt == "E"
+
+    def test_supports_list_content_parts_and_bounds_title_excerpt(self):
+        long_title = "x" * 250
+        long_excerpt = "y" * 600
+        body = json.dumps({"title": long_title, "excerpt": long_excerpt, "content": "Body"})
+        response = {
+            "choices": [{"message": {"content": [{"type": "text", "text": body}]}}],
+        }
+        draft = ai_service.parse_provider_response(response)
+        assert len(draft.title) == 200
+        assert draft.excerpt is not None and len(draft.excerpt) == 500
+        assert draft.content == "Body"
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            None,
+            {},
+            {"choices": []},
+            {"choices": ["bad"]},
+            {"choices": [{"message": {"content": "not json"}}]},
+            {"choices": [{"message": {"content": "[]"}}]},
+            {"choices": [{"message": {"content": json.dumps({"title": "", "content": "x"})}}]},
+            {"choices": [{"message": {"content": json.dumps({"title": "t", "content": " "})}}]},
+            {"choices": [{"message": {"content": json.dumps({"title": "t", "content": "x", "excerpt": 5})}}]},
+        ],
+    )
+    def test_rejects_malformed_provider_responses(self, response):
+        with pytest.raises(ai_service.AITranslationError) as exc:
+            ai_service.parse_provider_response(response)
+        assert exc.value.status_code == 502
+        assert "invalid response" in exc.value.detail
+
+    def test_rejects_oversized_content(self):
+        response = _provider_completion(content="x" * (ai_service.MAX_CONTENT_LENGTH + 1))
+        with pytest.raises(ai_service.AITranslationError):
+            ai_service.parse_provider_response(response)
+
+
+class TestPostJson:
+    def test_posts_expected_request_and_reads_bounded_response(self, monkeypatch):
+        captured: dict[str, Any] = {}
+
+        class FakeResponse:
+            def read(self, size: int) -> bytes:
+                captured["read_size"] = size
+                return json.dumps(_provider_completion()).encode()
+
+            def close(self) -> None:
+                captured["closed"] = True
+
+        def fake_urlopen(request, timeout):
+            captured["url"] = request.full_url
+            captured["method"] = request.get_method()
+            captured["authorization"] = request.get_header("Authorization")
+            captured["user_agent"] = request.get_header("User-agent")
+            captured["body"] = json.loads(request.data.decode("utf-8"))
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+        monkeypatch.setattr(ai_service.urllib.request, "urlopen", fake_urlopen)
+        result = ai_service._post_json(
+            "https://api.example.test/v1/chat/completions",
+            {"model": "test-model", "messages": []},
+            "sk-secret",
+            12.0,
+        )
+        assert isinstance(result, dict)
+        assert isinstance(result["choices"], list)
+        assert result["choices"][0]["message"]
+        assert captured["url"] == "https://api.example.test/v1/chat/completions"
+        assert captured["method"] == "POST"
+        assert captured["authorization"] == "Bearer sk-secret"
+        assert captured["user_agent"] == ai_service.USER_AGENT
+        assert captured["body"]["model"] == "test-model"
+        assert captured["timeout"] == 12.0
+        assert captured["read_size"] == ai_service.MAX_RESPONSE_BYTES + 1
+        assert captured["closed"] is True
+
+    def test_maps_http_and_transport_errors_without_leaking_keys(self, monkeypatch):
+        def http_error(request, timeout):  # noqa: ARG001
+            raise urllib.error.HTTPError(request.full_url, 429, "rate limited", None, None)
+
+        monkeypatch.setattr(ai_service.urllib.request, "urlopen", http_error)
+        with pytest.raises(ai_service.AITranslationError) as exc:
+            ai_service._post_json("https://api.example.test/v1/x", {}, "sk-secret", 5.0)
+        assert exc.value.status_code == 502
+        assert "HTTP 429" in exc.value.detail
+        assert "sk-secret" not in exc.value.detail
+
+        def offline(request, timeout):  # noqa: ARG001
+            raise urllib.error.URLError("connection refused")
+
+        monkeypatch.setattr(ai_service.urllib.request, "urlopen", offline)
+        with pytest.raises(ai_service.AITranslationError) as exc:
+            ai_service._post_json("https://api.example.test/v1/x", {}, "sk-secret", 5.0)
+        assert exc.value.status_code == 502
+        assert exc.value.detail == "AI provider request failed"
+
+
+class TestEndpoint:
+    async def test_generates_unpublished_draft_and_audits_without_key(
+        self, client, db_session, editor_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch)
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout):
+            calls.append(
+                {
+                    "url": url,
+                    "payload": payload,
+                    "api_key": api_key,
+                    "timeout": timeout,
+                }
+            )
+            return _provider_completion()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        response = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=editor_headers,
+        )
+        assert response.status_code == 201, response.text
+        result = response.json()
+        assert result["language"] == "en"
+        assert result["id"] > 0
+
+        draft = (await db_session.execute(select(models.Post).where(models.Post.id == result["id"]))).scalars().one()
+        refreshed_source = (
+            (await db_session.execute(select(models.Post).where(models.Post.id == source.id))).scalars().one()
+        )
+        assert draft.title == "Translated title"
+        assert draft.excerpt == "Translated excerpt"
+        assert draft.content == "# Translated body\n\nBody."
+        assert draft.language == "en"
+        assert draft.published is False
+        assert draft.publish_at is None
+        assert draft.translation_group_key == refreshed_source.translation_group_key
+        assert draft.slug
+
+        assert len(calls) == 1
+        call = calls[0]
+        assert call["url"] == "https://api.example.test/v1/chat/completions"
+        assert call["api_key"] == "sk-test-secret"
+        assert call["timeout"] == 12.0
+        payload = call["payload"]
+        assert isinstance(payload, dict)
+        assert payload["model"] == "test-model"
+        messages = payload["messages"]
+        assert len(messages) == 2
+        source_json = json.loads(messages[1]["content"])
+        assert source_json["source_language"].startswith("Simplified Chinese")
+        assert source_json["target_language"].startswith("English")
+        assert source_json["title"] == "原始标题"
+        assert source_json["content"] == SOURCE_CONTENT
+        assert "sk-test-secret" not in json.dumps(payload, ensure_ascii=False)
+
+        audit = (
+            (
+                await db_session.execute(
+                    select(models.AuditLog).where(models.AuditLog.action == "ai_translation.generate")
+                )
+            )
+            .scalars()
+            .one()
+        )
+        metadata = json.loads(audit.metadata_json)
+        assert metadata["source_post_id"] == source.id
+        assert metadata["draft_post_id"] == draft.id
+        assert metadata["target_language"] == "en"
+        assert metadata["model"] == "test-model"
+        assert "sk-test-secret" not in audit.metadata_json
+
+    async def test_disabled_and_unauthenticated_fail_before_any_provider_call(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_completion()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        monkeypatch.setattr(settings, "ai_translation_enabled", False)
+        response = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert response.status_code == 404
+        assert called is False
+
+        _configure(monkeypatch)
+        unauth = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+        )
+        assert unauth.status_code == 401
+        assert called is False
+
+    @pytest.mark.parametrize(
+        "overrides,status_code,detail",
+        [
+            ({"ai_translation_api_key": None}, 503, "not configured"),
+            ({"ai_translation_model": ""}, 503, "not configured"),
+            ({"ai_translation_api_url": "http://api.example.test/v1"}, 503, "https URL"),
+            ({"ai_translation_max_input_chars": 0}, 503, "input limit"),
+        ],
+    )
+    async def test_invalid_provider_configuration_returns_503(
+        self, client, db_session, auth_headers, monkeypatch, overrides, status_code, detail
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, **overrides)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_completion()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        response = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert response.status_code == status_code
+        assert detail in response.json()["error"]["message"]
+        assert called is False
+
+    async def test_validates_source_language_and_input_limit_before_calling_provider(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch)
+
+        def fake_post_json(*_args, **_kwargs):
+            raise AssertionError("provider must not be called")
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        same_language = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "zh"},
+            headers=auth_headers,
+        )
+        assert same_language.status_code == 422
+        assert "different content language" in same_language.json()["error"]["message"]
+
+        missing = await client.post(
+            AI_DRAFT.format(post_id=999_999),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert missing.status_code == 422
+        assert "Source post not found" in missing.json()["error"]["message"]
+
+        _configure(monkeypatch, ai_translation_max_input_chars=10)
+        too_long = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert too_long.status_code == 422
+        assert "input limit" in too_long.json()["error"]["message"]
+
+    async def test_provider_failure_or_bad_response_creates_no_draft(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch)
+
+        def fail(*_args, **_kwargs):
+            raise ai_service.AITranslationError("AI provider request failed", status_code=502)
+
+        monkeypatch.setattr(ai_service, "_post_json", fail)
+        failed = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert failed.status_code == 502
+        assert "request failed" in failed.json()["error"]["message"]
+
+        monkeypatch.setattr(
+            ai_service,
+            "_post_json",
+            lambda *_args, **_kwargs: {"choices": [{"message": {"content": "not json"}}]},
+        )
+        invalid = await client.post(
+            AI_DRAFT.format(post_id=source.id),
+            json={"language": "en"},
+            headers=auth_headers,
+        )
+        assert invalid.status_code == 502
+        assert "invalid response" in invalid.json()["error"]["message"]
+
+        all_posts = (await db_session.execute(select(models.Post))).scalars().all()
+        assert [post.id for post in all_posts] == [source.id]

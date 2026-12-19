@@ -1254,6 +1254,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/translations/ai-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Create Ai Translation Draft
+         * @description Create an unpublished AI-translated draft through the configured remote API.
+         *
+         *     Human review is required: the endpoint never publishes, sends only the
+         *     source post title/excerpt/content, and creates a normal draft in the
+         *     source post's translation group. Provider credentials stay server-side.
+         */
+        post: operations["admin_create_ai_translation_draft_api_admin_posts__post_id__translations_ai_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/translations/new": {
         parameters: {
             query?: never;
@@ -13090,6 +13114,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_ai_translation_draft_api_admin_posts__post_id__translations_ai_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTranslationDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPostIdResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

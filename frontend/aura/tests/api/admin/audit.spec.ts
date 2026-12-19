@@ -73,5 +73,6 @@ describe("admin audit query", () => {
 		expect(AUDIT_ACTIONS).toContain("webmention.approve");
 		expect(AUDIT_ACTIONS).toContain("webmention.reject");
 		expect(AUDIT_ACTIONS).toContain("webmention.send");
+		expect(AUDIT_ACTIONS).toContain("ai_translation.generate");
 	});
 });

@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
 	"webmention.approve",
 	"webmention.reject",
 	"webmention.send",
+	"ai_translation.generate",
 	"site_setting.update",
 	"slug_redirect.create",
 	"slug_redirect.update",
