@@ -3,8 +3,9 @@
 The admin CSV export is reporting-oriented (one filtered table per request).
 This module exposes the whole blog as ONE portable JSON snapshot — categories,
 tags, series, pages, slug redirects, site settings, comment block rules,
-post templates, posts (with links + counts) and comment threads — and restores
-a snapshot into a fresh or existing instance via natural-key upserts.
+post templates, posts (with links + counts), comment threads, and Webmention
+moderation/outbox records — and restores a snapshot into a fresh or existing
+instance via natural-key upserts.
 
 Both endpoints are superuser-only (restore is a bulk write and export carries
 commenter PII), rate-limited like the CSV export, and deliberately never touch
@@ -54,6 +55,8 @@ MAX_RESTORE_SETTINGS = 500
 MAX_RESTORE_MEDIA_METADATA = 20_000
 MAX_RESTORE_BLOCK_RULES = 500
 MAX_RESTORE_POST_TEMPLATES = 500
+MAX_RESTORE_WEBMENTIONS = 20_000
+MAX_RESTORE_WEBMENTION_OUTBOX = 20_000
 # Multipart framing adds a little overhead over the archive bytes; the service
 # owns the exact archive-byte cap and rejects larger files before staging.
 MEDIA_ARCHIVE_BODY_LIMIT = media_archive.MAX_MEDIA_ARCHIVE_BYTES + 1024 * 1024
@@ -74,6 +77,8 @@ class BackupRestoreRequest(BaseModel):
     media_metadata: list[dict] = Field(default_factory=list)
     comment_block_rules: list[dict] = Field(default_factory=list)
     post_templates: list[dict] = Field(default_factory=list)
+    webmentions: list[dict] = Field(default_factory=list)
+    webmention_outbox: list[dict] = Field(default_factory=list)
     posts: list[dict] = Field(default_factory=list)
 
 
@@ -129,6 +134,16 @@ def _validate_restore_caps(data: BackupRestoreRequest) -> None:
             status_code=422,
             detail=f"Too many post templates (max {MAX_RESTORE_POST_TEMPLATES})",
         )
+    if len(data.webmentions) > MAX_RESTORE_WEBMENTIONS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many webmentions (max {MAX_RESTORE_WEBMENTIONS})",
+        )
+    if len(data.webmention_outbox) > MAX_RESTORE_WEBMENTION_OUTBOX:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Too many webmention outbox entries (max {MAX_RESTORE_WEBMENTION_OUTBOX})",
+        )
 
 
 @router.post("/preview", response_model=BackupRestorePreviewResponse)
@@ -165,7 +180,8 @@ async def restore_backup(
     Upserts by natural key: categories/tags by name, series/pages/posts by
     slug, redirects by (kind, old_slug), settings by key, media metadata by
     upload URL, block rules by (kind, value), post templates by name, comments
-    by (post, import_key). Returns per-entity created/updated/skipped/restored
+    by (post, import_key), Webmentions by (post, source_url), and outbox rows
+    by (post, target_url). Returns per-entity created/updated/skipped/restored
     counts.
     """
     _validate_restore_caps(data)

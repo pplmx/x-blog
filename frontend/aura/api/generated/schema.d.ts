@@ -179,7 +179,8 @@ export interface paths {
          *     Upserts by natural key: categories/tags by name, series/pages/posts by
          *     slug, redirects by (kind, old_slug), settings by key, media metadata by
          *     upload URL, block rules by (kind, value), post templates by name, comments
-         *     by (post, import_key). Returns per-entity created/updated/skipped/restored
+         *     by (post, import_key), Webmentions by (post, source_url), and outbox rows
+         *     by (post, target_url). Returns per-entity created/updated/skipped/restored
          *     counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
@@ -6368,6 +6369,16 @@ export interface components {
              * @default 0
              */
             templates_updated: number;
+            /**
+             * Webmention Outbox Restored
+             * @default 0
+             */
+            webmention_outbox_restored: number;
+            /**
+             * Webmentions Restored
+             * @default 0
+             */
+            webmentions_restored: number;
         };
         /**
          * BackupRestorePreviewResponse
@@ -6456,6 +6467,16 @@ export interface components {
             templates_updated: number;
             /** Warnings */
             warnings: string[];
+            /**
+             * Webmention Outbox Restored
+             * @default 0
+             */
+            webmention_outbox_restored: number;
+            /**
+             * Webmentions Restored
+             * @default 0
+             */
+            webmentions_restored: number;
         };
         /**
          * BackupRestoreRequest
@@ -6508,6 +6529,14 @@ export interface components {
             }[];
             /** Version */
             version: number;
+            /** Webmention Outbox */
+            webmention_outbox?: {
+                [key: string]: unknown;
+            }[];
+            /** Webmentions */
+            webmentions?: {
+                [key: string]: unknown;
+            }[];
         };
         /** BatchApproveRequest */
         BatchApproveRequest: {

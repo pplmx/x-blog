@@ -1352,7 +1352,9 @@ describe("Admin Dashboard Page", () => {
 			expect(confirmBtn).toBeDefined();
 			expect(confirmBtn?.attributes("disabled")).toBeDefined();
 
-			deferred.resolve(restorePreviewBody());
+			deferred.resolve(
+				restorePreviewBody({ webmentions_restored: 2, webmention_outbox_restored: 1 }),
+			);
 			await flushPromises();
 
 			expect(wrapper.text()).toContain("恢复预览");
@@ -1361,6 +1363,8 @@ describe("Admin Dashboard Page", () => {
 			expect(wrapper.text()).toContain("页面 +2 更新 1");
 			expect(wrapper.text()).toContain("重定向 +1");
 			expect(wrapper.text()).toContain("设置 1");
+			expect(wrapper.text()).toContain("Webmention 2");
+			expect(wrapper.text()).toContain("Webmention 发送 1");
 			expect(wrapper.text()).toContain(
 				"Existing content that is not present in the snapshot is preserved.",
 			);
@@ -1393,6 +1397,8 @@ describe("Admin Dashboard Page", () => {
 						posts_updated: 2,
 						comments_created: 0,
 						comments_skipped: 0,
+						webmentions_restored: 1,
+						webmention_outbox_restored: 1,
 					});
 				}
 				return Promise.resolve({});
@@ -1427,6 +1433,8 @@ describe("Admin Dashboard Page", () => {
 			expect(wrapper.text()).toContain("重定向 +1");
 			expect(wrapper.text()).toContain("设置 1");
 			expect(wrapper.text()).toContain("媒体信息 2");
+			expect(wrapper.text()).toContain("Webmention 1");
+			expect(wrapper.text()).toContain("Webmention 发送 1");
 			wrapper.unmount();
 		});
 

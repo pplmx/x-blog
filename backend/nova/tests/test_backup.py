@@ -83,6 +83,8 @@ async def _seed_blog(db_session):
 
 async def _wipe_content(db_session):
     await db_session.execute(delete(models.Comment))
+    await db_session.execute(delete(models.Webmention))
+    await db_session.execute(delete(models.WebmentionOutbox))
     # post_tags is the join table with FKs into posts/tags — clear it before
     # deleting either side (SQLite enforces FKs in the test engine).
     await db_session.execute(delete(models.post_tags))
@@ -152,6 +154,8 @@ class TestBackupSnapshot:
         assert snap["slug_redirects"] == []
         assert snap["site_settings"] == []
         assert snap["comment_block_rules"] == []
+        assert snap["webmentions"] == []
+        assert snap["webmention_outbox"] == []
         assert [c["name"] for c in snap["categories"]] == ["技术"]
         assert {t["name"] for t in snap["tags"]} == {"python", "nuxt"}
         assert [s["slug"] for s in snap["series"]] == ["series-one"]
@@ -466,6 +470,8 @@ class TestBackupV2:
             "media_metadata",
             "comment_block_rules",
             "post_templates",
+            "webmentions",
+            "webmention_outbox",
             "posts",
         }
         assert snap["version"] == 2
@@ -710,6 +716,16 @@ class TestBackupV2:
                     {"kind": "keyword", "value": "one"},
                     {"kind": "keyword", "value": "two"},
                 ],
+            ),
+            (
+                "webmentions",
+                "MAX_RESTORE_WEBMENTIONS",
+                [{"post": "one"}, {"post": "two"}],
+            ),
+            (
+                "webmention_outbox",
+                "MAX_RESTORE_WEBMENTION_OUTBOX",
+                [{"post": "one"}, {"post": "two"}],
             ),
         ],
     )
@@ -1246,6 +1262,8 @@ class TestBackupPreview:
             "posts_updated": 1,
             "comments_created": 2,
             "comments_skipped": 1,
+            "webmentions_restored": 0,
+            "webmention_outbox_restored": 0,
         }
         assert {key: preview_body[key] for key in expected} == expected
 
@@ -1546,3 +1564,334 @@ class TestBackupPreview:
         assert preview_cap.status_code == restore_cap.status_code == 422
         assert preview_cap.json() == restore_cap.json()
         assert "Too many comments" in preview_cap.json()["error"]["message"]
+
+    async def test_webmentions_and_outbox_round_trip_upsert_and_preserve_omitted(
+        self, client, db_session, auth_headers
+    ):
+        post = await _seed_blog(db_session)
+        created = datetime(2026, 1, 2, 3, 4, 5)
+        reviewed = datetime(2026, 1, 2, 4, 0, 0)
+        attempted = datetime(2026, 1, 3, 5, 6, 7)
+        updated = datetime(2026, 1, 3, 5, 6, 8)
+        db_session.add_all(
+            [
+                models.Webmention(
+                    post_id=post.id,
+                    source_url="https://ref.example/a",
+                    target_url="https://blog.example/posts/hello-world",
+                    source_title="Ref A",
+                    source_ip="203.0.113.5",
+                    status="approved",
+                    reject_reason=None,
+                    created_at=created,
+                    reviewed_at=reviewed,
+                ),
+                models.Webmention(
+                    post_id=post.id,
+                    source_url="https://ref.example/b",
+                    target_url="https://blog.example/posts/hello-world",
+                    source_title=None,
+                    source_ip=None,
+                    status="rejected",
+                    reject_reason="spam",
+                    created_at=created,
+                    reviewed_at=reviewed,
+                ),
+                models.WebmentionOutbox(
+                    post_id=post.id,
+                    source_url="https://blog.example/posts/hello-world",
+                    target_url="https://target.example/a",
+                    endpoint_url="https://target.example/wm",
+                    status="sent",
+                    attempts=2,
+                    response_status=202,
+                    last_error=None,
+                    last_attempt_at=attempted,
+                    created_at=created,
+                    updated_at=updated,
+                ),
+                models.WebmentionOutbox(
+                    post_id=post.id,
+                    source_url="https://blog.example/posts/hello-world",
+                    target_url="https://target.example/b",
+                    endpoint_url=None,
+                    status="failed",
+                    attempts=1,
+                    response_status=None,
+                    last_error="endpoint_rejected_410",
+                    last_attempt_at=attempted,
+                    created_at=created,
+                    updated_at=updated,
+                ),
+            ]
+        )
+        await db_session.flush()
+
+        snapshot_response = await client.get("/api/admin/backup", headers=auth_headers)
+        assert snapshot_response.status_code == 200
+        snapshot = snapshot_response.json()
+        assert snapshot["webmentions"] == [
+            {
+                "post": "hello-world",
+                "source_url": "https://ref.example/a",
+                "target_url": "https://blog.example/posts/hello-world",
+                "source_title": "Ref A",
+                "source_ip": "203.0.113.5",
+                "status": "approved",
+                "reject_reason": None,
+                "created_at": "2026-01-02T03:04:05",
+                "reviewed_at": "2026-01-02T04:00:00",
+            },
+            {
+                "post": "hello-world",
+                "source_url": "https://ref.example/b",
+                "target_url": "https://blog.example/posts/hello-world",
+                "source_title": None,
+                "source_ip": None,
+                "status": "rejected",
+                "reject_reason": "spam",
+                "created_at": "2026-01-02T03:04:05",
+                "reviewed_at": "2026-01-02T04:00:00",
+            },
+        ]
+        assert snapshot["webmention_outbox"] == [
+            {
+                "post": "hello-world",
+                "source_url": "https://blog.example/posts/hello-world",
+                "target_url": "https://target.example/a",
+                "endpoint_url": "https://target.example/wm",
+                "status": "sent",
+                "attempts": 2,
+                "response_status": 202,
+                "last_error": None,
+                "last_attempt_at": "2026-01-03T05:06:07",
+                "created_at": "2026-01-02T03:04:05",
+                "updated_at": "2026-01-03T05:06:08",
+            },
+            {
+                "post": "hello-world",
+                "source_url": "https://blog.example/posts/hello-world",
+                "target_url": "https://target.example/b",
+                "endpoint_url": None,
+                "status": "failed",
+                "attempts": 1,
+                "response_status": None,
+                "last_error": "endpoint_rejected_410",
+                "last_attempt_at": "2026-01-03T05:06:07",
+                "created_at": "2026-01-02T03:04:05",
+                "updated_at": "2026-01-03T05:06:08",
+            },
+        ]
+
+        await _wipe_content(db_session)
+        preview = await client.post("/api/admin/backup/preview", json=snapshot, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["webmentions_restored"] == 2
+        assert preview.json()["webmention_outbox_restored"] == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.Webmention))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.WebmentionOutbox))).scalar() == 0
+
+        restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["webmentions_restored"] == 2
+        assert restored.json()["webmention_outbox_restored"] == 2
+        restored_post = (
+            (await db_session.execute(select(models.Post).where(models.Post.slug == "hello-world"))).scalars().one()
+        )
+        rows = list(
+            (await db_session.execute(select(models.Webmention).order_by(models.Webmention.source_url))).scalars().all()
+        )
+        assert [row.post_id for row in rows] == [restored_post.id, restored_post.id]
+        assert [row.status for row in rows] == ["approved", "rejected"]
+        assert rows[0].source_title == "Ref A"
+        assert rows[0].source_ip == "203.0.113.5"
+        assert rows[0].created_at == created
+        assert rows[0].reviewed_at == reviewed
+        assert rows[1].reject_reason == "spam"
+
+        outbox_rows = list(
+            (await db_session.execute(select(models.WebmentionOutbox).order_by(models.WebmentionOutbox.target_url)))
+            .scalars()
+            .all()
+        )
+        assert [row.target_url for row in outbox_rows] == [
+            "https://target.example/a",
+            "https://target.example/b",
+        ]
+        assert outbox_rows[0].post_id == restored_post.id
+        assert outbox_rows[0].endpoint_url == "https://target.example/wm"
+        assert outbox_rows[0].attempts == 2
+        assert outbox_rows[0].response_status == 202
+        assert outbox_rows[0].last_attempt_at == attempted
+        assert outbox_rows[1].last_error == "endpoint_rejected_410"
+
+        # Re-importing updates the listed entry in place; an omitted entry is preserved.
+        updated_snapshot = {
+            **snapshot,
+            "webmentions": [
+                {
+                    **snapshot["webmentions"][0],
+                    "status": "rejected",
+                    "reject_reason": "updated",
+                }
+            ],
+            "webmention_outbox": [
+                {
+                    **snapshot["webmention_outbox"][0],
+                    "status": "failed",
+                    "attempts": 3,
+                    "response_status": None,
+                    "last_error": "endpoint_rejected_500",
+                }
+            ],
+        }
+        again = await client.post("/api/admin/backup/restore", json=updated_snapshot, headers=auth_headers)
+        assert again.status_code == 200, again.text
+        assert again.json()["webmentions_restored"] == 1
+        assert again.json()["webmention_outbox_restored"] == 1
+        assert (await db_session.execute(select(func.count()).select_from(models.Webmention))).scalar() == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.WebmentionOutbox))).scalar() == 2
+        updated_row = (
+            (
+                await db_session.execute(
+                    select(models.Webmention).where(models.Webmention.source_url == "https://ref.example/a")
+                )
+            )
+            .scalars()
+            .one()
+        )
+        assert updated_row.status == "rejected"
+        assert updated_row.reject_reason == "updated"
+        assert (
+            await db_session.execute(
+                select(models.Webmention).where(models.Webmention.source_url == "https://ref.example/b")
+            )
+        ).scalars().one().reject_reason == "spam"
+        updated_outbox = (
+            (
+                await db_session.execute(
+                    select(models.WebmentionOutbox).where(
+                        models.WebmentionOutbox.target_url == "https://target.example/a"
+                    )
+                )
+            )
+            .scalars()
+            .one()
+        )
+        assert updated_outbox.status == "failed"
+        assert updated_outbox.attempts == 3
+        assert updated_outbox.last_error == "endpoint_rejected_500"
+
+    @pytest.mark.parametrize(
+        "section,entries,message",
+        [
+            (
+                "webmentions",
+                [
+                    {
+                        "post": "missing-post",
+                        "source_url": "https://ref.example/a",
+                        "target_url": "https://blog.example/posts/hello-world",
+                        "status": "pending",
+                    }
+                ],
+                "unknown post slug",
+            ),
+            (
+                "webmentions",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://ref.example/a",
+                        "target_url": "https://blog.example/posts/hello-world",
+                        "status": "approved",
+                    },
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://ref.example/a",
+                        "target_url": "https://blog.example/posts/hello-world",
+                        "status": "rejected",
+                    },
+                ],
+                "Duplicate webmention",
+            ),
+            (
+                "webmentions",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "javascript:alert(1)",
+                        "target_url": "https://blog.example/posts/hello-world",
+                        "status": "pending",
+                    }
+                ],
+                "valid http(s) URL",
+            ),
+            (
+                "webmentions",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://ref.example/a",
+                        "target_url": "https://blog.example/posts/hello-world",
+                        "status": "published",
+                    }
+                ],
+                "status is invalid",
+            ),
+            (
+                "webmention_outbox",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://blog.example/posts/hello-world",
+                        "target_url": "https://target.example/a",
+                        "status": "done",
+                    }
+                ],
+                "status is invalid",
+            ),
+            (
+                "webmention_outbox",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://blog.example/posts/hello-world",
+                        "target_url": "https://target.example/a",
+                        "status": "sent",
+                        "attempts": -1,
+                    }
+                ],
+                "attempts must be a non-negative integer",
+            ),
+            (
+                "webmention_outbox",
+                [
+                    {
+                        "post": "hello-world",
+                        "source_url": "https://blog.example/posts/hello-world",
+                        "target_url": "https://target.example/a",
+                        "status": "sent",
+                        "response_status": 99,
+                    }
+                ],
+                "response_status must be an HTTP status code",
+            ),
+        ],
+    )
+    async def test_webmention_backup_entries_validate_before_preview_and_restore(
+        self, client, db_session, auth_headers, section, entries, message
+    ):
+        await _seed_blog(db_session)
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            section: entries,
+        }
+        preview = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+        restored = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+        assert preview.status_code == restored.status_code == 422
+        assert preview.json() == restored.json()
+        assert message in preview.json()["error"]["message"]
+        assert (await db_session.execute(select(func.count()).select_from(models.Webmention))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.WebmentionOutbox))).scalar() == 0

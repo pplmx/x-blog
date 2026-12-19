@@ -2111,6 +2111,16 @@
             "default": 0,
             "title": "Templates Updated",
             "type": "integer"
+          },
+          "webmention_outbox_restored": {
+            "default": 0,
+            "title": "Webmention Outbox Restored",
+            "type": "integer"
+          },
+          "webmentions_restored": {
+            "default": 0,
+            "title": "Webmentions Restored",
+            "type": "integer"
           }
         },
         "title": "BackupRestoreCounts",
@@ -2205,6 +2215,16 @@
             },
             "title": "Warnings",
             "type": "array"
+          },
+          "webmention_outbox_restored": {
+            "default": 0,
+            "title": "Webmention Outbox Restored",
+            "type": "integer"
+          },
+          "webmentions_restored": {
+            "default": 0,
+            "title": "Webmentions Restored",
+            "type": "integer"
           }
         },
         "required": [
@@ -2314,6 +2334,22 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "webmention_outbox": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Webmention Outbox",
+            "type": "array"
+          },
+          "webmentions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Webmentions",
+            "type": "array"
           }
         },
         "required": [
@@ -12499,7 +12535,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key). Returns per-entity created/updated/skipped/restored\ncounts.",
+        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key), Webmentions by (post, source_url), and outbox rows\nby (post, target_url). Returns per-entity created/updated/skipped/restored\ncounts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {

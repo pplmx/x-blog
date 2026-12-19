@@ -79,6 +79,34 @@ All three endpoints are superuser-only and rate-limited like the admin export.
       "updated_at": "2026-01-02T03:04:05"
     }
   ],
+  "webmentions": [
+    {
+      "post": "a-post",
+      "source_url": "https://other.example/note",
+      "target_url": "https://blog.example/posts/a-post",
+      "source_title": "A note",
+      "source_ip": "203.0.113.5",
+      "status": "approved",
+      "reject_reason": null,
+      "created_at": "2026-01-03T00:00:00",
+      "reviewed_at": "2026-01-03T01:00:00"
+    }
+  ],
+  "webmention_outbox": [
+    {
+      "post": "a-post",
+      "source_url": "https://blog.example/posts/a-post",
+      "target_url": "https://other.example/note",
+      "endpoint_url": "https://other.example/webmention",
+      "status": "sent",
+      "attempts": 1,
+      "response_status": 202,
+      "last_error": null,
+      "last_attempt_at": "2026-01-03T02:00:00",
+      "created_at": "2026-01-03T02:00:00",
+      "updated_at": "2026-01-03T02:00:00"
+    }
+  ],
   "posts": [
     {
       "slug": "a-post",
@@ -132,6 +160,8 @@ Collections are sorted deterministically by natural key:
 | Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                    |
 | Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                               |
 | Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps          |
+| Webmention     | `(post, source_url)` | post slug, source/target URLs, source title/IP, moderation status/reason, timestamps          |
+| Outbox entry   | `(post, target_url)` | post slug, source/target/endpoint URLs, status, attempts, response/error, timestamps          |
 | Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps     |
 | Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                            |
 
@@ -149,6 +179,12 @@ image. The following never round-trip and are never emitted:
   captions only — never the image bytes or derivatives)
 - admin audit log entries (`audit_logs`) — instance-local security records,
   excluded from snapshots and preserved across content restores
+
+Webmention moderation and outbox rows are included because they are part of
+admin-managed content state; like comment `ip_address`, the superuser-only
+snapshot carries `source_ip` and `source_title`. Restoring those records never
+fetches external URLs, verifies sources, or sends Webmentions — it only restores
+the recorded moderation/delivery state.
 
 Restore validates any v2 `site_settings` entry against the same whitelist and
 boolean canonicalizer as the admin settings endpoint; an unknown key or invalid
@@ -178,10 +214,11 @@ writes.
 - Categories and tags upsert by name; series by slug; pages by slug; slug
   redirects by `(kind, old_slug)` (preserving `is_manual` and `enabled`); site
   settings by key; comment block rules by `(kind, value)`; post templates by
-  name; posts by slug.
+  name; posts by slug; Webmentions by `(post, source_url)`; Webmention outbox
+  entries by `(post, target_url)`.
   Existing posts are updated in place and their tag list is rebuilt to match
   the snapshot. Existing pages, redirects, settings, block rules, and post
-  templates are updated in place.
+  templates are updated in place. Omitted Webmention/outbox rows are preserved.
 - Media metadata upserts by canonical original upload `url`, so re-importing
   the same snapshot is idempotent. Omitting an existing URL leaves its metadata
   untouched; an entry whose `alt_text` and `caption` are both empty clears it.
@@ -214,10 +251,17 @@ writes.
   same duplicate-language/format checks as admin page mutations and clear
   orphaned singleton group keys after restore. Post lifecycle writes go through
   the shared lifecycle helpers.
+- Webmention entries require a known existing or restored post slug, valid
+  HTTP(S) source/target URLs, a `pending`/`approved`/`rejected` status, bounded
+  title/IP/reject-reason fields, unique `(post, source_url)` keys, and valid
+  timestamps; outbox entries require a known post slug, valid HTTP(S)
+  source/target/optional endpoint URLs, a `pending`/`sent`/`failed` status,
+  non-negative attempts, an optional 100–599 response status, bounded error
+  text, unique `(post, target_url)` keys, and valid timestamps.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
   comments, 2,000 pages, 20,000 slug redirects, 500 site settings, 20,000 media
-  metadata entries, 500 comment block rules, and 500 post templates; larger
-  payloads return 422.
+  metadata entries, 500 comment block rules, 500 post templates, 20,000
+  Webmentions, and 20,000 Webmention outbox entries; larger payloads return 422.
 - **No authentication or subscription data round-trips**: admin users, reader
   accounts, password hashes, tokens, and browser push subscriptions are
   excluded from snapshots. Reader-attributed comments restore as anonymous.
@@ -229,7 +273,8 @@ writes.
   `series`, `pages_created`, `pages_updated`, `redirects_created`,
   `redirects_updated`, `settings_restored`, `media_metadata_restored`,
   `block_rules_restored`, `templates_created`, `templates_updated`,
-  `posts_created`, `posts_updated`, `comments_created`, and `comments_skipped`.
+  `posts_created`, `posts_updated`, `comments_created`, `comments_skipped`,
+  `webmentions_restored`, and `webmention_outbox_restored`.
   The admin dashboard summarizes these counts and surfaces validation errors
   inline. The dashboard previews a selected backup
   file first, shows the planned counts and warnings, keeps confirmation

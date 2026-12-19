@@ -868,6 +868,8 @@ class BackupRestoreCounts(BaseModel):
     posts_updated: int = 0
     comments_created: int = 0
     comments_skipped: int = 0
+    webmentions_restored: int = 0
+    webmention_outbox_restored: int = 0
 
 
 class BackupRestorePreviewResponse(BackupRestoreCounts):

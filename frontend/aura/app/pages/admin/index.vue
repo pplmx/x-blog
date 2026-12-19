@@ -370,6 +370,12 @@ function backupCounts(counts: AdminBackupRestoreCounts): string {
 			((counts.comments_skipped ?? 0) > 0
 				? ` ${t("admin.dashboard.backup.skipped", { count: counts.comments_skipped ?? 0 })}`
 				: ""),
+		...((counts.webmentions_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.webmentions")} ${counts.webmentions_restored}`]
+			: []),
+		...((counts.webmention_outbox_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.webmentionOutbox")} ${counts.webmention_outbox_restored}`]
+			: []),
 	].join(" · ");
 }
 

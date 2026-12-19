@@ -118,5 +118,6 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 
 - 未实现 Webmention `Update`/`Delete` 协议、Vouch 或签名验证，也没有自动发送/重试队列
   （发送和重试都需管理员显式操作）；如需公开大规模接入需继续评估反垃圾与审核负担。
-- `webmentions` 与 `webmention_outbox` 表目前不进入全站 JSON 备份快照；恢复备份时旧行
-  可能仍保留（按 `post_id` 关联，文章删除会显式清理）。
+- `webmentions` 与 `webmention_outbox` 已纳入管理员便携 JSON 备份/恢复（按文章 slug 与
+  URL 自然键 upsert；导出含 `source_ip`/`source_title`，仅超级管理员可下载）。恢复只
+  还原记录的审核/发送状态，不会重新抓取来源页或触发外发；恢复后仍由管理员显式操作。

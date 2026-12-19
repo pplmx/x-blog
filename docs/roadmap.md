@@ -75,7 +75,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）；
   已补上轻量 `X-Request-ID` 边缘→代理→后端贯穿与慢代理/后端日志；
   Webmention 已补齐 `/admin/webmentions` 审核页、文章页已批准提及展示与默认关闭的显式发送端
-`/admin/webmention-outbox`（SSRF 安全发现端点、记录失败/手动重试），均保持前后端默认关闭。
+`/admin/webmention-outbox`（SSRF 安全发现端点、记录失败/手动重试），均保持前后端默认关闭；
+便携 JSON 备份/恢复也已覆盖 Webmention 审核与 outbox 记录（按文章 slug 与 URL 自然键）。
 - **阶段三**：离线体验升级的两个纯客户端切片已落地——缓存书签的离线全文搜索索引与匹配
   片段（复用 `xblog-bookmarks-v1` 缓存，无服务端/同步改动）与文章编辑器离线草稿（自动
   保存失败时写入本机、重新打开可恢复/丢弃、保存成功后清理），无服务端/同步改动；供应链

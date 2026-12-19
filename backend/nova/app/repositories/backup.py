@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -32,6 +33,32 @@ from .settings import canonical_boolean_setting, upsert_site_setting
 
 _REDIRECT_KINDS = frozenset({"post", "series", "page"})
 _REDIRECT_RESTORE_VALUE = tuple[str, str, str, bool, bool, tuple[bool, datetime | None]]
+_WEBMENTION_STATUSES = frozenset({"pending", "approved", "rejected"})
+_WEBMENTION_OUTBOX_STATUSES = frozenset({"pending", "sent", "failed"})
+_WEBMENTION_RESTORE_VALUE = tuple[
+    str,
+    str,
+    str,
+    str | None,
+    str | None,
+    str,
+    str | None,
+    tuple[bool, datetime | None],
+    tuple[bool, datetime | None],
+]
+_WEBMENTION_OUTBOX_RESTORE_VALUE = tuple[
+    str,
+    str,
+    str,
+    str | None,
+    str,
+    int,
+    int | None,
+    str | None,
+    tuple[bool, datetime | None],
+    tuple[bool, datetime | None],
+    tuple[bool, datetime | None],
+]
 
 
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
@@ -448,6 +475,158 @@ def _validate_restore_entries(payload: dict) -> None:
     _validate_named_entries(payload.get("tags", []), "tags", 50)
     _validate_series_entries(payload.get("series", []))
     _validate_post_entries(payload.get("posts", []))
+    for field in ("webmentions", "webmention_outbox"):
+        if not isinstance(payload.get(field, []), list):
+            raise ValueError(f"{field} must be a list")
+
+
+def _snapshot_required_text(item: dict, key: str, context: str, *, max_len: int | None = None) -> str:
+    value = _checked_snapshot_text(item.get(key), f"{context}.{key}", max_len=max_len)
+    if value is None:
+        raise ValueError(f"{context}.{key} is required")
+    return value
+
+
+def _snapshot_optional_text(
+    item: dict,
+    key: str,
+    context: str,
+    *,
+    max_len: int | None = None,
+) -> str | None:
+    if item.get(key) is None:
+        return None
+    return _checked_snapshot_text(item.get(key), f"{context}.{key}", max_len=max_len)
+
+
+def _validated_http_url(item: dict, key: str, context: str) -> str:
+    value = _snapshot_required_text(item, key, context, max_len=2048)
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in value) or "\\" in value:
+        raise ValueError(f"{context}.{key} must be a valid http(s) URL")
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"{context}.{key} must be a valid http(s) URL") from exc
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise ValueError(f"{context}.{key} must be a valid http(s) URL")
+    return value
+
+
+def _snapshot_non_null_datetime(item: dict, key: str, context: str) -> tuple[bool, datetime | None]:
+    has_value, parsed = _snapshot_datetime_field(item, key, context)
+    if has_value and parsed is None:
+        raise ValueError(f"{context}.{key} must be an ISO 8601 string")
+    return has_value, parsed
+
+
+def _validated_webmentions(
+    raw_entries: object,
+    final_post_slugs: set[str],
+) -> list[_WEBMENTION_RESTORE_VALUE]:
+    if not isinstance(raw_entries, list):
+        raise ValueError("webmentions must be a list")
+    seen: set[tuple[str, str]] = set()
+    validated: list[_WEBMENTION_RESTORE_VALUE] = []
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"webmentions[{index}] must be an object")
+        context = f"webmentions[{index}]"
+        post_slug = _snapshot_required_text(item, "post", context, max_len=200)
+        if not valid_redirect_slug("post", post_slug):
+            raise ValueError(f"{context}.post is invalid")
+        if post_slug not in final_post_slugs:
+            raise ValueError(f"{context}.post references unknown post slug: {post_slug}")
+        source_url = _validated_http_url(item, "source_url", context)
+        target_url = _validated_http_url(item, "target_url", context)
+        source_title = _snapshot_optional_text(item, "source_title", context, max_len=300)
+        source_ip = _snapshot_optional_text(item, "source_ip", context, max_len=50)
+        status = _snapshot_required_text(item, "status", context, max_len=16)
+        if status not in _WEBMENTION_STATUSES:
+            raise ValueError(f"{context}.status is invalid: {status!r}")
+        reject_reason = _snapshot_optional_text(item, "reject_reason", context, max_len=200)
+        key = (post_slug, source_url)
+        if key in seen:
+            raise ValueError(f"Duplicate webmention in snapshot: {post_slug}:{source_url}")
+        seen.add(key)
+        validated.append(
+            (
+                post_slug,
+                source_url,
+                target_url,
+                source_title,
+                source_ip,
+                status,
+                reject_reason,
+                _snapshot_non_null_datetime(item, "created_at", context),
+                _snapshot_datetime_field(item, "reviewed_at", context),
+            )
+        )
+    return validated
+
+
+def _validated_webmention_outbox(
+    raw_entries: object,
+    final_post_slugs: set[str],
+) -> list[_WEBMENTION_OUTBOX_RESTORE_VALUE]:
+    if not isinstance(raw_entries, list):
+        raise ValueError("webmention_outbox must be a list")
+    seen: set[tuple[str, str]] = set()
+    validated: list[_WEBMENTION_OUTBOX_RESTORE_VALUE] = []
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"webmention_outbox[{index}] must be an object")
+        context = f"webmention_outbox[{index}]"
+        post_slug = _snapshot_required_text(item, "post", context, max_len=200)
+        if not valid_redirect_slug("post", post_slug):
+            raise ValueError(f"{context}.post is invalid")
+        if post_slug not in final_post_slugs:
+            raise ValueError(f"{context}.post references unknown post slug: {post_slug}")
+        source_url = _validated_http_url(item, "source_url", context)
+        target_url = _validated_http_url(item, "target_url", context)
+        endpoint_url: str | None = None
+        if item.get("endpoint_url") is not None:
+            endpoint_url = _validated_http_url(item, "endpoint_url", context)
+        status = _snapshot_required_text(item, "status", context, max_len=16)
+        if status not in _WEBMENTION_OUTBOX_STATUSES:
+            raise ValueError(f"{context}.status is invalid: {status!r}")
+        attempts = item.get("attempts", 0)
+        if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 0:
+            raise ValueError(f"{context}.attempts must be a non-negative integer")
+        response_status = item.get("response_status")
+        if response_status is not None and (
+            isinstance(response_status, bool)
+            or not isinstance(response_status, int)
+            or response_status < 100
+            or response_status > 599
+        ):
+            raise ValueError(f"{context}.response_status must be an HTTP status code")
+        last_error = _snapshot_optional_text(item, "last_error", context, max_len=300)
+        key = (post_slug, target_url)
+        if key in seen:
+            raise ValueError(f"Duplicate webmention outbox entry in snapshot: {post_slug}:{target_url}")
+        seen.add(key)
+        validated.append(
+            (
+                post_slug,
+                source_url,
+                target_url,
+                endpoint_url,
+                status,
+                attempts,
+                response_status,
+                last_error,
+                _snapshot_datetime_field(item, "last_attempt_at", context),
+                _snapshot_non_null_datetime(item, "created_at", context),
+                _snapshot_non_null_datetime(item, "updated_at", context),
+            )
+        )
+    return validated
 
 
 async def build_backup_snapshot(db: AsyncSession) -> dict:
@@ -598,6 +777,52 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 ],
             }
         )
+    webmentions_out = [
+        {
+            "post": post_slug,
+            "source_url": row.source_url,
+            "target_url": row.target_url,
+            "source_title": row.source_title,
+            "source_ip": row.source_ip,
+            "status": row.status,
+            "reject_reason": row.reject_reason,
+            "created_at": _iso(row.created_at),
+            "reviewed_at": _iso(row.reviewed_at),
+        }
+        for row, post_slug in list(
+            (
+                await db.execute(
+                    select(models.Webmention, models.Post.slug)
+                    .join(models.Post, models.Webmention.post_id == models.Post.id)
+                    .order_by(models.Post.slug, models.Webmention.source_url)
+                )
+            ).all()
+        )
+    ]
+    webmention_outbox_out = [
+        {
+            "post": post_slug,
+            "source_url": row.source_url,
+            "target_url": row.target_url,
+            "endpoint_url": row.endpoint_url,
+            "status": row.status,
+            "attempts": row.attempts,
+            "response_status": row.response_status,
+            "last_error": row.last_error,
+            "last_attempt_at": _iso(row.last_attempt_at),
+            "created_at": _iso(row.created_at),
+            "updated_at": _iso(row.updated_at),
+        }
+        for row, post_slug in list(
+            (
+                await db.execute(
+                    select(models.WebmentionOutbox, models.Post.slug)
+                    .join(models.Post, models.WebmentionOutbox.post_id == models.Post.id)
+                    .order_by(models.Post.slug, models.WebmentionOutbox.target_url)
+                )
+            ).all()
+        )
+    ]
     return {
         "format": "x-blog-backup",
         "version": 2,
@@ -615,6 +840,8 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "media_metadata": media_metadata,
         "comment_block_rules": comment_block_rules,
         "post_templates": post_templates,
+        "webmentions": webmentions_out,
+        "webmention_outbox": webmention_outbox_out,
         "posts": posts_out,
     }
 
@@ -631,6 +858,8 @@ class _RestorePlan:
     validated_settings: list[tuple[str, str]]
     validated_media_metadata: list[tuple[str, str, str]]
     validated_comment_block_rules: list[tuple[str, str]]
+    validated_webmentions: list[_WEBMENTION_RESTORE_VALUE]
+    validated_webmention_outbox: list[_WEBMENTION_OUTBOX_RESTORE_VALUE]
     validated_post_templates: list[
         tuple[
             schemas.PostTemplateCreate,
@@ -678,6 +907,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "posts_updated": 0,
         "comments_created": 0,
         "comments_skipped": 0,
+        "webmentions_restored": 0,
+        "webmention_outbox_restored": 0,
     }
     _validate_restore_entries(payload)
 
@@ -748,6 +979,9 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         )
     except translations_service.TranslationError as exc:
         raise ValueError("Restore conflicts with an existing translation group and language pairing") from exc
+    final_post_slugs = existing_post_slugs | snapshot_post_slugs
+    validated_webmentions = _validated_webmentions(payload.get("webmentions", []), final_post_slugs)
+    validated_webmention_outbox = _validated_webmention_outbox(payload.get("webmention_outbox", []), final_post_slugs)
 
     affected_group_keys: set[str] = {
         group_key for _item, _language, group_key in prepared_posts if group_key is not None
@@ -877,6 +1111,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             counts["comments_created"] += 1
             if key is not None:
                 keys.add(key)
+    counts["webmentions_restored"] = len(validated_webmentions)
+    counts["webmention_outbox_restored"] = len(validated_webmention_outbox)
 
     return _RestorePlan(
         payload=payload,
@@ -886,6 +1122,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_settings=validated_settings,
         validated_media_metadata=validated_media_metadata,
         validated_comment_block_rules=validated_comment_block_rules,
+        validated_webmentions=validated_webmentions,
+        validated_webmention_outbox=validated_webmention_outbox,
         validated_post_templates=validated_post_templates,
         existing_templates_by_name=existing_templates_by_name,
         prepared_posts=prepared_posts,
@@ -924,6 +1162,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_settings = plan.validated_settings
     validated_media_metadata = plan.validated_media_metadata
     validated_comment_block_rules = plan.validated_comment_block_rules
+    validated_webmentions = plan.validated_webmentions
+    validated_webmention_outbox = plan.validated_webmention_outbox
     validated_post_templates = plan.validated_post_templates
     existing_templates_by_name = plan.existing_templates_by_name
     prepared_posts = plan.prepared_posts
@@ -1163,6 +1403,95 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if post.id is not None:
                 restored_post_ids.add(post.id)
         await translations_service.clear_singleton_groups(db, affected_group_keys)
+
+        existing_webmentions = {
+            (slug, row.source_url): row
+            for row, slug in (
+                await db.execute(
+                    select(models.Webmention, models.Post.slug).join(
+                        models.Post, models.Webmention.post_id == models.Post.id
+                    )
+                )
+            ).all()
+        }
+        for (
+            post_slug,
+            source_url,
+            target_url,
+            source_title,
+            source_ip,
+            status,
+            reject_reason,
+            created_field,
+            reviewed_field,
+        ) in validated_webmentions:
+            post = post_by_slug[post_slug]
+            row = existing_webmentions.get((post_slug, source_url))
+            if row is None:
+                row = models.Webmention(post_id=post.id, source_url=source_url)
+                db.add(row)
+                existing_webmentions[(post_slug, source_url)] = row
+            else:
+                row.post_id = post.id
+            row.target_url = target_url
+            row.source_title = source_title
+            row.source_ip = source_ip
+            row.status = status
+            row.reject_reason = reject_reason
+            has_created, created_at = created_field
+            if has_created and created_at is not None:
+                row.created_at = created_at
+            has_reviewed, reviewed_at = reviewed_field
+            if has_reviewed:
+                row.reviewed_at = reviewed_at
+
+        existing_outbox = {
+            (slug, row.target_url): row
+            for row, slug in (
+                await db.execute(
+                    select(models.WebmentionOutbox, models.Post.slug).join(
+                        models.Post, models.WebmentionOutbox.post_id == models.Post.id
+                    )
+                )
+            ).all()
+        }
+        for (
+            post_slug,
+            source_url,
+            target_url,
+            endpoint_url,
+            status,
+            attempts,
+            response_status,
+            last_error,
+            last_attempt_field,
+            created_field,
+            updated_field,
+        ) in validated_webmention_outbox:
+            post = post_by_slug[post_slug]
+            row = existing_outbox.get((post_slug, target_url))
+            if row is None:
+                row = models.WebmentionOutbox(post_id=post.id, source_url=source_url, target_url=target_url)
+                db.add(row)
+                existing_outbox[(post_slug, target_url)] = row
+            else:
+                row.post_id = post.id
+            row.source_url = source_url
+            row.endpoint_url = endpoint_url
+            row.status = status
+            row.attempts = attempts
+            row.response_status = response_status
+            row.last_error = last_error
+            has_attempt, last_attempt_at = last_attempt_field
+            if has_attempt:
+                row.last_attempt_at = last_attempt_at
+            has_created, created_at = created_field
+            if has_created and created_at is not None:
+                row.created_at = created_at
+            has_updated, updated_at = updated_field
+            if has_updated and updated_at is not None:
+                row.updated_at = updated_at
+        await db.flush()
 
         # Pass 2: search bigrams and comment threads, keyed by now-stable ids.
         for post, item in post_records:
