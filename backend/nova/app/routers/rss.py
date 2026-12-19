@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Annotated
@@ -121,7 +122,7 @@ def _feed_self_url(
     language: str | None = None,
 ) -> str:
     """The rel=self URL of a (possibly scoped) feed, mirroring its query params."""
-    path = {"rss": "/rss/feed.xml", "atom": "/rss/atom.xml"}[kind]
+    path = {"rss": "/rss/feed.xml", "atom": "/rss/atom.xml", "json": "/rss/feed.json"}[kind]
     params = []
     if category_id is not None:
         params.append(f"category_id={category_id}")
@@ -366,6 +367,54 @@ def generate_rss_feed(
     return rss
 
 
+def _json_feed_timestamp(value: datetime) -> str:
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def generate_json_feed(
+    posts: list,
+    site_url: str,
+    title: str,
+    description: str,
+    full_content: bool = True,
+    self_url: str | None = None,
+    language: str | None = None,
+) -> str:
+    """Generate a JSON Feed 1.1 document for the published posts."""
+    items = []
+    for post in posts:
+        link = f"{site_url}/posts/{post.slug}"
+        excerpt = _xml_text(post.excerpt or post.content[:200])
+        published = _json_feed_timestamp(rss_service.effective_publish_ts(post))
+        modified = _json_feed_timestamp(post.updated_at or rss_service.utc_now_naive())
+        item: dict[str, object] = {
+            "id": link,
+            "url": link,
+            "title": _xml_text(post.title),
+            "date_published": published,
+            "date_modified": modified,
+        }
+        if full_content:
+            item["summary"] = excerpt
+            item["content_html"] = _xml_text(_feed_content_html(post.content, site_url))
+        else:
+            item["content_text"] = excerpt
+        items.append(item)
+    feed: dict[str, object] = {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": _xml_text(title),
+        "home_page_url": site_url,
+        "feed_url": self_url or f"{site_url}/rss/feed.json",
+        "description": _xml_text(description),
+        "items": items,
+    }
+    if language:
+        feed["language"] = language
+    return _xml_text(json.dumps(feed, ensure_ascii=False, indent=2))
+
+
 def _comment_permalink(site_url: str, comment: models.Comment) -> str:
     """Deep link for a comment feed item — ON the comment (#comment-{id}),
     matching the /discussion page and not just the post headline."""
@@ -595,6 +644,54 @@ async def get_rss_feed(
     await shared_cache.set_value("feeds", key, rss_content, expected_version=cache_version)
 
     return _feed_response(rss_content, "application/rss+xml", request)
+
+
+@rss_router.get("/feed.json")
+async def get_json_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+    category_id: int | None = None,
+    tag_id: int | None = None,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+) -> Response:
+    """Get JSON Feed 1.1 of published posts, with the same scoping as RSS."""
+    category, tag = await _resolve_feed_scope(db, category_id, tag_id)
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = ("json", full, category_id, tag_id, lang)
+    cached = await shared_cache.get("feeds", key)
+    if cached is not None:
+        return _feed_response(cached, "application/feed+json", request)
+
+    cache_version = await shared_cache.version("feeds")
+    posts, _ = await rss_service.get_posts(
+        db,
+        skip=0,
+        limit=20,
+        published=True,
+        category_id=category_id,
+        tag_id=tag_id,
+        language=lang,
+        pinned_first=False,
+    )
+
+    site_url = getattr(settings, "site_url", "http://localhost:3000")
+    site_title = getattr(settings, "site_title", "X-Blog")
+    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
+    title, description = _scoped_feed_meta(site_title, site_description, category, tag)
+    self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang)
+
+    body = generate_json_feed(
+        posts,
+        site_url,
+        title,
+        description,
+        full_content=full,
+        self_url=self_url,
+        language=lang,
+    )
+    await shared_cache.set_value("feeds", key, body, expected_version=cache_version)
+    return _feed_response(body, "application/feed+json", request)
 
 
 @rss_router.get("/atom.xml")

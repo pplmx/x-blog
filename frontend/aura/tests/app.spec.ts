@@ -85,14 +85,20 @@ describe("App Root", () => {
 			const links = feedLinks();
 			const rss = links.find((l) => l.href === "/rss/feed.xml");
 			const atom = links.find((l) => l.href === "/rss/atom.xml");
+			const jsonFeed = links.find((l) => l.href === "/rss/feed.json");
 			expect(rss).toBeTruthy();
 			expect(rss?.type).toBe("application/rss+xml");
 			expect(rss?.rel).toBe("alternate");
 			expect(atom).toBeTruthy();
 			expect(atom?.type).toBe("application/atom+xml");
+			expect(jsonFeed).toBeTruthy();
+			expect(jsonFeed?.type).toBe("application/feed+json");
+			expect(jsonFeed?.rel).toBe("alternate");
+			expect(jsonFeed?.title).toBe("JSON Feed");
 
 			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=zh");
 			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=zh");
+			const scopedJson = links.find((l) => l.href === "/rss/feed.json?lang=zh");
 			expect(scopedRss).toBeTruthy();
 			expect(scopedRss?.type).toBe("application/rss+xml");
 			expect(scopedRss?.rel).toBe("alternate");
@@ -100,6 +106,9 @@ describe("App Root", () => {
 			expect(scopedAtom).toBeTruthy();
 			expect(scopedAtom?.type).toBe("application/atom+xml");
 			expect(scopedAtom?.title).toBe("Atom（中文）");
+			expect(scopedJson).toBeTruthy();
+			expect(scopedJson?.type).toBe("application/feed+json");
+			expect(scopedJson?.title).toBe("JSON Feed（中文）");
 		});
 
 		it("matches the active UI locale and localizes the scoped feed titles", () => {
@@ -108,8 +117,10 @@ describe("App Root", () => {
 			const links = feedLinks();
 			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=en");
 			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=en");
+			const scopedJson = links.find((l) => l.href === "/rss/feed.json?lang=en");
 			expect(scopedRss?.title).toBe("RSS (English)");
 			expect(scopedAtom?.title).toBe("Atom (English)");
+			expect(scopedJson?.title).toBe("JSON Feed (English)");
 			// Global mixed feeds remain advertised alongside the scoped pair.
 			expect(links.some((l) => l.href === "/rss/feed.xml")).toBe(true);
 			expect(links.some((l) => l.href === "/rss/atom.xml")).toBe(true);

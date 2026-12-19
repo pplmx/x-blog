@@ -108,7 +108,7 @@ API key 只存后端且不写日志/审计元数据，翻译只落为未发布�
 默认 API 响应为 `Cache-Control: no-store`（`app/middleware/cache.py`）。公开 GET 端点显式选择缓存（`app/conditional.py`）：
 
 - 强 ETag + `Cache-Control: public, max-age=60`；匹配 `If-None-Match` 时返回 304 并带同一 ETag。
-- 覆盖：RSS/Atom/sitemap、`/api/posts` 列表及 archive/popular/related/adjacent、`/api/series` 列表与详情、`/api/categories`、`/api/tags`。
+- 覆盖：RSS/Atom/JSON Feed/sitemap、`/api/posts` 列表及 archive/popular/related/adjacent、`/api/series` 列表与详情、`/api/categories`、`/api/tags`。
 - 不可缓存（保持 `no-store`）：admin、`GET /api/posts/{id}`（实时计数）、`POST .../view|like`、搜索、评论。
 - Nuxt 代理（`server/routes/api/[...path].ts`、`server/utils/proxyFeed.ts`、feed/sitemap 路由）必须透传 `If-None-Match` 以及上游的 `ETag`/`Cache-Control`/状态码。
 

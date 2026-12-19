@@ -15,8 +15,8 @@ onMounted(() => {
 // Keep <html lang> in sync with the active locale (reactivity via unhead fn).
 useHead({ htmlAttrs: { lang: () => locale.value } });
 
-// Feed auto-discovery: let browsers and feed readers detect the RSS/Atom
-// feeds (proxied by the Nuxt server to /rss/*.xml on the backend). Alongside
+// Feed auto-discovery: let browsers and feed readers detect the RSS/Atom/JSON
+// feeds (proxied by the Nuxt server to /rss/* on the backend). Alongside
 // the mixed-language global feeds, advertise the language-scoped feeds that
 // match the active UI locale, with localized titles.
 useHead(() => {
@@ -31,6 +31,12 @@ useHead(() => {
 			},
 			{
 				rel: "alternate",
+				type: "application/feed+json",
+				title: t("common.feed.json"),
+				href: "/rss/feed.json",
+			},
+			{
+				rel: "alternate",
 				type: "application/atom+xml",
 				title: t("common.feed.atom"),
 				href: "/rss/atom.xml",
@@ -40,6 +46,12 @@ useHead(() => {
 				type: "application/rss+xml",
 				title: t("common.feed.rssLanguage", { language: languageLabel }),
 				href: `/rss/feed.xml?lang=${locale.value}`,
+			},
+			{
+				rel: "alternate",
+				type: "application/feed+json",
+				title: t("common.feed.jsonLanguage", { language: languageLabel }),
+				href: `/rss/feed.json?lang=${locale.value}`,
 			},
 			{
 				rel: "alternate",

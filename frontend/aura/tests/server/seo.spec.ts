@@ -28,7 +28,9 @@ async function loadRobotsHandler() {
 	return mod.default as (event: never) => unknown;
 }
 
-async function loadProxyHandler(route: "sitemap.xml" | "rss/feed.xml" | "rss/atom.xml") {
+async function loadProxyHandler(
+	route: "sitemap.xml" | "rss/feed.xml" | "rss/atom.xml" | "rss/feed.json",
+) {
 	switch (route) {
 		case "sitemap.xml":
 			return (await import("~/../server/routes/sitemap.xml")).default as (event: never) => unknown;
@@ -36,6 +38,10 @@ async function loadProxyHandler(route: "sitemap.xml" | "rss/feed.xml" | "rss/ato
 			return (await import("~/../server/routes/rss/feed.xml")).default as (event: never) => unknown;
 		case "rss/atom.xml":
 			return (await import("~/../server/routes/rss/atom.xml")).default as (event: never) => unknown;
+		case "rss/feed.json":
+			return (await import("~/../server/routes/rss/feed.json")).default as (
+				event: never,
+			) => unknown;
 	}
 }
 
@@ -175,8 +181,9 @@ describe("robots.txt route", () => {
 	});
 });
 
-// sitemap.xml / rss/feed.xml / rss/atom.xml all delegate to proxyConditionalFeed
-// with a different path + Accept header, so they share the same contract tests.
+// sitemap.xml / rss/feed.xml / rss/atom.xml / rss/feed.json all delegate to
+// proxyConditionalFeed with a different path + Accept header, so they share
+// the same contract tests.
 const PROXY_ROUTES = [
 	{
 		name: "sitemap.xml",
@@ -195,6 +202,12 @@ const PROXY_ROUTES = [
 		route: "rss/atom.xml" as const,
 		path: "/rss/atom.xml",
 		accept: "application/atom+xml",
+	},
+	{
+		name: "rss/feed.json",
+		route: "rss/feed.json" as const,
+		path: "/rss/feed.json",
+		accept: "application/feed+json",
 	},
 ];
 

@@ -34,8 +34,10 @@
 		"feed": {
 			"rss": "RSS",
 			"atom": "Atom",
+			"json": "JSON Feed",
 			"rssLanguage": "RSS ({language})",
 			"atomLanguage": "Atom ({language})",
+			"jsonLanguage": "JSON Feed ({language})",
 			"languages": {
 				"zh": "Chinese",
 				"en": "English"
