@@ -191,6 +191,69 @@ async def test_admin_update_rejects_explicit_null_fields(client, auth_headers):
     assert page["content"] == "body"
 
 
+async def test_admin_export_page_markdown(client, auth_headers, editor_headers):
+    content = "## Data\n\nBody line\n"
+    created = await _create(
+        client,
+        auth_headers,
+        slug="privacy",
+        title='Privacy "Policy"',
+        content=content,
+        published=True,
+    )
+    pid = created.json()["id"]
+    assert (await client.get(f"/api/admin/pages/{pid}/export")).status_code == 401
+    exported = await client.get(f"/api/admin/pages/{pid}/export", headers=auth_headers)
+    assert exported.status_code == 200, exported.text
+    assert exported.headers["content-type"].startswith("text/markdown")
+    assert exported.headers["content-disposition"] == 'attachment; filename="privacy.md"'
+    assert exported.text == (
+        "---\n"
+        'kind: "page"\n'
+        'title: "Privacy \\"Policy\\""\n'
+        'slug: "privacy"\n'
+        'status: "published"\n'
+        'language: "zh"\n'
+        "---\n"
+        f"{content}"
+    )
+
+    draft = await _create(
+        client,
+        auth_headers,
+        slug="draft-page",
+        content="## Draft\n",
+        published=False,
+    )
+    draft_export = await client.get(
+        f"/api/admin/pages/{draft.json()['id']}/export",
+        headers=editor_headers,
+    )
+    assert draft_export.status_code == 200
+    assert 'status: "draft"' in draft_export.text
+    assert "translation_group:" not in draft_export.text
+
+    english = await _create(
+        client,
+        auth_headers,
+        slug="privacy-en",
+        title="Privacy Policy",
+        language="en",
+        content=content,
+        published=True,
+    )
+    linked = await client.post(
+        f"/api/admin/pages/{pid}/translations",
+        json={"target_page_id": english.json()["id"]},
+        headers=auth_headers,
+    )
+    assert linked.status_code == 200, linked.text
+    group_key = linked.json()["translation_group_key"]
+    paired_export = await client.get(f"/api/admin/pages/{pid}/export", headers=auth_headers)
+    assert f'translation_group: "{group_key}"' in paired_export.text
+    assert (await client.get("/api/admin/pages/999999/export", headers=auth_headers)).status_code == 404
+
+
 async def test_admin_delete_removes_public_page(client, auth_headers):
     pid = (await _create(client, auth_headers, slug="changelog", title="Changelog", published=True)).json()["id"]
     assert (await client.get("/api/pages/changelog")).status_code == 200

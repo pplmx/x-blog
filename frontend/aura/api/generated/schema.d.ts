@@ -748,6 +748,26 @@ export interface paths {
         patch: operations["admin_update_page_api_admin_pages__page_id__patch"];
         trace?: never;
     };
+    "/api/admin/pages/{page_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Export Page Markdown
+         * @description Download one static page as frontmatter + Markdown.
+         */
+        get: operations["admin_export_page_markdown_api_admin_pages__page_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pages/{page_id}/translations": {
         parameters: {
             query?: never;
@@ -12852,6 +12872,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPageDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_export_page_markdown_api_admin_pages__page_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

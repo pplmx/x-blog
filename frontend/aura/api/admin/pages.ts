@@ -28,6 +28,14 @@ function pagesListPath(params: MaybeGetter<AdminPagesQuery>): string | Getter<st
 	return () => withQuery("/api/admin/pages", unref(params) as QueryParams);
 }
 
+/** Download one page as frontmatter + Markdown (text response). */
+export function fetchAdminPageMarkdown(id: number): Promise<string> {
+	return command<string>(`/api/admin/pages/${id}/export`, {
+		headers: adminAuthHeaders(),
+		responseType: "text",
+	});
+}
+
 /** Every page (drafts included, with bodies), newest-touched first — the
  *  manager list. The admin list includes content so the inline editor can
  *  start from what is saved (pages are few and admin-only). */

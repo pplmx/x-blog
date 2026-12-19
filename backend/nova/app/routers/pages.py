@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +33,7 @@ from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.routers import upload as upload_module
 from app.schemas import IdInt
 from app.services import audit as audit_service
-from app.services import page_translations
+from app.services import markdown_export, page_translations
 from app.services import series as series_service
 
 router = APIRouter(prefix="/api/pages", tags=["pages"])
@@ -177,6 +177,27 @@ async def admin_create_page(
     # sitemap derives from the published page set, so bust just the feed cache.
     clear_feeds_cache()
     return _admin_page_detail(page, translations)
+
+
+@admin_router.get("/{page_id}/export")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_export_page_markdown(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Download one static page as frontmatter + Markdown."""
+    page = (await db.execute(select(models.Page).where(models.Page.id == page_id))).scalar_one_or_none()
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    filename = markdown_export.page_markdown_filename(page)
+    include_group = await page_translations.has_group_peer(db, page)
+    return Response(
+        content=markdown_export.render_page_markdown(page, include_translation_group=include_group),
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @admin_router.patch("/{page_id}", response_model=schemas.AdminPageDetail)

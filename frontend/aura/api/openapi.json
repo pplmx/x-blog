@@ -15221,6 +15221,54 @@
         ]
       }
     },
+    "/api/admin/pages/{page_id}/export": {
+      "get": {
+        "description": "Download one static page as frontmatter + Markdown.",
+        "operationId": "admin_export_page_markdown_api_admin_pages__page_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Export Page Markdown",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
     "/api/admin/pages/{page_id}/translations": {
       "delete": {
         "operationId": "admin_unlink_page_translation_api_admin_pages__page_id__translations_delete",

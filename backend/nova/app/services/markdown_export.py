@@ -50,6 +50,34 @@ def post_markdown_filename(post: models.Post) -> str:
     return f"{safe or f'post-{post.id}'}.md"
 
 
+def page_markdown_filename(page: models.Page) -> str:
+    """Stable download name for a static page; never trust the stored slug."""
+    safe = re.sub(r"[^a-z0-9._-]+", "-", page.slug.lower()).strip("-.")
+    return f"{safe or f'page-{page.id}'}.md"
+
+
+def render_page_markdown(page: models.Page, *, include_translation_group: bool | None = None) -> str:
+    """Frontmatter + the page's Markdown body, byte-for-byte after the delimiter.
+
+    The explicit ``kind: "page"`` field keeps page exports distinct from the
+    post import contract (post import rejects unknown frontmatter keys).
+    """
+    if include_translation_group is None:
+        include_translation_group = bool(page.translation_group_key)
+    lines = [
+        "---",
+        f"kind: {_yaml_scalar('page')}",
+        f"title: {_yaml_scalar(page.title)}",
+        f"slug: {_yaml_scalar(page.slug)}",
+        f"status: {_yaml_scalar('published' if page.published else 'draft')}",
+        f"language: {_yaml_scalar(page.language)}",
+    ]
+    if include_translation_group and page.translation_group_key:
+        lines.append(f"translation_group: {_yaml_scalar(page.translation_group_key)}")
+    lines.append("---")
+    return "\n".join(lines) + "\n" + (page.content or "")
+
+
 def render_post_markdown(post: models.Post, *, include_translation_group: bool | None = None) -> str:
     """Frontmatter + the post's Markdown body, byte-for-byte after the delimiter.
 

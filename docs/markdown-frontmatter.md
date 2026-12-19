@@ -89,3 +89,37 @@ The body starts immediately after the closing `---` delimiter.
   422 field-level error. Both upload endpoints validate the final draft through
   the same post schema, so preview and creation agree.
 - Unknown frontmatter fields are rejected rather than silently dropped.
+
+## Static page Markdown export
+
+`GET /api/admin/pages/{id}/export` downloads one static page as UTF-8
+Markdown named `<slug>.md` (`page-<id>.md` if the slug sanitizes to empty).
+It is an archival/portable snapshot for the pages CMS, not a post-import
+file: the frontmatter carries an explicit `kind: "page"` field that the post
+importer rejects as unknown.
+
+```markdown
+---
+kind: "page"
+title: "Privacy Policy"
+slug: "privacy"
+status: "published"
+language: "zh"
+translation_group: "0123456789abcdef0123456789abcdef"
+---
+
+## Body
+```
+
+| Field               | Presence    | Meaning                                                            |
+| ------------------- | ----------- | ------------------------------------------------------------------ |
+| `kind`              | always      | Always `"page"`; distinguishes page exports from post import files |
+| `title`             | always      | Human-facing title                                                 |
+| `slug`              | always      | Stored page slug; also the download filename                       |
+| `status`            | always      | `draft` or `published`                                             |
+| `language`          | always      | Content language: `zh` or `en`                                     |
+| `translation_group` | when paired | Opaque 32-character lowercase hex key shared by the pair           |
+
+The body after the closing `---` delimiter is byte-for-byte the stored
+Markdown, including trailing newlines. The admin pages manager exposes an
+**Export Markdown / 导出 Markdown** row action that downloads this file.

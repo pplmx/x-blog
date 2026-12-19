@@ -19,6 +19,7 @@ const {
 	mockCreateAdminPage,
 	mockUpdateAdminPage,
 	mockDeleteAdminPage,
+	mockFetchAdminPageMarkdown,
 	mockCreatePageTranslationDraft,
 	mockLinkPageTranslation,
 	mockUnlinkPageTranslation,
@@ -27,6 +28,7 @@ const {
 	mockCreateAdminPage: vi.fn(),
 	mockUpdateAdminPage: vi.fn(),
 	mockDeleteAdminPage: vi.fn(),
+	mockFetchAdminPageMarkdown: vi.fn(),
 	mockCreatePageTranslationDraft: vi.fn(),
 	mockLinkPageTranslation: vi.fn(),
 	mockUnlinkPageTranslation: vi.fn(),
@@ -37,6 +39,7 @@ vi.mock("~~/api/admin/pages", () => ({
 	createAdminPage: mockCreateAdminPage,
 	updateAdminPage: mockUpdateAdminPage,
 	deleteAdminPage: mockDeleteAdminPage,
+	fetchAdminPageMarkdown: mockFetchAdminPageMarkdown,
 	createPageTranslationDraft: mockCreatePageTranslationDraft,
 	linkPageTranslation: mockLinkPageTranslation,
 	unlinkPageTranslation: mockUnlinkPageTranslation,
@@ -352,6 +355,40 @@ describe("Admin Pages Page", () => {
 			await unlinkButton?.trigger("click");
 			await flushPromises();
 			expect(mockUnlinkPageTranslation).toHaveBeenCalledWith(1);
+		});
+
+		it("exports a page as Markdown", async () => {
+			mockFetchAdminPageMarkdown.mockResolvedValue(
+				'---\nkind: "page"\nslug: "privacy"\n---\n## Data',
+			);
+			const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:page");
+			const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+			vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			const exportButton = wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("导出 Markdown"));
+			expect(exportButton).toBeTruthy();
+			await exportButton?.trigger("click");
+			await flushPromises();
+			expect(mockFetchAdminPageMarkdown).toHaveBeenCalledWith(1);
+			expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+			expect(revokeObjectURL).toHaveBeenCalledWith("blob:page");
+		});
+
+		it("surfaces page export failures inline", async () => {
+			mockFetchAdminPageMarkdown.mockRejectedValue({ status: 500 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			const exportButton = wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("导出 Markdown"));
+			await exportButton?.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="page-export-error"]').text()).toContain(
+				"导出 Markdown 失败，请重试。",
+			);
 		});
 
 		it("unpublishes a page from the row toggle", async () => {

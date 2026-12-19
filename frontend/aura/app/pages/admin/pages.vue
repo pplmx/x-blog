@@ -13,6 +13,7 @@ import {
 	createAdminPage,
 	createPageTranslationDraft,
 	deleteAdminPage,
+	fetchAdminPageMarkdown,
 	linkPageTranslation,
 	unlinkPageTranslation,
 	updateAdminPage,
@@ -32,6 +33,8 @@ const pagesQuery = () => ({ language: languageFilter.value || undefined });
 const { data: pages, pending, error, refresh } = await useAdminPages(pagesQuery);
 const isProcessing = ref(false);
 const actionError = ref<string | null>(null);
+const exportingId = ref<number | null>(null);
+const exportError = ref<string | null>(null);
 
 const editingId = ref<number | null>(null);
 
@@ -131,6 +134,28 @@ async function handleCreate() {
 		actionError.value = getErrorMessage(e);
 	} finally {
 		isProcessing.value = false;
+	}
+}
+
+async function exportPage(p: AdminPageDetail) {
+	if (exportingId.value !== null) return;
+	exportError.value = null;
+	exportingId.value = p.id;
+	try {
+		const markdown = await fetchAdminPageMarkdown(p.id);
+		const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+		const url = URL.createObjectURL(blob);
+		const anchor = document.createElement("a");
+		anchor.href = url;
+		anchor.download = `${p.slug || `page-${p.id}`}.md`;
+		document.body.appendChild(anchor);
+		anchor.click();
+		anchor.remove();
+		URL.revokeObjectURL(url);
+	} catch (e) {
+		exportError.value = apiErrorMessage(e, t("admin.pages.exportFailed"));
+	} finally {
+		exportingId.value = null;
 	}
 }
 
@@ -274,6 +299,14 @@ async function createTranslationAction(id: number) {
 		>
 			{{ actionError }}
 		</div>
+		<p
+			v-if="exportError"
+			role="alert"
+			data-testid="page-export-error"
+			class="mb-6 text-sm text-red-600 dark:text-red-400"
+		>
+			{{ exportError }}
+		</p>
 
 		<!-- Create form -->
 		<div
@@ -453,6 +486,14 @@ async function createTranslationAction(id: number) {
 							@click="editingId === p.id ? cancelEdit() : startEdit(p)"
 						>
 							{{ editingId === p.id ? t("admin.pages.cancel") : t("admin.pages.edit") }}
+						</button>
+						<button
+							type="button"
+							:disabled="exportingId !== null"
+							class="px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+							@click="exportPage(p)"
+						>
+							{{ exportingId === p.id ? t("admin.pages.exporting") : t("admin.pages.export") }}
 						</button>
 						<button
 							type="button"

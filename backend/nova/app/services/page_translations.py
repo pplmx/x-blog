@@ -286,6 +286,23 @@ async def admin_page_translations(
     return [item for item in items if include_self or item["id"] != page.id]
 
 
+async def has_group_peer(db: AsyncSession, page: models.Page) -> bool:
+    """True when another page shares this page's translation group."""
+    if not page.translation_group_key:
+        return False
+    peer = (
+        await db.execute(
+            select(models.Page.id)
+            .where(
+                models.Page.translation_group_key == page.translation_group_key,
+                models.Page.id != page.id,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return peer is not None
+
+
 async def public_page_translations(db: AsyncSession, page: models.Page) -> list[dict[str, str]]:
     """Published language variants of ``page`` (draft translations never leak)."""
     if not page.translation_group_key:
