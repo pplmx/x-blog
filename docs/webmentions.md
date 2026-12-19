@@ -13,6 +13,10 @@ RATE_LIMIT_WEBMENTION_PER_MINUTE=10
 
 # 前端（输出 <link rel="webmention" href="/api/webmentions">）
 NUXT_PUBLIC_WEBMENTION_ENABLED=true
+
+# 出站发送（可选，默认关闭，显式管理员触发）
+WEBMENTION_OUTBOX_ENABLED=true
+NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 ```
 
 两者都默认关闭；关闭时后端所有 Webmention 路由返回 404，前端不输出发现标签。
@@ -28,6 +32,8 @@ NUXT_PUBLIC_WEBMENTION_ENABLED=true
 | `GET /api/webmentions/post/{post_id}`            | 公开读取已 `approved` 的提及；不返回来源 IP                          |
 | `GET /api/admin/webmentions?status=pending`      | 管理员审核队列，支持 `status` 过滤与分页                             |
 | `POST /api/admin/webmentions/{id}/moderate`      | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）       |
+| `GET /api/admin/webmention-outbox`               | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                    |
+| `POST /api/admin/webmention-outbox`              | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试 |
 
 接收成功（新验证通过或重复提交）返回 `202`：
 
@@ -88,9 +94,29 @@ NUXT_PUBLIC_WEBMENTION_ENABLED=true
   的提及；链接使用 `target="_blank"` 与 `rel="noopener noreferrer nofollow ugc"`，只展示
   来源标题与域名，不展示 `pending`/`rejected` 或来源 IP。开关关闭时不请求、不渲染。
 
+## 出站 Webmention 发送（outbox）
+
+- 默认关闭，需要后端 `WEBMENTION_OUTBOX_ENABLED=true` 且前端
+  `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true`；没有开关时所有 outbox 路由返回 404，
+  管理员侧栏不出现“Webmention 发送”入口。
+- 管理页 `/admin/webmention-outbox` 要求填写文章 ID 与外部目标 URL 并勾选确认后才允许
+  点击发送；不会在发布文章时自动发送，也不会后台爬取链接。每次点击都是显式管理员操作。
+- 发送流程：校验目标为外部 `http(s)`、默认端口（80/443）且禁止本机/私网域名；SSRF 安全
+  抓取目标页（固定已校验公网 IP、保留 SNI/证书校验、逐跳重定向校验、5 秒超时、512 KiB
+  上限）；从响应 `Link: ...; rel="webmention"` 或 HTML `<link>/<a rel="webmention">` 发现
+  端点并再次执行同样校验；向端点 POST
+  `application/x-www-form-urlencoded` 的 `source=/posts/<slug>` 与 `target`。只接受端点
+  2xx 为成功，重定向或非 2xx 记为失败；不自动重试。
+- 每对 `(post_id, target_url)` 只保留一条 `webmention_outbox` 记录；重复提交/点击“重试”
+  会累加 `attempts` 并刷新 `status`、`endpoint_url`、`response_status`、`last_error` 与
+  时间。管理 API 使用 `RATE_LIMIT_WRITE` 限流，每次尝试写审计日志 `webmention.send`。
+- 失败详情只保存受控错误码（如 `no_webmention_endpoint`、`endpoint_rejected_410`、
+  `target_unverifiable`），不在错误字段保存目标标题或正文；外发 URL 只包含来源文章 URL
+  与目标 URL。
+
 ## 当前限制
 
-- 未实现发送端/outbox、`Update`/`Delete` 协议、Vouch 或签名验证；如需公开大规模接入需
-  继续评估反垃圾与审核负担。
-- Webmentions 表目前不进入全站 JSON 备份快照；恢复备份时旧行可能仍保留（按 `post_id`
-  关联，文章删除会显式清理）。
+- 未实现 Webmention `Update`/`Delete` 协议、Vouch 或签名验证，也没有自动发送/重试队列
+  （发送和重试都需管理员显式操作）；如需公开大规模接入需继续评估反垃圾与审核负担。
+- `webmentions` 与 `webmention_outbox` 表目前不进入全站 JSON 备份快照；恢复备份时旧行
+  可能仍保留（按 `post_id` 关联，文章删除会显式清理）。

@@ -122,6 +122,8 @@ export default defineNuxtConfig({
 			siteUrl: process.env.NUXT_SITE_URL || "http://localhost:3000",
 			// Webmention discovery link; pair with backend WEBMENTION_ENABLED.
 			webmentionEnabled: process.env.NUXT_PUBLIC_WEBMENTION_ENABLED || "",
+			// Outbound Webmention sender; pair with backend WEBMENTION_OUTBOX_ENABLED.
+			webmentionOutboxEnabled: process.env.NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED || "",
 		},
 	},
 	// Nuxt 4's srcDir is app/, so the default composables scan looks in

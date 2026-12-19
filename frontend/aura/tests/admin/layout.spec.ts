@@ -89,9 +89,13 @@ describe("Admin Layout", () => {
 			expect(wrapper.text()).toContain("标签");
 		});
 
-		it("shows the Webmention moderation link only when the runtime flag is enabled", async () => {
+		it("shows the Webmention moderation/outbox links only when runtime flags are enabled", async () => {
 			vi.stubGlobal("useRuntimeConfig", () => ({
-				public: { apiUrl: "http://localhost:18888", webmentionEnabled: "1" },
+				public: {
+					apiUrl: "http://localhost:18888",
+					webmentionEnabled: "1",
+					webmentionOutboxEnabled: "1",
+				},
 			}));
 			try {
 				vi.stubGlobal("useRoute", () => ({ path: "/admin", params: {}, query: {} }));
@@ -103,7 +107,9 @@ describe("Admin Layout", () => {
 					slots: { default: "<div />" },
 				});
 				expect(wrapper.text()).toContain("Webmention 审核");
+				expect(wrapper.text()).toContain("Webmention 发送");
 				expect(wrapper.find('a[href="/admin/webmentions"]').exists()).toBe(true);
+				expect(wrapper.find('a[href="/admin/webmention-outbox"]').exists()).toBe(true);
 			} finally {
 				vi.stubGlobal("useRuntimeConfig", () => ({
 					public: { apiUrl: "http://localhost:18888" },

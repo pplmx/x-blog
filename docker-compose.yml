@@ -67,6 +67,7 @@ services:
       # Default-off Webmention receiver (unauthenticated outbound fetch).
       RATE_LIMIT_WEBMENTION_PER_MINUTE: ${RATE_LIMIT_WEBMENTION_PER_MINUTE:-10}
       WEBMENTION_ENABLED: ${WEBMENTION_ENABLED:-false}
+      WEBMENTION_OUTBOX_ENABLED: ${WEBMENTION_OUTBOX_ENABLED:-false}
       # The backend port is published on loopback only (see ports above), so
       # trusting the local Caddy/Nuxt proxy is safe: an external client cannot
       # reach 18888 to forge X-Forwarded-For. If BACKEND_BIND is widened, set
@@ -199,6 +200,7 @@ services:
       NUXT_PUBLIC_SITE_URL: ${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}
       # Pair with backend WEBMENTION_ENABLED; exposes <link rel="webmention">.
       NUXT_PUBLIC_WEBMENTION_ENABLED: ${NUXT_PUBLIC_WEBMENTION_ENABLED:-}
+      NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED: ${NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

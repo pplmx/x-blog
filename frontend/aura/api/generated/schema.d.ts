@@ -1763,6 +1763,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmention-outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Webmention Outbox
+         * @description Attempt history, newest-first with exact pagination.
+         */
+        get: operations["list_webmention_outbox_api_admin_webmention_outbox_get"];
+        put?: never;
+        /**
+         * Send Webmention Outbox
+         * @description Explicitly discover the target endpoint and send/retry a Webmention.
+         */
+        post: operations["send_webmention_outbox_api_admin_webmention_outbox_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/webmentions": {
         parameters: {
             query?: never;
@@ -10569,6 +10593,66 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** WebmentionOutboxItem */
+        WebmentionOutboxItem: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Endpoint Url */
+            endpoint_url: string | null;
+            /** Id */
+            id: number;
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Post Id */
+            post_id: number;
+            /** Post Slug */
+            post_slug: string | null;
+            /** Post Title */
+            post_title: string | null;
+            /** Response Status */
+            response_status: number | null;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "sent" | "failed";
+            /** Target Url */
+            target_url: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** WebmentionOutboxListResponse */
+        WebmentionOutboxListResponse: {
+            /** Items */
+            items: components["schemas"]["WebmentionOutboxItem"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** WebmentionSendRequest */
+        WebmentionSendRequest: {
+            /** Post Id */
+            post_id: number;
+            /** Target Url */
+            target_url: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -13929,6 +14013,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_webmention_outbox_api_admin_webmention_outbox_get: {
+        parameters: {
+            query?: {
+                status?: ("sent" | "failed") | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionOutboxListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_webmention_outbox_api_admin_webmention_outbox_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebmentionSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionOutboxItem"];
                 };
             };
             /** @description Validation Error */

@@ -8,6 +8,7 @@
 			"translations": "翻译健康度",
 			"comments": "评论",
 			"webmentions": "Webmention 审核",
+			"webmentionOutbox": "Webmention 发送",
 			"categories": "分类",
 			"tags": "标签",
 			"series": "系列",

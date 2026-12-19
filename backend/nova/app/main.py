@@ -53,6 +53,7 @@ from app.routers import (
     tags,
     upload,
     vitals,
+    webmention_outbox,
     webmentions,
 )
 from app.routers.export import router as export_router
@@ -318,6 +319,7 @@ app.include_router(series.router)
 app.include_router(comments.router)
 app.include_router(webmentions.router)
 app.include_router(webmentions.admin_router)
+app.include_router(webmention_outbox.router)
 app.include_router(newsletter.router)
 app.include_router(newsletter.admin_router)
 app.include_router(pages.router)

@@ -1,0 +1,52 @@
+{
+	"admin.webmentionOutbox": {
+		"seoTitle": "Webmention sending - X-Blog",
+		"title": "Webmention sending",
+		"subtitle": "Explicitly discover a target's Webmention endpoint and submit source/target URLs. Every attempt is recorded and failures can be retried manually.",
+		"disabled": "Webmention sending is disabled (set backend WEBMENTION_OUTBOX_ENABLED and frontend NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED together).",
+		"formTitle": "Manual send",
+		"postIdLabel": "Post ID",
+		"postIdPlaceholder": "e.g. 1",
+		"targetLabel": "Target URL",
+		"targetPlaceholder": "https://example.com/article",
+		"confirmLabel": "I confirm sending a Webmention to this external URL (source and target URLs will be submitted to the remote site).",
+		"send": "Send Webmention",
+		"sending": "Sending…",
+		"invalidPostId": "Enter a valid post ID.",
+		"invalidTarget": "Enter a valid http(s) target URL.",
+		"confirmRequired": "Confirm the external send first.",
+		"sent": "Webmention sent (response {status}).",
+		"deliveryFailed": "Sending failed: {error}",
+		"operationFailed": "That action failed. Please try again.",
+		"loadFailed": "Could not load send history. Please try again.",
+		"loading": "Loading send history…",
+		"empty": "No Webmention sends yet.",
+		"total": "{count} send records",
+		"filters": {
+			"all": "All",
+			"sent": "Sent",
+			"failed": "Failed"
+		},
+		"refresh": "Refresh",
+		"prevPage": "Previous",
+		"nextPage": "Next",
+		"pageOf": "Page {page} of {total}",
+		"columns": {
+			"updated": "Last attempt",
+			"post": "Post",
+			"target": "Target",
+			"endpoint": "Discovered endpoint",
+			"status": "Status",
+			"attempts": "Attempts",
+			"actions": "Actions"
+		},
+		"status": {
+			"pending": "Pending",
+			"sent": "Sent",
+			"failed": "Failed"
+		},
+		"responseStatus": "HTTP {status}",
+		"retry": "Retry",
+		"postFallback": "Post #{id}"
+	}
+}

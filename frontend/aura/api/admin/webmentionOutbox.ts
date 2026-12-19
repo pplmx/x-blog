@@ -1,0 +1,41 @@
+import { adminAuthHeaders } from "../auth";
+import type { Schema } from "../generated";
+import { command, type QueryParams, withQuery } from "../transport";
+
+export type WebmentionOutboxItem = Schema<"WebmentionOutboxItem">;
+
+export type WebmentionOutboxListResponse = Schema<"WebmentionOutboxListResponse">;
+
+export type WebmentionOutboxStatus = "sent" | "failed";
+
+export interface WebmentionOutboxFilters {
+	status?: WebmentionOutboxStatus | "all";
+	page?: number;
+	limit?: number;
+}
+
+/** Attempt history (admin auth required; backend 404s while disabled). */
+export function getAdminWebmentionOutbox(
+	opts: WebmentionOutboxFilters = {},
+): Promise<WebmentionOutboxListResponse> {
+	const params: QueryParams = {
+		status: opts.status && opts.status !== "all" ? opts.status : undefined,
+		page: opts.page ?? 1,
+		limit: opts.limit ?? 20,
+	};
+	return command<WebmentionOutboxListResponse>(withQuery("/api/admin/webmention-outbox", params), {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Explicitly send or retry a Webmention to an external target URL. */
+export function sendAdminWebmention(
+	postId: number,
+	targetUrl: string,
+): Promise<WebmentionOutboxItem> {
+	return command<WebmentionOutboxItem>("/api/admin/webmention-outbox", {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { post_id: postId, target_url: targetUrl.trim() },
+	});
+}

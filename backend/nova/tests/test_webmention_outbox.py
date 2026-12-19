@@ -1,0 +1,457 @@
+"""Explicit admin-triggered Webmention outbox: validation, attempts, UI API."""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+from sqlalchemy import func, select
+
+from app import models
+from app.config import settings
+from app.limiter import limiter
+from app.services import webmention_outbox
+from app.services.webmention_outbox import (
+    DeliveryResult,
+    FetchedTargetPage,
+    WebmentionOutboxError,
+    deliver_webmention,
+    discover_endpoint_from_html,
+    discover_endpoint_from_link_header,
+    fetch_target_page,
+    parse_external_url,
+    post_webmention,
+)
+from app.services.webmentions import WebmentionError, _FetchResponse, _parse_http_url
+
+TARGET_URL = "https://target.example/article"
+
+
+@pytest.fixture
+def outbox_enabled(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "webmention_outbox_enabled", True)
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+
+
+async def _add_post(
+    db_session,
+    slug: str = "hello",
+    *,
+    title: str = "Hello Post",
+    published: bool = True,
+    publish_at: datetime | None = None,
+) -> models.Post:
+    post = models.Post(
+        title=title,
+        slug=slug,
+        language="zh",
+        content="body",
+        published=published,
+        publish_at=publish_at,
+    )
+    db_session.add(post)
+    await db_session.flush()
+    return post
+
+
+async def test_outbox_routes_disabled_by_default(client, db_session, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "webmention_outbox_enabled", False)
+    post = await _add_post(db_session)
+    await db_session.commit()
+    listed = await client.get("/api/admin/webmention-outbox", headers=auth_headers)
+    sent = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert listed.status_code == 404
+    assert sent.status_code == 404
+
+
+@pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_validates_targets_and_post_visibility(client, db_session, auth_headers):
+    await _add_post(db_session, slug="hello")
+    draft = await _add_post(db_session, slug="draft", published=False)
+    future = await _add_post(
+        db_session,
+        slug="future",
+        publish_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1),
+    )
+    await db_session.commit()
+    post = (await db_session.execute(select(models.Post).where(models.Post.slug == "hello"))).scalar_one()
+
+    assert (await client.get("/api/admin/webmention-outbox")).status_code == 401
+    assert (
+        await client.post(
+            "/api/admin/webmention-outbox",
+            json={"post_id": post.id, "target_url": TARGET_URL},
+        )
+    ).status_code == 401
+
+    cases = [
+        (post.id, "ftp://target.example/x", 400, "invalid_target"),
+        (post.id, "https://target.example:8443/x", 400, "invalid_target"),
+        (post.id, "https://blog.example/posts/hello", 422, "target_must_be_external"),
+        (post.id, "http://localhost/x", 422, "target_unverifiable"),
+        (post.id, "https://internal.local/x", 422, "target_unverifiable"),
+        (9999, TARGET_URL, 404, "Post not found"),
+        (draft.id, TARGET_URL, 404, "Post not found"),
+        (future.id, TARGET_URL, 404, "Post not found"),
+    ]
+    for post_id, target, expected_status, detail in cases:
+        response = await client.post(
+            "/api/admin/webmention-outbox",
+            json={"post_id": post_id, "target_url": target},
+            headers=auth_headers,
+        )
+        assert response.status_code == expected_status, (post_id, target, response.text)
+        assert response.json()["error"]["message"] == detail, response.text
+    assert (await db_session.execute(select(models.WebmentionOutbox))).scalars().all() == []
+
+
+@pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_records_success_and_retries_same_row(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    calls: list[tuple[str, str]] = []
+
+    def fake_deliver(source: str, target: str) -> DeliveryResult:
+        calls.append((source, target))
+        return DeliveryResult(endpoint_url="https://target.example/webmention", response_status=202)
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", fake_deliver)
+
+    response = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL + "#section"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()
+    assert item["status"] == "sent"
+    assert item["attempts"] == 1
+    assert item["post_slug"] == "hello"
+    assert item["post_title"] == "Hello Post"
+    assert item["source_url"] == "https://blog.example/posts/hello"
+    assert item["target_url"] == TARGET_URL
+    assert item["endpoint_url"] == "https://target.example/webmention"
+    assert item["response_status"] == 202
+    assert item["last_error"] is None
+    assert item["last_attempt_at"] is not None
+    assert calls == [("https://blog.example/posts/hello", TARGET_URL)]
+
+    listed = (await client.get("/api/admin/webmention-outbox", headers=auth_headers)).json()
+    assert listed["total"] == 1
+    assert listed["total_pages"] == 1
+    assert listed["items"][0]["id"] == item["id"]
+    sent_only = (await client.get("/api/admin/webmention-outbox?status=sent", headers=auth_headers)).json()
+    assert sent_only["total"] == 1
+    failed_only = (await client.get("/api/admin/webmention-outbox?status=failed", headers=auth_headers)).json()
+    assert failed_only["total"] == 0
+    assert failed_only["total_pages"] == 0
+
+    retried = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert retried.status_code == 200
+    assert retried.json()["id"] == item["id"]
+    assert retried.json()["attempts"] == 2
+    count = (await db_session.execute(select(func.count()).select_from(models.WebmentionOutbox))).scalar()
+    assert count == 1
+
+    audits = (
+        (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "webmention.send")))
+        .scalars()
+        .all()
+    )
+    assert len(audits) == 2
+    assert json.loads(audits[0].metadata_json)["status"] == "sent"
+
+
+@pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_records_failures_and_retry_clears_error(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+
+    def failing_deliver(_source: str, _target: str) -> DeliveryResult:
+        raise WebmentionOutboxError("no_webmention_endpoint", 422)
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", failing_deliver)
+    first = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert first.status_code == 200
+    assert first.json()["status"] == "failed"
+    assert first.json()["attempts"] == 1
+    assert first.json()["last_error"] == "no_webmention_endpoint"
+    assert first.json()["endpoint_url"] is None
+    assert first.json()["response_status"] is None
+    assert (await client.get("/api/admin/webmention-outbox?status=failed", headers=auth_headers)).json()["total"] == 1
+
+    def ok_deliver(_source: str, _target: str) -> DeliveryResult:
+        return DeliveryResult(endpoint_url="https://target.example/wm", response_status=200)
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", ok_deliver)
+    second = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert second.status_code == 200
+    assert second.json()["status"] == "sent"
+    assert second.json()["attempts"] == 2
+    assert second.json()["last_error"] is None
+    assert second.json()["response_status"] == 200
+
+    def explode(_source: str, _target: str) -> DeliveryResult:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", explode)
+    third = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert third.status_code == 200
+    assert third.json()["status"] == "failed"
+    assert third.json()["last_error"] == "delivery_failed"
+    assert third.json()["attempts"] == 3
+
+
+@pytest.mark.usefixtures("outbox_enabled")
+async def test_post_delete_purges_outbox_and_routes_are_rate_limited(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    monkeypatch.setattr(
+        webmention_outbox,
+        "deliver_webmention",
+        lambda _source, _target: DeliveryResult("https://target.example/wm", 202),
+    )
+    assert (
+        await client.post(
+            "/api/admin/webmention-outbox",
+            json={"post_id": post.id, "target_url": TARGET_URL},
+            headers=auth_headers,
+        )
+    ).status_code == 200
+    deleted = await client.delete(f"/api/admin/posts/{post.id}", headers=auth_headers)
+    assert deleted.status_code == 204
+    assert (await db_session.execute(select(models.WebmentionOutbox))).scalars().all() == []
+    registered = set(limiter._route_limits)
+    assert "app.routers.webmention_outbox.list_webmention_outbox" in registered
+    assert "app.routers.webmention_outbox.send_webmention_outbox" in registered
+
+
+def test_discovery_parsers_support_link_header_and_html_relative_endpoints():
+    assert (
+        discover_endpoint_from_link_header(
+            '<https://target.example/wm>; rel="webmention"', "https://target.example/post"
+        )
+        == "https://target.example/wm"
+    )
+    assert (
+        discover_endpoint_from_link_header(
+            '</other>; rel="other", </wm>; rel="nofollow webmention"',
+            "https://target.example/post",
+        )
+        == "https://target.example/wm"
+    )
+    assert (
+        discover_endpoint_from_link_header('<//target.example/wm>; rel="webmention"', "https://target.example/post")
+        == "https://target.example/wm"
+    )
+    assert (
+        discover_endpoint_from_link_header('<https://x.example/a>; rel="nofollow"', "https://target.example/post")
+        is None
+    )
+    assert discover_endpoint_from_link_header(None, "https://target.example/post") is None
+
+    html = '<html><head><link rel="webmention" href="/endpoint"></head><body><a rel="nofollow webmention" href="https://other.example/wm">x</a></body></html>'
+    assert discover_endpoint_from_html(html, "https://target.example/post") == "https://target.example/endpoint"
+    assert (
+        discover_endpoint_from_html(
+            '<html><head><link href="/endpoint" rel="webmention"></head></html>',
+            "https://target.example/post",
+        )
+        == "https://target.example/endpoint"
+    )
+    assert discover_endpoint_from_html("<html><body>none</body></html>", "https://target.example/post") is None
+    assert discover_endpoint_from_html("", "https://target.example/post") is None
+
+
+def test_fetch_target_page_redirects_and_ssrf_guards(monkeypatch):
+    monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    valid = parse_external_url("https://target.example/article")
+    assert valid.canonical == "https://target.example/article"
+
+    with pytest.raises(WebmentionOutboxError) as exc:
+        parse_external_url("ftp://target.example/x")
+    assert exc.value.detail == "invalid_target"
+    with pytest.raises(WebmentionOutboxError) as exc:
+        parse_external_url("https://blog.example/posts/hello")
+    assert exc.value.detail == "target_must_be_external"
+
+    calls: list[str] = []
+
+    def fake_request(parsed, _ip):
+        calls.append(parsed.canonical)
+        if len(calls) == 1:
+            return _FetchResponse(302, "text/html", "https://internal.example/x", b"")
+        return _FetchResponse(
+            200,
+            "text/html",
+            None,
+            b"<link rel='webmention' href='/wm'>",
+            '<https://target.example/wm>; rel="webmention"',
+        )
+
+    def fake_resolve(parsed):
+        if parsed.hostname == "internal.example":
+            raise WebmentionError("source_unverifiable", 422)
+        return "93.184.216.34"
+
+    monkeypatch.setattr(webmention_outbox, "_request_once", fake_request)
+    monkeypatch.setattr(webmention_outbox, "_resolve_public_ip", fake_resolve)
+    with pytest.raises(WebmentionOutboxError) as exc:
+        fetch_target_page(TARGET_URL)
+    assert exc.value.detail == "target_unverifiable"
+    assert calls == ["https://target.example/article"]
+
+    calls.clear()
+    monkeypatch.setattr(
+        webmention_outbox,
+        "_request_once",
+        lambda _parsed, _ip: _FetchResponse(
+            200,
+            "text/html",
+            None,
+            b"<html>x</html>",
+            '<https://target.example/wm>; rel="webmention"',
+        ),
+    )
+    page = fetch_target_page(TARGET_URL)
+    assert page.html == "<html>x</html>"
+    assert page.link_header == '<https://target.example/wm>; rel="webmention"'
+    assert page.final_url == "https://target.example/article"
+
+    monkeypatch.setattr(
+        webmention_outbox,
+        "_request_once",
+        lambda _parsed, _ip: _FetchResponse(404, "text/html", None, b"not found"),
+    )
+    with pytest.raises(WebmentionOutboxError):
+        fetch_target_page(TARGET_URL)
+
+    monkeypatch.setattr(
+        webmention_outbox,
+        "_request_once",
+        lambda _parsed, _ip: _FetchResponse(302, "text/html", None, b""),
+    )
+    with pytest.raises(WebmentionOutboxError):
+        fetch_target_page(TARGET_URL)
+
+
+def test_deliver_webmention_discovers_html_endpoint_and_posts(monkeypatch):
+    seen: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        webmention_outbox,
+        "fetch_target_page",
+        lambda url: FetchedTargetPage(
+            final_url=url,
+            content_type="text/html",
+            link_header=None,
+            html='<link rel="webmention" href="/wm">',
+        ),
+    )
+
+    def fake_post(endpoint, source, target):
+        seen.append((endpoint.canonical, source, target))
+        return 202
+
+    monkeypatch.setattr(webmention_outbox, "post_webmention", fake_post)
+    result = deliver_webmention("https://blog.example/posts/hello", TARGET_URL)
+    assert result == DeliveryResult("https://target.example/wm", 202)
+    assert seen == [("https://target.example/wm", "https://blog.example/posts/hello", TARGET_URL)]
+
+
+def test_post_webmention_encodes_form_and_maps_rejections(monkeypatch):
+    parsed = _parse_http_url("https://target.example/wm", field="target")
+    captured: dict[str, object] = {}
+
+    def fake_request(_p, _ip, *, method="GET", body=None, headers=None):
+        captured.update(method=method, body=body, headers=headers)
+        return _FetchResponse(202, "text/plain", None, b"accepted")
+
+    monkeypatch.setattr(webmention_outbox, "_resolve_public_ip", lambda _p: "93.184.216.34")
+    monkeypatch.setattr(webmention_outbox, "_request_once", fake_request)
+    assert post_webmention(parsed, "https://blog.example/posts/hello", TARGET_URL) == 202
+    assert captured["method"] == "POST"
+    assert captured["headers"] == {"Content-Type": "application/x-www-form-urlencoded"}
+    assert captured["body"] == (
+        b"source=https%3A%2F%2Fblog.example%2Fposts%2Fhello&target=https%3A%2F%2Ftarget.example%2Farticle"
+    )
+
+    monkeypatch.setattr(
+        webmention_outbox,
+        "_request_once",
+        lambda _p, _ip, **_kwargs: _FetchResponse(410, "text/plain", None, b""),
+    )
+    with pytest.raises(WebmentionOutboxError) as exc:
+        post_webmention(parsed, "https://blog.example/posts/hello", TARGET_URL)
+    assert exc.value.detail == "endpoint_rejected_410"
+
+    def failing_request(_p, _ip, **_kwargs):
+        raise WebmentionError("source_unverifiable", 422)
+
+    monkeypatch.setattr(webmention_outbox, "_request_once", failing_request)
+    with pytest.raises(WebmentionOutboxError) as exc:
+        post_webmention(parsed, "https://blog.example/posts/hello", TARGET_URL)
+    assert exc.value.detail == "endpoint_unverified"
+
+
+def test_request_once_posts_form_body_against_local_server():
+    received: dict[str, object] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            received["path"] = self.path
+            received["content_type"] = self.headers.get("Content-Type")
+            received["body"] = self.rfile.read(length)
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, _format, *_args):
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        parsed = _parse_http_url(f"http://127.0.0.1:{server.server_address[1]}/wm", field="target")
+        body = b"source=https%3A%2F%2Fblog.example%2Fposts%2Fhello&target=x"
+        response = webmention_outbox._request_once(
+            parsed,
+            "127.0.0.1",
+            method="POST",
+            body=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        assert response.status == 202
+        assert response.link_header is None
+        assert received == {
+            "path": "/wm",
+            "content_type": "application/x-www-form-urlencoded",
+            "body": body,
+        }
+    finally:
+        server.shutdown()
+        server.server_close()

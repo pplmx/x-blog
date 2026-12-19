@@ -89,7 +89,8 @@
 			},
 			"webmention": {
 				"approve": "Approved Webmention",
-				"reject": "Rejected Webmention"
+				"reject": "Rejected Webmention",
+				"send": "Sent Webmention"
 			}
 		}
 	}

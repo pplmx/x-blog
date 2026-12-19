@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     # Default-off experimental Webmention receiver (POST /api/webmentions).
     # Keep disabled until the operator opts in and exposes the endpoint.
     webmention_enabled: bool = False
+    # Default-off outbound Webmention sender (explicit admin trigger only).
+    webmention_outbox_enabled: bool = False
     # Bound a public search request; broad 2-char terms can otherwise occupy a
     # worker for seconds while the client has already disconnected.
     search_timeout_seconds: float = 8.0

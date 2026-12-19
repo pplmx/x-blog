@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
 	"admin_user.role_change",
 	"webmention.approve",
 	"webmention.reject",
+	"webmention.send",
 	"site_setting.update",
 	"slug_redirect.create",
 	"slug_redirect.update",

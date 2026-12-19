@@ -486,6 +486,53 @@ class Webmention(Base):
     )
 
 
+class WebmentionOutbox(Base):
+    """Recorded outbound Webmention attempts for explicit admin-triggered sends.
+
+    One row per (post, target) pair: repeated explicit sends/retries bump
+    attempts and refresh the status/error fields. Additive table with a
+    plain-integer post_id; delete_post purges rows with the other post children.
+    """
+
+    __tablename__ = "webmention_outbox"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    post_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    target_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    endpoint_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+        index=True,
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+    __table_args__ = (UniqueConstraint("post_id", "target_url", name="uq_webmention_outbox_post_target"),)
+
+    post: Mapped[Post | None] = relationship(
+        "Post",
+        primaryjoin="WebmentionOutbox.post_id == Post.id",
+        foreign_keys="WebmentionOutbox.post_id",
+        viewonly=True,
+    )
+
+
 class CommentFlag(Base):
     """A reader flagging a comment for moderation.
 

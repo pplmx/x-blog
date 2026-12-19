@@ -223,9 +223,17 @@ class _FetchResponse:
     content_type: str
     location: str | None
     body: bytes
+    link_header: str | None = None
 
 
-def _request_once(parsed: ParsedHttpUrl, ip: str) -> _FetchResponse:
+def _request_once(
+    parsed: ParsedHttpUrl,
+    ip: str,
+    *,
+    method: str = "GET",
+    body: bytes | None = None,
+    headers: dict[str, str] | None = None,
+) -> _FetchResponse:
     if parsed.scheme == "https":
         conn: http.client.HTTPConnection = _PinnedHTTPSConnection(
             ip,
@@ -239,21 +247,26 @@ def _request_once(parsed: ParsedHttpUrl, ip: str) -> _FetchResponse:
     if parsed.query:
         target = f"{target}?{parsed.query}"
     try:
-        conn.putrequest("GET", target, skip_host=True, skip_accept_encoding=True)
+        conn.putrequest(method.upper(), target, skip_host=True, skip_accept_encoding=True)
         conn.putheader("Host", parsed.host_header)
         conn.putheader("User-Agent", USER_AGENT)
         conn.putheader("Accept", "text/html,application/xhtml+xml")
         conn.putheader("Accept-Encoding", "identity")
-        conn.endheaders()
+        for key, value in (headers or {}).items():
+            conn.putheader(key, value)
+        if body is not None:
+            conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders(body)
         response = conn.getresponse()
         content_type = (response.getheader("content-type") or "").split(";", 1)[0].strip().lower()
         location = response.getheader("location")
+        link_header = ", ".join(response.headers.get_all("Link") or []) or None
         if response.status in REDIRECT_STATUSES:
-            return _FetchResponse(response.status, content_type, location, b"")
-        body = response.read(MAX_SOURCE_BYTES + 1)
-        if len(body) > MAX_SOURCE_BYTES:
+            return _FetchResponse(response.status, content_type, location, b"", link_header)
+        response_body = response.read(MAX_SOURCE_BYTES + 1)
+        if len(response_body) > MAX_SOURCE_BYTES:
             raise WebmentionError("source_unverifiable", 422)
-        return _FetchResponse(response.status, content_type, location, body)
+        return _FetchResponse(response.status, content_type, location, response_body, link_header)
     except WebmentionError:
         raise
     except (OSError, http.client.HTTPException, ssl.SSLError, ValueError) as exc:

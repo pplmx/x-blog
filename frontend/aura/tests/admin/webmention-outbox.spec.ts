@@ -1,0 +1,163 @@
+/** Admin Webmention outbox page: explicit send gate, history, retries. */
+
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+const { mockGetOutbox, mockSendWebmention, state } = vi.hoisted(() => ({
+	mockGetOutbox: vi.fn(),
+	mockSendWebmention: vi.fn(),
+	state: { enabled: true },
+}));
+
+vi.mock("~~/api/admin/webmentionOutbox", () => ({
+	getAdminWebmentionOutbox: (...args: unknown[]) => mockGetOutbox(...args),
+	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
+}));
+
+vi.stubGlobal("useRuntimeConfig", () => ({
+	public: { webmentionOutboxEnabled: state.enabled ? "1" : "" },
+}));
+vi.stubGlobal("useHead", vi.fn());
+vi.stubGlobal("definePageMeta", vi.fn());
+
+import OutboxPage from "@/pages/admin/webmention-outbox.vue";
+
+const stubs = {
+	Icon: { template: '<svg class="icon-stub" />' },
+	NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+};
+
+const failedRow = {
+	id: 5,
+	post_id: 3,
+	post_slug: "hello-world",
+	post_title: "Hello World",
+	source_url: "https://blog.example/posts/hello-world",
+	target_url: "https://target.example/article",
+	endpoint_url: "https://target.example/wm",
+	status: "failed",
+	attempts: 1,
+	response_status: null,
+	last_error: "endpoint_rejected_410",
+	last_attempt_at: "2026-12-19T10:00:00Z",
+	created_at: "2026-12-19T10:00:00Z",
+	updated_at: "2026-12-19T10:00:00Z",
+};
+
+const sentRow = {
+	...failedRow,
+	id: 6,
+	status: "sent",
+	attempts: 2,
+	response_status: 202,
+	last_error: null,
+};
+
+const response = (items: unknown[], total = items.length, total_pages = 1) => ({
+	items,
+	total,
+	page: 1,
+	limit: 20,
+	total_pages,
+});
+
+async function fillForm(wrapper: ReturnType<typeof mount>) {
+	await wrapper.find('input[type="number"]').setValue("3");
+	await wrapper.find('input[type="url"]').setValue("https://target.example/article");
+	await wrapper.find('input[type="checkbox"]').setValue(true);
+}
+
+describe("admin Webmention outbox page", () => {
+	afterEach(() => {
+		vi.clearAllMocks();
+		state.enabled = true;
+		mockGetOutbox.mockResolvedValue(response([sentRow]));
+		mockSendWebmention.mockResolvedValue(sentRow);
+	});
+
+	it("shows the disabled notice without fetching when off", async () => {
+		state.enabled = false;
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Webmention 发送未开启");
+		expect(mockGetOutbox).not.toHaveBeenCalled();
+	});
+
+	it("requires explicit confirmation and valid inputs before sending", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		await wrapper.find('input[type="number"]').setValue("0");
+		await wrapper.find('input[type="url"]').setValue("ftp://target.example/x");
+		await wrapper.find("form").trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("请输入有效的文章 ID。");
+		expect(mockSendWebmention).not.toHaveBeenCalled();
+
+		await wrapper.find('input[type="number"]').setValue("3");
+		await wrapper.find('input[type="url"]').setValue("https://target.example/article");
+		await wrapper.find("form").trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("请先勾选确认发送。");
+		expect(mockSendWebmention).not.toHaveBeenCalled();
+	});
+
+	it("sends once confirmed, reports success, clears the form and reloads", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		await fillForm(wrapper);
+		await wrapper.find("form").trigger("submit");
+		await flushPromises();
+		expect(mockSendWebmention).toHaveBeenCalledWith(3, "https://target.example/article");
+		expect(wrapper.text()).toContain("Webmention 已发送（响应 202）。");
+		expect((wrapper.find('input[type="number"]').element as HTMLInputElement).value).toBe("");
+		expect((wrapper.find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(
+			false,
+		);
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "all", page: 1, limit: 20 });
+	});
+
+	it("renders failed history, reports delivery failure and retries the same target", async () => {
+		mockGetOutbox.mockResolvedValue(response([failedRow]));
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Hello World");
+		expect(wrapper.text()).toContain("endpoint_rejected_410");
+		expect(wrapper.text()).toContain("失败");
+
+		mockSendWebmention.mockResolvedValueOnce({ ...failedRow, attempts: 2 });
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text() === "重试")!
+			.trigger("click");
+		await flushPromises();
+		expect(mockSendWebmention).toHaveBeenCalledWith(3, "https://target.example/article");
+		expect(wrapper.text()).toContain("发送失败：endpoint_rejected_410");
+	});
+
+	it("surfaces API errors and supports status filters plus paging", async () => {
+		mockGetOutbox.mockResolvedValue(response([sentRow], 45, 3));
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text() === "失败")!
+			.trigger("click");
+		await flushPromises();
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "failed", page: 1, limit: 20 });
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text() === "下一页")!
+			.trigger("click");
+		await flushPromises();
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "failed", page: 2, limit: 20 });
+
+		mockSendWebmention.mockRejectedValueOnce({
+			status: 400,
+			data: { error: { message: "invalid_target" } },
+		});
+		await fillForm(wrapper);
+		await wrapper.find("form").trigger("submit");
+		await flushPromises();
+		expect(wrapper.find('[role="alert"]').text()).toContain("invalid_target");
+	});
+});

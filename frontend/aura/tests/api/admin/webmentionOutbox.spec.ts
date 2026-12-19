@@ -1,0 +1,49 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
+
+import { getAdminWebmentionOutbox, sendAdminWebmention } from "~~/api/admin/webmentionOutbox";
+
+let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
+
+beforeEach(() => {
+	fetchCalls = [];
+	vi.stubGlobal("useRuntimeConfig", () => ({
+		public: { apiUrl: "https://api.example.test" },
+	}));
+	vi.stubGlobal(
+		"$fetch",
+		vi.fn(async (url: string, options: Record<string, unknown> = {}) => {
+			fetchCalls.push({ url, options });
+			return { id: 1, status: "sent" };
+		}) as Mock,
+	);
+	vi.stubGlobal("localStorage", {
+		getItem: (key: string) => (key === "admin_token" ? "admin-jwt" : null),
+	});
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+describe("Webmention outbox API client", () => {
+	it("queries history with status/page/limit and auth headers", async () => {
+		await getAdminWebmentionOutbox({ status: "failed", page: 2, limit: 20 });
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox?status=failed&page=2&limit=20");
+		expect(fetchCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("omits the status filter for all", async () => {
+		await getAdminWebmentionOutbox({ status: "all" });
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox?page=1&limit=20");
+	});
+
+	it("posts an explicit send with trimmed target URL", async () => {
+		await sendAdminWebmention(7, "  https://target.example/article  ");
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: "Bearer admin-jwt" },
+			body: { post_id: 7, target_url: "https://target.example/article" },
+		});
+	});
+});

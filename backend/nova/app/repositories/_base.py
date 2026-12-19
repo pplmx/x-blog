@@ -54,6 +54,7 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     # (otherwise SQLite id reuse could revive a link against an unrelated post).
     (models.PostPreviewLink, models.PostPreviewLink.post_id),
     (models.Webmention, models.Webmention.post_id),
+    (models.WebmentionOutbox, models.WebmentionOutbox.post_id),
 ]
 
 

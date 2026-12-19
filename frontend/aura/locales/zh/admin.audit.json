@@ -89,7 +89,8 @@
 			},
 			"webmention": {
 				"approve": "批准了 Webmention",
-				"reject": "拒绝了 Webmention"
+				"reject": "拒绝了 Webmention",
+				"send": "发送了 Webmention"
 			}
 		}
 	}

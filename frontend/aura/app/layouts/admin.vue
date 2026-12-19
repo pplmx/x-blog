@@ -18,6 +18,9 @@ const route = useRoute();
 const webmentionEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
 );
+const webmentionOutboxEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).webmentionOutboxEnabled,
+);
 // The whole /admin/* tree (incl. the login page) must never be indexed: admin
 // sessions and the editor are private surfaces that crawlers have no business
 // ranking, and a stale indexed login shell just attracts credential probes.
@@ -292,6 +295,15 @@ const navItems = computed(() => {
 						href: "/admin/webmentions",
 						labelKey: "admin.nav.webmentions",
 						icon: "lucide:at-sign",
+					},
+				]
+			: []),
+		...(webmentionOutboxEnabled
+			? [
+					{
+						href: "/admin/webmention-outbox",
+						labelKey: "admin.nav.webmentionOutbox",
+						icon: "lucide:send",
 					},
 				]
 			: []),

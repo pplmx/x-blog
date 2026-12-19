@@ -1,0 +1,52 @@
+{
+	"admin.webmentionOutbox": {
+		"seoTitle": "Webmention 发送 - X-Blog",
+		"title": "Webmention 发送",
+		"subtitle": "显式向外部目标发现 Webmention 端点并提交来源/目标 URL；每次尝试都会记录，失败可手动重试。",
+		"disabled": "Webmention 发送未开启（需同时配置后端 WEBMENTION_OUTBOX_ENABLED 与前端 NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED）。",
+		"formTitle": "手动发送",
+		"postIdLabel": "文章 ID",
+		"postIdPlaceholder": "例如：1",
+		"targetLabel": "目标 URL",
+		"targetPlaceholder": "https://example.com/article",
+		"confirmLabel": "我确认向该外部 URL 发送 Webmention（来源和目标 URL 会提交给对方站点）。",
+		"send": "发送 Webmention",
+		"sending": "发送中…",
+		"invalidPostId": "请输入有效的文章 ID。",
+		"invalidTarget": "请输入有效的 http(s) 目标 URL。",
+		"confirmRequired": "请先勾选确认发送。",
+		"sent": "Webmention 已发送（响应 {status}）。",
+		"deliveryFailed": "发送失败：{error}",
+		"operationFailed": "操作失败，请重试。",
+		"loadFailed": "加载发送记录失败，请重试。",
+		"loading": "正在加载发送记录…",
+		"empty": "暂无 Webmention 发送记录。",
+		"total": "共 {count} 条发送记录",
+		"filters": {
+			"all": "全部",
+			"sent": "已发送",
+			"failed": "失败"
+		},
+		"refresh": "刷新",
+		"prevPage": "上一页",
+		"nextPage": "下一页",
+		"pageOf": "第 {page} / {total} 页",
+		"columns": {
+			"updated": "最近尝试",
+			"post": "文章",
+			"target": "目标",
+			"endpoint": "发现端点",
+			"status": "状态",
+			"attempts": "次数",
+			"actions": "操作"
+		},
+		"status": {
+			"pending": "待发送",
+			"sent": "已发送",
+			"failed": "失败"
+		},
+		"responseStatus": "HTTP {status}",
+		"retry": "重试",
+		"postFallback": "文章 #{id}"
+	}
+}
