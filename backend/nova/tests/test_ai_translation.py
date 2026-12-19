@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app import models
 from app.config import settings
+from app.services import ai_quota
 from app.services import ai_translation as ai_service
 
 AI_DRAFT = "/api/admin/posts/{post_id}/translations/ai-draft"
@@ -47,6 +48,7 @@ def _configure(monkeypatch, **overrides):
         "ai_translation_timeout_seconds": 12.0,
         "ai_translation_max_input_chars": 30_000,
         "ai_translation_max_output_tokens": 2048,
+        "ai_daily_request_limit": 0,
     }
     values.update(overrides)
     for name, value in values.items():
@@ -938,7 +940,7 @@ def _provider_review(
 
 class TestReview:
     def test_parses_fenced_json_and_bounds_suggestions(self):
-        items = [
+        items: list[dict[str, object]] = [
             {
                 "category": "  " + "C" * 60 + "  ",
                 "priority": " MEDIUM ",
@@ -1221,3 +1223,47 @@ class TestReview:
             .all()
         )
         assert audits == []
+
+
+class TestQuota:
+    async def test_daily_quota_is_shared_across_features_before_provider_call(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(
+            monkeypatch,
+            ai_summary_enabled=True,
+            ai_translation_enabled=True,
+            ai_daily_request_limit=1,
+        )
+        ai_quota._LOCAL.clear()
+        ai_quota._DEAD_UNTIL = 0.0
+        ai_quota._REPORTED = False
+        monkeypatch.setattr(ai_quota, "get_client", lambda: None)
+        calls: list[str] = []
+
+        def fake_post_json(url, _payload, _api_key, _timeout):
+            calls.append(url)
+            return _provider_summary("Quota suggestion")
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        try:
+            first = await client.post(
+                AI_SUMMARY.format(post_id=source.id),
+                headers=auth_headers,
+            )
+            assert first.status_code == 200, first.text
+            blocked = await client.post(
+                AI_DRAFT.format(post_id=source.id),
+                json={"language": "en"},
+                headers=auth_headers,
+            )
+            assert blocked.status_code == 429
+            assert "daily request limit" in blocked.json()["error"]["message"]
+            assert len(calls) == 1
+            all_posts = (await db_session.execute(select(models.Post))).scalars().all()
+            assert [post.id for post in all_posts] == [source.id]
+        finally:
+            ai_quota._LOCAL.clear()
+            ai_quota._DEAD_UNTIL = 0.0
+            ai_quota._REPORTED = False

@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     # Default-off AI editorial review suggestions; shares the provider
     # connection settings above.
     ai_review_enabled: bool = False
+    # Optional global UTC-day cap shared across all AI endpoints; 0 disables.
+    ai_daily_request_limit: int = 0
     ai_translation_api_url: str = "https://api.openai.com/v1"
     # Provider request/response shape: OpenAI-compatible chat completions,
     # OpenAI Responses API, or Anthropic Messages API.

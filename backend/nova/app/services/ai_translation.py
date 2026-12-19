@@ -24,6 +24,7 @@ from urllib.parse import urlsplit, urlunsplit
 from app import models
 from app.config import SUPPORTED_CONTENT_LANGUAGES, settings
 from app.middleware import get_logger
+from app.services import ai_quota
 
 logger = get_logger(__name__)
 
@@ -520,6 +521,14 @@ def _validate_source_content(
     return title, excerpt, content
 
 
+async def _enforce_daily_quota() -> None:
+    limit = settings.ai_daily_request_limit
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        return
+    if not await ai_quota.consume_ai_quota(limit):
+        raise AITranslationError("AI daily request limit reached", status_code=429)
+
+
 async def generate_translation_draft(
     post: models.Post,
     target_language: str,
@@ -537,6 +546,7 @@ async def generate_translation_draft(
             status_code=422,
         )
     _validate_source_content(post, max_chars, action="translate", include_excerpt=True)
+    await _enforce_daily_quota()
     messages = build_messages(post, target_language)
     data = await _request_model(api_url, api_key, model, timeout, api_format, max_output, messages)
     return parse_provider_response(data, api_format)
@@ -549,6 +559,7 @@ async def generate_summary_draft(post: models.Post) -> str:
         disabled_message="AI summary is disabled",
     )
     title, _excerpt, content = _validate_source_content(post, max_chars, action="summarize")
+    await _enforce_daily_quota()
     messages = [
         {"role": "system", "content": _SUMMARY_SYSTEM_PROMPT},
         {
@@ -579,6 +590,7 @@ async def generate_review_draft(post: models.Post) -> AIReviewDraft:
         action="review",
         include_excerpt=True,
     )
+    await _enforce_daily_quota()
     messages = [
         {"role": "system", "content": _REVIEW_SYSTEM_PROMPT},
         {

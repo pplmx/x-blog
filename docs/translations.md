@@ -144,6 +144,11 @@ unset):
 - `AI_REVIEW_ENABLED` — master switch for editorial review suggestions
   (default `false`); reuses the provider connection settings below with its
   own endpoint `POST /api/admin/posts/{post_id}/ai-review`.
+- `AI_DAILY_REQUEST_LIMIT` — optional shared UTC-day request cap across all AI
+  endpoints (default `0` = unlimited). When `VALKEY_URL` is configured the
+  counter is shared across workers, with an in-process fallback during outage;
+  exceeded requests return 429 before calling the provider. Provider attempts
+  count even if the upstream call later fails.
 - `AI_TRANSLATION_API_URL` — remote API base URL (`https://host/v1`) or full
   endpoint URL; base URLs have the format's endpoint appended automatically
   (`/chat/completions`, `/responses`, or `/messages`) and must be `https://`
