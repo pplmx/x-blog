@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
 	WebmentionCandidateItem,
+	WebmentionOutboxFilters,
 	WebmentionOutboxListResponse,
 	WebmentionOutboxStatus,
 } from "~~/api/admin/webmentionOutbox";
@@ -29,6 +30,7 @@ const enabled = experimentEnabled(
 type StatusFilter = WebmentionOutboxStatus | "all";
 const PAGE_SIZE = 20;
 const statusFilter = ref<StatusFilter>("all");
+const postFilterInput = ref("");
 const currentPage = ref(1);
 const data = ref<WebmentionOutboxListResponse | null>(null);
 const loading = ref(true);
@@ -67,11 +69,14 @@ async function loadHistory(page = currentPage.value) {
 	const seq = ++loadSeq;
 	loading.value = true;
 	try {
-		const result = await getAdminWebmentionOutbox({
+		const postId = parsePostFilter();
+		const filters: WebmentionOutboxFilters = {
 			status: statusFilter.value,
 			page,
 			limit: PAGE_SIZE,
-		});
+		};
+		if (postId !== undefined) filters.post_id = postId;
+		const result = await getAdminWebmentionOutbox(filters);
 		if (seq !== loadSeq) return;
 		if (result.total_pages > 0 && page > result.total_pages) {
 			currentPage.value = result.total_pages;
@@ -95,6 +100,18 @@ onMounted(() => {
 	}
 	void loadHistory(1);
 });
+
+function parsePostFilter(): number | undefined {
+	const value = Number(postFilterInput.value);
+	return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+async function applyPostFilter() {
+	const postId = parsePostFilter();
+	postFilterInput.value = postId === undefined ? "" : String(postId);
+	currentPage.value = 1;
+	await loadHistory(1);
+}
 
 async function applyStatus(status: StatusFilter) {
 	if (statusFilter.value === status) return;
@@ -580,6 +597,21 @@ function statusLabel(status: string): string {
 				class="mb-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
 			>
 				<div class="flex flex-wrap items-center gap-2">
+					<label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+						<span class="sr-only">{{ t("admin.webmentionOutbox.filterPostLabel") }}</span>
+						<input
+							v-model="postFilterInput"
+							data-testid="outbox-filter-post"
+							type="number"
+							min="1"
+							step="1"
+							:aria-label="t('admin.webmentionOutbox.filterPostLabel')"
+							:placeholder="t('admin.webmentionOutbox.filterPostPlaceholder')"
+							class="w-32 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+							@change="applyPostFilter"
+							@keydown.enter.prevent="applyPostFilter"
+						/>
+					</label>
 					<button
 						v-for="status in ['all', 'sent', 'failed'] as const"
 						:key="status"

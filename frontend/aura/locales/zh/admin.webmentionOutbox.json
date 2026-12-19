@@ -43,6 +43,8 @@
 		"loading": "正在加载发送记录…",
 		"empty": "暂无 Webmention 发送记录。",
 		"total": "共 {count} 条发送记录",
+		"filterPostLabel": "按文章 ID 筛选",
+		"filterPostPlaceholder": "文章 ID",
 		"filters": {
 			"all": "全部",
 			"sent": "已发送",

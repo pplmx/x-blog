@@ -43,6 +43,8 @@
 		"loading": "Loading send history…",
 		"empty": "No Webmention sends yet.",
 		"total": "{count} send records",
+		"filterPostLabel": "Filter by post ID",
+		"filterPostPlaceholder": "Post ID",
 		"filters": {
 			"all": "All",
 			"sent": "Sent",

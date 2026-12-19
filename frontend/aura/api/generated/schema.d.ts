@@ -15250,6 +15250,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("sent" | "failed") | null;
+                /** @description Filter by post id */
+                post_id?: number | null;
                 page?: number;
                 limit?: number;
             };

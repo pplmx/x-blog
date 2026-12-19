@@ -505,6 +505,15 @@ async def test_outbox_entry_can_be_removed_with_audit_record(client, db_session,
     )
     assert sent.status_code == 200, sent.text
     row_id = sent.json()["id"]
+    by_post = await client.get(
+        f"/api/admin/webmention-outbox?post_id={post.id}",
+        headers=auth_headers,
+    )
+    assert by_post.status_code == 200, by_post.text
+    assert by_post.json()["total"] == 1
+    assert by_post.json()["items"][0]["id"] == row_id
+    assert (await client.get("/api/admin/webmention-outbox?post_id=9999", headers=auth_headers)).json()["total"] == 0
+    assert (await client.get("/api/admin/webmention-outbox?post_id=0", headers=auth_headers)).status_code == 422
     assert (await client.delete("/api/admin/webmention-outbox/9999", headers=auth_headers)).status_code == 404
 
     deleted = await client.delete(

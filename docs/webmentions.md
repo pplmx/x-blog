@@ -115,6 +115,8 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
   管理员侧栏不出现“Webmention 发送”入口。
 - 管理页 `/admin/webmention-outbox` 要求填写文章 ID 与外部目标 URL 并勾选确认后才允许
   点击发送；不会在发布文章时自动发送，也不会后台爬取链接。每次点击都是显式管理员操作。
+  历史列表支持 `status` 与 `post_id` 筛选（管理页提供文章 ID 筛选输入，按回车或失焦刷新），
+  分页与总数均按筛选后的集合计算。
 - 发送流程：校验目标为外部 `http(s)`、默认端口（80/443）且禁止本机/私网域名；SSRF 安全
   抓取目标页（固定已校验公网 IP、保留 SNI/证书校验、逐跳重定向校验、5 秒超时、512 KiB
   上限）；从响应 `Link: ...; rel="webmention"` 或 HTML `<link>/<a rel="webmention">` 发现

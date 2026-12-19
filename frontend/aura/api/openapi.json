@@ -19132,6 +19132,26 @@
             }
           },
           {
+            "description": "Filter by post id",
+            "in": "query",
+            "name": "post_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by post id",
+              "title": "Post Id"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
             "required": false,

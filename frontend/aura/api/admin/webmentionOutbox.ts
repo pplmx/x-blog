@@ -16,6 +16,7 @@ export type WebmentionOutboxStatus = "sent" | "failed";
 
 export interface WebmentionOutboxFilters {
 	status?: WebmentionOutboxStatus | "all";
+	post_id?: number;
 	page?: number;
 	limit?: number;
 }
@@ -26,6 +27,7 @@ export function getAdminWebmentionOutbox(
 ): Promise<WebmentionOutboxListResponse> {
 	const params: QueryParams = {
 		status: opts.status && opts.status !== "all" ? opts.status : undefined,
+		post_id: opts.post_id,
 		page: opts.page ?? 1,
 		limit: opts.limit ?? 20,
 	};

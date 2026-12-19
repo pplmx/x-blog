@@ -129,6 +129,7 @@ async def list_webmention_outbox(
         Literal["sent", "failed"] | None,
         Query(alias="status"),
     ] = None,
+    post_id: Annotated[IdInt | None, Query(description="Filter by post id")] = None,
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
@@ -136,6 +137,8 @@ async def list_webmention_outbox(
     stmt = select(models.WebmentionOutbox)
     if outbox_status is not None:
         stmt = stmt.where(models.WebmentionOutbox.status == outbox_status)
+    if post_id is not None:
+        stmt = stmt.where(models.WebmentionOutbox.post_id == post_id)
     total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
     rows = (
         (

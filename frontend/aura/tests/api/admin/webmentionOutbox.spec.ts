@@ -44,6 +44,11 @@ describe("Webmention outbox API client", () => {
 		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox?page=1&limit=20");
 	});
 
+	it("passes the post_id filter when provided", async () => {
+		await getAdminWebmentionOutbox({ post_id: 5 });
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox?post_id=5&page=1&limit=20");
+	});
+
 	it("posts an explicit send with trimmed target URL", async () => {
 		await sendAdminWebmention(7, "  https://target.example/article  ");
 		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox");

@@ -78,8 +78,8 @@ const response = (items: unknown[], total = items.length, total_pages = 1) => ({
 });
 
 async function fillForm(wrapper: ReturnType<typeof mount>) {
-	await wrapper.find('input[type="number"]').setValue("3");
-	await wrapper.find('input[type="url"]').setValue("https://target.example/article");
+	await wrapper.find('[data-testid="outbox-post-id"]').setValue("3");
+	await wrapper.find('[data-testid="outbox-target"]').setValue("https://target.example/article");
 	await wrapper.find('input[type="checkbox"]').setValue(true);
 }
 
@@ -124,15 +124,15 @@ describe("admin Webmention outbox page", () => {
 	it("requires explicit confirmation and valid inputs before sending", async () => {
 		const wrapper = mount(OutboxPage, { global: { stubs } });
 		await flushPromises();
-		await wrapper.find('input[type="number"]').setValue("0");
-		await wrapper.find('input[type="url"]').setValue("ftp://target.example/x");
+		await wrapper.find('[data-testid="outbox-post-id"]').setValue("0");
+		await wrapper.find('[data-testid="outbox-target"]').setValue("ftp://target.example/x");
 		await wrapper.find("form").trigger("submit");
 		await flushPromises();
 		expect(wrapper.text()).toContain("请输入有效的文章 ID。");
 		expect(mockSendWebmention).not.toHaveBeenCalled();
 
-		await wrapper.find('input[type="number"]').setValue("3");
-		await wrapper.find('input[type="url"]').setValue("https://target.example/article");
+		await wrapper.find('[data-testid="outbox-post-id"]').setValue("3");
+		await wrapper.find('[data-testid="outbox-target"]').setValue("https://target.example/article");
 		await wrapper.find("form").trigger("submit");
 		await flushPromises();
 		expect(wrapper.text()).toContain("请先勾选确认发送。");
@@ -147,7 +147,9 @@ describe("admin Webmention outbox page", () => {
 		await flushPromises();
 		expect(mockSendWebmention).toHaveBeenCalledWith(3, "https://target.example/article");
 		expect(wrapper.text()).toContain("Webmention 已发送（响应 202）。");
-		expect((wrapper.find('input[type="number"]').element as HTMLInputElement).value).toBe("");
+		expect((wrapper.find('[data-testid="outbox-post-id"]').element as HTMLInputElement).value).toBe(
+			"",
+		);
 		expect((wrapper.find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(
 			false,
 		);
@@ -211,6 +213,30 @@ describe("admin Webmention outbox page", () => {
 		expect(wrapper.find('[data-testid="candidates-error"]').text()).toContain(
 			"扫描文章外链失败，请重试。",
 		);
+	});
+
+	it("filters history by post id and resets paging", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		const filter = wrapper.find('[data-testid="outbox-filter-post"]');
+		await filter.setValue("3");
+		await filter.trigger("change");
+		await flushPromises();
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({
+			status: "all",
+			page: 1,
+			limit: 20,
+			post_id: 3,
+		});
+
+		await filter.setValue("0");
+		await filter.trigger("change");
+		await flushPromises();
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({
+			status: "all",
+			page: 1,
+			limit: 20,
+		});
 	});
 
 	it("sends deletion notices only after confirmation", async () => {
