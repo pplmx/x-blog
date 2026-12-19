@@ -5,6 +5,8 @@
 		"title": "离线文章",
 		"subtitle": "仅保存在本设备浏览器中，不需要账号即可保存或阅读；清除浏览器数据会同时移除。",
 		"summary": "已离线 {available} / 共 {total} 篇",
+		"storageEntries": "已缓存 {count} 项",
+		"storageUsage": "离线存储占用 {size}",
 		"refresh": "刷新状态",
 		"supportedNotice": "当前浏览器不支持离线缓存（需要 Service Worker 与 Cache Storage），无法保存文章离线副本。",
 		"loading": "正在检查离线缓存…",

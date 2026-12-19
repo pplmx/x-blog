@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<meta name="theme-color" content="#7c3aed" />
+		<title>当前离线 — X-Blog</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--bg: #f7f7fb;
+				--surface: #ffffff;
+				--fg: #111827;
+				--muted: #6b7280;
+				--border: #e5e7eb;
+				--accent: #7c3aed;
+				--accent-hover: #6d28d9;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #0b0f19;
+					--surface: #111827;
+					--fg: #f3f4f6;
+					--muted: #9ca3af;
+					--border: #1f2937;
+					--accent: #a78bfa;
+					--accent-hover: #c4b5fd;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-items: center;
+				padding: 24px;
+				background: var(--bg);
+				color: var(--fg);
+				font-family:
+					ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+				line-height: 1.6;
+			}
+			main {
+				width: 100%;
+				max-width: 520px;
+				padding: 32px;
+				border: 1px solid var(--border);
+				border-radius: 20px;
+				background: var(--surface);
+				text-align: center;
+			}
+			.badge {
+				width: 56px;
+				height: 56px;
+				margin: 0 auto 20px;
+				display: grid;
+				place-items: center;
+				border-radius: 999px;
+				background: color-mix(in srgb, var(--accent) 14%, transparent);
+				color: var(--accent);
+				font-size: 28px;
+			}
+			h1 {
+				margin: 0 0 8px;
+				font-size: 1.5rem;
+			}
+			p {
+				margin: 0 0 12px;
+				color: var(--muted);
+				font-size: 0.95rem;
+			}
+			.en {
+				font-size: 0.85rem;
+				margin-bottom: 24px;
+			}
+			nav {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 12px;
+			}
+			a {
+				display: inline-block;
+				padding: 10px 18px;
+				border-radius: 12px;
+				text-decoration: none;
+				font-size: 0.92rem;
+				font-weight: 600;
+				border: 1px solid var(--border);
+				color: var(--fg);
+			}
+			a.primary {
+				border-color: transparent;
+				background: var(--accent);
+				color: #fff;
+			}
+			a.primary:hover {
+				background: var(--accent-hover);
+			}
+		</style>
+	</head>
+	<body>
+		<main data-testid="offline-fallback">
+			<div class="badge" aria-hidden="true">&#9675;</div>
+			<h1>你当前处于离线状态</h1>
+			<p>这个页面没有保存在本设备上，请连接网络后重试，或浏览已缓存的页面。</p>
+			<p class="en" lang="en">You are offline and this page is not saved on this device.</p>
+			<nav aria-label="Offline navigation">
+				<a class="primary" href="/">返回首页 / Home</a>
+				<a href="/offline">离线文章 / Offline articles</a>
+			</nav>
+		</main>
+	</body>
+</html>

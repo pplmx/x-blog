@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 type EventHandler = (event: unknown) => void;
 
@@ -249,6 +249,62 @@ describe("service worker offline cache ", () => {
 		let served: Promise<unknown> | undefined;
 		driveFetch(handlers, request(`${origin}/posts/never-visited`), (p) => (served = p));
 		await expect(served).rejects.toThrow("Unreachable and not cached");
+	});
+
+	it("precaches the static offline fallback page on install", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const fallbackUrl = `${origin}/offline.html`;
+		const fetchMock = vi.fn().mockResolvedValue(okResponse());
+		vi.stubGlobal("fetch", fetchMock);
+		const waits: Promise<unknown>[] = [];
+		handlers.install?.({ waitUntil: (p: unknown) => waits.push(p as Promise<unknown>) });
+		await Promise.all(waits);
+		expect(fetchMock).toHaveBeenCalledWith(fallbackUrl, {
+			credentials: "same-origin",
+			cache: "reload",
+		});
+		expect(caches.open).toHaveBeenCalledWith("xblog-offline-fallback-v1");
+		expect(cacheStore.has(fallbackUrl)).toBe(true);
+	});
+
+	it("serves the cached fallback page for uncached navigations when offline", async () => {
+		const fallback = okResponse();
+		const fallbackUrl = `${origin}/offline.html`;
+		const match = vi.fn(async (_req: unknown, options?: { cacheName?: string }) =>
+			options?.cacheName === "xblog-offline-fallback-v1" ? fallback : undefined,
+		);
+		const { handlers } = loadServiceWorker({ caches: { ...caches, match }, location });
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let served: Promise<unknown> | undefined;
+		driveFetch(
+			handlers,
+			{ method: "GET", url: `${origin}/never-visited`, mode: "navigate" } as unknown as Request,
+			(p) => (served = p),
+		);
+		await expect(served).resolves.toBe(fallback);
+		expect(match).toHaveBeenCalledWith(fallbackUrl, {
+			cacheName: "xblog-offline-fallback-v1",
+		});
+	});
+
+	it("does not serve the HTML fallback for non-navigation asset requests", async () => {
+		const match = vi.fn(async () => undefined);
+		const { handlers } = loadServiceWorker({ caches: { ...caches, match }, location });
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let served: Promise<unknown> | undefined;
+		driveFetch(
+			handlers,
+			{
+				method: "GET",
+				url: `${origin}/_nuxt/missing.js`,
+				mode: "cors",
+			} as unknown as Request,
+			(p) => (served = p),
+		);
+		await expect(served).rejects.toThrow("Unreachable and not cached");
+		expect(match).not.toHaveBeenCalledWith(expect.anything(), {
+			cacheName: "xblog-offline-fallback-v1",
+		});
 	});
 });
 

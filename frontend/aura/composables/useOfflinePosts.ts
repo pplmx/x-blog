@@ -13,6 +13,49 @@ export interface OfflinePost {
 	saved_at: string;
 }
 
+export interface OfflineStorageInfo {
+	usage: number | null;
+	quota: number | null;
+	entries: number | null;
+}
+
+/** Best-effort device storage estimate + entry count across xblog-* caches. */
+export async function readOfflineStorageInfo(): Promise<OfflineStorageInfo> {
+	let usage: number | null = null;
+	let quota: number | null = null;
+	let entries: number | null = null;
+	if (isClient()) {
+		try {
+			if (navigator.storage && typeof navigator.storage.estimate === "function") {
+				const estimate = await navigator.storage.estimate();
+				if (typeof estimate.usage === "number" && Number.isFinite(estimate.usage)) {
+					usage = estimate.usage;
+				}
+				if (typeof estimate.quota === "number" && Number.isFinite(estimate.quota)) {
+					quota = estimate.quota;
+				}
+			}
+		} catch {
+			// StorageManager can reject in private/restricted contexts.
+		}
+		if ("caches" in window && typeof window.caches.keys === "function") {
+			try {
+				const names = await window.caches.keys();
+				let total = 0;
+				for (const name of names) {
+					if (!name.startsWith("xblog-")) continue;
+					const cache = await window.caches.open(name);
+					total += (await cache.keys()).length;
+				}
+				entries = total;
+			} catch {
+				entries = null;
+			}
+		}
+	}
+	return { usage, quota, entries };
+}
+
 // Module-scoped shared state (like useOfflineBookmarks/useRecentlyViewed).
 // Starts empty on both server and client so SSR markup matches; components
 // hydrate metadata from localStorage and Cache Storage in onMounted.

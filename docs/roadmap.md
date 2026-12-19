@@ -81,7 +81,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   片段（复用 `xblog-bookmarks-v1` 缓存）、文章编辑器离线草稿（自动保存失败时写入本机、
   重新打开可恢复/丢弃、保存成功后清理），以及显式离线文章保存与管理页 `/offline`
   （独立 `xblog-offline-posts-v1` 缓存、MessageChannel 确认、访客可用、无服务端/同步
-  改动，详见 [`offline.md`](offline.md)）；供应链强化为发布镜像启用 BuildKit provenance +
+  改动，详见 [`offline.md`](offline.md)）、未缓存离线导航的静态回退页 `/offline.html`
+  与离线存储占用/缓存项统计；供应链强化为发布镜像启用 BuildKit provenance +
   SPDX SBOM attestation，仍以 digest 部署。
 
 ## 明确暂不做

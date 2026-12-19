@@ -24,6 +24,9 @@
  *     reading into a separate device-local cache without bookmarking it. Jobs
  *     that carry a MessagePort reply with an { ok, cached/failed/removed } ack
  *     so callers do not guess completion with timers.
+ *   - "install"/"fetch" fallback: the static /offline.html page is cached at
+ *     install time; offline navigations whose document is not cached anywhere
+ *     else are answered with that page instead of a browser network error.
  *
  * Kept dependency-free and self-contained (classic service workers cannot use
  * ES module import/export). The pure helpers here are exercised in vitest via
@@ -54,6 +57,10 @@ const BOOKMARKS_CACHE_MAX = 200;
  */
 const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
 const OFFLINE_POSTS_CACHE_MAX = 200;
+
+/** Static fallback document for uncached offline navigations. */
+const OFFLINE_FALLBACK_CACHE_NAME = "xblog-offline-fallback-v1";
+const OFFLINE_FALLBACK_URL = "/offline.html";
 
 /** Parse the notification payload; malformed/empty payloads degrade to {}. */
 function parsePushPayload(raw) {
@@ -125,11 +132,32 @@ async function cacheSuccessfulResponse(requestUrl, response) {
 	}
 }
 
+function offlineFallbackUrl() {
+	return new URL(OFFLINE_FALLBACK_URL, self.location.origin).href;
+}
+
+/**
+ * Cache the static fallback page during install. Failure is non-fatal (the SW
+ * still activates; navigations just fall back to the browser error).
+ */
+async function precacheOfflineFallback() {
+	try {
+		const url = offlineFallbackUrl();
+		const response = await fetch(url, { credentials: "same-origin", cache: "reload" });
+		if (!response?.ok) return;
+		const cache = await self.caches.open(OFFLINE_FALLBACK_CACHE_NAME);
+		await cache.put(url, response.clone());
+	} catch {
+		/* offline at install time — retry on next SW update */
+	}
+}
+
 /**
  * Network-first with offline cache fallback. While online every request hits
  * the network (so the page is always fresh) and a successful response is
  * written to the cache fire-and-forget; when the network is unreachable the
- * last good copy is served from cache.
+ * last good copy is served from cache, and uncached navigations get the
+ * static offline fallback page.
  */
 async function fetchWithOfflineFallback(event) {
 	const request = event.request;
@@ -149,6 +177,16 @@ async function fetchWithOfflineFallback(event) {
 				(await self.caches.match(request, { cacheName: BOOKMARKS_CACHE_NAME })) ??
 				(await self.caches.match(request, { cacheName: OFFLINE_POSTS_CACHE_NAME }));
 			if (cached) return cached;
+		}
+		if (request.mode === "navigate") {
+			try {
+				const fallback = await self.caches.match(offlineFallbackUrl(), {
+					cacheName: OFFLINE_FALLBACK_CACHE_NAME,
+				});
+				if (fallback) return fallback;
+			} catch {
+				/* fall through to the normal offline error */
+			}
 		}
 		// Nothing cached and offline: let the browser surface its usual error.
 		throw new Error("Unreachable and not cached");
@@ -359,7 +397,10 @@ function handleMessage(event) {
 }
 
 if (typeof self !== "undefined") {
-	self.addEventListener("install", () => {
+	self.addEventListener("install", (event) => {
+		if (typeof event?.waitUntil === "function") {
+			event.waitUntil(precacheOfflineFallback());
+		}
 		self.skipWaiting();
 	});
 
@@ -376,7 +417,8 @@ if (typeof self !== "undefined") {
 						.filter(
 							(n) =>
 								(n.startsWith("xblog-bookmarks-") && n !== BOOKMARKS_CACHE_NAME) ||
-								(n.startsWith("xblog-offline-posts-") && n !== OFFLINE_POSTS_CACHE_NAME),
+								(n.startsWith("xblog-offline-posts-") && n !== OFFLINE_POSTS_CACHE_NAME) ||
+								(n.startsWith("xblog-offline-fallback-") && n !== OFFLINE_FALLBACK_CACHE_NAME),
 						)
 						.map((n) => self.caches.delete(n)),
 				);

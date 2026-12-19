@@ -5,6 +5,8 @@
 		"title": "Offline articles",
 		"subtitle": "Stored only in this browser on this device; no account required. Clearing browser data removes them.",
 		"summary": "Available offline: {available} / {total}",
+		"storageEntries": "{count} cached entries",
+		"storageUsage": "Offline storage used {size}",
 		"refresh": "Refresh status",
 		"supportedNotice": "This browser does not support offline caching (Service Worker and Cache Storage), so articles cannot be saved offline.",
 		"loading": "Checking offline cache…",

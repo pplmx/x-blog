@@ -8,11 +8,12 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
 
 ## Caches
 
-| Cache                    | Owner                        | Max entries | Population                                                                                     |
-| ------------------------ | ---------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| `xblog-offline-v1`       | Service worker runtime cache | 60          | Every successful cacheable same-origin GET while online (network-first, offline fallback only) |
-| `xblog-bookmarks-v1`     | Signed-in bookmarks          | 200         | Proactively warmed from `/bookmarks`; pruned on unbookmark; feeds offline full-text search     |
-| `xblog-offline-posts-v1` | Explicit offline saves       | 200         | Per-post `离线保存` action on any article (guest or signed-in); independent of bookmarks       |
+| Cache                       | Owner                        | Max entries | Population                                                                                     |
+| --------------------------- | ---------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| `xblog-offline-v1`          | Service worker runtime cache | 60          | Every successful cacheable same-origin GET while online (network-first, offline fallback only) |
+| `xblog-bookmarks-v1`        | Signed-in bookmarks          | 200         | Proactively warmed from `/bookmarks`; pruned on unbookmark; feeds offline full-text search     |
+| `xblog-offline-posts-v1`    | Explicit offline saves       | 200         | Per-post `离线保存` action on any article (guest or signed-in); independent of bookmarks       |
+| `xblog-offline-fallback-v1` | Static offline fallback page | 1           | `/offline.html` fetched and cached during service worker install                               |
 
 - Each cached post stores its rendered HTML document plus referenced
   cacheable same-origin assets (`/_nuxt` chunks, stylesheets, images).
@@ -22,6 +23,11 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
 - While online the fetch handler is network-first, so cached copies are only
   used as an offline fallback. Fallback lookup order is runtime cache →
   bookmarks cache → explicit offline-posts cache.
+- When an offline navigation matches none of those caches, the worker returns
+  the cached `/offline.html` static page (bilingual message + links to `/` and
+  `/offline`) instead of letting the browser show its network error. The HTML
+  fallback is only used for `request.mode === "navigate"`; asset requests still
+  reject with `Unreachable and not cached`.
 - Explicit offline saves only accept `/posts/...` paths (validated again in the
   service worker on every message).
 
@@ -48,9 +54,11 @@ posts.
   save shows a localized inline error and leaves the post unsaved.
 - `/offline` lists locally saved posts, distinguishes `已离线` from
   `需要重新保存` (metadata present but cache document missing/evicted), and
-  offers refresh, re-save, remove and synthetic refresh-status actions. On
-  browsers without Service Worker/Cache Storage it shows an unsupported notice
-  and disables save actions.
+  offers refresh, re-save, remove and synthetic refresh-status actions. It also
+  shows a best-effort storage summary: entry count across `xblog-*` caches plus
+  `navigator.storage.estimate()` usage when available (hidden when neither is
+  readable). On browsers without Service Worker/Cache Storage it shows an
+  unsupported notice and disables save actions.
 - `/bookmarks` automatically warms saved posts for signed-in readers and
   continues to offer offline full-text search over `xblog-bookmarks-v1`.
 - Offline navigation must be a full document navigation (SW fallback serves the
@@ -61,7 +69,8 @@ posts.
 ## Verification
 
 - `frontend/aura/tests/sw.spec.ts` drives `public/sw.js` in a fake worker scope:
-  bounded caches, path guards, message acks, cache order and routing.
+  bounded caches, path guards, message acks, cache order, routing and the
+  install/navigation offline fallback.
 - `tests/composables/useOfflinePosts.spec.ts`,
   `tests/components/OfflineSaveButton.spec.ts` and
   `tests/pages/offline.spec.ts` cover metadata filtering, timeouts, save/remove
@@ -69,5 +78,6 @@ posts.
 - `tests/sw.spec.ts` / `tests/composables/useOfflineBookmarks.spec.ts` cover the
   bookmark cache and existing offline search/draft slices.
 - E2E: `e2e/offline-reading.spec.ts`, `e2e/pwa-bookmarks-offline.spec.ts` and
-  `e2e/offline-saved-posts.spec.ts` run against the production preview build
-  and the real service worker, including offline reload/reopen and removal.
+  `e2e/offline-saved-posts.spec.ts` plus `e2e/offline-fallback.spec.ts` run
+  against the production preview build and the real service worker, including
+  offline reload/reopen, removal, storage info and uncached-navigation fallback.

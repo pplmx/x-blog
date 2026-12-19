@@ -61,6 +61,7 @@ test("a guest can explicitly save a post offline, manage it, and read it with no
 	await page.goto("/offline");
 	await expect(page.getByTestId("offline-card")).toHaveCount(1, { timeout: 10000 });
 	await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+	await expect(page.getByTestId("offline-storage")).toContainText("已缓存", { timeout: 10000 });
 	await page.waitForFunction(
 		() =>
 			window.caches

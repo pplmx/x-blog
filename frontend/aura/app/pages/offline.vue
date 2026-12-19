@@ -3,7 +3,9 @@ import { computed, onMounted, ref } from "vue";
 import { formatPostDate } from "~~/composables/apiDate";
 import {
 	type OfflinePost,
+	type OfflineStorageInfo,
 	offlineSaveSupported,
+	readOfflineStorageInfo,
 	useOfflinePosts,
 } from "~~/composables/useOfflinePosts";
 
@@ -22,11 +24,40 @@ useSeo(() => ({
 const loading = ref(true);
 const supported = ref(true);
 const actionError = ref<string | null>(null);
+const storageInfo = ref<OfflineStorageInfo | null>(null);
 const availableCount = computed(() => posts.value.filter((post) => isAvailable(post.slug)).length);
+
+function formatBytes(bytes: number): string {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+	const units = ["B", "KB", "MB", "GB"];
+	let value = bytes;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit += 1;
+	}
+	return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+const storageSummary = computed(() => {
+	if (!storageInfo.value) return null;
+	const parts: string[] = [];
+	if (storageInfo.value.entries !== null) {
+		parts.push(t("offline.storageEntries", { count: storageInfo.value.entries }));
+	}
+	if (storageInfo.value.usage !== null) {
+		parts.push(t("offline.storageUsage", { size: formatBytes(storageInfo.value.usage) }));
+	}
+	return parts.length > 0 ? parts.join(" · ") : null;
+});
+
+async function refreshStorage() {
+	storageInfo.value = await readOfflineStorageInfo();
+}
 
 onMounted(async () => {
 	supported.value = offlineSaveSupported();
-	await refreshOfflineStatus();
+	await Promise.all([refreshOfflineStatus(), refreshStorage()]);
 	loading.value = false;
 });
 
@@ -34,16 +65,18 @@ async function handleSave(post: OfflinePost) {
 	actionError.value = null;
 	const ok = await savePost({ slug: post.slug, title: post.title });
 	if (!ok) actionError.value = t("offline.saveFailed");
+	await refreshStorage();
 }
 
 async function handleRemove(post: OfflinePost) {
 	actionError.value = null;
 	await removePost(post.slug);
+	await refreshStorage();
 }
 
 async function refresh() {
 	actionError.value = null;
-	await refreshOfflineStatus();
+	await Promise.all([refreshOfflineStatus(), refreshStorage()]);
 }
 </script>
 
@@ -59,6 +92,13 @@ async function refresh() {
 				<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ t("offline.subtitle") }}</p>
 				<p v-if="posts.length > 0" class="mt-2 text-sm text-gray-600 dark:text-gray-300">
 					{{ t("offline.summary", { available: availableCount, total: posts.length }) }}
+				</p>
+				<p
+					v-if="storageSummary"
+					data-testid="offline-storage"
+					class="mt-1 text-xs text-gray-500 dark:text-gray-400"
+				>
+					{{ storageSummary }}
 				</p>
 			</div>
 			<button

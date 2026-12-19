@@ -7,6 +7,7 @@ import {
 	OFFLINE_POSTS_CACHE_NAME,
 	OFFLINE_POSTS_STORAGE_KEY,
 	offlineSaveSupported,
+	readOfflineStorageInfo,
 	useOfflinePosts,
 } from "~~/composables/useOfflinePosts";
 
@@ -61,6 +62,7 @@ beforeEach(async () => {
 	localStorage.clear();
 	Reflect.deleteProperty(window, "caches");
 	Reflect.deleteProperty(navigator, "serviceWorker");
+	Reflect.deleteProperty(navigator, "storage");
 	lastPort = undefined;
 	vi.stubGlobal("MessageChannel", FakeMessageChannel);
 	await useOfflinePosts().refreshOfflineStatus();
@@ -71,6 +73,7 @@ afterEach(() => {
 	localStorage.clear();
 	Reflect.deleteProperty(window, "caches");
 	Reflect.deleteProperty(navigator, "serviceWorker");
+	Reflect.deleteProperty(navigator, "storage");
 	vi.unstubAllGlobals();
 });
 
@@ -173,6 +176,41 @@ describe("useOfflinePosts", () => {
 			[expect.anything()],
 		);
 		expect(JSON.parse(localStorage.getItem(OFFLINE_POSTS_STORAGE_KEY) ?? "[]")).toEqual([]);
+	});
+
+	it("reports storage estimate and xblog cache entry counts without failing on restrictions", async () => {
+		const cacheEntries: Record<string, string[]> = {
+			"xblog-offline-posts-v1": ["/posts/hello", "/posts/world"],
+			"xblog-offline-v1": ["/"],
+			"other-cache": ["/ignored"],
+		};
+		const open = vi.fn(async (name: string) => ({
+			keys: vi.fn(async () => cacheEntries[name] ?? []),
+		}));
+		Object.defineProperty(window, "caches", {
+			value: { keys: vi.fn(async () => Object.keys(cacheEntries)), open },
+			configurable: true,
+		});
+		Object.defineProperty(navigator, "storage", {
+			value: { estimate: vi.fn(async () => ({ usage: 2_097_152, quota: 100_000_000 })) },
+			configurable: true,
+		});
+		await expect(readOfflineStorageInfo()).resolves.toEqual({
+			usage: 2_097_152,
+			quota: 100_000_000,
+			entries: 3,
+		});
+
+		Object.defineProperty(navigator, "storage", {
+			value: { estimate: vi.fn().mockRejectedValue(new Error("blocked")) },
+			configurable: true,
+		});
+		Reflect.deleteProperty(window, "caches");
+		await expect(readOfflineStorageInfo()).resolves.toEqual({
+			usage: null,
+			quota: null,
+			entries: null,
+		});
 	});
 
 	it("filters corrupt/duplicate stored metadata and tolerates missing caches", async () => {

@@ -79,6 +79,7 @@ beforeEach(async () => {
 	localStorage.clear();
 	Reflect.deleteProperty(window, "caches");
 	Reflect.deleteProperty(navigator, "serviceWorker");
+	Reflect.deleteProperty(navigator, "storage");
 	lastPort = undefined;
 	vi.stubGlobal("MessageChannel", FakeMessageChannel);
 	await useOfflinePosts().refreshOfflineStatus();
@@ -88,6 +89,7 @@ afterEach(() => {
 	localStorage.clear();
 	Reflect.deleteProperty(window, "caches");
 	Reflect.deleteProperty(navigator, "serviceWorker");
+	Reflect.deleteProperty(navigator, "storage");
 	vi.unstubAllGlobals();
 });
 
@@ -172,6 +174,40 @@ describe("/offline page", () => {
 		await flushPromises();
 		expect(wrapper.find('[data-testid="offline-card"]').exists()).toBe(false);
 		expect(wrapper.find('[data-testid="offline-empty"]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+
+	it("shows cache entry counts and storage usage when StorageManager is available", async () => {
+		seedPosts([{ slug: "hello", title: "Hello" }]);
+		const cacheEntries: Record<string, string[]> = {
+			"xblog-offline-posts-v1": ["/posts/hello"],
+			"xblog-offline-v1": ["/", "/_nuxt/app.js"],
+			"unrelated-cache": ["/ignored"],
+		};
+		Object.defineProperty(window, "caches", {
+			value: {
+				keys: vi.fn(async () => Object.keys(cacheEntries)),
+				open: vi.fn(async (name: string) => ({
+					match: vi.fn(async (url: string) =>
+						new URL(url).pathname === "/posts/hello" ? new Response("cached") : undefined,
+					),
+					keys: vi.fn(async () => cacheEntries[name] ?? []),
+				})),
+			},
+			configurable: true,
+		});
+		Object.defineProperty(navigator, "storage", {
+			value: {
+				estimate: vi.fn(async () => ({ usage: 2_097_152, quota: 100_000_000 })),
+			},
+			configurable: true,
+		});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		const storage = wrapper.find('[data-testid="offline-storage"]');
+		expect(storage.exists()).toBe(true);
+		expect(storage.text()).toContain("已缓存 3 项");
+		expect(storage.text()).toContain("2.0 MB");
 		wrapper.unmount();
 	});
 
