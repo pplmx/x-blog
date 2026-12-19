@@ -1974,6 +1974,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmention-outbox/posts/{post_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Webmention Candidates
+         * @description External links in a public post's Markdown with their outbox status.
+         */
+        get: operations["list_webmention_candidates_api_admin_webmention_outbox_posts__post_id__candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/webmention-outbox/posts/{post_id}/resend": {
         parameters: {
             query?: never;
@@ -11434,6 +11454,27 @@ export interface components {
              */
             status: "pending" | "approved" | "rejected";
         };
+        /** WebmentionCandidateItem */
+        WebmentionCandidateItem: {
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Outbox Status */
+            outbox_status?: ("pending" | "sent" | "failed") | null;
+            /** Target Url */
+            target_url: string;
+        };
+        /** WebmentionCandidatesResponse */
+        WebmentionCandidatesResponse: {
+            /** Items */
+            items: components["schemas"]["WebmentionCandidateItem"][];
+            /** Post Id */
+            post_id: number;
+            /** Post Slug */
+            post_slug: string;
+        };
         /** WebmentionModerationBody */
         WebmentionModerationBody: {
             /**
@@ -15216,6 +15257,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebmentionOutboxItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_webmention_candidates_api_admin_webmention_outbox_posts__post_id__candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionCandidatesResponse"];
                 };
             };
             /** @description Validation Error */

@@ -12698,6 +12698,66 @@
         "title": "WebmentionAcceptedResponse",
         "type": "object"
       },
+      "WebmentionCandidateItem": {
+        "properties": {
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "outbox_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "sent",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outbox Status"
+          },
+          "target_url": {
+            "title": "Target Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_url"
+        ],
+        "title": "WebmentionCandidateItem",
+        "type": "object"
+      },
+      "WebmentionCandidatesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WebmentionCandidateItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "post_slug": {
+            "title": "Post Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id",
+          "post_slug",
+          "items"
+        ],
+        "title": "WebmentionCandidatesResponse",
+        "type": "object"
+      },
       "WebmentionModerationBody": {
         "properties": {
           "action": {
@@ -19169,6 +19229,56 @@
           }
         ],
         "summary": "Send Webmention Outbox",
+        "tags": [
+          "webmentions"
+        ]
+      }
+    },
+    "/api/admin/webmention-outbox/posts/{post_id}/candidates": {
+      "get": {
+        "description": "External links in a public post's Markdown with their outbox status.",
+        "operationId": "list_webmention_candidates_api_admin_webmention_outbox_posts__post_id__candidates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebmentionCandidatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Webmention Candidates",
         "tags": [
           "webmentions"
         ]

@@ -24,7 +24,11 @@ from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.repositories._base import is_publicly_visible
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
-from app.services.webmention_outbox import WebmentionOutboxError, send_webmention
+from app.services.webmention_outbox import (
+    WebmentionOutboxError,
+    extract_external_link_targets,
+    send_webmention,
+)
 
 OutboxStatus = Literal["pending", "sent", "failed"]
 
@@ -78,6 +82,18 @@ class WebmentionOutboxResendResponse(BaseModel):
     sent: int
     failed: int
     items: list[WebmentionOutboxItem]
+
+
+class WebmentionCandidateItem(BaseModel):
+    target_url: str
+    outbox_status: OutboxStatus | None = None
+    attempts: int = 0
+
+
+class WebmentionCandidatesResponse(BaseModel):
+    post_id: int
+    post_slug: str
+    items: list[WebmentionCandidateItem]
 
 
 def _item(
@@ -141,6 +157,37 @@ async def list_webmention_outbox(
         limit=limit,
         total_pages=total_pages,
     )
+
+
+@router.get("/posts/{post_id}/candidates", response_model=WebmentionCandidatesResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def list_webmention_candidates(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """External links in a public post's Markdown with their outbox status."""
+    post = await db.get(models.Post, post_id)
+    if post is None or not is_publicly_visible(post):
+        raise HTTPException(status_code=404, detail="Post not found")
+    rows = (
+        (await db.execute(select(models.WebmentionOutbox).where(models.WebmentionOutbox.post_id == post.id)))
+        .scalars()
+        .all()
+    )
+    rows_by_target = {row.target_url: row for row in rows}
+    items: list[WebmentionCandidateItem] = []
+    for target_url in extract_external_link_targets(post.content):
+        row = rows_by_target.get(target_url)
+        items.append(
+            WebmentionCandidateItem(
+                target_url=target_url,
+                outbox_status=cast(OutboxStatus, row.status) if row is not None else None,
+                attempts=row.attempts if row is not None else 0,
+            )
+        )
+    return WebmentionCandidatesResponse(post_id=post.id, post_slug=post.slug, items=items)
 
 
 @router.post("", response_model=WebmentionOutboxItem)

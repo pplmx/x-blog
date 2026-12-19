@@ -3,15 +3,18 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { mockGetOutbox, mockSendWebmention, mockResendWebmentions, state } = vi.hoisted(() => ({
-	mockGetOutbox: vi.fn(),
-	mockSendWebmention: vi.fn(),
-	mockResendWebmentions: vi.fn(),
-	state: { enabled: true },
-}));
+const { mockGetOutbox, mockSendWebmention, mockResendWebmentions, mockGetCandidates, state } =
+	vi.hoisted(() => ({
+		mockGetOutbox: vi.fn(),
+		mockSendWebmention: vi.fn(),
+		mockResendWebmentions: vi.fn(),
+		mockGetCandidates: vi.fn(),
+		state: { enabled: true },
+	}));
 
 vi.mock("~~/api/admin/webmentionOutbox", () => ({
 	getAdminWebmentionOutbox: (...args: unknown[]) => mockGetOutbox(...args),
+	getAdminWebmentionCandidates: (...args: unknown[]) => mockGetCandidates(...args),
 	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
 	resendAdminWebmentions: (...args: unknown[]) => mockResendWebmentions(...args),
 }));
@@ -83,6 +86,11 @@ describe("admin Webmention outbox page", () => {
 			failed: 0,
 			items: [],
 		});
+		mockGetCandidates.mockResolvedValue({
+			post_id: 3,
+			post_slug: "hello-world",
+			items: [],
+		});
 	});
 
 	it("shows the disabled notice without fetching when off", async () => {
@@ -142,6 +150,47 @@ describe("admin Webmention outbox page", () => {
 		await flushPromises();
 		expect(mockSendWebmention).toHaveBeenCalledWith(3, "https://target.example/article");
 		expect(wrapper.text()).toContain("发送失败：endpoint_rejected_410");
+	});
+
+	it("scans post links and fills the target from a candidate", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		mockGetCandidates.mockResolvedValueOnce({
+			post_id: 3,
+			post_slug: "hello-world",
+			items: [
+				{ target_url: "https://one.example/a", outbox_status: "sent", attempts: 2 },
+				{ target_url: "https://two.example/b", outbox_status: null, attempts: 0 },
+			],
+		});
+		await wrapper.find('[data-testid="outbox-post-id"]').setValue("3");
+		await wrapper.find('[data-testid="candidates-load"]').trigger("click");
+		await flushPromises();
+		expect(mockGetCandidates).toHaveBeenCalledWith(3);
+		expect(wrapper.text()).toContain("文章「hello-world」发现 2 个外部链接");
+		expect(wrapper.text()).toContain("已发送 · 2");
+		const candidates = wrapper.findAll('[data-testid="candidate-target"]');
+		expect(candidates).toHaveLength(2);
+		await candidates[1]!.trigger("click");
+		expect((wrapper.find('[data-testid="outbox-target"]').element as HTMLInputElement).value).toBe(
+			"https://two.example/b",
+		);
+
+		mockGetCandidates.mockResolvedValueOnce({
+			post_id: 3,
+			post_slug: "hello-world",
+			items: [],
+		});
+		await wrapper.find('[data-testid="candidates-load"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="candidates-empty"]').exists()).toBe(true);
+
+		mockGetCandidates.mockRejectedValueOnce({ status: 500 });
+		await wrapper.find('[data-testid="candidates-load"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="candidates-error"]').text()).toContain(
+			"扫描文章外链失败，请重试。",
+		);
 	});
 
 	it("re-notifies previously sent targets only after confirmation", async () => {

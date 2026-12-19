@@ -43,12 +43,13 @@ async def _add_post(
     title: str = "Hello Post",
     published: bool = True,
     publish_at: datetime | None = None,
+    content: str = "body",
 ) -> models.Post:
     post = models.Post(
         title=title,
         slug=slug,
         language="zh",
-        content="body",
+        content=content,
         published=published,
         publish_at=publish_at,
     )
@@ -71,9 +72,14 @@ async def test_outbox_routes_disabled_by_default(client, db_session, auth_header
         f"/api/admin/webmention-outbox/posts/{post.id}/resend",
         headers=auth_headers,
     )
+    candidates = await client.get(
+        f"/api/admin/webmention-outbox/posts/{post.id}/candidates",
+        headers=auth_headers,
+    )
     assert listed.status_code == 404
     assert sent.status_code == 404
     assert resend.status_code == 404
+    assert candidates.status_code == 404
 
 
 @pytest.mark.usefixtures("outbox_enabled")
@@ -96,6 +102,7 @@ async def test_outbox_validates_targets_and_post_visibility(client, db_session, 
         )
     ).status_code == 401
     assert (await client.post(f"/api/admin/webmention-outbox/posts/{post.id}/resend")).status_code == 401
+    assert (await client.get(f"/api/admin/webmention-outbox/posts/{post.id}/candidates")).status_code == 401
 
     cases = [
         (post.id, "ftp://target.example/x", 400, "invalid_target"),
@@ -236,6 +243,87 @@ async def test_outbox_records_failures_and_retry_clears_error(client, db_session
 
 
 @pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_lists_external_link_candidates_with_delivery_status(
+    client, db_session, auth_headers, monkeypatch
+):
+    draft = await _add_post(db_session, slug="candidate-draft", published=False)
+    post = await _add_post(
+        db_session,
+        slug="candidate-post",
+        content=(
+            "See [One](https://one.example/a#frag), "
+            "[same-origin](https://blog.example/posts/candidate-post), "
+            "[Two](https://two.example/b?x=1), [duplicate](https://one.example/a), "
+            "[mail](mailto:hi@example.com), [relative](/posts/other), "
+            "`[code](https://code.example/x)`\n\n"
+            "```\n[fenced](https://fenced.example/y)\n```\n"
+            '<a href="https://three.example/c">Raw</a>'
+        ),
+    )
+    await db_session.commit()
+    monkeypatch.setattr(
+        webmention_outbox,
+        "deliver_webmention",
+        lambda source, target: DeliveryResult(endpoint_url="https://target.example/wm", response_status=202),
+    )
+    sent = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": "https://one.example/a"},
+        headers=auth_headers,
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["status"] == "sent"
+
+    assert (
+        await client.get(
+            f"/api/admin/webmention-outbox/posts/{draft.id}/candidates",
+            headers=auth_headers,
+        )
+    ).status_code == 404
+    assert (
+        await client.get(
+            "/api/admin/webmention-outbox/posts/9999/candidates",
+            headers=auth_headers,
+        )
+    ).status_code == 404
+    response = await client.get(
+        f"/api/admin/webmention-outbox/posts/{post.id}/candidates",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["post_id"] == post.id
+    assert body["post_slug"] == "candidate-post"
+    assert body["items"] == [
+        {
+            "target_url": "https://one.example/a",
+            "outbox_status": "sent",
+            "attempts": 1,
+        },
+        {
+            "target_url": "https://two.example/b?x=1",
+            "outbox_status": None,
+            "attempts": 0,
+        },
+        {
+            "target_url": "https://three.example/c",
+            "outbox_status": None,
+            "attempts": 0,
+        },
+    ]
+    monkeypatch.setattr(webmention_outbox, "MAX_CANDIDATE_TARGETS", 2)
+    capped = await client.get(
+        f"/api/admin/webmention-outbox/posts/{post.id}/candidates",
+        headers=auth_headers,
+    )
+    assert capped.status_code == 200
+    assert [item["target_url"] for item in capped.json()["items"]] == [
+        "https://one.example/a",
+        "https://two.example/b?x=1",
+    ]
+
+
+@pytest.mark.usefixtures("outbox_enabled")
 async def test_outbox_resends_update_notifications_only_to_sent_targets(client, db_session, auth_headers, monkeypatch):
     post = await _add_post(db_session)
     await db_session.commit()
@@ -336,6 +424,7 @@ async def test_post_delete_purges_outbox_and_routes_are_rate_limited(client, db_
     assert "app.routers.webmention_outbox.list_webmention_outbox" in registered
     assert "app.routers.webmention_outbox.send_webmention_outbox" in registered
     assert "app.routers.webmention_outbox.resend_webmentions_for_post" in registered
+    assert "app.routers.webmention_outbox.list_webmention_candidates" in registered
 
 
 def test_discovery_parsers_support_link_header_and_html_relative_endpoints():

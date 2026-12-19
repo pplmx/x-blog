@@ -22,6 +22,7 @@ from app import models
 from app.config import settings
 from app.middleware import get_logger
 from app.repositories._base import utc_now_naive
+from app.services.content_health import parse_markdown_refs
 from app.services.webmentions import (
     ALLOWED_SOURCE_CONTENT_TYPES,
     MAX_REDIRECTS,
@@ -37,6 +38,7 @@ from app.services.webmentions import (
 logger = get_logger(__name__)
 
 MAX_ERROR_LENGTH = 300
+MAX_CANDIDATE_TARGETS = 100
 _LINK_ENTRY = re.compile(r"<([^>]+)>\s*((?:;\s*[^,]+)*)")
 _LINK_PARAM = re.compile(r';\s*([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|([^;,\s]+))')
 
@@ -76,6 +78,32 @@ def parse_external_url(value: str) -> ParsedHttpUrl:
     if parsed.origin == site.origin:
         raise WebmentionOutboxError("target_must_be_external", 422)
     return parsed
+
+
+def extract_external_link_targets(content: str | None) -> list[str]:
+    """Return deduplicated external http(s) link targets from stored Markdown.
+
+    Uses the same offline Markdown rendering as content health, so code spans,
+    fenced blocks, and raw HTML links are handled consistently; no network I/O.
+    """
+    if not content:
+        return []
+    site = _parse_http_url(settings.site_url, field="target")
+    links, _ = parse_markdown_refs(content)
+    seen: set[str] = set()
+    targets: list[str] = []
+    for href in links:
+        try:
+            parsed = _parse_http_url(href, field="target")
+        except WebmentionError:
+            continue
+        if parsed.origin == site.origin or parsed.canonical in seen:
+            continue
+        seen.add(parsed.canonical)
+        targets.append(parsed.canonical)
+        if len(targets) >= MAX_CANDIDATE_TARGETS:
+            break
+    return targets
 
 
 def _rel_has_webmention(rel_value: str | None) -> bool:

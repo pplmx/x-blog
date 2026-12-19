@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type {
+	WebmentionCandidateItem,
 	WebmentionOutboxListResponse,
 	WebmentionOutboxStatus,
 } from "~~/api/admin/webmentionOutbox";
 import {
+	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
 	sendAdminWebmention,
@@ -39,6 +41,12 @@ const confirmed = ref(false);
 const resendPostIdInput = ref("");
 const resendConfirmed = ref(false);
 const resending = ref(false);
+const candidates = ref<WebmentionCandidateItem[]>([]);
+const candidatesLoading = ref(false);
+const candidatesError = ref<string | null>(null);
+const candidatesPostId = ref<number | null>(null);
+const candidatesPostSlug = ref("");
+let candidateSeq = 0;
 let loadSeq = 0;
 
 const items = computed(() => data.value?.items ?? []);
@@ -160,6 +168,54 @@ async function submitSend() {
 	}
 }
 
+async function loadCandidates() {
+	if (!enabled || candidatesLoading.value) return;
+	actionError.value = null;
+	const postId = Number(postIdInput.value);
+	if (!Number.isInteger(postId) || postId <= 0) {
+		actionError.value = t("admin.webmentionOutbox.invalidPostId");
+		return;
+	}
+	const seq = ++candidateSeq;
+	candidatesLoading.value = true;
+	candidatesError.value = null;
+	candidates.value = [];
+	candidatesPostId.value = null;
+	candidatesPostSlug.value = "";
+	try {
+		const result = await getAdminWebmentionCandidates(postId);
+		if (seq !== candidateSeq) return;
+		candidates.value = result.items;
+		candidatesPostId.value = result.post_id;
+		candidatesPostSlug.value = result.post_slug;
+	} catch (err) {
+		if (seq !== candidateSeq) return;
+		candidatesError.value = apiErrorMessage(err, t("admin.webmentionOutbox.candidatesFailed"));
+	} finally {
+		if (seq === candidateSeq) candidatesLoading.value = false;
+	}
+}
+
+function chooseCandidate(target: string) {
+	targetInput.value = target;
+}
+
+watch(postIdInput, () => {
+	const current = Number(postIdInput.value);
+	if (
+		(candidatesPostId.value !== null && current !== candidatesPostId.value) ||
+		!Number.isInteger(current) ||
+		current <= 0
+	) {
+		candidateSeq += 1;
+		candidates.value = [];
+		candidatesError.value = null;
+		candidatesPostId.value = null;
+		candidatesPostSlug.value = "";
+		candidatesLoading.value = false;
+	}
+});
+
 async function submitResend() {
 	if (!enabled || resending.value) return;
 	actionError.value = null;
@@ -262,6 +318,7 @@ function statusLabel(status: string): string {
 						<span class="mb-1 block">{{ t("admin.webmentionOutbox.postIdLabel") }}</span>
 						<input
 							v-model="postIdInput"
+							data-testid="outbox-post-id"
 							type="number"
 							min="1"
 							step="1"
@@ -273,11 +330,71 @@ function statusLabel(status: string): string {
 						<span class="mb-1 block">{{ t("admin.webmentionOutbox.targetLabel") }}</span>
 						<input
 							v-model="targetInput"
+							data-testid="outbox-target"
 							type="url"
 							:placeholder="t('admin.webmentionOutbox.targetPlaceholder')"
 							class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"
 						/>
 					</label>
+				</div>
+				<div class="mt-3">
+					<button
+						type="button"
+						data-testid="candidates-load"
+						:disabled="candidatesLoading"
+						class="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 transition-colors"
+						@click="loadCandidates"
+					>
+						{{
+							candidatesLoading
+								? t("admin.webmentionOutbox.candidatesScanning")
+								: t("admin.webmentionOutbox.candidatesScan")
+						}}
+					</button>
+					<p
+						v-if="candidatesError"
+						data-testid="candidates-error"
+						class="mt-2 text-xs text-red-600 dark:text-red-400"
+						role="alert"
+					>
+						{{ candidatesError }}
+					</p>
+					<div v-else-if="candidates.length" class="mt-2">
+						<p class="text-xs text-gray-500 dark:text-gray-400">
+							{{
+								t("admin.webmentionOutbox.candidatesFound", {
+									slug: candidatesPostSlug,
+									count: candidates.length,
+								})
+							}}
+						</p>
+						<ul class="mt-2 space-y-1">
+							<li v-for="item in candidates" :key="item.target_url">
+								<button
+									type="button"
+									data-testid="candidate-target"
+									:data-target="item.target_url"
+									class="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-left text-xs text-gray-700 hover:border-blue-300 hover:bg-blue-50 dark:border-gray-700 dark:text-gray-200 dark:hover:border-blue-800 dark:hover:bg-blue-950/30"
+									@click="chooseCandidate(item.target_url)"
+								>
+									<span class="truncate font-mono">{{ item.target_url }}</span>
+									<span
+										v-if="item.outbox_status"
+										class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+									>
+										{{ statusLabel(item.outbox_status) }} · {{ item.attempts }}
+									</span>
+								</button>
+							</li>
+						</ul>
+					</div>
+					<p
+						v-else-if="candidatesPostId !== null"
+						data-testid="candidates-empty"
+						class="mt-2 text-xs text-gray-500 dark:text-gray-400"
+					>
+						{{ t("admin.webmentionOutbox.candidatesEmpty") }}
+					</p>
 				</div>
 				<label class="mt-3 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
 					<input v-model="confirmed" type="checkbox" class="mt-0.5" />

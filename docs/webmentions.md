@@ -27,15 +27,16 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 
 ## 协议与端点
 
-| 端点                                                       | 说明                                                                    |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `POST /api/webmentions`                                    | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证    |
-| `GET /api/webmentions/post/{post_id}`                      | 公开读取已 `approved` 的提及；不返回来源 IP                             |
-| `GET /api/admin/webmentions?status=pending`                | 管理员审核队列，支持 `status` 过滤与分页                                |
-| `POST /api/admin/webmentions/{id}/moderate`                | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）          |
-| `GET /api/admin/webmention-outbox`                         | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                       |
-| `POST /api/admin/webmention-outbox`                        | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试    |
-| `POST /api/admin/webmention-outbox/posts/{post_id}/resend` | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知） |
+| 端点                                                          | 说明                                                                                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /api/webmentions`                                       | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证                                 |
+| `GET /api/webmentions/post/{post_id}`                         | 公开读取已 `approved` 的提及；不返回来源 IP                                                          |
+| `GET /api/admin/webmentions?status=pending`                   | 管理员审核队列，支持 `status` 过滤与分页                                                             |
+| `POST /api/admin/webmentions/{id}/moderate`                   | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）                                       |
+| `GET /api/admin/webmention-outbox`                            | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                                                    |
+| `POST /api/admin/webmention-outbox`                           | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试                                 |
+| `POST /api/admin/webmention-outbox/posts/{post_id}/resend`    | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知）                              |
+| `GET /api/admin/webmention-outbox/posts/{post_id}/candidates` | 本地解析公开文章 Markdown 的外部链接候选（最多 100 个，含现有 outbox 状态/尝试次数）；不抓取外链页面 |
 
 接收成功（新验证通过或重复提交）返回 `202`：
 
@@ -131,6 +132,10 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
   `attempted: 0`；失败记录不会被批量重发，需在历史中单独重试；不会自动触发。
 - 管理页 `/admin/webmention-outbox` 的“重新通知已发送目标”表单要求文章 ID 与显式确认，
   提交后展示成功/失败计数并刷新记录。
+- 候选扫描：`GET /api/admin/webmention-outbox/posts/{post_id}/candidates` 复用内容健康检查的
+  本地 Markdown 渲染与链接提取（排除同站、相对链接、代码块/行内代码与非法 URL），返回去重后
+  最多 100 个外部链接及其当前 outbox 状态/尝试次数。管理页“扫描文章外链”按钮加载候选，
+  点击即填入目标 URL 输入框；扫描不发出任何网络请求，发送仍需显式确认。
 
 ## 当前限制
 

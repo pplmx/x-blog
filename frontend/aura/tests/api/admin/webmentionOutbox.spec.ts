@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
 	sendAdminWebmention,
@@ -49,6 +50,12 @@ describe("Webmention outbox API client", () => {
 			headers: { "Content-Type": "application/json", Authorization: "Bearer admin-jwt" },
 			body: { post_id: 7, target_url: "https://target.example/article" },
 		});
+	});
+
+	it("loads external link candidates for a post", async () => {
+		await getAdminWebmentionCandidates(7);
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/candidates");
+		expect(fetchCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
 	it("posts a resend for every previously sent target", async () => {
