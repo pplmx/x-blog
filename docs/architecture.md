@@ -17,6 +17,9 @@ X-Blog is a two-app monorepo. Entry point: [README.md](../README.md); doc map:
   worker process.
 - **Data & runtime** — PostgreSQL in production (SQLite for dev/tests),
   Valkey for shared state, local upload storage, Caddy reverse proxy.
+- **Observability** — optional backend Sentry tracing, Prometheus/Grafana
+  metrics, browser Web Vitals, and edge-to-backend `X-Request-ID` correlation
+  with slow-request logs on both proxy and backend.
 - **Delivery** — `just ci` local gate; GitHub Actions test/build/scan; manual
   `workflow_dispatch` production deploy (CD paused), see
   [deployment.md](./deployment.md) and [RELEASING.md](./RELEASING.md).

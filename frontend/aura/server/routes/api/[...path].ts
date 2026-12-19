@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 import { resolveClientIp } from "~~/server/utils/clientIp";
+import { redactProxyPath, resolveRequestId } from "~~/server/utils/requestId";
 
 // Server-side backend target. NUXT_PROXY_TARGET is the server-only variable;
 // NUXT_API_URL is kept as a fallback but is ALSO injected into the client
@@ -16,6 +17,7 @@ const BACKEND_URL =
 // request in memory (readRawBody reads the whole stream) before the backend's
 // upload cap ever sees it.
 const MAX_PROXY_BODY = 6 * 1024 * 1024; // 6MB
+const SLOW_PROXY_MS = 1000;
 
 /** Reject requests whose body exceeds MAX_PROXY_BODY with 413 (before buffering). */
 function assertBodyWithinLimit(event: H3Event): void {
@@ -33,6 +35,13 @@ function assertBodyWithinLimit(event: H3Event): void {
 
 export default defineEventHandler(async (event) => {
 	const path = getRouterParam(event, "path") || "";
+	const contextRequestId = (event.context as { requestId?: string } | undefined)?.requestId;
+	const headerRequestId = getRequestHeader(event, "x-request-id");
+	const requestId = resolveRequestId(
+		contextRequestId ?? (typeof headerRequestId === "string" ? headerRequestId : undefined),
+	);
+	const startedAt = performance.now();
+	setResponseHeader(event, "X-Request-ID", requestId);
 	// Defense-in-depth (same class as the scoped-feed proxy): the path is
 	// concatenated into `${BACKEND_URL}/api/${path}`, and the HTTP client
 	// resolves `..`/dot-segments when it parses the constructed URL. A crafted
@@ -73,6 +82,10 @@ export default defineEventHandler(async (event) => {
 	);
 	headers["x-forwarded-for"] = edgeIp;
 	headers["x-real-ip"] = edgeIp;
+	for (const key of Object.keys(headers)) {
+		if (key.toLowerCase() === "x-request-id") delete headers[key];
+	}
+	headers["x-request-id"] = requestId;
 
 	// Pass bodies through as raw Buffers: h3's readBody breaks form POSTs and
 	// string-decodes corrupt binary uploads.
@@ -105,12 +118,29 @@ export default defineEventHandler(async (event) => {
 				: Object.entries(responseHeaders);
 		for (const [key, value] of entries) {
 			// Let h3/nitro own framing: content-length must not be forwarded
-			// (re-encoded bodies and bodyless 304s would conflict with it).
+			// (re-encoded bodies and bodyless 304s would conflict with it);
+			// the edge owns X-Request-ID so the fallback header survives 502s.
+			if (key.toLowerCase() === "x-request-id") continue;
 			if (HOP_BY_HOP_HEADERS.includes(key.toLowerCase())) {
 				continue;
 			}
 			setResponseHeader(event, key, String(value));
 		}
+	}
+
+	function logSlowProxyRequest(status: number): void {
+		const durationMs = Math.round(performance.now() - startedAt);
+		if (durationMs < SLOW_PROXY_MS) return;
+		console.warn(
+			"[api-proxy] slow request",
+			JSON.stringify({
+				requestId,
+				method: method.toUpperCase(),
+				path: redactProxyPath(path),
+				status,
+				durationMs,
+			}),
+		);
 	}
 
 	try {
@@ -122,6 +152,7 @@ export default defineEventHandler(async (event) => {
 
 		setResponseStatus(event, response.status);
 		forwardHeaders(event, response.headers);
+		logSlowProxyRequest(response.status);
 
 		// Bodyless 304: forward the cache headers above, return no body.
 		if (response.status === 304) return;
@@ -130,13 +161,18 @@ export default defineEventHandler(async (event) => {
 		if (err.response) {
 			setResponseStatus(event, err.response.status);
 			forwardHeaders(event, err.response.headers);
+			logSlowProxyRequest(err.response.status);
 			return err.response._data;
 		}
 		console.error(
 			"[api-proxy] backend unavailable:",
-			method,
-			url,
-			err?.cause?.message || err?.message,
+			JSON.stringify({
+				requestId,
+				method: method.toUpperCase(),
+				path: redactProxyPath(path),
+				durationMs: Math.round(performance.now() - startedAt),
+				error: err?.cause?.message || err?.message,
+			}),
 		);
 		throw createError({ statusCode: 502, message: "Backend unavailable" });
 	}

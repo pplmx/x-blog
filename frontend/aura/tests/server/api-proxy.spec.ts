@@ -251,6 +251,97 @@ describe("API proxy", () => {
 		const handler = await loadHandler();
 		await expect(handler({})).rejects.toThrow("Backend unavailable");
 	});
+
+	it("reuses a valid incoming request ID and forwards it to the backend", async () => {
+		const handler = await loadHandler();
+		vi.stubGlobal("getRequestHeader", (_event: any, name: string) =>
+			name === "x-request-id" ? "edge-req-12345" : "application/json",
+		);
+		const event = { context: {} };
+		await handler(event);
+
+		const [, options] = mockFetchRaw.mock.calls[0] as [string, { headers: Record<string, string> }];
+		expect(options.headers["x-request-id"]).toBe("edge-req-12345");
+		expect(mockSetResponseHeader).toHaveBeenCalledWith(event, "X-Request-ID", "edge-req-12345");
+		expect(mockSetResponseHeader).not.toHaveBeenCalledWith(
+			event,
+			expect.stringMatching("x-request-id"),
+			"application/json",
+		);
+	});
+
+	it("prefers the edge middleware context ID over a client header", async () => {
+		const handler = await loadHandler();
+		vi.stubGlobal("getRequestHeader", (_event: any, name: string) =>
+			name === "x-request-id" ? "client-forged-id" : "application/json",
+		);
+		const event = { context: { requestId: "middleware-id-1" } };
+		await handler(event);
+
+		const [, options] = mockFetchRaw.mock.calls[0] as [string, { headers: Record<string, string> }];
+		expect(options.headers["x-request-id"]).toBe("middleware-id-1");
+		expect(mockSetResponseHeader).toHaveBeenCalledWith(event, "X-Request-ID", "middleware-id-1");
+	});
+
+	it("logs slow proxy calls with the request ID and redacted preview path", async () => {
+		const handler = await loadHandler();
+		vi.stubGlobal("getRouterParam", (_event: any, param: string) =>
+			param === "path" ? "preview/posts/secret-token" : "",
+		);
+		vi.stubGlobal("getRequestHeader", (_event: any, name: string) =>
+			name === "x-request-id" ? "slow-req-12345" : undefined,
+		);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const now = vi.spyOn(performance, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2050);
+		try {
+			await handler({ context: {} });
+			expect(warn).toHaveBeenCalledTimes(1);
+			const [label, payload] = warn.mock.calls[0] as [string, string];
+			expect(label).toBe("[api-proxy] slow request");
+			expect(JSON.parse(payload)).toEqual({
+				requestId: "slow-req-12345",
+				method: "GET",
+				path: "preview/posts/<redacted>",
+				status: 200,
+				durationMs: 1050,
+			});
+		} finally {
+			now.mockRestore();
+			warn.mockRestore();
+		}
+	});
+
+	it("does not log fast proxy calls", async () => {
+		const handler = await loadHandler();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await handler({ context: {} });
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("includes the request ID in backend-unavailable error logs", async () => {
+		mockFetchRaw.mockRejectedValue(new Error("ECONNREFUSED"));
+		const handler = await loadHandler();
+		vi.stubGlobal("getRequestHeader", (_event: any, name: string) =>
+			name === "x-request-id" ? "err-req-12345" : "application/json",
+		);
+		const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await expect(handler({ context: {} })).rejects.toThrow("Backend unavailable");
+			const [, payload] = errorLog.mock.calls[0] as [string, string];
+			expect(JSON.parse(payload)).toMatchObject({
+				requestId: "err-req-12345",
+				method: "GET",
+				path: "posts",
+				error: "ECONNREFUSED",
+			});
+		} finally {
+			errorLog.mockRestore();
+		}
+	});
 });
 
 describe("API proxy request bodies", () => {

@@ -8,6 +8,7 @@ from app.middleware.logging import (
     RequestLoggingMiddleware,
     StructuredLogAdapter,
     get_logger,
+    resolve_request_id,
     setup_logging,
 )
 
@@ -89,6 +90,37 @@ class TestGetLogger:
 
 class TestRequestLoggingMiddleware:
     """Tests for RequestLoggingMiddleware error dispatch path."""
+
+    def test_resolve_request_id_accepts_bounded_safe_values(self):
+        assert resolve_request_id("edge-request-123") == "edge-request-123"
+        assert resolve_request_id("a" * 64) == "a" * 64
+        for invalid in (None, "", "short", "has space", "line\nbreak", "x" * 65, "bad/slash"):
+            generated = resolve_request_id(invalid)
+            assert generated != invalid
+            assert 8 <= len(generated) <= 64
+
+    @pytest.mark.asyncio
+    async def test_dispatch_reuses_valid_incoming_request_id(self):
+        from starlette.requests import Request as StarletteRequest
+        from starlette.responses import JSONResponse
+
+        async def ok_app(_request=None):
+            return JSONResponse({"ok": True})
+
+        middleware = RequestLoggingMiddleware(ok_app)
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/health",
+            "headers": [(b"x-request-id", b"edge-req-12345")],
+            "query_string": b"",
+            "client": ("1.2.3.4", 1234),
+            "http_version": "1.1",
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+        response = await middleware.dispatch(StarletteRequest(scope), ok_app)
+        assert response.headers["X-Request-ID"] == "edge-req-12345"
 
     @pytest.mark.asyncio
     async def test_dispatch_logs_request_and_response(self):

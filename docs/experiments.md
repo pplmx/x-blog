@@ -122,18 +122,22 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
       PII/请求体/查询参数采集）；用于后端请求与 DB 的异常和采样瀑布。
     - Prometheus 暴露 `xblog_http_requests_total`、`xblog_http_request_duration_seconds`、
       L2 缓存、搜索路由、Agent 表面、Web Vitals、队列/worker 心跳等指标，已有
-      `infra/prometheus/xblog-alerts.yml` 与 `infra/grafana/xblog-dashboard.json`；
-      `X-Request-ID` 响应头 + 慢请求（>1s）结构化日志可用于把客户端请求关联到后端日志。
+      `infra/prometheus/xblog-alerts.yml` 与 `infra/grafana/xblog-dashboard.json`。
+    - 轻量请求关联（2026-12-19）：Nuxt 边缘中间件（`server/middleware/request-id.ts`）
+      为每个请求校验/生成 `X-Request-ID`（8–64 位安全字符）并写入响应头/事件上下文；
+      `/api/[...path]` 代理透传该 ID 到后端，后端复用合法入站 ID；Nuxt 代理与后端对
+      >1s 请求都输出带 `request_id`、方法、脱敏路径、状态与耗时的结构化慢日志，代理
+      502 日志同样带 ID，preview token 在路径日志中脱敏。
 - **缺口**：Nuxt SSR / 浏览器 / Procrastinate worker 未接入分布式 trace；没有跨
-  SSR→API→DB→worker 的 `traceparent` 传播；Caddy 配置未启用访问日志；worker 未初始化
-  Sentry。
+  SSR→API→DB→worker 的 `traceparent` 传播；SSR 页面请求内部的多个 API 子请求仍是各自
+  独立的边缘请求，未共享页面 ID；Caddy 配置未启用访问日志；worker 未初始化 Sentry。
 - **不引入的理由**：当前是单机博客且没有“Sentry + Prometheus 无法定位跨服务延迟”的
   实际事件；要获得可视化瀑布需新增 OTLP Collector 和 trace 存储（Tempo/Jaeger）常驻服务
   及存储/维护成本，超出单机默认预算。现有指标足以定位慢路由、队列积压、worker 心跳、
   Web Vitals 与后端采样异常。
 - **重新评估条件**：连续出现慢请求/worker 延迟无法用现有指标与慢日志定位，或引入新的
-  多服务链路后单机预算允许；届时优先评估只加轻量 `traceparent`/请求关联头，再决定是否
-  增加 Tempo；所有 span 必须保持不采集查询文本、用户 PII 与凭据。
+  多服务链路后单机预算允许；届时优先给现有 `X-Request-ID` 增加 `traceparent` 传播，再
+  决定是否增加 Tempo；所有 span 必须保持不采集查询文本、用户 PII 与凭据。
 
 ## 预览验证路径
 

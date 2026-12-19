@@ -12,6 +12,14 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 _PREVIEW_TOKEN_PATH = re.compile(r"(/api/preview/posts/|/preview/)([^/?#]+)")
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+def resolve_request_id(incoming: str | None) -> str:
+    """Reuse a caller's bounded correlation ID or mint a fresh short one."""
+    if incoming and _REQUEST_ID_PATTERN.fullmatch(incoming):
+        return incoming
+    return str(uuid.uuid4())[:8]
 
 
 def redact_sensitive_path(path: str) -> str:
@@ -54,8 +62,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     """Middleware to log all requests and responses with structured format."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Generate request ID
-        request_id = str(uuid.uuid4())[:8]
+        # Reuse a validated edge correlation ID; never trust unbounded/injectable values.
+        request_id = resolve_request_id(request.headers.get("x-request-id"))
         request.state.request_id = request_id
 
         # Record start time

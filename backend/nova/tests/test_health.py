@@ -17,6 +17,18 @@ async def test_health_check_has_request_id(client):
     assert "X-Request-ID" in response.headers
 
 
+async def test_health_check_reuses_valid_incoming_request_id(client):
+    """Edges can correlate logs by supplying a bounded X-Request-ID."""
+    response = await client.get("/health", headers={"X-Request-ID": "edge-req-12345"})
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "edge-req-12345"
+
+    invalid = await client.get("/health", headers={"X-Request-ID": "bad id!"})
+    assert invalid.status_code == 200
+    assert invalid.headers["X-Request-ID"] != "bad id!"
+    assert len(invalid.headers["X-Request-ID"]) == 8
+
+
 async def test_liveness_check(client):
     """Test liveness check endpoint."""
     response = await client.get("/health/live")
