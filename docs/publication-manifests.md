@@ -244,7 +244,10 @@ download, a self-contained proof-bundle download, a latest-checkpoint JSON
 download, and the live `/ledger/verify` chain-verification status. The admin
 ledger table asks the paginated admin endpoint for 20 entries per page with
 previous/next controls while the summary cards use the response's `total` and
-`latest` entry; downloads still return the complete ledger/bundle. A signing
+`latest` entry; downloads still return the complete ledger/bundle. The same
+page loads `GET /api/publication-manifests/keyring` to list every historical
+and currently configured Ed25519 public key, marks the active signing key id
+reported by coverage, and offers a direct keyring JSON download. A signing
 coverage panel summarizes current/changed/unsigned/key-rotated counts for
 published posts and links posts needing attention to their editors, with an
 inline retry when the coverage request fails.

@@ -14,6 +14,8 @@ export type PublicationLedgerVerificationResponse = Schema<"PublicationLedgerVer
 
 export type PublicationManifestCoverageResponse = Schema<"PublicationManifestCoverageResponse">;
 
+export type PublicationKeyringResponse = Schema<"PublicationKeyringResponse">;
+
 /** Paginated admin view of local signed publication ledger entries (oldest first). */
 export function getPublicationLedger(
 	params: { page?: number; limit?: number } = {},
@@ -51,6 +53,13 @@ export function verifyPublicationLedger(): Promise<PublicationLedgerVerification
 /** Summarize whether published posts match their latest signed manifest. */
 export function getPublicationManifestCoverage(): Promise<PublicationManifestCoverageResponse> {
 	return command<PublicationManifestCoverageResponse>("/api/admin/publication-manifests/coverage", {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Public Ed25519 keyring used to verify historical manifests and ledger entries. */
+export function getPublicationKeyring(): Promise<PublicationKeyringResponse> {
+	return command<PublicationKeyringResponse>("/api/publication-manifests/keyring", {
 		headers: adminAuthHeaders(),
 	});
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+	PublicationKeyringResponse,
 	PublicationLedgerEntryEnvelope,
 	PublicationLedgerPageResponse,
 	PublicationLedgerVerificationResponse,
@@ -7,6 +8,7 @@ import type {
 } from "~~/api/admin/publicationLedger";
 import {
 	backfillPublicationLedger,
+	getPublicationKeyring,
 	getPublicationLedger,
 	getPublicationManifestCoverage,
 	verifyPublicationLedger,
@@ -65,6 +67,9 @@ const verificationError = ref<string | null>(null);
 const coverage = ref<PublicationManifestCoverageResponse | null>(null);
 const coverageLoading = ref(false);
 const coverageError = ref<string | null>(null);
+const keyring = ref<PublicationKeyringResponse | null>(null);
+const keyringLoading = ref(false);
+const keyringError = ref<string | null>(null);
 let loadSeq = 0;
 
 const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
@@ -74,6 +79,7 @@ const latestRow = computed<LedgerRow | null>(() =>
 	data.value?.latest ? toRow(data.value.latest) : null,
 );
 const coverageAttention = computed(() => coverage.value?.attention ?? []);
+const activeSigningKeyId = computed(() => coverage.value?.signing_key_id ?? null);
 
 function isNotFound(err: unknown): boolean {
 	const status =
@@ -110,6 +116,20 @@ async function loadCoverage() {
 	}
 }
 
+async function loadKeyring() {
+	if (!enabled) return;
+	keyringLoading.value = true;
+	keyringError.value = null;
+	try {
+		keyring.value = await getPublicationKeyring();
+	} catch (err) {
+		keyring.value = null;
+		keyringError.value = apiErrorMessage(err, t("admin.ledger.keyringFailed"));
+	} finally {
+		keyringLoading.value = false;
+	}
+}
+
 async function loadLedger(page = currentPage.value) {
 	if (!enabled) {
 		loading.value = false;
@@ -131,12 +151,15 @@ async function loadLedger(page = currentPage.value) {
 		error.value = null;
 		void loadVerification();
 		void loadCoverage();
+		void loadKeyring();
 	} catch (err) {
 		if (seq !== loadSeq) return;
 		verification.value = null;
 		verificationError.value = null;
 		coverage.value = null;
 		coverageError.value = null;
+		keyring.value = null;
+		keyringError.value = null;
 		error.value = isNotFound(err)
 			? t("admin.ledger.disabled")
 			: apiErrorMessage(err, t("admin.ledger.loadFailed"));
@@ -219,6 +242,16 @@ function shortHash(value: string | null | undefined): string {
 				>
 					<Icon icon="lucide:download" class="w-4 h-4" />
 					{{ t("admin.ledger.download") }}
+				</a>
+				<a
+					data-testid="ledger-keyring-download"
+					href="/api/publication-manifests/keyring"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+				>
+					<Icon icon="lucide:key-round" class="w-4 h-4" />
+					{{ t("admin.ledger.downloadKeyring") }}
 				</a>
 				<a
 					data-testid="ledger-bundle-download"
@@ -392,6 +425,81 @@ function shortHash(value: string | null | undefined): string {
 						class="mt-3 text-xs text-emerald-700 dark:text-emerald-300"
 					>
 						{{ t("admin.ledger.coverageAllCurrent") }}
+					</p>
+				</template>
+			</div>
+
+			<div
+				data-testid="ledger-keyring"
+				class="mb-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+						{{ t("admin.ledger.keyringTitle") }}
+					</h2>
+					<p v-if="keyring" class="text-xs text-gray-500 dark:text-gray-400">
+						{{ t("admin.ledger.keyringCount", { count: keyring.keys.length }) }}
+					</p>
+				</div>
+				<p
+					v-if="keyringLoading"
+					data-testid="keyring-loading"
+					class="mt-3 text-xs text-gray-500 dark:text-gray-400"
+				>
+					{{ t("admin.ledger.keyringLoading") }}
+				</p>
+				<div
+					v-else-if="keyringError"
+					role="alert"
+					data-testid="keyring-error"
+					class="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-300"
+				>
+					<span>{{ keyringError }}</span>
+					<button
+						type="button"
+						data-testid="keyring-retry"
+						class="underline decoration-dotted hover:no-underline"
+						@click="loadKeyring"
+					>
+						{{ t("admin.ledger.retry") }}
+					</button>
+				</div>
+				<template v-else-if="keyring">
+					<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+						{{
+							t("admin.ledger.keyringActive", {
+								key: activeSigningKeyId ?? t("admin.ledger.keyringUnconfigured"),
+							})
+						}}
+					</p>
+					<ul v-if="keyring.keys.length > 0" data-testid="keyring-keys" class="mt-3 space-y-2">
+						<li
+							v-for="key in keyring.keys"
+							:key="key.key_id"
+							data-testid="keyring-key"
+							class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700/60"
+						>
+							<div class="min-w-0">
+								<p class="font-mono text-gray-700 dark:text-gray-200">{{ key.key_id }}</p>
+								<p class="mt-0.5 break-all font-mono text-[10px] text-gray-500 dark:text-gray-400">
+									{{ key.public_key }}
+								</p>
+							</div>
+							<span
+								v-if="key.key_id === activeSigningKeyId"
+								data-testid="keyring-active-badge"
+								class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
+							>
+								{{ t("admin.ledger.keyringActiveBadge") }}
+							</span>
+						</li>
+					</ul>
+					<p
+						v-else
+						data-testid="keyring-empty"
+						class="mt-3 text-xs text-gray-500 dark:text-gray-400"
+					>
+						{{ t("admin.ledger.keyringEmpty") }}
 					</p>
 				</template>
 			</div>

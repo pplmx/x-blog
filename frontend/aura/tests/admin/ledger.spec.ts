@@ -6,12 +6,14 @@ const {
 	mockBackfillPublicationLedger,
 	mockVerifyPublicationLedger,
 	mockGetPublicationManifestCoverage,
+	mockGetPublicationKeyring,
 	state,
 } = vi.hoisted(() => ({
 	mockGetPublicationLedger: vi.fn(),
 	mockBackfillPublicationLedger: vi.fn(),
 	mockVerifyPublicationLedger: vi.fn(),
 	mockGetPublicationManifestCoverage: vi.fn(),
+	mockGetPublicationKeyring: vi.fn(),
 	state: { enabled: true },
 }));
 
@@ -21,6 +23,7 @@ vi.mock("~~/api/admin/publicationLedger", () => ({
 	verifyPublicationLedger: (...args: unknown[]) => mockVerifyPublicationLedger(...args),
 	getPublicationManifestCoverage: (...args: unknown[]) =>
 		mockGetPublicationManifestCoverage(...args),
+	getPublicationKeyring: (...args: unknown[]) => mockGetPublicationKeyring(...args),
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -98,6 +101,17 @@ const coverage = {
 		},
 	],
 };
+const keyring = {
+	schema_version: "xblog.publication-keyring.v1",
+	keys: [
+		{ key_id: keyId, algorithm: "Ed25519", public_key: "public-key-active" },
+		{
+			key_id: "ed25519:ffffffffffffffff",
+			algorithm: "Ed25519",
+			public_key: "public-key-historical",
+		},
+	],
+};
 
 describe("admin publication ledger page", () => {
 	beforeEach(() => {
@@ -112,6 +126,7 @@ describe("admin publication ledger page", () => {
 			errors: [],
 		});
 		mockGetPublicationManifestCoverage.mockResolvedValue(coverage);
+		mockGetPublicationKeyring.mockResolvedValue(keyring);
 	});
 
 	afterEach(() => {
@@ -197,6 +212,32 @@ describe("admin publication ledger page", () => {
 		expect(wrapper.find('[data-testid="coverage-post-42"]').attributes("href")).toBe(
 			"/admin/posts/42",
 		);
+	});
+
+	it("shows the public keyring and marks the active signing key", async () => {
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		const card = wrapper.find('[data-testid="ledger-keyring"]');
+		expect(card.exists()).toBe(true);
+		expect(card.text()).toContain("共 2 个公钥");
+		expect(card.text()).toContain(`当前签名密钥：${keyId}`);
+		expect(card.text()).toContain("public-key-active");
+		expect(card.text()).toContain("public-key-historical");
+		expect(wrapper.findAll('[data-testid="keyring-key"]')).toHaveLength(2);
+		expect(wrapper.findAll('[data-testid="keyring-active-badge"]')).toHaveLength(1);
+		const download = wrapper.find('[data-testid="ledger-keyring-download"]');
+		expect(download.attributes("href")).toBe("/api/publication-manifests/keyring");
+	});
+
+	it("retries loading the keyring after an error", async () => {
+		mockGetPublicationKeyring.mockRejectedValueOnce({ status: 500 });
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="keyring-error"]').text()).toContain("无法加载公钥 Keyring");
+		await wrapper.find('[data-testid="keyring-retry"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="keyring-error"]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-testid="keyring-key"]')).toHaveLength(2);
 	});
 
 	it("paginates ledger entries while keeping the total and latest summary", async () => {
