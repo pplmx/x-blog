@@ -240,35 +240,28 @@ class PostManifest(Base):
     )
 
 
-class PostManifestAnchor(Base):
-    """Optional OpenTimestamps anchor proof for a signed post manifest.
+class PublicationLedgerEntry(Base):
+    """One signed, hash-chained entry in the local publication ledger.
 
-    One anchor per manifest (provider + manifest_id unique). The proof is the
-    serialized OpenTimestamps detached timestamp file stored as unpadded
-    base64url; status/block height are derived from its attestations and
-    refreshed in place as calendars upgrade pending stamps to Bitcoin block
-    attestations. Plain manifest_id/post_id (additive-table convention, no
-    DB-level FK); post deletion purges rows explicitly.
+    Every newly issued post manifest appends one entry in the same transaction.
+    Entries form a global append-only chain (``sequence`` 1..N, each entry's
+    ``previous_entry_hash`` links to the prior entry) and are retained even
+    when the referenced post or manifest is later deleted, preserving a local
+    tamper-evident publication history without any external service.
     """
 
-    __tablename__ = "post_manifest_anchors"
+    __tablename__ = "publication_ledger_entries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    post_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    manifest_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="opentimestamps")
-    proof: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False)
-    block_heights_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    entry_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    canonical_json: Mapped[str] = mapped_column(Text, nullable=False)
+    signature: Mapped[str] = mapped_column(String(128), nullable=False)
+    key_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    public_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("manifest_id", "provider", name="uq_post_manifest_anchors_manifest_provider"),
-        Index("ix_post_manifest_anchors_post_id", "post_id"),
-    )
+    __table_args__ = (Index("ix_publication_ledger_entries_entry_hash", "entry_hash"),)
 
 
 class PostPreviewLink(Base):

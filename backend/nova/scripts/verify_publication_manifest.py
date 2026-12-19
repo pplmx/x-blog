@@ -4,8 +4,10 @@
 Inputs are the JSON envelope returned by `/api/posts/{slug}/manifests/latest`
 (or a saved manifest file) and the keyring file from
 `/api/publication-manifests/keyring` (or one or more `--public-key` pairs).
-Only the manifest and public keys are needed; no private key or network access
-is required.
+An optional `--ledger` file from `/api/publication-manifests/ledger` verifies
+the local signed ledger chain and the manifest's inclusion in it. Only the
+manifest and public keys are needed; no private key or network access is
+required.
 """
 
 from __future__ import annotations
@@ -14,22 +16,12 @@ import argparse
 import base64
 import hashlib
 import json
-import struct
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from opentimestamps.core.notary import (
-    BitcoinBlockHeaderAttestation,
-    PendingAttestation,
-    VerificationError,
-)
-from opentimestamps.core.op import OpSHA256
-from opentimestamps.core.serialize import BytesDeserializationContext, DeserializationError
-from opentimestamps.core.timestamp import DetachedTimestampFile
 
 
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -61,119 +53,98 @@ def verify_manifest_signature(canonical: bytes, signature_b64: str, public_key_b
         return False
 
 
-def parse_bitcoin_block_header(text: str) -> tuple[bytes, int, int | None]:
-    """Parse a raw 80-byte Bitcoin block header hex and optional JSON height."""
-    stripped = text.strip()
-    height: int | None = None
-    if stripped.startswith("{"):
-        data = json.loads(stripped)
-        if not isinstance(data, dict):
-            raise ValueError("block header JSON must be an object")
-        raw_height = data.get("height")
-        if raw_height is not None:
-            if isinstance(raw_height, bool) or not isinstance(raw_height, int) or raw_height < 0:
-                raise ValueError("block header height must be a non-negative integer")
-            height = raw_height
-        header_hex = data.get("header")
-    else:
-        header_hex = stripped
-    if not isinstance(header_hex, str):
-        raise ValueError("block header must be raw hex or JSON with a header string")
-    cleaned = "".join(header_hex.split())
-    if len(cleaned) != 160:
-        raise ValueError("Bitcoin block header must be 80 bytes (160 hex characters)")
-    try:
-        raw = bytes.fromhex(cleaned)
-    except ValueError as exc:
-        raise ValueError("Bitcoin block header is not valid hex") from exc
-    merkle_root = raw[36:68]
-    ntime = struct.unpack("<I", raw[68:72])[0]
-    return merkle_root, ntime, height
-
-
-def verify_anchor(
-    anchor: object,
-    canonical_sha: str,
-    checks: list[str],
-    errors: list[str],
-    *,
-    block_header: tuple[bytes, int, int | None] | None = None,
-) -> None:
-    if not isinstance(anchor, dict):
-        errors.append("anchor must be a JSON object")
-        return
-    if anchor.get("schema_version") != "xblog.publication-manifest-anchor.v1":
-        errors.append("anchor schema_version is unsupported")
-    if anchor.get("provider") != "opentimestamps":
-        errors.append("anchor provider is unsupported")
-    if anchor.get("manifest_sha256") != canonical_sha:
-        errors.append("anchor manifest_sha256 does not match the manifest")
-    proof_b64 = anchor.get("proof")
-    if not isinstance(proof_b64, str) or not proof_b64:
-        errors.append("anchor proof must be a base64url string")
-        return
-    try:
-        raw = b64url_decode(proof_b64)
-    except ValueError, TypeError:
-        errors.append("anchor proof is not valid base64url")
-        return
-    if anchor.get("proof_sha256") != hashlib.sha256(raw).hexdigest():
-        errors.append("anchor proof_sha256 does not match the proof bytes")
-    else:
-        checks.append("ots_proof_sha256")
-    try:
-        ctx = BytesDeserializationContext(raw)
-        detached = DetachedTimestampFile.deserialize(ctx)
-        ctx.assert_eof()
-    except DeserializationError, ValueError, TypeError:
-        errors.append("anchor proof is not a valid OpenTimestamps detached timestamp")
-        return
-    if not isinstance(detached.file_hash_op, OpSHA256):
-        errors.append("anchor proof must use SHA-256")
-    elif detached.file_digest.hex() != canonical_sha:
-        errors.append("anchor proof digest does not match the manifest hash")
-    else:
-        checks.append("ots_digest")
-    attestations = [attestation for _msg, attestation in detached.timestamp.all_attestations()]
-    pending = [item for item in attestations if isinstance(item, PendingAttestation)]
-    bitcoin_attestations = [
-        (msg, item)
-        for msg, item in detached.timestamp.all_attestations()
-        if isinstance(item, BitcoinBlockHeaderAttestation)
-    ]
-    bitcoin = [item for _msg, item in bitcoin_attestations]
-    if not pending and not bitcoin:
-        errors.append("anchor proof has no OpenTimestamps attestation")
-    else:
-        checks.append("ots_attestation")
-    if pending:
-        checks.append("ots_pending")
-    if bitcoin:
-        checks.append("ots_bitcoin_attestation")
-        heights = sorted({item.height for item in bitcoin})
-        if anchor.get("block_heights") != heights:
-            errors.append("anchor block_heights do not match Bitcoin attestations")
-        if block_header is not None:
-            merkle_root, block_time, header_height = block_header
-            matched = False
-            for msg, attestation in bitcoin_attestations:
-                if header_height is not None and attestation.height != header_height:
-                    continue
-                header = SimpleNamespace(hashMerkleRoot=merkle_root, nTime=block_time)
-                try:
-                    attestation.verify_against_blockheader(msg, header)
-                except VerificationError:
-                    continue
+def verify_ledger(
+    document: object,
+    keys: dict[str, str],
+    manifest_envelope: dict[str, Any],
+) -> tuple[list[str], list[str]]:
+    checks: list[str] = []
+    errors: list[str] = []
+    if not isinstance(document, dict):
+        return [], ["ledger must be a JSON object"]
+    if document.get("schema_version") != "xblog.publication-ledger.v1":
+        errors.append("ledger schema_version is unsupported")
+    entries = document.get("entries")
+    if not isinstance(entries, list) or not entries:
+        errors.append("ledger entries must be a non-empty list")
+        return checks, errors
+    manifest = manifest_envelope.get("manifest")
+    manifest = manifest if isinstance(manifest, dict) else {}
+    publication = manifest.get("publication")
+    publication = publication if isinstance(publication, dict) else {}
+    manifest_sha = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest() if manifest else None
+    target_slug = publication.get("slug")
+    target_version = manifest.get("version")
+    matched = False
+    previous_hash: str | None = None
+    for index, item in enumerate(entries):
+        context = f"ledger.entries[{index}]"
+        if not isinstance(item, dict):
+            errors.append(f"{context} must be a JSON object")
+            previous_hash = None
+            continue
+        if item.get("schema_version") != "xblog.publication-ledger-entry-envelope.v1":
+            errors.append(f"{context}.schema_version is unsupported")
+        entry = item.get("entry")
+        if not isinstance(entry, dict):
+            errors.append(f"{context}.entry must be a JSON object")
+            previous_hash = None
+            continue
+        canonical = canonical_json_bytes(entry)
+        entry_hash = hashlib.sha256(canonical).hexdigest()
+        if item.get("entry_hash") != entry_hash:
+            errors.append(f"{context}.entry_hash does not match the canonical entry bytes")
+        if entry.get("schema") != "xblog.publication-ledger-entry.v1":
+            errors.append(f"{context}.entry.schema is unsupported")
+        if entry.get("canonicalization") != "xblog-canonical-json-v1":
+            errors.append(f"{context}.entry.canonicalization is unsupported")
+        if entry.get("event") != "manifest.issued":
+            errors.append(f"{context}.entry.event is unsupported")
+        if entry.get("sequence") != index + 1:
+            errors.append(f"{context}.entry.sequence must be {index + 1}")
+        expected_previous = None if index == 0 else previous_hash
+        if entry.get("previous_entry_hash") != expected_previous:
+            errors.append(f"{context}.entry.previous_entry_hash does not match the prior entry")
+        signature = item.get("signature")
+        if not isinstance(signature, dict):
+            errors.append(f"{context}.signature must be a JSON object")
+        else:
+            if signature.get("algorithm") != "Ed25519":
+                errors.append(f"{context} unsupported signature algorithm")
+            key_id = signature.get("key_id")
+            if isinstance(key_id, str) and entry.get("key_id") != key_id:
+                errors.append(f"{context} key_id mismatch")
+            public_key = keys.get(key_id) if isinstance(key_id, str) else None
+            if not public_key:
+                errors.append(f"{context} no public key for key_id {key_id!r}")
+            elif not verify_manifest_signature(canonical, str(signature.get("value", "")), public_key):
+                errors.append(f"{context} Ed25519 signature verification failed")
+        posted = entry.get("post")
+        if not isinstance(posted, dict):
+            errors.append(f"{context}.entry.post must be a JSON object")
+        else:
+            post_slug = posted.get("slug")
+            post_version = posted.get("manifest_version")
+            post_sha = posted.get("manifest_sha256")
+            if not isinstance(post_slug, str) or not post_slug:
+                errors.append(f"{context}.entry.post.slug is invalid")
+            if isinstance(post_version, bool) or not isinstance(post_version, int) or post_version < 1:
+                errors.append(f"{context}.entry.post.manifest_version is invalid")
+            if not isinstance(post_sha, str) or len(post_sha) != 64:
+                errors.append(f"{context}.entry.post.manifest_sha256 is invalid")
+            if (
+                manifest_sha is not None
+                and post_slug == target_slug
+                and post_version == target_version
+                and post_sha == manifest_sha
+            ):
                 matched = True
-                break
-            if matched:
-                checks.append("ots_bitcoin_header")
-            else:
-                errors.append(
-                    "Bitcoin block header merkle root/time does not match any attestation at the expected height"
-                )
-    elif block_header is not None:
-        errors.append("Bitcoin block header provided but anchor has no Bitcoin attestation")
+        previous_hash = entry_hash
+    if not matched:
+        errors.append("manifest is not present in the publication ledger")
+    elif not errors:
+        checks.extend(["ledger_chain", "ledger_inclusion"])
+    return checks, errors
 
 
 def verify_envelope(
@@ -182,8 +153,6 @@ def verify_envelope(
     *,
     markdown: bytes | None = None,
     previous: dict[str, Any] | None = None,
-    anchor: object | None = None,
-    block_header: tuple[bytes, int, int | None] | None = None,
 ) -> tuple[list[str], list[str]]:
     checks: list[str] = []
     errors: list[str] = []
@@ -220,11 +189,6 @@ def verify_envelope(
         errors.append("publication_sha256 does not match manifest.publication")
     else:
         checks.append("publication_sha256")
-
-    if anchor is not None:
-        verify_anchor(anchor, canonical_sha, checks, errors, block_header=block_header)
-    elif block_header is not None:
-        errors.append("Bitcoin block header requires --anchor")
 
     if markdown is not None:
         digest = hashlib.sha256(markdown).hexdigest()
@@ -264,11 +228,7 @@ def main() -> int:
     )
     parser.add_argument("--markdown", help="Markdown source file to verify content hash/bytes")
     parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
-    parser.add_argument("--anchor", help="OpenTimestamps anchor JSON from the public anchor endpoint")
-    parser.add_argument(
-        "--bitcoin-header",
-        help="Trusted raw 80-byte Bitcoin block header hex (or JSON {header, height}) matching the anchor",
-    )
+    parser.add_argument("--ledger", help="Ledger JSON from /api/publication-manifests/ledger")
     args = parser.parse_args()
 
     keys: dict[str, str] = {}
@@ -292,30 +252,12 @@ def main() -> int:
     envelope = load_json(args.manifest)
     markdown = Path(args.markdown).read_bytes() if args.markdown else None
     previous = load_json(args.previous) if args.previous else None
-    anchor = load_json(args.anchor) if args.anchor else None
-    block_header: tuple[bytes, int, int | None] | None = None
-    if args.bitcoin_header:
-        try:
-            block_header = parse_bitcoin_block_header(Path(args.bitcoin_header).read_text(encoding="utf-8"))
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            checks, errors = [], [f"Bitcoin block header invalid: {exc}"]
-        else:
-            checks, errors = verify_envelope(
-                envelope,
-                keys,
-                markdown=markdown,
-                previous=previous,
-                anchor=anchor,
-                block_header=block_header,
-            )
-    else:
-        checks, errors = verify_envelope(
-            envelope,
-            keys,
-            markdown=markdown,
-            previous=previous,
-            anchor=anchor,
-        )
+    checks, errors = verify_envelope(envelope, keys, markdown=markdown, previous=previous)
+    if args.ledger:
+        ledger = load_json(args.ledger)
+        ledger_checks, ledger_errors = verify_ledger(ledger, keys, envelope)
+        checks.extend(ledger_checks)
+        errors.extend(ledger_errors)
     result = {"valid": not errors, "checks": checks, "errors": errors}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not errors else 1

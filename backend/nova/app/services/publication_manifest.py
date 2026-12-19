@@ -35,6 +35,9 @@ from app.repositories.posts import get_post_by_slug
 
 MANIFEST_SCHEMA = "xblog.publication-manifest.v1"
 ENVELOPE_SCHEMA = "xblog.publication-manifest-envelope.v1"
+LEDGER_ENTRY_SCHEMA = "xblog.publication-ledger-entry.v1"
+LEDGER_ENTRY_ENVELOPE_SCHEMA = "xblog.publication-ledger-entry-envelope.v1"
+LEDGER_SCHEMA = "xblog.publication-ledger.v1"
 KEYRING_SCHEMA = "xblog.publication-keyring.v1"
 CANONICALIZATION = "xblog-canonical-json-v1"
 ALGORITHM = "Ed25519"
@@ -168,6 +171,45 @@ def envelope_from_row(row: models.PostManifest) -> dict[str, Any]:
     }
 
 
+def build_ledger_entry_payload(
+    *,
+    sequence: int,
+    recorded_at: datetime,
+    post_slug: str,
+    manifest_version: int,
+    manifest_sha256: str,
+    previous_entry_hash: str | None,
+    key_id: str,
+) -> dict[str, Any]:
+    return {
+        "schema": LEDGER_ENTRY_SCHEMA,
+        "canonicalization": CANONICALIZATION,
+        "sequence": sequence,
+        "recorded_at": _rfc3339_z(recorded_at),
+        "event": "manifest.issued",
+        "post": {
+            "slug": post_slug,
+            "manifest_version": manifest_version,
+            "manifest_sha256": manifest_sha256,
+        },
+        "previous_entry_hash": previous_entry_hash,
+        "key_id": key_id,
+    }
+
+
+def ledger_envelope_from_row(row: models.PublicationLedgerEntry) -> dict[str, Any]:
+    return {
+        "schema_version": LEDGER_ENTRY_ENVELOPE_SCHEMA,
+        "entry": json.loads(row.canonical_json),
+        "entry_hash": row.entry_hash,
+        "signature": {
+            "algorithm": ALGORITHM,
+            "key_id": row.key_id,
+            "value": row.signature,
+        },
+    }
+
+
 def verify_signature(canonical_json: bytes, signature_b64: str, public_key_b64: str) -> bool:
     try:
         public_raw = b64url_decode(public_key_b64)
@@ -241,14 +283,108 @@ async def issue_manifest(db: AsyncSession, post_id: int) -> tuple[dict[str, Any]
         public_key=key.public_key,
         signed_at=signed_at,
     )
-    db.add(row)
     try:
+        db.add(row)
+        await _append_ledger_entry(
+            db,
+            post_slug=post.slug,
+            manifest_version=int(payload["version"]),
+            manifest_sha256=manifest_sha256,
+            key=key,
+            recorded_at=signed_at,
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         raise PublicationManifestError("Concurrent publication manifest issuance; retry", 409) from exc
     await db.refresh(row)
     return envelope_from_row(row), False
+
+
+async def _append_ledger_entry(
+    db: AsyncSession,
+    *,
+    post_slug: str,
+    manifest_version: int,
+    manifest_sha256: str,
+    key: SigningKey,
+    recorded_at: datetime,
+) -> models.PublicationLedgerEntry:
+    latest = (
+        (
+            await db.execute(
+                select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence.desc()).limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    sequence = latest.sequence + 1 if latest is not None else 1
+    previous_hash = latest.entry_hash if latest is not None else None
+    entry_payload = build_ledger_entry_payload(
+        sequence=sequence,
+        recorded_at=recorded_at,
+        post_slug=post_slug,
+        manifest_version=manifest_version,
+        manifest_sha256=manifest_sha256,
+        previous_entry_hash=previous_hash,
+        key_id=key.key_id,
+    )
+    canonical = canonical_json_bytes(entry_payload)
+    entry_hash = hashlib.sha256(canonical).hexdigest()
+    row = models.PublicationLedgerEntry(
+        sequence=sequence,
+        entry_hash=entry_hash,
+        canonical_json=canonical.decode("utf-8"),
+        signature=b64url_encode(key.private_key.sign(canonical)),
+        key_id=key.key_id,
+        public_key=key.public_key,
+        recorded_at=recorded_at,
+    )
+    db.add(row)
+    return row
+
+
+async def list_ledger_entries(db: AsyncSession) -> list[dict[str, Any]]:
+    _ensure_enabled()
+    rows = (
+        (await db.execute(select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence.asc())))
+        .scalars()
+        .all()
+    )
+    return [ledger_envelope_from_row(row) for row in rows]
+
+
+async def get_latest_ledger_entry(db: AsyncSession) -> dict[str, Any]:
+    _ensure_enabled()
+    row = (
+        (
+            await db.execute(
+                select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence.desc()).limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if row is None:
+        raise PublicationManifestError("Publication ledger is empty", 404)
+    return ledger_envelope_from_row(row)
+
+
+async def get_ledger_entry(db: AsyncSession, sequence: int) -> dict[str, Any]:
+    _ensure_enabled()
+    row = (
+        (
+            await db.execute(
+                select(models.PublicationLedgerEntry).where(models.PublicationLedgerEntry.sequence == sequence)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if row is None:
+        raise PublicationManifestError("Publication ledger entry not found", 404)
+    return ledger_envelope_from_row(row)
 
 
 async def _require_public_post(db: AsyncSession, slug: str) -> models.Post:
@@ -293,6 +429,12 @@ async def get_keyring(db: AsyncSession) -> dict[str, Any]:
     _ensure_enabled()
     rows = (await db.execute(select(models.PostManifest.key_id, models.PostManifest.public_key).distinct())).all()
     keys = dict(rows)
+    ledger_rows = (
+        await db.execute(
+            select(models.PublicationLedgerEntry.key_id, models.PublicationLedgerEntry.public_key).distinct()
+        )
+    ).all()
+    keys.update(dict(ledger_rows))
     try:
         current = load_signing_key()
     except PublicationManifestError:

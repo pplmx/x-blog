@@ -159,31 +159,26 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   需求、密钥轮换/保管成本高于收益，或验证流程无法被独立使用。**清理日期**：2027-03-31。
   详细契约见 [`publication-manifests.md`](publication-manifests.md)。
 
-## 实验记录：发布版本 Manifest 的 OpenTimestamps 锚定侧车（2026-12-19）
+## 实验记录：本地自管理发布账本（2026-12-19）
 
-- **假设（要改善的用户结果/指标）**：在不引入钱包、私钥或常驻 Bitcoin 节点的前提下，为
-  已签发的公开 manifest 摘要获得独立于本站时钟的外部时间锚定：管理员显式提交后得到日历
-  pending 证明，后续刷新可在日历返回 Bitcoin 区块 attestation 时记录区块高度。
-  **主要指标与基线**：提交/刷新在模拟日历下本地毫秒级完成、不阻塞编辑/发布路径；相同
-  manifest 重复提交复用已有 anchor；日历失败返回 502 且不写库；公开读取仅在 post 可见时
-  返回证明。**护栏指标（零回归/安全/SEO/PWA）**：前后端开关默认关闭时所有 anchor 路由
-  404；只联系配置的 HTTPS origin 日历，只发送公开摘要；不新增 worker/队列；OpenAPI/类型
-  检查、迁移检查、定向测试与 `just ci` 通过。
-- **开关**：后端 `PUBLICATION_MANIFEST_ANCHOR_ENABLED=false` +
-  `PUBLICATION_MANIFEST_OTS_CALENDARS` + `PUBLICATION_MANIFEST_OTS_TIMEOUT_SECONDS`，
-  需同时开启 `PUBLICATION_MANIFEST_ENABLED`；前端
-  `NUXT_PUBLIC_PUBLICATION_MANIFEST_ANCHOR_ENABLED` 默认关闭。
-- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖禁用/配置校验/认证/
-  可见性/日历失败/幂等提交/刷新升级/删除清理/审计/离线 `--anchor` 验证；前端
-  `posts-id.spec.ts`、`api/admin/posts.spec.ts`、`api/admin/audit.spec.ts` 覆盖编辑器入口、
-  API 客户端与审计动作；离线 `--bitcoin-header` 验证与 anchor 备份往返同样覆盖；
-  `just migrate-check`、定向测试与 `just ci`。
-- **指标观察窗口**：2027-01-19 至 2027-03-19；记录真实日历提交成功率、从 pending 到
-  Bitcoin attestation 的等待时间、刷新次数与外部验证需求。**回滚步骤**：关闭前后端开关
-  即恢复默认路径；路由、UI、服务、迁移与测试可随实验一起删除（`post_manifest_anchors`
-  表通过迁移降级/删除，不影响其它表）。**放弃条件**：公开日历不可用/不稳定、没有外部
-  时间证明需求，或运维/验证成本高于收益。**清理日期**：2027-03-31。详细契约见
-  [`publication-manifests.md`](publication-manifests.md)。
+- **假设（要改善的用户结果/指标）**：在不接入公链、钱包、第三方日历或任何外部网络服务的前提下，
+  为已签发 manifest 建立本站自己管理的全局 append-only hash chain 账本，使发布顺序与历史在
+  文章/Manifest 删除后仍可离线核验。**主要指标与基线**：每次新 manifest 与账本条目同事务写入，
+  幂等重发不追加；`GET /api/publication-manifests/ledger` 返回连续 sequence 与可验证签名链；
+  离线脚本 `--ledger` 可校验整条链及 manifest inclusion；删除 post 后账本保留、keyring 仍包含
+  历史公钥。**护栏指标（零回归/安全/SEO/PWA）**：manifest 开关关闭时 ledger 路由 404；账本只
+  存公开 slug/version/SHA-256 与签名，不含正文/用户数据/私钥；无任何外网调用或新依赖；
+  备份/恢复覆盖账本，OpenAPI/类型检查、迁移检查、定向测试与 `just ci` 通过。
+- **开关**：复用 `PUBLICATION_MANIFEST_ENABLED=false` 与
+  `PUBLICATION_MANIFEST_PRIVATE_KEY`，无额外开关或密钥。
+- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖空账本/签发追加/幂等不追加/
+  版本链/密钥轮换 keyring/公开端点/离线 `--ledger` 校验/删除保留；`tests/test_backup.py` 覆盖
+  账本快照导出、清空恢复与篡改拒绝；`just migrate-check`、定向测试与 `just ci`。
+- **指标观察窗口**：2027-01-19 至 2027-03-19；记录账本长度、离线校验次数与是否需要按站点
+  清单导出。**回滚步骤**：关闭 manifest 开关即隐藏全部入口；路由、模型、迁移与测试可随实验
+  一起删除（`publication_ledger_entries` 表通过迁移删除，不影响其它表）。**放弃条件**：
+  不需要跨版本全局历史或离线核验，或同事务写入带来的并发 409 成本高于收益。**清理日期**：
+  2027-03-31。详细契约见 [`publication-manifests.md`](publication-manifests.md)。
 
 ## 预览验证路径
 

@@ -48,8 +48,6 @@ const {
 	mockGenerateAIReview,
 	mockGenerateAISummary,
 	mockIssuePublicationManifest,
-	mockAnchorPublicationManifest,
-	mockRefreshPublicationManifestAnchor,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
 	mockLinkPostTranslation,
@@ -79,8 +77,6 @@ const {
 	mockGenerateAIReview: vi.fn(),
 	mockGenerateAISummary: vi.fn(),
 	mockIssuePublicationManifest: vi.fn(),
-	mockAnchorPublicationManifest: vi.fn(),
-	mockRefreshPublicationManifestAnchor: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
 	mockLinkPostTranslation: vi.fn(),
@@ -118,8 +114,6 @@ vi.mock("~~/api/admin/posts", () => ({
 	generateAIReview: mockGenerateAIReview,
 	generateAISummary: mockGenerateAISummary,
 	issuePublicationManifest: mockIssuePublicationManifest,
-	anchorPublicationManifest: mockAnchorPublicationManifest,
-	refreshPublicationManifestAnchor: mockRefreshPublicationManifestAnchor,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
 	linkPostTranslation: mockLinkPostTranslation,
@@ -153,7 +147,6 @@ const runtimeFeatureFlags = vi.hoisted(() => ({
 	aiSummaryEnabled: "1",
 	aiReviewEnabled: "1",
 	publicationManifestEnabled: "1",
-	publicationManifestAnchorEnabled: "1",
 }));
 vi.stubGlobal("useRuntimeConfig", () => ({
 	public: {
@@ -162,7 +155,6 @@ vi.stubGlobal("useRuntimeConfig", () => ({
 		aiSummaryEnabled: runtimeFeatureFlags.aiSummaryEnabled,
 		aiReviewEnabled: runtimeFeatureFlags.aiReviewEnabled,
 		publicationManifestEnabled: runtimeFeatureFlags.publicationManifestEnabled,
-		publicationManifestAnchorEnabled: runtimeFeatureFlags.publicationManifestAnchorEnabled,
 	},
 }));
 vi.stubGlobal("useHead", vi.fn());
@@ -281,40 +273,6 @@ function setupMocks() {
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
 	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
 	mockGenerateAISummary.mockResolvedValue({ excerpt: "AI suggested excerpt" });
-	mockAnchorPublicationManifest.mockResolvedValue({
-		reused: false,
-		upgraded: false,
-		anchor: {
-			schema_version: "xblog.publication-manifest-anchor.v1",
-			provider: "opentimestamps",
-			manifest_sha256: "canonical-sha-256-value",
-			status: "pending",
-			proof: "proof-b64",
-			proof_sha256: "proof-sha-256-value",
-			attestations: [{ type: "pending", uri: "https://calendar.example", height: null }],
-			block_heights: [],
-			created_at: "2026-12-19T00:00:00",
-			updated_at: "2026-12-19T00:00:00",
-			confirmed_at: null,
-		},
-	});
-	mockRefreshPublicationManifestAnchor.mockResolvedValue({
-		reused: false,
-		upgraded: true,
-		anchor: {
-			schema_version: "xblog.publication-manifest-anchor.v1",
-			provider: "opentimestamps",
-			manifest_sha256: "canonical-sha-256-value",
-			status: "bitcoin",
-			proof: "proof-upgraded-b64",
-			proof_sha256: "proof-sha-256-upgraded",
-			attestations: [{ type: "bitcoin", uri: null, height: 900123 }],
-			block_heights: [900123],
-			created_at: "2026-12-19T00:00:00",
-			updated_at: "2026-12-20T00:00:00",
-			confirmed_at: "2026-12-20T00:00:00",
-		},
-	});
 	mockIssuePublicationManifest.mockResolvedValue({
 		reused: false,
 		manifest: {
@@ -939,51 +897,6 @@ describe("Admin Post Editor Page", () => {
 				expect(wrapper.find('[data-testid="publication-manifest"]').exists()).toBe(false);
 			} finally {
 				runtimeFeatureFlags.publicationManifestEnabled = "1";
-			}
-		});
-
-		it("anchors an issued manifest and refreshes it to a Bitcoin attestation", async () => {
-			const PostEditor = await loadPage();
-			const wrapper = await mountWithSuspense(PostEditor);
-			await flushPromises();
-
-			await wrapper.find('[data-testid="issue-publication-manifest"]').trigger("click");
-			await flushPromises();
-			expect(wrapper.find('[data-testid="manifest-anchor"]').exists()).toBe(true);
-
-			await wrapper.find('[data-testid="anchor-publication-manifest"]').trigger("click");
-			await flushPromises();
-			expect(mockAnchorPublicationManifest).toHaveBeenCalledWith(1, 1);
-			const anchorResult = wrapper.find('[data-testid="manifest-anchor-result"]');
-			expect(anchorResult.exists()).toBe(true);
-			expect(anchorResult.text()).toContain("等待日历确认");
-			expect(anchorResult.text()).toContain("proof-sha-256-value");
-			expect(wrapper.find('[data-testid="manifest-anchor-link"]').attributes("href")).toBe(
-				"/api/posts/existing-post/manifests/1/anchor",
-			);
-			expect(wrapper.find('[data-testid="refresh-manifest-anchor"]').exists()).toBe(true);
-
-			await wrapper.find('[data-testid="refresh-manifest-anchor"]').trigger("click");
-			await flushPromises();
-			expect(mockRefreshPublicationManifestAnchor).toHaveBeenCalledWith(1, 1);
-			expect(wrapper.find('[data-testid="manifest-anchor-result"]').text()).toContain(
-				"Bitcoin 区块高度 900123",
-			);
-			expect(wrapper.find('[data-testid="refresh-manifest-anchor"]').exists()).toBe(false);
-		});
-
-		it("hides anchor controls when the anchor experiment flag is off", async () => {
-			runtimeFeatureFlags.publicationManifestAnchorEnabled = "";
-			try {
-				const PostEditor = await loadPage();
-				const wrapper = await mountWithSuspense(PostEditor);
-				await flushPromises();
-				await wrapper.find('[data-testid="issue-publication-manifest"]').trigger("click");
-				await flushPromises();
-				expect(wrapper.find('[data-testid="manifest-result"]').exists()).toBe(true);
-				expect(wrapper.find('[data-testid="manifest-anchor"]').exists()).toBe(false);
-			} finally {
-				runtimeFeatureFlags.publicationManifestAnchorEnabled = "1";
 			}
 		});
 

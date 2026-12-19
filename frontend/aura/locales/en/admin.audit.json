@@ -102,8 +102,7 @@
 				"generate": "Generated AI review suggestions"
 			},
 			"publication_manifest": {
-				"issue": "Issued publication manifest",
-				"anchor": "Anchored publication manifest with OpenTimestamps"
+				"issue": "Issued publication manifest"
 			}
 		}
 	}

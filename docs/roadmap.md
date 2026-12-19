@@ -102,8 +102,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   `AI_DAILY_REQUEST_LIMIT`（Valkey 跨 worker 计数 + 本地回退，0 为不限）。新增默认关闭的
   无钱包发布版本签名 manifest 实验（服务器 Ed25519 密钥、公开字段/正文哈希、版本 hash chain、
   公开 keyring 与独立离线验证脚本，详见 [`publication-manifests.md`](publication-manifests.md)）。
-  另加默认关闭的 OpenTimestamps 锚定侧车（配置 HTTPS 日历 origin、显式提交/刷新 `.ots`
-  证明、pending/Bitcoin 区块高度状态与公开证明端点，不上传正文/私钥，不引入常驻链节点）。
+  另加完全本地自管理的签名发布账本（全局 append-only hash chain、公开查询端点、离线 `--ledger`
+  校验、删除后历史保留与备份恢复，不联网、不上公链、不引入额外密钥/依赖）。
 
 ## 明确暂不做
 

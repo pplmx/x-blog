@@ -180,9 +180,9 @@ export interface paths {
          *     slug, redirects by (kind, old_slug), settings by key, media metadata by
          *     upload URL, block rules by (kind, value), post templates by name, comments
          *     by (post, import_key), Webmentions by (post, source_url), outbox rows by
-         *     (post, target_url), publication manifests by (post, version) with immutable
-         *     conflict checks, and manifest anchors by (manifest, provider) preserving
-         *     stronger Bitcoin-attested proofs over pending ones. Returns per-entity
+         *     (post, target_url), publication manifests by (post, version) with
+         *     immutable conflict checks, and local publication ledger entries by
+         *     sequence (preserving newer existing entries). Returns per-entity
          *     created/updated/skipped/restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
@@ -1157,46 +1157,6 @@ export interface paths {
          * @description Sign and store a new manifest for the current published post state.
          */
         post: operations["admin_issue_publication_manifest_api_admin_posts__post_id__manifests_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/posts/{post_id}/manifests/{version}/anchor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Admin Anchor Publication Manifest
-         * @description Submit a manifest hash to configured OpenTimestamps calendars.
-         */
-        post: operations["admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/posts/{post_id}/manifests/{version}/anchor/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Admin Refresh Publication Manifest Anchor
-         * @description Ask configured OpenTimestamps calendars for a Bitcoin upgrade.
-         */
-        post: operations["admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2870,26 +2830,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/posts/{slug}/manifests/{version}/anchor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Publication Manifest Anchor
-         * @description Get the optional OpenTimestamps anchor proof for a public manifest.
-         */
-        get: operations["get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/posts/{slug}/markdown": {
         parameters: {
             query?: never;
@@ -2947,6 +2887,66 @@ export interface paths {
          * @description Return the current and historical Ed25519 public keys for verification.
          */
         get: operations["get_publication_manifest_keyring_api_publication_manifests_keyring_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publication-manifests/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Publication Ledger
+         * @description List all local signed publication ledger entries, oldest first.
+         */
+        get: operations["list_publication_ledger_api_publication_manifests_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publication-manifests/ledger/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Latest Publication Ledger Entry
+         * @description Get the latest local publication ledger entry.
+         */
+        get: operations["get_latest_publication_ledger_entry_api_publication_manifests_ledger_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publication-manifests/ledger/{sequence}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publication Ledger Entry
+         * @description Get one local publication ledger entry by sequence.
+         */
+        get: operations["get_publication_ledger_entry_api_publication_manifests_ledger__sequence__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6608,10 +6608,10 @@ export interface components {
              */
             comments_skipped: number;
             /**
-             * Manifest Anchors Restored
+             * Ledger Entries Restored
              * @default 0
              */
-            manifest_anchors_restored: number;
+            ledger_entries_restored: number;
             /**
              * Manifests Restored
              * @default 0
@@ -6714,10 +6714,10 @@ export interface components {
              */
             comments_skipped: number;
             /**
-             * Manifest Anchors Restored
+             * Ledger Entries Restored
              * @default 0
              */
-            manifest_anchors_restored: number;
+            ledger_entries_restored: number;
             /**
              * Manifests Restored
              * @default 0
@@ -6821,10 +6821,6 @@ export interface components {
             pages?: {
                 [key: string]: unknown;
             }[];
-            /** Post Manifest Anchors */
-            post_manifest_anchors?: {
-                [key: string]: unknown;
-            }[];
             /** Post Manifests */
             post_manifests?: {
                 [key: string]: unknown;
@@ -6835,6 +6831,10 @@ export interface components {
             }[];
             /** Posts */
             posts?: {
+                [key: string]: unknown;
+            }[];
+            /** Publication Ledger */
+            publication_ledger?: {
                 [key: string]: unknown;
             }[];
             /** Series */
@@ -9265,72 +9265,30 @@ export interface components {
              */
             schema_version: string;
         };
-        /** PublicationManifestAnchorAttestation */
-        PublicationManifestAnchorAttestation: {
-            /** Height */
-            height?: number | null;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "pending" | "bitcoin" | "unknown";
-            /** Uri */
-            uri?: string | null;
-        };
-        /** PublicationManifestAnchorEnvelope */
-        PublicationManifestAnchorEnvelope: {
-            /** Attestations */
-            attestations: components["schemas"]["PublicationManifestAnchorAttestation"][];
-            /** Block Heights */
-            block_heights: number[];
-            /** Confirmed At */
-            confirmed_at?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Manifest Sha256 */
-            manifest_sha256: string;
-            /** Proof */
-            proof: string;
-            /** Proof Sha256 */
-            proof_sha256: string;
-            /**
-             * Provider
-             * @default opentimestamps
-             * @constant
-             */
-            provider: "opentimestamps";
+        /** PublicationLedgerEntryEnvelope */
+        PublicationLedgerEntryEnvelope: {
+            /** Entry */
+            entry: {
+                [key: string]: unknown;
+            };
+            /** Entry Hash */
+            entry_hash: string;
             /**
              * Schema Version
-             * @default xblog.publication-manifest-anchor.v1
+             * @default xblog.publication-ledger-entry-envelope.v1
              */
             schema_version: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "bitcoin" | "unknown";
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
+            signature: components["schemas"]["PublicationManifestSignature"];
         };
-        /** PublicationManifestAnchorResponse */
-        PublicationManifestAnchorResponse: {
-            anchor: components["schemas"]["PublicationManifestAnchorEnvelope"];
+        /** PublicationLedgerResponse */
+        PublicationLedgerResponse: {
+            /** Entries */
+            entries: components["schemas"]["PublicationLedgerEntryEnvelope"][];
             /**
-             * Reused
-             * @default false
+             * Schema Version
+             * @default xblog.publication-ledger.v1
              */
-            reused: boolean;
-            /**
-             * Upgraded
-             * @default false
-             */
-            upgraded: boolean;
+            schema_version: string;
         };
         /** PublicationManifestEnvelope */
         PublicationManifestEnvelope: {
@@ -13336,70 +13294,6 @@ export interface operations {
             };
         };
     };
-    admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                post_id: number;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicationManifestAnchorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                post_id: number;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicationManifestAnchorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     admin_create_post_preview_link_api_admin_posts__post_id__preview_link_post: {
         parameters: {
             query?: never;
@@ -16443,38 +16337,6 @@ export interface operations {
             };
         };
     };
-    get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicationManifestAnchorEnvelope"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_post_markdown_api_posts__slug__markdown_get: {
         parameters: {
             query?: never;
@@ -16553,6 +16415,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationKeyringResponse"];
+                };
+            };
+        };
+    };
+    list_publication_ledger_api_publication_manifests_ledger_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerResponse"];
+                };
+            };
+        };
+    };
+    get_latest_publication_ledger_entry_api_publication_manifests_ledger_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerEntryEnvelope"];
+                };
+            };
+        };
+    };
+    get_publication_ledger_entry_api_publication_manifests_ledger__sequence__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sequence: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerEntryEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

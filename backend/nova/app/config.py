@@ -90,15 +90,6 @@ class Settings(BaseSettings):
     publication_manifest_enabled: bool = False
     # Base64url (no padding) raw 32-byte Ed25519 private key. Server-side only.
     publication_manifest_private_key: str | None = None
-    # Default-off sidecar: submit manifest hashes to OpenTimestamps calendars.
-    publication_manifest_anchor_enabled: bool = False
-    # Comma-separated HTTPS origin URLs of OpenTimestamps calendars.
-    publication_manifest_ots_calendars: str = (
-        "https://a.pool.opentimestamps.org,https://b.pool.opentimestamps.org,"
-        "https://a.pool.eternitywall.com,https://ots.btc.catallaxy.com"
-    )
-    # Per-calendar network timeout in seconds (1..30).
-    publication_manifest_ots_timeout_seconds: int = 5
     ai_translation_api_url: str = "https://api.openai.com/v1"
     # Provider request/response shape: OpenAI-compatible chat completions,
     # OpenAI Responses API, or Anthropic Messages API.

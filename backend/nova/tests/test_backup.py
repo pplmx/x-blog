@@ -88,8 +88,8 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.Comment))
     await db_session.execute(delete(models.Webmention))
     await db_session.execute(delete(models.WebmentionOutbox))
-    await db_session.execute(delete(models.PostManifestAnchor))
     await db_session.execute(delete(models.PostManifest))
+    await db_session.execute(delete(models.PublicationLedgerEntry))
     # post_tags is the join table with FKs into posts/tags — clear it before
     # deleting either side (SQLite enforces FKs in the test engine).
     await db_session.execute(delete(models.post_tags))
@@ -478,7 +478,7 @@ class TestBackupV2:
             "webmentions",
             "webmention_outbox",
             "post_manifests",
-            "post_manifest_anchors",
+            "publication_ledger",
             "posts",
         }
         assert snap["version"] == 2
@@ -1272,7 +1272,7 @@ class TestBackupPreview:
             "webmentions_restored": 0,
             "webmention_outbox_restored": 0,
             "manifests_restored": 0,
-            "manifest_anchors_restored": 0,
+            "ledger_entries_restored": 0,
         }
         assert {key: preview_body[key] for key in expected} == expected
 
@@ -1938,16 +1938,34 @@ class TestBackupPreview:
         assert manifests[0]["manifest_sha256"] == first["canonical_sha256"]
         assert manifests[1]["manifest_sha256"] == second["canonical_sha256"]
         assert json.loads(manifests[1]["canonical_json"])["previous_manifest_sha256"] == first["canonical_sha256"]
+        ledger_entries = snapshot["publication_ledger"]
+        assert [entry["sequence"] for entry in ledger_entries] == [1, 2]
+        assert json.loads(ledger_entries[0]["canonical_json"])["previous_entry_hash"] is None
+        assert json.loads(ledger_entries[1]["canonical_json"])["previous_entry_hash"] == ledger_entries[0]["entry_hash"]
 
         await _wipe_content(db_session)
         preview = await client.post("/api/admin/backup/preview", json=snapshot, headers=auth_headers)
         assert preview.status_code == 200, preview.text
         assert preview.json()["manifests_restored"] == 2
+        assert preview.json()["ledger_entries_restored"] == 2
         assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 0
+        assert (await db_session.execute(select(func.count()).select_from(models.PublicationLedgerEntry))).scalar() == 0
 
         restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
         assert restored.status_code == 200, restored.text
         assert restored.json()["manifests_restored"] == 2
+        assert restored.json()["ledger_entries_restored"] == 2
+        restored_ledger = list(
+            (
+                await db_session.execute(
+                    select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert [row.sequence for row in restored_ledger] == [1, 2]
+        assert [row.entry_hash for row in restored_ledger] == [entry["entry_hash"] for entry in ledger_entries]
         rows = list(
             (await db_session.execute(select(models.PostManifest).order_by(models.PostManifest.version)))
             .scalars()
@@ -1973,7 +1991,25 @@ class TestBackupPreview:
         again = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
         assert again.status_code == 200, again.text
         assert again.json()["manifests_restored"] == 2
+        assert again.json()["ledger_entries_restored"] == 2
         assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.PublicationLedgerEntry))).scalar() == 2
+
+        tampered_ledger_entry = {
+            **ledger_entries[1],
+            "signature": ("A" if ledger_entries[1]["signature"][0] != "A" else "B")
+            + ledger_entries[1]["signature"][1:],
+        }
+        tampered_ledger = {**snapshot, "publication_ledger": [ledger_entries[0], tampered_ledger_entry]}
+        tampered_ledger_preview = await client.post(
+            "/api/admin/backup/preview", json=tampered_ledger, headers=auth_headers
+        )
+        tampered_ledger_restore = await client.post(
+            "/api/admin/backup/restore", json=tampered_ledger, headers=auth_headers
+        )
+        assert tampered_ledger_preview.status_code == tampered_ledger_restore.status_code == 422
+        assert tampered_ledger_preview.json() == tampered_ledger_restore.json()
+        assert "publication_ledger[1].signature is invalid" in tampered_ledger_preview.json()["error"]["message"]
 
         tampered = {
             **snapshot,

@@ -76,9 +76,6 @@ services:
       # Default-off walletless signed publication manifests experiment.
       PUBLICATION_MANIFEST_ENABLED: ${PUBLICATION_MANIFEST_ENABLED:-false}
       PUBLICATION_MANIFEST_PRIVATE_KEY: ${PUBLICATION_MANIFEST_PRIVATE_KEY:-}
-      PUBLICATION_MANIFEST_ANCHOR_ENABLED: ${PUBLICATION_MANIFEST_ANCHOR_ENABLED:-false}
-      PUBLICATION_MANIFEST_OTS_CALENDARS: ${PUBLICATION_MANIFEST_OTS_CALENDARS:-https://a.pool.opentimestamps.org,https://b.pool.opentimestamps.org,https://a.pool.eternitywall.com,https://ots.btc.catallaxy.com}
-      PUBLICATION_MANIFEST_OTS_TIMEOUT_SECONDS: ${PUBLICATION_MANIFEST_OTS_TIMEOUT_SECONDS:-5}
       AI_TRANSLATION_API_URL: ${AI_TRANSLATION_API_URL:-https://api.openai.com/v1}
       AI_TRANSLATION_API_FORMAT: ${AI_TRANSLATION_API_FORMAT:-chat-completions}
       AI_TRANSLATION_API_KEY: ${AI_TRANSLATION_API_KEY:-}
@@ -229,8 +226,6 @@ services:
       NUXT_PUBLIC_AI_REVIEW_ENABLED: ${NUXT_PUBLIC_AI_REVIEW_ENABLED:-}
       # Pair with backend PUBLICATION_MANIFEST_ENABLED; shows the editor manifest panel.
       NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED: ${NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED:-}
-      # Pair with backend PUBLICATION_MANIFEST_ANCHOR_ENABLED; shows anchor controls.
-      NUXT_PUBLIC_PUBLICATION_MANIFEST_ANCHOR_ENABLED: ${NUXT_PUBLIC_PUBLICATION_MANIFEST_ANCHOR_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

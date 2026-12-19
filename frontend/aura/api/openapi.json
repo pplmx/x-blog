@@ -2121,9 +2121,9 @@
             "title": "Comments Skipped",
             "type": "integer"
           },
-          "manifest_anchors_restored": {
+          "ledger_entries_restored": {
             "default": 0,
-            "title": "Manifest Anchors Restored",
+            "title": "Ledger Entries Restored",
             "type": "integer"
           },
           "manifests_restored": {
@@ -2228,9 +2228,9 @@
             "title": "Comments Skipped",
             "type": "integer"
           },
-          "manifest_anchors_restored": {
+          "ledger_entries_restored": {
             "default": 0,
-            "title": "Manifest Anchors Restored",
+            "title": "Ledger Entries Restored",
             "type": "integer"
           },
           "manifests_restored": {
@@ -2372,14 +2372,6 @@
             "title": "Pages",
             "type": "array"
           },
-          "post_manifest_anchors": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Post Manifest Anchors",
-            "type": "array"
-          },
           "post_manifests": {
             "items": {
               "additionalProperties": true,
@@ -2402,6 +2394,14 @@
               "type": "object"
             },
             "title": "Posts",
+            "type": "array"
+          },
+          "publication_ledger": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Publication Ledger",
             "type": "array"
           },
           "series": {
@@ -8107,150 +8107,53 @@
         "title": "PublicationKeyringResponse",
         "type": "object"
       },
-      "PublicationManifestAnchorAttestation": {
+      "PublicationLedgerEntryEnvelope": {
         "properties": {
-          "height": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Height"
+          "entry": {
+            "additionalProperties": true,
+            "title": "Entry",
+            "type": "object"
           },
-          "type": {
-            "enum": [
-              "pending",
-              "bitcoin",
-              "unknown"
-            ],
-            "title": "Type",
-            "type": "string"
-          },
-          "uri": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Uri"
-          }
-        },
-        "required": [
-          "type"
-        ],
-        "title": "PublicationManifestAnchorAttestation",
-        "type": "object"
-      },
-      "PublicationManifestAnchorEnvelope": {
-        "properties": {
-          "attestations": {
-            "items": {
-              "$ref": "#/components/schemas/PublicationManifestAnchorAttestation"
-            },
-            "title": "Attestations",
-            "type": "array"
-          },
-          "block_heights": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Block Heights",
-            "type": "array"
-          },
-          "confirmed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed At"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "manifest_sha256": {
-            "title": "Manifest Sha256",
-            "type": "string"
-          },
-          "proof": {
-            "title": "Proof",
-            "type": "string"
-          },
-          "proof_sha256": {
-            "title": "Proof Sha256",
-            "type": "string"
-          },
-          "provider": {
-            "const": "opentimestamps",
-            "default": "opentimestamps",
-            "title": "Provider",
+          "entry_hash": {
+            "title": "Entry Hash",
             "type": "string"
           },
           "schema_version": {
-            "default": "xblog.publication-manifest-anchor.v1",
+            "default": "xblog.publication-ledger-entry-envelope.v1",
             "title": "Schema Version",
             "type": "string"
           },
-          "status": {
-            "enum": [
-              "pending",
-              "bitcoin",
-              "unknown"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
+          "signature": {
+            "$ref": "#/components/schemas/PublicationManifestSignature"
           }
         },
         "required": [
-          "manifest_sha256",
-          "status",
-          "proof",
-          "proof_sha256",
-          "attestations",
-          "block_heights",
-          "created_at",
-          "updated_at"
+          "entry",
+          "entry_hash",
+          "signature"
         ],
-        "title": "PublicationManifestAnchorEnvelope",
+        "title": "PublicationLedgerEntryEnvelope",
         "type": "object"
       },
-      "PublicationManifestAnchorResponse": {
+      "PublicationLedgerResponse": {
         "properties": {
-          "anchor": {
-            "$ref": "#/components/schemas/PublicationManifestAnchorEnvelope"
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationLedgerEntryEnvelope"
+            },
+            "title": "Entries",
+            "type": "array"
           },
-          "reused": {
-            "default": false,
-            "title": "Reused",
-            "type": "boolean"
-          },
-          "upgraded": {
-            "default": false,
-            "title": "Upgraded",
-            "type": "boolean"
+          "schema_version": {
+            "default": "xblog.publication-ledger.v1",
+            "title": "Schema Version",
+            "type": "string"
           }
         },
         "required": [
-          "anchor"
+          "entries"
         ],
-        "title": "PublicationManifestAnchorResponse",
+        "title": "PublicationLedgerResponse",
         "type": "object"
       },
       "PublicationManifestEnvelope": {
@@ -12921,7 +12824,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key), Webmentions by (post, source_url), outbox rows by\n(post, target_url), publication manifests by (post, version) with immutable\nconflict checks, and manifest anchors by (manifest, provider) preserving\nstronger Bitcoin-attested proofs over pending ones. Returns per-entity\ncreated/updated/skipped/restored counts.",
+        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key), Webmentions by (post, source_url), outbox rows by\n(post, target_url), publication manifests by (post, version) with\nimmutable conflict checks, and local publication ledger entries by\nsequence (preserving newer existing entries). Returns per-entity\ncreated/updated/skipped/restored counts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {
@@ -16004,128 +15907,6 @@
           }
         ],
         "summary": "Admin Issue Publication Manifest",
-        "tags": [
-          "publication-manifests"
-        ]
-      }
-    },
-    "/api/admin/posts/{post_id}/manifests/{version}/anchor": {
-      "post": {
-        "description": "Submit a manifest hash to configured OpenTimestamps calendars.",
-        "operationId": "admin_anchor_publication_manifest_api_admin_posts__post_id__manifests__version__anchor_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "post_id",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Post Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Version",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicationManifestAnchorResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Anchor Publication Manifest",
-        "tags": [
-          "publication-manifests"
-        ]
-      }
-    },
-    "/api/admin/posts/{post_id}/manifests/{version}/anchor/refresh": {
-      "post": {
-        "description": "Ask configured OpenTimestamps calendars for a Bitcoin upgrade.",
-        "operationId": "admin_refresh_publication_manifest_anchor_api_admin_posts__post_id__manifests__version__anchor_refresh_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "post_id",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Post Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Version",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicationManifestAnchorResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Refresh Publication Manifest Anchor",
         "tags": [
           "publication-manifests"
         ]
@@ -21292,60 +21073,6 @@
         ]
       }
     },
-    "/api/posts/{slug}/manifests/{version}/anchor": {
-      "get": {
-        "description": "Get the optional OpenTimestamps anchor proof for a public manifest.",
-        "operationId": "get_publication_manifest_anchor_api_posts__slug__manifests__version__anchor_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "slug",
-            "required": true,
-            "schema": {
-              "title": "Slug",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Version",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicationManifestAnchorEnvelope"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Publication Manifest Anchor",
-        "tags": [
-          "publication-manifests"
-        ]
-      }
-    },
     "/api/posts/{slug}/markdown": {
       "get": {
         "description": "Stored Markdown body of one publicly visible post (UTF-8, conditional GET).",
@@ -21449,6 +21176,95 @@
           }
         },
         "summary": "Get Publication Manifest Keyring",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/publication-manifests/ledger": {
+      "get": {
+        "description": "List all local signed publication ledger entries, oldest first.",
+        "operationId": "list_publication_ledger_api_publication_manifests_ledger_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Publication Ledger",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/publication-manifests/ledger/latest": {
+      "get": {
+        "description": "Get the latest local publication ledger entry.",
+        "operationId": "get_latest_publication_ledger_entry_api_publication_manifests_ledger_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerEntryEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Latest Publication Ledger Entry",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/publication-manifests/ledger/{sequence}": {
+      "get": {
+        "description": "Get one local publication ledger entry by sequence.",
+        "operationId": "get_publication_ledger_entry_api_publication_manifests_ledger__sequence__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sequence",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Sequence",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerEntryEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Publication Ledger Entry",
         "tags": [
           "publication-manifests"
         ]

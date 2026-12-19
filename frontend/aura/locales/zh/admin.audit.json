@@ -102,8 +102,7 @@
 				"generate": "生成了 AI 审阅建议"
 			},
 			"publication_manifest": {
-				"issue": "签发了发布版本 Manifest",
-				"anchor": "提交了发布版本 Manifest 的 OpenTimestamps 锚定"
+				"issue": "签发了发布版本 Manifest"
 			}
 		}
 	}
