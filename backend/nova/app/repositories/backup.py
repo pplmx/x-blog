@@ -29,6 +29,7 @@ from app.media_metadata import (
 from app.search_index import replace_post_search_bigrams
 from app.services import page_translations, post_lifecycle
 from app.services import publication_manifest as manifest_service
+from app.services import publication_manifest_anchor as anchor_service
 from app.services import translations as translations_service
 from app.services.redirects import redirect_map_problem, valid_redirect_slug
 
@@ -75,7 +76,20 @@ _MANIFEST_RESTORE_VALUE = tuple[
     datetime,
     str | None,
 ]
+_MANIFEST_ANCHOR_RESTORE_VALUE = tuple[
+    str,
+    int,
+    str,
+    str,
+    str,
+    str,
+    tuple[int, ...],
+    datetime,
+    datetime,
+    datetime | None,
+]
 _MAX_MANIFEST_CANONICAL_CHARS = 200_000
+_MAX_MANIFEST_ANCHOR_PROOF_CHARS = 200_000
 
 
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
@@ -492,7 +506,7 @@ def _validate_restore_entries(payload: dict) -> None:
     _validate_named_entries(payload.get("tags", []), "tags", 50)
     _validate_series_entries(payload.get("series", []))
     _validate_post_entries(payload.get("posts", []))
-    for field in ("webmentions", "webmention_outbox", "post_manifests"):
+    for field in ("webmentions", "webmention_outbox", "post_manifests", "post_manifest_anchors"):
         if not isinstance(payload.get(field, []), list):
             raise ValueError(f"{field} must be a list")
 
@@ -703,6 +717,89 @@ def _validated_post_manifests(
                 public_key,
                 signed_at,
                 previous_sha256,
+            )
+        )
+    return validated
+
+
+def _validated_post_manifest_anchors(
+    raw_entries: object,
+    manifest_hashes: dict[tuple[str, int], str],
+) -> list[_MANIFEST_ANCHOR_RESTORE_VALUE]:
+    if not isinstance(raw_entries, list):
+        raise ValueError("post_manifest_anchors must be a list")
+    seen: set[tuple[str, int, str]] = set()
+    validated: list[_MANIFEST_ANCHOR_RESTORE_VALUE] = []
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"post_manifest_anchors[{index}] must be an object")
+        context = f"post_manifest_anchors[{index}]"
+        post_slug = _snapshot_required_text(item, "post", context, max_len=200)
+        if not valid_redirect_slug("post", post_slug):
+            raise ValueError(f"{context}.post is invalid")
+        version = item.get("manifest_version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError(f"{context}.manifest_version must be a positive integer")
+        manifest_key = (post_slug, version)
+        expected_sha = manifest_hashes.get(manifest_key)
+        if expected_sha is None:
+            raise ValueError(f"{context} references unknown manifest: {post_slug} v{version}")
+        manifest_sha256 = _validated_sha256(item.get("manifest_sha256"), f"{context}.manifest_sha256")
+        if manifest_sha256 != expected_sha:
+            raise ValueError(f"{context}.manifest_sha256 does not match manifest")
+        provider = _snapshot_required_text(item, "provider", context, max_len=32)
+        if provider != anchor_service.ANCHOR_PROVIDER:
+            raise ValueError(f"{context}.provider is unsupported: {provider!r}")
+        proof = _snapshot_required_text(item, "proof", context, max_len=_MAX_MANIFEST_ANCHOR_PROOF_CHARS)
+        status = _snapshot_required_text(item, "status", context, max_len=16)
+        raw_heights = item.get("block_heights")
+        if not isinstance(raw_heights, list) or any(
+            isinstance(height, bool) or not isinstance(height, int) or height < 0 for height in raw_heights
+        ):
+            raise ValueError(f"{context}.block_heights must be a list of non-negative integers")
+        try:
+            computed_status, computed_heights, _proof_sha256 = anchor_service.validate_anchor_proof(
+                proof,
+                manifest_sha256,
+            )
+        except ValueError as exc:
+            raise ValueError(f"{context}.proof is invalid: {exc}") from exc
+        if status != computed_status:
+            raise ValueError(f"{context}.status does not match proof attestations")
+        if raw_heights != computed_heights:
+            raise ValueError(f"{context}.block_heights do not match proof Bitcoin attestations")
+        has_created, created_at = _snapshot_non_null_datetime(item, "created_at", context)
+        if not has_created or created_at is None:
+            raise ValueError(f"{context}.created_at is required")
+        has_updated, updated_at = _snapshot_non_null_datetime(item, "updated_at", context)
+        if not has_updated or updated_at is None:
+            raise ValueError(f"{context}.updated_at is required")
+        if updated_at < created_at:
+            raise ValueError(f"{context}.updated_at must not precede created_at")
+        has_confirmed, confirmed_at = _snapshot_datetime_field(item, "confirmed_at", context)
+        if computed_status == "bitcoin":
+            if not has_confirmed or confirmed_at is None:
+                raise ValueError(f"{context}.confirmed_at is required for a Bitcoin attestation")
+            if confirmed_at < created_at:
+                raise ValueError(f"{context}.confirmed_at must not precede created_at")
+        elif confirmed_at is not None:
+            raise ValueError(f"{context}.confirmed_at must be null while pending")
+        key = (post_slug, version, provider)
+        if key in seen:
+            raise ValueError(f"Duplicate publication manifest anchor in snapshot: {post_slug} v{version}")
+        seen.add(key)
+        validated.append(
+            (
+                post_slug,
+                version,
+                provider,
+                manifest_sha256,
+                proof,
+                computed_status,
+                tuple(computed_heights),
+                created_at,
+                updated_at,
+                confirmed_at,
             )
         )
     return validated
@@ -985,6 +1082,30 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
             ).all()
         )
     ]
+    post_manifest_anchors_out = [
+        {
+            "post": post_slug,
+            "manifest_version": manifest_version,
+            "provider": row.provider,
+            "manifest_sha256": row.manifest_sha256,
+            "proof": row.proof,
+            "status": row.status,
+            "block_heights": json.loads(row.block_heights_json),
+            "created_at": _iso(row.created_at),
+            "updated_at": _iso(row.updated_at),
+            "confirmed_at": _iso(row.confirmed_at),
+        }
+        for row, manifest_version, post_slug in list(
+            (
+                await db.execute(
+                    select(models.PostManifestAnchor, models.PostManifest.version, models.Post.slug)
+                    .join(models.PostManifest, models.PostManifest.id == models.PostManifestAnchor.manifest_id)
+                    .join(models.Post, models.Post.id == models.PostManifest.post_id)
+                    .order_by(models.Post.slug, models.PostManifest.version, models.PostManifestAnchor.provider)
+                )
+            ).all()
+        )
+    ]
     return {
         "format": "x-blog-backup",
         "version": 2,
@@ -1005,6 +1126,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "webmentions": webmentions_out,
         "webmention_outbox": webmention_outbox_out,
         "post_manifests": post_manifests_out,
+        "post_manifest_anchors": post_manifest_anchors_out,
         "posts": posts_out,
     }
 
@@ -1024,6 +1146,7 @@ class _RestorePlan:
     validated_webmentions: list[_WEBMENTION_RESTORE_VALUE]
     validated_webmention_outbox: list[_WEBMENTION_OUTBOX_RESTORE_VALUE]
     validated_post_manifests: list[_MANIFEST_RESTORE_VALUE]
+    validated_post_manifest_anchors: list[_MANIFEST_ANCHOR_RESTORE_VALUE]
     validated_post_templates: list[
         tuple[
             schemas.PostTemplateCreate,
@@ -1074,6 +1197,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "webmentions_restored": 0,
         "webmention_outbox_restored": 0,
         "manifests_restored": 0,
+        "manifest_anchors_restored": 0,
     }
     _validate_restore_entries(payload)
 
@@ -1199,6 +1323,10 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             )
         if predecessor_hash != previous_sha256:
             raise ValueError(f"Snapshot publication manifest chain mismatch for {post_slug} v{version}")
+    validated_post_manifest_anchors = _validated_post_manifest_anchors(
+        payload.get("post_manifest_anchors", []),
+        final_manifest_hashes,
+    )
 
     affected_group_keys: set[str] = {
         group_key for _item, _language, group_key in prepared_posts if group_key is not None
@@ -1331,6 +1459,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     counts["webmentions_restored"] = len(validated_webmentions)
     counts["webmention_outbox_restored"] = len(validated_webmention_outbox)
     counts["manifests_restored"] = len(validated_post_manifests)
+    counts["manifest_anchors_restored"] = len(validated_post_manifest_anchors)
 
     return _RestorePlan(
         payload=payload,
@@ -1343,6 +1472,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_webmentions=validated_webmentions,
         validated_webmention_outbox=validated_webmention_outbox,
         validated_post_manifests=validated_post_manifests,
+        validated_post_manifest_anchors=validated_post_manifest_anchors,
         validated_post_templates=validated_post_templates,
         existing_templates_by_name=existing_templates_by_name,
         prepared_posts=prepared_posts,
@@ -1384,6 +1514,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_webmentions = plan.validated_webmentions
     validated_webmention_outbox = plan.validated_webmention_outbox
     validated_post_manifests = plan.validated_post_manifests
+    validated_post_manifest_anchors = plan.validated_post_manifest_anchors
     validated_post_templates = plan.validated_post_templates
     existing_templates_by_name = plan.existing_templates_by_name
     prepared_posts = plan.prepared_posts
@@ -1663,6 +1794,69 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             )
             db.add(row)
             existing_manifests[key] = row
+
+        if validated_post_manifest_anchors:
+            await db.flush()
+        existing_anchors = {
+            (post_slug, manifest_row.version, anchor.provider): anchor
+            for anchor, manifest_row, post_slug in (
+                await db.execute(
+                    select(models.PostManifestAnchor, models.PostManifest, models.Post.slug)
+                    .join(models.PostManifest, models.PostManifest.id == models.PostManifestAnchor.manifest_id)
+                    .join(models.Post, models.Post.id == models.PostManifest.post_id)
+                )
+            ).all()
+        }
+        for (
+            post_slug,
+            version,
+            provider,
+            manifest_sha256,
+            proof,
+            status,
+            heights,
+            created_at,
+            updated_at,
+            confirmed_at,
+        ) in validated_post_manifest_anchors:
+            manifest_row = existing_manifests.get((post_slug, version))
+            if manifest_row is None:
+                raise ValueError(f"Restored manifest missing for anchor: {post_slug} v{version}")
+            key = (post_slug, version, provider)
+            row = existing_anchors.get(key)
+            if row is not None:
+                if row.manifest_sha256 != manifest_sha256 or row.manifest_id != manifest_row.id:
+                    raise ValueError(
+                        f"Snapshot publication manifest anchor conflicts with existing anchor: {post_slug} v{version}"
+                    )
+                if row.status == "bitcoin" and status == "pending":
+                    continue
+            else:
+                row = models.PostManifestAnchor(
+                    post_id=manifest_row.post_id,
+                    manifest_id=manifest_row.id,
+                    manifest_sha256=manifest_sha256,
+                    provider=provider,
+                    proof=proof,
+                    status=status,
+                    block_heights_json=json.dumps(list(heights)),
+                    created_at=created_at,
+                    updated_at=updated_at,
+                    confirmed_at=confirmed_at,
+                )
+                db.add(row)
+                existing_anchors[key] = row
+                continue
+            row.post_id = manifest_row.post_id
+            row.manifest_id = manifest_row.id
+            row.manifest_sha256 = manifest_sha256
+            row.provider = provider
+            row.proof = proof
+            row.status = status
+            row.block_heights_json = json.dumps(list(heights))
+            row.created_at = created_at
+            row.updated_at = updated_at
+            row.confirmed_at = confirmed_at
 
         existing_webmentions = {
             (slug, row.source_url): row

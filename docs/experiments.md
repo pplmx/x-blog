@@ -176,7 +176,8 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 - **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖禁用/配置校验/认证/
   可见性/日历失败/幂等提交/刷新升级/删除清理/审计/离线 `--anchor` 验证；前端
   `posts-id.spec.ts`、`api/admin/posts.spec.ts`、`api/admin/audit.spec.ts` 覆盖编辑器入口、
-  API 客户端与审计动作；`just migrate-check`、定向测试与 `just ci`。
+  API 客户端与审计动作；离线 `--bitcoin-header` 验证与 anchor 备份往返同样覆盖；
+  `just migrate-check`、定向测试与 `just ci`。
 - **指标观察窗口**：2027-01-19 至 2027-03-19；记录真实日历提交成功率、从 pending 到
   Bitcoin attestation 的等待时间、刷新次数与外部验证需求。**回滚步骤**：关闭前后端开关
   即恢复默认路径；路由、UI、服务、迁移与测试可随实验一起删除（`post_manifest_anchors`

@@ -246,6 +246,23 @@ def _upgrade_proof(
     return upgraded_raw, upgraded_raw != raw, new_status, new_heights
 
 
+def validate_anchor_proof(proof: str, manifest_sha256: str) -> tuple[str, list[int], str]:
+    """Validate a stored/base64url OTS proof against a manifest digest.
+
+    Returns ``(status, sorted_block_heights, proof_sha256)`` or raises
+    ``ValueError`` when the proof bytes, digest, or attestations are invalid.
+    """
+    try:
+        raw = manifest_service.b64url_decode(proof)
+        detached = _deserialize_detached(raw, bytes.fromhex(manifest_sha256))
+    except (ValueError, TypeError, binascii.Error) as exc:
+        raise ValueError("Invalid OpenTimestamps proof") from exc
+    _attestations, status, heights = _describe_attestations(detached)
+    if status not in _ANCHOR_STATUSES:
+        raise ValueError("OpenTimestamps proof has no supported attestation")
+    return status, heights, hashlib.sha256(raw).hexdigest()
+
+
 def _proof_state(
     row: models.PostManifestAnchor,
 ) -> tuple[bytes, DetachedTimestampFile, list[dict[str, Any]], str, list[int]]:

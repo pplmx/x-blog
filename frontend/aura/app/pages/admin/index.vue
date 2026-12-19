@@ -379,6 +379,9 @@ function backupCounts(counts: AdminBackupRestoreCounts): string {
 		...((counts.manifests_restored ?? 0) > 0
 			? [`${t("admin.dashboard.backup.manifests")} ${counts.manifests_restored}`]
 			: []),
+		...((counts.manifest_anchors_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.manifestAnchors")} ${counts.manifest_anchors_restored}`]
+			: []),
 	].join(" · ");
 }
 

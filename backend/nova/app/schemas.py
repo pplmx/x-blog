@@ -871,6 +871,7 @@ class BackupRestoreCounts(BaseModel):
     webmentions_restored: int = 0
     webmention_outbox_restored: int = 0
     manifests_restored: int = 0
+    manifest_anchors_restored: int = 0
 
 
 class BackupRestorePreviewResponse(BackupRestoreCounts):

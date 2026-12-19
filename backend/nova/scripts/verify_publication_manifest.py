@@ -14,13 +14,19 @@ import argparse
 import base64
 import hashlib
 import json
+import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAttestation
+from opentimestamps.core.notary import (
+    BitcoinBlockHeaderAttestation,
+    PendingAttestation,
+    VerificationError,
+)
 from opentimestamps.core.op import OpSHA256
 from opentimestamps.core.serialize import BytesDeserializationContext, DeserializationError
 from opentimestamps.core.timestamp import DetachedTimestampFile
@@ -55,11 +61,43 @@ def verify_manifest_signature(canonical: bytes, signature_b64: str, public_key_b
         return False
 
 
+def parse_bitcoin_block_header(text: str) -> tuple[bytes, int, int | None]:
+    """Parse a raw 80-byte Bitcoin block header hex and optional JSON height."""
+    stripped = text.strip()
+    height: int | None = None
+    if stripped.startswith("{"):
+        data = json.loads(stripped)
+        if not isinstance(data, dict):
+            raise ValueError("block header JSON must be an object")
+        raw_height = data.get("height")
+        if raw_height is not None:
+            if isinstance(raw_height, bool) or not isinstance(raw_height, int) or raw_height < 0:
+                raise ValueError("block header height must be a non-negative integer")
+            height = raw_height
+        header_hex = data.get("header")
+    else:
+        header_hex = stripped
+    if not isinstance(header_hex, str):
+        raise ValueError("block header must be raw hex or JSON with a header string")
+    cleaned = "".join(header_hex.split())
+    if len(cleaned) != 160:
+        raise ValueError("Bitcoin block header must be 80 bytes (160 hex characters)")
+    try:
+        raw = bytes.fromhex(cleaned)
+    except ValueError as exc:
+        raise ValueError("Bitcoin block header is not valid hex") from exc
+    merkle_root = raw[36:68]
+    ntime = struct.unpack("<I", raw[68:72])[0]
+    return merkle_root, ntime, height
+
+
 def verify_anchor(
     anchor: object,
     canonical_sha: str,
     checks: list[str],
     errors: list[str],
+    *,
+    block_header: tuple[bytes, int, int | None] | None = None,
 ) -> None:
     if not isinstance(anchor, dict):
         errors.append("anchor must be a JSON object")
@@ -98,7 +136,12 @@ def verify_anchor(
         checks.append("ots_digest")
     attestations = [attestation for _msg, attestation in detached.timestamp.all_attestations()]
     pending = [item for item in attestations if isinstance(item, PendingAttestation)]
-    bitcoin = [item for item in attestations if isinstance(item, BitcoinBlockHeaderAttestation)]
+    bitcoin_attestations = [
+        (msg, item)
+        for msg, item in detached.timestamp.all_attestations()
+        if isinstance(item, BitcoinBlockHeaderAttestation)
+    ]
+    bitcoin = [item for _msg, item in bitcoin_attestations]
     if not pending and not bitcoin:
         errors.append("anchor proof has no OpenTimestamps attestation")
     else:
@@ -110,6 +153,27 @@ def verify_anchor(
         heights = sorted({item.height for item in bitcoin})
         if anchor.get("block_heights") != heights:
             errors.append("anchor block_heights do not match Bitcoin attestations")
+        if block_header is not None:
+            merkle_root, block_time, header_height = block_header
+            matched = False
+            for msg, attestation in bitcoin_attestations:
+                if header_height is not None and attestation.height != header_height:
+                    continue
+                header = SimpleNamespace(hashMerkleRoot=merkle_root, nTime=block_time)
+                try:
+                    attestation.verify_against_blockheader(msg, header)
+                except VerificationError:
+                    continue
+                matched = True
+                break
+            if matched:
+                checks.append("ots_bitcoin_header")
+            else:
+                errors.append(
+                    "Bitcoin block header merkle root/time does not match any attestation at the expected height"
+                )
+    elif block_header is not None:
+        errors.append("Bitcoin block header provided but anchor has no Bitcoin attestation")
 
 
 def verify_envelope(
@@ -119,6 +183,7 @@ def verify_envelope(
     markdown: bytes | None = None,
     previous: dict[str, Any] | None = None,
     anchor: object | None = None,
+    block_header: tuple[bytes, int, int | None] | None = None,
 ) -> tuple[list[str], list[str]]:
     checks: list[str] = []
     errors: list[str] = []
@@ -157,7 +222,9 @@ def verify_envelope(
         checks.append("publication_sha256")
 
     if anchor is not None:
-        verify_anchor(anchor, canonical_sha, checks, errors)
+        verify_anchor(anchor, canonical_sha, checks, errors, block_header=block_header)
+    elif block_header is not None:
+        errors.append("Bitcoin block header requires --anchor")
 
     if markdown is not None:
         digest = hashlib.sha256(markdown).hexdigest()
@@ -198,6 +265,10 @@ def main() -> int:
     parser.add_argument("--markdown", help="Markdown source file to verify content hash/bytes")
     parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
     parser.add_argument("--anchor", help="OpenTimestamps anchor JSON from the public anchor endpoint")
+    parser.add_argument(
+        "--bitcoin-header",
+        help="Trusted raw 80-byte Bitcoin block header hex (or JSON {header, height}) matching the anchor",
+    )
     args = parser.parse_args()
 
     keys: dict[str, str] = {}
@@ -222,13 +293,29 @@ def main() -> int:
     markdown = Path(args.markdown).read_bytes() if args.markdown else None
     previous = load_json(args.previous) if args.previous else None
     anchor = load_json(args.anchor) if args.anchor else None
-    checks, errors = verify_envelope(
-        envelope,
-        keys,
-        markdown=markdown,
-        previous=previous,
-        anchor=anchor,
-    )
+    block_header: tuple[bytes, int, int | None] | None = None
+    if args.bitcoin_header:
+        try:
+            block_header = parse_bitcoin_block_header(Path(args.bitcoin_header).read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            checks, errors = [], [f"Bitcoin block header invalid: {exc}"]
+        else:
+            checks, errors = verify_envelope(
+                envelope,
+                keys,
+                markdown=markdown,
+                previous=previous,
+                anchor=anchor,
+                block_header=block_header,
+            )
+    else:
+        checks, errors = verify_envelope(
+            envelope,
+            keys,
+            markdown=markdown,
+            previous=previous,
+            anchor=anchor,
+        )
     result = {"valid": not errors, "checks": checks, "errors": errors}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not errors else 1

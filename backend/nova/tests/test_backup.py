@@ -478,6 +478,7 @@ class TestBackupV2:
             "webmentions",
             "webmention_outbox",
             "post_manifests",
+            "post_manifest_anchors",
             "posts",
         }
         assert snap["version"] == 2
@@ -1271,6 +1272,7 @@ class TestBackupPreview:
             "webmentions_restored": 0,
             "webmention_outbox_restored": 0,
             "manifests_restored": 0,
+            "manifest_anchors_restored": 0,
         }
         assert {key: preview_body[key] for key in expected} == expected
 

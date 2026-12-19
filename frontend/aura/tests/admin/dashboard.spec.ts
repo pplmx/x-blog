@@ -1357,6 +1357,7 @@ describe("Admin Dashboard Page", () => {
 					webmentions_restored: 2,
 					webmention_outbox_restored: 1,
 					manifests_restored: 2,
+					manifest_anchors_restored: 2,
 				}),
 			);
 			await flushPromises();
@@ -1370,6 +1371,7 @@ describe("Admin Dashboard Page", () => {
 			expect(wrapper.text()).toContain("Webmention 2");
 			expect(wrapper.text()).toContain("Webmention 发送 1");
 			expect(wrapper.text()).toContain("发布版本 Manifest 2");
+			expect(wrapper.text()).toContain("Manifest 锚定证明 2");
 			expect(wrapper.text()).toContain(
 				"Existing content that is not present in the snapshot is preserved.",
 			);

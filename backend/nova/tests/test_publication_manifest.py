@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 from datetime import datetime
@@ -17,7 +18,7 @@ from opentimestamps.core.notary import BitcoinBlockHeaderAttestation, PendingAtt
 from opentimestamps.core.op import OpSHA256
 from opentimestamps.core.serialize import BytesDeserializationContext
 from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app import models
 from app.config import settings
@@ -551,6 +552,167 @@ async def test_opentimestamps_anchor_stamp_public_refresh_and_verify(
     )
     assert tampered.returncode == 1
     assert json.loads(tampered.stdout)["valid"] is False
+
+    anchor_file.write_text(json.dumps(upgraded), encoding="utf-8")
+    upgraded_ctx = BytesDeserializationContext(manifest_service.b64url_decode(upgraded["proof"]))
+    upgraded_detached = DetachedTimestampFile.deserialize(upgraded_ctx)
+    upgraded_ctx.assert_eof()
+    attested_messages = [
+        msg
+        for msg, attestation in upgraded_detached.timestamp.all_attestations()
+        if isinstance(attestation, BitcoinBlockHeaderAttestation)
+    ]
+    assert attested_messages
+    header_bytes = struct.pack("<i", 2) + b"\x00" * 32 + attested_messages[0] + struct.pack("<III", 1700000000, 0, 0)
+    assert len(header_bytes) == 80
+    header_file = tmp_path / "header.txt"
+    header_file.write_text(header_bytes.hex(), encoding="utf-8")
+    verified_header = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+            "--bitcoin-header",
+            str(header_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified_header.returncode == 0, verified_header.stderr
+    header_report = json.loads(verified_header.stdout)
+    assert header_report["valid"] is True
+    assert "ots_bitcoin_header" in header_report["checks"]
+
+    header_json_file = tmp_path / "header.json"
+    header_json_file.write_text(
+        json.dumps({"header": header_bytes.hex(), "height": 900123}),
+        encoding="utf-8",
+    )
+    verified_header_json = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+            "--bitcoin-header",
+            str(header_json_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified_header_json.returncode == 0, verified_header_json.stderr
+    assert "ots_bitcoin_header" in json.loads(verified_header_json.stdout)["checks"]
+
+    wrong_height_file = tmp_path / "wrong-height.json"
+    wrong_height_file.write_text(
+        json.dumps({"header": header_bytes.hex(), "height": 900124}),
+        encoding="utf-8",
+    )
+    wrong_height = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+            "--bitcoin-header",
+            str(wrong_height_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert wrong_height.returncode == 1
+    assert json.loads(wrong_height.stdout)["valid"] is False
+
+    bad_header_file = tmp_path / "bad-header.txt"
+    bad_header_bytes = struct.pack("<i", 2) + b"\x00" * 32 + b"\xff" * 32 + struct.pack("<III", 1700000000, 0, 0)
+    bad_header_file.write_text(bad_header_bytes.hex(), encoding="utf-8")
+    bad_header = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(manifest_file),
+            "--keyring",
+            str(keyring_file),
+            "--anchor",
+            str(anchor_file),
+            "--bitcoin-header",
+            str(bad_header_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_header.returncode == 1
+    assert json.loads(bad_header.stdout)["valid"] is False
+
+    snapshot_response = await client.get("/api/admin/backup", headers=auth_headers)
+    assert snapshot_response.status_code == 200, snapshot_response.text
+    snapshot = snapshot_response.json()
+    assert len(snapshot["post_manifest_anchors"]) == 1
+    entry = snapshot["post_manifest_anchors"][0]
+    assert entry["post"] == "manifest-post"
+    assert entry["manifest_version"] == version
+    assert entry["provider"] == "opentimestamps"
+    assert entry["manifest_sha256"] == canonical_sha
+    assert entry["proof"] == upgraded["proof"]
+    assert entry["status"] == "bitcoin"
+    assert entry["block_heights"] == [900123]
+    assert entry["confirmed_at"] is not None
+
+    await db_session.execute(delete(models.PostManifestAnchor))
+    await db_session.flush()
+    assert (await client.get("/api/posts/manifest-post/manifests/1/anchor")).status_code == 404
+    preview = await client.post("/api/admin/backup/preview", json=snapshot, headers=auth_headers)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["manifest_anchors_restored"] == 1
+    restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["manifest_anchors_restored"] == 1
+    restored_anchor = await client.get("/api/posts/manifest-post/manifests/1/anchor")
+    assert restored_anchor.status_code == 200
+    assert restored_anchor.json()["proof"] == upgraded["proof"]
+    assert restored_anchor.json()["status"] == "bitcoin"
+    assert restored_anchor.json()["block_heights"] == [900123]
+
+    pending_entry = {
+        **entry,
+        "proof": anchor["proof"],
+        "status": "pending",
+        "block_heights": [],
+        "confirmed_at": None,
+        "updated_at": anchor["updated_at"],
+    }
+    pending_snapshot = {**snapshot, "post_manifest_anchors": [pending_entry]}
+    pending_preview = await client.post("/api/admin/backup/preview", json=pending_snapshot, headers=auth_headers)
+    pending_restore = await client.post("/api/admin/backup/restore", json=pending_snapshot, headers=auth_headers)
+    assert pending_preview.status_code == pending_restore.status_code == 200
+    still_upgraded = await client.get("/api/posts/manifest-post/manifests/1/anchor")
+    assert still_upgraded.json()["proof"] == upgraded["proof"]
+    assert still_upgraded.json()["status"] == "bitcoin"
+
+    bad_proof = ("B" if entry["proof"][0] != "B" else "C") + entry["proof"][1:]
+    bad_anchor_snapshot = {
+        **snapshot,
+        "post_manifest_anchors": [{**entry, "proof": bad_proof}],
+    }
+    bad_anchor_preview = await client.post("/api/admin/backup/preview", json=bad_anchor_snapshot, headers=auth_headers)
+    bad_anchor_restore = await client.post("/api/admin/backup/restore", json=bad_anchor_snapshot, headers=auth_headers)
+    assert bad_anchor_preview.status_code == bad_anchor_restore.status_code == 422
+    assert bad_anchor_preview.json() == bad_anchor_restore.json()
+    assert "post_manifest_anchors[0].proof is invalid" in bad_anchor_preview.json()["error"]["message"]
 
 
 @pytest.mark.usefixtures("manifest_enabled")

@@ -180,9 +180,10 @@ export interface paths {
          *     slug, redirects by (kind, old_slug), settings by key, media metadata by
          *     upload URL, block rules by (kind, value), post templates by name, comments
          *     by (post, import_key), Webmentions by (post, source_url), outbox rows by
-         *     (post, target_url), and publication manifests by (post, version) with
-         *     immutable conflict checks. Returns per-entity created/updated/skipped/
-         *     restored counts.
+         *     (post, target_url), publication manifests by (post, version) with immutable
+         *     conflict checks, and manifest anchors by (manifest, provider) preserving
+         *     stronger Bitcoin-attested proofs over pending ones. Returns per-entity
+         *     created/updated/skipped/restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -6607,6 +6608,11 @@ export interface components {
              */
             comments_skipped: number;
             /**
+             * Manifest Anchors Restored
+             * @default 0
+             */
+            manifest_anchors_restored: number;
+            /**
              * Manifests Restored
              * @default 0
              */
@@ -6708,6 +6714,11 @@ export interface components {
              */
             comments_skipped: number;
             /**
+             * Manifest Anchors Restored
+             * @default 0
+             */
+            manifest_anchors_restored: number;
+            /**
              * Manifests Restored
              * @default 0
              */
@@ -6808,6 +6819,10 @@ export interface components {
             }[];
             /** Pages */
             pages?: {
+                [key: string]: unknown;
+            }[];
+            /** Post Manifest Anchors */
+            post_manifest_anchors?: {
                 [key: string]: unknown;
             }[];
             /** Post Manifests */

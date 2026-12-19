@@ -195,9 +195,10 @@ source for independent blockchain verification.
 
 Only configured HTTPS origin calendars are queried during refresh; pending
 attestation URIs embedded in a stored proof that are not in the configured
-list are ignored. Anchor proofs are not included in the portable JSON backup
-yet (an experiment limitation); manifests restore independently, and anchors
-are purged with their post.
+list are ignored. Anchor proofs are included in the portable JSON backup with
+their proof bytes, status, block heights, and timestamps; restore re-validates
+each `.ots` proof and never downgrades an existing Bitcoin-attested anchor to
+pending. Anchors are purged with their post.
 
 ## Offline verification
 
@@ -213,13 +214,21 @@ private key, no network call required; uses the Python `cryptography` package):
  uv run python scripts/verify_publication_manifest.py manifest.json \
    --keyring keyring.json --markdown post.md \
    --previous previous-manifest.json --anchor anchor.json
+# optional: trusted raw 80-byte block header hex from a node/explorer
+# uv run python scripts/verify_publication_manifest.py manifest.json \
+#   --keyring keyring.json --anchor anchor.json --bitcoin-header header.txt
 ```
 
 The script checks `canonical_sha256`, `publication_sha256`, the key id lookup,
 Ed25519 signature, optional Markdown byte length/hash, and optional previous
 manifest hash-chain link (and verifies the previous envelope too), plus
 optional OpenTimestamps anchor proof digest/attestation checks when
-`--anchor` is supplied. It prints
+`--anchor` is supplied. When `--bitcoin-header` (raw 80-byte header hex or
+JSON `{"header": "...", "height": 900123}`) is supplied with an anchor, the
+script verifies that the attested commitment equals the header's merkle root
+and matches an attested block height; it does not check proof-of-work or chain
+ancestry, so the header itself must come from a trusted node/header source.
+It prints
 `{"valid": true|false, "checks": [...], "errors": [...]}` and exits non-zero
 on failure.
 
@@ -228,10 +237,11 @@ on failure.
 - Manifests are append-only per post and deleted with the post (including
   explicit purge via the additive-table cleanup convention). The portable JSON
   backup includes each manifest's canonical payload, signature, key id, public
-  key, and timestamps so restores preserve historical verification keys; it
-  never exports the signing private key. Restore verifies the manifest digest,
-  signature, and per-post hash chain, and rejects conflicts with existing
-  immutable `(post, version)` rows.
+  key, timestamps, and optional OpenTimestamps anchor proofs so restores
+  preserve historical verification keys and time anchors; it never exports the
+  signing private key. Restore verifies the manifest digest, signature, and
+  per-post hash chain, and rejects conflicts with existing immutable
+  `(post, version)` rows.
 - No automatic signing, no key rotation UI beyond configuring a new key
   (historical public keys remain in keyring via stored manifests), and no
   wallet/DID integration. The optional OpenTimestamps sidecar is explicit and
@@ -245,5 +255,6 @@ Coverage: `backend/nova/tests/test_publication_manifest.py` covers disabled
 gates, auth, Ed25519 signing and keyring verification, payload fields,
 idempotent reissue, content updates/hash chain, key rotation, post-deletion
 cleanup, key errors, the optional OpenTimestamps anchor stamp/refresh/purge
-paths, and the offline verifier; frontend tests cover the editor panel,
+paths, anchor backup round-trips, and the offline verifier (including
+`--bitcoin-header` merkle-root checks); frontend tests cover the editor panel,
 anchor controls, audit action, and API client.
