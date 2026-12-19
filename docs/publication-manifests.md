@@ -111,9 +111,10 @@ Admin (requires admin token, `subject` to existing auth/role checks):
   the current saved post state with the latest stored manifest. Returns
   `xblog.publication-manifest-status.v1` with `eligible`, `status`
   (`ineligible` / `unsigned` / `current` / `changed` / `key_changed`),
-  `current_publication_sha256`, `signing_key_id`, and the latest manifest
-  envelope when present. `404` when disabled or the post is missing;
-  unauthenticated returns `401`.
+  `current_publication_sha256`, `signing_key_id`, `changed_fields` (semantic
+  names such as `title` / `slug` / `content` when `status` is `changed`), and
+  the latest manifest envelope when present. `404` when disabled or the post
+  is missing; unauthenticated returns `401`.
 - `POST /api/admin/posts/{post_id}/manifests` — issues a manifest for the
   current published, publicly visible post state. Returns
   `{"manifest": envelope, "reused": bool}`. Drafts/scheduled-future posts
@@ -164,9 +165,10 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
 The editor shows a manifest panel when the frontend flag is enabled; it loads
 the current status on open and after saves, showing whether the saved
 published content matches the latest manifest or has drifted / needs re-signing
-after a key rotation, plus the latest version, key id, canonical hash, and a
-link to the public latest manifest. Issuing flushes unsaved edits through the
-normal autosave gate before signing and shows the version, canonical hash,
+after a key rotation, lists which public fields changed, plus the latest
+version, key id, canonical hash, and a link to the public latest manifest.
+Issuing flushes unsaved edits through the normal autosave gate before signing
+and shows the version, canonical hash,
 reused/issued state, and public link. Signing is explicit; publishing/editing
 does not automatically sign or alter existing manifests.
 

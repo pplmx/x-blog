@@ -8371,6 +8371,13 @@
       },
       "PublicationManifestStatusResponse": {
         "properties": {
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
           "current_publication_sha256": {
             "anyOf": [
               {

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
@@ -48,6 +48,7 @@ class PublicationManifestStatusResponse(BaseModel):
     status: Literal["ineligible", "unsigned", "current", "changed", "key_changed"]
     current_publication_sha256: str | None = None
     signing_key_id: str | None = None
+    changed_fields: list[str] = Field(default_factory=list)
     latest: PublicationManifestEnvelope | None = None
 
 

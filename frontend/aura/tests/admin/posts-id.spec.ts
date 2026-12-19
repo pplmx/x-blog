@@ -282,6 +282,7 @@ function setupMocks() {
 		status: "unsigned",
 		current_publication_sha256: "current-publication-sha",
 		signing_key_id: "ed25519:abcdef0123456789",
+		changed_fields: [],
 		latest: null,
 	});
 	mockIssuePublicationManifest.mockResolvedValue({
@@ -916,6 +917,7 @@ describe("Admin Post Editor Page", () => {
 				status: "changed",
 				current_publication_sha256: "new-sha",
 				signing_key_id: "ed25519:abcdef0123456789",
+				changed_fields: ["title", "content"],
 				latest: {
 					schema_version: "xblog.publication-manifest-envelope.v1",
 					manifest: {
@@ -939,6 +941,9 @@ describe("Admin Post Editor Page", () => {
 			const status = wrapper.find('[data-testid="manifest-status"]');
 			expect(status.attributes("data-status")).toBe("changed");
 			expect(status.text()).toContain("已发布内容相对 manifest v2 已变化");
+			expect(wrapper.find('[data-testid="manifest-changed-fields"]').text()).toContain(
+				"相对最新 Manifest 变化：标题、正文",
+			);
 			expect(status.text()).toContain("latest-manifest-sha");
 			expect(wrapper.find('[data-testid="manifest-status-link"]').attributes("href")).toBe(
 				"/api/posts/existing-post/manifests/latest",
@@ -954,6 +959,7 @@ describe("Admin Post Editor Page", () => {
 					status: "unsigned",
 					current_publication_sha256: "current-publication-sha",
 					signing_key_id: "ed25519:abcdef0123456789",
+					changed_fields: [],
 					latest: null,
 				});
 			const PostEditor = await loadPage();

@@ -191,6 +191,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert unsigned_body["latest"] is None
     assert unsigned_body["current_publication_sha256"]
     assert unsigned_body["signing_key_id"]
+    assert unsigned_body["changed_fields"] == []
 
     issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
     assert issued.status_code == 200
@@ -202,6 +203,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert current_body["latest"] == issued_envelope
     assert current_body["current_publication_sha256"] == issued_envelope["manifest"]["publication_sha256"]
     assert current_body["signing_key_id"] == issued_envelope["manifest"]["key_id"]
+    assert current_body["changed_fields"] == []
 
     rotated_private = _private_key_b64()
     monkeypatch.setattr(settings, "publication_manifest_private_key", rotated_private)
@@ -211,6 +213,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert key_changed_body["status"] == "key_changed"
     assert key_changed_body["signing_key_id"] != issued_envelope["manifest"]["key_id"]
     assert key_changed_body["latest"]["manifest"]["version"] == 1
+    assert key_changed_body["changed_fields"] == []
 
     second = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
     assert second.status_code == 200
@@ -227,6 +230,16 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert changed_body["status"] == "changed"
     assert changed_body["latest"]["manifest"]["version"] == 2
     assert changed_body["current_publication_sha256"] != changed_body["latest"]["manifest"]["publication_sha256"]
+    assert changed_body["changed_fields"] == ["content"]
+    titled = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers=auth_headers,
+        json={"title": "Renamed status title", "content": "# Status changed content"},
+    )
+    assert titled.status_code == 200, titled.text
+    retitled = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert retitled.status_code == 200
+    assert retitled.json()["changed_fields"] == ["title", "content"]
 
     unpublished = await client.put(
         f"/api/admin/posts/{post.id}",
@@ -239,6 +252,7 @@ async def test_manifest_status_tracks_content_and_key_changes(
     assert ineligible.json()["eligible"] is False
     assert ineligible.json()["status"] == "ineligible"
     assert ineligible.json()["current_publication_sha256"] is None
+    assert ineligible.json()["changed_fields"] == []
     assert ineligible.json()["latest"]["manifest"]["version"] == 2
 
 

@@ -220,6 +220,24 @@ const manifestStatusTone = computed(() => {
 	}
 	return "border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300";
 });
+const manifestChangedFields = computed(() => {
+	const fields = manifestStatus.value?.changed_fields ?? [];
+	const labels: Record<string, string> = {
+		title: t("admin.postEdit.manifestFieldTitle"),
+		excerpt: t("admin.postEdit.manifestFieldExcerpt"),
+		cover_image: t("admin.postEdit.manifestFieldCoverImage"),
+		language: t("admin.postEdit.manifestFieldLanguage"),
+		author: t("admin.postEdit.manifestFieldAuthor"),
+		category: t("admin.postEdit.manifestFieldCategory"),
+		series: t("admin.postEdit.manifestFieldSeries"),
+		series_order: t("admin.postEdit.manifestFieldSeriesOrder"),
+		tags: t("admin.postEdit.manifestFieldTags"),
+		published_at: t("admin.postEdit.manifestFieldPublishedAt"),
+		slug: t("admin.postEdit.manifestFieldSlug"),
+		content: t("admin.postEdit.manifestFieldContent"),
+	};
+	return fields.map((field) => labels[field] ?? field);
+});
 const manifestView = computed(() => {
 	const result = manifestResult.value;
 	if (!result) return null;
@@ -456,6 +474,7 @@ async function issuePublicationManifestAction() {
 			current_publication_sha256:
 				typeof manifest.publication_sha256 === "string" ? manifest.publication_sha256 : null,
 			signing_key_id: typeof manifest.key_id === "string" ? manifest.key_id : null,
+			changed_fields: [],
 			latest: result.manifest,
 		};
 	} catch (err) {
@@ -2029,6 +2048,17 @@ function handleFileInput(e: Event) {
 					:class="manifestStatusTone"
 				>
 					<p>{{ manifestStatusMessage }}</p>
+					<p
+						v-if="manifestChangedFields.length"
+						data-testid="manifest-changed-fields"
+						class="mt-1 opacity-90"
+					>
+						{{
+							t("admin.postEdit.manifestChangedFields", {
+								fields: manifestChangedFields.join(locale === "zh" ? "、" : ", "),
+							})
+						}}
+					</p>
 					<template v-if="manifestStatusLatest">
 						<p class="mt-1 break-all font-mono text-[11px] opacity-80">
 							v{{ manifestStatusLatest.version }} · {{ manifestStatusLatest.keyId }} ·

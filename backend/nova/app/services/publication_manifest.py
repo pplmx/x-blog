@@ -343,15 +343,40 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
         signing_key_id = None
     eligible = is_publicly_visible(post)
     current_publication_sha256: str | None = None
+    publication: dict[str, Any] | None = None
     if eligible:
         publication = build_publication(post)
         current_publication_sha256 = hashlib.sha256(canonical_json_bytes(publication)).hexdigest()
+    changed_fields: list[str] = []
     if not eligible:
         status = "ineligible"
     elif latest is None:
         status = "unsigned"
     elif current_publication_sha256 != latest.publication_sha256:
         status = "changed"
+        latest_payload = json.loads(latest.canonical_json)
+        latest_publication = latest_payload.get("publication")
+        if isinstance(latest_publication, dict) and publication is not None:
+            for field in (
+                "title",
+                "excerpt",
+                "cover_image",
+                "language",
+                "author",
+                "category",
+                "series",
+                "series_order",
+                "tags",
+                "published_at",
+            ):
+                if publication.get(field) != latest_publication.get(field):
+                    changed_fields.append(field)
+            if publication.get("slug") != latest_publication.get("slug"):
+                changed_fields.append("slug")
+            if publication.get("content_sha256") != latest_publication.get("content_sha256") or publication.get(
+                "content_bytes"
+            ) != latest_publication.get("content_bytes"):
+                changed_fields.append("content")
     elif signing_key_id is not None and signing_key_id != latest.key_id:
         status = "key_changed"
     else:
@@ -362,6 +387,7 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
         "status": status,
         "current_publication_sha256": current_publication_sha256,
         "signing_key_id": signing_key_id,
+        "changed_fields": changed_fields,
         "latest": envelope_from_row(latest) if latest is not None else None,
     }
 

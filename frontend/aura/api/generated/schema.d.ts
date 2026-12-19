@@ -9459,6 +9459,8 @@ export interface components {
         };
         /** PublicationManifestStatusResponse */
         PublicationManifestStatusResponse: {
+            /** Changed Fields */
+            changed_fields?: string[];
             /** Current Publication Sha256 */
             current_publication_sha256?: string | null;
             /** Eligible */
