@@ -83,8 +83,9 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   （独立 `xblog-offline-posts-v1` 缓存、MessageChannel 确认、访客可用、无服务端/同步
   改动，详见 [`offline.md`](offline.md)）、未缓存离线导航的静态回退页 `/offline.html`
   与离线存储占用/缓存项统计；供应链强化为发布镜像启用 BuildKit provenance +
-  SPDX SBOM attestation，仍以 digest 部署。AI 辅助翻译以默认关闭的远程
-  OpenAI 兼容 API 草稿端点落地（显式确认、仅生成未发布草稿、API key 后端隔离、审计记录），
+  SPDX SBOM attestation，仍以 digest 部署。AI 辅助翻译以默认关闭的远程模型 API
+  草稿端点落地（支持 OpenAI Chat Completions、OpenAI Responses API、
+  Anthropic Messages API；显式确认、仅生成未发布草稿、API key 后端隔离、审计记录），
   详见 [`translations.md`](translations.md)。
 
 ## 明确暂不做

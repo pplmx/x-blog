@@ -71,11 +71,13 @@ services:
       # Default-off AI translation drafts via a remote OpenAI-compatible API.
       AI_TRANSLATION_ENABLED: ${AI_TRANSLATION_ENABLED:-false}
       AI_TRANSLATION_API_URL: ${AI_TRANSLATION_API_URL:-https://api.openai.com/v1}
+      AI_TRANSLATION_API_FORMAT: ${AI_TRANSLATION_API_FORMAT:-chat-completions}
       AI_TRANSLATION_API_KEY: ${AI_TRANSLATION_API_KEY:-}
       AI_TRANSLATION_ALLOW_INSECURE_HTTP: ${AI_TRANSLATION_ALLOW_INSECURE_HTTP:-false}
       AI_TRANSLATION_MODEL: ${AI_TRANSLATION_MODEL:-}
       AI_TRANSLATION_TIMEOUT_SECONDS: ${AI_TRANSLATION_TIMEOUT_SECONDS:-60}
       AI_TRANSLATION_MAX_INPUT_CHARS: ${AI_TRANSLATION_MAX_INPUT_CHARS:-30000}
+      AI_TRANSLATION_MAX_OUTPUT_TOKENS: ${AI_TRANSLATION_MAX_OUTPUT_TOKENS:-8192}
       RATE_LIMIT_AI_PER_MINUTE: ${RATE_LIMIT_AI_PER_MINUTE:-10}
       # The backend port is published on loopback only (see ports above), so
       # trusting the local Caddy/Nuxt proxy is safe: an external client cannot

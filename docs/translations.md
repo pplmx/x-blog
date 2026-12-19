@@ -124,10 +124,12 @@ footer, SEO composable, and public pages API specs.
 
 ## AI translation drafts (default off, remote API)
 
-The editor can optionally generate a counterpart draft with a remote
-OpenAI-compatible Chat Completions API. There is no self-hosted model runtime
-and no local model deployment; the backend only makes an outbound HTTPS request
-to the operator-configured API when an admin explicitly clicks the action.
+The editor can optionally generate a counterpart draft with a remote model API
+using one of three request/response formats: OpenAI-compatible Chat Completions
+(`chat-completions`, default), OpenAI Responses API (`responses`), or Anthropic
+Messages API (`anthropic-messages`). There is no self-hosted model runtime and
+no local model deployment; the backend only makes an outbound HTTPS request to
+the operator-configured API when an admin explicitly clicks the action.
 
 ### Configuration
 
@@ -137,9 +139,17 @@ unset):
 
 - `AI_TRANSLATION_ENABLED` — master switch (default `false`).
 - `AI_TRANSLATION_API_URL` — remote API base URL (`https://host/v1`) or full
-  `/chat/completions` endpoint URL; base URLs have `/chat/completions` appended
-  automatically and must be `https://` without embedded credentials (default
-  `https://api.openai.com/v1`).
+  endpoint URL; base URLs have the format's endpoint appended automatically
+  (`/chat/completions`, `/responses`, or `/messages`) and must be `https://`
+  without embedded credentials (default `https://api.openai.com/v1`).
+- `AI_TRANSLATION_API_FORMAT` — `chat-completions` (default), `responses`, or
+  `anthropic-messages`. Examples: OpenAI Responses uses URL
+  `https://api.openai.com/v1` + `responses`; Claude uses
+  `https://api.anthropic.com/v1` + `anthropic-messages` (backend sends
+  `x-api-key` and `anthropic-version: 2023-06-01`, body uses
+  `system`/`messages`/`max_tokens` and parses `content[].text` blocks).
+  OpenAI-compatible servers (OpenAI Chat, DeepSeek, vLLM, many LAN gateways)
+  use the default `chat-completions`.
 - `AI_TRANSLATION_API_KEY` — provider key, stored server-side only; never sent
   to the frontend, logged, or stored in audit metadata.
 - `AI_TRANSLATION_ALLOW_INSECURE_HTTP` — default `false`. Set `true` only for a
@@ -150,6 +160,9 @@ unset):
   180).
 - `AI_TRANSLATION_MAX_INPUT_CHARS` — source title+excerpt+content cap (default
   `30_000`).
+- `AI_TRANSLATION_MAX_OUTPUT_TOKENS` — output cap sent as `max_tokens` (chat
+  completions / Anthropic) or `max_output_tokens` (Responses); default `8192`,
+  capped at `65536`.
 - `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for the draft endpoint
   (default `10`).
 - Frontend pairing: `NUXT_PUBLIC_AI_TRANSLATION_ENABLED=true` shows the
@@ -165,9 +178,12 @@ unset):
    translation draft).
 3. `POST /api/admin/posts/{post_id}/translations/ai-draft` with
    `{"language": "zh"|"en"}` (defaults to the opposite content language) calls
-   the remote API with a system prompt requiring a strict JSON object
-   `{title, excerpt, content}`. Only title, excerpt, and content are sent; no
-   credentials, taxonomy, or author data are included.
+   the remote API using the configured API format with a system prompt
+   requiring a strict JSON object `{title, excerpt, content}`. Only title,
+   excerpt, and content are sent; no credentials, taxonomy, or author data are
+   included. Chat Completions expects `choices[0].message.content`, Responses
+   extracts `output` message `output_text` blocks (or `output_text`), and
+   Anthropic extracts `content[].text` blocks.
 4. The endpoint validates the assistant JSON, bounds title (200), excerpt
    (500), and content (200,000 chars) plus the 2 MB provider response, and
    creates a **normal unpublished draft** in the source post's translation

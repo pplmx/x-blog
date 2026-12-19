@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # OpenAI-compatible chat-completions API. No self-hosted model runtime.
     ai_translation_enabled: bool = False
     ai_translation_api_url: str = "https://api.openai.com/v1"
+    # Provider request/response shape: OpenAI-compatible chat completions,
+    # OpenAI Responses API, or Anthropic Messages API.
+    ai_translation_api_format: Literal["chat-completions", "responses", "anthropic-messages"] = "chat-completions"
     ai_translation_api_key: str | None = None
     # Explicit opt-in for a trusted LAN/loopback HTTP model endpoint; off by
     # default so API keys are not sent over cleartext without operator intent.
@@ -86,6 +89,7 @@ class Settings(BaseSettings):
     ai_translation_model: str = ""
     ai_translation_timeout_seconds: float = 60.0
     ai_translation_max_input_chars: int = 30_000
+    ai_translation_max_output_tokens: int = 8192
     # Bound a public search request; broad 2-char terms can otherwise occupy a
     # worker for seconds while the client has already disconnected.
     search_timeout_seconds: float = 8.0

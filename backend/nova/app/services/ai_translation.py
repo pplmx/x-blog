@@ -1,11 +1,13 @@
 """Default-off AI translation draft generation through a remote model API.
 
-The operator configures an OpenAI-compatible chat-completions endpoint
-(``AI_TRANSLATION_API_URL``), API key, and model. Generation is triggered only
-by an explicit admin click, sends only the source post's title/excerpt/content,
-and creates an unpublished draft for human review in the normal editor. The
-provider key is never logged or stored; upstream responses are parsed as a
-strict JSON object and bounded before becoming draft content.
+The operator configures a remote API endpoint (``AI_TRANSLATION_API_URL``),
+API key, model, and request/response format: OpenAI-compatible chat completions
+(``chat-completions``), OpenAI Responses API (``responses``), or Anthropic
+Messages API (``anthropic-messages``). Generation is triggered only by an
+explicit admin click, sends only the source post's title/excerpt/content, and
+creates an unpublished draft for human review in the normal editor. Provider
+keys are never logged or stored; upstream responses are parsed as a strict JSON
+object and bounded before becoming draft content.
 """
 
 from __future__ import annotations
@@ -29,7 +31,17 @@ MAX_TITLE_LENGTH = 200
 MAX_EXCERPT_LENGTH = 500
 MAX_CONTENT_LENGTH = 200_000
 MAX_RESPONSE_BYTES = 2_000_000
+MAX_OUTPUT_TOKENS_CAP = 65_536
+DEFAULT_MAX_OUTPUT_TOKENS = 8192
 USER_AGENT = "X-Blog-AI-Translation/0.1"
+ANTHROPIC_VERSION = "2023-06-01"
+API_FORMATS = frozenset({"chat-completions", "responses", "anthropic-messages"})
+_ENDPOINT_SUFFIXES = frozenset({"/chat/completions", "/responses", "/messages"})
+_ENDPOINT_BY_FORMAT = {
+    "chat-completions": "/chat/completions",
+    "responses": "/responses",
+    "anthropic-messages": "/messages",
+}
 
 _SYSTEM_PROMPT = (
     "You translate Markdown blog articles between Simplified Chinese and English. "
@@ -104,41 +116,101 @@ def _parse_draft_content(raw_content: str) -> AITranslationDraft:
     return AITranslationDraft(title=clean_title, excerpt=clean_excerpt, content=clean_content)
 
 
-def parse_provider_response(data: object) -> AITranslationDraft:
-    """Extract the assistant JSON draft from an OpenAI-compatible response."""
+def _extract_response_text(data: object, api_format: str) -> str:
     if not isinstance(data, dict):
         raise _invalid_response()
-    choices = data.get("choices")
-    if not isinstance(choices, list) or not choices:
-        raise _invalid_response()
-    first = choices[0]
-    if not isinstance(first, dict):
-        raise _invalid_response()
-    message = first.get("message")
-    if not isinstance(message, dict):
-        raise _invalid_response()
-    content = message.get("content")
-    if isinstance(content, list):
-        parts = [part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str)]
+    if api_format == "chat-completions":
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise _invalid_response()
+        first = choices[0]
+        if not isinstance(first, dict):
+            raise _invalid_response()
+        message = first.get("message")
+        if not isinstance(message, dict):
+            raise _invalid_response()
+        content = message.get("content")
+        if isinstance(content, list):
+            parts = [part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str)]
+            content = "".join(parts)
+        if not isinstance(content, str) or not content.strip():
+            raise _invalid_response()
+        return content
+    if api_format == "responses":
+        output = data.get("output")
+        parts: list[str] = []
+        if isinstance(output, list):
+            for item in output:
+                if not isinstance(item, dict) or item.get("type") != "message":
+                    continue
+                content = item.get("content")
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if (
+                        isinstance(block, dict)
+                        and block.get("type") in {"output_text", "text"}
+                        and isinstance(block.get("text"), str)
+                    ):
+                        parts.append(block["text"])
+        if not parts and isinstance(data.get("output_text"), str):
+            parts.append(data["output_text"])
         content = "".join(parts)
-    if not isinstance(content, str) or not content.strip():
-        raise _invalid_response()
-    return _parse_draft_content(content)
+        if not content.strip():
+            raise _invalid_response()
+        return content
+    if api_format == "anthropic-messages":
+        content = data.get("content")
+        if not isinstance(content, list):
+            raise _invalid_response()
+        parts = [
+            block["text"]
+            for block in content
+            if isinstance(block, dict) and block.get("type", "text") == "text" and isinstance(block.get("text"), str)
+        ]
+        joined = "".join(parts)
+        if not joined.strip():
+            raise _invalid_response()
+        return joined
+    raise _invalid_response()
 
 
-def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout: float) -> object:
+def parse_provider_response(
+    data: object,
+    api_format: str = "chat-completions",
+) -> AITranslationDraft:
+    """Extract and validate the assistant JSON draft from a provider response."""
+    return _parse_draft_content(_extract_response_text(data, api_format))
+
+
+def _request_headers(api_format: str, api_key: str) -> dict[str, str]:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+    if api_format == "anthropic-messages":
+        headers["x-api-key"] = api_key
+        headers["anthropic-version"] = ANTHROPIC_VERSION
+    else:
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
+
+
+def _post_json(
+    url: str,
+    payload: dict[str, Any],
+    api_key: str,
+    timeout: float,
+    api_format: str = "chat-completions",
+) -> object:
     """POST JSON to the configured model endpoint (runs in a worker thread)."""
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         url,
         data=body,
         method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": USER_AGENT,
-        },
+        headers=_request_headers(api_format, api_key),
     )
     try:
         response = urllib.request.urlopen(request, timeout=timeout)
@@ -162,8 +234,8 @@ def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout: float) 
         raise _invalid_response() from exc
 
 
-def _normalize_api_url(api_url: str) -> str:
-    """Validate the configured endpoint and normalize base URLs to chat/completions."""
+def _normalize_api_url(api_url: str, api_format: str) -> str:
+    """Validate the endpoint and normalize base URLs to the selected API shape."""
     try:
         parsed = urlsplit(api_url)
         _ = parsed.port
@@ -189,13 +261,19 @@ def _normalize_api_url(api_url: str) -> str:
             "(set AI_TRANSLATION_ALLOW_INSECURE_HTTP=true only for a trusted LAN endpoint)",
             status_code=503,
         )
+    endpoint = _ENDPOINT_BY_FORMAT[api_format]
     path = parsed.path.rstrip("/")
-    if not path.endswith("/chat/completions"):
-        path = f"{path}/chat/completions" if path else "/chat/completions"
+    for suffix in _ENDPOINT_SUFFIXES:
+        if path.endswith(suffix):
+            if suffix != endpoint:
+                path = path[: -len(suffix)]
+            break
+    if not path.endswith(endpoint):
+        path = f"{path}{endpoint}" if path else endpoint
     return urlunsplit((scheme, parsed.netloc, path, parsed.query, ""))
 
 
-def _resolve_config() -> tuple[str, str, str, float, int]:
+def _resolve_config() -> tuple[str, str, str, float, int, str, int]:
     if not settings.ai_translation_enabled:
         raise AITranslationError("AI translation is disabled", status_code=404)
     api_url = (settings.ai_translation_api_url or "").strip()
@@ -203,7 +281,13 @@ def _resolve_config() -> tuple[str, str, str, float, int]:
     model = (settings.ai_translation_model or "").strip()
     if not api_url or not api_key or not model:
         raise AITranslationError("AI translation is not configured", status_code=503)
-    api_url = _normalize_api_url(api_url)
+    api_format = (settings.ai_translation_api_format or "").strip().lower()
+    if api_format not in API_FORMATS:
+        raise AITranslationError(
+            "AI_TRANSLATION_API_FORMAT must be chat-completions, responses, or anthropic-messages",
+            status_code=503,
+        )
+    api_url = _normalize_api_url(api_url, api_format)
     timeout = settings.ai_translation_timeout_seconds
     if not isinstance(timeout, int | float) or timeout <= 0:
         timeout = 60.0
@@ -211,7 +295,41 @@ def _resolve_config() -> tuple[str, str, str, float, int]:
     max_chars = settings.ai_translation_max_input_chars
     if not isinstance(max_chars, int) or max_chars <= 0:
         raise AITranslationError("AI translation input limit is misconfigured", status_code=503)
-    return api_url, api_key, model, timeout, max_chars
+    max_output = settings.ai_translation_max_output_tokens
+    if isinstance(max_output, bool) or not isinstance(max_output, int) or max_output <= 0:
+        raise AITranslationError("AI translation output limit is misconfigured", status_code=503)
+    max_output = min(max_output, MAX_OUTPUT_TOKENS_CAP)
+    return api_url, api_key, model, timeout, max_chars, api_format, max_output
+
+
+def build_request_payload(
+    api_format: str,
+    model: str,
+    messages: list[dict[str, str]],
+    max_output_tokens: int,
+) -> dict[str, Any]:
+    if api_format == "chat-completions":
+        return {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": max_output_tokens,
+        }
+    if api_format == "responses":
+        return {
+            "model": model,
+            "input": messages,
+            "max_output_tokens": max_output_tokens,
+        }
+    if api_format == "anthropic-messages":
+        return {
+            "model": model,
+            "max_tokens": max_output_tokens,
+            "temperature": 0.2,
+            "system": messages[0]["content"],
+            "messages": messages[1:],
+        }
+    raise AITranslationError("AI_TRANSLATION_API_FORMAT is unsupported", status_code=503)
 
 
 def build_messages(
@@ -236,7 +354,7 @@ async def generate_translation_draft(
     target_language: str,
 ) -> AITranslationDraft:
     """Call the configured remote model API and return an unpublished draft payload."""
-    api_url, api_key, model, timeout, max_chars = _resolve_config()
+    api_url, api_key, model, timeout, max_chars, api_format, max_output = _resolve_config()
     if target_language not in SUPPORTED_CONTENT_LANGUAGES:
         raise AITranslationError("Unsupported target language", status_code=422)
     if target_language == post.language:
@@ -254,10 +372,10 @@ async def generate_translation_draft(
             f"Post content exceeds the AI translation input limit ({max_chars} characters)",
             status_code=422,
         )
-    payload = {
-        "model": model,
-        "messages": build_messages(post, target_language),
-        "temperature": 0.2,
-    }
-    data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
-    return parse_provider_response(data)
+    messages = build_messages(post, target_language)
+    payload = build_request_payload(api_format, model, messages, max_output)
+    if api_format == "chat-completions":
+        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
+    else:
+        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
+    return parse_provider_response(data, api_format)

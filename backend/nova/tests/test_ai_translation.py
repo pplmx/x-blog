@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+from email.message import Message
 from typing import Any
 
 import pytest
@@ -39,9 +40,11 @@ def _configure(monkeypatch, **overrides):
         "ai_translation_api_url": "https://api.example.test/v1/chat/completions",
         "ai_translation_api_key": "sk-test-secret",
         "ai_translation_allow_insecure_http": False,
+        "ai_translation_api_format": "chat-completions",
         "ai_translation_model": "test-model",
         "ai_translation_timeout_seconds": 12.0,
         "ai_translation_max_input_chars": 30_000,
+        "ai_translation_max_output_tokens": 2048,
     }
     values.update(overrides)
     for name, value in values.items():
@@ -72,6 +75,73 @@ class TestParser:
 
         plain = _provider_completion(title="T", excerpt="E", content="C")
         assert ai_service.parse_provider_response(plain).excerpt == "E"
+
+    @pytest.mark.parametrize(
+        "api_format,response,expected_content",
+        [
+            (
+                "responses",
+                {
+                    "output": [
+                        {"type": "reasoning", "content": [{"type": "text", "text": "think"}]},
+                        {
+                            "type": "message",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": json.dumps(
+                                        {
+                                            "title": "R",
+                                            "excerpt": "RE",
+                                            "content": "RC",
+                                        }
+                                    ),
+                                }
+                            ],
+                        },
+                    ]
+                },
+                "RC",
+            ),
+            (
+                "responses",
+                {"output_text": json.dumps({"title": "R2", "excerpt": None, "content": "RC2"})},
+                "RC2",
+            ),
+            (
+                "anthropic-messages",
+                {
+                    "content": [
+                        {"type": "thinking", "thinking": "hidden"},
+                        {
+                            "type": "text",
+                            "text": json.dumps({"title": "A", "excerpt": "AE", "content": "AC"}),
+                        },
+                    ]
+                },
+                "AC",
+            ),
+        ],
+    )
+    def test_parses_responses_and_anthropic_messages_shapes(self, api_format, response, expected_content):
+        draft = ai_service.parse_provider_response(response, api_format)
+        assert draft.content == expected_content
+        assert draft.title
+
+    @pytest.mark.parametrize(
+        "api_format,response",
+        [
+            ("responses", {}),
+            ("responses", {"output": [{"type": "message", "content": []}]}),
+            ("responses", {"output": [{"content": [{"type": "refusal", "refusal": "no"}]}]}),
+            ("anthropic-messages", {}),
+            ("anthropic-messages", {"content": [{"type": "tool_use", "name": "x"}]}),
+            ("anthropic-messages", {"content": [{"type": "text", "text": "not json"}]}),
+        ],
+    )
+    def test_rejects_malformed_responses_and_anthropic_payloads(self, api_format, response):
+        with pytest.raises(ai_service.AITranslationError):
+            ai_service.parse_provider_response(response, api_format)
 
     def test_supports_list_content_parts_and_bounds_title_excerpt(self):
         long_title = "x" * 250
@@ -112,6 +182,48 @@ class TestParser:
 
 
 class TestPostJson:
+    @pytest.mark.parametrize(
+        "api_format,expected_header,absent_header",
+        [
+            ("chat-completions", ("Authorization", "Bearer sk-secret"), None),
+            ("responses", ("Authorization", "Bearer sk-secret"), None),
+            (
+                "anthropic-messages",
+                ("x-api-key", "sk-secret"),
+                ("Authorization", None),
+            ),
+        ],
+    )
+    def test_uses_provider_specific_auth_headers(self, monkeypatch, api_format, expected_header, absent_header):
+        captured: dict[str, Any] = {}
+
+        class FakeResponse:
+            def read(self, _size: int) -> bytes:
+                return json.dumps({}).encode()
+
+            def close(self) -> None:
+                pass
+
+        def fake_urlopen(request, timeout):  # noqa: ARG001
+            captured["headers"] = {key.lower(): value for key, value in request.headers.items()}
+            return FakeResponse()
+
+        monkeypatch.setattr(ai_service.urllib.request, "urlopen", fake_urlopen)
+        ai_service._post_json(
+            "https://api.example.test/v1/x",
+            {"model": "test-model"},
+            "sk-secret",
+            5.0,
+            api_format,
+        )
+        key, value = expected_header
+        assert captured["headers"][key.lower()] == value
+        if api_format == "anthropic-messages":
+            assert captured["headers"]["anthropic-version"] == ai_service.ANTHROPIC_VERSION
+        if absent_header:
+            name, _ = absent_header
+            assert name.lower() not in captured["headers"]
+
     def test_posts_expected_request_and_reads_bounded_response(self, monkeypatch):
         captured: dict[str, Any] = {}
 
@@ -153,7 +265,7 @@ class TestPostJson:
 
     def test_maps_http_and_transport_errors_without_leaking_keys(self, monkeypatch):
         def http_error(request, timeout):  # noqa: ARG001
-            raise urllib.error.HTTPError(request.full_url, 429, "rate limited", None, None)
+            raise urllib.error.HTTPError(request.full_url, 429, "rate limited", Message(), None)
 
         monkeypatch.setattr(ai_service.urllib.request, "urlopen", http_error)
         with pytest.raises(ai_service.AITranslationError) as exc:
@@ -173,6 +285,106 @@ class TestPostJson:
 
 
 class TestEndpoint:
+    @pytest.mark.parametrize(
+        "api_format,api_url,expected_url,response,expected_payload_keys",
+        [
+            (
+                "responses",
+                "https://api.example.test/v1",
+                "https://api.example.test/v1/responses",
+                {
+                    "output": [
+                        {
+                            "type": "message",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": json.dumps(
+                                        {
+                                            "title": "Resp",
+                                            "excerpt": None,
+                                            "content": "Resp body",
+                                        }
+                                    ),
+                                }
+                            ],
+                        }
+                    ]
+                },
+                {"model", "input", "max_output_tokens"},
+            ),
+            (
+                "anthropic-messages",
+                "https://api.example.test/v1",
+                "https://api.example.test/v1/messages",
+                {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {
+                                    "title": "Claude",
+                                    "excerpt": "Claude excerpt",
+                                    "content": "Claude body",
+                                }
+                            ),
+                        }
+                    ]
+                },
+                {"model", "max_tokens", "temperature", "system", "messages"},
+            ),
+        ],
+    )
+    async def test_builds_provider_specific_payloads_for_responses_and_anthropic(
+        self,
+        db_session,
+        monkeypatch,
+        api_format,
+        api_url,
+        expected_url,
+        response,
+        expected_payload_keys,
+    ):
+        source = await _add_source(db_session)
+        _configure(
+            monkeypatch,
+            ai_translation_api_format=api_format,
+            ai_translation_api_url=api_url,
+        )
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout, received_format):
+            calls.append(
+                {
+                    "url": url,
+                    "payload": payload,
+                    "api_key": api_key,
+                    "timeout": timeout,
+                    "format": received_format,
+                }
+            )
+            return response
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        draft = await ai_service.generate_translation_draft(source, "en")
+        assert draft.content.endswith("body")
+        assert len(calls) == 1
+        call = calls[0]
+        assert call["url"] == expected_url
+        assert call["format"] == api_format
+        payload = call["payload"]
+        assert isinstance(payload, dict)
+        assert set(payload) == expected_payload_keys
+        if api_format == "responses":
+            assert payload["input"] == ai_service.build_messages(source, "en")
+            assert payload["max_output_tokens"] == 2048
+            assert "temperature" not in payload
+        else:
+            assert payload["system"] == ai_service.build_messages(source, "en")[0]["content"]
+            assert payload["messages"] == ai_service.build_messages(source, "en")[1:]
+            assert payload["max_tokens"] == 2048
+            assert payload["temperature"] == 0.2
+
     async def test_opt_in_http_lan_base_url_is_normalized_for_remote_api(self, db_session, monkeypatch):
         source = await _add_source(db_session)
         _configure(
@@ -203,6 +415,7 @@ class TestEndpoint:
                     "model": "test-model",
                     "messages": ai_service.build_messages(source, "en"),
                     "temperature": 0.2,
+                    "max_tokens": 2048,
                 },
                 "api_key": "sk-test-secret",
                 "timeout": 12.0,
@@ -319,7 +532,9 @@ class TestEndpoint:
             ({"ai_translation_api_key": None}, 503, "not configured"),
             ({"ai_translation_model": ""}, 503, "not configured"),
             ({"ai_translation_api_url": "http://api.example.test/v1"}, 503, "https URL"),
+            ({"ai_translation_api_format": "unknown"}, 503, "AI_TRANSLATION_API_FORMAT"),
             ({"ai_translation_max_input_chars": 0}, 503, "input limit"),
+            ({"ai_translation_max_output_tokens": 0}, 503, "output limit"),
         ],
     )
     async def test_invalid_provider_configuration_returns_503(
