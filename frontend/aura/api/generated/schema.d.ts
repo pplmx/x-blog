@@ -1057,6 +1057,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/ai-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Generate Ai Summary
+         * @description Suggest an excerpt through the configured remote API without modifying the post.
+         */
+        post: operations["admin_generate_ai_summary_api_admin_posts__post_id__ai_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/clone": {
         parameters: {
             query?: never;
@@ -5493,6 +5513,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AISummaryResponse
+         * @description Suggested excerpt returned to the editor for human review (never auto-saved).
+         */
+        AISummaryResponse: {
+            /** Excerpt */
+            excerpt: string;
+        };
         /** AddBookmarkResponse */
         AddBookmarkResponse: {
             /** Already Existed */
@@ -12736,6 +12764,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_generate_ai_summary_api_admin_posts__post_id__ai_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISummaryResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

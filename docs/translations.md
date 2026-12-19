@@ -122,7 +122,7 @@ Backend coverage lives in `tests/test_pages.py`, `tests/test_rss.py`, and
 `tests/test_search_language.py`; frontend coverage lives in the page detail,
 footer, SEO composable, and public pages API specs.
 
-## AI translation drafts (default off, remote API)
+## AI translation drafts and excerpt suggestions (default off, remote API)
 
 The editor can optionally generate a counterpart draft with a remote model API
 using one of three request/response formats: OpenAI-compatible Chat Completions
@@ -137,7 +137,10 @@ Backend env (all default off/unset; `AI_TRANSLATION_ENABLED=false` keeps the
 route returning 404 and the editor hides the button when the frontend flag is
 unset):
 
-- `AI_TRANSLATION_ENABLED` — master switch (default `false`).
+- `AI_TRANSLATION_ENABLED` — master switch for translation drafts (default `false`).
+- `AI_SUMMARY_ENABLED` — master switch for editor excerpt suggestions
+  (default `false`); reuses the provider connection settings below with its
+  own endpoint `POST /api/admin/posts/{post_id}/ai-summary`.
 - `AI_TRANSLATION_API_URL` — remote API base URL (`https://host/v1`) or full
   endpoint URL; base URLs have the format's endpoint appended automatically
   (`/chat/completions`, `/responses`, or `/messages`) and must be `https://`
@@ -163,11 +166,12 @@ unset):
 - `AI_TRANSLATION_MAX_OUTPUT_TOKENS` — output cap sent as `max_tokens` (chat
   completions / Anthropic) or `max_output_tokens` (Responses); default `8192`,
   capped at `65536`.
-- `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for the draft endpoint
+- `RATE_LIMIT_AI_PER_MINUTE` — per-client limit for both AI endpoints
   (default `10`).
 - Frontend pairing: `NUXT_PUBLIC_AI_TRANSLATION_ENABLED=true` shows the
-  “生成 … AI 翻译草稿” action in the editor's Translations panel. The flag is
-  read at runtime and defaults off.
+  “生成 … AI 翻译草稿” action in the editor's Translations panel;
+  `NUXT_PUBLIC_AI_SUMMARY_ENABLED=true` shows the “AI 生成摘要” action next to
+  the excerpt field. Both flags are read at runtime and default off.
 
 ### Flow and human-review rule
 
@@ -201,7 +205,33 @@ HTTP/transport failure or invalid response → 502 with a safe message (upstream
 response bodies and keys are never returned or logged). Failed generations
 create no draft.
 
-Coverage: backend `tests/test_ai_translation.py` (parser, HTTP request/headers,
-credential non-leakage, config guards, draft/audit creation, validation and
-provider failures); frontend API/page tests cover hidden-when-off, confirmation
-cancel/accept, navigation to the new draft, and error display.
+### AI excerpt suggestions
+
+When `AI_SUMMARY_ENABLED=true` and the frontend flag is on, an editor can click
+**AI 生成摘要** next to the excerpt field:
+
+1. A confirmation dialog explains that the post title and content will be sent
+   to the configured model API. Unsaved edits are flushed through the normal
+   autosave gate first.
+2. `POST /api/admin/posts/{post_id}/ai-summary` calls the same configured
+   provider/format with a prompt requiring a strict JSON object
+   `{"excerpt": "..."}` in the post's language, at most 500 characters. No
+   database post or draft is created or modified by the endpoint.
+3. The suggestion is displayed in the editor; the post is only changed after
+   the admin clicks **应用摘要** (or discarded). The normal autosave/save flow
+   then persists the excerpt, so the model output stays human-reviewed.
+4. Every successful generation writes admin audit action
+   `ai_summary.generate` with post id, language, and model id (no API key,
+   prompt, or body text).
+
+Summary errors mirror translation errors (404 disabled, 503 unconfigured,
+422 empty/missing/oversized source, 502 provider failure/invalid response)
+and failed calls create no audit record. Both features share the provider
+settings and server-side rate limit.
+
+Coverage: backend `tests/test_ai_translation.py` (translation and summary
+parsers, HTTP request/headers, credential non-leakage, config guards,
+draft/audit creation, suggestion/audit without mutation, validation and
+provider failures); frontend API/page tests cover hidden-when-off,
+confirmation cancel/accept, suggestion apply/discard, navigation to the new
+draft, and error display.

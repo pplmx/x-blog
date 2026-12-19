@@ -14,6 +14,7 @@ import type {
 import {
 	createAdminPost,
 	createAITranslationDraft,
+	generateAISummary,
 	createPostPreviewLink,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -53,6 +54,9 @@ const { t, locale } = useLang();
 const { data: siteInfo } = await useSiteInfo();
 const aiTranslationEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).aiTranslationEnabled,
+);
+const aiSummaryEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).aiSummaryEnabled,
 );
 const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
@@ -153,6 +157,9 @@ const translationGroupKey = ref<string | null>(null);
 const translationBusy = ref(false);
 const aiTranslationPending = ref(false);
 const translationError = ref<string | null>(null);
+const aiSummaryBusy = ref(false);
+const aiSummarySuggestion = ref<string | null>(null);
+const aiSummaryError = ref<string | null>(null);
 const linkTranslationSlug = ref("");
 
 function translationLanguageLabel(language: string): string {
@@ -235,6 +242,53 @@ async function createTranslationAction() {
 	} finally {
 		translationBusy.value = false;
 	}
+}
+
+async function ensureSavedForAiSummary(): Promise<boolean> {
+	if (isDirty.value) {
+		await waitForAutosaveIdle();
+		if (isDirty.value) {
+			await runAutosave();
+		}
+		if (isDirty.value) return false;
+	}
+	return true;
+}
+
+async function generateAISummaryAction() {
+	const id = currentPostId.value;
+	if (!id || aiSummaryBusy.value || !aiSummaryEnabled) return;
+	if (typeof window !== "undefined" && typeof window.confirm === "function") {
+		if (!window.confirm(t("admin.postEdit.aiSummaryConfirm"))) return;
+	}
+	aiSummaryBusy.value = true;
+	aiSummaryError.value = null;
+	aiSummarySuggestion.value = null;
+	try {
+		if (!(await ensureSavedForAiSummary())) {
+			aiSummaryError.value = t("admin.postEdit.aiSummarySaveFirst");
+			return;
+		}
+		const result = await generateAISummary(id);
+		aiSummarySuggestion.value = result.excerpt;
+	} catch (err) {
+		aiSummaryError.value = apiErrorMessage(err, t("admin.postEdit.aiSummaryFailed"));
+	} finally {
+		aiSummaryBusy.value = false;
+	}
+}
+
+function applyAISummarySuggestion() {
+	const suggestion = aiSummarySuggestion.value;
+	if (!suggestion) return;
+	formData.value.excerpt = suggestion;
+	aiSummarySuggestion.value = null;
+	aiSummaryError.value = null;
+}
+
+function discardAISummarySuggestion() {
+	aiSummarySuggestion.value = null;
+	aiSummaryError.value = null;
 }
 
 async function createAITranslationAction() {
@@ -2142,13 +2196,34 @@ function handleFileInput(e: Event) {
 				</div>
 
 				<div>
-					<label
-						for="post-excerpt"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2"
-					>
-						<Icon icon="lucide:align-left" class="w-4 h-4 text-gray-400" />
-						{{ t("admin.postEdit.excerpt") }}
-					</label>
+					<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+						<label
+							for="post-excerpt"
+							class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"
+						>
+							<Icon icon="lucide:align-left" class="w-4 h-4 text-gray-400" />
+							{{ t("admin.postEdit.excerpt") }}
+						</label>
+						<button
+							v-if="aiSummaryEnabled && currentPostId"
+							type="button"
+							data-testid="generate-ai-summary"
+							class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-violet-900/40 dark:bg-violet-900/20 dark:text-violet-300 dark:hover:bg-violet-900/40 transition-colors"
+							:disabled="aiSummaryBusy"
+							@click="generateAISummaryAction"
+						>
+							<Icon
+								:icon="aiSummaryBusy ? 'lucide:loader-2' : 'lucide:sparkles'"
+								class="w-3.5 h-3.5"
+								:class="{ 'animate-spin': aiSummaryBusy }"
+							/>
+							{{
+								aiSummaryBusy
+									? t("admin.postEdit.aiSummaryGenerating")
+									: t("admin.postEdit.aiSummaryGenerate")
+							}}
+						</button>
+					</div>
 					<textarea
 						id="post-excerpt"
 						v-model="formData.excerpt"
@@ -2156,6 +2231,46 @@ function handleFileInput(e: Event) {
 						:placeholder="t('admin.postEdit.excerptPlaceholder')"
 						class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
 					/>
+					<div
+						v-if="aiSummarySuggestion"
+						data-testid="ai-summary-suggestion"
+						class="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900/40 dark:bg-violet-900/20"
+					>
+						<p class="text-xs font-medium text-violet-700 dark:text-violet-300">
+							{{ t("admin.postEdit.aiSummarySuggested") }}
+						</p>
+						<p
+							class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200"
+						>
+							{{ aiSummarySuggestion }}
+						</p>
+						<div class="mt-2 flex gap-2">
+							<button
+								type="button"
+								data-testid="apply-ai-summary"
+								class="inline-flex items-center rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-violet-700 transition-colors"
+								@click="applyAISummarySuggestion"
+							>
+								{{ t("admin.postEdit.aiSummaryApply") }}
+							</button>
+							<button
+								type="button"
+								data-testid="discard-ai-summary"
+								class="inline-flex items-center rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
+								@click="discardAISummarySuggestion"
+							>
+								{{ t("admin.postEdit.aiSummaryDiscard") }}
+							</button>
+						</div>
+					</div>
+					<p
+						v-if="aiSummaryError"
+						data-testid="ai-summary-error"
+						role="alert"
+						class="mt-2 text-xs text-red-600 dark:text-red-400"
+					>
+						{{ aiSummaryError }}
+					</p>
 				</div>
 			</div>
 

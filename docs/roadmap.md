@@ -86,7 +86,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   SPDX SBOM attestation，仍以 digest 部署。AI 辅助翻译以默认关闭的远程模型 API
   草稿端点落地（支持 OpenAI Chat Completions、OpenAI Responses API、
   Anthropic Messages API；显式确认、仅生成未发布草稿、API key 后端隔离、审计记录），
-  详见 [`translations.md`](translations.md)。
+  并补上复用同一 provider 配置、默认关闭的 AI 摘要建议（只返回编辑器建议，需管理员点击
+  应用并保存，不直接改库），详见 [`translations.md`](translations.md)。
 
 ## 明确暂不做
 

@@ -15,6 +15,7 @@ from app.config import settings
 from app.services import ai_translation as ai_service
 
 AI_DRAFT = "/api/admin/posts/{post_id}/translations/ai-draft"
+AI_SUMMARY = "/api/admin/posts/{post_id}/ai-summary"
 SOURCE_CONTENT = "# 你好\n\n这是**正文**，包含 `code` 与 https://example.com 。"
 
 
@@ -627,3 +628,287 @@ class TestEndpoint:
 
         all_posts = (await db_session.execute(select(models.Post))).scalars().all()
         assert [post.id for post in all_posts] == [source.id]
+
+
+def _provider_summary(excerpt: str = "Suggested summary") -> dict:
+    return {"choices": [{"message": {"content": json.dumps({"excerpt": excerpt}, ensure_ascii=False)}}]}
+
+
+class TestSummary:
+    def test_parses_fenced_json_and_truncates_excerpt(self):
+        long = _provider_summary("  " + "摘" * 600 + "  ")
+        long["choices"][0]["message"]["content"] = "```json\n" + long["choices"][0]["message"]["content"] + "\n```"
+        excerpt = ai_service.parse_summary_response(long)
+        assert len(excerpt) == ai_service.MAX_EXCERPT_LENGTH
+        assert excerpt == "摘" * 500
+
+    @pytest.mark.parametrize(
+        "api_format,response",
+        [
+            (
+                "responses",
+                {
+                    "output": [
+                        {
+                            "type": "message",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": json.dumps({"excerpt": "Responses summary"}),
+                                }
+                            ],
+                        }
+                    ]
+                },
+            ),
+            (
+                "anthropic-messages",
+                {"content": [{"type": "text", "text": json.dumps({"excerpt": "Anthropic summary"})}]},
+            ),
+        ],
+    )
+    def test_parses_responses_and_anthropic_shapes(self, api_format, response):
+        assert ai_service.parse_summary_response(response, api_format).endswith("summary")
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {},
+            {"choices": []},
+            {"choices": [{"message": {"content": "not json"}}]},
+            {"choices": [{"message": {"content": "[]"}}]},
+            {"choices": [{"message": {"content": json.dumps({"excerpt": ""})}}]},
+            {"choices": [{"message": {"content": json.dumps({"excerpt": 5})}}]},
+        ],
+    )
+    def test_rejects_malformed_summary_responses(self, response):
+        with pytest.raises(ai_service.AITranslationError) as exc:
+            ai_service.parse_summary_response(response)
+        assert exc.value.status_code == 502
+        assert "invalid response" in exc.value.detail
+
+    @pytest.mark.parametrize(
+        "api_format,expected_keys,response",
+        [
+            (
+                "chat-completions",
+                {"model", "messages", "temperature", "max_tokens"},
+                _provider_summary(),
+            ),
+            (
+                "responses",
+                {"model", "input", "max_output_tokens"},
+                {"output_text": json.dumps({"excerpt": "Responses summary"})},
+            ),
+            (
+                "anthropic-messages",
+                {"model", "max_tokens", "temperature", "system", "messages"},
+                {"content": [{"type": "text", "text": json.dumps({"excerpt": "Anthropic summary"})}]},
+            ),
+        ],
+    )
+    async def test_builds_provider_payloads_and_uses_summary_prompt(
+        self, db_session, monkeypatch, api_format, expected_keys, response
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_summary_enabled=True, ai_translation_api_format=api_format)
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout, received_format="chat-completions"):
+            calls.append(
+                {
+                    "url": url,
+                    "payload": payload,
+                    "api_key": api_key,
+                    "timeout": timeout,
+                    "format": received_format,
+                }
+            )
+            return response
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        excerpt = await ai_service.generate_summary_draft(source)
+        assert excerpt
+        assert len(calls) == 1
+        payload = calls[0]["payload"]
+        assert isinstance(payload, dict)
+        assert set(payload) == expected_keys
+        if api_format == "chat-completions":
+            messages = payload["messages"]
+            assert isinstance(messages, list)
+            assert messages[0]["content"] == ai_service._SUMMARY_SYSTEM_PROMPT
+            source_json = json.loads(messages[1]["content"])
+            assert source_json["language"].startswith("Simplified Chinese")
+            assert source_json["title"] == source.title
+            assert source_json["content"] == SOURCE_CONTENT
+            assert "excerpt" not in source_json
+        elif api_format == "responses":
+            assert payload["input"][0]["content"] == ai_service._SUMMARY_SYSTEM_PROMPT
+        else:
+            assert payload["system"] == ai_service._SUMMARY_SYSTEM_PROMPT
+            assert len(payload["messages"]) == 1
+            assert json.loads(payload["messages"][0]["content"])["title"] == source.title
+
+    async def test_endpoint_suggests_excerpt_without_mutating_or_creating_posts(
+        self, client, db_session, editor_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_summary_enabled=True)
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout):
+            calls.append(
+                {
+                    "url": url,
+                    "payload": payload,
+                    "api_key": api_key,
+                    "timeout": timeout,
+                }
+            )
+            return _provider_summary("  Suggested excerpt  ")
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        response = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=editor_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"excerpt": "Suggested excerpt"}
+
+        refreshed = (await db_session.execute(select(models.Post).where(models.Post.id == source.id))).scalars().one()
+        assert refreshed.title == source.title
+        assert refreshed.excerpt == "原始摘要"
+        assert refreshed.content == SOURCE_CONTENT
+        all_posts = (await db_session.execute(select(models.Post))).scalars().all()
+        assert [post.id for post in all_posts] == [source.id]
+
+        assert len(calls) == 1
+        assert calls[0]["api_key"] == "sk-test-secret"
+        payload = calls[0]["payload"]
+        assert isinstance(payload, dict)
+        assert payload["model"] == "test-model"
+        assert "sk-test-secret" not in json.dumps(payload, ensure_ascii=False)
+
+        audit = (
+            (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "ai_summary.generate")))
+            .scalars()
+            .one()
+        )
+        metadata = json.loads(audit.metadata_json)
+        assert metadata == {"post_id": source.id, "language": "zh", "model": "test-model"}
+        assert "sk-test-secret" not in audit.metadata_json
+
+    async def test_disabled_unauthenticated_and_missing_source_fail_before_provider(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_summary()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        monkeypatch.setattr(settings, "ai_summary_enabled", False)
+        disabled = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert disabled.status_code == 404
+        assert called is False
+
+        _configure(monkeypatch, ai_summary_enabled=True)
+        unauth = await client.post(AI_SUMMARY.format(post_id=source.id))
+        assert unauth.status_code == 401
+        assert called is False
+
+        missing = await client.post(
+            AI_SUMMARY.format(post_id=999_999),
+            headers=auth_headers,
+        )
+        assert missing.status_code == 422
+        assert "Source post not found" in missing.json()["error"]["message"]
+        assert called is False
+
+    async def test_requires_provider_config_and_validates_input(self, client, db_session, auth_headers, monkeypatch):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_summary_enabled=True, ai_translation_api_key=None)
+        called = False
+
+        def fake_post_json(*_args, **_kwargs):
+            nonlocal called
+            called = True
+            return _provider_summary()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        unconfigured = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert unconfigured.status_code == 503
+        assert "not configured" in unconfigured.json()["error"]["message"]
+        assert called is False
+
+        _configure(monkeypatch, ai_summary_enabled=True, ai_translation_max_input_chars=10)
+        too_long = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert too_long.status_code == 422
+        assert "input limit" in too_long.json()["error"]["message"]
+        assert called is False
+
+        _configure(monkeypatch, ai_summary_enabled=True)
+        empty = models.Post(
+            title="Empty",
+            slug="empty-summary",
+            language="en",
+            content="   ",
+            published=False,
+        )
+        db_session.add(empty)
+        await db_session.flush()
+        empty_response = await client.post(
+            AI_SUMMARY.format(post_id=empty.id),
+            headers=auth_headers,
+        )
+        assert empty_response.status_code == 422
+        assert "no content" in empty_response.json()["error"]["message"]
+        assert called is False
+
+    async def test_provider_failure_or_invalid_response_creates_no_audit(
+        self, client, db_session, auth_headers, monkeypatch
+    ):
+        source = await _add_source(db_session)
+        _configure(monkeypatch, ai_summary_enabled=True)
+
+        def fail(*_args, **_kwargs):
+            raise ai_service.AITranslationError("AI provider request failed", status_code=502)
+
+        monkeypatch.setattr(ai_service, "_post_json", fail)
+        failed = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert failed.status_code == 502
+        assert "request failed" in failed.json()["error"]["message"]
+
+        monkeypatch.setattr(
+            ai_service,
+            "_post_json",
+            lambda *_args, **_kwargs: {"choices": [{"message": {"content": "not json"}}]},
+        )
+        invalid = await client.post(
+            AI_SUMMARY.format(post_id=source.id),
+            headers=auth_headers,
+        )
+        assert invalid.status_code == 502
+        assert "invalid response" in invalid.json()["error"]["message"]
+
+        audits = (
+            (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "ai_summary.generate")))
+            .scalars()
+            .all()
+        )
+        assert audits == []

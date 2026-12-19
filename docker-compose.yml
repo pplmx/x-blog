@@ -70,6 +70,7 @@ services:
       WEBMENTION_OUTBOX_ENABLED: ${WEBMENTION_OUTBOX_ENABLED:-false}
       # Default-off AI translation drafts via a remote OpenAI-compatible API.
       AI_TRANSLATION_ENABLED: ${AI_TRANSLATION_ENABLED:-false}
+      AI_SUMMARY_ENABLED: ${AI_SUMMARY_ENABLED:-false}
       AI_TRANSLATION_API_URL: ${AI_TRANSLATION_API_URL:-https://api.openai.com/v1}
       AI_TRANSLATION_API_FORMAT: ${AI_TRANSLATION_API_FORMAT:-chat-completions}
       AI_TRANSLATION_API_KEY: ${AI_TRANSLATION_API_KEY:-}
@@ -214,6 +215,8 @@ services:
       NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED: ${NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED:-}
       # Pair with backend AI_TRANSLATION_ENABLED; shows the AI draft action in the post editor.
       NUXT_PUBLIC_AI_TRANSLATION_ENABLED: ${NUXT_PUBLIC_AI_TRANSLATION_ENABLED:-}
+      # Pair with backend AI_SUMMARY_ENABLED; shows the AI excerpt suggestion action.
+      NUXT_PUBLIC_AI_SUMMARY_ENABLED: ${NUXT_PUBLIC_AI_SUMMARY_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

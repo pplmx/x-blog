@@ -555,6 +555,12 @@ async def delete_user(
     )
 
 
+class AISummaryResponse(BaseModel):
+    """Suggested excerpt returned to the editor for human review (never auto-saved)."""
+
+    excerpt: str
+
+
 class AdminPostIdResponse(BaseModel):
     """The id and content language result of create/clone/update/import."""
 
@@ -1274,6 +1280,38 @@ async def admin_create_translation_draft(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": post.id, "language": post.language}
+
+
+@router.post("/posts/{post_id}/ai-summary", response_model=AISummaryResponse)
+@limiter.limit(f"{RATE_LIMIT_AI}/minute")
+async def admin_generate_ai_summary(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Suggest an excerpt through the configured remote API without modifying the post."""
+    if not settings.ai_summary_enabled:
+        raise HTTPException(status_code=404, detail="AI summary is disabled")
+    post = await posts_service.get_post(db, post_id)
+    if not post:
+        raise HTTPException(status_code=422, detail="Source post not found")
+    try:
+        excerpt = await ai_translation_service.generate_summary_draft(post)
+    except ai_translation_service.AITranslationError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail) from e
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_AI_SUMMARY_GENERATE,
+        f"post {post.slug} (#{post.id})",
+        {
+            "post_id": post.id,
+            "language": post.language,
+            "model": settings.ai_translation_model.strip(),
+        },
+    )
+    return {"excerpt": excerpt}
 
 
 @router.post(

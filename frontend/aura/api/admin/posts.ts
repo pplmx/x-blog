@@ -12,6 +12,8 @@ export type AdminPostDetail = Schema<"AdminPostDetail">;
 
 export type AdminPostTranslationItem = Schema<"AdminPostTranslationItem">;
 
+export type AdminAISummaryResponse = Schema<"AISummaryResponse">;
+
 type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
@@ -283,6 +285,14 @@ export function createAITranslationDraft(
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: language ? { language } : {},
+	});
+}
+
+/** Ask the configured remote model API for a human-reviewed excerpt suggestion. */
+export function generateAISummary(id: number): Promise<AdminAISummaryResponse> {
+	return command<AdminAISummaryResponse>(`/api/admin/posts/${id}/ai-summary`, {
+		method: "POST",
+		headers: adminAuthHeaders(),
 	});
 }
 

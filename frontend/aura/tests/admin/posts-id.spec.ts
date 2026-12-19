@@ -45,6 +45,7 @@ const {
 	mockFetchAdminSeries,
 	mockCreateAdminPost,
 	mockCreateAITranslationDraft,
+	mockGenerateAISummary,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
 	mockLinkPostTranslation,
@@ -71,6 +72,7 @@ const {
 	mockFetchAdminSeries: vi.fn(),
 	mockCreateAdminPost: vi.fn(),
 	mockCreateAITranslationDraft: vi.fn(),
+	mockGenerateAISummary: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
 	mockLinkPostTranslation: vi.fn(),
@@ -105,6 +107,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	useAdminPost: mockFetchAdminPost,
 	createAdminPost: mockCreateAdminPost,
 	createAITranslationDraft: mockCreateAITranslationDraft,
+	generateAISummary: mockGenerateAISummary,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
 	linkPostTranslation: mockLinkPostTranslation,
@@ -133,11 +136,15 @@ vi.mock("~~/api/admin/users", () => ({
 	useCurrentAdmin: mockCurrentAdmin,
 }));
 
-const runtimeFeatureFlags = vi.hoisted(() => ({ aiTranslationEnabled: "1" }));
+const runtimeFeatureFlags = vi.hoisted(() => ({
+	aiTranslationEnabled: "1",
+	aiSummaryEnabled: "1",
+}));
 vi.stubGlobal("useRuntimeConfig", () => ({
 	public: {
 		apiUrl: "http://localhost:18888",
 		aiTranslationEnabled: runtimeFeatureFlags.aiTranslationEnabled,
+		aiSummaryEnabled: runtimeFeatureFlags.aiSummaryEnabled,
 	},
 }));
 vi.stubGlobal("useHead", vi.fn());
@@ -255,6 +262,7 @@ function setupMocks() {
 	mockCreateAdminPost.mockResolvedValue({ id: 1 });
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
 	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
+	mockGenerateAISummary.mockResolvedValue({ excerpt: "AI suggested excerpt" });
 	mockLinkPostTranslation.mockResolvedValue({
 		translation_group_key: "group-key",
 		translations: [
@@ -612,6 +620,100 @@ describe("Admin Post Editor Page", () => {
 			await flushPromises();
 
 			expect(wrapper.text()).toContain("Translations must use different content languages");
+		});
+	});
+
+	describe("AI summary suggestion", () => {
+		beforeEach(() => {
+			setupRoute("1");
+			setupMocks();
+		});
+
+		it("shows a suggestion first and only applies it after explicit confirmation", async () => {
+			const confirmMock = vi.fn(() => true);
+			vi.stubGlobal("confirm", confirmMock);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const button = wrapper.find('[data-testid="generate-ai-summary"]');
+			expect(button.exists()).toBe(true);
+			await button.trigger("click");
+			await flushPromises();
+
+			expect(confirmMock).toHaveBeenCalledTimes(1);
+			expect(confirmMock.mock.calls[0]?.[0]).toContain("摘要建议");
+			expect(mockGenerateAISummary).toHaveBeenCalledWith(1);
+			expect(wrapper.find("#post-excerpt").element).toHaveProperty("value", "Existing excerpt");
+			const suggestion = wrapper.find('[data-testid="ai-summary-suggestion"]');
+			expect(suggestion.exists()).toBe(true);
+			expect(suggestion.text()).toContain("AI suggested excerpt");
+
+			await wrapper.find('[data-testid="apply-ai-summary"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find("#post-excerpt").element).toHaveProperty("value", "AI suggested excerpt");
+			expect(wrapper.find('[data-testid="ai-summary-suggestion"]').exists()).toBe(false);
+		});
+
+		it("discards a suggestion without changing the excerpt", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => true),
+			);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-summary"]').trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="discard-ai-summary"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find("#post-excerpt").element).toHaveProperty("value", "Existing excerpt");
+			expect(wrapper.find('[data-testid="ai-summary-suggestion"]').exists()).toBe(false);
+		});
+
+		it("does not call the AI endpoint when confirmation is cancelled", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => false),
+			);
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-summary"]').trigger("click");
+			await flushPromises();
+			expect(mockGenerateAISummary).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-testid="ai-summary-suggestion"]').exists()).toBe(false);
+		});
+
+		it("hides the AI summary action when the runtime flag is off", async () => {
+			runtimeFeatureFlags.aiSummaryEnabled = "";
+			try {
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				expect(wrapper.find('[data-testid="generate-ai-summary"]').exists()).toBe(false);
+			} finally {
+				runtimeFeatureFlags.aiSummaryEnabled = "1";
+			}
+		});
+
+		it("shows the backend error when AI summary generation fails", async () => {
+			vi.stubGlobal(
+				"confirm",
+				vi.fn(() => true),
+			);
+			mockGenerateAISummary.mockRejectedValueOnce({
+				data: { error: { message: "AI provider request failed" } },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="generate-ai-summary"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="ai-summary-error"]').text()).toContain(
+				"AI provider request failed",
+			);
+			expect(wrapper.find('[data-testid="ai-summary-suggestion"]').exists()).toBe(false);
 		});
 	});
 

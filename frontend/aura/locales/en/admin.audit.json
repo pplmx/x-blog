@@ -94,6 +94,9 @@
 			},
 			"ai_translation": {
 				"generate": "Generated AI translation draft"
+			},
+			"ai_summary": {
+				"generate": "Generated AI summary suggestion"
 			}
 		}
 	}

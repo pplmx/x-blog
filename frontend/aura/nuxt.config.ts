@@ -126,6 +126,8 @@ export default defineNuxtConfig({
 			webmentionOutboxEnabled: process.env.NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED || "",
 			// AI translation draft generation; pair with backend AI_TRANSLATION_ENABLED.
 			aiTranslationEnabled: process.env.NUXT_PUBLIC_AI_TRANSLATION_ENABLED || "",
+			// AI excerpt suggestion; pair with backend AI_SUMMARY_ENABLED.
+			aiSummaryEnabled: process.env.NUXT_PUBLIC_AI_SUMMARY_ENABLED || "",
 		},
 	},
 	// Nuxt 4's srcDir is app/, so the default composables scan looks in

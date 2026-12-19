@@ -43,6 +43,13 @@ _ENDPOINT_BY_FORMAT = {
     "anthropic-messages": "/messages",
 }
 
+_SUMMARY_SYSTEM_PROMPT = (
+    "You write concise excerpts for Markdown blog articles. Summarize the article's main "
+    "idea faithfully in its own language (Simplified Chinese for zh, English for en), in "
+    "plain text without Markdown formatting, no fabricated facts, and at most 500 characters. "
+    'Return ONLY one JSON object with string key "excerpt".'
+)
+
 _SYSTEM_PROMPT = (
     "You translate Markdown blog articles between Simplified Chinese and English. "
     "Preserve Markdown structure, headings, links, code blocks, inline code, lists, tables, "
@@ -183,6 +190,43 @@ def parse_provider_response(
     return _parse_draft_content(_extract_response_text(data, api_format))
 
 
+def _strip_code_fence(raw_content: str) -> str:
+    text = raw_content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def _parse_summary_content(raw_content: str) -> str:
+    text = _strip_code_fence(raw_content)
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError) as exc:
+        raise _invalid_response() from exc
+    if not isinstance(parsed, dict):
+        raise _invalid_response()
+    excerpt = parsed.get("excerpt")
+    if not isinstance(excerpt, str) or not excerpt.strip():
+        raise _invalid_response()
+    clean = excerpt.strip()[:MAX_EXCERPT_LENGTH].rstrip()
+    if not clean:
+        raise _invalid_response()
+    return clean
+
+
+def parse_summary_response(
+    data: object,
+    api_format: str = "chat-completions",
+) -> str:
+    """Extract and validate the assistant JSON excerpt from a provider response."""
+    return _parse_summary_content(_extract_response_text(data, api_format))
+
+
 def _request_headers(api_format: str, api_key: str) -> dict[str, str]:
     headers = {
         "Content-Type": "application/json",
@@ -273,14 +317,18 @@ def _normalize_api_url(api_url: str, api_format: str) -> str:
     return urlunsplit((scheme, parsed.netloc, path, parsed.query, ""))
 
 
-def _resolve_config() -> tuple[str, str, str, float, int, str, int]:
-    if not settings.ai_translation_enabled:
-        raise AITranslationError("AI translation is disabled", status_code=404)
+def _resolve_config(
+    *,
+    enabled: bool,
+    disabled_message: str,
+) -> tuple[str, str, str, float, int, str, int]:
+    if not enabled:
+        raise AITranslationError(disabled_message, status_code=404)
     api_url = (settings.ai_translation_api_url or "").strip()
     api_key = (settings.ai_translation_api_key or "").strip()
     model = (settings.ai_translation_model or "").strip()
     if not api_url or not api_key or not model:
-        raise AITranslationError("AI translation is not configured", status_code=503)
+        raise AITranslationError("AI provider is not configured", status_code=503)
     api_format = (settings.ai_translation_api_format or "").strip().lower()
     if api_format not in API_FORMATS:
         raise AITranslationError(
@@ -354,7 +402,10 @@ async def generate_translation_draft(
     target_language: str,
 ) -> AITranslationDraft:
     """Call the configured remote model API and return an unpublished draft payload."""
-    api_url, api_key, model, timeout, max_chars, api_format, max_output = _resolve_config()
+    api_url, api_key, model, timeout, max_chars, api_format, max_output = _resolve_config(
+        enabled=settings.ai_translation_enabled,
+        disabled_message="AI translation is disabled",
+    )
     if target_language not in SUPPORTED_CONTENT_LANGUAGES:
         raise AITranslationError("Unsupported target language", status_code=422)
     if target_language == post.language:
@@ -379,3 +430,40 @@ async def generate_translation_draft(
     else:
         data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
     return parse_provider_response(data, api_format)
+
+
+async def generate_summary_draft(post: models.Post) -> str:
+    """Call the configured remote model API and return an excerpt suggestion."""
+    api_url, api_key, model, timeout, max_chars, api_format, max_output = _resolve_config(
+        enabled=settings.ai_summary_enabled,
+        disabled_message="AI summary is disabled",
+    )
+    title = post.title or ""
+    content = post.content or ""
+    if not content.strip():
+        raise AITranslationError("Source post has no content to summarize", status_code=422)
+    if len(title) + len(content) > max_chars:
+        raise AITranslationError(
+            f"Post content exceeds the AI summary input limit ({max_chars} characters)",
+            status_code=422,
+        )
+    messages = [
+        {"role": "system", "content": _SUMMARY_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "language": _language_name(post.language),
+                    "title": post.title,
+                    "content": post.content,
+                },
+                ensure_ascii=False,
+            ),
+        },
+    ]
+    payload = build_request_payload(api_format, model, messages, max_output)
+    if api_format == "chat-completions":
+        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout)
+    else:
+        data = await asyncio.to_thread(_post_json, api_url, payload, api_key, timeout, api_format)
+    return parse_summary_response(data, api_format)

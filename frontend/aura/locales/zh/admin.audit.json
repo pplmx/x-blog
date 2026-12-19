@@ -94,6 +94,9 @@
 			},
 			"ai_translation": {
 				"generate": "生成了 AI 翻译草稿"
+			},
+			"ai_summary": {
+				"generate": "生成了 AI 摘要建议"
 			}
 		}
 	}
