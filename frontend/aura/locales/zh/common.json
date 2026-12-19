@@ -39,7 +39,8 @@
 			"forDevelopers": "为开发者打造",
 			"subscribeRss": "订阅",
 			"backToTop": "回到顶部",
-			"discussion": "最新讨论"
+			"discussion": "最新讨论",
+			"offline": "离线文章"
 		},
 		"action": {
 			"back": "返回",

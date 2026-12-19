@@ -1,0 +1,25 @@
+{
+	"offline": {
+		"seoTitle": "Offline articles — X-Blog",
+		"seoDesc": "Articles saved on this device for reading without a connection.",
+		"title": "Offline articles",
+		"subtitle": "Stored only in this browser on this device; no account required. Clearing browser data removes them.",
+		"summary": "Available offline: {available} / {total}",
+		"refresh": "Refresh status",
+		"supportedNotice": "This browser does not support offline caching (Service Worker and Cache Storage), so articles cannot be saved offline.",
+		"loading": "Checking offline cache…",
+		"empty": "No articles saved offline yet.",
+		"browse": "Browse articles",
+		"savedAt": "Saved {date}",
+		"available": "Offline",
+		"availableTitle": "Cached on this device and readable without a connection",
+		"unavailable": "Needs re-save",
+		"unavailableTitle": "This article is missing from local cache; reconnect and save it again",
+		"save": "Save offline",
+		"resave": "Save offline again",
+		"refreshing": "Refresh copy",
+		"saving": "Saving…",
+		"remove": "Remove offline copy",
+		"saveFailed": "Could not save offline. Check your connection and try again."
+	}
+}

@@ -457,6 +457,11 @@ onMounted(initTheme);
 							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
 							>{{ t("common.nav.about") }}</NuxtLink
 						>
+						<NuxtLink
+							to="/offline"
+							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+							>{{ t("common.footer.offline") }}</NuxtLink
+						>
 						<a
 							href="/rss/feed.xml"
 							type="application/rss+xml"

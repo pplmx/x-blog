@@ -1,0 +1,187 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { formatPostDate } from "~~/composables/apiDate";
+import {
+	type OfflinePost,
+	offlineSaveSupported,
+	useOfflinePosts,
+} from "~~/composables/useOfflinePosts";
+
+const { t, locale } = useLang();
+const { posts, isAvailable, isPending, refreshOfflineStatus, savePost, removePost } =
+	useOfflinePosts();
+
+useSeo(() => ({
+	title: t("offline.seoTitle"),
+	description: t("offline.seoDesc"),
+	path: "/offline",
+	// Device-local library: the SSR shell is always empty.
+	noindex: true,
+}));
+
+const loading = ref(true);
+const supported = ref(true);
+const actionError = ref<string | null>(null);
+const availableCount = computed(() => posts.value.filter((post) => isAvailable(post.slug)).length);
+
+onMounted(async () => {
+	supported.value = offlineSaveSupported();
+	await refreshOfflineStatus();
+	loading.value = false;
+});
+
+async function handleSave(post: OfflinePost) {
+	actionError.value = null;
+	const ok = await savePost({ slug: post.slug, title: post.title });
+	if (!ok) actionError.value = t("offline.saveFailed");
+}
+
+async function handleRemove(post: OfflinePost) {
+	actionError.value = null;
+	await removePost(post.slug);
+}
+
+async function refresh() {
+	actionError.value = null;
+	await refreshOfflineStatus();
+}
+</script>
+
+<template>
+	<div class="max-w-4xl mx-auto px-4 py-12">
+		<header class="mb-8 flex flex-wrap items-start justify-between gap-4">
+			<div>
+				<h1
+					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
+				>
+					{{ t("offline.title") }}
+				</h1>
+				<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ t("offline.subtitle") }}</p>
+				<p v-if="posts.length > 0" class="mt-2 text-sm text-gray-600 dark:text-gray-300">
+					{{ t("offline.summary", { available: availableCount, total: posts.length }) }}
+				</p>
+			</div>
+			<button
+				type="button"
+				data-testid="offline-refresh"
+				class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+				:disabled="loading"
+				@click="refresh"
+			>
+				<Icon icon="lucide:refresh-cw" class="w-4 h-4" />
+				{{ t("offline.refresh") }}
+			</button>
+		</header>
+
+		<p
+			v-if="!supported"
+			role="status"
+			data-testid="offline-unsupported"
+			class="mb-4 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
+		>
+			{{ t("offline.supportedNotice") }}
+		</p>
+		<p
+			v-if="actionError"
+			role="alert"
+			data-testid="offline-action-error"
+			class="mb-4 rounded-xl bg-red-50 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+		>
+			{{ actionError }}
+		</p>
+
+		<div v-if="loading" role="status" class="py-16 text-center text-gray-500 dark:text-gray-400">
+			<Icon icon="lucide:loader-2" class="w-8 h-8 mx-auto mb-3 animate-spin text-gray-300" />
+			<p>{{ t("offline.loading") }}</p>
+		</div>
+		<div
+			v-else-if="posts.length === 0"
+			data-testid="offline-empty"
+			class="text-center py-16 text-gray-500 dark:text-gray-400"
+		>
+			<Icon icon="lucide:download" class="w-12 h-12 mx-auto mb-4 text-gray-300" />
+			<p class="text-lg mb-4">{{ t("offline.empty") }}</p>
+			<NuxtLink
+				to="/"
+				class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors"
+			>
+				<Icon icon="lucide:arrow-left" class="w-4 h-4" />
+				{{ t("offline.browse") }}
+			</NuxtLink>
+		</div>
+		<ul v-else class="space-y-4">
+			<li
+				v-for="post in posts"
+				:key="post.slug"
+				data-testid="offline-card"
+				class="rounded-2xl border border-gray-100 dark:border-gray-800 p-4 flex flex-wrap items-start justify-between gap-4"
+			>
+				<div class="min-w-0 flex-1">
+					<!-- Plain anchor (not NuxtLink): a client-side route change would
+               fetch /api JSON, which is never cached; a full document
+               navigation lets the service worker serve the cached post HTML. -->
+					<a
+						:href="post.path"
+						class="text-lg font-bold text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					>
+						{{ post.title }}
+					</a>
+					<div
+						class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400"
+					>
+						<span>{{ t("offline.savedAt", { date: formatPostDate(post.saved_at, locale) }) }}</span>
+						<span
+							v-if="isAvailable(post.slug)"
+							:title="t('offline.availableTitle')"
+							class="inline-flex items-center gap-1 rounded-full bg-sky-100 dark:bg-sky-900/40 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-300"
+						>
+							<Icon icon="lucide:wifi-off" class="w-3 h-3" />
+							{{ t("offline.available") }}
+						</span>
+						<span
+							v-else
+							:title="t('offline.unavailableTitle')"
+							class="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300"
+						>
+							{{ t("offline.unavailable") }}
+						</span>
+					</div>
+				</div>
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						:data-testid="`offline-save-${post.slug}`"
+						:disabled="!supported || isPending(post.slug)"
+						:aria-busy="isPending(post.slug) ? 'true' : 'false'"
+						class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-sky-50 dark:hover:bg-sky-900/20 hover:text-sky-600 dark:hover:text-sky-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+						@click="handleSave(post)"
+					>
+						<Icon
+							:icon="isPending(post.slug) ? 'lucide:loader-2' : 'lucide:refresh-cw'"
+							class="w-4 h-4"
+							:class="{ 'animate-spin': isPending(post.slug) }"
+						/>
+						{{
+							isPending(post.slug)
+								? t("offline.saving")
+								: isAvailable(post.slug)
+									? t("offline.refreshing")
+									: t("offline.resave")
+						}}
+					</button>
+					<button
+						type="button"
+						:data-testid="`offline-remove-${post.slug}`"
+						:title="t('offline.remove')"
+						:aria-label="t('offline.remove')"
+						:disabled="isPending(post.slug)"
+						class="inline-flex items-center justify-center p-2 rounded-xl text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+						@click="handleRemove(post)"
+					>
+						<Icon icon="lucide:trash-2" class="w-4 h-4" />
+					</button>
+				</div>
+			</li>
+		</ul>
+	</div>
+</template>

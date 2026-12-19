@@ -147,6 +147,16 @@
 			"done": "Check your inbox to confirm your subscription.",
 			"error": "Couldn't subscribe right now. Please try again.",
 			"digestWeekly": "Send me one weekly summary instead of an email per post"
+		},
+		"offlineSave": {
+			"save": "Save offline",
+			"saving": "Saving offline…",
+			"saved": "Offline ready",
+			"resave": "Save offline again",
+			"savedTitle": "Saved on this device for offline reading; click to remove the offline copy",
+			"resaveTitle": "Offline copy is unavailable; click to save it again",
+			"saveTitle": "Save an offline copy of this article on this device",
+			"failed": "Could not save offline. Check your connection or try again."
 		}
 	}
 }

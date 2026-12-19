@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
+import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
@@ -1135,6 +1136,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					:class="{ 'opacity-60': pending }"
 				>
 					<BookmarkButton :post-id="post.id" :post="post" variant="full" :disabled="pending" />
+					<OfflineSaveButton :slug="post.slug" :title="post.title" :disabled="pending" />
 					<span class="w-px h-6 bg-gray-200 dark:bg-gray-700" />
 					<!-- Like: a signed-in reader's like is a durable cloud
                row and the button is a real toggle (second click un-likes and
@@ -1142,6 +1144,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
                client-deduped POST /like (disabled once liked, no unlike). -->
 					<button
 						type="button"
+						data-testid="like-button"
 						:disabled="likeLoading || (!isAuthenticated && likedThisPost) || pending"
 						:title="likedThisPost ? t('post.liked') : t('post.likes')"
 						:aria-pressed="likedThisPost ? 'true' : 'false'"

@@ -765,14 +765,14 @@ describe("Post Detail Page", () => {
 	describe("Like button", () => {
 		it("renders the like button", async () => {
 			const wrapper = await mountPostPage();
-			const button = wrapper.find('button[type="button"]');
+			const button = wrapper.find('[data-testid="like-button"]');
 			expect(button.exists()).toBe(true);
 			expect(button.text()).toContain("56");
 		});
 
 		it("exposes the like toggle state via aria-pressed ", async () => {
 			const wrapper = await mountPostPage();
-			const button = wrapper.find("[aria-pressed]");
+			const button = wrapper.find('[data-testid="like-button"]');
 			expect(button.exists()).toBe(true);
 			// Not liked yet -> pressed=false
 			expect(button.attributes("aria-pressed")).toBe("false");
@@ -852,7 +852,7 @@ describe("Post Detail Page", () => {
 			await flushPromises();
 
 			// Click the like button — usePostLike should throw and trigger the catch block
-			await wrapper.find('button[type="button"]').trigger("click");
+			await wrapper.find('[data-testid="like-button"]').trigger("click");
 			await flushPromises();
 
 			expect(wrapper.text()).toContain("点赞失败，请稍后重试。");
@@ -860,7 +860,7 @@ describe("Post Detail Page", () => {
 			// regression: a failed like must roll the optimistic marker
 			// back so the button is re-enabled (not permanently disabled/pre-filled)
 			// and retry works.
-			const likeBtn = wrapper.find('button[type="button"]');
+			const likeBtn = wrapper.find('[data-testid="like-button"]');
 			expect(likeBtn.attributes("disabled")).toBeUndefined();
 			expect(likeBtn.attributes("aria-pressed")).toBe("false");
 			expect(localStorage.getItem("x_blog_liked_posts") || "[]").not.toContain(`"${mockPost.id}"`);
@@ -929,7 +929,7 @@ describe("Post Detail Page", () => {
 			});
 			await flushPromises();
 
-			await wrapper.find('button[type="button"]').trigger("click");
+			await wrapper.find('[data-testid="like-button"]').trigger("click");
 			await flushPromises();
 			expect(wrapper.text()).toContain("点赞失败，请稍后重试。");
 
@@ -1028,7 +1028,7 @@ describe("Post Detail Page", () => {
 				const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
 
 				// Fail a like so the 5s auto-dismiss timer is armed.
-				await wrapper.find('button[type="button"]').trigger("click");
+				await wrapper.find('[data-testid="like-button"]').trigger("click");
 				await flushPromises();
 				expect(wrapper.text()).toContain("点赞失败，请稍后重试。");
 
@@ -1116,7 +1116,7 @@ describe("Post Detail Page", () => {
 
 			expect(wrapper.text()).toContain("56");
 
-			await wrapper.find('button[type="button"]').trigger("click");
+			await wrapper.find('[data-testid="like-button"]').trigger("click");
 			await flushPromises();
 
 			expect(wrapper.text()).toContain("57");
@@ -2306,7 +2306,7 @@ describe("Post Detail Page", () => {
 			const wrapper = await mountWithDataRef(postData);
 
 			// Like A.
-			await wrapper.find('button[type="button"]').trigger("click");
+			await wrapper.find('[data-testid="like-button"]').trigger("click");
 			await flushPromises();
 
 			// Reader SPA-navigates to B before the like resolves.
@@ -2346,7 +2346,7 @@ describe("Post Detail Page", () => {
 			const wrapper = await mountWithDataRef(postData);
 
 			// Like A — hangs.
-			await wrapper.find('button[type="button"]').trigger("click");
+			await wrapper.find('[data-testid="like-button"]').trigger("click");
 			await flushPromises();
 
 			// Reader navigates to B while A's like is still in flight.

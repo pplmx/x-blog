@@ -1,0 +1,73 @@
+# Offline reading and PWA caches
+
+X-Blog's offline reading is a pure client-side PWA experience: no server
+synchronization, no account required for explicit saves. The authoritative
+implementation is `frontend/aura/public/sw.js`; UI lives in
+`/bookmarks` (bookmarked posts + offline full-text search), the article action
+bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
+
+## Caches
+
+| Cache                    | Owner                        | Max entries | Population                                                                                     |
+| ------------------------ | ---------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| `xblog-offline-v1`       | Service worker runtime cache | 60          | Every successful cacheable same-origin GET while online (network-first, offline fallback only) |
+| `xblog-bookmarks-v1`     | Signed-in bookmarks          | 200         | Proactively warmed from `/bookmarks`; pruned on unbookmark; feeds offline full-text search     |
+| `xblog-offline-posts-v1` | Explicit offline saves       | 200         | Per-post `离线保存` action on any article (guest or signed-in); independent of bookmarks       |
+
+- Each cached post stores its rendered HTML document plus referenced
+  cacheable same-origin assets (`/_nuxt` chunks, stylesheets, images).
+- Caches are bounded; the oldest entries are evicted when a cap is exceeded.
+- `/api/*`, `/admin*`, `/preview*`, `/rss/*`, `/feed.xml`, `/sitemap.xml`,
+  cross-origin URLs and non-GET requests are never cached.
+- While online the fetch handler is network-first, so cached copies are only
+  used as an offline fallback. Fallback lookup order is runtime cache →
+  bookmarks cache → explicit offline-posts cache.
+- Explicit offline saves only accept `/posts/...` paths (validated again in the
+  service worker on every message).
+
+## Message protocol and acks
+
+`useOfflinePosts` and `useOfflineBookmarks` talk to the service worker through
+`postMessage`; requests that need a result transfer a `MessageChannel` port and
+wait for the worker to reply `{ ok, cached, failed }` / `{ ok, removed }`
+(20s timeout) instead of guessing completion with timers.
+
+- `offline-save-posts` / `offline-remove-posts`: explicit offline library.
+- `offline-precache` / `offline-unbookmark`: bookmark cache (pre-existing).
+
+Explicit save metadata (slug, title, path, saved timestamp) lives in
+`localStorage` under `xblog_offline_posts_v1`; the rendered content lives in
+Cache Storage. Clearing browser data removes both. Removing an entry deletes
+its metadata and cached post document from the explicit cache; shared hashed
+`/_nuxt` assets stay until bounded eviction because they may serve other cached
+posts.
+
+## Failure and UX rules
+
+- Saving requires network access to fetch the document; failure or offline
+  save shows a localized inline error and leaves the post unsaved.
+- `/offline` lists locally saved posts, distinguishes `已离线` from
+  `需要重新保存` (metadata present but cache document missing/evicted), and
+  offers refresh, re-save, remove and synthetic refresh-status actions. On
+  browsers without Service Worker/Cache Storage it shows an unsupported notice
+  and disables save actions.
+- `/bookmarks` automatically warms saved posts for signed-in readers and
+  continues to offer offline full-text search over `xblog-bookmarks-v1`.
+- Offline navigation must be a full document navigation (SW fallback serves the
+  cached HTML); API JSON is intentionally never cached, so client-side SPA data
+  fetches are not available offline. The offline management page hydrates its
+  list from `localStorage` and the explicit cache on mount.
+
+## Verification
+
+- `frontend/aura/tests/sw.spec.ts` drives `public/sw.js` in a fake worker scope:
+  bounded caches, path guards, message acks, cache order and routing.
+- `tests/composables/useOfflinePosts.spec.ts`,
+  `tests/components/OfflineSaveButton.spec.ts` and
+  `tests/pages/offline.spec.ts` cover metadata filtering, timeouts, save/remove
+  flows, resave states and UI failure feedback.
+- `tests/sw.spec.ts` / `tests/composables/useOfflineBookmarks.spec.ts` cover the
+  bookmark cache and existing offline search/draft slices.
+- E2E: `e2e/offline-reading.spec.ts`, `e2e/pwa-bookmarks-offline.spec.ts` and
+  `e2e/offline-saved-posts.spec.ts` run against the production preview build
+  and the real service worker, including offline reload/reopen and removal.

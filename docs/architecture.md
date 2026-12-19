@@ -9,7 +9,7 @@ X-Blog is a two-app monorepo. Entry point: [README.md](../README.md); doc map:
 ## System shape
 
 - **Frontend (`frontend/aura`, Aura)** — Nuxt 4 + Vue SSR, same-origin `/api`
-  proxy, PWA service worker + offline bookmarks, bilingual UI, reader/admin
+  proxy, PWA service worker + offline bookmarks/explicit offline posts, bilingual UI, reader/admin
   surfaces, generated OpenAPI types.
 - **Backend (`backend/nova`, Nova)** — FastAPI + SQLAlchemy 2 async API with
   router/service/repository layers, Alembic migrations, optional
@@ -26,7 +26,8 @@ X-Blog is a two-app monorepo. Entry point: [README.md](../README.md); doc map:
 - **Contracts** — Security in [security.md](./security.md); backup in
   [backup.md](./backup.md); Markdown in
   [markdown-frontmatter.md](./markdown-frontmatter.md); translation in
-  [translations.md](./translations.md).
+  [translations.md](./translations.md); offline behavior in
+  [offline.md](./offline.md).
 
 ## Project structure
 

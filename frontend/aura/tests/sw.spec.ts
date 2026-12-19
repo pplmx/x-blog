@@ -382,3 +382,129 @@ describe("service worker bookmarks offline cache (PWA slice)", () => {
 		await expect(served).resolves.toBe(cacheStore.get(postUrl));
 	});
 });
+
+describe("service worker explicit offline posts cache", () => {
+	const origin = "https://blog.example.com";
+	const location = { origin };
+	const cacheStore = new Map<string, unknown>();
+	const caches = {
+		open: vi.fn(async () => ({
+			put: vi.fn(async (url: string, resp: unknown) => cacheStore.set(url, resp)),
+			keys: vi.fn(async () => Array.from(cacheStore.keys()).map((url) => ({ url }))),
+			delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+		})),
+		keys: vi.fn(async () => []),
+		delete: vi.fn(async () => true),
+		match: vi.fn(async (req: unknown) => cacheStore.get((req as Request).url)),
+	};
+
+	function okResponse() {
+		return { ok: true, clone: () => okResponse() } as unknown as Response;
+	}
+	function postHtml(assetUrl: string) {
+		const body = `<html><head><script src="${assetUrl}"></script></head><body>hi</body></html>`;
+		return {
+			ok: true,
+			clone: () => postHtml(assetUrl),
+			text: async () => body,
+		} as unknown as Response;
+	}
+	function request(url: string, method = "GET") {
+		return { method, url, mode: "navigate" } as unknown as Request;
+	}
+	async function driveMessageWithPort(
+		handlers: Record<string, EventHandler>,
+		data: unknown,
+	): Promise<unknown> {
+		const waits: Promise<unknown>[] = [];
+		const replies: unknown[] = [];
+		const port = { postMessage: vi.fn((payload: unknown) => replies.push(payload)) };
+		handlers.message?.({
+			data,
+			ports: [port],
+			waitUntil: (p: Promise<unknown>) => waits.push(p),
+		});
+		await Promise.all(waits);
+		return replies.at(-1);
+	}
+
+	beforeEach(() => {
+		cacheStore.clear();
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("caches an explicit offline post document and assets in its own cache with an ack", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const postUrl = `${origin}/posts/hello`;
+		const assetUrl = `${origin}/_nuxt/chunk.js`;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((url: string) =>
+				url === postUrl ? Promise.resolve(postHtml(assetUrl)) : Promise.resolve(okResponse()),
+			),
+		);
+		const ack = await driveMessageWithPort(handlers, {
+			type: "offline-save-posts",
+			posts: ["/posts/hello"],
+		});
+		expect(ack).toEqual({ ok: true, cached: ["/posts/hello"], failed: [] });
+		expect(caches.open).toHaveBeenCalledWith("xblog-offline-posts-v1");
+		expect(cacheStore.has(postUrl)).toBe(true);
+		expect(cacheStore.has(assetUrl)).toBe(true);
+	});
+
+	it("rejects non-post and sensitive paths for explicit offline saves", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const fetchMock = vi.fn().mockResolvedValue(okResponse());
+		vi.stubGlobal("fetch", fetchMock);
+		const ack = await driveMessageWithPort(handlers, {
+			type: "offline-save-posts",
+			posts: [
+				"/about",
+				"/admin/posts",
+				"/api/reader/me",
+				"/preview/secret",
+				"/rss/feed.xml",
+				`${origin}/sitemap.xml`,
+				"https://evil.example.com/posts/x",
+			],
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(ack).toMatchObject({ ok: true, cached: [] });
+		expect((ack as { failed: unknown[] }).failed).toHaveLength(7);
+		expect(cacheStore.size).toBe(0);
+	});
+
+	it("removes an explicit offline post and acks the removed path", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const postUrl = `${origin}/posts/hello`;
+		await (await caches.open()).put(postUrl, okResponse());
+		const ack = await driveMessageWithPort(handlers, {
+			type: "offline-remove-posts",
+			posts: ["/posts/hello"],
+		});
+		expect(ack).toEqual({ ok: true, removed: ["/posts/hello"] });
+		expect(cacheStore.has(postUrl)).toBe(false);
+	});
+
+	it("offline: serves a post from the explicit offline cache when runtime/bookmarks miss", async () => {
+		const match = vi.fn(async (_req: unknown, options?: { cacheName?: string }) =>
+			options?.cacheName === "xblog-offline-posts-v1" ? okResponse() : undefined,
+		);
+		const { handlers } = loadServiceWorker({ caches: { ...caches, match }, location });
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let served: Promise<unknown> | undefined;
+		handlers.fetch?.({
+			request: request(`${origin}/posts/hello`),
+			respondWith: (p: Promise<unknown>) => (served = p),
+		});
+		await expect(served).resolves.toBeDefined();
+		expect(match).toHaveBeenCalledWith(expect.anything(), { cacheName: "xblog-offline-v1" });
+		expect(match).toHaveBeenCalledWith(expect.anything(), { cacheName: "xblog-bookmarks-v1" });
+		expect(match).toHaveBeenCalledWith(expect.anything(), {
+			cacheName: "xblog-offline-posts-v1",
+		});
+	});
+});

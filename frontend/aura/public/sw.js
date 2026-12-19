@@ -20,6 +20,10 @@
  *     (post document + its assets), so a bookmarked post reads offline even if
  *     it was never visited; unsaving a post prunes it. Only cacheable public
  *     post paths are ever stored — admin/API/feed remain excluded.
+ *   - "message" (explicit offline posts): readers can save any post for offline
+ *     reading into a separate device-local cache without bookmarking it. Jobs
+ *     that carry a MessagePort reply with an { ok, cached/failed/removed } ack
+ *     so callers do not guess completion with timers.
  *
  * Kept dependency-free and self-contained (classic service workers cannot use
  * ES module import/export). The pure helpers here are exercised in vitest via
@@ -42,6 +46,14 @@ const OFFLINE_CACHE_MAX = 60;
  */
 const BOOKMARKS_CACHE_NAME = "xblog-bookmarks-v1";
 const BOOKMARKS_CACHE_MAX = 200;
+
+/**
+ * Explicitly saved offline posts (independent of bookmarks, available to
+ * guests too). Kept separate so un-saving a bookmark never drops an explicitly
+ * saved offline copy, and vice versa. Bounded like the other caches.
+ */
+const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
+const OFFLINE_POSTS_CACHE_MAX = 200;
 
 /** Parse the notification payload; malformed/empty payloads degrade to {}. */
 function parsePushPayload(raw) {
@@ -134,7 +146,8 @@ async function fetchWithOfflineFallback(event) {
 			// post the reader never visited.
 			const cached =
 				(await self.caches.match(request, { cacheName: OFFLINE_CACHE_NAME })) ??
-				(await self.caches.match(request, { cacheName: BOOKMARKS_CACHE_NAME }));
+				(await self.caches.match(request, { cacheName: BOOKMARKS_CACHE_NAME })) ??
+				(await self.caches.match(request, { cacheName: OFFLINE_POSTS_CACHE_NAME }));
 			if (cached) return cached;
 		}
 		// Nothing cached and offline: let the browser surface its usual error.
@@ -166,13 +179,13 @@ function toSafeCacheUrl(raw, baseUrl) {
 	return url;
 }
 
-/** Store one response in the bounded bookmarks cache, evicting oldest past cap. */
-async function cacheInBookmarks(url, response) {
+/** Store one response in a bounded cache, evicting the oldest entry past cap. */
+async function putBounded(cache, maxEntries, url, response) {
 	if (!response?.ok) return;
-	const cache = await self.caches.open(BOOKMARKS_CACHE_NAME);
-	await cache.put(url.href, response.clone());
+	const key = typeof url === "string" ? url : url.href;
+	await cache.put(key, response.clone());
 	const keys = await cache.keys();
-	if (keys.length > BOOKMARKS_CACHE_MAX) {
+	if (keys.length > maxEntries) {
 		await cache.delete(keys[0].url);
 	}
 }
@@ -184,20 +197,27 @@ async function cacheInBookmarks(url, response) {
  * was never visited fully renderable offline, not just a bare HTML shell.
  * Best-effort: any fetch failure (offline, 404) just skips that item.
  */
-async function precacheBookmarkPost(path) {
+async function precachePost(path, cacheName, maxEntries, { postsOnly = false } = {}) {
 	const url = toSafeCacheUrl(path, self.location.origin);
-	if (!url) return;
+	if (!url) return false;
+	if (postsOnly && !url.pathname.startsWith("/posts/")) return false;
 	let resp;
 	try {
 		resp = await fetch(url.href, { credentials: "same-origin" });
 	} catch {
-		return; // offline right now — nothing to precache
+		return false; // offline right now — nothing to precache
 	}
-	if (!resp?.ok) return;
+	if (!resp?.ok) return false;
+	let cache;
+	try {
+		cache = await self.caches.open(cacheName);
+	} catch {
+		return false;
+	}
 
 	// Store the document first so the post itself is available even if the
 	// asset pass below is interrupted.
-	await cacheInBookmarks(url, resp.clone());
+	await putBounded(cache, maxEntries, url, resp.clone());
 
 	// Cache the assets the rendered document references. Read the body
 	// separately so the response above is never consumed by the asset pass.
@@ -205,7 +225,7 @@ async function precacheBookmarkPost(path) {
 	try {
 		text = await resp.clone().text();
 	} catch {
-		return;
+		return true;
 	}
 	const seen = new Set();
 	const assetCandidates = [];
@@ -224,12 +244,13 @@ async function precacheBookmarkPost(path) {
 		assetCandidates.map(async (assetUrl) => {
 			try {
 				const assetResp = await fetch(assetUrl.href, { credentials: "same-origin" });
-				if (assetResp?.ok) await cacheInBookmarks(assetUrl, assetResp);
+				if (assetResp?.ok) await putBounded(cache, maxEntries, assetUrl, assetResp);
 			} catch {
 				/* skip un-fetchable asset */
 			}
 		}),
 	);
+	return true;
 }
 
 /**
@@ -237,18 +258,33 @@ async function precacheBookmarkPost(path) {
  * the network when a reader has a large library; the cache write is what
  * matters, so walls of parallel fetches would only add churn.
  */
-async function precacheBookmarks(paths) {
-	if (!Array.isArray(paths)) return;
+async function precachePostList(paths, cacheName, maxEntries, options) {
+	const result = { cached: [], failed: [] };
+	if (!Array.isArray(paths)) return result;
 	for (const path of paths) {
-		await precacheBookmarkPost(path);
+		const ok = await precachePost(path, cacheName, maxEntries, options);
+		if (ok) result.cached.push(path);
+		else result.failed.push(path);
 	}
+	return result;
+}
+
+async function precacheBookmarks(paths) {
+	return precachePostList(paths, BOOKMARKS_CACHE_NAME, BOOKMARKS_CACHE_MAX);
+}
+
+async function saveOfflinePosts(paths) {
+	return precachePostList(paths, OFFLINE_POSTS_CACHE_NAME, OFFLINE_POSTS_CACHE_MAX, {
+		postsOnly: true,
+	});
 }
 
 /** Remove the un-bookmarked post paths (and their cached assets) from the
  *  bookmarks cache so a saved set never lingers after a reader unsaves it. */
-async function unbookmarkPosts(paths) {
-	if (!Array.isArray(paths)) return;
-	const cache = await self.caches.open(BOOKMARKS_CACHE_NAME);
+async function removePostsFromCache(paths, cacheName) {
+	const removed = [];
+	if (!Array.isArray(paths)) return removed;
+	const cache = await self.caches.open(cacheName);
 	const keys = await cache.keys();
 	// Build the set of absolute URLs we should drop.
 	const drop = new Set();
@@ -261,7 +297,38 @@ async function unbookmarkPosts(paths) {
 	// documents here; shared /_nuxt chunks are harmless to keep (they're also
 	// needed by other cached posts), and bounded by the cache cap.
 	for (const key of keys) {
-		if (drop.has(key.url)) await cache.delete(key.url);
+		if (drop.has(key.url)) {
+			await cache.delete(key.url);
+			removed.push(new URL(key.url).pathname);
+		}
+	}
+	return removed;
+}
+
+async function unbookmarkPosts(paths) {
+	return removePostsFromCache(paths, BOOKMARKS_CACHE_NAME);
+}
+
+async function removeOfflinePosts(paths) {
+	return removePostsFromCache(paths, OFFLINE_POSTS_CACHE_NAME);
+}
+
+/** Reply on the transferred MessagePort when the caller supplied one. */
+function ackMessage(event, payload) {
+	const port = event?.ports && event.ports[0];
+	if (!port || typeof port.postMessage !== "function") return;
+	try {
+		port.postMessage(payload);
+	} catch {
+		/* client navigated away */
+	}
+}
+
+async function runOfflineTask(event, task) {
+	try {
+		ackMessage(event, { ok: true, ...(await task()) });
+	} catch {
+		ackMessage(event, { ok: false });
 	}
 }
 
@@ -269,14 +336,25 @@ async function unbookmarkPosts(paths) {
  * Handle a page → SW message.
  *  - { type: "offline-precache",  posts: string[] } — cache each saved post.
  *  - { type: "offline-unbookmark", posts: string[] } — drop unsaved posts.
+ *  - { type: "offline-save-posts", posts: string[] } — cache explicit offline posts.
+ *  - { type: "offline-remove-posts", posts: string[] } — drop explicit offline posts.
+ * All tasks ack on event.ports[0] when the sender transfers a MessagePort.
  */
 function handleMessage(event) {
 	const data = event?.data;
 	if (!data || typeof data !== "object") return;
 	if (data.type === "offline-precache") {
-		event.waitUntil(precacheBookmarks(data.posts));
+		event.waitUntil(runOfflineTask(event, () => precacheBookmarks(data.posts)));
 	} else if (data.type === "offline-unbookmark") {
-		event.waitUntil(unbookmarkPosts(data.posts));
+		event.waitUntil(
+			runOfflineTask(event, async () => ({ removed: await unbookmarkPosts(data.posts) })),
+		);
+	} else if (data.type === "offline-save-posts") {
+		event.waitUntil(runOfflineTask(event, () => saveOfflinePosts(data.posts)));
+	} else if (data.type === "offline-remove-posts") {
+		event.waitUntil(
+			runOfflineTask(event, async () => ({ removed: await removeOfflinePosts(data.posts) })),
+		);
 	}
 }
 
@@ -295,7 +373,11 @@ if (typeof self !== "undefined") {
 				if (!names) return;
 				await Promise.all(
 					names
-						.filter((n) => n.startsWith("xblog-bookmarks-") && n !== BOOKMARKS_CACHE_NAME)
+						.filter(
+							(n) =>
+								(n.startsWith("xblog-bookmarks-") && n !== BOOKMARKS_CACHE_NAME) ||
+								(n.startsWith("xblog-offline-posts-") && n !== OFFLINE_POSTS_CACHE_NAME),
+						)
 						.map((n) => self.caches.delete(n)),
 				);
 			})(),

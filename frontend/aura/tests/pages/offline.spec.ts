@@ -1,0 +1,188 @@
+/** /offline management page tests: local list, cache states, save/remove actions and empty/unsupported states. */
+
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import OfflinePage from "~/pages/offline.vue";
+import { OFFLINE_POSTS_STORAGE_KEY, useOfflinePosts } from "~~/composables/useOfflinePosts";
+
+interface FakePort {
+	onmessage: ((event: { data: unknown }) => void) | null;
+	close: () => void;
+}
+let lastPort: FakePort | undefined;
+class FakeMessageChannel {
+	port1: FakePort;
+	port2 = {};
+	constructor() {
+		this.port1 = { onmessage: null, close: vi.fn() };
+		lastPort = this.port1;
+	}
+}
+
+const stubs = {
+	Icon: {
+		props: ["icon"],
+		template: '<svg class="icon-stub" :data-icon="icon"></svg>',
+	},
+	NuxtLink: {
+		props: ["to"],
+		template: '<a :href="to"><slot /></a>',
+	},
+};
+
+vi.stubGlobal("useHead", vi.fn());
+vi.stubGlobal("definePageMeta", vi.fn());
+vi.mock("~~/composables/useSeo", () => ({
+	useSeo: vi.fn(),
+}));
+
+function installCaches(available: Set<string>) {
+	const open = vi.fn(async () => ({
+		match: vi.fn(async (url: string) =>
+			available.has(new URL(url).pathname) ? new Response("cached") : undefined,
+		),
+	}));
+	Object.defineProperty(window, "caches", {
+		value: { open },
+		configurable: true,
+	});
+	return open;
+}
+
+function installServiceWorker(respond: (message: Record<string, unknown>, port: FakePort) => void) {
+	const postMessage = vi.fn((message: Record<string, unknown>) => {
+		if (lastPort) respond(message, lastPort);
+	});
+	Object.defineProperty(navigator, "serviceWorker", {
+		value: { controller: { postMessage }, ready: Promise.resolve({ active: null }) },
+		configurable: true,
+	});
+	return postMessage;
+}
+
+function seedPosts(items: Array<{ slug: string; title?: string; saved_at?: string }>) {
+	localStorage.setItem(
+		OFFLINE_POSTS_STORAGE_KEY,
+		JSON.stringify(
+			items.map((item) => ({
+				slug: item.slug,
+				title: item.title ?? item.slug,
+				path: `/posts/${item.slug}`,
+				saved_at: item.saved_at ?? "2026-01-02T03:04:05Z",
+			})),
+		),
+	);
+}
+
+beforeEach(async () => {
+	localStorage.clear();
+	Reflect.deleteProperty(window, "caches");
+	Reflect.deleteProperty(navigator, "serviceWorker");
+	lastPort = undefined;
+	vi.stubGlobal("MessageChannel", FakeMessageChannel);
+	await useOfflinePosts().refreshOfflineStatus();
+});
+
+afterEach(() => {
+	localStorage.clear();
+	Reflect.deleteProperty(window, "caches");
+	Reflect.deleteProperty(navigator, "serviceWorker");
+	vi.unstubAllGlobals();
+});
+
+describe("/offline page", () => {
+	it("renders the empty state when nothing is saved offline", async () => {
+		installCaches(new Set());
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="offline-empty"]').exists()).toBe(true);
+		expect(wrapper.text()).toContain("还没有离线保存的文章");
+		wrapper.unmount();
+	});
+
+	it("lists saved posts with availability badges and summary counts", async () => {
+		seedPosts([
+			{ slug: "ready", title: "Ready Post" },
+			{ slug: "missing", title: "Missing Post" },
+		]);
+		installCaches(new Set(["/posts/ready"]));
+		installServiceWorker(() => {});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(2);
+		expect(wrapper.text()).toContain("Ready Post");
+		expect(wrapper.text()).toContain("Missing Post");
+		expect(wrapper.text()).toContain("已离线 1 / 共 2 篇");
+		expect(wrapper.text()).toContain("已离线");
+		expect(wrapper.text()).toContain("需要重新保存");
+		const readySave = wrapper.find('[data-testid="offline-save-ready"]');
+		expect(readySave.text()).toContain("刷新离线副本");
+		const missingSave = wrapper.find('[data-testid="offline-save-missing"]');
+		expect(missingSave.text()).toContain("重新离线保存");
+		wrapper.unmount();
+	});
+
+	it("re-saves an unavailable post and updates its badge", async () => {
+		seedPosts([{ slug: "hello", title: "Hello" }]);
+		const available = new Set<string>();
+		installCaches(available);
+		const postMessage = installServiceWorker((message, port) => {
+			if (message.type === "offline-save-posts") {
+				available.add("/posts/hello");
+				port.onmessage?.({ data: { ok: true, cached: ["/posts/hello"], failed: [] } });
+			}
+		});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		const save = wrapper.find('[data-testid="offline-save-hello"]');
+		expect(save.text()).toContain("重新离线保存");
+		await save.trigger("click");
+		await flushPromises();
+		expect(postMessage).toHaveBeenCalledWith(
+			{ type: "offline-save-posts", posts: ["/posts/hello"] },
+			[expect.anything()],
+		);
+		expect(wrapper.text()).toContain("已离线 1 / 共 1 篇");
+		expect(wrapper.find('[data-testid="offline-save-hello"]').text()).toContain("刷新离线副本");
+		wrapper.unmount();
+	});
+
+	it("surfaces save failure and removes a saved offline copy", async () => {
+		seedPosts([{ slug: "hello", title: "Hello" }]);
+		const available = new Set<string>(["/posts/hello"]);
+		installCaches(available);
+		installServiceWorker((message, port) => {
+			if (message.type === "offline-save-posts") {
+				port.onmessage?.({
+					data: { ok: true, cached: [], failed: ["/posts/hello"] },
+				});
+			} else if (message.type === "offline-remove-posts") {
+				available.delete("/posts/hello");
+				port.onmessage?.({ data: { ok: true, removed: ["/posts/hello"] } });
+			}
+		});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		await wrapper.find('[data-testid="offline-save-hello"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="offline-action-error"]').text()).toContain("离线保存失败");
+
+		await wrapper.find('[data-testid="offline-remove-hello"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="offline-card"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="offline-empty"]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+
+	it("shows the unsupported notice and disables save actions without SW/cache support", async () => {
+		seedPosts([{ slug: "hello", title: "Hello" }]);
+		installCaches(new Set(["/posts/hello"]));
+		Reflect.deleteProperty(navigator, "serviceWorker");
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="offline-unsupported"]').exists()).toBe(true);
+		expect(wrapper.find('[data-testid="offline-save-hello"]').attributes("disabled")).toBeDefined();
+		wrapper.unmount();
+	});
+});

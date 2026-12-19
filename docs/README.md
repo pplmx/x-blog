@@ -24,6 +24,7 @@ or `just --list` instead.
 | [agent-surface.md](./agent-surface.md)                             | Public llms.txt, Markdown post URLs, and read-only MCP endpoint contract            | Current (authoritative)    |
 | [webmentions.md](./webmentions.md)                                 | Default-off Webmention receiver/sender, SSRF boundary, admin/public UI, rate limits | Current (experimental)     |
 | [backup.md](./backup.md)                                           | Portable JSON backup/restore contract and server-backup pointers                    | Current (authoritative)    |
+| [offline.md](./offline.md)                                         | PWA offline caches, explicit offline saves, message acks, UX rules                  | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)               | Markdown export/import contract (frontmatter v2)                                    | Current (authoritative)    |
 | [translations.md](./translations.md)                               | Translation-group invariants, language switching/SEO/search, admin health report    | Current (authoritative)    |
 | [content-health.md](./content-health.md)                           | Admin content health audit checks, thresholds, caps, and navigation links           | Current (authoritative)    |
