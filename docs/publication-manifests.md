@@ -205,8 +205,8 @@ with signature/chain validation. Ledger history begins with the first manifest
 issued after this feature is deployed; administrators can backfill pre-existing
 manifests into an empty ledger from the `/admin/ledger` page (or the backfill
 endpoint above), which shows entries, latest sequence/head hash, a ledger JSON
-download, a self-contained proof-bundle download, and the live `/ledger/verify`
-chain-verification status.
+download, a self-contained proof-bundle download, a latest-checkpoint JSON
+download, and the live `/ledger/verify` chain-verification status.
 
 ## Offline verification
 
@@ -225,6 +225,9 @@ uv run python scripts/verify_publication_manifest.py manifest.json \
 # or verify the self-contained bundle (embedded keyring + manifests + ledger):
 curl -sS https://blog.example/api/publication-manifests/bundle -o bundle.json
 uv run python scripts/verify_publication_manifest.py --bundle bundle.json
+# save the latest ledger entry as a checkpoint and verify against it later:
+curl -sS https://blog.example/api/publication-manifests/ledger/latest -o checkpoint.json
+uv run python scripts/verify_publication_manifest.py --bundle bundle.json --checkpoint checkpoint.json
 ```
 
 The script checks `canonical_sha256`, `publication_sha256`, the key id lookup,
@@ -234,9 +237,13 @@ manifest hash-chain link (and verifies the previous envelope too). When
 continuity, each entry signature, and that this manifest is present in the
 ledger. With `--bundle` it validates the embedded keyring keys, every manifest
 envelope signature/publication digest, per-post version chains, the full
-ledger chain, and ledger inclusion for every manifest in the bundle. It prints
-`{"valid": true|false, "checks": [...], "errors": [...]}` and exits non-zero
-on failure.
+ledger chain, and ledger inclusion for every manifest in the bundle. With
+`--checkpoint` (also available alongside `--ledger`) it verifies the saved
+`/ledger/latest` entry's signature and hash and checks that the ledger still
+contains the same entry at that sequence, so truncating or rewriting the ledger
+after a checkpoint was saved is detected; newer entries after the checkpoint
+are allowed. It prints `{"valid": true|false, "checks": [...], "errors": [...]}`
+and exits non-zero on failure.
 
 ## Retention, deletion, and limitations
 
@@ -252,6 +259,9 @@ on failure.
   beyond configuring a new key (historical public keys remain in keyring via
   stored manifests and ledger entries), and no wallet/DID/public-chain or
   external-network integration; the ledger is local and self-managed.
+- Detecting ledger truncation or rewrite requires an externally stored
+  checkpoint saved earlier from `/ledger/latest` (or the full ledger); the
+  verifier's `--checkpoint` option compares the current chain against it.
 - Key custody is the trust root: lose the key and existing manifests still
   verify, but you cannot sign new versions with the same key id; rotate by
   configuring a new key (a new version is created) and keep old public keys
@@ -266,5 +276,5 @@ endpoints, offline `--ledger` verification, post-deletion retention, and
 backup round-trips; server verification tests cover valid chains, signature
 tampering, and manifest-hash mismatches; frontend tests cover the
 `/admin/ledger` page, empty/backfill states, verified/invalid verification
-banners, ledger/proof-bundle download links, navigation visibility, and API
-client.
+banners, ledger/proof-bundle/checkpoint download links, navigation visibility,
+and API client.

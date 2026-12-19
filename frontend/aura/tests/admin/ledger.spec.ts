@@ -99,9 +99,13 @@ describe("admin publication ledger page", () => {
 		await flushPromises();
 		expect(wrapper.find('[data-testid="ledger-empty"]').exists()).toBe(true);
 		expect(wrapper.text()).toContain("发布账本为空");
+		expect(wrapper.find('[data-testid="ledger-checkpoint-download"]').exists()).toBe(false);
 
 		await wrapper.find('[data-testid="ledger-backfill"]').trigger("click");
 		await flushPromises();
+		expect(wrapper.find('[data-testid="ledger-checkpoint-download"]').attributes("href")).toBe(
+			"/api/publication-manifests/ledger/latest",
+		);
 		expect(mockBackfillPublicationLedger).toHaveBeenCalledTimes(1);
 		expect(wrapper.find('[data-testid="ledger-action-notice"]').text()).toContain(
 			"已回填 2 条账本记录",
@@ -124,6 +128,12 @@ describe("admin publication ledger page", () => {
 		);
 		expect(wrapper.find('[data-testid="ledger-bundle-download"]').text()).toContain(
 			"下载离线验签包",
+		);
+		expect(wrapper.find('[data-testid="ledger-checkpoint-download"]').attributes("href")).toBe(
+			"/api/publication-manifests/ledger/latest",
+		);
+		expect(wrapper.find('[data-testid="ledger-checkpoint-download"]').text()).toContain(
+			"下载最新检查点",
 		);
 		const rows = wrapper.findAll('[data-testid="ledger-row"]');
 		expect(rows).toHaveLength(2);

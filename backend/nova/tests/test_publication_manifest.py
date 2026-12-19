@@ -435,6 +435,47 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
         "ledger_chain",
         "ledger_inclusion",
     } <= set(bundle_report["checks"])
+    checkpoint_file = tmp_path / "checkpoint.json"
+    checkpoint_file.write_text(json.dumps(entries[-1]), encoding="utf-8")
+    verified_checkpoint = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--bundle",
+            str(bundle_file),
+            "--checkpoint",
+            str(checkpoint_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified_checkpoint.returncode == 0, verified_checkpoint.stderr
+    checkpoint_report = json.loads(verified_checkpoint.stdout)
+    assert checkpoint_report["valid"] is True
+    assert "checkpoint_match" in checkpoint_report["checks"]
+    rolled_back_bundle = json.loads(json.dumps(bundle))
+    rolled_back_bundle["manifests"] = rolled_back_bundle["manifests"][:2]
+    rolled_back_bundle["ledger"]["entries"] = rolled_back_bundle["ledger"]["entries"][:2]
+    rolled_back_file = tmp_path / "rolled-back-bundle.json"
+    rolled_back_file.write_text(json.dumps(rolled_back_bundle), encoding="utf-8")
+    detected_rollback = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--bundle",
+            str(rolled_back_file),
+            "--checkpoint",
+            str(checkpoint_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert detected_rollback.returncode == 1
+    rollback_report = json.loads(detected_rollback.stdout)
+    assert rollback_report["valid"] is False
+    assert any("checkpoint sequence 3 is ahead of ledger (2 entries)" in error for error in rollback_report["errors"])
     tampered_bundle = json.loads(json.dumps(bundle))
     tampered_bundle["manifests"][2]["signature"]["value"] = "invalid"
     bundle_file.write_text(json.dumps(tampered_bundle), encoding="utf-8")
@@ -455,6 +496,8 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
             str(keyring_file),
             "--ledger",
             str(ledger_file),
+            "--checkpoint",
+            str(checkpoint_file),
         ],
         capture_output=True,
         text=True,
@@ -463,7 +506,7 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     assert verified.returncode == 0, verified.stderr
     report = json.loads(verified.stdout)
     assert report["valid"] is True
-    assert {"ledger_chain", "ledger_inclusion"} <= set(report["checks"])
+    assert {"ledger_chain", "ledger_inclusion", "checkpoint_match"} <= set(report["checks"])
 
     tampered_ledger = json.loads(json.dumps(ledger))
     tampered_ledger["entries"][1]["entry"]["previous_entry_hash"] = "0" * 64

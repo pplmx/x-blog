@@ -7,8 +7,10 @@ Inputs are the JSON envelope returned by `/api/posts/{slug}/manifests/latest`
 An optional `--ledger` file from `/api/publication-manifests/ledger` verifies
 the local signed ledger chain and the manifest's inclusion in it. `--bundle
 FILE` verifies a self-contained bundle from `/api/publication-manifests/bundle`
-(embedded keyring, ledger, and all manifests). Only public data is needed; no
-private key or network access is required.
+(embedded keyring, ledger, and all manifests). An optional `--checkpoint` file
+from `/api/publication-manifests/ledger/latest` detects ledger truncation or
+rewrites relative to a previously saved checkpoint. Only public data is needed;
+no private key or network access is required.
 """
 
 from __future__ import annotations
@@ -159,7 +161,77 @@ def verify_ledger(
     return checks, errors
 
 
-def verify_bundle(document: object) -> tuple[list[str], list[str]]:
+def verify_checkpoint(
+    checkpoint: object,
+    keys: dict[str, str],
+    ledger: object,
+) -> tuple[list[str], list[str]]:
+    """Compare a previously saved ledger entry with the current ledger."""
+    checks: list[str] = []
+    errors: list[str] = []
+    if not isinstance(checkpoint, dict):
+        return [], ["checkpoint must be a JSON object"]
+    if checkpoint.get("schema_version") != "xblog.publication-ledger-entry-envelope.v1":
+        errors.append("checkpoint schema_version is unsupported")
+    entry = checkpoint.get("entry")
+    if not isinstance(entry, dict):
+        return checks, [*errors, "checkpoint entry must be a JSON object"]
+    canonical = canonical_json_bytes(entry)
+    entry_hash = hashlib.sha256(canonical).hexdigest()
+    if checkpoint.get("entry_hash") != entry_hash:
+        errors.append("checkpoint entry_hash does not match the canonical entry bytes")
+    if entry.get("schema") != "xblog.publication-ledger-entry.v1":
+        errors.append("checkpoint entry.schema is unsupported")
+    if entry.get("canonicalization") != "xblog-canonical-json-v1":
+        errors.append("checkpoint entry.canonicalization is unsupported")
+    if entry.get("event") != "manifest.issued":
+        errors.append("checkpoint entry.event is unsupported")
+    signature = checkpoint.get("signature")
+    if not isinstance(signature, dict):
+        errors.append("checkpoint signature must be a JSON object")
+    else:
+        if signature.get("algorithm") != "Ed25519":
+            errors.append("checkpoint unsupported signature algorithm")
+        key_id = signature.get("key_id")
+        if isinstance(key_id, str) and entry.get("key_id") != key_id:
+            errors.append("checkpoint key_id mismatch")
+        public_key = keys.get(key_id) if isinstance(key_id, str) else None
+        if not public_key:
+            errors.append(f"checkpoint has no public key for key_id {key_id!r}")
+        elif not verify_manifest_signature(canonical, str(signature.get("value", "")), public_key):
+            errors.append("checkpoint Ed25519 signature verification failed")
+    sequence = entry.get("sequence")
+    if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+        errors.append("checkpoint entry.sequence is invalid")
+        sequence = None
+    entries = ledger.get("entries") if isinstance(ledger, dict) else None
+    if sequence is not None:
+        if not isinstance(entries, list):
+            errors.append("cannot compare checkpoint with ledger entries")
+        elif sequence > len(entries):
+            errors.append(f"checkpoint sequence {sequence} is ahead of ledger ({len(entries)} entries)")
+        else:
+            ledger_item = entries[sequence - 1]
+            if not isinstance(ledger_item, dict):
+                errors.append(f"ledger entry at sequence {sequence} is invalid")
+            else:
+                ledger_entry = ledger_item.get("entry")
+                matches = (
+                    ledger_item.get("entry_hash") == entry_hash
+                    and isinstance(ledger_entry, dict)
+                    and canonical_json_bytes(ledger_entry) == canonical
+                )
+                if not matches:
+                    errors.append(f"checkpoint does not match ledger entry at sequence {sequence}")
+                elif not errors:
+                    checks.append("checkpoint_match")
+    return checks, errors
+
+
+def verify_bundle(
+    document: object,
+    checkpoint: object | None = None,
+) -> tuple[list[str], list[str]]:
     checks: list[str] = []
     errors: list[str] = []
     if not isinstance(document, dict):
@@ -274,6 +346,14 @@ def verify_bundle(document: object) -> tuple[list[str], list[str]]:
                 missing_ledger = True
     if manifest_items and not missing_ledger and not ledger_errors:
         checks.append("ledger_inclusion")
+    if checkpoint is not None:
+        checkpoint_checks, checkpoint_errors = verify_checkpoint(
+            checkpoint,
+            keys,
+            document.get("ledger"),
+        )
+        checks.extend(checkpoint_checks)
+        errors.extend(checkpoint_errors)
     return checks, errors
 
 
@@ -360,6 +440,10 @@ def main() -> int:
     parser.add_argument("--markdown", help="Markdown source file to verify content hash/bytes")
     parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
     parser.add_argument("--ledger", help="Ledger JSON from /api/publication-manifests/ledger")
+    parser.add_argument(
+        "--checkpoint",
+        help="Previously saved ledger entry JSON from /api/publication-manifests/ledger/latest",
+    )
     args = parser.parse_args()
 
     if args.bundle:
@@ -367,12 +451,15 @@ def main() -> int:
             parser.error("--bundle cannot be combined with a manifest argument")
         if args.keyring or args.public_key or args.markdown or args.previous or args.ledger:
             parser.error("--bundle cannot be combined with --keyring/--public-key/--markdown/--previous/--ledger")
-        checks, errors = verify_bundle(load_json(args.bundle))
+        checkpoint = load_json(args.checkpoint) if args.checkpoint else None
+        checks, errors = verify_bundle(load_json(args.bundle), checkpoint=checkpoint)
         result = {"valid": not errors, "checks": checks, "errors": errors}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if not errors else 1
     if not args.manifest:
         parser.error("provide a manifest path or --bundle")
+    if args.checkpoint and not args.ledger:
+        parser.error("--checkpoint requires --ledger or --bundle")
 
     keys: dict[str, str] = {}
     if args.keyring:
@@ -401,6 +488,14 @@ def main() -> int:
         ledger_checks, ledger_errors = verify_ledger(ledger, keys, envelope)
         checks.extend(ledger_checks)
         errors.extend(ledger_errors)
+        if args.checkpoint:
+            checkpoint_checks, checkpoint_errors = verify_checkpoint(
+                load_json(args.checkpoint),
+                keys,
+                ledger,
+            )
+            checks.extend(checkpoint_checks)
+            errors.extend(checkpoint_errors)
     result = {"valid": not errors, "checks": checks, "errors": errors}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if not errors else 1

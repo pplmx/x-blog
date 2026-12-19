@@ -187,6 +187,17 @@ function shortHash(value: string | null | undefined): string {
 					<Icon icon="lucide:package" class="w-4 h-4" />
 					{{ t("admin.ledger.downloadBundle") }}
 				</a>
+				<a
+					v-if="rows.length > 0"
+					data-testid="ledger-checkpoint-download"
+					href="/api/publication-manifests/ledger/latest"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+				>
+					<Icon icon="lucide:shield-check" class="w-4 h-4" />
+					{{ t("admin.ledger.downloadCheckpoint") }}
+				</a>
 			</div>
 		</header>
 
