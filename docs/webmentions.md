@@ -27,17 +27,18 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 
 ## 协议与端点
 
-| 端点                                                          | 说明                                                                                                 |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `POST /api/webmentions`                                       | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证                                 |
-| `GET /api/webmentions/post/{post_id}`                         | 公开读取已 `approved` 的提及；不返回来源 IP                                                          |
-| `GET /api/admin/webmentions?status=pending`                   | 管理员审核队列，支持 `status` 过滤与分页                                                             |
-| `POST /api/admin/webmentions/{id}/moderate`                   | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）                                       |
-| `GET /api/admin/webmention-outbox`                            | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                                                    |
-| `POST /api/admin/webmention-outbox`                           | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试                                 |
-| `POST /api/admin/webmention-outbox/posts/{post_id}/resend`    | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知）                              |
-| `GET /api/admin/webmention-outbox/posts/{post_id}/candidates` | 本地解析公开文章 Markdown 的外部链接候选（最多 100 个，含现有 outbox 状态/尝试次数）；不抓取外链页面 |
-| `DELETE /api/admin/webmention-outbox/{outbox_id}`             | 移除一条本地 outbox 尝试记录并写入 `webmention.delete` 审计；不会发送远端请求或撤回已发送通知        |
+| 端点                                                               | 说明                                                                                                 |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `POST /api/webmentions`                                            | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证                                 |
+| `GET /api/webmentions/post/{post_id}`                              | 公开读取已 `approved` 的提及；不返回来源 IP                                                          |
+| `GET /api/admin/webmentions?status=pending`                        | 管理员审核队列，支持 `status` 过滤与分页                                                             |
+| `POST /api/admin/webmentions/{id}/moderate`                        | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）                                       |
+| `GET /api/admin/webmention-outbox`                                 | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                                                    |
+| `POST /api/admin/webmention-outbox`                                | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试                                 |
+| `POST /api/admin/webmention-outbox/posts/{post_id}/resend`         | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知）                              |
+| `POST /api/admin/webmention-outbox/posts/{post_id}/delete-notices` | 文章取消发布后显式向已发送目标重发 Webmention（删除通知，来源页返回 404 触发接收端删除语义）         |
+| `GET /api/admin/webmention-outbox/posts/{post_id}/candidates`      | 本地解析公开文章 Markdown 的外部链接候选（最多 100 个，含现有 outbox 状态/尝试次数）；不抓取外链页面 |
+| `DELETE /api/admin/webmention-outbox/{outbox_id}`                  | 移除一条本地 outbox 尝试记录并写入 `webmention.delete` 审计；不会发送远端请求或撤回已发送通知        |
 
 接收成功（新验证通过或重复提交）返回 `202`：
 
@@ -140,13 +141,21 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 - 历史清理：`DELETE /api/admin/webmention-outbox/{outbox_id}` 仅移除一条本地发送记录并以
   `webmention.delete` 写入审计；不会撤回已送达目标站的提及，也不会自动重发。管理页每行提供
   带确认的“移除”按钮，成功/失败提示与列表刷新沿用现有操作反馈。
+- 删除通知：文章必须先取消发布（仍公开时返回 422），再调用
+  `POST /api/admin/webmention-outbox/posts/{post_id}/delete-notices`；它复用
+  `send_webmention` 向当前 `status=sent` 目标重发 source/target，外部接收端重新抓取来源页
+  得到 404 后按 Update/Delete 语义移除提及。每次尝试仍更新 outbox 行并写 `webmention.send`
+  审计（metadata 标记 `delete_notice: true`）。管理页提供带确认的“发送删除通知”表单。
+  文章删除仍会清理 outbox 行，因此应在删除前显式发送；没有任何 `status=sent` 目标时返回
+  `attempted: 0`。
 
 ## 当前限制
 
 - 接收端已按上述规则处理重复提交的 Update/Delete 语义；发送端支持管理员显式触发的单目标
-  发送/重试与按文章批量重发 Update 通知，但仍未实现自动（定时/事件触发）Update/Delete
-  通知或自动重试队列（文章删除会清理 outbox 行，无法再向历史目标发送删除通知），也未实现
-  Vouch 或签名验证。如需公开大规模接入需继续评估反垃圾与审核负担。
+  发送/重试、按文章批量重发 Update 通知，以及取消发布后批量发送删除通知，但仍未实现自动
+  （定时/事件触发）Update/Delete 通知或自动重试队列；文章删除会清理 outbox 行，删除通知需
+  在删除前显式发送。也未实现 Vouch 或签名验证。如需公开大规模接入需继续评估反垃圾与审核
+  负担。
 - `webmentions` 与 `webmention_outbox` 已纳入管理员便携 JSON 备份/恢复（按文章 slug 与
   URL 自然键 upsert；导出含 `source_ip`/`source_title`，仅超级管理员可下载）。恢复只
   还原记录的审核/发送状态，不会重新抓取来源页或触发外发；恢复后仍由管理员显式操作。

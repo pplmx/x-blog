@@ -10,6 +10,7 @@ import {
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
 	sendAdminWebmention,
+	sendAdminWebmentionDeleteNotices,
 } from "~~/api/admin/webmentionOutbox";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
@@ -42,6 +43,9 @@ const confirmed = ref(false);
 const resendPostIdInput = ref("");
 const resendConfirmed = ref(false);
 const resending = ref(false);
+const deleteNoticesPostIdInput = ref("");
+const deleteNoticesConfirmed = ref(false);
+const deleteNoticesSending = ref(false);
 const removingId = ref<number | null>(null);
 const candidates = ref<WebmentionCandidateItem[]>([]);
 const candidatesLoading = ref(false);
@@ -253,6 +257,41 @@ async function submitResend() {
 	}
 }
 
+async function submitDeleteNotices() {
+	if (!enabled || deleteNoticesSending.value) return;
+	actionError.value = null;
+	actionNotice.value = null;
+	const postId = Number(deleteNoticesPostIdInput.value);
+	if (!Number.isInteger(postId) || postId <= 0) {
+		actionError.value = t("admin.webmentionOutbox.invalidPostId");
+		return;
+	}
+	if (!deleteNoticesConfirmed.value) {
+		actionError.value = t("admin.webmentionOutbox.deleteNoticesConfirmRequired");
+		return;
+	}
+	deleteNoticesSending.value = true;
+	try {
+		const result = await sendAdminWebmentionDeleteNotices(postId);
+		actionNotice.value =
+			result.attempted === 0
+				? t("admin.webmentionOutbox.deleteNoticesEmpty")
+				: t("admin.webmentionOutbox.deleteNoticesSent", {
+						sent: result.sent,
+						failed: result.failed,
+					});
+		deleteNoticesPostIdInput.value = "";
+		deleteNoticesConfirmed.value = false;
+		statusFilter.value = "all";
+		currentPage.value = 1;
+		await loadHistory(1);
+	} catch (err) {
+		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
+	} finally {
+		deleteNoticesSending.value = false;
+	}
+}
+
 async function removeRow(row: { id: number; target_url: string }) {
 	if (removingId.value !== null || busyId.value !== null) return;
 	if (!confirm(t("admin.webmentionOutbox.removeConfirm", { target: row.target_url }))) return;
@@ -425,6 +464,54 @@ function statusLabel(status: string): string {
 					class="mt-3 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition-colors"
 				>
 					{{ sending ? t("admin.webmentionOutbox.sending") : t("admin.webmentionOutbox.send") }}
+				</button>
+			</form>
+
+			<form
+				data-testid="delete-notices-form"
+				class="mb-5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
+				@submit.prevent="submitDeleteNotices"
+			>
+				<h2 class="text-base font-semibold text-gray-900 dark:text-white">
+					{{ t("admin.webmentionOutbox.deleteNoticesTitle") }}
+				</h2>
+				<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+					{{ t("admin.webmentionOutbox.deleteNoticesHint") }}
+				</p>
+				<div class="mt-3 grid gap-3 sm:grid-cols-[10rem_1fr]">
+					<label class="block text-sm text-gray-700 dark:text-gray-200">
+						<span class="mb-1 block">{{ t("admin.webmentionOutbox.postIdLabel") }}</span>
+						<input
+							v-model="deleteNoticesPostIdInput"
+							data-testid="delete-notices-post-id"
+							type="number"
+							min="1"
+							step="1"
+							:placeholder="t('admin.webmentionOutbox.postIdPlaceholder')"
+							class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+						/>
+					</label>
+				</div>
+				<label class="mt-3 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+					<input
+						v-model="deleteNoticesConfirmed"
+						data-testid="delete-notices-confirm"
+						type="checkbox"
+						class="mt-0.5"
+					/>
+					<span>{{ t("admin.webmentionOutbox.deleteNoticesConfirmLabel") }}</span>
+				</label>
+				<button
+					type="submit"
+					data-testid="delete-notices-submit"
+					:disabled="deleteNoticesSending || !deleteNoticesConfirmed"
+					class="mt-3 px-4 py-2 rounded-lg text-sm font-medium bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40 transition-colors"
+				>
+					{{
+						deleteNoticesSending
+							? t("admin.webmentionOutbox.deleteNoticesSending")
+							: t("admin.webmentionOutbox.deleteNoticesSend")
+					}}
 				</button>
 			</form>
 

@@ -19284,6 +19284,56 @@
         ]
       }
     },
+    "/api/admin/webmention-outbox/posts/{post_id}/delete-notices": {
+      "post": {
+        "description": "Explicitly notify previously sent targets after a post is unpublished.\n\nReceivers re-fetch the source URL, see 404/410, and apply delete semantics.",
+        "operationId": "send_webmention_delete_notices_api_admin_webmention_outbox_posts__post_id__delete_notices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebmentionOutboxResendResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Send Webmention Delete Notices",
+        "tags": [
+          "webmentions"
+        ]
+      }
+    },
     "/api/admin/webmention-outbox/posts/{post_id}/resend": {
       "post": {
         "description": "Explicitly re-notify every previously sent target after a post update.",

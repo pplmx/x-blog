@@ -7,6 +7,7 @@ const {
 	mockGetOutbox,
 	mockSendWebmention,
 	mockResendWebmentions,
+	mockDeleteNotices,
 	mockGetCandidates,
 	mockDeleteWebmention,
 	state,
@@ -14,6 +15,7 @@ const {
 	mockGetOutbox: vi.fn(),
 	mockSendWebmention: vi.fn(),
 	mockResendWebmentions: vi.fn(),
+	mockDeleteNotices: vi.fn(),
 	mockGetCandidates: vi.fn(),
 	mockDeleteWebmention: vi.fn(),
 	state: { enabled: true },
@@ -23,6 +25,7 @@ vi.mock("~~/api/admin/webmentionOutbox", () => ({
 	getAdminWebmentionOutbox: (...args: unknown[]) => mockGetOutbox(...args),
 	getAdminWebmentionCandidates: (...args: unknown[]) => mockGetCandidates(...args),
 	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
+	sendAdminWebmentionDeleteNotices: (...args: unknown[]) => mockDeleteNotices(...args),
 	resendAdminWebmentions: (...args: unknown[]) => mockResendWebmentions(...args),
 	deleteAdminWebmention: (...args: unknown[]) => mockDeleteWebmention(...args),
 }));
@@ -100,6 +103,14 @@ describe("admin Webmention outbox page", () => {
 			items: [],
 		});
 		mockDeleteWebmention.mockResolvedValue(undefined);
+		mockDeleteNotices.mockResolvedValue({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 0,
+			sent: 0,
+			failed: 0,
+			items: [],
+		});
 	});
 
 	it("shows the disabled notice without fetching when off", async () => {
@@ -200,6 +211,41 @@ describe("admin Webmention outbox page", () => {
 		expect(wrapper.find('[data-testid="candidates-error"]').text()).toContain(
 			"扫描文章外链失败，请重试。",
 		);
+	});
+
+	it("sends deletion notices only after confirmation", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		const form = wrapper.find('[data-testid="delete-notices-form"]');
+		await wrapper.find('[data-testid="delete-notices-post-id"]').setValue("3");
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("请先勾选确认发送删除通知。");
+		expect(mockDeleteNotices).not.toHaveBeenCalled();
+
+		await wrapper.find('[data-testid="delete-notices-confirm"]').setValue(true);
+		mockDeleteNotices.mockResolvedValueOnce({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 1,
+			sent: 1,
+			failed: 0,
+			items: [sentRow],
+		});
+		await form.trigger("submit");
+		await flushPromises();
+		expect(mockDeleteNotices).toHaveBeenCalledWith(3);
+		expect(wrapper.text()).toContain("已发送删除通知：成功 1，失败 0。");
+		expect(
+			(wrapper.find('[data-testid="delete-notices-post-id"]').element as HTMLInputElement).value,
+		).toBe("");
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "all", page: 1, limit: 20 });
+
+		await wrapper.find('[data-testid="delete-notices-post-id"]').setValue("3");
+		await wrapper.find('[data-testid="delete-notices-confirm"]').setValue(true);
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("该文章没有可通知删除的已发送目标。");
 	});
 
 	it("re-notifies previously sent targets only after confirmation", async () => {

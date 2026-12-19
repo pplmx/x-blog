@@ -64,6 +64,19 @@ export function getAdminWebmentionCandidates(
 	);
 }
 
+/** Explicitly notify previously sent targets after unpublishing a post. */
+export function sendAdminWebmentionDeleteNotices(
+	postId: number,
+): Promise<WebmentionOutboxResendResponse> {
+	return command<WebmentionOutboxResendResponse>(
+		`/api/admin/webmention-outbox/posts/${postId}/delete-notices`,
+		{
+			method: "POST",
+			headers: adminAuthHeaders(),
+		},
+	);
+}
+
 /** Explicitly re-notify every previously sent target after a post update. */
 export function resendAdminWebmentions(postId: number): Promise<WebmentionOutboxResendResponse> {
 	return command<WebmentionOutboxResendResponse>(

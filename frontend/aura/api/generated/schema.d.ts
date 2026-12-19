@@ -1994,6 +1994,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmention-outbox/posts/{post_id}/delete-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Webmention Delete Notices
+         * @description Explicitly notify previously sent targets after a post is unpublished.
+         *
+         *     Receivers re-fetch the source URL, see 404/410, and apply delete semantics.
+         */
+        post: operations["send_webmention_delete_notices_api_admin_webmention_outbox_posts__post_id__delete_notices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/webmention-outbox/posts/{post_id}/resend": {
         parameters: {
             query?: never;
@@ -15308,6 +15330,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebmentionCandidatesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_webmention_delete_notices_api_admin_webmention_outbox_posts__post_id__delete_notices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionOutboxResendResponse"];
                 };
             };
             /** @description Validation Error */

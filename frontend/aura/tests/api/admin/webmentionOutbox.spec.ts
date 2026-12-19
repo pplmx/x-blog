@@ -6,6 +6,7 @@ import {
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
 	sendAdminWebmention,
+	sendAdminWebmentionDeleteNotices,
 } from "~~/api/admin/webmentionOutbox";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
@@ -64,6 +65,15 @@ describe("Webmention outbox API client", () => {
 		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/9");
 		expect(fetchCalls[0].options).toMatchObject({
 			method: "DELETE",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+	});
+
+	it("posts deletion notices for an unpublished post", async () => {
+		await sendAdminWebmentionDeleteNotices(7);
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/delete-notices");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
 			headers: { Authorization: "Bearer admin-jwt" },
 		});
 	});
