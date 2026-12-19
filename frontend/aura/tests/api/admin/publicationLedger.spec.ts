@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
+
+import { backfillPublicationLedger, getPublicationLedger } from "~~/api/admin/publicationLedger";
+
+let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
+
+beforeEach(() => {
+	commandCalls = [];
+	vi.stubGlobal("useRuntimeConfig", () => ({
+		public: { apiUrl: "https://api.example.test" },
+	}));
+	vi.stubGlobal("$fetch", ((path: string, options: Record<string, unknown> = {}) => {
+		commandCalls.push({ path, options });
+		return Promise.resolve({});
+	}) as Mock);
+	vi.stubGlobal("localStorage", {
+		getItem: (key: string) => (key === "admin_token" ? "admin-jwt" : null),
+	});
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+describe("admin publication ledger client", () => {
+	it("loads the ledger with an authenticated GET", async () => {
+		await getPublicationLedger();
+
+		expect(commandCalls[0].path).toBe("/api/publication-manifests/ledger");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.method).toBeUndefined();
+		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("backfills with an authenticated POST and no body", async () => {
+		await backfillPublicationLedger();
+
+		expect(commandCalls[0].path).toBe("/api/admin/publication-manifests/ledger/backfill");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+});

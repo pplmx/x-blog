@@ -1,0 +1,333 @@
+<script setup lang="ts">
+import type {
+	PublicationLedgerEntryEnvelope,
+	PublicationLedgerResponse,
+} from "~~/api/admin/publicationLedger";
+import { backfillPublicationLedger, getPublicationLedger } from "~~/api/admin/publicationLedger";
+import { apiErrorMessage } from "~~/api/errors";
+import { parseApiDate } from "~~/composables/apiDate";
+import { experimentEnabled } from "~~/utils/experiments";
+
+definePageMeta({ layout: "admin" });
+
+const { t, locale } = useLang();
+useHead({ title: computed(() => t("admin.ledger.seoTitle")) });
+
+const runtime = useRuntimeConfig();
+const enabled = experimentEnabled(
+	(runtime.public as Record<string, unknown>).publicationManifestEnabled,
+);
+
+interface LedgerRow {
+	sequence: number;
+	recordedAt: string;
+	slug: string;
+	manifestVersion: number;
+	manifestSha256: string;
+	entryHash: string;
+	previousHash: string;
+	keyId: string;
+}
+
+function toRow(item: PublicationLedgerEntryEnvelope): LedgerRow {
+	const entry = item.entry as Record<string, unknown>;
+	const post = (entry.post ?? {}) as Record<string, unknown>;
+	return {
+		sequence: typeof entry.sequence === "number" ? entry.sequence : 0,
+		recordedAt: typeof entry.recorded_at === "string" ? entry.recorded_at : "",
+		slug: typeof post.slug === "string" ? post.slug : "",
+		manifestVersion: typeof post.manifest_version === "number" ? post.manifest_version : 0,
+		manifestSha256: typeof post.manifest_sha256 === "string" ? post.manifest_sha256 : "",
+		entryHash: item.entry_hash,
+		previousHash: typeof entry.previous_entry_hash === "string" ? entry.previous_entry_hash : "",
+		keyId: item.signature.key_id,
+	};
+}
+
+const data = ref<PublicationLedgerResponse | null>(null);
+const loading = ref(true);
+const error = ref<string | null>(null);
+const actionError = ref<string | null>(null);
+const actionNotice = ref<string | null>(null);
+const backfillBusy = ref(false);
+let loadSeq = 0;
+
+const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
+const latestRow = computed<LedgerRow | null>(() => rows.value.at(-1) ?? null);
+
+function isNotFound(err: unknown): boolean {
+	const status =
+		(err as { statusCode?: unknown; status?: unknown } | undefined)?.statusCode ??
+		(err as { status?: unknown } | undefined)?.status;
+	return status === 404;
+}
+
+async function loadLedger() {
+	if (!enabled) {
+		loading.value = false;
+		return;
+	}
+	const seq = ++loadSeq;
+	loading.value = true;
+	try {
+		const result = await getPublicationLedger();
+		if (seq !== loadSeq) return;
+		data.value = result;
+		error.value = null;
+	} catch (err) {
+		if (seq !== loadSeq) return;
+		error.value = isNotFound(err)
+			? t("admin.ledger.disabled")
+			: apiErrorMessage(err, t("admin.ledger.loadFailed"));
+	} finally {
+		if (seq === loadSeq) loading.value = false;
+	}
+}
+
+onMounted(() => {
+	if (!enabled) {
+		loading.value = false;
+		return;
+	}
+	void loadLedger();
+});
+
+async function backfillLedger() {
+	if (!enabled || backfillBusy.value) return;
+	backfillBusy.value = true;
+	actionError.value = null;
+	actionNotice.value = null;
+	try {
+		const result = await backfillPublicationLedger();
+		actionNotice.value =
+			result.appended > 0
+				? t("admin.ledger.backfilled", { count: result.appended })
+				: t("admin.ledger.nothingToBackfill");
+		await loadLedger();
+	} catch (err) {
+		actionError.value = apiErrorMessage(err, t("admin.ledger.backfillFailed"));
+	} finally {
+		backfillBusy.value = false;
+	}
+}
+
+function formatTimestamp(value: string | null | undefined): string {
+	const parsed = parseApiDate(value ?? null);
+	if (!parsed) return "—";
+	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+	});
+}
+
+function shortHash(value: string | null | undefined): string {
+	if (!value) return "—";
+	return `${value.slice(0, 12)}…`;
+}
+</script>
+
+<template>
+	<div>
+		<header class="mb-6 flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+					{{ t("admin.ledger.title") }}
+				</h1>
+				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.ledger.subtitle") }}
+				</p>
+			</div>
+			<a
+				v-if="enabled && !loading && !error"
+				data-testid="ledger-download"
+				href="/api/publication-manifests/ledger"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+			>
+				<Icon icon="lucide:download" class="w-4 h-4" />
+				{{ t("admin.ledger.download") }}
+			</a>
+		</header>
+
+		<div
+			v-if="!enabled"
+			data-testid="ledger-disabled"
+			class="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+		>
+			{{ t("admin.ledger.disabled") }}
+		</div>
+
+		<div
+			v-else-if="loading"
+			data-testid="ledger-loading"
+			class="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+		>
+			{{ t("admin.ledger.loading") }}
+		</div>
+
+		<div
+			v-else-if="error"
+			role="alert"
+			data-testid="ledger-error"
+			class="rounded-xl border border-red-200 bg-red-50 p-6 dark:border-red-900/40 dark:bg-red-900/20"
+		>
+			<p class="text-sm text-red-700 dark:text-red-300">{{ error }}</p>
+			<button
+				type="button"
+				class="mt-3 rounded-xl border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-900/30"
+				@click="loadLedger"
+			>
+				{{ t("admin.ledger.retry") }}
+			</button>
+		</div>
+
+		<template v-else>
+			<p
+				v-if="actionError"
+				role="alert"
+				data-testid="ledger-action-error"
+				class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300"
+			>
+				{{ actionError }}
+			</p>
+			<p
+				v-else-if="actionNotice"
+				role="status"
+				data-testid="ledger-action-notice"
+				class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-900/20 dark:text-emerald-300"
+			>
+				{{ actionNotice }}
+			</p>
+
+			<div
+				v-if="rows.length === 0"
+				data-testid="ledger-empty"
+				class="rounded-xl border border-gray-200 bg-white p-10 text-center dark:border-gray-700 dark:bg-gray-800"
+			>
+				<Icon
+					icon="lucide:book-open-check"
+					class="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600"
+				/>
+				<p class="mt-3 font-medium text-gray-700 dark:text-gray-200">
+					{{ t("admin.ledger.empty") }}
+				</p>
+				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.ledger.emptyHint") }}
+				</p>
+				<button
+					type="button"
+					data-testid="ledger-backfill"
+					class="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+					:disabled="backfillBusy"
+					@click="backfillLedger"
+				>
+					<Icon
+						:icon="backfillBusy ? 'lucide:loader-2' : 'lucide:list-plus'"
+						class="w-4 h-4"
+						:class="{ 'animate-spin': backfillBusy }"
+					/>
+					{{ backfillBusy ? t("admin.ledger.backfilling") : t("admin.ledger.backfill") }}
+				</button>
+			</div>
+
+			<template v-else>
+				<div class="mb-4 grid gap-3 sm:grid-cols-3">
+					<div
+						class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+					>
+						<p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+							{{ t("admin.ledger.total") }}
+						</p>
+						<p
+							data-testid="ledger-total"
+							class="mt-1 text-2xl font-bold text-gray-900 dark:text-white"
+						>
+							{{ rows.length }}
+						</p>
+					</div>
+					<div
+						class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+					>
+						<p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+							{{ t("admin.ledger.latestSequence") }}
+						</p>
+						<p
+							data-testid="ledger-latest-sequence"
+							class="mt-1 text-2xl font-bold text-gray-900 dark:text-white"
+						>
+							#{{ latestRow?.sequence }}
+						</p>
+					</div>
+					<div
+						class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+					>
+						<p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+							{{ t("admin.ledger.headHash") }}
+						</p>
+						<p
+							data-testid="ledger-head-hash"
+							:title="latestRow?.entryHash"
+							class="mt-2 break-all font-mono text-xs text-gray-700 dark:text-gray-200"
+						>
+							{{ shortHash(latestRow?.entryHash) }}
+						</p>
+					</div>
+				</div>
+
+				<div
+					class="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+				>
+					<table class="min-w-full divide-y divide-gray-200 text-left text-sm dark:divide-gray-700">
+						<thead
+							class="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-800/60 dark:text-gray-400"
+						>
+							<tr>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.sequence") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.recordedAt") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.post") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.manifest") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.manifestHash") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.entryHash") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.previousHash") }}</th>
+								<th class="px-3 py-2">{{ t("admin.ledger.columns.keyId") }}</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-gray-100 dark:divide-gray-700/70">
+							<tr
+								v-for="row in rows"
+								:key="row.sequence"
+								data-testid="ledger-row"
+								class="text-gray-700 dark:text-gray-200"
+							>
+								<td class="px-3 py-2 font-mono">{{ row.sequence }}</td>
+								<td class="whitespace-nowrap px-3 py-2">
+									{{ formatTimestamp(row.recordedAt) }}
+								</td>
+								<td class="px-3 py-2 font-mono text-xs">{{ row.slug }}</td>
+								<td class="px-3 py-2">v{{ row.manifestVersion }}</td>
+								<td class="px-3 py-2 font-mono text-xs" :title="row.manifestSha256">
+									{{ shortHash(row.manifestSha256) }}
+								</td>
+								<td class="px-3 py-2 font-mono text-xs" :title="row.entryHash">
+									{{ shortHash(row.entryHash) }}
+								</td>
+								<td class="px-3 py-2 font-mono text-xs" :title="row.previousHash">
+									{{ shortHash(row.previousHash) }}
+								</td>
+								<td class="px-3 py-2 font-mono text-xs">{{ row.keyId }}</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+					{{ t("admin.ledger.verifyHint") }}
+				</p>
+			</template>
+		</template>
+	</div>
+</template>

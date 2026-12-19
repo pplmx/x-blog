@@ -166,14 +166,16 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   文章/Manifest 删除后仍可离线核验。**主要指标与基线**：每次新 manifest 与账本条目同事务写入，
   幂等重发不追加；`GET /api/publication-manifests/ledger` 返回连续 sequence 与可验证签名链；
   离线脚本 `--ledger` 可校验整条链及 manifest inclusion；删除 post 后账本保留、keyring 仍包含
-  历史公钥。**护栏指标（零回归/安全/SEO/PWA）**：manifest 开关关闭时 ledger 路由 404；账本只
+  历史公钥；已有 Manifest 可经 `/admin/ledger` 页面或 backfill 端点回填到空账本。**护栏指标（零回归/安全/SEO/PWA）**：manifest 开关关闭时 ledger 路由 404；账本只
   存公开 slug/version/SHA-256 与签名，不含正文/用户数据/私钥；无任何外网调用或新依赖；
   备份/恢复覆盖账本，OpenAPI/类型检查、迁移检查、定向测试与 `just ci` 通过。
 - **开关**：复用 `PUBLICATION_MANIFEST_ENABLED=false` 与
   `PUBLICATION_MANIFEST_PRIVATE_KEY`，无额外开关或密钥。
 - **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖空账本/签发追加/幂等不追加/
-  版本链/密钥轮换 keyring/公开端点/离线 `--ledger` 校验/删除保留；`tests/test_backup.py` 覆盖
-  账本快照导出、清空恢复与篡改拒绝；`just migrate-check`、定向测试与 `just ci`。
+  版本链/密钥轮换 keyring/公开端点/离线 `--ledger` 校验/删除保留/空账本回填与冲突；
+  `tests/test_backup.py` 覆盖账本快照导出、清空恢复与篡改拒绝；前端
+  `ledger.spec.ts`/`layout.spec.ts`/`publicationLedger.spec.ts` 覆盖管理页与回填交互；
+  `just migrate-check`、定向测试与 `just ci`。
 - **指标观察窗口**：2027-01-19 至 2027-03-19；记录账本长度、离线校验次数与是否需要按站点
   清单导出。**回滚步骤**：关闭 manifest 开关即隐藏全部入口；路由、模型、迁移与测试可随实验
   一起删除（`publication_ledger_entries` 表通过迁移删除，不影响其它表）。**放弃条件**：

@@ -21,6 +21,9 @@ const webmentionEnabled = experimentEnabled(
 const webmentionOutboxEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).webmentionOutboxEnabled,
 );
+const publicationManifestEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
+);
 // The whole /admin/* tree (incl. the login page) must never be indexed: admin
 // sessions and the editor are private surfaces that crawlers have no business
 // ranking, and a stale indexed login shell just attracts credential probes.
@@ -310,6 +313,15 @@ const navItems = computed(() => {
 		{ href: "/admin/categories", labelKey: "admin.nav.categories", icon: "lucide:folder" },
 		{ href: "/admin/tags", labelKey: "admin.nav.tags", icon: "lucide:tag" },
 		{ href: "/admin/series", labelKey: "admin.nav.series", icon: "lucide:layers" },
+		...(publicationManifestEnabled
+			? [
+					{
+						href: "/admin/ledger",
+						labelKey: "admin.nav.ledger",
+						icon: "lucide:book-open-check",
+					},
+				]
+			: []),
 		{ href: "/admin/audit", labelKey: "admin.nav.audit", icon: "lucide:history" },
 		{ href: "/admin/settings", labelKey: "admin.nav.settings", icon: "lucide:settings" },
 		{ href: "/admin/security", labelKey: "admin.nav.security", icon: "lucide:shield" },

@@ -371,6 +371,79 @@ async def get_latest_ledger_entry(db: AsyncSession) -> dict[str, Any]:
     return ledger_envelope_from_row(row)
 
 
+async def backfill_ledger(db: AsyncSession) -> tuple[int, int]:
+    """Append existing manifests to an empty ledger in signed-at order.
+
+    Returns ``(appended_count, ledger_size)``. If the ledger is already
+    non-empty, entries are not rewritten or reordered: the call is a no-op
+    when every existing manifest is already represented, and rejects with 409
+    when unlogged manifests remain.
+    """
+    _ensure_enabled()
+    key = load_signing_key()
+    existing_rows = list((await db.execute(select(models.PublicationLedgerEntry))).scalars())
+    manifests = list(
+        (
+            await db.execute(
+                select(models.PostManifest, models.Post.slug)
+                .join(models.Post, models.Post.id == models.PostManifest.post_id)
+                .order_by(
+                    models.PostManifest.signed_at,
+                    models.Post.slug,
+                    models.PostManifest.version,
+                    models.PostManifest.id,
+                )
+            )
+        ).all()
+    )
+    if existing_rows:
+        logged_hashes: set[str] = set()
+        for row in existing_rows:
+            try:
+                payload = json.loads(row.canonical_json)
+            except json.JSONDecodeError:
+                continue
+            post = payload.get("post") if isinstance(payload, dict) else None
+            if isinstance(post, dict) and isinstance(post.get("manifest_sha256"), str):
+                logged_hashes.add(post["manifest_sha256"])
+        if any(manifest.manifest_sha256 not in logged_hashes for manifest, _slug in manifests):
+            raise PublicationManifestError("Publication ledger backfill requires an empty ledger", 409)
+        return 0, len(existing_rows)
+    if not manifests:
+        return 0, 0
+    previous_hash: str | None = None
+    for sequence, (manifest, post_slug) in enumerate(manifests, start=1):
+        payload = build_ledger_entry_payload(
+            sequence=sequence,
+            recorded_at=manifest.signed_at,
+            post_slug=post_slug,
+            manifest_version=manifest.version,
+            manifest_sha256=manifest.manifest_sha256,
+            previous_entry_hash=previous_hash,
+            key_id=key.key_id,
+        )
+        canonical = canonical_json_bytes(payload)
+        entry_hash = hashlib.sha256(canonical).hexdigest()
+        db.add(
+            models.PublicationLedgerEntry(
+                sequence=sequence,
+                entry_hash=entry_hash,
+                canonical_json=canonical.decode("utf-8"),
+                signature=b64url_encode(key.private_key.sign(canonical)),
+                key_id=key.key_id,
+                public_key=key.public_key,
+                recorded_at=manifest.signed_at,
+            )
+        )
+        previous_hash = entry_hash
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise PublicationManifestError("Concurrent publication manifest ledger update; retry", 409) from exc
+    return len(manifests), len(manifests)
+
+
 async def get_ledger_entry(db: AsyncSession, sequence: int) -> dict[str, Any]:
     _ensure_enabled()
     row = (

@@ -114,6 +114,15 @@ Admin (requires admin token, `subject` to existing auth/role checks):
   signing key `503`; unauthenticated `401`. New versions write audit action
   `publication_manifest.issue` with post id/slug/version/manifest hash/key id
   (no private key or body).
+- `POST /api/admin/publication-manifests/ledger/backfill` — appends existing
+  manifests to an empty local ledger in deterministic
+  `(signed_at, post slug, version)` order (same transaction, one signed ledger
+  entry per manifest). Returns `{"appended": N, "ledger_size": M}`. On a
+  non-empty ledger it is a no-op when every current manifest is already
+  represented and returns `409` if unlogged manifests remain (existing entries
+  are never reordered or rewritten); disabled experiment returns `404`;
+  unauthenticated returns `401`; missing/invalid signing key returns `503`.
+  Non-zero backfills write audit action `publication_manifest.ledger_backfill`.
 
 Public (read-only; disabled experiment returns `404`; non-public posts return
 `404` without revealing drafts):
@@ -179,8 +188,10 @@ versions, and hashes; the keyring endpoint unions keys stored on manifests
 with keys stored on ledger entries so historical keys remain verifiable after
 deletion. The portable JSON backup includes ledger entries and restores them
 with signature/chain validation. Ledger history begins with the first manifest
-issued after this feature is deployed; older pre-existing manifests remain
-individually verifiable but are not backfilled.
+issued after this feature is deployed; administrators can backfill pre-existing
+manifests into an empty ledger from the `/admin/ledger` page (or the backfill
+endpoint above), which shows entries, latest sequence/head hash, and a ledger
+JSON download.
 
 ## Offline verification
 
@@ -232,4 +243,5 @@ idempotent reissue, content updates/hash chain, key rotation, post-deletion
 cleanup, key errors, and the offline verifier; frontend tests cover the editor
 panel and API client. Ledger tests cover sequence/hash chains, public
 endpoints, offline `--ledger` verification, post-deletion retention, and
-backup round-trips.
+ backup round-trips; frontend tests cover the `/admin/ledger` page, empty/backfill
+ states, download link, navigation visibility, and API client.

@@ -65,6 +65,11 @@ class PublicationLedgerResponse(BaseModel):
     entries: list[PublicationLedgerEntryEnvelope]
 
 
+class PublicationLedgerBackfillResponse(BaseModel):
+    appended: int
+    ledger_size: int
+
+
 def _http_error(exc: manifest_service.PublicationManifestError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
@@ -121,6 +126,32 @@ async def get_publication_ledger_entry(
         return await manifest_service.get_ledger_entry(db, sequence)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
+
+
+@router.post(
+    "/admin/publication-manifests/ledger/backfill",
+    response_model=PublicationLedgerBackfillResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_backfill_publication_ledger(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Backfill existing manifests into an empty local publication ledger."""
+    try:
+        appended, ledger_size = await manifest_service.backfill_ledger(db)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+    if appended:
+        await audit_service.record_audit_event(
+            db,
+            current_user,
+            audit_service.ACTION_PUBLICATION_MANIFEST_LEDGER_BACKFILL,
+            "publication ledger",
+            {"appended": appended, "ledger_size": ledger_size},
+        )
+    return {"appended": appended, "ledger_size": ledger_size}
 
 
 @router.get("/posts/{slug}/manifests", response_model=PublicationManifestListResponse)

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app import models
 from app.config import settings
@@ -253,6 +253,9 @@ async def test_disabled_auth_visibility_and_key_errors(
     assert (await client.get("/api/publication-manifests/ledger")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/latest")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/1")).status_code == 404
+    assert (
+        await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    ).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests")).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests/latest")).status_code == 404
 
@@ -434,6 +437,82 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     assert (await client.get("/api/posts/manifest-post/manifests/latest")).status_code == 404
     keyring_after_delete = (await client.get("/api/publication-manifests/keyring")).json()
     assert {item["key_id"] for item in keyring_after_delete["keys"]} == set(key_map)
+
+
+@pytest.mark.usefixtures("manifest_enabled")
+async def test_ledger_backfill_endpoint_and_conflicts(client, db_session, auth_headers, admin_user):
+    empty = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == {"appended": 0, "ledger_size": 0}
+
+    post = await _add_manifest_post(db_session, admin_user)
+    first = (await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)).json()["manifest"]
+    update = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers=auth_headers,
+        json={"content": "# Second backfill content"},
+    )
+    assert update.status_code == 200
+    second = (await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)).json()["manifest"]
+
+    await db_session.execute(delete(models.PublicationLedgerEntry))
+    await db_session.commit()
+    unauth = await client.post("/api/admin/publication-manifests/ledger/backfill")
+    assert unauth.status_code == 401
+
+    backfilled = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    assert backfilled.status_code == 200, backfilled.text
+    assert backfilled.json() == {"appended": 2, "ledger_size": 2}
+    ledger = (await client.get("/api/publication-manifests/ledger")).json()
+    entries = ledger["entries"]
+    assert [item["entry"]["sequence"] for item in entries] == [1, 2]
+    assert [item["entry"]["post"]["manifest_version"] for item in entries] == [1, 2]
+    assert [item["entry"]["post"]["manifest_sha256"] for item in entries] == [
+        first["canonical_sha256"],
+        second["canonical_sha256"],
+    ]
+    assert entries[0]["entry"]["previous_entry_hash"] is None
+    assert entries[1]["entry"]["previous_entry_hash"] == entries[0]["entry_hash"]
+    keyring = (await client.get("/api/publication-manifests/keyring")).json()
+    key_map = {item["key_id"]: item["public_key"] for item in keyring["keys"]}
+    for item in entries:
+        canonical = manifest_service.canonical_json_bytes(item["entry"])
+        assert item["entry_hash"] == hashlib.sha256(canonical).hexdigest()
+        signature = item["signature"]
+        assert manifest_service.verify_signature(
+            canonical,
+            signature["value"],
+            key_map[signature["key_id"]],
+        )
+
+    audits = (
+        (
+            await db_session.execute(
+                select(models.AuditLog).where(models.AuditLog.action == "publication_manifest.ledger_backfill")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(audits) == 1
+    assert json.loads(audits[0].metadata_json) == {"appended": 2, "ledger_size": 2}
+
+    again = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    assert again.status_code == 200, again.text
+    assert again.json() == {"appended": 0, "ledger_size": 2}
+    assert (
+        await db_session.execute(
+            select(func.count())
+            .select_from(models.AuditLog)
+            .where(models.AuditLog.action == "publication_manifest.ledger_backfill")
+        )
+    ).scalar_one() == 1
+
+    await db_session.execute(delete(models.PublicationLedgerEntry).where(models.PublicationLedgerEntry.sequence == 2))
+    await db_session.commit()
+    conflict = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    assert conflict.status_code == 409
+    assert "requires an empty ledger" in conflict.json()["error"]["message"]
 
 
 @pytest.mark.usefixtures("manifest_enabled")

@@ -102,7 +102,8 @@
 				"generate": "Generated AI review suggestions"
 			},
 			"publication_manifest": {
-				"issue": "Issued publication manifest"
+				"issue": "Issued publication manifest",
+				"ledger_backfill": "Backfilled publication ledger"
 			}
 		}
 	}

@@ -1,0 +1,33 @@
+{
+	"admin.ledger": {
+		"seoTitle": "Publication ledger - X-Blog",
+		"title": "Publication ledger",
+		"subtitle": "Self-managed, offline-verifiable hash chain of signed publication manifests. No public chain or network service is used.",
+		"loading": "Loading publication ledger…",
+		"loadFailed": "Failed to load the publication ledger. Please try again.",
+		"retry": "Retry",
+		"disabled": "Publication manifests are disabled. Enable PUBLICATION_MANIFEST_ENABLED to use the local ledger.",
+		"empty": "The publication ledger is empty.",
+		"emptyHint": "New manifest issuances append ledger entries automatically. Existing manifests can be backfilled into an empty ledger.",
+		"backfill": "Backfill from existing manifests",
+		"backfilling": "Backfilling…",
+		"backfilled": "Backfilled {count} ledger entries",
+		"nothingToBackfill": "No ledger entries needed backfilling",
+		"backfillFailed": "Failed to backfill the publication ledger. Please try again.",
+		"download": "Download ledger JSON",
+		"total": "Entries",
+		"latestSequence": "Latest sequence",
+		"headHash": "Head entry hash",
+		"verifyHint": "This chain is verified offline with verify_publication_manifest.py --ledger; signatures and hashes are checked against the public keyring.",
+		"columns": {
+			"sequence": "Sequence",
+			"recordedAt": "Recorded at",
+			"post": "Post",
+			"manifest": "Manifest",
+			"manifestHash": "Manifest SHA-256",
+			"entryHash": "Entry hash",
+			"previousHash": "Previous hash",
+			"keyId": "Key ID"
+		}
+	}
+}

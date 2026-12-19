@@ -37,6 +37,7 @@ export const AUDIT_ACTIONS = [
 	"ai_summary.generate",
 	"ai_review.generate",
 	"publication_manifest.issue",
+	"publication_manifest.ledger_backfill",
 	"site_setting.update",
 	"slug_redirect.create",
 	"slug_redirect.update",

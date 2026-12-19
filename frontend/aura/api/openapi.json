@@ -8107,6 +8107,24 @@
         "title": "PublicationKeyringResponse",
         "type": "object"
       },
+      "PublicationLedgerBackfillResponse": {
+        "properties": {
+          "appended": {
+            "title": "Appended",
+            "type": "integer"
+          },
+          "ledger_size": {
+            "title": "Ledger Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "appended",
+          "ledger_size"
+        ],
+        "title": "PublicationLedgerBackfillResponse",
+        "type": "object"
+      },
       "PublicationLedgerEntryEnvelope": {
         "properties": {
           "entry": {
@@ -16582,6 +16600,33 @@
         "summary": "Admin Create Translation Draft",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/admin/publication-manifests/ledger/backfill": {
+      "post": {
+        "description": "Backfill existing manifests into an empty local publication ledger.",
+        "operationId": "admin_backfill_publication_ledger_api_admin_publication_manifests_ledger_backfill_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerBackfillResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Backfill Publication Ledger",
+        "tags": [
+          "publication-manifests"
         ]
       }
     },

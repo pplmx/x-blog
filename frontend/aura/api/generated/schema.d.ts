@@ -1360,6 +1360,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/publication-manifests/ledger/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Backfill Publication Ledger
+         * @description Backfill existing manifests into an empty local publication ledger.
+         */
+        post: operations["admin_backfill_publication_ledger_api_admin_publication_manifests_ledger_backfill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/push/subscribe": {
         parameters: {
             query?: never;
@@ -9265,6 +9285,13 @@ export interface components {
              */
             schema_version: string;
         };
+        /** PublicationLedgerBackfillResponse */
+        PublicationLedgerBackfillResponse: {
+            /** Appended */
+            appended: number;
+            /** Ledger Size */
+            ledger_size: number;
+        };
         /** PublicationLedgerEntryEnvelope */
         PublicationLedgerEntryEnvelope: {
             /** Entry */
@@ -13676,6 +13703,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_backfill_publication_ledger_api_admin_publication_manifests_ledger_backfill_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerBackfillResponse"];
                 };
             };
         };

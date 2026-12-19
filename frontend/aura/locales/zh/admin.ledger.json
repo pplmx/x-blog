@@ -1,0 +1,33 @@
+{
+	"admin.ledger": {
+		"seoTitle": "发布账本 - 管理后台",
+		"title": "发布账本",
+		"subtitle": "本站自己管理、可离线核验的已签名发布版本 Manifest 哈希链，不依赖公链或外部网络服务。",
+		"loading": "正在加载发布账本…",
+		"loadFailed": "发布账本加载失败，请重试。",
+		"retry": "重试",
+		"disabled": "发布版本 Manifest 未开启。启用 PUBLICATION_MANIFEST_ENABLED 后可使用本地账本。",
+		"empty": "发布账本为空。",
+		"emptyHint": "新签发 Manifest 会自动追记账本条目；已有 Manifest 可回填到空账本。",
+		"backfill": "从已有 Manifest 回填",
+		"backfilling": "回填中…",
+		"backfilled": "已回填 {count} 条账本记录",
+		"nothingToBackfill": "没有需要回填的账本记录",
+		"backfillFailed": "回填发布账本失败，请重试。",
+		"download": "下载账本 JSON",
+		"total": "条目数",
+		"latestSequence": "最新序号",
+		"headHash": "链头条目哈希",
+		"verifyHint": "可使用 verify_publication_manifest.py --ledger 离线核验整条链；签名与哈希会对照公开 keyring 检查。",
+		"columns": {
+			"sequence": "序号",
+			"recordedAt": "记录时间",
+			"post": "文章",
+			"manifest": "Manifest",
+			"manifestHash": "Manifest SHA-256",
+			"entryHash": "条目哈希",
+			"previousHash": "前一条哈希",
+			"keyId": "Key ID"
+		}
+	}
+}
