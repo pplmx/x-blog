@@ -130,6 +130,8 @@ export default defineNuxtConfig({
 			aiSummaryEnabled: process.env.NUXT_PUBLIC_AI_SUMMARY_ENABLED || "",
 			// AI editorial review suggestions; pair with backend AI_REVIEW_ENABLED.
 			aiReviewEnabled: process.env.NUXT_PUBLIC_AI_REVIEW_ENABLED || "",
+			// Walletless signed publication manifests; pair with backend PUBLICATION_MANIFEST_ENABLED.
+			publicationManifestEnabled: process.env.NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED || "",
 		},
 	},
 	// Nuxt 4's srcDir is app/, so the default composables scan looks in

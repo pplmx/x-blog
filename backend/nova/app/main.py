@@ -42,6 +42,7 @@ from app.routers import (
     pages,
     posts,
     preview,
+    publication_manifest,
     push,
     reader,
     reader_passkeys,
@@ -312,6 +313,7 @@ app.include_router(stats_router)
 app.include_router(posts.router)
 app.include_router(agent.router)
 app.include_router(preview.router)
+app.include_router(publication_manifest.router)
 app.include_router(authors.router)
 app.include_router(categories.router)
 app.include_router(tags.router)

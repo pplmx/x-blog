@@ -99,7 +99,9 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   安装应用入口；只读 MCP 增加 `list_posts` 分页浏览工具并在
   `/llms.txt` 资源列表加入 JSON Feed 并补上讨论流 JSON Feed `/rss/comments.json`（与 RSS/Atom
   讨论订阅一致，保持审核/可见性/语言与条件请求契约）；AI 端点新增可选共享 UTC 自然日请求上限
-  `AI_DAILY_REQUEST_LIMIT`（Valkey 跨 worker 计数 + 本地回退，0 为不限）。
+  `AI_DAILY_REQUEST_LIMIT`（Valkey 跨 worker 计数 + 本地回退，0 为不限）。新增默认关闭的
+  无钱包发布版本签名 manifest 实验（服务器 Ed25519 密钥、公开字段/正文哈希、版本 hash chain、
+  公开 keyring 与独立离线验证脚本，详见 [`publication-manifests.md`](publication-manifests.md)）。
 
 ## 明确暂不做
 

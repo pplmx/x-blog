@@ -47,6 +47,7 @@ const {
 	mockCreateAITranslationDraft,
 	mockGenerateAIReview,
 	mockGenerateAISummary,
+	mockIssuePublicationManifest,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
 	mockLinkPostTranslation,
@@ -75,6 +76,7 @@ const {
 	mockCreateAITranslationDraft: vi.fn(),
 	mockGenerateAIReview: vi.fn(),
 	mockGenerateAISummary: vi.fn(),
+	mockIssuePublicationManifest: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
 	mockLinkPostTranslation: vi.fn(),
@@ -111,6 +113,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	createAITranslationDraft: mockCreateAITranslationDraft,
 	generateAIReview: mockGenerateAIReview,
 	generateAISummary: mockGenerateAISummary,
+	issuePublicationManifest: mockIssuePublicationManifest,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
 	linkPostTranslation: mockLinkPostTranslation,
@@ -143,6 +146,7 @@ const runtimeFeatureFlags = vi.hoisted(() => ({
 	aiTranslationEnabled: "1",
 	aiSummaryEnabled: "1",
 	aiReviewEnabled: "1",
+	publicationManifestEnabled: "1",
 }));
 vi.stubGlobal("useRuntimeConfig", () => ({
 	public: {
@@ -150,6 +154,7 @@ vi.stubGlobal("useRuntimeConfig", () => ({
 		aiTranslationEnabled: runtimeFeatureFlags.aiTranslationEnabled,
 		aiSummaryEnabled: runtimeFeatureFlags.aiSummaryEnabled,
 		aiReviewEnabled: runtimeFeatureFlags.aiReviewEnabled,
+		publicationManifestEnabled: runtimeFeatureFlags.publicationManifestEnabled,
 	},
 }));
 vi.stubGlobal("useHead", vi.fn());
@@ -268,6 +273,29 @@ function setupMocks() {
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
 	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
 	mockGenerateAISummary.mockResolvedValue({ excerpt: "AI suggested excerpt" });
+	mockIssuePublicationManifest.mockResolvedValue({
+		reused: false,
+		manifest: {
+			schema_version: "xblog.publication-manifest-envelope.v1",
+			manifest: {
+				schema: "xblog.publication-manifest.v1",
+				version: 1,
+				key_id: "ed25519:abcdef0123456789",
+				site_url: "https://blog.example",
+				publication_sha256: "pubsha",
+				publication: {
+					slug: "existing-post",
+					content_sha256: "content",
+				},
+			},
+			canonical_sha256: "canonical-sha-256-value",
+			signature: {
+				algorithm: "Ed25519",
+				key_id: "ed25519:abcdef0123456789",
+				value: "sig",
+			},
+		},
+	});
 	mockGenerateAIReview.mockResolvedValue({
 		summary: "Overall clear",
 		suggestions: [
@@ -833,6 +861,58 @@ describe("Admin Post Editor Page", () => {
 				"AI provider request failed",
 			);
 			expect(wrapper.find('[data-testid="ai-review-result"]').exists()).toBe(false);
+		});
+	});
+
+	describe("Publication manifest", () => {
+		beforeEach(() => {
+			setupRoute("1");
+			setupMocks();
+		});
+
+		it("issues a manifest from the editor and shows the public link and hash", async () => {
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="publication-manifest"]').exists()).toBe(true);
+			await wrapper.find('[data-testid="issue-publication-manifest"]').trigger("click");
+			await flushPromises();
+			expect(mockIssuePublicationManifest).toHaveBeenCalledWith(1);
+			const result = wrapper.find('[data-testid="manifest-result"]');
+			expect(result.exists()).toBe(true);
+			expect(result.text()).toContain("v1");
+			expect(result.text()).toContain("已签发");
+			expect(result.text()).toContain("canonical-sha-256-value");
+			const link = wrapper.find('[data-testid="manifest-link"]');
+			expect(link.attributes("href")).toBe("/api/posts/existing-post/manifests/latest");
+		});
+
+		it("hides the manifest panel when the runtime flag is off", async () => {
+			runtimeFeatureFlags.publicationManifestEnabled = "";
+			try {
+				const PostEditor = await loadPage();
+				const wrapper = await mountWithSuspense(PostEditor);
+				await flushPromises();
+				expect(wrapper.find('[data-testid="publication-manifest"]').exists()).toBe(false);
+			} finally {
+				runtimeFeatureFlags.publicationManifestEnabled = "1";
+			}
+		});
+
+		it("shows the backend error when manifest issuance fails", async () => {
+			mockIssuePublicationManifest.mockRejectedValueOnce({
+				data: { error: { message: "Post must be published and visible" } },
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			await wrapper.find('[data-testid="issue-publication-manifest"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="manifest-error"]').text()).toContain(
+				"Post must be published and visible",
+			);
+			expect(wrapper.find('[data-testid="manifest-result"]').exists()).toBe(false);
 		});
 	});
 

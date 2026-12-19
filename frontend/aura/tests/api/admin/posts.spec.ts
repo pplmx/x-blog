@@ -8,6 +8,7 @@ import {
 	createAITranslationDraft,
 	generateAIReview,
 	generateAISummary,
+	issuePublicationManifest,
 	createPostPreviewLink,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -262,6 +263,15 @@ describe("admin post command", () => {
 		expect(commandCalls[4].path).toBe("/api/admin/posts/42/translations");
 		expect(commandCalls[4].options.method).toBe("DELETE");
 		expect(commandCalls[4].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("issues a publication manifest with an admin POST and no body", async () => {
+		await issuePublicationManifest(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/manifests");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.body).toBeUndefined();
 	});
 
 	it("requests an AI summary suggestion with an admin POST and no body", async () => {

@@ -1,0 +1,308 @@
+"""Walletless signed publication manifests (Ed25519, default-off experiment).
+
+A manifest is a canonical JSON snapshot of a post's public publication state
+plus an Ed25519 signature made with the server's configured key. The private
+key never leaves the backend; verification uses the public keyring endpoint or
+a saved keyring file. Manifests are append-only per post and chain to the
+previous manifest hash; identical content signed with the same key is
+idempotent.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from app import models
+from app.config import settings
+from app.repositories._base import effective_publish_ts, is_publicly_visible, utc_now_naive
+from app.repositories.posts import get_post_by_slug
+
+MANIFEST_SCHEMA = "xblog.publication-manifest.v1"
+ENVELOPE_SCHEMA = "xblog.publication-manifest-envelope.v1"
+KEYRING_SCHEMA = "xblog.publication-keyring.v1"
+CANONICALIZATION = "xblog-canonical-json-v1"
+ALGORITHM = "Ed25519"
+KEY_ID_PREFIX = "ed25519:"
+
+
+class PublicationManifestError(Exception):
+    def __init__(self, detail: str, status_code: int = 422) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.status_code = status_code
+
+
+@dataclass(frozen=True)
+class SigningKey:
+    private_key: Ed25519PrivateKey
+    public_key: str
+    key_id: str
+
+
+def b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def b64url_decode(value: str) -> bytes:
+    padded = value + "=" * (-len(value) % 4)
+    return base64.urlsafe_b64decode(padded.encode("ascii"))
+
+
+def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
+    """Deterministic UTF-8 JSON: sorted keys, compact separators, no NaN."""
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _rfc3339_z(value: datetime) -> str:
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _key_id(public_raw: bytes) -> str:
+    return KEY_ID_PREFIX + hashlib.sha256(public_raw).hexdigest()[:16]
+
+
+def load_signing_key() -> SigningKey:
+    raw_b64 = (settings.publication_manifest_private_key or "").strip()
+    if not raw_b64:
+        raise PublicationManifestError("Publication manifest signing key is not configured", 503)
+    try:
+        raw = b64url_decode(raw_b64)
+        if len(raw) != 32:
+            raise ValueError("wrong key length")
+        private = Ed25519PrivateKey.from_private_bytes(raw)
+    except Exception as exc:  # any decode/key error is a config error
+        raise PublicationManifestError("Publication manifest signing key is invalid", 503) from exc
+    public_raw = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return SigningKey(
+        private_key=private,
+        public_key=b64url_encode(public_raw),
+        key_id=_key_id(public_raw),
+    )
+
+
+def _ensure_enabled() -> None:
+    if not settings.publication_manifest_enabled:
+        raise PublicationManifestError("Publication manifests are disabled", 404)
+
+
+def build_publication(post: models.Post) -> dict[str, Any]:
+    """Public, deterministic post fields covered by a manifest."""
+    content = post.content or ""
+    content_bytes = content.encode("utf-8")
+    author = post.author.display_name if post.author and post.author.display_name else None
+    return {
+        "slug": post.slug,
+        "url": f"{settings.site_url.rstrip('/')}/posts/{post.slug}",
+        "language": post.language,
+        "title": post.title,
+        "excerpt": post.excerpt or None,
+        "cover_image": post.cover_image or None,
+        "author": author,
+        "category": post.category.name if post.category else None,
+        "series": post.series.slug if post.series else None,
+        "series_order": post.series_order if post.series else None,
+        "tags": sorted(tag.name for tag in (post.tags or [])),
+        "published_at": _rfc3339_z(effective_publish_ts(post)),
+        "content_format": "text/markdown; charset=utf-8",
+        "content_bytes": len(content_bytes),
+        "content_sha256": hashlib.sha256(content_bytes).hexdigest(),
+    }
+
+
+def build_manifest_payload(
+    publication: dict[str, Any],
+    *,
+    version: int,
+    previous_manifest_sha256: str | None,
+    signed_at: datetime,
+    key_id: str,
+) -> dict[str, Any]:
+    publication_digest = hashlib.sha256(canonical_json_bytes(publication)).hexdigest()
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "canonicalization": CANONICALIZATION,
+        "version": version,
+        "signed_at": _rfc3339_z(signed_at),
+        "previous_manifest_sha256": previous_manifest_sha256,
+        "key_id": key_id,
+        "site_url": settings.site_url.rstrip("/"),
+        "publication": publication,
+        "publication_sha256": publication_digest,
+    }
+
+
+def envelope_from_row(row: models.PostManifest) -> dict[str, Any]:
+    return {
+        "schema_version": ENVELOPE_SCHEMA,
+        "manifest": json.loads(row.canonical_json),
+        "canonical_sha256": row.manifest_sha256,
+        "signature": {
+            "algorithm": ALGORITHM,
+            "key_id": row.key_id,
+            "value": row.signature,
+        },
+    }
+
+
+def verify_signature(canonical_json: bytes, signature_b64: str, public_key_b64: str) -> bool:
+    try:
+        public_raw = b64url_decode(public_key_b64)
+        key = Ed25519PublicKey.from_public_bytes(public_raw)
+        key.verify(b64url_decode(signature_b64), canonical_json)
+        return True
+    except InvalidSignature, ValueError, TypeError:
+        return False
+
+
+async def issue_manifest(db: AsyncSession, post_id: int) -> tuple[dict[str, Any], bool]:
+    _ensure_enabled()
+    key = load_signing_key()
+    post = (
+        (
+            await db.execute(
+                select(models.Post)
+                .options(
+                    joinedload(models.Post.category),
+                    joinedload(models.Post.tags),
+                    joinedload(models.Post.series),
+                    joinedload(models.Post.author),
+                )
+                .where(models.Post.id == post_id)
+            )
+        )
+        .unique()
+        .scalar_one_or_none()
+    )
+    if not post:
+        raise PublicationManifestError("Post not found", 404)
+    if not is_publicly_visible(post):
+        raise PublicationManifestError("Post must be published and visible to sign a publication manifest", 422)
+
+    publication = build_publication(post)
+    publication_digest = hashlib.sha256(canonical_json_bytes(publication)).hexdigest()
+    latest = (
+        (
+            await db.execute(
+                select(models.PostManifest)
+                .where(models.PostManifest.post_id == post.id)
+                .order_by(models.PostManifest.version.desc(), models.PostManifest.id.desc())
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if latest is not None and latest.publication_sha256 == publication_digest and latest.key_id == key.key_id:
+        return envelope_from_row(latest), True
+
+    signed_at = utc_now_naive()
+    payload = build_manifest_payload(
+        publication,
+        version=(latest.version + 1) if latest is not None else 1,
+        previous_manifest_sha256=latest.manifest_sha256 if latest is not None else None,
+        signed_at=signed_at,
+        key_id=key.key_id,
+    )
+    canonical = canonical_json_bytes(payload)
+    manifest_sha256 = hashlib.sha256(canonical).hexdigest()
+    signature = b64url_encode(key.private_key.sign(canonical))
+    row = models.PostManifest(
+        post_id=post.id,
+        version=int(payload["version"]),
+        publication_sha256=publication_digest,
+        manifest_sha256=manifest_sha256,
+        canonical_json=canonical.decode("utf-8"),
+        signature=signature,
+        key_id=key.key_id,
+        public_key=key.public_key,
+        signed_at=signed_at,
+    )
+    db.add(row)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise PublicationManifestError("Concurrent publication manifest issuance; retry", 409) from exc
+    await db.refresh(row)
+    return envelope_from_row(row), False
+
+
+async def _require_public_post(db: AsyncSession, slug: str) -> models.Post:
+    post = await get_post_by_slug(db, slug)
+    if not post or not is_publicly_visible(post):
+        raise PublicationManifestError("Post not found", 404)
+    return post
+
+
+async def list_public_manifests(db: AsyncSession, slug: str) -> tuple[str, list[dict[str, Any]]]:
+    _ensure_enabled()
+    post = await _require_public_post(db, slug)
+    rows = (
+        (
+            await db.execute(
+                select(models.PostManifest)
+                .where(models.PostManifest.post_id == post.id)
+                .order_by(models.PostManifest.version.desc(), models.PostManifest.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return post.slug, [envelope_from_row(row) for row in rows]
+
+
+async def get_public_manifest(db: AsyncSession, slug: str, version: int | None) -> dict[str, Any]:
+    _ensure_enabled()
+    post = await _require_public_post(db, slug)
+    stmt = select(models.PostManifest).where(models.PostManifest.post_id == post.id)
+    if version is None:
+        stmt = stmt.order_by(models.PostManifest.version.desc(), models.PostManifest.id.desc()).limit(1)
+    else:
+        stmt = stmt.where(models.PostManifest.version == version)
+    row = (await db.execute(stmt)).scalars().first()
+    if row is None:
+        raise PublicationManifestError("Publication manifest not found", 404)
+    return envelope_from_row(row)
+
+
+async def get_keyring(db: AsyncSession) -> dict[str, Any]:
+    _ensure_enabled()
+    rows = (await db.execute(select(models.PostManifest.key_id, models.PostManifest.public_key).distinct())).all()
+    keys = dict(rows)
+    try:
+        current = load_signing_key()
+    except PublicationManifestError:
+        pass
+    else:
+        keys[current.key_id] = current.public_key
+    return {
+        "schema_version": KEYRING_SCHEMA,
+        "keys": [
+            {"key_id": key_id, "algorithm": ALGORITHM, "public_key": public_key}
+            for key_id, public_key in sorted(keys.items())
+        ],
+    }

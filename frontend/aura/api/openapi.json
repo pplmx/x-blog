@@ -8026,6 +8026,141 @@
         "title": "PublicWebmentionListResponse",
         "type": "object"
       },
+      "PublicationKey": {
+        "properties": {
+          "algorithm": {
+            "const": "Ed25519",
+            "default": "Ed25519",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "public_key"
+        ],
+        "title": "PublicationKey",
+        "type": "object"
+      },
+      "PublicationKeyringResponse": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationKey"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "schema_version": {
+            "default": "xblog.publication-keyring.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "PublicationKeyringResponse",
+        "type": "object"
+      },
+      "PublicationManifestEnvelope": {
+        "properties": {
+          "canonical_sha256": {
+            "title": "Canonical Sha256",
+            "type": "string"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "title": "Manifest",
+            "type": "object"
+          },
+          "schema_version": {
+            "default": "xblog.publication-manifest-envelope.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/PublicationManifestSignature"
+          }
+        },
+        "required": [
+          "manifest",
+          "canonical_sha256",
+          "signature"
+        ],
+        "title": "PublicationManifestEnvelope",
+        "type": "object"
+      },
+      "PublicationManifestIssueResponse": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/PublicationManifestEnvelope"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "manifest",
+          "reused"
+        ],
+        "title": "PublicationManifestIssueResponse",
+        "type": "object"
+      },
+      "PublicationManifestListResponse": {
+        "properties": {
+          "manifests": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationManifestEnvelope"
+            },
+            "title": "Manifests",
+            "type": "array"
+          },
+          "post_slug": {
+            "title": "Post Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_slug",
+          "manifests"
+        ],
+        "title": "PublicationManifestListResponse",
+        "type": "object"
+      },
+      "PublicationManifestSignature": {
+        "properties": {
+          "algorithm": {
+            "const": "Ed25519",
+            "default": "Ed25519",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "value"
+        ],
+        "title": "PublicationManifestSignature",
+        "type": "object"
+      },
       "PushNotifyResponse": {
         "description": "Broadcast dispatch totals; dead endpoints are retired, not errors.",
         "properties": {
@@ -15642,6 +15777,56 @@
         ]
       }
     },
+    "/api/admin/posts/{post_id}/manifests": {
+      "post": {
+        "description": "Sign and store a new manifest for the current published post state.",
+        "operationId": "admin_issue_publication_manifest_api_admin_posts__post_id__manifests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestIssueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Issue Publication Manifest",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
     "/api/admin/posts/{post_id}/preview-link": {
       "post": {
         "description": "Mint a read-only preview link for a draft or scheduled post.",
@@ -20663,6 +20848,146 @@
         ]
       }
     },
+    "/api/posts/{slug}/manifests": {
+      "get": {
+        "description": "List signed publication manifests for a public post, newest first.",
+        "operationId": "list_publication_manifests_api_posts__slug__manifests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Publication Manifests",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/posts/{slug}/manifests/latest": {
+      "get": {
+        "description": "Get the latest signed publication manifest for a public post.",
+        "operationId": "get_latest_publication_manifest_api_posts__slug__manifests_latest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Latest Publication Manifest",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/posts/{slug}/manifests/{version}": {
+      "get": {
+        "description": "Get one signed publication manifest version for a public post.",
+        "operationId": "get_publication_manifest_version_api_posts__slug__manifests__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Publication Manifest Version",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
     "/api/posts/{slug}/markdown": {
       "get": {
         "description": "Stored Markdown body of one publicly visible post (UTF-8, conditional GET).",
@@ -20746,6 +21071,28 @@
         "summary": "Get Preview Post",
         "tags": [
           "preview"
+        ]
+      }
+    },
+    "/api/publication-manifests/keyring": {
+      "get": {
+        "description": "Return the current and historical Ed25519 public keys for verification.",
+        "operationId": "get_publication_manifest_keyring_api_publication_manifests_keyring_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationKeyringResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Publication Manifest Keyring",
+        "tags": [
+          "publication-manifests"
         ]
       }
     },
@@ -27452,6 +27799,26 @@
         ]
       }
     },
+    "/rss/comments.json": {
+      "get": {
+        "description": "JSON Feed 1.1 variant of the site-wide approved discussion stream.",
+        "operationId": "get_comments_json_feed_rss_comments_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Comments Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/comments.xml": {
       "get": {
         "description": "RSS 2.0 feed of the latest approved comments site-wide.\n\nThe conversation is findable (comment search), browsable\n(/discussion) — this makes it SUBSCRIBABLE: a reader who wants the\ndiscussion as a stream in their feed reader gets the newest approved\ncomments with the same public-visibility gate (pending/rejected and\ndraft/scheduled-post comments never appear; content never carries email/ip).\nCached under a scoped key like the post feeds.",
@@ -27467,6 +27834,102 @@
           }
         },
         "summary": "Get Comments Rss Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/feed.json": {
+      "get": {
+        "description": "Get JSON Feed 1.1 of published posts, with the same scoping as RSS.",
+        "operationId": "get_json_feed_rss_feed_json_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag Id"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Json Feed",
         "tags": [
           "rss"
         ]

@@ -49,16 +49,17 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > .env
 
 ## Environment Variables
 
-| Variable                                | Default                  | Description                                                                                      |
-| --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `NUXT_PROXY_TARGET`                     | `http://localhost:18888` | Nuxt 服务端代理转发的后端地址（不注入浏览器）                                                    |
-| `NUXT_SITE_URL`                         | `http://localhost:3000`  | 站点 URL（SEO/OG 等）；仅在 `nuxt build`/`nuxt dev` 启动时生效                                   |
-| `NUXT_PUBLIC_SITE_URL`                  | 同 `NUXT_SITE_URL`       | 运行时覆盖 `runtimeConfig.public.siteUrl`（构建产物里生效，用于已构建镜像 / compose 生产环境）   |
-| `NUXT_PUBLIC_WEBMENTION_ENABLED`        | 空（关闭）               | 为真时输出 `<link rel="webmention" href="/api/webmentions">`；需与后端 `WEBMENTION_ENABLED` 配对 |
-| `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED` | 空（关闭）               | 为真时管理员侧栏出现 Webmention 发送页；需与后端 `WEBMENTION_OUTBOX_ENABLED` 配对                |
-| `NUXT_PUBLIC_AI_TRANSLATION_ENABLED`    | 空（关闭）               | 为真时文章编辑器出现“生成 AI 翻译草稿”按钮；需与后端 `AI_TRANSLATION_ENABLED` 配对               |
-| `NUXT_PUBLIC_AI_SUMMARY_ENABLED`        | 空（关闭）               | 为真时文章摘要旁出现“AI 生成摘要”按钮；需与后端 `AI_SUMMARY_ENABLED` 配对                        |
-| `NUXT_PUBLIC_AI_REVIEW_ENABLED`         | 空（关闭）               | 为真时文章编辑器出现“AI 审阅”按钮；需与后端 `AI_REVIEW_ENABLED` 配对                             |
+| Variable                                   | Default                  | Description                                                                                      |
+| ------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `NUXT_PROXY_TARGET`                        | `http://localhost:18888` | Nuxt 服务端代理转发的后端地址（不注入浏览器）                                                    |
+| `NUXT_SITE_URL`                            | `http://localhost:3000`  | 站点 URL（SEO/OG 等）；仅在 `nuxt build`/`nuxt dev` 启动时生效                                   |
+| `NUXT_PUBLIC_SITE_URL`                     | 同 `NUXT_SITE_URL`       | 运行时覆盖 `runtimeConfig.public.siteUrl`（构建产物里生效，用于已构建镜像 / compose 生产环境）   |
+| `NUXT_PUBLIC_WEBMENTION_ENABLED`           | 空（关闭）               | 为真时输出 `<link rel="webmention" href="/api/webmentions">`；需与后端 `WEBMENTION_ENABLED` 配对 |
+| `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED`    | 空（关闭）               | 为真时管理员侧栏出现 Webmention 发送页；需与后端 `WEBMENTION_OUTBOX_ENABLED` 配对                |
+| `NUXT_PUBLIC_AI_TRANSLATION_ENABLED`       | 空（关闭）               | 为真时文章编辑器出现“生成 AI 翻译草稿”按钮；需与后端 `AI_TRANSLATION_ENABLED` 配对               |
+| `NUXT_PUBLIC_AI_SUMMARY_ENABLED`           | 空（关闭）               | 为真时文章摘要旁出现“AI 生成摘要”按钮；需与后端 `AI_SUMMARY_ENABLED` 配对                        |
+| `NUXT_PUBLIC_AI_REVIEW_ENABLED`            | 空（关闭）               | 为真时文章编辑器出现“AI 审阅”按钮；需与后端 `AI_REVIEW_ENABLED` 配对                             |
+| `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED` | 空（关闭）               | 为真时文章编辑器出现“签发版本 Manifest”面板；需与后端 `PUBLICATION_MANIFEST_ENABLED` 配对        |
 
 ## Build
 

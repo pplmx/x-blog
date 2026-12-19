@@ -211,6 +211,35 @@ class PostRevision(Base):
     )
 
 
+class PostManifest(Base):
+    """An immutable, signed snapshot of a post's public publication state.
+
+    Append-only per post (unique post_id + version). Canonical JSON is stored
+    verbatim so the Ed25519 signature can be verified without re-serializing;
+    publication_sha256 enables idempotent re-issuance and manifest_sha256
+    chains each version to its predecessor. Plain post_id (additive-table
+    convention, no DB-level FK); post deletion purges rows explicitly.
+    """
+
+    __tablename__ = "post_manifests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    post_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    publication_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    canonical_json: Mapped[str] = mapped_column(Text, nullable=False)
+    signature: Mapped[str] = mapped_column(String(128), nullable=False)
+    key_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    public_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    signed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("post_id", "version", name="uq_post_manifests_post_version"),
+        Index("ix_post_manifests_post_version", "post_id", "version"),
+    )
+
+
 class PostPreviewLink(Base):
     """One issued shareable preview link for a draft/scheduled post.
 

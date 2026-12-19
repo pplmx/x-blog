@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     ai_review_enabled: bool = False
     # Optional global UTC-day cap shared across all AI endpoints; 0 disables.
     ai_daily_request_limit: int = 0
+    # Default-off experiment: walletless Ed25519-signed publication manifests.
+    publication_manifest_enabled: bool = False
+    # Base64url (no padding) raw 32-byte Ed25519 private key. Server-side only.
+    publication_manifest_private_key: str | None = None
     ai_translation_api_url: str = "https://api.openai.com/v1"
     # Provider request/response shape: OpenAI-compatible chat completions,
     # OpenAI Responses API, or Anthropic Messages API.

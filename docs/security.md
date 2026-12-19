@@ -93,6 +93,12 @@ API key 只存后端且不写日志/审计元数据，翻译只落为未发布�
 应用保存、审阅建议仅展示不修改文章；可信局域网 HTTP 端点需显式设置
 `AI_TRANSLATION_ALLOW_INSECURE_HTTP=true`，详见 [translations.md](./translations.md)。
 
+默认关闭的发布版本 manifest 实验只在管理员显式操作时使用后端 Ed25519 私钥为已发布文章的
+公开字段与正文哈希签名；私钥只存环境变量，不入库、不返回、不写日志/审计/响应，公开
+keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-256，不包含正文、评论或读者
+数据。签名仅证明密钥持有者签过该规范化载荷，不证明内容真实性或服务器时钟准确性，详见
+[publication-manifests.md](./publication-manifests.md)。
+
 ## 管理员审计日志
 
 安全敏感写操作写入 `audit_logs`，通过仅管理员可访问的 `GET /api/admin/audit-logs` 查询，前端在 `/admin/audit`。

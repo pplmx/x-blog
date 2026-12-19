@@ -3,6 +3,7 @@ import { onBeforeRouteLeave } from "vue-router";
 import type {
 	AdminAIReviewResponse,
 	AdminPostDetail,
+	PublicationManifestIssueResponse,
 	AdminPostTranslationItem,
 	PostCreate,
 	PostForm,
@@ -18,6 +19,7 @@ import {
 	generateAIReview,
 	generateAISummary,
 	createPostPreviewLink,
+	issuePublicationManifest,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
@@ -62,6 +64,9 @@ const aiSummaryEnabled = experimentEnabled(
 );
 const aiReviewEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).aiReviewEnabled,
+);
+const publicationManifestEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
 );
 const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
@@ -168,6 +173,22 @@ const aiSummaryError = ref<string | null>(null);
 const aiReviewBusy = ref(false);
 const aiReviewResult = ref<AdminAIReviewResponse | null>(null);
 const aiReviewError = ref<string | null>(null);
+const manifestBusy = ref(false);
+const manifestResult = ref<PublicationManifestIssueResponse | null>(null);
+const manifestError = ref<string | null>(null);
+const manifestView = computed(() => {
+	const result = manifestResult.value;
+	if (!result) return null;
+	const manifest = result.manifest.manifest;
+	const version = typeof manifest.version === "number" ? manifest.version : null;
+	const keyId = typeof manifest.key_id === "string" ? manifest.key_id : "";
+	return {
+		version,
+		keyId,
+		canonicalSha256: result.manifest.canonical_sha256,
+		reused: result.reused,
+	};
+});
 const linkTranslationSlug = ref("");
 
 function translationLanguageLabel(language: string): string {
@@ -252,7 +273,7 @@ async function createTranslationAction() {
 	}
 }
 
-async function ensureSavedForAiAction(): Promise<boolean> {
+async function ensureSavedForPostAction(): Promise<boolean> {
 	if (isDirty.value) {
 		await waitForAutosaveIdle();
 		if (isDirty.value) {
@@ -273,7 +294,7 @@ async function generateAISummaryAction() {
 	aiSummaryError.value = null;
 	aiSummarySuggestion.value = null;
 	try {
-		if (!(await ensureSavedForAiAction())) {
+		if (!(await ensureSavedForPostAction())) {
 			aiSummaryError.value = t("admin.postEdit.aiSummarySaveFirst");
 			return;
 		}
@@ -325,7 +346,7 @@ async function generateAIReviewAction() {
 	aiReviewError.value = null;
 	aiReviewResult.value = null;
 	try {
-		if (!(await ensureSavedForAiAction())) {
+		if (!(await ensureSavedForPostAction())) {
 			aiReviewError.value = t("admin.postEdit.aiReviewSaveFirst");
 			return;
 		}
@@ -340,6 +361,24 @@ async function generateAIReviewAction() {
 function clearAIReview() {
 	aiReviewResult.value = null;
 	aiReviewError.value = null;
+}
+
+async function issuePublicationManifestAction() {
+	const id = currentPostId.value;
+	if (!id || manifestBusy.value || !publicationManifestEnabled) return;
+	manifestBusy.value = true;
+	manifestError.value = null;
+	try {
+		if (!(await ensureSavedForPostAction())) {
+			manifestError.value = t("admin.postEdit.manifestSaveFirst");
+			return;
+		}
+		manifestResult.value = await issuePublicationManifest(id);
+	} catch (err) {
+		manifestError.value = apiErrorMessage(err, t("admin.postEdit.manifestFailed"));
+	} finally {
+		manifestBusy.value = false;
+	}
 }
 
 async function createAITranslationAction() {
@@ -1828,6 +1867,80 @@ function handleFileInput(e: Event) {
 				"
 			>
 				{{ notifyMessage }}
+			</div>
+
+			<!-- Publication manifest (default-off experiment) -->
+			<div
+				v-if="publicationManifestEnabled && !effIsNew"
+				data-testid="publication-manifest"
+				class="border border-gray-100 dark:border-gray-800 rounded-2xl p-4 space-y-3"
+			>
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					<div class="min-w-0">
+						<p
+							class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"
+						>
+							<Icon icon="lucide:badge-check" class="w-4 h-4 text-emerald-500" />
+							{{ t("admin.postEdit.manifestTitle") }}
+						</p>
+						<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+							{{ t("admin.postEdit.manifestHint") }}
+						</p>
+					</div>
+					<button
+						type="button"
+						data-testid="issue-publication-manifest"
+						class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-900/40 dark:bg-emerald-900/20 dark:text-emerald-300 dark:hover:bg-emerald-900/40 transition-colors"
+						:disabled="manifestBusy || !formData.published"
+						@click="issuePublicationManifestAction"
+					>
+						<Icon
+							:icon="manifestBusy ? 'lucide:loader-2' : 'lucide:file-signature'"
+							class="w-3.5 h-3.5"
+							:class="{ 'animate-spin': manifestBusy }"
+						/>
+						{{
+							manifestBusy ? t("admin.postEdit.manifestIssuing") : t("admin.postEdit.manifestIssue")
+						}}
+					</button>
+				</div>
+				<p
+					v-if="manifestError"
+					data-testid="manifest-error"
+					role="alert"
+					class="text-xs text-red-600 dark:text-red-400"
+				>
+					{{ manifestError }}
+				</p>
+				<div
+					v-if="manifestView"
+					data-testid="manifest-result"
+					class="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs text-gray-600 dark:border-emerald-900/30 dark:bg-emerald-900/20 dark:text-gray-300"
+				>
+					<p class="font-medium text-emerald-700 dark:text-emerald-300">
+						v{{ manifestView.version }} ·
+						{{
+							manifestView.reused
+								? t("admin.postEdit.manifestReused")
+								: t("admin.postEdit.manifestIssued")
+						}}
+					</p>
+					<p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">
+						{{ manifestView.canonicalSha256 }}
+					</p>
+					<p class="mt-2">
+						<a
+							data-testid="manifest-link"
+							:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/latest`"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="inline-flex items-center gap-1 text-emerald-600 hover:underline dark:text-emerald-400"
+						>
+							<Icon icon="lucide:external-link" class="w-3 h-3" />
+							{{ t("admin.postEdit.manifestOpen") }}
+						</a>
+					</p>
+				</div>
 			</div>
 
 			<!-- Version history -->

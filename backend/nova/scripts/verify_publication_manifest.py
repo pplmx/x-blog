@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Verify a walletless publication manifest envelope offline.
+
+Inputs are the JSON envelope returned by `/api/posts/{slug}/manifests/latest`
+(or a saved manifest file) and the keyring file from
+`/api/publication-manifests/keyring` (or one or more `--public-key` pairs).
+Only the manifest and public keys are needed; no private key or network access
+is required.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+
+def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def b64url_decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode((value + "=" * (-len(value) % 4)).encode("ascii"))
+
+
+def load_json(path: str) -> Any:
+    if path == "-":
+        return json.load(sys.stdin)
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def verify_manifest_signature(canonical: bytes, signature_b64: str, public_key_b64: str) -> bool:
+    try:
+        key = Ed25519PublicKey.from_public_bytes(b64url_decode(public_key_b64))
+        key.verify(b64url_decode(signature_b64), canonical)
+        return True
+    except InvalidSignature, ValueError, TypeError:
+        return False
+
+
+def verify_envelope(
+    envelope: dict[str, Any],
+    keys: dict[str, str],
+    *,
+    markdown: bytes | None = None,
+    previous: dict[str, Any] | None = None,
+) -> tuple[list[str], list[str]]:
+    checks: list[str] = []
+    errors: list[str] = []
+    manifest = envelope.get("manifest")
+    if not isinstance(manifest, dict):
+        return [], ["manifest must be a JSON object"]
+    canonical = canonical_json_bytes(manifest)
+    canonical_sha = hashlib.sha256(canonical).hexdigest()
+    if envelope.get("canonical_sha256") != canonical_sha:
+        errors.append("canonical_sha256 does not match the canonical manifest bytes")
+    else:
+        checks.append("canonical_sha256")
+
+    signature = envelope.get("signature")
+    if not isinstance(signature, dict):
+        errors.append("signature must be a JSON object")
+    else:
+        if signature.get("algorithm") != "Ed25519":
+            errors.append("unsupported signature algorithm")
+        key_id = signature.get("key_id")
+        public_key = keys.get(key_id) if isinstance(key_id, str) else None
+        if not public_key:
+            errors.append(f"no public key for key_id {key_id!r}")
+        elif not verify_manifest_signature(canonical, str(signature.get("value", "")), public_key):
+            errors.append("Ed25519 signature verification failed")
+        else:
+            checks.append("signature")
+
+    publication = manifest.get("publication")
+    if not isinstance(publication, dict):
+        errors.append("manifest.publication must be a JSON object")
+        publication = {}
+    if manifest.get("publication_sha256") != hashlib.sha256(canonical_json_bytes(publication)).hexdigest():
+        errors.append("publication_sha256 does not match manifest.publication")
+    else:
+        checks.append("publication_sha256")
+
+    if markdown is not None:
+        digest = hashlib.sha256(markdown).hexdigest()
+        if publication.get("content_sha256") != digest:
+            errors.append("Markdown content_sha256 does not match the supplied file")
+        elif publication.get("content_bytes") != len(markdown):
+            errors.append("Markdown content_bytes does not match the supplied file")
+        else:
+            checks.append("content_sha256")
+
+    if previous is not None:
+        prev_manifest = previous.get("manifest")
+        if not isinstance(prev_manifest, dict):
+            errors.append("previous manifest must be a JSON object")
+        else:
+            prev_sha = hashlib.sha256(canonical_json_bytes(prev_manifest)).hexdigest()
+            if manifest.get("previous_manifest_sha256") != prev_sha:
+                errors.append("previous_manifest_sha256 does not match the previous manifest")
+            else:
+                checks.append("previous_manifest_sha256")
+            prev_checks, prev_errors = verify_envelope(previous, keys)
+            checks.extend(f"previous:{item}" for item in prev_checks)
+            errors.extend(f"previous: {item}" for item in prev_errors)
+    return checks, errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", help="Manifest envelope JSON path, or - for stdin")
+    parser.add_argument("--keyring", help="Keyring JSON path from /api/publication-manifests/keyring")
+    parser.add_argument(
+        "--public-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID=BASE64URL",
+        help="Explicit public key (repeatable)",
+    )
+    parser.add_argument("--markdown", help="Markdown source file to verify content hash/bytes")
+    parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
+    args = parser.parse_args()
+
+    keys: dict[str, str] = {}
+    if args.keyring:
+        keyring = load_json(args.keyring)
+        for item in keyring.get("keys", []):
+            if (
+                isinstance(item, dict)
+                and isinstance(item.get("key_id"), str)
+                and isinstance(item.get("public_key"), str)
+            ):
+                keys[item["key_id"]] = item["public_key"]
+    for raw in args.public_key:
+        if "=" not in raw:
+            parser.error("--public-key must be KEY_ID=BASE64URL")
+        key_id, public_key = raw.split("=", 1)
+        keys[key_id] = public_key
+    if not keys:
+        parser.error("provide --keyring or at least one --public-key")
+
+    envelope = load_json(args.manifest)
+    markdown = Path(args.markdown).read_bytes() if args.markdown else None
+    previous = load_json(args.previous) if args.previous else None
+    checks, errors = verify_envelope(envelope, keys, markdown=markdown, previous=previous)
+    result = {"valid": not errors, "checks": checks, "errors": errors}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if not errors else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

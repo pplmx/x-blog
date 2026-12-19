@@ -27,6 +27,7 @@ or `just --list` instead.
 | [offline.md](./offline.md)                                         | PWA offline caches, explicit offline saves, message acks, UX rules                  | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)               | Markdown export/import contract (frontmatter v2)                                    | Current (authoritative)    |
 | [translations.md](./translations.md)                               | Translation groups, language SEO/search, health report, optional AI draft API       | Current (authoritative)    |
+| [publication-manifests.md](./publication-manifests.md)             | Default-off walletless Ed25519 publication manifests, verification, limits          | Current (experimental)     |
 | [content-health.md](./content-health.md)                           | Admin content health audit checks, thresholds, caps, and navigation links           | Current (authoritative)    |
 | [search-router-integration.md](./search-router-integration.md)     | Implemented CJK search routing, sidecar backfill, observability                     | Current (authoritative)    |
 | [bilingual-search-evaluation.md](./bilingual-search-evaluation.md) | Bilingual embedding hybrid-search feasibility evaluation (not adopted)              | Current (evaluation)       |

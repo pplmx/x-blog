@@ -139,6 +139,26 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   多服务链路后单机预算允许；届时优先给现有 `X-Request-ID` 增加 `traceparent` 传播，再
   决定是否增加 Tempo；所有 span 必须保持不采集查询文本、用户 PII 与凭据。
 
+## 实验记录：发布版本签名 Manifest（无钱包 Ed25519）
+
+- **假设（要改善的用户结果/指标）**：在不引入钱包、区块链或外部服务的前提下，让公开文章
+  版本可离线验证“某个公开内容快照由本站密钥签名且未被改动”。**主要指标与基线**：管理员显式
+  签发成功并可被独立脚本验证；相同内容同密钥重复签发不产生新版本；内容变更/密钥轮换形成
+  可验证 hash chain；签发自计时目标为毫秒级（在本地验证）。**护栏指标（零回归/安全/SEO/PWA）**：
+  开关关闭时所有 manifest 路由 404、文章编辑/发布/缓存/feed/SEO 路径行为不变；manifest 载荷
+  不含正文/评论/读者数据/私钥；OpenAPI/生成类型与类型检查通过；`just ci` 与定向测试通过。
+- **开关**：后端 `PUBLICATION_MANIFEST_ENABLED=false` + `PUBLICATION_MANIFEST_PRIVATE_KEY`
+  （base64url Ed25519 原始私钥，仅服务端）；前端 `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED`
+  默认关闭。
+- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖禁用/认证/可见性/
+  幂等/更新链/密钥轮换/删除清理/离线验证脚本；前端 `posts-id.spec.ts` 与 `api/admin/posts.spec.ts`
+  覆盖编辑器面板与 API；生产构建 + 本地 preview 走签发→公开读取→离线脚本验证；`just ci`。
+- **指标观察窗口**：2027-01-19 至 2027-03-19；记录是否有真实外部验证者、签发/验证次数与
+  运维密钥成本。**回滚步骤**：关闭前后端开关即恢复原有路径；路由、UI、迁移与测试可随实验
+  一起删除（manifests 表通过迁移降级/删除，不影响其它表）。**放弃条件**：无真实外部验证
+  需求、密钥轮换/保管成本高于收益，或验证流程无法被独立使用。**清理日期**：2027-03-31。
+  详细契约见 [`publication-manifests.md`](publication-manifests.md)。
+
 ## 预览验证路径
 
 当前部署只有单机 Oracle ARM64，不额外引入预览集群。实验验收采用：

@@ -1141,6 +1141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/manifests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Issue Publication Manifest
+         * @description Sign and store a new manifest for the current published post state.
+         */
+        post: operations["admin_issue_publication_manifest_api_admin_posts__post_id__manifests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/preview-link": {
         parameters: {
             query?: never;
@@ -2748,6 +2768,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{slug}/manifests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Publication Manifests
+         * @description List signed publication manifests for a public post, newest first.
+         */
+        get: operations["list_publication_manifests_api_posts__slug__manifests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{slug}/manifests/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Latest Publication Manifest
+         * @description Get the latest signed publication manifest for a public post.
+         */
+        get: operations["get_latest_publication_manifest_api_posts__slug__manifests_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{slug}/manifests/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publication Manifest Version
+         * @description Get one signed publication manifest version for a public post.
+         */
+        get: operations["get_publication_manifest_version_api_posts__slug__manifests__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{slug}/markdown": {
         parameters: {
             query?: never;
@@ -2785,6 +2865,26 @@ export interface paths {
          *     oracle. The limiter keys by the token hash before any DB lookup.
          */
         get: operations["get_preview_post_api_preview_posts__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publication-manifests/keyring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publication Manifest Keyring
+         * @description Return the current and historical Ed25519 public keys for verification.
+         */
+        get: operations["get_publication_manifest_keyring_api_publication_manifests_keyring_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5426,6 +5526,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/comments.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Comments Json Feed
+         * @description JSON Feed 1.1 variant of the site-wide approved discussion stream.
+         */
+        get: operations["get_comments_json_feed_rss_comments_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/comments.xml": {
         parameters: {
             query?: never;
@@ -5445,6 +5565,26 @@ export interface paths {
          *     Cached under a scoped key like the post feeds.
          */
         get: operations["get_comments_rss_feed_rss_comments_xml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rss/feed.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Json Feed
+         * @description Get JSON Feed 1.1 of published posts, with the same scoping as RSS.
+         */
+        get: operations["get_json_feed_rss_feed_json_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9011,6 +9151,70 @@ export interface components {
             items: components["schemas"]["PublicWebmentionItem"][];
             /** Total */
             total: number;
+        };
+        /** PublicationKey */
+        PublicationKey: {
+            /**
+             * Algorithm
+             * @default Ed25519
+             * @constant
+             */
+            algorithm: "Ed25519";
+            /** Key Id */
+            key_id: string;
+            /** Public Key */
+            public_key: string;
+        };
+        /** PublicationKeyringResponse */
+        PublicationKeyringResponse: {
+            /** Keys */
+            keys: components["schemas"]["PublicationKey"][];
+            /**
+             * Schema Version
+             * @default xblog.publication-keyring.v1
+             */
+            schema_version: string;
+        };
+        /** PublicationManifestEnvelope */
+        PublicationManifestEnvelope: {
+            /** Canonical Sha256 */
+            canonical_sha256: string;
+            /** Manifest */
+            manifest: {
+                [key: string]: unknown;
+            };
+            /**
+             * Schema Version
+             * @default xblog.publication-manifest-envelope.v1
+             */
+            schema_version: string;
+            signature: components["schemas"]["PublicationManifestSignature"];
+        };
+        /** PublicationManifestIssueResponse */
+        PublicationManifestIssueResponse: {
+            manifest: components["schemas"]["PublicationManifestEnvelope"];
+            /** Reused */
+            reused: boolean;
+        };
+        /** PublicationManifestListResponse */
+        PublicationManifestListResponse: {
+            /** Manifests */
+            manifests: components["schemas"]["PublicationManifestEnvelope"][];
+            /** Post Slug */
+            post_slug: string;
+        };
+        /** PublicationManifestSignature */
+        PublicationManifestSignature: {
+            /**
+             * Algorithm
+             * @default Ed25519
+             * @constant
+             */
+            algorithm: "Ed25519";
+            /** Key Id */
+            key_id: string;
+            /** Value */
+            value: string;
         };
         /**
          * PushNotifyResponse
@@ -12944,6 +13148,37 @@ export interface operations {
             };
         };
     };
+    admin_issue_publication_manifest_api_admin_posts__post_id__manifests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestIssueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_create_post_preview_link_api_admin_posts__post_id__preview_link_post: {
         parameters: {
             query?: never;
@@ -15893,6 +16128,100 @@ export interface operations {
             };
         };
     };
+    list_publication_manifests_api_posts__slug__manifests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_latest_publication_manifest_api_posts__slug__manifests_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_manifest_version_api_posts__slug__manifests__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_post_markdown_api_posts__slug__markdown_get: {
         parameters: {
             query?: never;
@@ -15951,6 +16280,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_manifest_keyring_api_publication_manifests_keyring_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationKeyringResponse"];
                 };
             };
         };
@@ -20104,6 +20453,26 @@ export interface operations {
             };
         };
     };
+    get_comments_json_feed_rss_comments_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     get_comments_rss_feed_rss_comments_xml_get: {
         parameters: {
             query?: never;
@@ -20120,6 +20489,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_json_feed_rss_feed_json_get: {
+        parameters: {
+            query?: {
+                full?: boolean;
+                category_id?: number | null;
+                tag_id?: number | null;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

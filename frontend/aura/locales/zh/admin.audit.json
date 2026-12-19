@@ -100,6 +100,9 @@
 			},
 			"ai_review": {
 				"generate": "生成了 AI 审阅建议"
+			},
+			"publication_manifest": {
+				"issue": "签发了发布版本 Manifest"
 			}
 		}
 	}

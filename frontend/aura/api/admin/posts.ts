@@ -16,6 +16,10 @@ export type AdminAISummaryResponse = Schema<"AISummaryResponse">;
 
 export type AdminAIReviewResponse = Schema<"AIReviewResponse">;
 
+export type PublicationManifestEnvelope = Schema<"PublicationManifestEnvelope">;
+
+export type PublicationManifestIssueResponse = Schema<"PublicationManifestIssueResponse">;
+
 type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
@@ -172,6 +176,14 @@ export function getPostRevisionDiff(
 }
 
 /** Restore a stored revision as the live post (auth required). */
+/** Sign and store a publication manifest for the current published post state. */
+export function issuePublicationManifest(id: number): Promise<PublicationManifestIssueResponse> {
+	return command<PublicationManifestIssueResponse>(`/api/admin/posts/${id}/manifests`, {
+		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
 export function restorePostRevision(id: number, revisionId: number): Promise<Schema<"Post">> {
 	return command<Schema<"Post">>(`/api/admin/posts/${id}/revisions/${revisionId}/restore`, {
 		method: "POST",

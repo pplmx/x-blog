@@ -55,6 +55,7 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     (models.PostPreviewLink, models.PostPreviewLink.post_id),
     (models.Webmention, models.Webmention.post_id),
     (models.WebmentionOutbox, models.WebmentionOutbox.post_id),
+    (models.PostManifest, models.PostManifest.post_id),
 ]
 
 
