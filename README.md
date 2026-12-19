@@ -47,7 +47,7 @@ A modern full-stack blog engine: a **FastAPI + SQLAlchemy 2** backend and a **Nu
 
 - Admin dashboard, media library, JSON backup/restore, CSV export
 - Full-text + comment search (CJK-aware), language-scoped RSS/Atom/JSON Feed feeds, sitemap, Open Graph / JSON-LD
-- **Agent-readable content surface**: `/llms.txt`, per-post Markdown (`/posts/{slug}.md`), and a read-only MCP server at `/mcp`
+- **Agent-readable content surface**: `/llms.txt`, per-post and page Markdown (`/posts/{slug}.md`, `/pages/{slug}.md`), and a read-only MCP server at `/mcp`
 - **Installable PWA** with offline reading of saved posts, offline full-text search, and local editor draft recovery
 
 ## 📚 Documentation

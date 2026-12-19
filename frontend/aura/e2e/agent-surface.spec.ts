@@ -8,6 +8,7 @@ test.describe("Agent content surface", () => {
 		const llmsBody = await llms.text();
 		expect(llmsBody).toContain("# X-Blog");
 		expect(llmsBody).toContain("/posts/welcome-to-x-blog");
+		expect(llmsBody).toContain("/pages/{slug}.md");
 		expect(llmsBody).toContain("/mcp");
 
 		const markdown = await request.get("/posts/welcome-to-x-blog.md");
@@ -50,7 +51,15 @@ test.describe("Agent content surface", () => {
 
 		const tools = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
 		const toolNames = (await tools.json()).result.tools.map((tool: { name: string }) => tool.name);
-		expect(toolNames).toEqual(["search_posts", "get_post", "list_series"]);
+		expect(toolNames).toEqual([
+			"search_posts",
+			"get_post",
+			"get_post_manifest",
+			"list_posts",
+			"list_series",
+			"list_pages",
+			"get_page",
+		]);
 
 		const fetched = await rpc({
 			jsonrpc: "2.0",

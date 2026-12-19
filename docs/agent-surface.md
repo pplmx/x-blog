@@ -1,17 +1,19 @@
 # Agent 公开内容接口（llms.txt / Markdown / 只读 MCP）
 
 面向 LLM/agent 的公开、只读内容面。所有入口都遵守与 HTML 站点相同的公开可见性
-规则：只有已发布且到期（非草稿、非未来定时）的文章可见，不暴露预览 token、管理
-接口或写操作。实现位置：`backend/nova/app/routers/agent.py`、`frontend/aura/server/routes/llms.txt.ts`、`frontend/aura/server/routes/mcp.ts`、`frontend/aura/server/middleware/posts-markdown.ts`。
+规则：只有已发布且到期（非草稿、非未来定时）的文章和已发布的静态页面可见，不暴露
+预览 token、管理接口或写操作。实现位置：`backend/nova/app/routers/agent.py`、`frontend/aura/server/routes/llms.txt.ts`、`frontend/aura/server/routes/mcp.ts`、`frontend/aura/server/middleware/content-markdown.ts`。
 
 ## 接口
 
-| 入口                             | 说明                                                                                                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、系列和资源链接（含 RSS/Atom/JSON Feed 与讨论 JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
-| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                                       |
-| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                                               |
-| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                                          |
+| 入口                             | 说明                                                                                                                                                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、已发布静态页面、系列和资源链接（含 RSS/Atom/JSON Feed 与讨论 JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
+| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                                                       |
+| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                                                               |
+| `GET /pages/{slug}.md`           | 已发布静态页面的 Markdown 正文（UTF-8）；与文章 Markdown 相同的 Nuxt 代理、条件请求、canonical `Link` 与 `X-Robots-Tag: noindex`                                                                                             |
+| `GET /api/pages/{slug}/markdown` | 上述路由对应的后端端点；未知/草稿页面返回 404，重命名后的旧 slug 以 `X-Redirect-To` 指向仍公开的新 slug                                                                                                                      |
+| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                                                          |
 
 `/mcp` 在 Caddy 层直接反代到后端 `127.0.0.1:18888`，本地 Nuxt dev 通过
 `server/routes/mcp.ts` 代理；`/llms.txt` 同理。`GET /mcp` / `DELETE /mcp` 返回
@@ -35,6 +37,8 @@
       `isError: true`。
     - `list_posts`：`language`（`zh`/`en`）、`limit`（1–20，默认 10）、`offset`（0–1000，默认 0）；按发布时间倒序返回公开文章元数据（不含正文），并用 `get_post` 读取正文。
     - `list_series`：返回公开系列标题、slug、描述、URL 与可见文章数。
+    - `list_pages`：`language`（可选，`zh`/`en`）；返回全部（或指定语言）已发布静态页面的标题、slug、语言、URL 与更新时间。
+    - `get_page`：`slug`；返回页面元数据 + 原始 Markdown 正文，未知/未发布返回 `isError: true`。
 - 未知工具和非法参数返回 JSON-RPC `-32602`；未知方法 `-32601`；解析失败
   `-32700`（HTTP 400）。请求体受应用 6 MB 上限保护，`/mcp` 使用
   `RATE_LIMIT_READ` 限速，响应按全局限流器默认值 `Cache-Control: no-store`。
@@ -42,7 +46,7 @@
 ## 缓存与失效
 
 `llms.txt` 缓存在 `feeds` 命名空间（由文章/页面/设置写入触发 `feeds` 版本递增），
-因此发布、编辑或删除文章后无需等待 TTL 即可在下一次请求重建；响应本身仍带
+因此发布、编辑或删除文章或页面后无需等待 TTL 即可在下一次请求重建；响应本身仍带
 60 秒浏览器缓存与强 ETag。
 
 ## 观测指标
@@ -50,11 +54,11 @@
 `app/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
 slug 标签）：
 
-| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                  |
-| -------------------------------------- | --------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`                           |
-| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 三类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                                        |
-| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `get_post_manifest` / `list_posts` / `list_series` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
+| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                                              |
+| -------------------------------------- | --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `page_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`                                     |
+| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 四类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                                                                    |
+| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `get_post_manifest` / `list_posts` / `list_series` / `list_pages` / `get_page` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
 
 Grafana 面板 `infra/grafana/xblog-dashboard.json` 新增 Agent surface request rate、p95
 latency 与 MCP tool calls 三块；PromQL 示例：
@@ -70,14 +74,14 @@ sum(rate(xblog_agent_mcp_tool_calls_total[5m])) by (tool, outcome)
 在本地 SQLite 种子数据后端上，用两个官方 MCP 客户端库走通初始化、工具发现、搜索、
 取文与系列列表，均无需服务端兼容改动：
 
-| 客户端库                                                                      | 版本   | 结果                                                                               |
-| ----------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
-| Node `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport`) | 1.32.2 | `initialize` → `x-blog 0.5.1`，`tools/list` 返回三个工具，三类 `tools/call` 均成功 |
-| Python `mcp` (`streamable_http_client` + `ClientSession`)                     | 2.3.0  | `initialize` → `x-blog` / `2025-06-18`，`tools/list` 与三类 `tools/call` 均成功    |
+| 客户端库                                                                      | 版本   | 结果                                                                                     |
+| ----------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
+| Node `@modelcontextprotocol/sdk` (`Client` + `StreamableHTTPClientTransport`) | 1.32.2 | `initialize` → `x-blog 0.5.1`，`tools/list` 返回当时的三类工具，三类 `tools/call` 均成功 |
+| Python `mcp` (`streamable_http_client` + `ClientSession`)                     | 2.3.0  | `initialize` → `x-blog` / `2025-06-18`，`tools/list` 与三类 `tools/call` 均成功          |
 
 ## 验证
 
-- 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、Markdown 可见性与
-  条件请求、MCP 初始化、工具列表、搜索/读取/分页列表/系列工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
+- 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、文章与页面 Markdown 可见性/
+  条件请求/重定向头、MCP 初始化、工具列表、搜索/读取/分页列表/系列/页面工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
 - 前端：`tests/server/agent-surface.spec.ts` 覆盖 `llms.txt`、`/mcp`、
-  `/posts/{slug}.md` 代理的 URL、请求头转发、错误状态与 304。
+  `/posts/{slug}.md` 与 `/pages/{slug}.md` 代理的 URL、请求头转发、错误状态与 304。

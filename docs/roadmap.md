@@ -25,7 +25,7 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 - 版本 `0.5.1`；后端 Python 3.15 + FastAPI + SQLAlchemy 2 + PostgreSQL 19 + Valkey +
   Procrastinate；前端 Nuxt 4.7 + Vue 3.5 + Vite+（pnpm）并带 PWA 离线阅读与离线书签全文搜索。
 - 已落地：管理员与读者 Passkeys（WebAuthn，含免密登录与读者第二因素）、`/llms.txt`、
-  逐篇 Markdown 与只读 `/mcp`（含 Prometheus/Grafana 观测及两套官方客户端验证）；
+  逐篇/页面 Markdown 与只读 `/mcp`（含 Prometheus/Grafana 观测及两套官方客户端验证）；
   默认关闭的 Webmention 接收与审核队列；响应式图片与媒体归档；双语静态页；搜索路由/旁路
   索引；内容与翻译健康检查；审计日志；备份预览与恢复计划；实验开关约定与本地预览路径；
   较完整的单测 + Playwright e2e + 本地 CI 门槛。
@@ -96,8 +96,9 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   不改稿），详见 [`translations.md`](translations.md)。内容分发补上 JSON Feed 1.1 端点
   `/rss/feed.json`（支持分类/标签/语言范围、摘要/全文模式、ETag/304 与 Nuxt 代理，并输出
   全局与语言范围的 feed 自动发现链接）；页脚补上仅在捕获到 `beforeinstallprompt` 时显示的
-  安装应用入口；`/offline` 增加离线文章标题/slug 客户端筛选与匹配计数；只读 MCP 增加 `list_posts` 分页浏览工具并在
-  `/llms.txt` 资源列表加入 JSON Feed 并补上讨论流 JSON Feed `/rss/comments.json`（与 RSS/Atom
+  安装应用入口；`/offline` 增加离线文章标题/slug 客户端筛选与匹配计数；只读 MCP 增加 `list_posts` 分页浏览工具
+  及静态页 `list_pages`/`get_page` 工具（配 `/pages/{slug}.md`、`/api/pages/{slug}/markdown` 条件请求端点与
+  `/llms.txt` Pages 索引）；`/llms.txt` 资源列表加入 JSON Feed 并补上讨论流 JSON Feed `/rss/comments.json`（与 RSS/Atom
   讨论订阅一致，保持审核/可见性/语言与条件请求契约）；AI 端点新增可选共享 UTC 自然日请求上限
   `AI_DAILY_REQUEST_LIMIT`（Valkey 跨 worker 计数 + 本地回退，0 为不限）。新增默认关闭的
   无钱包发布版本签名 manifest 实验（服务器 Ed25519 密钥、公开字段/正文哈希、版本 hash chain、

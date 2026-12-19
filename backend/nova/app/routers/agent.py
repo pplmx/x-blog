@@ -16,6 +16,7 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, observability, shared_cache
@@ -27,6 +28,7 @@ from app.repositories import series as series_repository
 from app.services import posts as posts_service
 from app.services import publication_manifest as manifest_service
 from app.services import search as search_service
+from app.services import series as series_service
 from app.services.search import _has_cjk
 
 router = APIRouter(tags=["agent"])
@@ -54,6 +56,10 @@ def _public_post_url(post: models.Post) -> str:
     return f"{_site_url()}/posts/{post.slug}"
 
 
+def _public_page_url(page: models.Page) -> str:
+    return f"{_site_url()}/pages/{page.slug}"
+
+
 def _post_excerpt(post: models.Post, fallback_limit: int = 180) -> str:
     excerpt = _one_line(post.excerpt)
     if excerpt:
@@ -78,6 +84,32 @@ def _post_metadata(post: models.Post) -> dict[str, Any]:
     }
 
 
+def _page_metadata(page: models.Page) -> dict[str, Any]:
+    return {
+        "title": page.title,
+        "slug": page.slug,
+        "language": page.language,
+        "url": _public_page_url(page),
+        "updated_at": page.updated_at.isoformat() if page.updated_at else None,
+    }
+
+
+async def _get_public_page(db: AsyncSession, slug: str) -> models.Page | None:
+    result = await db.execute(select(models.Page).where(models.Page.slug == slug, models.Page.published.is_(True)))
+    return result.scalar_one_or_none()
+
+
+async def _public_pages(
+    db: AsyncSession,
+    language: ContentLanguage | None = None,
+) -> list[models.Page]:
+    stmt = select(models.Page).where(models.Page.published.is_(True))
+    if language:
+        stmt = stmt.where(models.Page.language == language)
+    result = await db.execute(stmt.order_by(models.Page.title.asc(), models.Page.id.asc()))
+    return list(result.scalars().all())
+
+
 async def _all_public_posts(db: AsyncSession) -> list[models.Post]:
     posts: list[models.Post] = []
     offset = 0
@@ -95,7 +127,12 @@ async def _all_public_posts(db: AsyncSession) -> list[models.Post]:
             return posts
 
 
-def _render_llms_txt(posts: list[models.Post], series: list[models.Series], counts: dict[int, int]) -> str:
+def _render_llms_txt(
+    posts: list[models.Post],
+    pages: list[models.Page],
+    series: list[models.Series],
+    counts: dict[int, int],
+) -> str:
     site_url = _site_url()
     site_title = settings.site_title or "X-Blog"
     description = _one_line(settings.site_description)
@@ -110,6 +147,15 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
             lines.append(f"- [{_md_text(post.title)}]({_public_post_url(post)}) [{post.language}]{suffix}")
     else:
         lines.append("No published posts yet.")
+    lines.append("")
+
+    lines.append("## Pages")
+    lines.append("")
+    if pages:
+        for page in pages:
+            lines.append(f"- [{_md_text(page.title)}]({_public_page_url(page)}) [{page.language}]")
+    else:
+        lines.append("No published pages yet.")
     lines.append("")
 
     lines.append("## Series")
@@ -134,10 +180,11 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
             f"- [Discussion JSON Feed]({site_url}/rss/comments.json)",
             f"- [Sitemap]({site_url}/sitemap.xml)",
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
+            f"- Per-page Markdown: {site_url}/pages/{{slug}}.md (raw API: {site_url}/api/pages/{{slug}}/markdown)",
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
             "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
-            "`list_series`. All content is public and read-only.",
+            "`list_series`, `list_pages`, `get_page`. All content is public and read-only.",
             "",
         ]
     )
@@ -151,9 +198,10 @@ async def _llms_txt_response(request: Request, db: AsyncSession) -> Response:
         return conditional_response(cached, "text/markdown; charset=utf-8", request)
     cache_version = await shared_cache.version("feeds")
     posts = await _all_public_posts(db)
+    pages = await _public_pages(db)
     series = await series_repository.list_series(db)
     counts = await series_repository.visible_series_post_counts(db)
-    body = _render_llms_txt(posts, series, counts)
+    body = _render_llms_txt(posts, pages, series, counts)
     await shared_cache.set_value("feeds", "llms.txt", body, expected_version=cache_version)
     return conditional_response(body, "text/markdown; charset=utf-8", request)
 
@@ -213,6 +261,45 @@ async def get_post_markdown(
     return response
 
 
+async def _page_markdown_response(request: Request, slug: str, db: AsyncSession) -> Response:
+    page = await _get_public_page(db, slug)
+    if not page:
+        redirect_target = await series_service.resolve_slug_redirect(db, "page", slug)
+        if redirect_target and await _get_public_page(db, redirect_target):
+            raise HTTPException(
+                status_code=404,
+                detail="Page not found",
+                headers={"X-Redirect-To": f"/pages/{redirect_target}"},
+            )
+        raise HTTPException(status_code=404, detail="Page not found")
+    response = conditional_response(page.content, "text/markdown; charset=utf-8", request)
+    response.headers["Link"] = f'<{_public_page_url(page)}>; rel="canonical"'
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+@router.get("/api/pages/{slug}/markdown")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_page_markdown(
+    request: Request,
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Stored Markdown body of one published static page (UTF-8, conditional GET)."""
+    started = time.perf_counter()
+    try:
+        response = await _page_markdown_response(request, slug, db)
+    except HTTPException:
+        observability.record_agent_request("page_markdown", "not_found", time.perf_counter() - started)
+        raise
+    except Exception:
+        observability.record_agent_request("page_markdown", "error", time.perf_counter() - started)
+        raise
+    outcome = "not_modified" if response.status_code == 304 else "ok"
+    observability.record_agent_request("page_markdown", outcome, time.perf_counter() - started)
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Read-only MCP (JSON-RPC 2.0 over Streamable HTTP, stateless)
 # ---------------------------------------------------------------------------
@@ -264,6 +351,23 @@ class ListPostsArgs(BaseModel):
 
 class ListSeriesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class GetPageArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: Annotated[str, Field(min_length=1, max_length=200)]
+
+    @field_validator("slug", mode="before")
+    @classmethod
+    def strip_slug(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class ListPagesArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: ContentLanguage | None = None
 
 
 MCP_TOOLS: list[dict[str, Any]] = [
@@ -333,6 +437,32 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "additionalProperties": False,
             "properties": {},
+        },
+    },
+    {
+        "name": "list_pages",
+        "description": (
+            "List published static pages with titles, slugs, languages, URLs, and update "
+            "timestamps; use get_page with a returned slug to read the Markdown body."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "language": {"type": "string", "enum": ["zh", "en"]},
+            },
+        },
+    },
+    {
+        "name": "get_page",
+        "description": "Fetch one published static page as Markdown with its public metadata.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["slug"],
+            "properties": {
+                "slug": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
         },
     },
 ]
@@ -465,6 +595,29 @@ async def _tool_list_series(db: AsyncSession, _args: ListSeriesArgs) -> dict[str
     return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
 
 
+async def _tool_list_pages(db: AsyncSession, args: ListPagesArgs) -> dict[str, Any]:
+    pages = await _public_pages(db, args.language)
+    payload = {"items": [_page_metadata(page) for page in pages]}
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
+async def _tool_get_page(db: AsyncSession, args: GetPageArgs) -> dict[str, Any]:
+    page = await _get_public_page(db, args.slug)
+    if not page:
+        return _mcp_text_result(f"Page not found: {args.slug}", is_error=True)
+    metadata = _page_metadata(page)
+    header = [
+        f"# {page.title}",
+        "",
+        f"- URL: {metadata['url']}",
+        f"- Language: {metadata['language']}",
+    ]
+    if metadata["updated_at"]:
+        header.append(f"- Updated: {metadata['updated_at']}")
+    header.extend(["", "---", "", page.content])
+    return _mcp_text_result("\n".join(header))
+
+
 async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[str, Any] | None, str | None]:
     try:
         if name == "search_posts":
@@ -485,6 +638,12 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "list_series":
             parsed = cast(ListSeriesArgs, await _validate_tool_args(ListSeriesArgs, arguments))
             return await _tool_list_series(db, parsed), None
+        if name == "list_pages":
+            parsed = cast(ListPagesArgs, await _validate_tool_args(ListPagesArgs, arguments))
+            return await _tool_list_pages(db, parsed), None
+        if name == "get_page":
+            parsed = cast(GetPageArgs, await _validate_tool_args(GetPageArgs, arguments))
+            return await _tool_get_page(db, parsed), None
     except (ValueError, ValidationError) as exc:
         return None, f"Invalid arguments for {name}: {exc}"
     return None, f"Unknown tool: {name}"
@@ -516,9 +675,9 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "serverInfo": {"name": "x-blog", "version": "0.5.1"},
                 "instructions": (
                     "Public read-only access to X-Blog. Use list_posts or search_posts "
-                    "to discover posts, get_post for the Markdown body, and "
-                    "get_post_manifest for signed publication manifests; all posts are "
-                    "published, public content."
+                    "to discover posts, get_post for the Markdown body, list_pages and "
+                    "get_page for published static pages, and get_post_manifest for "
+                    "signed publication manifests; all content is published, public content."
                 ),
             },
         )

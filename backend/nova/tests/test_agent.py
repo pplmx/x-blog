@@ -60,6 +60,8 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
         published=True,
         publish_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1),
     )
+    db_session.add(models.Page(slug="privacy", title="Privacy [Policy]", content="Page body", published=True))
+    db_session.add(models.Page(slug="secret-page", title="Secret Page", content="secret", published=False))
     await db_session.commit()
 
     response = await client.get("/llms.txt")
@@ -73,13 +75,19 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "future-post" not in body
     assert "SECRET-CONTENT" not in body
     assert "https://blog.example/series/deep-dive" in body
+    assert "[Privacy \\[Policy\\]](https://blog.example/pages/privacy)" in body
+    assert "secret-page" not in body
     assert "https://blog.example/mcp" in body
     assert "https://blog.example/rss/feed.json" in body
     assert "https://blog.example/rss/comments.json" in body
     assert "`list_posts`" in body
     assert "`get_post_manifest`" in body
+    assert "`list_pages`" in body
+    assert "`get_page`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
+    assert "https://blog.example/pages/{slug}.md" in body
+    assert "https://blog.example/api/pages/{slug}/markdown" in body
     assert response.headers["etag"]
     cached = await client.get("/llms.txt", headers={"If-None-Match": response.headers["etag"]})
     assert cached.status_code == 304
@@ -105,6 +113,34 @@ async def test_post_markdown_respects_visibility_and_conditional_get(client, db_
     assert (await client.get("/api/posts/missing/markdown")).status_code == 404
 
 
+async def test_page_markdown_respects_visibility_and_conditional_get(client, db_session):
+    db_session.add(models.Page(slug="privacy", title="Privacy", content="# Privacy\n\nBody text", published=True))
+    db_session.add(models.Page(slug="draft-page", title="Draft", content="secret", published=False))
+    db_session.add(models.SlugRedirect(kind="page", old_slug="old-privacy", new_slug="privacy"))
+    db_session.add(models.SlugRedirect(kind="page", old_slug="old-draft", new_slug="draft-page"))
+    await db_session.commit()
+
+    response = await client.get("/api/pages/privacy/markdown")
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/markdown")
+    assert response.text == "# Privacy\n\nBody text"
+    assert response.headers["link"].endswith('/pages/privacy>; rel="canonical"')
+    assert response.headers["x-robots-tag"] == "noindex"
+    not_modified = await client.get(
+        "/api/pages/privacy/markdown",
+        headers={"If-None-Match": response.headers["etag"]},
+    )
+    assert not_modified.status_code == 304
+    assert (await client.get("/api/pages/draft-page/markdown")).status_code == 404
+    assert (await client.get("/api/pages/missing/markdown")).status_code == 404
+    renamed = await client.get("/api/pages/old-privacy/markdown")
+    assert renamed.status_code == 404
+    assert renamed.headers.get("x-redirect-to") == "/pages/privacy"
+    draft_renamed = await client.get("/api/pages/old-draft/markdown")
+    assert draft_renamed.status_code == 404
+    assert "x-redirect-to" not in draft_renamed.headers
+
+
 async def _mcp(client, payload):
     return await client.post("/mcp", json=payload)
 
@@ -117,6 +153,7 @@ def _sample(name: str, labels: dict[str, str]) -> float:
 
 async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db_session):
     await _add_post(db_session, slug="metrics-post", title="Metrics Post", content="metrics body")
+    db_session.add(models.Page(slug="metrics-page", title="Metrics Page", content="metrics page body", published=True))
     await db_session.commit()
 
     before_llms = _sample("xblog_agent_requests_total", {"surface": "llms_txt", "outcome": "ok"})
@@ -133,6 +170,16 @@ async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db
     assert (
         _sample("xblog_agent_requests_total", {"surface": "post_markdown", "outcome": "not_found"})
         == before_missing + 1
+    )
+
+    before_page_md = _sample("xblog_agent_requests_total", {"surface": "page_markdown", "outcome": "ok"})
+    before_page_missing = _sample("xblog_agent_requests_total", {"surface": "page_markdown", "outcome": "not_found"})
+    assert (await client.get("/api/pages/metrics-page/markdown")).status_code == 200
+    assert (await client.get("/api/pages/missing-page/markdown")).status_code == 404
+    assert _sample("xblog_agent_requests_total", {"surface": "page_markdown", "outcome": "ok"}) == before_page_md + 1
+    assert (
+        _sample("xblog_agent_requests_total", {"surface": "page_markdown", "outcome": "not_found"})
+        == before_page_missing + 1
     )
 
     before_search = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "search_posts", "outcome": "ok"})
@@ -166,7 +213,24 @@ async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db
         client,
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},
     )
+    before_list_pages = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "list_pages", "outcome": "ok"})
+    before_get_page = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_page", "outcome": "ok"})
+    await _mcp(
+        client,
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "list_pages", "arguments": {}}},
+    )
+    await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {"name": "get_page", "arguments": {"slug": "metrics-page"}},
+        },
+    )
     assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "search_posts", "outcome": "ok"}) == before_search + 1
+    assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "list_pages", "outcome": "ok"}) == before_list_pages + 1
+    assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_page", "outcome": "ok"}) == before_get_page + 1
     assert (
         _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_post", "outcome": "tool_error"})
         == before_tool_error + 1
@@ -196,6 +260,25 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         excerpt="MCP excerpt",
     )
     await _add_post(db_session, slug="draft-post", title="Draft Post", content="hidden", published=False)
+    db_session.add(
+        models.Page(
+            slug="about-page",
+            title="About Page",
+            language="en",
+            content="# About\n\nMCP page body",
+            published=True,
+        )
+    )
+    db_session.add(
+        models.Page(
+            slug="contact-page",
+            title="Contact Page",
+            language="zh",
+            content="Contact body",
+            published=True,
+        )
+    )
+    db_session.add(models.Page(slug="draft-page", title="Draft Page", language="en", content="hidden", published=False))
     series = models.Series(title="Series One", slug="series-one", description="Series description")
     db_session.add(series)
     await db_session.flush()
@@ -223,7 +306,15 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
 
     tools = await _mcp(client, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = {tool["name"] for tool in tools.json()["result"]["tools"]}
-    assert names == {"search_posts", "get_post", "get_post_manifest", "list_posts", "list_series"}
+    assert names == {
+        "search_posts",
+        "get_post",
+        "get_post_manifest",
+        "list_posts",
+        "list_series",
+        "list_pages",
+        "get_page",
+    }
 
     search = await _mcp(
         client,
@@ -276,11 +367,61 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     assert series_payload["items"][0]["slug"] == "series-one"
     assert series_payload["items"][0]["post_count"] == 0
 
-    manifest_disabled = await _mcp(
+    pages_result = await _mcp(
         client,
         {
             "jsonrpc": "2.0",
             "id": 7,
+            "method": "tools/call",
+            "params": {"name": "list_pages", "arguments": {"language": "en"}},
+        },
+    )
+    pages_payload = json.loads(pages_result.json()["result"]["content"][0]["text"])
+    assert [item["slug"] for item in pages_payload["items"]] == ["about-page"]
+    page_item = pages_payload["items"][0]
+    assert page_item["title"] == "About Page"
+    assert page_item["language"] == "en"
+    assert page_item["url"] == "https://blog.example/pages/about-page"
+    assert page_item["updated_at"]
+    all_pages = await _mcp(
+        client,
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "list_pages", "arguments": {}}},
+    )
+    all_pages_payload = json.loads(all_pages.json()["result"]["content"][0]["text"])
+    assert {item["slug"] for item in all_pages_payload["items"]} == {"about-page", "contact-page"}
+
+    page_result = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "get_page", "arguments": {"slug": "about-page"}},
+        },
+    )
+    page_result_payload = page_result.json()["result"]
+    assert page_result_payload["isError"] is False
+    page_text = page_result_payload["content"][0]["text"]
+    assert "# About Page" in page_text
+    assert "- URL: https://blog.example/pages/about-page" in page_text
+    assert "- Language: en" in page_text
+    assert "MCP page body" in page_text
+    hidden_page = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {"name": "get_page", "arguments": {"slug": "draft-page"}},
+        },
+    )
+    assert hidden_page.json()["result"]["isError"] is True
+
+    manifest_disabled = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
             "method": "tools/call",
             "params": {"name": "get_post_manifest", "arguments": {"slug": "agent-post"}},
         },

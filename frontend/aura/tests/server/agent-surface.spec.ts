@@ -1,4 +1,4 @@
-/** Server proxies for llms.txt, /mcp, and pretty /posts/{slug}.md Markdown URLs. */
+/** Server proxies for llms.txt, /mcp, and pretty post/page Markdown URLs. */
 
 import { beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
@@ -92,7 +92,7 @@ async function loadMcpHandler() {
 }
 
 async function loadMarkdownMiddleware() {
-	return (await import("~/../server/middleware/posts-markdown")).default as (
+	return (await import("~/../server/middleware/content-markdown")).default as (
 		event: never,
 	) => unknown;
 }
@@ -199,6 +199,35 @@ describe("agent surface proxies", () => {
 		expect(fetchCalls[1]?.options.headers).toMatchObject({ "if-none-match": '"md-etag"' });
 	});
 
+	it("proxies pretty /pages/{slug}.md URLs and preserves 304 headers", async () => {
+		const middleware = await loadMarkdownMiddleware();
+		responseQueue.push(
+			rawResponse(
+				200,
+				{
+					etag: '"page-etag"',
+					"content-type": "text/markdown; charset=utf-8",
+					link: '<https://blog.example/pages/privacy>; rel="canonical"',
+					"x-robots-tag": "noindex",
+				},
+				"# Privacy",
+			),
+		);
+		const event = makeEvent({ path: "/pages/privacy.md" });
+		await expect(Promise.resolve(middleware(event as never))).resolves.toBe("# Privacy");
+		expect(fetchCalls[0]?.url).toBe(`${apiUrl}/api/pages/privacy/markdown`);
+		expect(event.status).toBe(200);
+		expect(event.responseHeaders["x-robots-tag"]).toBe("noindex");
+
+		responseQueue.push(rawResponse(304, { etag: '"page-etag"' }));
+		const notModified = makeEvent({
+			path: "/pages/privacy.md",
+			headers: { "if-none-match": '"page-etag"' },
+		});
+		await expect(Promise.resolve(middleware(notModified as never))).resolves.toBeNull();
+		expect(fetchCalls[1]?.options.headers).toMatchObject({ "if-none-match": '"page-etag"' });
+	});
+
 	it("ignores non-markdown paths and rejects traversal slugs", async () => {
 		const middleware = await loadMarkdownMiddleware();
 		await expect(
@@ -206,6 +235,9 @@ describe("agent surface proxies", () => {
 		).resolves.toBeUndefined();
 		await expect(
 			Promise.resolve(middleware(makeEvent({ path: "/posts/a%2Fb.md" }) as never)),
+		).resolves.toBeUndefined();
+		await expect(
+			Promise.resolve(middleware(makeEvent({ path: "/pages/a%2Fb.md" }) as never)),
 		).resolves.toBeUndefined();
 		await expect(
 			Promise.resolve(middleware(makeEvent({ path: "/other/hello.md" }) as never)),
