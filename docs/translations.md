@@ -136,11 +136,15 @@ route returning 404 and the editor hides the button when the frontend flag is
 unset):
 
 - `AI_TRANSLATION_ENABLED` — master switch (default `false`).
-- `AI_TRANSLATION_API_URL` — full remote Chat Completions endpoint URL; must be
-  `https://` without embedded credentials (default
-  `https://api.openai.com/v1/chat/completions`).
+- `AI_TRANSLATION_API_URL` — remote API base URL (`https://host/v1`) or full
+  `/chat/completions` endpoint URL; base URLs have `/chat/completions` appended
+  automatically and must be `https://` without embedded credentials (default
+  `https://api.openai.com/v1`).
 - `AI_TRANSLATION_API_KEY` — provider key, stored server-side only; never sent
   to the frontend, logged, or stored in audit metadata.
+- `AI_TRANSLATION_ALLOW_INSECURE_HTTP` — default `false`. Set `true` only for a
+  trusted LAN/loopback endpoint such as `http://10.0.0.5:6789/v1`; the API key
+  then travels in cleartext on that network, so never use it on public links.
 - `AI_TRANSLATION_MODEL` — provider model id; required when enabled.
 - `AI_TRANSLATION_TIMEOUT_SECONDS` — request timeout (default `60`, capped at
   180).

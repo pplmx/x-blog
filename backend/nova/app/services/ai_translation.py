@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from app import models
 from app.config import SUPPORTED_CONTENT_LANGUAGES, settings
@@ -162,14 +162,8 @@ def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout: float) 
         raise _invalid_response() from exc
 
 
-def _resolve_config() -> tuple[str, str, str, float, int]:
-    if not settings.ai_translation_enabled:
-        raise AITranslationError("AI translation is disabled", status_code=404)
-    api_url = (settings.ai_translation_api_url or "").strip()
-    api_key = (settings.ai_translation_api_key or "").strip()
-    model = (settings.ai_translation_model or "").strip()
-    if not api_url or not api_key or not model:
-        raise AITranslationError("AI translation is not configured", status_code=503)
+def _normalize_api_url(api_url: str) -> str:
+    """Validate the configured endpoint and normalize base URLs to chat/completions."""
     try:
         parsed = urlsplit(api_url)
         _ = parsed.port
@@ -178,8 +172,9 @@ def _resolve_config() -> tuple[str, str, str, float, int]:
             "AI_TRANSLATION_API_URL must be an https URL",
             status_code=503,
         ) from exc
+    scheme = parsed.scheme.lower()
     if (
-        parsed.scheme.lower() != "https"
+        scheme not in {"http", "https"}
         or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
@@ -188,6 +183,27 @@ def _resolve_config() -> tuple[str, str, str, float, int]:
             "AI_TRANSLATION_API_URL must be an https URL",
             status_code=503,
         )
+    if scheme == "http" and not settings.ai_translation_allow_insecure_http:
+        raise AITranslationError(
+            "AI_TRANSLATION_API_URL must be an https URL "
+            "(set AI_TRANSLATION_ALLOW_INSECURE_HTTP=true only for a trusted LAN endpoint)",
+            status_code=503,
+        )
+    path = parsed.path.rstrip("/")
+    if not path.endswith("/chat/completions"):
+        path = f"{path}/chat/completions" if path else "/chat/completions"
+    return urlunsplit((scheme, parsed.netloc, path, parsed.query, ""))
+
+
+def _resolve_config() -> tuple[str, str, str, float, int]:
+    if not settings.ai_translation_enabled:
+        raise AITranslationError("AI translation is disabled", status_code=404)
+    api_url = (settings.ai_translation_api_url or "").strip()
+    api_key = (settings.ai_translation_api_key or "").strip()
+    model = (settings.ai_translation_model or "").strip()
+    if not api_url or not api_key or not model:
+        raise AITranslationError("AI translation is not configured", status_code=503)
+    api_url = _normalize_api_url(api_url)
     timeout = settings.ai_translation_timeout_seconds
     if not isinstance(timeout, int | float) or timeout <= 0:
         timeout = 60.0

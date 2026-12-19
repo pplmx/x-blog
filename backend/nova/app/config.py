@@ -78,8 +78,11 @@ class Settings(BaseSettings):
     # Default-off AI translation draft generation through a remote
     # OpenAI-compatible chat-completions API. No self-hosted model runtime.
     ai_translation_enabled: bool = False
-    ai_translation_api_url: str = "https://api.openai.com/v1/chat/completions"
+    ai_translation_api_url: str = "https://api.openai.com/v1"
     ai_translation_api_key: str | None = None
+    # Explicit opt-in for a trusted LAN/loopback HTTP model endpoint; off by
+    # default so API keys are not sent over cleartext without operator intent.
+    ai_translation_allow_insecure_http: bool = False
     ai_translation_model: str = ""
     ai_translation_timeout_seconds: float = 60.0
     ai_translation_max_input_chars: int = 30_000

@@ -38,6 +38,7 @@ def _configure(monkeypatch, **overrides):
         "ai_translation_enabled": True,
         "ai_translation_api_url": "https://api.example.test/v1/chat/completions",
         "ai_translation_api_key": "sk-test-secret",
+        "ai_translation_allow_insecure_http": False,
         "ai_translation_model": "test-model",
         "ai_translation_timeout_seconds": 12.0,
         "ai_translation_max_input_chars": 30_000,
@@ -172,6 +173,42 @@ class TestPostJson:
 
 
 class TestEndpoint:
+    async def test_opt_in_http_lan_base_url_is_normalized_for_remote_api(self, db_session, monkeypatch):
+        source = await _add_source(db_session)
+        _configure(
+            monkeypatch,
+            ai_translation_api_url="http://10.112.9.48:6789/v1",
+            ai_translation_allow_insecure_http=True,
+        )
+        calls: list[dict[str, object]] = []
+
+        def fake_post_json(url, payload, api_key, timeout):
+            calls.append(
+                {
+                    "url": url,
+                    "payload": payload,
+                    "api_key": api_key,
+                    "timeout": timeout,
+                }
+            )
+            return _provider_completion()
+
+        monkeypatch.setattr(ai_service, "_post_json", fake_post_json)
+        draft = await ai_service.generate_translation_draft(source, "en")
+        assert draft.title == "Translated title"
+        assert calls == [
+            {
+                "url": "http://10.112.9.48:6789/v1/chat/completions",
+                "payload": {
+                    "model": "test-model",
+                    "messages": ai_service.build_messages(source, "en"),
+                    "temperature": 0.2,
+                },
+                "api_key": "sk-test-secret",
+                "timeout": 12.0,
+            }
+        ]
+
     async def test_generates_unpublished_draft_and_audits_without_key(
         self, client, db_session, editor_headers, monkeypatch
     ):
