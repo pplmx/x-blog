@@ -116,6 +116,12 @@ Admin (requires admin token, `subject` to existing auth/role checks):
   `versions` summaries (version, signed_at, key_id, canonical/publication
   hashes, newest first), and the latest manifest envelope when present. `404`
   when disabled or the post is missing; unauthenticated returns `401`.
+- `GET /api/admin/publication-manifests/coverage` — summarizes every publicly
+  visible published post against its latest manifest:
+  `xblog.publication-manifest-coverage.v1` with `total_published`, `counts`
+  (`current` / `changed` / `unsigned` / `key_changed`), `signing_key_id`, and
+  `attention` items (post id, slug, title, status, latest version) for posts
+  needing review. `404` when disabled; `401` without admin auth.
 - `POST /api/admin/posts/{post_id}/manifests` — issues a manifest for the
   current published, publicly visible post state. Returns
   `{"manifest": envelope, "reused": bool}`. Drafts/scheduled-future posts
@@ -224,7 +230,10 @@ issued after this feature is deployed; administrators can backfill pre-existing
 manifests into an empty ledger from the `/admin/ledger` page (or the backfill
 endpoint above), which shows entries, latest sequence/head hash, a ledger JSON
 download, a self-contained proof-bundle download, a latest-checkpoint JSON
-download, and the live `/ledger/verify` chain-verification status.
+download, and the live `/ledger/verify` chain-verification status. A signing
+coverage panel summarizes current/changed/unsigned/key-rotated counts for
+published posts and links posts needing attention to their editors, with an
+inline retry when the coverage request fails.
 
 ## Offline verification
 
@@ -295,5 +304,5 @@ endpoints, offline `--ledger` verification, post-deletion retention, and
 backup round-trips; server verification tests cover valid chains, signature
 tampering, and manifest-hash mismatches; frontend tests cover the
 `/admin/ledger` page, empty/backfill states, verified/invalid verification
-banners, ledger/proof-bundle/checkpoint download links, navigation visibility,
-and API client.
+banners, coverage counts/attention/error-retry states, ledger/proof-bundle/
+checkpoint download links, navigation visibility, and API client.

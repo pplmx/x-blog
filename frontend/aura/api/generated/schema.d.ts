@@ -1380,6 +1380,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/publication-manifests/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Get Publication Manifest Coverage
+         * @description Summarize whether published posts match their latest signed manifest.
+         */
+        get: operations["admin_get_publication_manifest_coverage_api_admin_publication_manifests_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/publication-manifests/ledger/backfill": {
         parameters: {
             query?: never;
@@ -9416,6 +9436,48 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** PublicationManifestCoverageCounts */
+        PublicationManifestCoverageCounts: {
+            /** Changed */
+            changed: number;
+            /** Current */
+            current: number;
+            /** Key Changed */
+            key_changed: number;
+            /** Unsigned */
+            unsigned: number;
+        };
+        /** PublicationManifestCoverageItem */
+        PublicationManifestCoverageItem: {
+            /** Latest Version */
+            latest_version?: number | null;
+            /** Post Id */
+            post_id: number;
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unsigned" | "changed" | "key_changed";
+            /** Title */
+            title: string;
+        };
+        /** PublicationManifestCoverageResponse */
+        PublicationManifestCoverageResponse: {
+            /** Attention */
+            attention?: components["schemas"]["PublicationManifestCoverageItem"][];
+            counts: components["schemas"]["PublicationManifestCoverageCounts"];
+            /**
+             * Schema Version
+             * @default xblog.publication-manifest-coverage.v1
+             */
+            schema_version: string;
+            /** Signing Key Id */
+            signing_key_id?: string | null;
+            /** Total Published */
+            total_published: number;
+        };
         /** PublicationManifestEnvelope */
         PublicationManifestEnvelope: {
             /** Canonical Sha256 */
@@ -13870,6 +13932,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_publication_manifest_coverage_api_admin_publication_manifests_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestCoverageResponse"];
                 };
             };
         };

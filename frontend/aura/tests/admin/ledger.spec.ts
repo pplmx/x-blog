@@ -5,11 +5,13 @@ const {
 	mockGetPublicationLedger,
 	mockBackfillPublicationLedger,
 	mockVerifyPublicationLedger,
+	mockGetPublicationManifestCoverage,
 	state,
 } = vi.hoisted(() => ({
 	mockGetPublicationLedger: vi.fn(),
 	mockBackfillPublicationLedger: vi.fn(),
 	mockVerifyPublicationLedger: vi.fn(),
+	mockGetPublicationManifestCoverage: vi.fn(),
 	state: { enabled: true },
 }));
 
@@ -17,6 +19,8 @@ vi.mock("~~/api/admin/publicationLedger", () => ({
 	getPublicationLedger: (...args: unknown[]) => mockGetPublicationLedger(...args),
 	backfillPublicationLedger: (...args: unknown[]) => mockBackfillPublicationLedger(...args),
 	verifyPublicationLedger: (...args: unknown[]) => mockVerifyPublicationLedger(...args),
+	getPublicationManifestCoverage: (...args: unknown[]) =>
+		mockGetPublicationManifestCoverage(...args),
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -66,6 +70,21 @@ const populated = {
 	schema_version: "xblog.publication-ledger.v1",
 	entries: [entry(1, "hello-world", 1), entry(2, "second-post", 2)],
 };
+const coverage = {
+	schema_version: "xblog.publication-manifest-coverage.v1",
+	total_published: 2,
+	counts: { unsigned: 1, current: 1, changed: 0, key_changed: 0 },
+	signing_key_id: keyId,
+	attention: [
+		{
+			post_id: 42,
+			slug: "unsigned-post",
+			title: "Unsigned Post",
+			status: "unsigned",
+			latest_version: null,
+		},
+	],
+};
 
 describe("admin publication ledger page", () => {
 	beforeEach(() => {
@@ -79,6 +98,7 @@ describe("admin publication ledger page", () => {
 			head_entry_hash: "d".repeat(64),
 			errors: [],
 		});
+		mockGetPublicationManifestCoverage.mockResolvedValue(coverage);
 	});
 
 	afterEach(() => {
@@ -91,6 +111,7 @@ describe("admin publication ledger page", () => {
 		await flushPromises();
 		expect(wrapper.text()).toContain("发布版本 Manifest 未开启");
 		expect(mockGetPublicationLedger).not.toHaveBeenCalled();
+		expect(mockGetPublicationManifestCoverage).not.toHaveBeenCalled();
 	});
 
 	it("renders the empty state and backfills existing manifests", async () => {
@@ -149,6 +170,20 @@ describe("admin publication ledger page", () => {
 		expect(wrapper.find('[data-testid="ledger-verified"]').text()).toContain(
 			"账本链校验通过（共 2 条）",
 		);
+		const coveragePanel = wrapper.find('[data-testid="ledger-coverage"]');
+		expect(coveragePanel.text()).toContain("签名覆盖情况");
+		expect(coveragePanel.text()).toContain("已发布文章：2 篇");
+		expect(wrapper.find('[data-testid="coverage-current"]').text()).toContain("已同步：1");
+		expect(wrapper.find('[data-testid="coverage-unsigned"]').text()).toContain("未签发：1");
+		expect(wrapper.find('[data-testid="coverage-changed"]').text()).toContain("内容变化：0");
+		expect(wrapper.find('[data-testid="coverage-key-changed"]').text()).toContain("密钥轮换：0");
+		expect(wrapper.find('[data-testid="coverage-attention-item"]').text()).toContain(
+			"Unsigned Post",
+		);
+		expect(wrapper.find('[data-testid="coverage-attention-item"]').text()).toContain("未签发");
+		expect(wrapper.find('[data-testid="coverage-post-42"]').attributes("href")).toBe(
+			"/admin/posts/42",
+		);
 	});
 
 	it("shows chain verification errors when the ledger is tampered", async () => {
@@ -192,6 +227,27 @@ describe("admin publication ledger page", () => {
 		await flushPromises();
 		expect(mockGetPublicationLedger).toHaveBeenCalledTimes(2);
 		expect(wrapper.findAll('[data-testid="ledger-row"]')).toHaveLength(2);
+	});
+
+	it("retries coverage failures and shows the all-current notice", async () => {
+		mockGetPublicationManifestCoverage
+			.mockRejectedValueOnce({ statusCode: 500 })
+			.mockResolvedValueOnce({
+				...coverage,
+				counts: { unsigned: 0, current: 2, changed: 0, key_changed: 0 },
+				attention: [],
+			});
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="coverage-error"]').text()).toContain(
+			"无法检查 Manifest 覆盖情况",
+		);
+		await wrapper.find('[data-testid="coverage-retry"]').trigger("click");
+		await flushPromises();
+		expect(mockGetPublicationManifestCoverage).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('[data-testid="coverage-all-current"]').text()).toContain(
+			"全部已发布文章均与最新签名 Manifest 一致",
+		);
 	});
 
 	it("surfaces backfill failures inline", async () => {

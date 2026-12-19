@@ -61,6 +61,29 @@ class PublicationManifestStatusResponse(BaseModel):
     versions: list[PublicationManifestVersionSummary] = Field(default_factory=list)
 
 
+class PublicationManifestCoverageCounts(BaseModel):
+    unsigned: int
+    current: int
+    changed: int
+    key_changed: int
+
+
+class PublicationManifestCoverageItem(BaseModel):
+    post_id: int
+    slug: str
+    title: str
+    status: Literal["unsigned", "changed", "key_changed"]
+    latest_version: int | None = None
+
+
+class PublicationManifestCoverageResponse(BaseModel):
+    schema_version: str = manifest_service.MANIFEST_COVERAGE_SCHEMA
+    total_published: int
+    counts: PublicationManifestCoverageCounts
+    signing_key_id: str | None = None
+    attention: list[PublicationManifestCoverageItem] = Field(default_factory=list)
+
+
 class PublicationKey(BaseModel):
     key_id: str
     algorithm: Literal["Ed25519"] = "Ed25519"
@@ -194,6 +217,23 @@ async def get_publication_ledger_entry(
     """Get one local publication ledger entry by sequence."""
     try:
         return await manifest_service.get_ledger_entry(db, sequence)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get(
+    "/admin/publication-manifests/coverage",
+    response_model=PublicationManifestCoverageResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_get_publication_manifest_coverage(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],  # noqa: ARG001
+):
+    """Summarize whether published posts match their latest signed manifest."""
+    try:
+        return await manifest_service.get_manifest_coverage(db)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
 

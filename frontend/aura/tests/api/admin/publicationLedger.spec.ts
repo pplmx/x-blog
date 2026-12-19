@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import {
 	backfillPublicationLedger,
 	getPublicationLedger,
+	getPublicationManifestCoverage,
 	verifyPublicationLedger,
 } from "~~/api/admin/publicationLedger";
 
@@ -51,5 +52,14 @@ describe("admin publication ledger client", () => {
 		expect(commandCalls[0].path).toBe("/api/publication-manifests/ledger/verify");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.method).toBeUndefined();
+	});
+
+	it("loads manifest coverage with an authenticated GET", async () => {
+		await getPublicationManifestCoverage();
+
+		expect(commandCalls[0].path).toBe("/api/admin/publication-manifests/coverage");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.method).toBeUndefined();
+		expect(commandCalls[0].options.body).toBeUndefined();
 	});
 });

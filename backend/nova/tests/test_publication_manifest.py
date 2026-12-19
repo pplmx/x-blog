@@ -176,6 +176,85 @@ async def test_issue_latest_list_keyring_and_signature_verification(
 
 
 @pytest.mark.usefixtures("manifest_enabled")
+async def test_manifest_coverage_tracks_published_post_statuses(
+    client, db_session, auth_headers, admin_user, monkeypatch
+):
+    first = await _add_manifest_post(db_session, admin_user, slug="coverage-one")
+    second = await _add_manifest_post(db_session, admin_user, slug="coverage-two")
+    await _add_manifest_post(db_session, admin_user, slug="coverage-draft", published=False)
+    assert (await client.get("/api/admin/publication-manifests/coverage")).status_code == 401
+    unsigned = await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)
+    assert unsigned.status_code == 200, unsigned.text
+    unsigned_body = unsigned.json()
+    assert unsigned_body["schema_version"] == manifest_service.MANIFEST_COVERAGE_SCHEMA
+    assert unsigned_body["total_published"] == 2
+    assert unsigned_body["counts"] == {
+        "unsigned": 2,
+        "current": 0,
+        "changed": 0,
+        "key_changed": 0,
+    }
+    assert unsigned_body["signing_key_id"]
+    assert [item["slug"] for item in unsigned_body["attention"]] == [
+        "coverage-one",
+        "coverage-two",
+    ]
+    assert all(item["latest_version"] is None for item in unsigned_body["attention"])
+
+    first_issue = await client.post(f"/api/admin/posts/{first.id}/manifests", headers=auth_headers)
+    assert first_issue.status_code == 200
+    partial = (await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)).json()
+    assert partial["counts"] == {"unsigned": 1, "current": 1, "changed": 0, "key_changed": 0}
+    assert [item["slug"] for item in partial["attention"]] == ["coverage-two"]
+
+    second_issue = await client.post(f"/api/admin/posts/{second.id}/manifests", headers=auth_headers)
+    assert second_issue.status_code == 200
+    updated = await client.put(
+        f"/api/admin/posts/{second.id}",
+        headers=auth_headers,
+        json={"content": "# Changed coverage content"},
+    )
+    assert updated.status_code == 200, updated.text
+    changed = (await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)).json()
+    assert changed["counts"] == {"unsigned": 0, "current": 1, "changed": 1, "key_changed": 0}
+    assert changed["attention"] == [
+        {
+            "post_id": second.id,
+            "slug": "coverage-two",
+            "title": "发布版本 Manifest",
+            "status": "changed",
+            "latest_version": 1,
+        }
+    ]
+
+    previous_key_id = changed["signing_key_id"]
+    monkeypatch.setattr(settings, "publication_manifest_private_key", _private_key_b64())
+    rotated = (await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)).json()
+    assert rotated["signing_key_id"] != previous_key_id
+    assert rotated["counts"] == {"unsigned": 0, "current": 0, "changed": 1, "key_changed": 1}
+    assert [(item["slug"], item["status"]) for item in rotated["attention"]] == [
+        ("coverage-one", "key_changed"),
+        ("coverage-two", "changed"),
+    ]
+
+    unpublished = await client.put(
+        f"/api/admin/posts/{first.id}",
+        headers=auth_headers,
+        json={"published": False},
+    )
+    assert unpublished.status_code == 200, unpublished.text
+    after_unpublish = (await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)).json()
+    assert after_unpublish["total_published"] == 1
+    assert after_unpublish["counts"] == {
+        "unsigned": 0,
+        "current": 0,
+        "changed": 1,
+        "key_changed": 0,
+    }
+    assert [item["slug"] for item in after_unpublish["attention"]] == ["coverage-two"]
+
+
+@pytest.mark.usefixtures("manifest_enabled")
 async def test_manifest_status_tracks_content_and_key_changes(
     client, db_session, auth_headers, admin_user, monkeypatch
 ):
@@ -355,6 +434,7 @@ async def test_disabled_auth_visibility_and_key_errors(
         await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     ).status_code == 404
     assert (await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)).status_code == 404
+    assert (await client.get("/api/admin/publication-manifests/coverage", headers=auth_headers)).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests")).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests/latest")).status_code == 404
 

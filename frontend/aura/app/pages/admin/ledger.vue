@@ -3,10 +3,12 @@ import type {
 	PublicationLedgerEntryEnvelope,
 	PublicationLedgerResponse,
 	PublicationLedgerVerificationResponse,
+	PublicationManifestCoverageResponse,
 } from "~~/api/admin/publicationLedger";
 import {
 	backfillPublicationLedger,
 	getPublicationLedger,
+	getPublicationManifestCoverage,
 	verifyPublicationLedger,
 } from "~~/api/admin/publicationLedger";
 import { apiErrorMessage } from "~~/api/errors";
@@ -58,10 +60,14 @@ const backfillBusy = ref(false);
 const verification = ref<PublicationLedgerVerificationResponse | null>(null);
 const verifying = ref(false);
 const verificationError = ref<string | null>(null);
+const coverage = ref<PublicationManifestCoverageResponse | null>(null);
+const coverageLoading = ref(false);
+const coverageError = ref<string | null>(null);
 let loadSeq = 0;
 
 const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
 const latestRow = computed<LedgerRow | null>(() => rows.value.at(-1) ?? null);
+const coverageAttention = computed(() => coverage.value?.attention ?? []);
 
 function isNotFound(err: unknown): boolean {
 	const status =
@@ -84,6 +90,20 @@ async function loadVerification() {
 	}
 }
 
+async function loadCoverage() {
+	if (!enabled) return;
+	coverageLoading.value = true;
+	coverageError.value = null;
+	try {
+		coverage.value = await getPublicationManifestCoverage();
+	} catch (err) {
+		coverage.value = null;
+		coverageError.value = apiErrorMessage(err, t("admin.ledger.coverageFailed"));
+	} finally {
+		coverageLoading.value = false;
+	}
+}
+
 async function loadLedger() {
 	if (!enabled) {
 		loading.value = false;
@@ -97,10 +117,13 @@ async function loadLedger() {
 		data.value = result;
 		error.value = null;
 		void loadVerification();
+		void loadCoverage();
 	} catch (err) {
 		if (seq !== loadSeq) return;
 		verification.value = null;
 		verificationError.value = null;
+		coverage.value = null;
+		coverageError.value = null;
 		error.value = isNotFound(err)
 			? t("admin.ledger.disabled")
 			: apiErrorMessage(err, t("admin.ledger.loadFailed"));
@@ -250,6 +273,108 @@ function shortHash(value: string | null | undefined): string {
 			>
 				{{ actionNotice }}
 			</p>
+
+			<div
+				data-testid="ledger-coverage"
+				class="mb-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+						{{ t("admin.ledger.coverageTitle") }}
+					</h2>
+					<p v-if="coverage" class="text-xs text-gray-500 dark:text-gray-400">
+						{{ t("admin.ledger.coverageTotal", { count: coverage.total_published }) }}
+					</p>
+				</div>
+				<p
+					v-if="coverageLoading"
+					data-testid="coverage-loading"
+					class="mt-3 text-xs text-gray-500 dark:text-gray-400"
+				>
+					{{ t("admin.ledger.coverageLoading") }}
+				</p>
+				<div
+					v-else-if="coverageError"
+					role="alert"
+					data-testid="coverage-error"
+					class="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-300"
+				>
+					<span>{{ coverageError }}</span>
+					<button
+						type="button"
+						data-testid="coverage-retry"
+						class="underline decoration-dotted hover:no-underline"
+						@click="loadCoverage"
+					>
+						{{ t("admin.ledger.retry") }}
+					</button>
+				</div>
+				<template v-else-if="coverage">
+					<div class="mt-3 flex flex-wrap gap-2 text-xs">
+						<span
+							data-testid="coverage-current"
+							class="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
+						>
+							{{ t("admin.ledger.coverageCurrent", { count: coverage.counts.current }) }}
+						</span>
+						<span
+							data-testid="coverage-unsigned"
+							class="rounded-full bg-gray-100 px-2.5 py-1 text-gray-700 dark:bg-gray-700/60 dark:text-gray-200"
+						>
+							{{ t("admin.ledger.coverageUnsigned", { count: coverage.counts.unsigned }) }}
+						</span>
+						<span
+							data-testid="coverage-changed"
+							class="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+						>
+							{{ t("admin.ledger.coverageChanged", { count: coverage.counts.changed }) }}
+						</span>
+						<span
+							data-testid="coverage-key-changed"
+							class="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+						>
+							{{ t("admin.ledger.coverageKeyChanged", { count: coverage.counts.key_changed }) }}
+						</span>
+					</div>
+					<div v-if="coverageAttention.length > 0" class="mt-3">
+						<p class="text-xs font-medium text-gray-600 dark:text-gray-400">
+							{{ t("admin.ledger.coverageAttention") }}
+						</p>
+						<ul class="mt-1 space-y-1 text-xs" data-testid="coverage-attention">
+							<li
+								v-for="item in coverageAttention"
+								:key="item.post_id"
+								data-testid="coverage-attention-item"
+								class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-gray-600 dark:text-gray-300"
+							>
+								<a
+									:data-testid="`coverage-post-${item.post_id}`"
+									:href="`/admin/posts/${item.post_id}`"
+									class="font-medium underline decoration-dotted hover:no-underline"
+								>
+									{{ item.title }}
+								</a>
+								<span class="font-mono">{{ item.slug }}</span>
+								<span
+									class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+								>
+									{{ t(`admin.ledger.coverageStatus.${item.status}`) }}
+								</span>
+								<span v-if="item.latest_version" class="font-mono text-[11px]">
+									v{{ item.latest_version }}
+								</span>
+							</li>
+						</ul>
+					</div>
+					<p
+						v-else
+						data-testid="coverage-all-current"
+						class="mt-3 text-xs text-emerald-700 dark:text-emerald-300"
+					>
+						{{ t("admin.ledger.coverageAllCurrent") }}
+					</p>
+				</template>
+			</div>
 
 			<p
 				v-if="verifying"

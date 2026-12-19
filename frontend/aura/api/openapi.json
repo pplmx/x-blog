@@ -8279,6 +8279,118 @@
         "title": "PublicationLedgerVerificationResponse",
         "type": "object"
       },
+      "PublicationManifestCoverageCounts": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          },
+          "key_changed": {
+            "title": "Key Changed",
+            "type": "integer"
+          },
+          "unsigned": {
+            "title": "Unsigned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unsigned",
+          "current",
+          "changed",
+          "key_changed"
+        ],
+        "title": "PublicationManifestCoverageCounts",
+        "type": "object"
+      },
+      "PublicationManifestCoverageItem": {
+        "properties": {
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unsigned",
+              "changed",
+              "key_changed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id",
+          "slug",
+          "title",
+          "status"
+        ],
+        "title": "PublicationManifestCoverageItem",
+        "type": "object"
+      },
+      "PublicationManifestCoverageResponse": {
+        "properties": {
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationManifestCoverageItem"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PublicationManifestCoverageCounts"
+          },
+          "schema_version": {
+            "default": "xblog.publication-manifest-coverage.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "signing_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Key Id"
+          },
+          "total_published": {
+            "title": "Total Published",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_published",
+          "counts"
+        ],
+        "title": "PublicationManifestCoverageResponse",
+        "type": "object"
+      },
       "PublicationManifestEnvelope": {
         "properties": {
           "canonical_sha256": {
@@ -16864,6 +16976,33 @@
         "summary": "Admin Create Translation Draft",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/admin/publication-manifests/coverage": {
+      "get": {
+        "description": "Summarize whether published posts match their latest signed manifest.",
+        "operationId": "admin_get_publication_manifest_coverage_api_admin_publication_manifests_coverage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestCoverageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Get Publication Manifest Coverage",
+        "tags": [
+          "publication-manifests"
         ]
       }
     },

@@ -10,6 +10,8 @@ export type PublicationLedgerBackfillResponse = Schema<"PublicationLedgerBackfil
 
 export type PublicationLedgerVerificationResponse = Schema<"PublicationLedgerVerificationResponse">;
 
+export type PublicationManifestCoverageResponse = Schema<"PublicationManifestCoverageResponse">;
+
 /** Local signed publication ledger entries (oldest first). */
 export function getPublicationLedger(): Promise<PublicationLedgerResponse> {
 	return command<PublicationLedgerResponse>("/api/publication-manifests/ledger", {
@@ -36,4 +38,11 @@ export function verifyPublicationLedger(): Promise<PublicationLedgerVerification
 			headers: adminAuthHeaders(),
 		},
 	);
+}
+
+/** Summarize whether published posts match their latest signed manifest. */
+export function getPublicationManifestCoverage(): Promise<PublicationManifestCoverageResponse> {
+	return command<PublicationManifestCoverageResponse>("/api/admin/publication-manifests/coverage", {
+		headers: adminAuthHeaders(),
+	});
 }

@@ -42,6 +42,7 @@ LEDGER_SCHEMA = "xblog.publication-ledger.v1"
 LEDGER_VERIFICATION_SCHEMA = "xblog.publication-ledger-verification.v1"
 BUNDLE_SCHEMA = "xblog.publication-bundle.v1"
 MANIFEST_STATUS_SCHEMA = "xblog.publication-manifest-status.v1"
+MANIFEST_COVERAGE_SCHEMA = "xblog.publication-manifest-coverage.v1"
 KEYRING_SCHEMA = "xblog.publication-keyring.v1"
 CANONICALIZATION = "xblog-canonical-json-v1"
 ALGORITHM = "Ed25519"
@@ -399,6 +400,84 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
             }
             for row in manifest_rows
         ],
+    }
+
+
+async def get_manifest_coverage(db: AsyncSession) -> dict[str, Any]:
+    _ensure_enabled()
+    posts = (
+        (
+            await db.execute(
+                select(models.Post)
+                .options(
+                    joinedload(models.Post.category),
+                    joinedload(models.Post.tags),
+                    joinedload(models.Post.series),
+                    joinedload(models.Post.author),
+                )
+                .where(models.Post.published.is_(True))
+                .order_by(models.Post.id.asc())
+            )
+        )
+        .unique()
+        .scalars()
+        .all()
+    )
+    visible_posts = [post for post in posts if is_publicly_visible(post)]
+    latest_by_post: dict[int, models.PostManifest] = {}
+    if visible_posts:
+        rows = (
+            (
+                await db.execute(
+                    select(models.PostManifest)
+                    .where(models.PostManifest.post_id.in_([post.id for post in visible_posts]))
+                    .order_by(
+                        models.PostManifest.post_id.asc(),
+                        models.PostManifest.version.desc(),
+                        models.PostManifest.id.desc(),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for row in rows:
+            latest_by_post.setdefault(row.post_id, row)
+    try:
+        signing_key_id: str | None = load_signing_key().key_id
+    except PublicationManifestError:
+        signing_key_id = None
+    counts = {"unsigned": 0, "current": 0, "changed": 0, "key_changed": 0}
+    attention: list[dict[str, Any]] = []
+    for post in visible_posts:
+        publication = build_publication(post)
+        publication_sha256 = hashlib.sha256(canonical_json_bytes(publication)).hexdigest()
+        latest = latest_by_post.get(post.id)
+        if latest is None:
+            status = "unsigned"
+        elif publication_sha256 != latest.publication_sha256:
+            status = "changed"
+        elif signing_key_id is not None and signing_key_id != latest.key_id:
+            status = "key_changed"
+        else:
+            status = "current"
+        counts[status] += 1
+        if status != "current":
+            attention.append(
+                {
+                    "post_id": post.id,
+                    "slug": post.slug,
+                    "title": post.title,
+                    "status": status,
+                    "latest_version": latest.version if latest is not None else None,
+                }
+            )
+    return {
+        "schema_version": MANIFEST_COVERAGE_SCHEMA,
+        "total_published": len(visible_posts),
+        "counts": counts,
+        "signing_key_id": signing_key_id,
+        "attention": attention,
     }
 
 
