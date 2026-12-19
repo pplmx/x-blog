@@ -4,8 +4,9 @@
   keys are localized through the admin.audit locale bundle.
 -->
 <script setup lang="ts">
-import type { AdminAuditLogQuery } from "~~/api/admin/audit";
-import { AUDIT_ACTIONS, useAdminAuditLogs } from "~~/api/admin/audit";
+import type { AdminAuditLogFilters, AdminAuditLogQuery } from "~~/api/admin/audit";
+import { AUDIT_ACTIONS, exportAdminAuditLogs, useAdminAuditLogs } from "~~/api/admin/audit";
+import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
@@ -20,20 +21,27 @@ const actionFilter = ref("");
 const actorFilter = ref("");
 const dateFrom = ref("");
 const dateTo = ref("");
+const exporting = ref(false);
+const exportNotice = ref("");
+const exportError = ref("");
 
-const queryParams = computed<AdminAuditLogQuery>(() => {
+function activeFilters(): AdminAuditLogFilters {
 	const actor = String(actorFilter.value ?? "").trim();
 	const actorId = actor ? Number.parseInt(actor, 10) : undefined;
 	return {
-		page: currentPage.value,
-		limit: pageSize,
 		action: actionFilter.value || undefined,
 		actor_id:
 			typeof actorId === "number" && Number.isFinite(actorId) && actorId > 0 ? actorId : undefined,
 		date_from: dateFrom.value || undefined,
 		date_to: dateTo.value || undefined,
 	};
-});
+}
+
+const queryParams = computed<AdminAuditLogQuery>(() => ({
+	page: currentPage.value,
+	limit: pageSize,
+	...activeFilters(),
+}));
 
 const { data, pending, error, refresh } = await useAdminAuditLogs(() => queryParams.value);
 const items = computed(() => data.value?.items ?? []);
@@ -88,18 +96,76 @@ function metadataText(metadata: Record<string, unknown> | null | undefined): str
 	if (!metadata || Object.keys(metadata).length === 0) return "—";
 	return JSON.stringify(metadata);
 }
+
+async function downloadAuditExport() {
+	if (exporting.value) return;
+	exporting.value = true;
+	exportNotice.value = "";
+	exportError.value = "";
+	try {
+		const data = await exportAdminAuditLogs(activeFilters());
+		const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+		const urlObj = URL.createObjectURL(blob);
+		const link = document.createElement("a");
+		link.href = urlObj;
+		link.download = `x-blog-audit-${new Date().toISOString().slice(0, 10)}.json`;
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		URL.revokeObjectURL(urlObj);
+		exportNotice.value = data.truncated
+			? t("admin.audit.exportTruncated", { returned: data.returned, total: data.total })
+			: t("admin.audit.exported", { count: data.returned });
+	} catch (e) {
+		exportError.value = apiErrorMessage(e, t("admin.audit.exportFailed"));
+	} finally {
+		exporting.value = false;
+	}
+}
 </script>
 
 <template>
 	<div>
-		<header class="mb-6">
-			<h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-				{{ t("admin.audit.title") }}
-			</h1>
-			<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-				{{ t("admin.audit.subtitle") }}
-			</p>
+		<header class="mb-6 flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+					{{ t("admin.audit.title") }}
+				</h1>
+				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+					{{ t("admin.audit.subtitle") }}
+				</p>
+			</div>
+			<button
+				type="button"
+				data-testid="audit-export"
+				:disabled="exporting || total === 0"
+				class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 transition-colors"
+				@click="downloadAuditExport"
+			>
+				<Icon
+					:icon="exporting ? 'lucide:loader-2' : 'lucide:download'"
+					class="w-4 h-4"
+					:class="{ 'animate-spin': exporting }"
+				/>
+				{{ exporting ? t("admin.audit.exporting") : t("admin.audit.exportJson") }}
+			</button>
 		</header>
+		<p
+			v-if="exportNotice"
+			data-testid="audit-export-notice"
+			class="mb-4 text-xs text-emerald-600 dark:text-emerald-400"
+			role="status"
+		>
+			{{ exportNotice }}
+		</p>
+		<p
+			v-if="exportError"
+			data-testid="audit-export-error"
+			class="mb-4 text-xs text-red-600 dark:text-red-400"
+			role="alert"
+		>
+			{{ exportError }}
+		</p>
 
 		<div
 			class="mb-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"

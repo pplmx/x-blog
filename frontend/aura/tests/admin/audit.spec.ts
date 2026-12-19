@@ -7,14 +7,16 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 import { mountWithSuspense } from "./helpers.ts";
 
-const { mockUseAdminAuditLogs, mockGetParams } = vi.hoisted(() => ({
+const { mockUseAdminAuditLogs, mockGetParams, mockExportAuditLogs } = vi.hoisted(() => ({
 	mockUseAdminAuditLogs: vi.fn(),
 	mockGetParams: vi.fn(),
+	mockExportAuditLogs: vi.fn(),
 }));
 
 vi.mock("~~/api/admin/audit", () => ({
 	AUDIT_ACTIONS: ["backup.restore", "media.delete", "admin_user.role_change"],
 	useAdminAuditLogs: mockUseAdminAuditLogs,
+	exportAdminAuditLogs: mockExportAuditLogs,
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -165,6 +167,64 @@ describe("Admin Audit Log Page", () => {
 				date_from: undefined,
 				date_to: undefined,
 			});
+		});
+
+		it("exports active filters as JSON and reports truncation", async () => {
+			setAuditMock({
+				items: mockEntries,
+				pagination: { total: 45, page: 1, limit: 20, total_pages: 3 },
+			});
+			mockExportAuditLogs.mockResolvedValue({
+				schema_version: "xblog.audit-log-export.v1",
+				exported_at: "2026-12-16T06:00:00",
+				filters: {
+					action: "media.delete",
+					actor_id: 7,
+					date_from: "2026-12-01",
+					date_to: "2026-12-16",
+				},
+				total: 5005,
+				returned: 5000,
+				truncated: true,
+				items: mockEntries,
+			});
+			const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:audit");
+			const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+			vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper.find("#audit-action-filter").setValue("media.delete");
+			await wrapper.find("#audit-actor-filter").setValue("7");
+			await wrapper.find("#audit-date-from").setValue("2026-12-01");
+			await wrapper.find("#audit-date-to").setValue("2026-12-16");
+			await wrapper.find('[data-testid="audit-export"]').trigger("click");
+			await flushPromises();
+			expect(mockExportAuditLogs).toHaveBeenCalledWith({
+				action: "media.delete",
+				actor_id: 7,
+				date_from: "2026-12-01",
+				date_to: "2026-12-16",
+			});
+			expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+			expect(revokeObjectURL).toHaveBeenCalledWith("blob:audit");
+			expect(wrapper.find('[data-testid="audit-export-notice"]').text()).toContain(
+				"已导出 5000 / 5005 条事件",
+			);
+		});
+
+		it("surfaces export failures inline", async () => {
+			setAuditMock({
+				items: mockEntries,
+				pagination: { total: 2, page: 1, limit: 20, total_pages: 1 },
+			});
+			mockExportAuditLogs.mockRejectedValue({ status: 500 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper.find('[data-testid="audit-export"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="audit-export-error"]').text()).toContain(
+				"导出审计日志失败，请重试。",
+			);
 		});
 
 		it("paginates to the next page and resets paging when a filter changes", async () => {

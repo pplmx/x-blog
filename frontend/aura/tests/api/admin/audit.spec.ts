@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 import { ref } from "vue";
-import { AUDIT_ACTIONS, useAdminAuditLogs } from "~~/api/admin/audit";
+import { AUDIT_ACTIONS, exportAdminAuditLogs, useAdminAuditLogs } from "~~/api/admin/audit";
 
 let queryCalls: Array<{ path: unknown; options: Record<string, unknown> }>;
+let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
 
 beforeEach(() => {
 	queryCalls = [];
+	commandCalls = [];
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: { apiUrl: "https://api.example.test" },
 	}));
+	vi.stubGlobal("$fetch", ((path: string, options: Record<string, unknown> = {}) => {
+		commandCalls.push({ path, options });
+		return Promise.resolve({});
+	}) as Mock);
 	vi.stubGlobal(
 		"useFetch",
 		vi.fn((path: unknown, options: Record<string, unknown> = {}) => {
@@ -65,11 +71,30 @@ describe("admin audit query", () => {
 		);
 	});
 
+	it("exports filtered audit events with admin headers", async () => {
+		await exportAdminAuditLogs();
+		expect(commandCalls[0].path).toBe("/api/admin/audit-logs/export");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+
+		await exportAdminAuditLogs({
+			action: "media.delete",
+			actor_id: 7,
+			date_from: "2026-12-01",
+			date_to: "2026-12-16",
+		});
+		expect(commandCalls[1].path).toBe(
+			"/api/admin/audit-logs/export?action=media.delete&actor_id=7&date_from=2026-12-01&date_to=2026-12-16",
+		);
+		expect(commandCalls[1].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
 	it("exposes unique known action keys for the filter", () => {
 		expect(new Set(AUDIT_ACTIONS).size).toBe(AUDIT_ACTIONS.length);
 		expect(AUDIT_ACTIONS).toContain("backup.restore");
 		expect(AUDIT_ACTIONS).toContain("media.cleanup");
 		expect(AUDIT_ACTIONS).toContain("admin_user.role_change");
+		expect(AUDIT_ACTIONS).toContain("admin_passkey.register");
+		expect(AUDIT_ACTIONS).toContain("admin_passkey.delete");
 		expect(AUDIT_ACTIONS).toContain("webmention.approve");
 		expect(AUDIT_ACTIONS).toContain("webmention.reject");
 		expect(AUDIT_ACTIONS).toContain("webmention.send");

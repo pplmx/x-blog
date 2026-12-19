@@ -3,6 +3,11 @@
 		"seoTitle": "Audit log - X-Blog",
 		"title": "Audit log",
 		"subtitle": "Record of security-sensitive administrative actions.",
+		"exportJson": "Export JSON",
+		"exporting": "Exporting…",
+		"exported": "Exported {count} audit events.",
+		"exportTruncated": "Exported {returned} of {total} events (single-export limit); narrow the filters and export again.",
+		"exportFailed": "Failed to export the audit log. Please try again.",
 		"filters": {
 			"action": "Action",
 			"allActions": "All actions",

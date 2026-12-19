@@ -1,11 +1,13 @@
 import { type Ref, unref } from "vue";
 import { adminAuthHeaders } from "../auth";
 import type { Schema } from "../generated";
-import { type QueryParams, query, withQuery } from "../transport";
+import { type QueryParams, command, query, withQuery } from "../transport";
 
 export type AuditLogEntry = Schema<"AuditLogEntry">;
 
 export type AuditLogListResponse = Schema<"AuditLogListResponse">;
+
+export type AuditLogExportResponse = Schema<"AuditLogExportResponse">;
 
 /** Known backend action keys — drives the action filter options. */
 export const AUDIT_ACTIONS = [
@@ -30,6 +32,8 @@ export const AUDIT_ACTIONS = [
 	"admin_user.update",
 	"admin_user.delete",
 	"admin_user.role_change",
+	"admin_passkey.register",
+	"admin_passkey.delete",
 	"webmention.approve",
 	"webmention.reject",
 	"webmention.send",
@@ -68,4 +72,21 @@ export function useAdminAuditLogs(params: MaybeGetter<AdminAuditLogQuery> = {}) 
 		headers: adminAuthHeaders(),
 		server: false,
 	});
+}
+
+export interface AdminAuditLogFilters {
+	action?: string;
+	actor_id?: number;
+	date_from?: string;
+	date_to?: string;
+}
+
+/** Download all matching audit events (capped by the backend export limit). */
+export function exportAdminAuditLogs(
+	filters: AdminAuditLogFilters = {},
+): Promise<AuditLogExportResponse> {
+	return command<AuditLogExportResponse>(
+		withQuery("/api/admin/audit-logs/export", filters as QueryParams),
+		{ headers: adminAuthHeaders() },
+	);
 }

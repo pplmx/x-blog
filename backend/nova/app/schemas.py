@@ -1022,6 +1022,23 @@ class AuditLogListResponse(BaseModel):
     pagination: PaginationMeta
 
 
+class AuditLogExportFilters(BaseModel):
+    action: str | None = None
+    actor_id: int | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+
+
+class AuditLogExportResponse(BaseModel):
+    schema_version: str
+    exported_at: datetime
+    filters: AuditLogExportFilters
+    total: int
+    returned: int
+    truncated: bool
+    items: list[AuditLogEntry]
+
+
 RedirectKind = Literal["post", "series", "page"]
 
 

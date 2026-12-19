@@ -232,17 +232,17 @@ def audit_log_to_dict(row: models.AuditLog) -> dict[str, object]:
     }
 
 
-async def list_audit_logs(
-    db: AsyncSession,
+AUDIT_EXPORT_SCHEMA = "xblog.audit-log-export.v1"
+AUDIT_EXPORT_MAX_ITEMS = 5000
+
+
+def _filtered_audit_stmt(
     *,
     action: str | None = None,
     actor_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
-    page: int = 1,
-    limit: int = 20,
-) -> dict[str, object]:
-    """Return newest-first audit events with exact total pagination."""
+):
     stmt = select(models.AuditLog)
     if action:
         stmt = stmt.where(models.AuditLog.action == action)
@@ -254,6 +254,26 @@ async def list_audit_logs(
         stmt = stmt.where(models.AuditLog.created_at >= start)
     if end is not None:
         stmt = stmt.where(models.AuditLog.created_at <= end)
+    return stmt
+
+
+async def list_audit_logs(
+    db: AsyncSession,
+    *,
+    action: str | None = None,
+    actor_id: int | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    page: int = 1,
+    limit: int = 20,
+) -> dict[str, object]:
+    """Return newest-first audit events with exact total pagination."""
+    stmt = _filtered_audit_stmt(
+        action=action,
+        actor_id=actor_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
     total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
     rows = (
         (
@@ -274,4 +294,48 @@ async def list_audit_logs(
             "limit": limit,
             "total_pages": (total + limit - 1) // limit if total > 0 else 0,
         },
+    }
+
+
+async def export_audit_logs(
+    db: AsyncSession,
+    *,
+    action: str | None = None,
+    actor_id: int | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, object]:
+    """Return a filtered newest-first audit export capped at AUDIT_EXPORT_MAX_ITEMS."""
+    stmt = _filtered_audit_stmt(
+        action=action,
+        actor_id=actor_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
+    rows = (
+        (
+            await db.execute(
+                stmt.order_by(models.AuditLog.created_at.desc(), models.AuditLog.id.desc()).limit(
+                    AUDIT_EXPORT_MAX_ITEMS
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items = [audit_log_to_dict(row) for row in rows]
+    return {
+        "schema_version": AUDIT_EXPORT_SCHEMA,
+        "exported_at": utc_now_naive(),
+        "filters": {
+            "action": action,
+            "actor_id": actor_id,
+            "date_from": date_from,
+            "date_to": date_to,
+        },
+        "total": total,
+        "returned": len(items),
+        "truncated": total > len(items),
+        "items": items,
     }

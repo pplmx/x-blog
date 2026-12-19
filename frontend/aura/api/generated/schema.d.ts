@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit Logs
+         * @description Export filtered audit events newest-first as a bounded JSON payload.
+         */
+        get: operations["export_audit_logs_api_admin_audit_logs_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/authors": {
         parameters: {
             query?: never;
@@ -6640,6 +6660,36 @@ export interface components {
             /** Target Summary */
             target_summary: string;
         };
+        /** AuditLogExportFilters */
+        AuditLogExportFilters: {
+            /** Action */
+            action?: string | null;
+            /** Actor Id */
+            actor_id?: number | null;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+        };
+        /** AuditLogExportResponse */
+        AuditLogExportResponse: {
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            filters: components["schemas"]["AuditLogExportFilters"];
+            /** Items */
+            items: components["schemas"]["AuditLogEntry"][];
+            /** Returned */
+            returned: number;
+            /** Schema Version */
+            schema_version: string;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+        };
         /** AuditLogListResponse */
         AuditLogListResponse: {
             /** Items */
@@ -11530,6 +11580,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_logs_api_admin_audit_logs_export_get: {
+        parameters: {
+            query?: {
+                /** @description Exact action key filter */
+                action?: string | null;
+                /** @description Filter by actor admin user id */
+                actor_id?: number | null;
+                /** @description Alias for actor_id */
+                actor?: number | null;
+                /** @description ISO date filter: created_at >= date_from */
+                date_from?: string | null;
+                /** @description ISO date filter: created_at <= date_to (bare date includes the whole day) */
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogExportResponse"];
                 };
             };
             /** @description Validation Error */

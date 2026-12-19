@@ -3,6 +3,11 @@
 		"seoTitle": "审计日志 - X-Blog",
 		"title": "审计日志",
 		"subtitle": "记录安全敏感的管理操作。",
+		"exportJson": "导出 JSON",
+		"exporting": "导出中…",
+		"exported": "已导出 {count} 条审计事件。",
+		"exportTruncated": "已导出 {returned} / {total} 条事件（单次导出有上限）；请缩小筛选范围后再次导出。",
+		"exportFailed": "导出审计日志失败，请重试。",
 		"filters": {
 			"action": "操作",
 			"allActions": "全部操作",

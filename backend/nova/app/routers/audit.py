@@ -49,3 +49,31 @@ async def list_audit_logs(
         page=page,
         limit=effective_limit,
     )
+
+
+@router.get("/export", response_model=schemas.AuditLogExportResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def export_audit_logs(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    action: Annotated[NonNulStr | None, Query(max_length=80, description="Exact action key filter")] = None,
+    actor_id: Annotated[IdInt | None, Query(description="Filter by actor admin user id")] = None,
+    actor: Annotated[IdInt | None, Query(description="Alias for actor_id")] = None,
+    date_from: Annotated[
+        str | None,
+        Query(max_length=40, description="ISO date filter: created_at >= date_from"),
+    ] = None,
+    date_to: Annotated[
+        str | None,
+        Query(max_length=40, description="ISO date filter: created_at <= date_to (bare date includes the whole day)"),
+    ] = None,
+):
+    """Export filtered audit events newest-first as a bounded JSON payload."""
+    return await audit_service.export_audit_logs(
+        db,
+        action=action,
+        actor_id=actor_id if actor_id is not None else actor,
+        date_from=date_from,
+        date_to=date_to,
+    )

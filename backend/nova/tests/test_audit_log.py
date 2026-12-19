@@ -83,7 +83,7 @@ def _media_archive(files: dict[str, bytes]) -> bytes:
 
 
 async def test_audit_api_auth_pagination_filters_and_deterministic_order(
-    client, db_session, admin_user, auth_headers, editor_headers
+    client, db_session, admin_user, auth_headers, editor_headers, monkeypatch
 ):
     base = datetime(2026, 12, 10, 12, 0, 0)
     rows = [
@@ -171,6 +171,56 @@ async def test_audit_api_auth_pagination_filters_and_deterministic_order(
     assert (await client.get("/api/admin/audit-logs?limit=0", headers=auth_headers)).status_code == 422
     assert (await client.get("/api/admin/audit-logs?limit=101", headers=auth_headers)).status_code == 422
     assert (await client.get("/api/admin/audit-logs?date_from=not-a-date", headers=auth_headers)).status_code == 422
+
+    assert (await client.get("/api/admin/audit-logs/export")).status_code == 401
+    assert (await client.get("/api/admin/audit-logs/export", headers=reader_headers)).status_code == 401
+    assert (await client.get("/api/admin/audit-logs/export", headers=editor_headers)).status_code == 200
+    exported = await client.get("/api/admin/audit-logs/export", headers=auth_headers)
+    assert exported.status_code == 200, exported.text
+    exported_body = exported.json()
+    assert exported_body["schema_version"] == audit_service.AUDIT_EXPORT_SCHEMA
+    assert exported_body["exported_at"]
+    assert exported_body["filters"] == {
+        "action": None,
+        "actor_id": None,
+        "date_from": None,
+        "date_to": None,
+    }
+    assert exported_body["total"] == 3
+    assert exported_body["returned"] == 3
+    assert exported_body["truncated"] is False
+    assert [item["id"] for item in exported_body["items"]] == [rows[2].id, rows[1].id, rows[0].id]
+    assert exported_body["items"][0]["metadata"] == {"page_id": 1}
+    filtered_export = await client.get(
+        f"/api/admin/audit-logs/export?action=site_setting.update&actor={admin_user.id + 99}",
+        headers=auth_headers,
+    )
+    assert filtered_export.status_code == 200, filtered_export.text
+    filtered_body = filtered_export.json()
+    assert filtered_body["filters"] == {
+        "action": "site_setting.update",
+        "actor_id": admin_user.id + 99,
+        "date_from": None,
+        "date_to": None,
+    }
+    assert filtered_body["total"] == 0
+    assert filtered_body["items"] == []
+    date_export = await client.get(
+        "/api/admin/audit-logs/export?date_from=2026-12-10&date_to=2026-12-10",
+        headers=auth_headers,
+    )
+    assert date_export.status_code == 200
+    assert date_export.json()["total"] == 2
+    assert (
+        await client.get("/api/admin/audit-logs/export?date_from=not-a-date", headers=auth_headers)
+    ).status_code == 422
+    monkeypatch.setattr(audit_service, "AUDIT_EXPORT_MAX_ITEMS", 2)
+    truncated = await client.get("/api/admin/audit-logs/export", headers=auth_headers)
+    assert truncated.status_code == 200
+    assert truncated.json()["total"] == 3
+    assert truncated.json()["returned"] == 2
+    assert truncated.json()["truncated"] is True
+    assert [item["id"] for item in truncated.json()["items"]] == [rows[2].id, rows[1].id]
 
 
 async def test_backup_and_media_archive_restore_audited_and_audit_excluded_from_snapshot(
