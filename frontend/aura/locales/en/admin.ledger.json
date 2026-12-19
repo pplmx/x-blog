@@ -15,6 +15,7 @@
 		"nothingToBackfill": "No ledger entries needed backfilling",
 		"backfillFailed": "Failed to backfill the publication ledger. Please try again.",
 		"download": "Download ledger JSON",
+		"downloadBundle": "Download proof bundle",
 		"total": "Entries",
 		"latestSequence": "Latest sequence",
 		"headHash": "Head entry hash",

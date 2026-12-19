@@ -5,9 +5,10 @@ Inputs are the JSON envelope returned by `/api/posts/{slug}/manifests/latest`
 (or a saved manifest file) and the keyring file from
 `/api/publication-manifests/keyring` (or one or more `--public-key` pairs).
 An optional `--ledger` file from `/api/publication-manifests/ledger` verifies
-the local signed ledger chain and the manifest's inclusion in it. Only the
-manifest and public keys are needed; no private key or network access is
-required.
+the local signed ledger chain and the manifest's inclusion in it. `--bundle
+FILE` verifies a self-contained bundle from `/api/publication-manifests/bundle`
+(embedded keyring, ledger, and all manifests). Only public data is needed; no
+private key or network access is required.
 """
 
 from __future__ import annotations
@@ -53,29 +54,23 @@ def verify_manifest_signature(canonical: bytes, signature_b64: str, public_key_b
         return False
 
 
-def verify_ledger(
+def verify_ledger_chain(
     document: object,
     keys: dict[str, str],
-    manifest_envelope: dict[str, Any],
-) -> tuple[list[str], list[str]]:
+    *,
+    allow_empty: bool = False,
+) -> tuple[list[str], list[str], set[tuple[str, int, str]]]:
     checks: list[str] = []
     errors: list[str] = []
+    identities: set[tuple[str, int, str]] = set()
     if not isinstance(document, dict):
-        return [], ["ledger must be a JSON object"]
+        return [], ["ledger must be a JSON object"], identities
     if document.get("schema_version") != "xblog.publication-ledger.v1":
         errors.append("ledger schema_version is unsupported")
     entries = document.get("entries")
-    if not isinstance(entries, list) or not entries:
+    if not isinstance(entries, list) or (not entries and not allow_empty):
         errors.append("ledger entries must be a non-empty list")
-        return checks, errors
-    manifest = manifest_envelope.get("manifest")
-    manifest = manifest if isinstance(manifest, dict) else {}
-    publication = manifest.get("publication")
-    publication = publication if isinstance(publication, dict) else {}
-    manifest_sha = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest() if manifest else None
-    target_slug = publication.get("slug")
-    target_version = manifest.get("version")
-    matched = False
+        return checks, errors, identities
     previous_hash: str | None = None
     for index, item in enumerate(entries):
         context = f"ledger.entries[{index}]"
@@ -132,18 +127,153 @@ def verify_ledger(
                 errors.append(f"{context}.entry.post.manifest_version is invalid")
             if not isinstance(post_sha, str) or len(post_sha) != 64:
                 errors.append(f"{context}.entry.post.manifest_sha256 is invalid")
-            if (
-                manifest_sha is not None
-                and post_slug == target_slug
-                and post_version == target_version
-                and post_sha == manifest_sha
+            elif (
+                isinstance(post_slug, str)
+                and post_slug
+                and isinstance(post_version, int)
+                and not isinstance(post_version, bool)
             ):
-                matched = True
+                identities.add((post_slug, post_version, post_sha))
         previous_hash = entry_hash
-    if not matched:
+    if not errors:
+        checks.append("ledger_chain")
+    return checks, errors, identities
+
+
+def verify_ledger(
+    document: object,
+    keys: dict[str, str],
+    manifest_envelope: dict[str, Any],
+) -> tuple[list[str], list[str]]:
+    checks, errors, identities = verify_ledger_chain(document, keys)
+    manifest = manifest_envelope.get("manifest")
+    manifest = manifest if isinstance(manifest, dict) else {}
+    publication = manifest.get("publication")
+    publication = publication if isinstance(publication, dict) else {}
+    manifest_sha = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest() if manifest else None
+    target = (publication.get("slug"), manifest.get("version"), manifest_sha)
+    if target not in identities:
         errors.append("manifest is not present in the publication ledger")
     elif not errors:
-        checks.extend(["ledger_chain", "ledger_inclusion"])
+        checks.append("ledger_inclusion")
+    return checks, errors
+
+
+def verify_bundle(document: object) -> tuple[list[str], list[str]]:
+    checks: list[str] = []
+    errors: list[str] = []
+    if not isinstance(document, dict):
+        return [], ["bundle must be a JSON object"]
+    if document.get("schema_version") != "xblog.publication-bundle.v1":
+        errors.append("bundle schema_version is unsupported")
+    else:
+        checks.append("bundle_schema")
+    keyring = document.get("keyring")
+    keys: dict[str, str] = {}
+    keyring_ok = True
+    if not isinstance(keyring, dict) or keyring.get("schema_version") != "xblog.publication-keyring.v1":
+        errors.append("bundle keyring schema_version is unsupported")
+        keyring_ok = False
+    else:
+        items = keyring.get("keys")
+        if not isinstance(items, list):
+            errors.append("bundle keyring keys must be a list")
+            keyring_ok = False
+        else:
+            for index, item in enumerate(items):
+                context = f"bundle.keyring.keys[{index}]"
+                if not isinstance(item, dict):
+                    errors.append(f"{context} must be a JSON object")
+                    keyring_ok = False
+                    continue
+                key_id = item.get("key_id")
+                public_key = item.get("public_key")
+                if item.get("algorithm") != "Ed25519":
+                    errors.append(f"{context} unsupported algorithm")
+                    keyring_ok = False
+                if not isinstance(key_id, str) or not isinstance(public_key, str):
+                    errors.append(f"{context} key_id/public_key must be strings")
+                    keyring_ok = False
+                    continue
+                try:
+                    raw = b64url_decode(public_key)
+                except ValueError, TypeError:
+                    raw = b""
+                derived = "ed25519:" + hashlib.sha256(raw).hexdigest()[:16] if len(raw) == 32 else None
+                if derived != key_id:
+                    errors.append(f"{context} public_key does not match key_id")
+                    keyring_ok = False
+                    continue
+                keys[key_id] = public_key
+    if keyring_ok:
+        checks.append("bundle_keyring")
+    manifests = document.get("manifests")
+    manifest_items = manifests if isinstance(manifests, list) else []
+    if not isinstance(manifests, list):
+        errors.append("bundle manifests must be a list")
+    envelopes_ok = True
+    chains: dict[str, list[tuple[int, str, dict[str, Any]]]] = {}
+    for index, envelope in enumerate(manifest_items):
+        context = f"bundle.manifests[{index}]"
+        if not isinstance(envelope, dict):
+            errors.append(f"{context} must be a JSON object")
+            envelopes_ok = False
+            continue
+        _env_checks, env_errors = verify_envelope(envelope, keys)
+        if env_errors:
+            errors.extend(f"{context}: {item}" for item in env_errors)
+            envelopes_ok = False
+        manifest = envelope.get("manifest")
+        manifest = manifest if isinstance(manifest, dict) else {}
+        publication = manifest.get("publication")
+        publication = publication if isinstance(publication, dict) else {}
+        slug = publication.get("slug")
+        version = manifest.get("version")
+        if (
+            not isinstance(slug, str)
+            or not slug
+            or isinstance(version, bool)
+            or not isinstance(version, int)
+            or version < 1
+        ):
+            errors.append(f"{context} has invalid post slug/version")
+            envelopes_ok = False
+            continue
+        canonical_sha = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
+        chains.setdefault(slug, []).append((version, canonical_sha, manifest))
+    if isinstance(manifests, list) and envelopes_ok:
+        checks.append("manifest_envelopes")
+    chain_ok = True
+    for slug, entries in chains.items():
+        entries.sort(key=lambda item: item[0])
+        expected_version = 1
+        previous_hash: str | None = None
+        for version, canonical_sha, manifest in entries:
+            if version != expected_version:
+                errors.append(f"manifest chain for {slug}: expected version {expected_version}, got {version}")
+                chain_ok = False
+            if manifest.get("previous_manifest_sha256") != previous_hash:
+                errors.append(f"manifest chain for {slug} v{version}: previous_manifest_sha256 mismatch")
+                chain_ok = False
+            previous_hash = canonical_sha
+            expected_version = version + 1
+    if chains and chain_ok:
+        checks.append("manifest_chains")
+    ledger_checks, ledger_errors, ledger_ids = verify_ledger_chain(
+        document.get("ledger"),
+        keys,
+        allow_empty=not manifest_items,
+    )
+    errors.extend(f"bundle.ledger: {item}" for item in ledger_errors)
+    checks.extend(ledger_checks)
+    missing_ledger = False
+    for slug, entries in chains.items():
+        for version, canonical_sha, _manifest in entries:
+            if (slug, version, canonical_sha) not in ledger_ids:
+                errors.append(f"manifest {slug} v{version} is not present in the publication ledger")
+                missing_ledger = True
+    if manifest_items and not missing_ledger and not ledger_errors:
+        checks.append("ledger_inclusion")
     return checks, errors
 
 
@@ -217,7 +347,8 @@ def verify_envelope(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="Manifest envelope JSON path, or - for stdin")
+    parser.add_argument("manifest", nargs="?", help="Manifest envelope JSON path, or - for stdin")
+    parser.add_argument("--bundle", help="Self-contained bundle JSON from /api/publication-manifests/bundle")
     parser.add_argument("--keyring", help="Keyring JSON path from /api/publication-manifests/keyring")
     parser.add_argument(
         "--public-key",
@@ -230,6 +361,18 @@ def main() -> int:
     parser.add_argument("--previous", help="Previous manifest envelope JSON for hash-chain check")
     parser.add_argument("--ledger", help="Ledger JSON from /api/publication-manifests/ledger")
     args = parser.parse_args()
+
+    if args.bundle:
+        if args.manifest:
+            parser.error("--bundle cannot be combined with a manifest argument")
+        if args.keyring or args.public_key or args.markdown or args.previous or args.ledger:
+            parser.error("--bundle cannot be combined with --keyring/--public-key/--markdown/--previous/--ledger")
+        checks, errors = verify_bundle(load_json(args.bundle))
+        result = {"valid": not errors, "checks": checks, "errors": errors}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if not errors else 1
+    if not args.manifest:
+        parser.error("provide a manifest path or --bundle")
 
     keys: dict[str, str] = {}
     if args.keyring:

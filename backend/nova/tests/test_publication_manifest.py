@@ -254,6 +254,7 @@ async def test_disabled_auth_visibility_and_key_errors(
     assert (await client.get("/api/publication-manifests/ledger/latest")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/1")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/verify")).status_code == 404
+    assert (await client.get("/api/publication-manifests/bundle")).status_code == 404
     assert (
         await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     ).status_code == 404
@@ -401,7 +402,50 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     manifest_file.write_text(json.dumps(third), encoding="utf-8")
     keyring_file.write_text(json.dumps(keyring), encoding="utf-8")
     ledger_file.write_text(json.dumps(ledger), encoding="utf-8")
+    bundle_resp = await client.get("/api/publication-manifests/bundle")
+    assert bundle_resp.status_code == 200, bundle_resp.text
+    bundle = bundle_resp.json()
+    assert bundle["schema_version"] == manifest_service.BUNDLE_SCHEMA
+    assert isinstance(bundle["exported_at"], str) and bundle["exported_at"]
+    assert bundle["keyring"] == keyring
+    assert bundle["ledger"] == ledger
+    assert [item["manifest"]["version"] for item in bundle["manifests"]] == [1, 2, 3]
+    assert [item["canonical_sha256"] for item in bundle["manifests"]] == [
+        first["canonical_sha256"],
+        second["canonical_sha256"],
+        third["canonical_sha256"],
+    ]
+    bundle_file = tmp_path / "bundle.json"
+    bundle_file.write_text(json.dumps(bundle), encoding="utf-8")
     script = Path(__file__).parent.parent / "scripts" / "verify_publication_manifest.py"
+    verified_bundle = subprocess.run(
+        [sys.executable, str(script), "--bundle", str(bundle_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified_bundle.returncode == 0, verified_bundle.stderr
+    bundle_report = json.loads(verified_bundle.stdout)
+    assert bundle_report["valid"] is True
+    assert {
+        "bundle_schema",
+        "bundle_keyring",
+        "manifest_envelopes",
+        "manifest_chains",
+        "ledger_chain",
+        "ledger_inclusion",
+    } <= set(bundle_report["checks"])
+    tampered_bundle = json.loads(json.dumps(bundle))
+    tampered_bundle["manifests"][2]["signature"]["value"] = "invalid"
+    bundle_file.write_text(json.dumps(tampered_bundle), encoding="utf-8")
+    bad_bundle = subprocess.run(
+        [sys.executable, str(script), "--bundle", str(bundle_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_bundle.returncode == 1
+    assert json.loads(bad_bundle.stdout)["valid"] is False
     verified = subprocess.run(
         [
             sys.executable,

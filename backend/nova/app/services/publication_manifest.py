@@ -40,6 +40,7 @@ LEDGER_ENTRY_SCHEMA = "xblog.publication-ledger-entry.v1"
 LEDGER_ENTRY_ENVELOPE_SCHEMA = "xblog.publication-ledger-entry-envelope.v1"
 LEDGER_SCHEMA = "xblog.publication-ledger.v1"
 LEDGER_VERIFICATION_SCHEMA = "xblog.publication-ledger-verification.v1"
+BUNDLE_SCHEMA = "xblog.publication-bundle.v1"
 KEYRING_SCHEMA = "xblog.publication-keyring.v1"
 CANONICALIZATION = "xblog-canonical-json-v1"
 ALGORITHM = "Ed25519"
@@ -460,6 +461,31 @@ async def get_ledger_entry(db: AsyncSession, sequence: int) -> dict[str, Any]:
     if row is None:
         raise PublicationManifestError("Publication ledger entry not found", 404)
     return ledger_envelope_from_row(row)
+
+
+async def get_publication_bundle(db: AsyncSession) -> dict[str, Any]:
+    """Self-contained public proof bundle: keyring, ledger, and all manifests."""
+    _ensure_enabled()
+    keyring = await get_keyring(db)
+    ledger_entries = await list_ledger_entries(db)
+    rows = list(
+        (
+            await db.execute(
+                select(models.PostManifest)
+                .join(models.Post, models.Post.id == models.PostManifest.post_id)
+                .order_by(models.Post.slug, models.PostManifest.version)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "schema_version": BUNDLE_SCHEMA,
+        "exported_at": utc_now_naive().isoformat(),
+        "keyring": keyring,
+        "ledger": {"schema_version": LEDGER_SCHEMA, "entries": ledger_entries},
+        "manifests": [envelope_from_row(row) for row in rows],
+    }
 
 
 async def verify_ledger(db: AsyncSession) -> dict[str, Any]:

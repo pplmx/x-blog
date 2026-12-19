@@ -84,6 +84,14 @@ class PublicationLedgerVerificationResponse(BaseModel):
     errors: list[PublicationLedgerVerificationError]
 
 
+class PublicationBundleResponse(BaseModel):
+    schema_version: str = manifest_service.BUNDLE_SCHEMA
+    exported_at: str
+    keyring: PublicationKeyringResponse
+    ledger: PublicationLedgerResponse
+    manifests: list[PublicationManifestEnvelope]
+
+
 def _http_error(exc: manifest_service.PublicationManifestError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
@@ -113,6 +121,19 @@ async def list_publication_ledger(
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
     return {"schema_version": manifest_service.LEDGER_SCHEMA, "entries": entries}
+
+
+@router.get("/publication-manifests/bundle", response_model=PublicationBundleResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_publication_manifest_bundle(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Download a self-contained proof bundle for offline verification."""
+    try:
+        return await manifest_service.get_publication_bundle(db)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.get(

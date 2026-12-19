@@ -119,6 +119,12 @@ describe("admin publication ledger page", () => {
 		expect(wrapper.find('[data-testid="ledger-download"]').attributes("href")).toBe(
 			"/api/publication-manifests/ledger",
 		);
+		expect(wrapper.find('[data-testid="ledger-bundle-download"]').attributes("href")).toBe(
+			"/api/publication-manifests/bundle",
+		);
+		expect(wrapper.find('[data-testid="ledger-bundle-download"]').text()).toContain(
+			"下载离线验签包",
+		);
 		const rows = wrapper.findAll('[data-testid="ledger-row"]');
 		expect(rows).toHaveLength(2);
 		expect(rows[0].text()).toContain("hello-world");

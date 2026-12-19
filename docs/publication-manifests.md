@@ -136,6 +136,10 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
   `404` when the ledger is empty.
 - `GET /api/publication-manifests/ledger/{sequence}` — specific ledger entry
   envelope; `404` when missing.
+- `GET /api/publication-manifests/bundle` — self-contained
+  `xblog.publication-bundle.v1` JSON document with `exported_at`, the public
+  keyring, all ledger entries, and all public manifest envelopes for offline
+  verification without separate follow-up downloads.
 - `GET /api/publication-manifests/ledger/verify` — server-side chain check
   returning `{"schema_version": "xblog.publication-ledger-verification.v1",
   "valid": bool, "entries": N, "head_entry_hash": "..." | null, "errors":
@@ -201,7 +205,8 @@ with signature/chain validation. Ledger history begins with the first manifest
 issued after this feature is deployed; administrators can backfill pre-existing
 manifests into an empty ledger from the `/admin/ledger` page (or the backfill
 endpoint above), which shows entries, latest sequence/head hash, a ledger JSON
-download, and the live `/ledger/verify` chain-verification status.
+download, a self-contained proof-bundle download, and the live `/ledger/verify`
+chain-verification status.
 
 ## Offline verification
 
@@ -217,6 +222,9 @@ cd backend/nova
 uv run python scripts/verify_publication_manifest.py manifest.json \
   --keyring keyring.json --markdown post.md \
   --previous previous-manifest.json --ledger ledger.json
+# or verify the self-contained bundle (embedded keyring + manifests + ledger):
+curl -sS https://blog.example/api/publication-manifests/bundle -o bundle.json
+uv run python scripts/verify_publication_manifest.py --bundle bundle.json
 ```
 
 The script checks `canonical_sha256`, `publication_sha256`, the key id lookup,
@@ -224,7 +232,9 @@ Ed25519 signature, optional Markdown byte length/hash, and optional previous
 manifest hash-chain link (and verifies the previous envelope too). When
 `--ledger` is supplied it verifies the local ledger's sequence/hash
 continuity, each entry signature, and that this manifest is present in the
-ledger. It prints
+ledger. With `--bundle` it validates the embedded keyring keys, every manifest
+envelope signature/publication digest, per-post version chains, the full
+ledger chain, and ledger inclusion for every manifest in the bundle. It prints
 `{"valid": true|false, "checks": [...], "errors": [...]}` and exits non-zero
 on failure.
 
@@ -256,4 +266,5 @@ endpoints, offline `--ledger` verification, post-deletion retention, and
 backup round-trips; server verification tests cover valid chains, signature
 tampering, and manifest-hash mismatches; frontend tests cover the
 `/admin/ledger` page, empty/backfill states, verified/invalid verification
-banners, download link, navigation visibility, and API client.
+banners, ledger/proof-bundle download links, navigation visibility, and API
+client.

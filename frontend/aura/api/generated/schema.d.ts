@@ -2895,6 +2895,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/publication-manifests/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publication Manifest Bundle
+         * @description Download a self-contained proof bundle for offline verification.
+         */
+        get: operations["get_publication_manifest_bundle_api_publication_manifests_bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/publication-manifests/keyring": {
         parameters: {
             query?: never;
@@ -9281,6 +9301,20 @@ export interface components {
             items: components["schemas"]["PublicWebmentionItem"][];
             /** Total */
             total: number;
+        };
+        /** PublicationBundleResponse */
+        PublicationBundleResponse: {
+            /** Exported At */
+            exported_at: string;
+            keyring: components["schemas"]["PublicationKeyringResponse"];
+            ledger: components["schemas"]["PublicationLedgerResponse"];
+            /** Manifests */
+            manifests: components["schemas"]["PublicationManifestEnvelope"][];
+            /**
+             * Schema Version
+             * @default xblog.publication-bundle.v1
+             */
+            schema_version: string;
         };
         /** PublicationKey */
         PublicationKey: {
@@ -16487,6 +16521,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publication_manifest_bundle_api_publication_manifests_bundle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationBundleResponse"];
                 };
             };
         };

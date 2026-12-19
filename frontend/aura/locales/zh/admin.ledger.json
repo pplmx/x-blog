@@ -15,6 +15,7 @@
 		"nothingToBackfill": "没有需要回填的账本记录",
 		"backfillFailed": "回填发布账本失败，请重试。",
 		"download": "下载账本 JSON",
+		"downloadBundle": "下载离线验签包",
 		"total": "条目数",
 		"latestSequence": "最新序号",
 		"headHash": "链头条目哈希",

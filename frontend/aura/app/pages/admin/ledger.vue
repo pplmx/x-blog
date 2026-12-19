@@ -166,17 +166,28 @@ function shortHash(value: string | null | undefined): string {
 					{{ t("admin.ledger.subtitle") }}
 				</p>
 			</div>
-			<a
-				v-if="enabled && !loading && !error"
-				data-testid="ledger-download"
-				href="/api/publication-manifests/ledger"
-				target="_blank"
-				rel="noopener noreferrer"
-				class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-			>
-				<Icon icon="lucide:download" class="w-4 h-4" />
-				{{ t("admin.ledger.download") }}
-			</a>
+			<div v-if="enabled && !loading && !error" class="flex flex-wrap gap-2">
+				<a
+					data-testid="ledger-download"
+					href="/api/publication-manifests/ledger"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+				>
+					<Icon icon="lucide:download" class="w-4 h-4" />
+					{{ t("admin.ledger.download") }}
+				</a>
+				<a
+					data-testid="ledger-bundle-download"
+					href="/api/publication-manifests/bundle"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+				>
+					<Icon icon="lucide:package" class="w-4 h-4" />
+					{{ t("admin.ledger.downloadBundle") }}
+				</a>
+			</div>
 		</header>
 
 		<div

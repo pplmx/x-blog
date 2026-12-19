@@ -8062,6 +8062,40 @@
         "title": "PublicWebmentionListResponse",
         "type": "object"
       },
+      "PublicationBundleResponse": {
+        "properties": {
+          "exported_at": {
+            "title": "Exported At",
+            "type": "string"
+          },
+          "keyring": {
+            "$ref": "#/components/schemas/PublicationKeyringResponse"
+          },
+          "ledger": {
+            "$ref": "#/components/schemas/PublicationLedgerResponse"
+          },
+          "manifests": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationManifestEnvelope"
+            },
+            "title": "Manifests",
+            "type": "array"
+          },
+          "schema_version": {
+            "default": "xblog.publication-bundle.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exported_at",
+          "keyring",
+          "ledger",
+          "manifests"
+        ],
+        "title": "PublicationBundleResponse",
+        "type": "object"
+      },
       "PublicationKey": {
         "properties": {
           "algorithm": {
@@ -21272,6 +21306,28 @@
         "summary": "Get Preview Post",
         "tags": [
           "preview"
+        ]
+      }
+    },
+    "/api/publication-manifests/bundle": {
+      "get": {
+        "description": "Download a self-contained proof bundle for offline verification.",
+        "operationId": "get_publication_manifest_bundle_api_publication_manifests_bundle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationBundleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Publication Manifest Bundle",
+        "tags": [
+          "publication-manifests"
         ]
       }
     },
