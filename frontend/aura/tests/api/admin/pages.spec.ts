@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	diffAdminPageRevision,
 	fetchAdminPageMarkdown,
+	fetchAdminPageRevisions,
 	importAdminPage,
 	previewAdminPageImport,
+	restoreAdminPageRevision,
 } from "~~/api/admin/pages";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
@@ -53,6 +56,30 @@ describe("admin pages API client", () => {
 		const form = fetchCalls[0].options.body as FormData;
 		expect(form).toBeInstanceOf(FormData);
 		expect((form.get("file") as File).name).toBe("page.md");
+	});
+
+	it("loads page revision history and diffs a revision", async () => {
+		await fetchAdminPageRevisions(5);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages/5/revisions");
+		expect(fetchCalls[0].options).toMatchObject({
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+
+		await diffAdminPageRevision(5, 9, 4);
+		expect(fetchCalls[1].url).toBe("/api/admin/pages/5/revisions/9/diff");
+		expect(fetchCalls[1].options).toMatchObject({
+			query: { against_revision_id: 4 },
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+	});
+
+	it("restores a page revision with a POST", async () => {
+		await restoreAdminPageRevision(5, 9);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages/5/revisions/9/restore");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
 	});
 
 	it("imports a page Markdown file as multipart form data", async () => {

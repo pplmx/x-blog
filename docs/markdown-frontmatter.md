@@ -92,6 +92,9 @@ The body starts immediately after the closing `---` delimiter.
 
 ## Static page Markdown export
 
+The static pages CMS (manager, translation pairing, and version history) is
+documented in [pages.md](./pages.md).
+
 `GET /api/admin/pages/{id}/export` downloads one static page as UTF-8
 Markdown named `<slug>.md` (`page-<id>.md` if the slug sanitizes to empty).
 It round-trips through the page importer (see

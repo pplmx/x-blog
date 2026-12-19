@@ -14,6 +14,10 @@ export type AdminPageIdResponse = Schema<"AdminPageIdResponse">;
 
 export type AdminPageImportPreview = Schema<"PageImportPreview">;
 
+export type AdminPageRevisionSummary = Schema<"PageRevisionSummary">;
+
+export type AdminPageRevisionDiff = Schema<"PageRevisionDiff">;
+
 type AdminPageTranslationsResponse = Schema<"AdminPageTranslationsResponse">;
 
 export interface AdminPagesQuery {
@@ -59,6 +63,35 @@ export function importAdminPage(file: File): Promise<AdminPageIdResponse> {
 		method: "POST",
 		headers: adminAuthHeaders(),
 		body: pageMarkdownImportForm(file),
+	});
+}
+
+/** A page's saved revision history, newest first (admin only). */
+export function fetchAdminPageRevisions(id: number): Promise<AdminPageRevisionSummary[]> {
+	return command<AdminPageRevisionSummary[]>(`/api/admin/pages/${id}/revisions`, {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Diff a saved page revision against the live page (or another revision). */
+export function diffAdminPageRevision(
+	id: number,
+	revisionId: number,
+	againstRevisionId?: number,
+): Promise<AdminPageRevisionDiff> {
+	return command<AdminPageRevisionDiff>(`/api/admin/pages/${id}/revisions/${revisionId}/diff`, {
+		...(againstRevisionId !== undefined
+			? { query: { against_revision_id: againstRevisionId } }
+			: {}),
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Restore a stored page revision; the backend snapshots the current state first. */
+export function restoreAdminPageRevision(id: number, revisionId: number): Promise<AdminPageDetail> {
+	return command<AdminPageDetail>(`/api/admin/pages/${id}/revisions/${revisionId}/restore`, {
+		method: "POST",
+		headers: adminAuthHeaders(),
 	});
 }
 

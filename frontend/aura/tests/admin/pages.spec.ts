@@ -22,6 +22,9 @@ const {
 	mockFetchAdminPageMarkdown,
 	mockPreviewAdminPageImport,
 	mockImportAdminPage,
+	mockFetchAdminPageRevisions,
+	mockDiffAdminPageRevision,
+	mockRestoreAdminPageRevision,
 	mockCreatePageTranslationDraft,
 	mockLinkPageTranslation,
 	mockUnlinkPageTranslation,
@@ -33,6 +36,9 @@ const {
 	mockFetchAdminPageMarkdown: vi.fn(),
 	mockPreviewAdminPageImport: vi.fn(),
 	mockImportAdminPage: vi.fn(),
+	mockFetchAdminPageRevisions: vi.fn(),
+	mockDiffAdminPageRevision: vi.fn(),
+	mockRestoreAdminPageRevision: vi.fn(),
 	mockCreatePageTranslationDraft: vi.fn(),
 	mockLinkPageTranslation: vi.fn(),
 	mockUnlinkPageTranslation: vi.fn(),
@@ -46,6 +52,9 @@ vi.mock("~~/api/admin/pages", () => ({
 	fetchAdminPageMarkdown: mockFetchAdminPageMarkdown,
 	previewAdminPageImport: mockPreviewAdminPageImport,
 	importAdminPage: mockImportAdminPage,
+	fetchAdminPageRevisions: mockFetchAdminPageRevisions,
+	diffAdminPageRevision: mockDiffAdminPageRevision,
+	restoreAdminPageRevision: mockRestoreAdminPageRevision,
 	createPageTranslationDraft: mockCreatePageTranslationDraft,
 	linkPageTranslation: mockLinkPageTranslation,
 	unlinkPageTranslation: mockUnlinkPageTranslation,
@@ -462,6 +471,128 @@ describe("Admin Pages Page", () => {
 			await flushPromises();
 
 			expect(mockUpdateAdminPage).toHaveBeenCalledWith(1, { published: false });
+		});
+	});
+
+	describe("Revisions", () => {
+		beforeEach(() => {
+			mockFetchAdminPages.mockReturnValue(mockFetchResult(mockPages));
+		});
+
+		it("loads history, compares a revision, and restores it", async () => {
+			const state = mockFetchResult(mockPages);
+			mockFetchAdminPages.mockReturnValue(state);
+			mockFetchAdminPageRevisions.mockResolvedValue([
+				{
+					id: 11,
+					created_at: "2026-12-20T01:02:03",
+					title: "Privacy Policy",
+					language: "zh",
+					published: true,
+				},
+				{
+					id: 10,
+					created_at: "2026-12-19T01:02:03",
+					title: "Old Privacy",
+					language: "zh",
+					published: false,
+				},
+			]);
+			mockDiffAdminPageRevision.mockResolvedValue({
+				revision_id: 10,
+				against_revision_id: null,
+				added: 1,
+				removed: 1,
+				truncated: false,
+				lines: [
+					{ kind: "remove", old_line: 1, new_line: null, text: "## Old" },
+					{ kind: "add", old_line: null, new_line: 1, text: "## Data" },
+				],
+			});
+			mockRestoreAdminPageRevision.mockResolvedValue({
+				...mockPages[0],
+				title: "Old Privacy",
+				slug: "privacy-old",
+				content: "## Old",
+				published: false,
+			});
+			window.confirm = vi.fn(() => true);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+
+			await wrapper.find('[data-testid="page-revision-toggle"]').trigger("click");
+			await flushPromises();
+			expect(mockFetchAdminPageRevisions).toHaveBeenCalledWith(1);
+			const rows = wrapper.findAll('[data-testid="page-revision-row"]');
+			expect(rows).toHaveLength(2);
+			expect(rows[1].text()).toContain("Old Privacy");
+
+			await rows[1].find('[data-testid="page-revision-compare"]').trigger("click");
+			await flushPromises();
+			expect(mockDiffAdminPageRevision).toHaveBeenCalledWith(1, 10);
+			expect(wrapper.find('[data-testid="page-revision-diff-summary"]').text()).toContain(
+				"新增：1",
+			);
+			expect(wrapper.findAll('[data-testid="page-revision-diff-line"]')).toHaveLength(2);
+
+			await rows[1].find('[data-testid="page-revision-restore"]').trigger("click");
+			await flushPromises();
+			expect(window.confirm).toHaveBeenCalled();
+			expect(mockRestoreAdminPageRevision).toHaveBeenCalledWith(1, 10);
+			expect(state.refresh).toHaveBeenCalled();
+			expect(mockFetchAdminPageRevisions).toHaveBeenCalledTimes(2);
+			expect((wrapper.find("#edit-page-content-1").element as HTMLTextAreaElement).value).toBe(
+				"## Old",
+			);
+			expect(wrapper.find('[data-testid="page-revision-message"]').text()).toContain(
+				"已恢复所选版本",
+			);
+		});
+
+		it("surfaces history load failures", async () => {
+			mockFetchAdminPageRevisions.mockRejectedValue({ status: 500 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="page-revision-toggle"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.text()).toContain("加载版本历史失败");
+		});
+
+		it("does not restore when confirmation is declined", async () => {
+			mockFetchAdminPageRevisions.mockResolvedValue([
+				{
+					id: 11,
+					created_at: "2026-12-20T01:02:03",
+					title: "Privacy Policy",
+					language: "zh",
+					published: true,
+				},
+			]);
+			mockRestoreAdminPageRevision.mockResolvedValue({});
+			window.confirm = vi.fn(() => false);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="page-revision-toggle"]').trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="page-revision-restore"]').trigger("click");
+			await flushPromises();
+			expect(window.confirm).toHaveBeenCalled();
+			expect(mockRestoreAdminPageRevision).not.toHaveBeenCalled();
 		});
 	});
 

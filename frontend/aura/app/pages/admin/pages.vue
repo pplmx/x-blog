@@ -12,26 +12,32 @@ import type {
 	AdminPageDetail,
 	AdminPageImportPreview,
 	AdminPageInput,
+	AdminPageRevisionDiff,
+	AdminPageRevisionSummary,
 	AdminPageTranslationItem,
 } from "~~/api/admin/pages";
 import {
 	createAdminPage,
 	createPageTranslationDraft,
 	deleteAdminPage,
+	diffAdminPageRevision,
 	fetchAdminPageMarkdown,
+	fetchAdminPageRevisions,
 	importAdminPage,
 	linkPageTranslation,
 	previewAdminPageImport,
+	restoreAdminPageRevision,
 	unlinkPageTranslation,
 	updateAdminPage,
 	useAdminPages,
 } from "~~/api/admin/pages";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
+import { parseApiDate } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
-const { t } = useLang();
+const { t, locale } = useLang();
 
 useHead({ title: computed(() => t("admin.pages.seoTitle")) });
 
@@ -71,6 +77,20 @@ const translationBusy = ref(false);
 const translationError = ref<string | null>(null);
 const linkTranslationSlug = ref("");
 
+const revisionsOpen = ref(false);
+const revisionsLoading = ref(false);
+const revisionsError = ref<string | null>(null);
+const revisions = ref<AdminPageRevisionSummary[]>([]);
+const revisionMessage = ref<string | null>(null);
+const revisionFailed = ref(false);
+const diffOpen = ref(false);
+const diffLoading = ref(false);
+const diffError = ref<string | null>(null);
+const diffRevisionId = ref<number | null>(null);
+const revisionDiff = ref<AdminPageRevisionDiff | null>(null);
+const restoringId = ref<number | null>(null);
+let diffRequestSeq = 0;
+
 const editingPage = computed(
 	() => pages.value?.find((page) => page.id === editingId.value) ?? null,
 );
@@ -99,6 +119,117 @@ function translationStatusLabel(status: string): string {
 	return status === "published"
 		? t("admin.pages.translationStatusPublished")
 		: t("admin.pages.translationStatusDraft");
+}
+
+function resetRevisionState() {
+	diffRequestSeq += 1;
+	revisionsOpen.value = false;
+	revisionsLoading.value = false;
+	revisionsError.value = null;
+	revisions.value = [];
+	revisionMessage.value = null;
+	revisionFailed.value = false;
+	closeRevisionDiff();
+	restoringId.value = null;
+}
+
+function closeRevisionDiff() {
+	diffRequestSeq += 1;
+	diffOpen.value = false;
+	diffLoading.value = false;
+	diffError.value = null;
+	diffRevisionId.value = null;
+	revisionDiff.value = null;
+}
+
+function formatRevisionTime(iso: string): string {
+	const parsed = parseApiDate(iso);
+	return parsed ? parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US") : iso;
+}
+
+async function loadRevisions() {
+	const pageId = editingId.value;
+	if (pageId === null) return;
+	revisionsLoading.value = true;
+	revisionsError.value = null;
+	try {
+		const data = await fetchAdminPageRevisions(pageId);
+		if (editingId.value !== pageId) return;
+		revisions.value = data;
+	} catch {
+		if (editingId.value !== pageId) return;
+		revisionsError.value = t("admin.pages.revisionLoadError");
+	} finally {
+		if (editingId.value === pageId) revisionsLoading.value = false;
+	}
+}
+
+async function toggleRevisions() {
+	if (revisionsOpen.value) {
+		revisionsOpen.value = false;
+		closeRevisionDiff();
+		return;
+	}
+	revisionsOpen.value = true;
+	revisionMessage.value = null;
+	await loadRevisions();
+}
+
+async function handleCompareRevision(revId: number) {
+	const pageId = editingId.value;
+	if (pageId === null) return;
+	const seq = ++diffRequestSeq;
+	diffOpen.value = true;
+	diffRevisionId.value = revId;
+	diffLoading.value = true;
+	diffError.value = null;
+	revisionDiff.value = null;
+	try {
+		const result = await diffAdminPageRevision(pageId, revId);
+		if (seq !== diffRequestSeq) return;
+		revisionDiff.value = result;
+	} catch (e) {
+		if (seq !== diffRequestSeq) return;
+		diffError.value = apiErrorMessage(e, t("admin.pages.revisionDiffError"));
+	} finally {
+		if (seq === diffRequestSeq) diffLoading.value = false;
+	}
+}
+
+async function handleRestoreRevision(revId: number) {
+	const pageId = editingId.value;
+	if (pageId === null || restoringId.value !== null) return;
+	if (
+		typeof window !== "undefined" &&
+		typeof window.confirm === "function" &&
+		!window.confirm(t("admin.pages.revisionRestoreConfirm"))
+	) {
+		return;
+	}
+	restoringId.value = revId;
+	revisionMessage.value = null;
+	try {
+		const restored = await restoreAdminPageRevision(pageId, revId);
+		if (editingId.value !== pageId) return;
+		editingForm.value = {
+			title: restored.title,
+			slug: restored.slug,
+			content: restored.content,
+			published: restored.published,
+			language: restored.language ?? "zh",
+		};
+		revisionMessage.value = t("admin.pages.revisionRestored");
+		revisionFailed.value = false;
+		closeRevisionDiff();
+		await refresh();
+		await loadRevisions();
+	} catch (e) {
+		if (editingId.value !== pageId) return;
+		revisionMessage.value = apiErrorMessage(e, t("admin.pages.revisionRestoreError"));
+		revisionFailed.value = true;
+	} finally {
+		restoringId.value = null;
+	}
 }
 
 function pageImportGroupLabel(): string {
@@ -226,6 +357,7 @@ async function exportPage(p: AdminPageDetail) {
 }
 
 function startEdit(p: AdminPageDetail) {
+	resetRevisionState();
 	editingId.value = p.id;
 	editingForm.value = {
 		title: p.title,
@@ -244,6 +376,7 @@ function cancelEdit() {
 	editingId.value = null;
 	translationError.value = null;
 	linkTranslationSlug.value = "";
+	resetRevisionState();
 }
 
 async function confirmEdit(id: number) {
@@ -260,6 +393,7 @@ async function confirmEdit(id: number) {
 			language: editingForm.value.language,
 		});
 		editingId.value = null;
+		resetRevisionState();
 		await refresh();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
@@ -859,6 +993,207 @@ async function createTranslationAction(id: number) {
 						>
 							{{ translationError }}
 						</p>
+					</div>
+
+					<div class="border-t border-gray-100 dark:border-gray-800 pt-4">
+						<button
+							type="button"
+							data-testid="page-revision-toggle"
+							class="w-full flex items-center justify-between text-sm font-semibold text-gray-900 dark:text-gray-100"
+							@click="toggleRevisions"
+						>
+							<span class="flex items-center gap-2">
+								<Icon icon="lucide:history" class="w-4 h-4 text-amber-500" />
+								{{ t("admin.pages.revisionHistory") }}
+							</span>
+							<Icon
+								:icon="revisionsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+								class="w-4 h-4 text-gray-400"
+							/>
+						</button>
+						<div v-if="revisionsOpen" class="mt-3 space-y-3">
+							<div
+								v-if="revisionMessage"
+								data-testid="page-revision-message"
+								:role="revisionFailed ? 'alert' : 'status'"
+								:class="
+									revisionFailed
+										? 'text-sm text-red-600 dark:text-red-400'
+										: 'text-sm text-green-600 dark:text-green-400'
+								"
+							>
+								{{ revisionMessage }}
+							</div>
+							<div
+								v-if="revisionsError"
+								role="alert"
+								class="text-sm text-red-600 dark:text-red-400"
+							>
+								{{ revisionsError }}
+							</div>
+							<div v-if="revisionsLoading" class="flex items-center gap-2 text-sm text-gray-500">
+								<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+								{{ t("admin.pages.revisionLoading") }}
+							</div>
+							<ul v-else-if="revisions.length > 0" class="space-y-2">
+								<li
+									v-for="rev in revisions"
+									:key="rev.id"
+									data-testid="page-revision-row"
+									class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800"
+								>
+									<div class="min-w-0">
+										<p class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
+											{{ rev.title }}
+										</p>
+										<p class="text-xs text-gray-500 dark:text-gray-400">
+											{{ formatRevisionTime(rev.created_at) }}
+										</p>
+									</div>
+									<div class="flex shrink-0 items-center gap-1">
+										<button
+											type="button"
+											data-testid="page-revision-compare"
+											:disabled="diffLoading && diffRevisionId === rev.id"
+											class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50"
+											@click="handleCompareRevision(rev.id)"
+										>
+											<Icon icon="lucide:git-compare" class="w-3.5 h-3.5" />
+											{{ t("admin.pages.revisionCompare") }}
+										</button>
+										<button
+											type="button"
+											data-testid="page-revision-restore"
+											:disabled="restoringId !== null"
+											class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 disabled:opacity-50 transition-colors"
+											@click="handleRestoreRevision(rev.id)"
+										>
+											<Icon
+												:icon="restoringId === rev.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
+												class="w-3.5 h-3.5"
+												:class="{ 'animate-spin': restoringId === rev.id }"
+											/>
+											{{ t("admin.pages.revisionRestore") }}
+										</button>
+									</div>
+								</li>
+							</ul>
+							<p v-else class="text-sm text-gray-500 dark:text-gray-400">
+								{{ t("admin.pages.revisionEmpty") }}
+							</p>
+
+							<div
+								v-if="diffOpen"
+								data-testid="page-revision-diff"
+								class="overflow-hidden rounded-xl border border-blue-100 bg-white dark:border-blue-900/40 dark:bg-gray-900"
+							>
+								<div
+									class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800"
+								>
+									<div class="min-w-0">
+										<p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
+											{{ t("admin.pages.revisionDiffTitle") }}
+										</p>
+										<div
+											v-if="revisionDiff"
+											data-testid="page-revision-diff-summary"
+											class="mt-0.5 flex items-center gap-3 text-xs font-medium"
+										>
+											<span class="text-green-600 dark:text-green-400">
+												{{
+													t("admin.pages.revisionDiffAdded", {
+														n: revisionDiff.added,
+													})
+												}}
+											</span>
+											<span class="text-red-600 dark:text-red-400">
+												{{
+													t("admin.pages.revisionDiffRemoved", {
+														n: revisionDiff.removed,
+													})
+												}}
+											</span>
+										</div>
+									</div>
+									<button
+										type="button"
+										data-testid="page-revision-diff-close"
+										class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
+										@click="closeRevisionDiff"
+									>
+										<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+										{{ t("common.action.close") }}
+									</button>
+								</div>
+								<div
+									v-if="diffLoading"
+									data-testid="page-revision-diff-loading"
+									class="flex items-center gap-2 px-4 py-3 text-sm text-gray-500"
+								>
+									<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+									{{ t("admin.pages.revisionDiffLoading") }}
+								</div>
+								<div
+									v-else-if="diffError"
+									data-testid="page-revision-diff-error"
+									role="alert"
+									class="px-4 py-3 text-sm text-red-600 dark:text-red-400"
+								>
+									{{ diffError }}
+								</div>
+								<template v-else-if="revisionDiff">
+									<p
+										v-if="revisionDiff.truncated"
+										data-testid="page-revision-diff-truncated"
+										class="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+									>
+										{{ t("admin.pages.revisionDiffTruncated") }}
+									</p>
+									<p
+										v-if="revisionDiff.lines.length === 0"
+										data-testid="page-revision-diff-empty"
+										class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
+									>
+										{{ t("admin.pages.revisionDiffEmpty") }}
+									</p>
+									<div v-else class="overflow-x-auto font-mono text-xs leading-5">
+										<div
+											v-for="(line, index) in revisionDiff.lines"
+											:key="index"
+											data-testid="page-revision-diff-line"
+											:data-kind="line.kind"
+											class="flex"
+											:class="
+												line.kind === 'add'
+													? 'bg-green-50 text-green-900 dark:bg-green-900/20 dark:text-green-200'
+													: line.kind === 'remove'
+														? 'bg-red-50 text-red-900 dark:bg-red-900/20 dark:text-red-200'
+														: 'text-gray-600 dark:text-gray-300'
+											"
+										>
+											<span
+												class="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500"
+											>
+												{{ line.old_line ?? "" }}
+											</span>
+											<span
+												class="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500"
+											>
+												{{ line.new_line ?? "" }}
+											</span>
+											<span
+												class="w-4 shrink-0 select-none text-center text-gray-400 dark:text-gray-500"
+											>
+												{{ line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " " }}
+											</span>
+											<span class="min-w-0 whitespace-pre-wrap break-words px-1">{{
+												line.text || " "
+											}}</span>
+										</div>
+									</div>
+								</template>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>

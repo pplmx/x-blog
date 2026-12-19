@@ -20,7 +20,7 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +34,8 @@ from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.routers import upload as upload_module
 from app.schemas import IdInt
 from app.services import audit as audit_service
-from app.services import markdown_export, markdown_import, page_translations
+from app.services import markdown_export, markdown_import, page_revisions, page_translations
+from app.services import revision_diff as revision_diff_service
 from app.services import series as series_service
 
 router = APIRouter(prefix="/api/pages", tags=["pages"])
@@ -210,6 +211,7 @@ async def admin_create_page(
     db.add(page)
     await series_service.clear_stale_slug_redirect(db, "page", page.slug)
     try:
+        await page_revisions.snapshot_page_revision(db, page)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -287,6 +289,7 @@ async def admin_import_page_markdown(
     db.add(page)
     await series_service.clear_stale_slug_redirect(db, "page", page.slug)
     try:
+        await page_revisions.snapshot_page_revision(db, page)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -361,6 +364,7 @@ async def admin_update_page(
     if old_group and old_group != final_group:
         await page_translations.clear_singleton_groups(db, {old_group}, exclude_ids={page.id})
     try:
+        await page_revisions.snapshot_page_revision(db, page)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -391,6 +395,7 @@ async def admin_delete_page(
         raise HTTPException(status_code=404, detail="Page not found")
     group_key = page.translation_group_key
     page_slug, page_title = page.slug, page.title
+    await db.execute(delete(models.PageRevision).where(models.PageRevision.page_id == page_id))
     await db.delete(page)
     await page_translations.cleanup_group_after_delete(db, group_key, page.id)
     await db.commit()
@@ -403,6 +408,91 @@ async def admin_delete_page(
         f"page {page_slug} — {page_title} (#{page_id})",
         {"page_id": page_id, "slug": page_slug},
     )
+
+
+@admin_router.get("/{page_id}/revisions", response_model=list[schemas.PageRevisionSummary])
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_list_page_revisions(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=404, detail="Page not found")
+    return await page_revisions.get_page_revisions(db, page_id)
+
+
+@admin_router.get("/{page_id}/revisions/{revision_id}", response_model=schemas.PageRevisionDetail)
+async def admin_get_page_revision(
+    page_id: IdInt,
+    revision_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    revision = await page_revisions.get_page_revision(db, page_id, revision_id)
+    if not revision:
+        raise HTTPException(status_code=404, detail="Revision not found")
+    return revision
+
+
+@admin_router.get("/{page_id}/revisions/{revision_id}/diff", response_model=schemas.PageRevisionDiff)
+async def admin_diff_page_revision(
+    page_id: IdInt,
+    revision_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    against_revision_id: Annotated[IdInt | None, Query()] = None,
+):
+    """Diff a saved page revision forward to the live page (or another revision)."""
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=404, detail="Page not found")
+    revision = await page_revisions.get_page_revision(db, page_id, revision_id)
+    if not revision:
+        raise HTTPException(status_code=404, detail="Revision not found")
+    if against_revision_id is not None:
+        target = await page_revisions.get_page_revision(db, page_id, against_revision_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Revision not found")
+        new_content = target.content
+    else:
+        new_content = page.content
+    result = revision_diff_service.diff_content(revision.content, new_content)
+    return schemas.PageRevisionDiff(
+        revision_id=revision_id,
+        against_revision_id=against_revision_id,
+        added=result["added"],
+        removed=result["removed"],
+        truncated=result["truncated"],
+        lines=[schemas.PageRevisionDiffLine(**line) for line in result["lines"]],
+    )
+
+
+@admin_router.post(
+    "/{page_id}/revisions/{revision_id}/restore",
+    response_model=schemas.AdminPageDetail,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_restore_page_revision(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    revision_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    try:
+        page = await page_revisions.restore_page_revision(db, page_id, revision_id)
+    except page_translations.TranslationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        message = str(exc)
+        code = 404 if "not found" in message else 409 if "Slug" in message else 400
+        raise HTTPException(status_code=code, detail=message) from exc
+    translations = await _single_page_translations(db, page)
+    clear_feeds_cache()
+    return _admin_page_detail(page, translations)
 
 
 @admin_router.post(
@@ -443,6 +533,7 @@ async def admin_create_page_translation_draft(
             published=False,
         )
         db.add(page)
+        await page_revisions.snapshot_page_revision(db, page)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

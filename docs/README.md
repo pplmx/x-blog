@@ -26,6 +26,7 @@ or `just --list` instead.
 | [backup.md](./backup.md)                                           | Portable JSON backup/restore contract and server-backup pointers                        | Current (authoritative)    |
 | [offline.md](./offline.md)                                         | PWA offline caches, explicit offline saves, message acks, UX rules                      | Current (authoritative)    |
 | [markdown-frontmatter.md](./markdown-frontmatter.md)               | Markdown export/import contract (frontmatter v2)                                        | Current (authoritative)    |
+| [pages.md](./pages.md)                                             | Static pages CMS: visibility, translations, export/import, version history              | Current (authoritative)    |
 | [translations.md](./translations.md)                               | Translation groups, language SEO/search, health report, optional AI draft API           | Current (authoritative)    |
 | [publication-manifests.md](./publication-manifests.md)             | Default-off walletless Ed25519 publication manifests, local signed ledger, verification | Current (experimental)     |
 | [content-health.md](./content-health.md)                           | Admin content health audit checks, thresholds, caps, and navigation links               | Current (authoritative)    |

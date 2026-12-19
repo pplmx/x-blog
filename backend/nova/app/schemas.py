@@ -368,6 +368,51 @@ class PageImportPreview(BaseModel):
     joins_existing_translation_group: bool = False
 
 
+class PageRevisionSummary(BaseModel):
+    """A lightweight row in a page version-history list."""
+
+    id: int
+    created_at: datetime
+    title: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    published: bool = False
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PageRevisionDetail(BaseModel):
+    """A full snapshot of a static page at a point in time."""
+
+    id: int
+    page_id: int
+    created_at: datetime
+    title: str
+    slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    content: str
+    published: bool = False
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PageRevisionDiffLine(BaseModel):
+    """One line in a page revision diff, with its 1-based position per side."""
+
+    kind: Literal["context", "add", "remove"]
+    old_line: int | None = None
+    new_line: int | None = None
+    text: str
+
+
+class PageRevisionDiff(BaseModel):
+    """Bounded line diff from a saved page revision to the live page."""
+
+    revision_id: int
+    against_revision_id: int | None = None
+    added: int
+    removed: int
+    truncated: bool = False
+    lines: list[PageRevisionDiffLine]
+
+
 class AdminPageTranslationsResponse(BaseModel):
     translation_group_key: str | None = None
     translations: list[AdminPageTranslationItem] = []

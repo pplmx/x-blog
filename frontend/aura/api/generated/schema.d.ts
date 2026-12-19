@@ -808,6 +808,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pages/{page_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Page Revisions */
+        get: operations["admin_list_page_revisions_api_admin_pages__page_id__revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/revisions/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Get Page Revision */
+        get: operations["admin_get_page_revision_api_admin_pages__page_id__revisions__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/revisions/{revision_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Diff Page Revision
+         * @description Diff a saved page revision forward to the live page (or another revision).
+         */
+        get: operations["admin_diff_page_revision_api_admin_pages__page_id__revisions__revision_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/revisions/{revision_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Restore Page Revision */
+        post: operations["admin_restore_page_revision_api_admin_pages__page_id__revisions__revision_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pages/{page_id}/translations": {
         parameters: {
             query?: never;
@@ -8772,6 +8843,100 @@ export interface components {
             /** Updated At */
             updated_at?: string | null;
         };
+        /**
+         * PageRevisionDetail
+         * @description A full snapshot of a static page at a point in time.
+         */
+        PageRevisionDetail: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /** Page Id */
+            page_id: number;
+            /**
+             * Published
+             * @default false
+             */
+            published: boolean;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * PageRevisionDiff
+         * @description Bounded line diff from a saved page revision to the live page.
+         */
+        PageRevisionDiff: {
+            /** Added */
+            added: number;
+            /** Against Revision Id */
+            against_revision_id?: number | null;
+            /** Lines */
+            lines: components["schemas"]["PageRevisionDiffLine"][];
+            /** Removed */
+            removed: number;
+            /** Revision Id */
+            revision_id: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /**
+         * PageRevisionDiffLine
+         * @description One line in a page revision diff, with its 1-based position per side.
+         */
+        PageRevisionDiffLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "context" | "add" | "remove";
+            /** New Line */
+            new_line?: number | null;
+            /** Old Line */
+            old_line?: number | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * PageRevisionSummary
+         * @description A lightweight row in a page version-history list.
+         */
+        PageRevisionSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
+             * Published
+             * @default false
+             */
+            published: boolean;
+            /** Title */
+            title: string;
+        };
         /** PageTranslationLinkRequest */
         PageTranslationLinkRequest: {
             /** Target Page Id */
@@ -13055,6 +13220,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_page_revisions_api_admin_pages__page_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRevisionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_page_revision_api_admin_pages__page_id__revisions__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRevisionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_diff_page_revision_api_admin_pages__page_id__revisions__revision_id__diff_get: {
+        parameters: {
+            query?: {
+                against_revision_id?: number | null;
+            };
+            header?: never;
+            path: {
+                page_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRevisionDiff"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_restore_page_revision_api_admin_pages__page_id__revisions__revision_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPageDetail"];
                 };
             };
             /** @description Validation Error */

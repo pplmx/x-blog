@@ -1316,6 +1316,41 @@ class Page(Base):
     )
 
 
+class PageRevision(Base):
+    """An immutable snapshot of a page's editable fields.
+
+    Captured on every admin create/import/update (and before a restore, so a
+    restore is undoable). Additive table; ``page_id`` is a plain integer with
+    no DB-level FK (SQLite-safe additive-table convention), and page deletion
+    purges rows explicitly.
+    """
+
+    __tablename__ = "page_revisions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    page_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    language: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default=default_content_language,
+        server_default="zh",
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    published: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        index=True,
+    )
+
+
 class SlugRedirect(Base):
     """A 301 redirect map from an old public slug to the current one.
 
