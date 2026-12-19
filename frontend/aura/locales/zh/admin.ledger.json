@@ -19,6 +19,10 @@
 		"latestSequence": "最新序号",
 		"headHash": "链头条目哈希",
 		"verifyHint": "可使用 verify_publication_manifest.py --ledger 离线核验整条链；签名与哈希会对照公开 keyring 检查。",
+		"verifying": "正在校验账本链…",
+		"verified": "账本链校验通过（共 {count} 条）",
+		"invalid": "账本链校验失败（{count} 个错误）",
+		"verifyFailed": "无法校验发布账本链",
 		"columns": {
 			"sequence": "序号",
 			"recordedAt": "记录时间",

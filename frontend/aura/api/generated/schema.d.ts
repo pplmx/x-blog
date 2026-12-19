@@ -2955,6 +2955,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/publication-manifests/ledger/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify Publication Ledger
+         * @description Verify the local ledger hash chain, signatures, and stored manifest links.
+         */
+        get: operations["verify_publication_ledger_api_publication_manifests_ledger_verify_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/publication-manifests/ledger/{sequence}": {
         parameters: {
             query?: never;
@@ -9316,6 +9336,31 @@ export interface components {
              * @default xblog.publication-ledger.v1
              */
             schema_version: string;
+        };
+        /** PublicationLedgerVerificationError */
+        PublicationLedgerVerificationError: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Sequence */
+            sequence?: number | null;
+        };
+        /** PublicationLedgerVerificationResponse */
+        PublicationLedgerVerificationResponse: {
+            /** Entries */
+            entries: number;
+            /** Errors */
+            errors: components["schemas"]["PublicationLedgerVerificationError"][];
+            /** Head Entry Hash */
+            head_entry_hash?: string | null;
+            /**
+             * Schema Version
+             * @default xblog.publication-ledger-verification.v1
+             */
+            schema_version: string;
+            /** Valid */
+            valid: boolean;
         };
         /** PublicationManifestEnvelope */
         PublicationManifestEnvelope: {
@@ -16502,6 +16547,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationLedgerEntryEnvelope"];
+                };
+            };
+        };
+    };
+    verify_publication_ledger_api_publication_manifests_ledger_verify_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationLedgerVerificationResponse"];
                 };
             };
         };

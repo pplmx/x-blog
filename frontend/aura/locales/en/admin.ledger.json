@@ -19,6 +19,10 @@
 		"latestSequence": "Latest sequence",
 		"headHash": "Head entry hash",
 		"verifyHint": "This chain is verified offline with verify_publication_manifest.py --ledger; signatures and hashes are checked against the public keyring.",
+		"verifying": "Verifying ledger chain…",
+		"verified": "Ledger chain verified ({count} entries)",
+		"invalid": "Ledger chain verification failed ({count} errors)",
+		"verifyFailed": "Couldn't verify the publication ledger chain",
 		"columns": {
 			"sequence": "Sequence",
 			"recordedAt": "Recorded at",

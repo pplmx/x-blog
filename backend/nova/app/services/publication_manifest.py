@@ -11,6 +11,7 @@ idempotent.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import json
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ ENVELOPE_SCHEMA = "xblog.publication-manifest-envelope.v1"
 LEDGER_ENTRY_SCHEMA = "xblog.publication-ledger-entry.v1"
 LEDGER_ENTRY_ENVELOPE_SCHEMA = "xblog.publication-ledger-entry-envelope.v1"
 LEDGER_SCHEMA = "xblog.publication-ledger.v1"
+LEDGER_VERIFICATION_SCHEMA = "xblog.publication-ledger-verification.v1"
 KEYRING_SCHEMA = "xblog.publication-keyring.v1"
 CANONICALIZATION = "xblog-canonical-json-v1"
 ALGORITHM = "Ed25519"
@@ -458,6 +460,120 @@ async def get_ledger_entry(db: AsyncSession, sequence: int) -> dict[str, Any]:
     if row is None:
         raise PublicationManifestError("Publication ledger entry not found", 404)
     return ledger_envelope_from_row(row)
+
+
+async def verify_ledger(db: AsyncSession) -> dict[str, Any]:
+    """Verify the local ledger chain, signatures, and current manifest links."""
+    _ensure_enabled()
+    rows = list(
+        (await db.execute(select(models.PublicationLedgerEntry).order_by(models.PublicationLedgerEntry.sequence.asc())))
+        .scalars()
+        .all()
+    )
+    manifest_hashes = {
+        (slug, version): manifest_sha256
+        for version, manifest_sha256, slug in (
+            await db.execute(
+                select(models.PostManifest.version, models.PostManifest.manifest_sha256, models.Post.slug).join(
+                    models.Post, models.Post.id == models.PostManifest.post_id
+                )
+            )
+        ).all()
+    }
+    errors: list[dict[str, Any]] = []
+    previous_hash: str | None = None
+
+    def add_error(sequence: int, code: str, message: str) -> None:
+        errors.append({"sequence": sequence, "code": code, "message": message})
+
+    for index, row in enumerate(rows):
+        sequence = row.sequence
+        if sequence != index + 1:
+            add_error(sequence, "sequence", f"expected sequence {index + 1}")
+        payload: dict[str, Any] | None = None
+        canonical: bytes | None = None
+        try:
+            parsed = json.loads(row.canonical_json)
+        except json.JSONDecodeError:
+            add_error(sequence, "canonical_json", "canonical_json is not valid JSON")
+        else:
+            if not isinstance(parsed, dict):
+                add_error(sequence, "canonical_json", "canonical_json must be a JSON object")
+            else:
+                payload = parsed
+                canonical = canonical_json_bytes(parsed)
+                if canonical != row.canonical_json.encode("utf-8"):
+                    add_error(sequence, "canonical_json", "canonical_json is not canonical JSON")
+                if hashlib.sha256(canonical).hexdigest() != row.entry_hash:
+                    add_error(sequence, "entry_hash", "entry_hash does not match canonical_json")
+        if payload is not None and canonical is not None:
+            if payload.get("schema") != LEDGER_ENTRY_SCHEMA:
+                add_error(sequence, "schema", "unsupported ledger entry schema")
+            if payload.get("canonicalization") != CANONICALIZATION:
+                add_error(sequence, "canonicalization", "unsupported canonicalization")
+            if payload.get("event") != "manifest.issued":
+                add_error(sequence, "event", "unsupported ledger event")
+            if payload.get("sequence") != sequence:
+                add_error(sequence, "sequence_mismatch", "payload sequence does not match row sequence")
+            if payload.get("key_id") != row.key_id:
+                add_error(sequence, "key_id", "payload key_id does not match row key_id")
+            recorded_raw = payload.get("recorded_at")
+            if not isinstance(recorded_raw, str):
+                add_error(sequence, "recorded_at", "recorded_at must be an ISO 8601 string")
+            else:
+                try:
+                    recorded_payload = datetime.fromisoformat(recorded_raw)
+                except ValueError:
+                    add_error(sequence, "recorded_at", "recorded_at is not a valid ISO 8601 datetime")
+                else:
+                    if recorded_payload.tzinfo is not None:
+                        recorded_payload = recorded_payload.astimezone(UTC).replace(tzinfo=None)
+                    if recorded_payload.replace(microsecond=0) != row.recorded_at.replace(microsecond=0):
+                        add_error(sequence, "recorded_at", "recorded_at does not match row recorded_at")
+            expected_previous = None if index == 0 else previous_hash
+            if payload.get("previous_entry_hash") != expected_previous:
+                add_error(sequence, "chain", "previous_entry_hash does not match prior entry")
+            posted = payload.get("post")
+            if not isinstance(posted, dict):
+                add_error(sequence, "post", "post must be an object")
+            else:
+                post_slug = posted.get("slug")
+                post_version = posted.get("manifest_version")
+                post_sha = posted.get("manifest_sha256")
+                post_valid = True
+                if not isinstance(post_slug, str) or not post_slug or len(post_slug) > 200:
+                    add_error(sequence, "post", "post.slug is invalid")
+                    post_valid = False
+                if isinstance(post_version, bool) or not isinstance(post_version, int) or post_version < 1:
+                    add_error(sequence, "post", "post.manifest_version is invalid")
+                    post_valid = False
+                if (
+                    not isinstance(post_sha, str)
+                    or len(post_sha) != 64
+                    or any(ch not in "0123456789abcdef" for ch in post_sha)
+                ):
+                    add_error(sequence, "post", "post.manifest_sha256 is invalid")
+                    post_valid = False
+                if post_valid:
+                    existing_sha = manifest_hashes.get((post_slug, post_version))
+                    if existing_sha is not None and existing_sha != post_sha:
+                        add_error(sequence, "manifest_mismatch", "manifest hash does not match stored manifest")
+            try:
+                public_raw = b64url_decode(row.public_key)
+            except ValueError, TypeError, binascii.Error:
+                public_raw = b""
+            if len(public_raw) != 32 or _key_id(public_raw) != row.key_id:
+                add_error(sequence, "public_key", "public_key does not match key_id")
+            if not verify_signature(canonical, row.signature, row.public_key):
+                add_error(sequence, "signature", "Ed25519 signature verification failed")
+        previous_hash = row.entry_hash
+    return {
+        "schema_version": LEDGER_VERIFICATION_SCHEMA,
+        "valid": not errors,
+        "entries": len(rows),
+        "head_entry_hash": rows[-1].entry_hash if rows else None,
+        "errors": errors,
+    }
 
 
 async def _require_public_post(db: AsyncSession, slug: str) -> models.Post:

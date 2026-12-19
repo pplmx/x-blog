@@ -136,6 +136,16 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
   `404` when the ledger is empty.
 - `GET /api/publication-manifests/ledger/{sequence}` — specific ledger entry
   envelope; `404` when missing.
+- `GET /api/publication-manifests/ledger/verify` — server-side chain check
+  returning `{"schema_version": "xblog.publication-ledger-verification.v1",
+  "valid": bool, "entries": N, "head_entry_hash": "..." | null, "errors":
+  [{"sequence": N | null, "code": "...", "message": "..."}]}`. Validates row
+  sequencing, canonical JSON, `entry_hash`, payload schema/key id/recorded
+  timestamp, Ed25519 signature/public key match, previous-entry hash links,
+  and that any still-existing Manifest's stored hash matches the ledger
+  entry. Missing/deleted manifests are allowed; tampering with a ledger row
+  or an existing manifest hash is reported. Truncating the tail of the ledger
+  is not detectable without an external checkpoint.
 - `GET /api/posts/{slug}/manifests` — newest-first `{post_slug, manifests}`.
 - `GET /api/posts/{slug}/manifests/latest` — latest envelope; `404` when none.
 - `GET /api/posts/{slug}/manifests/{version}` — specific version envelope.
@@ -190,8 +200,8 @@ deletion. The portable JSON backup includes ledger entries and restores them
 with signature/chain validation. Ledger history begins with the first manifest
 issued after this feature is deployed; administrators can backfill pre-existing
 manifests into an empty ledger from the `/admin/ledger` page (or the backfill
-endpoint above), which shows entries, latest sequence/head hash, and a ledger
-JSON download.
+endpoint above), which shows entries, latest sequence/head hash, a ledger JSON
+download, and the live `/ledger/verify` chain-verification status.
 
 ## Offline verification
 
@@ -243,5 +253,7 @@ idempotent reissue, content updates/hash chain, key rotation, post-deletion
 cleanup, key errors, and the offline verifier; frontend tests cover the editor
 panel and API client. Ledger tests cover sequence/hash chains, public
 endpoints, offline `--ledger` verification, post-deletion retention, and
- backup round-trips; frontend tests cover the `/admin/ledger` page, empty/backfill
- states, download link, navigation visibility, and API client.
+backup round-trips; server verification tests cover valid chains, signature
+tampering, and manifest-hash mismatches; frontend tests cover the
+`/admin/ledger` page, empty/backfill states, verified/invalid verification
+banners, download link, navigation visibility, and API client.

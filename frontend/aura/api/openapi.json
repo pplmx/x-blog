@@ -8174,6 +8174,77 @@
         "title": "PublicationLedgerResponse",
         "type": "object"
       },
+      "PublicationLedgerVerificationError": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PublicationLedgerVerificationError",
+        "type": "object"
+      },
+      "PublicationLedgerVerificationResponse": {
+        "properties": {
+          "entries": {
+            "title": "Entries",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationLedgerVerificationError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "head_entry_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head Entry Hash"
+          },
+          "schema_version": {
+            "default": "xblog.publication-ledger-verification.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "entries",
+          "errors"
+        ],
+        "title": "PublicationLedgerVerificationResponse",
+        "type": "object"
+      },
       "PublicationManifestEnvelope": {
         "properties": {
           "canonical_sha256": {
@@ -21265,6 +21336,28 @@
           }
         },
         "summary": "Get Latest Publication Ledger Entry",
+        "tags": [
+          "publication-manifests"
+        ]
+      }
+    },
+    "/api/publication-manifests/ledger/verify": {
+      "get": {
+        "description": "Verify the local ledger hash chain, signatures, and stored manifest links.",
+        "operationId": "verify_publication_ledger_api_publication_manifests_ledger_verify_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationLedgerVerificationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Verify Publication Ledger",
         "tags": [
           "publication-manifests"
         ]

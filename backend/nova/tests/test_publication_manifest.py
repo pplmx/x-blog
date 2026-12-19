@@ -253,6 +253,7 @@ async def test_disabled_auth_visibility_and_key_errors(
     assert (await client.get("/api/publication-manifests/ledger")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/latest")).status_code == 404
     assert (await client.get("/api/publication-manifests/ledger/1")).status_code == 404
+    assert (await client.get("/api/publication-manifests/ledger/verify")).status_code == 404
     assert (
         await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     ).status_code == 404
@@ -313,6 +314,10 @@ async def test_post_delete_purges_manifests(client, db_session, auth_headers, ad
     assert len(ledger.json()["entries"]) == 1
     assert ledger.json()["entries"][0]["entry"]["post"]["slug"] == "manifest-post"
     assert (await client.get("/api/publication-manifests/ledger/latest")).status_code == 200
+    verified = await client.get("/api/publication-manifests/ledger/verify")
+    assert verified.status_code == 200
+    assert verified.json()["valid"] is True
+    assert verified.json()["entries"] == 1
     keyring = (await client.get("/api/publication-manifests/keyring")).json()
     assert len(keyring["keys"]) == 1
 
@@ -380,6 +385,15 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     assert second_entry.status_code == 200
     assert second_entry.json() == entries[1]
     assert (await client.get("/api/publication-manifests/ledger/99")).status_code == 404
+    verified_ledger = await client.get("/api/publication-manifests/ledger/verify")
+    assert verified_ledger.status_code == 200
+    assert verified_ledger.json() == {
+        "schema_version": manifest_service.LEDGER_VERIFICATION_SCHEMA,
+        "valid": True,
+        "entries": 3,
+        "head_entry_hash": entries[2]["entry_hash"],
+        "errors": [],
+    }
 
     manifest_file = tmp_path / "manifest.json"
     keyring_file = tmp_path / "keyring.json"
@@ -513,6 +527,43 @@ async def test_ledger_backfill_endpoint_and_conflicts(client, db_session, auth_h
     conflict = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     assert conflict.status_code == 409
     assert "requires an empty ledger" in conflict.json()["error"]["message"]
+
+
+@pytest.mark.usefixtures("manifest_enabled")
+async def test_ledger_verify_reports_signature_and_manifest_tampering(client, db_session, auth_headers, admin_user):
+    post = await _add_manifest_post(db_session, admin_user)
+    issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert issued.status_code == 200, issued.text
+    valid = await client.get("/api/publication-manifests/ledger/verify")
+    assert valid.status_code == 200
+    assert valid.json()["valid"] is True
+    assert valid.json()["entries"] == 1
+
+    row = (await db_session.execute(select(models.PublicationLedgerEntry))).scalars().one()
+    original_signature = row.signature
+    row.signature = ("A" if original_signature[0] != "A" else "B") + original_signature[1:]
+    await db_session.commit()
+    tampered = await client.get("/api/publication-manifests/ledger/verify")
+    assert tampered.status_code == 200
+    body = tampered.json()
+    assert body["valid"] is False
+    assert any(error["code"] == "signature" for error in body["errors"])
+
+    row.signature = original_signature
+    await db_session.commit()
+    manifest_row = (await db_session.execute(select(models.PostManifest))).scalars().one()
+    original_manifest_sha = manifest_row.manifest_sha256
+    manifest_row.manifest_sha256 = "0" * 64
+    await db_session.commit()
+    mismatch = await client.get("/api/publication-manifests/ledger/verify")
+    assert mismatch.status_code == 200
+    mismatch_body = mismatch.json()
+    assert mismatch_body["valid"] is False
+    assert any(error["code"] == "manifest_mismatch" for error in mismatch_body["errors"])
+    manifest_row.manifest_sha256 = original_manifest_sha
+    await db_session.commit()
+    restored = await client.get("/api/publication-manifests/ledger/verify")
+    assert restored.json()["valid"] is True
 
 
 @pytest.mark.usefixtures("manifest_enabled")

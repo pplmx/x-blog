@@ -2,8 +2,13 @@
 import type {
 	PublicationLedgerEntryEnvelope,
 	PublicationLedgerResponse,
+	PublicationLedgerVerificationResponse,
 } from "~~/api/admin/publicationLedger";
-import { backfillPublicationLedger, getPublicationLedger } from "~~/api/admin/publicationLedger";
+import {
+	backfillPublicationLedger,
+	getPublicationLedger,
+	verifyPublicationLedger,
+} from "~~/api/admin/publicationLedger";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
@@ -50,6 +55,9 @@ const error = ref<string | null>(null);
 const actionError = ref<string | null>(null);
 const actionNotice = ref<string | null>(null);
 const backfillBusy = ref(false);
+const verification = ref<PublicationLedgerVerificationResponse | null>(null);
+const verifying = ref(false);
+const verificationError = ref<string | null>(null);
 let loadSeq = 0;
 
 const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
@@ -60,6 +68,20 @@ function isNotFound(err: unknown): boolean {
 		(err as { statusCode?: unknown; status?: unknown } | undefined)?.statusCode ??
 		(err as { status?: unknown } | undefined)?.status;
 	return status === 404;
+}
+
+async function loadVerification() {
+	if (!enabled) return;
+	verifying.value = true;
+	verificationError.value = null;
+	try {
+		verification.value = await verifyPublicationLedger();
+	} catch (err) {
+		verification.value = null;
+		verificationError.value = apiErrorMessage(err, t("admin.ledger.verifyFailed"));
+	} finally {
+		verifying.value = false;
+	}
 }
 
 async function loadLedger() {
@@ -74,8 +96,11 @@ async function loadLedger() {
 		if (seq !== loadSeq) return;
 		data.value = result;
 		error.value = null;
+		void loadVerification();
 	} catch (err) {
 		if (seq !== loadSeq) return;
+		verification.value = null;
+		verificationError.value = null;
 		error.value = isNotFound(err)
 			? t("admin.ledger.disabled")
 			: apiErrorMessage(err, t("admin.ledger.loadFailed"));
@@ -203,6 +228,45 @@ function shortHash(value: string | null | undefined): string {
 			>
 				{{ actionNotice }}
 			</p>
+
+			<p
+				v-if="verifying"
+				data-testid="ledger-verifying"
+				class="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+			>
+				{{ t("admin.ledger.verifying") }}
+			</p>
+			<p
+				v-else-if="verificationError"
+				role="alert"
+				data-testid="ledger-verify-error"
+				class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+			>
+				{{ verificationError }}
+			</p>
+			<div
+				v-else-if="verification && verification.valid"
+				data-testid="ledger-verified"
+				class="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-900/20 dark:text-emerald-300"
+			>
+				<Icon icon="lucide:shield-check" class="h-4 w-4" />
+				{{ t("admin.ledger.verified", { count: verification.entries }) }}
+			</div>
+			<div
+				v-else-if="verification"
+				role="alert"
+				data-testid="ledger-invalid"
+				class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300"
+			>
+				<p class="font-medium">
+					{{ t("admin.ledger.invalid", { count: verification.errors.length }) }}
+				</p>
+				<ul class="mt-1 list-disc pl-5 text-xs">
+					<li v-for="(item, idx) in verification.errors.slice(0, 5)" :key="idx">
+						#{{ item.sequence ?? "?" }} {{ item.code }}: {{ item.message }}
+					</li>
+				</ul>
+			</div>
 
 			<div
 				v-if="rows.length === 0"

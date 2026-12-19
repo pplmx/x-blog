@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
-import { backfillPublicationLedger, getPublicationLedger } from "~~/api/admin/publicationLedger";
+import {
+	backfillPublicationLedger,
+	getPublicationLedger,
+	verifyPublicationLedger,
+} from "~~/api/admin/publicationLedger";
 
 let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
 
@@ -39,5 +43,13 @@ describe("admin publication ledger client", () => {
 		expect(commandCalls[0].options.method).toBe("POST");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("verifies the ledger with an authenticated GET", async () => {
+		await verifyPublicationLedger();
+
+		expect(commandCalls[0].path).toBe("/api/publication-manifests/ledger/verify");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.method).toBeUndefined();
 	});
 });

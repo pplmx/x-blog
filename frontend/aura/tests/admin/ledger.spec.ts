@@ -1,15 +1,22 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { mockGetPublicationLedger, mockBackfillPublicationLedger, state } = vi.hoisted(() => ({
+const {
+	mockGetPublicationLedger,
+	mockBackfillPublicationLedger,
+	mockVerifyPublicationLedger,
+	state,
+} = vi.hoisted(() => ({
 	mockGetPublicationLedger: vi.fn(),
 	mockBackfillPublicationLedger: vi.fn(),
+	mockVerifyPublicationLedger: vi.fn(),
 	state: { enabled: true },
 }));
 
 vi.mock("~~/api/admin/publicationLedger", () => ({
 	getPublicationLedger: (...args: unknown[]) => mockGetPublicationLedger(...args),
 	backfillPublicationLedger: (...args: unknown[]) => mockBackfillPublicationLedger(...args),
+	verifyPublicationLedger: (...args: unknown[]) => mockVerifyPublicationLedger(...args),
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -65,6 +72,13 @@ describe("admin publication ledger page", () => {
 		state.enabled = true;
 		mockGetPublicationLedger.mockResolvedValue(populated);
 		mockBackfillPublicationLedger.mockResolvedValue({ appended: 2, ledger_size: 2 });
+		mockVerifyPublicationLedger.mockResolvedValue({
+			schema_version: "xblog.publication-ledger-verification.v1",
+			valid: true,
+			entries: 2,
+			head_entry_hash: "d".repeat(64),
+			errors: [],
+		});
 	});
 
 	afterEach(() => {
@@ -116,6 +130,37 @@ describe("admin publication ledger page", () => {
 		expect(rows[1].text()).toContain("c".repeat(12));
 		expect(rows[1].text()).toContain(keyId);
 		expect(wrapper.text()).toContain("verify_publication_manifest.py --ledger");
+		expect(wrapper.find('[data-testid="ledger-verified"]').text()).toContain(
+			"账本链校验通过（共 2 条）",
+		);
+	});
+
+	it("shows chain verification errors when the ledger is tampered", async () => {
+		mockVerifyPublicationLedger.mockResolvedValueOnce({
+			schema_version: "xblog.publication-ledger-verification.v1",
+			valid: false,
+			entries: 2,
+			head_entry_hash: "d".repeat(64),
+			errors: [
+				{ sequence: 2, code: "signature", message: "Ed25519 signature verification failed" },
+			],
+		});
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		const invalid = wrapper.find('[data-testid="ledger-invalid"]');
+		expect(invalid.exists()).toBe(true);
+		expect(invalid.text()).toContain("账本链校验失败（1 个错误）");
+		expect(invalid.text()).toContain("#2 signature: Ed25519 signature verification failed");
+	});
+
+	it("surfaces verification request failures without hiding the ledger", async () => {
+		mockVerifyPublicationLedger.mockRejectedValueOnce({ statusCode: 500 });
+		const wrapper = mount(LedgerPage, { global: { stubs } });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="ledger-verify-error"]').text()).toContain(
+			"无法校验发布账本链",
+		);
+		expect(wrapper.findAll('[data-testid="ledger-row"]')).toHaveLength(2);
 	});
 
 	it("renders the localized load error and retries", async () => {

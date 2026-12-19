@@ -70,6 +70,20 @@ class PublicationLedgerBackfillResponse(BaseModel):
     ledger_size: int
 
 
+class PublicationLedgerVerificationError(BaseModel):
+    sequence: int | None = None
+    code: str
+    message: str
+
+
+class PublicationLedgerVerificationResponse(BaseModel):
+    schema_version: str = manifest_service.LEDGER_VERIFICATION_SCHEMA
+    valid: bool
+    entries: int
+    head_entry_hash: str | None = None
+    errors: list[PublicationLedgerVerificationError]
+
+
 def _http_error(exc: manifest_service.PublicationManifestError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
@@ -99,6 +113,22 @@ async def list_publication_ledger(
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
     return {"schema_version": manifest_service.LEDGER_SCHEMA, "entries": entries}
+
+
+@router.get(
+    "/publication-manifests/ledger/verify",
+    response_model=PublicationLedgerVerificationResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def verify_publication_ledger(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Verify the local ledger hash chain, signatures, and stored manifest links."""
+    try:
+        return await manifest_service.verify_ledger(db)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.get("/publication-manifests/ledger/latest", response_model=PublicationLedgerEntryEnvelope)
