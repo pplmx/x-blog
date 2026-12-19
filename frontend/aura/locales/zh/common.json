@@ -24,6 +24,11 @@
 			"close": "关闭菜单"
 		},
 		"skipToContent": "跳到正文",
+		"pwa": {
+			"install": "安装应用",
+			"installing": "正在安装…",
+			"installHint": "将 X-Blog 安装为桌面或主屏幕应用，获得独立窗口与离线体验。"
+		},
 		"update": {
 			"available": "发现新版本",
 			"hint": "刷新页面即可加载最新内容，当前阅读状态会保留。",

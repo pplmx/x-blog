@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import PwaInstallButton from "~~/components/PwaInstallButton.vue";
 
 const route = useRoute();
 const { t } = useLang();
@@ -462,6 +463,7 @@ onMounted(initTheme);
 							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
 							>{{ t("common.footer.offline") }}</NuxtLink
 						>
+						<PwaInstallButton />
 						<a
 							href="/rss/feed.xml"
 							type="application/rss+xml"

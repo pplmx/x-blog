@@ -35,6 +35,16 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
   Clearing deletes only that runtime cache through `CacheStorage.delete`; the
   explicit offline-posts, bookmarks, and static fallback caches are untouched.
 
+## Install affordance
+
+The footer shows **安装应用 / Install app** only when the browser captured a
+`beforeinstallprompt` event (Chromium/Edge installable PWAs). The deferred
+event is withheld until the reader clicks the button, which calls the native
+prompt once; accepting, dismissing, `appinstalled`, or standalone display mode
+hides the button again. Browsers without the event (for example Safari/iOS)
+keep their native install flow and never see a duplicate banner. The plugin
+captures the prompt during client boot without blocking the page.
+
 ## Update activation
 
 Service worker updates wait instead of auto-activating: the `install` handler

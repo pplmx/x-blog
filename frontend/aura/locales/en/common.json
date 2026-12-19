@@ -24,6 +24,11 @@
 			"close": "Close menu"
 		},
 		"skipToContent": "Skip to content",
+		"pwa": {
+			"install": "Install app",
+			"installing": "Installing…",
+			"installHint": "Install X-Blog as a desktop or home-screen app for a standalone window and offline access."
+		},
 		"update": {
 			"available": "New version available",
 			"hint": "Refresh to load the latest version; your current reading state is kept.",
