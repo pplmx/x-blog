@@ -5,7 +5,7 @@
  */
 const MAX_MCP_BODY = 1024 * 1024; // 1 MB is generous for read-only JSON-RPC tool calls.
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<unknown> => {
 	if (getMethod(event) !== "POST") {
 		setResponseHeader(event, "Allow", "POST");
 		throw createError({ statusCode: 405, statusMessage: "Method Not Allowed" });
