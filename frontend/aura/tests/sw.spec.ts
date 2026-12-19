@@ -38,7 +38,7 @@ function loadServiceWorker(overrides: Record<string, unknown> = {}) {
 	};
 	// Evaluate the classic SW with `self` bound to the fake scope.
 	new Function("self", source)(self);
-	return { handlers, clients, registration };
+	return { handlers, clients, registration, skipWaiting: self.skipWaiting };
 }
 
 // Capture the promise the handler hands to event.waitUntil so tests can await
@@ -54,11 +54,21 @@ const flushWaitUntil = async () => {
 };
 
 describe("service worker (public/sw.js)", () => {
-	it("register() skips waiting and claims clients on activation", () => {
-		const { handlers, clients } = loadServiceWorker();
+	it("claims clients on activation without auto-skipping a waiting update", () => {
+		const { handlers, clients, skipWaiting } = loadServiceWorker();
 		handlers.install?.({});
+		expect(skipWaiting).not.toHaveBeenCalled();
 		handlers.activate?.({ waitUntil });
 		expect(clients.claim).toHaveBeenCalled();
+	});
+
+	it("activates a waiting update only when the page sends skip-waiting", async () => {
+		const { handlers, skipWaiting } = loadServiceWorker();
+		handlers.install?.({});
+		expect(skipWaiting).not.toHaveBeenCalled();
+		handlers.message?.({ data: { type: "skip-waiting" }, waitUntil });
+		await flushWaitUntil();
+		expect(skipWaiting).toHaveBeenCalledTimes(1);
 	});
 
 	it("shows a notification from the push payload with a normalized click URL", () => {

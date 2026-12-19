@@ -31,6 +31,26 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
 - Explicit offline saves only accept `/posts/...` paths (validated again in the
   service worker on every message).
 
+## Update activation
+
+Service worker updates wait instead of auto-activating: the `install` handler
+precaches `/offline.html` but no longer calls `skipWaiting()`. On first install
+the browser activates the worker normally (no banner). When a newer worker is
+installed while an older controller is active, the app detects the waiting
+worker (on boot, via `updatefound`/`statechange`, and on visibility changes
+throttled to once per 30 minutes) and shows an app-wide, localized banner
+(`ServiceWorkerUpdateBanner`).
+
+- The banner never auto-reloads or activates the worker without an explicit
+  click; **稍后 / Later** dismisses it until the next update signal.
+- **立即刷新 / Refresh now** posts `{ type: "skip-waiting" }` to the waiting
+  worker; the worker calls `skipWaiting()`, and the page reloads once on the
+  next `controllerchange` so old page assets never mix with new responses.
+- The banner uses `aria-live="polite"` (not `role="status"`), matching the
+  app-wide notice convention.
+- Manual update activation is a pure client change; the existing offline
+  caches, message acks, and network-first fetch semantics are unchanged.
+
 ## Message protocol and acks
 
 `useOfflinePosts` and `useOfflineBookmarks` talk to the service worker through
@@ -40,6 +60,7 @@ wait for the worker to reply `{ ok, cached, failed }` / `{ ok, removed }`
 
 - `offline-save-posts` / `offline-remove-posts`: explicit offline library.
 - `offline-precache` / `offline-unbookmark`: bookmark cache (pre-existing).
+- `skip-waiting`: activate a waiting update after explicit user confirmation.
 
 Explicit save metadata (slug, title, path, saved timestamp) lives in
 `localStorage` under `xblog_offline_posts_v1`; the rendered content lives in
@@ -71,6 +92,11 @@ posts.
 - `frontend/aura/tests/sw.spec.ts` drives `public/sw.js` in a fake worker scope:
   bounded caches, path guards, message acks, cache order, routing and the
   install/navigation offline fallback.
+- `tests/composables/useServiceWorkerUpdate.spec.ts` and
+  `tests/components/ServiceWorkerUpdateBanner.spec.ts` cover waiting-worker
+  detection, first-install suppression, visibility check throttling,
+  `skip-waiting` activation/reload, apply disabling, dismiss/reset and
+  accessible announcement.
 - `tests/composables/useOfflinePosts.spec.ts`,
   `tests/components/OfflineSaveButton.spec.ts` and
   `tests/pages/offline.spec.ts` cover metadata filtering, timeouts, save/remove

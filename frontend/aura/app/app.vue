@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ServiceWorkerUpdateBanner from "~~/components/ServiceWorkerUpdateBanner.vue";
 import { experimentEnabled } from "~~/utils/experiments";
 
 const { locale, t } = useLang();
@@ -81,4 +82,5 @@ useHead({
 	<NuxtLayout>
 		<NuxtPage />
 	</NuxtLayout>
+	<ServiceWorkerUpdateBanner />
 </template>

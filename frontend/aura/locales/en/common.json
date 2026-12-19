@@ -24,6 +24,13 @@
 			"close": "Close menu"
 		},
 		"skipToContent": "Skip to content",
+		"update": {
+			"available": "New version available",
+			"hint": "Refresh to load the latest version; your current reading state is kept.",
+			"apply": "Refresh now",
+			"applying": "Updating…",
+			"later": "Later"
+		},
 		"feed": {
 			"rss": "RSS",
 			"atom": "Atom",

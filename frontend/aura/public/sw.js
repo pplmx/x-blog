@@ -27,6 +27,9 @@
  *   - "install"/"fetch" fallback: the static /offline.html page is cached at
  *     install time; offline navigations whose document is not cached anywhere
  *     else are answered with that page instead of a browser network error.
+ *   - Update activation: a newly installed worker waits instead of auto-skipping
+ *     (first install still activates normally); the page shows an update banner
+ *     and sends { type: "skip-waiting" } only after the reader clicks refresh.
  *
  * Kept dependency-free and self-contained (classic service workers cannot use
  * ES module import/export). The pure helpers here are exercised in vitest via
@@ -376,11 +379,17 @@ async function runOfflineTask(event, task) {
  *  - { type: "offline-unbookmark", posts: string[] } — drop unsaved posts.
  *  - { type: "offline-save-posts", posts: string[] } — cache explicit offline posts.
  *  - { type: "offline-remove-posts", posts: string[] } — drop explicit offline posts.
+ *  - { type: "skip-waiting" } — activate a waiting update on explicit user action.
  * All tasks ack on event.ports[0] when the sender transfers a MessagePort.
  */
 function handleMessage(event) {
 	const data = event?.data;
 	if (!data || typeof data !== "object") return;
+	if (data.type === "skip-waiting") {
+		const activation = Promise.resolve(self.skipWaiting());
+		if (typeof event?.waitUntil === "function") event.waitUntil(activation);
+		return;
+	}
 	if (data.type === "offline-precache") {
 		event.waitUntil(runOfflineTask(event, () => precacheBookmarks(data.posts)));
 	} else if (data.type === "offline-unbookmark") {
@@ -401,7 +410,6 @@ if (typeof self !== "undefined") {
 		if (typeof event?.waitUntil === "function") {
 			event.waitUntil(precacheOfflineFallback());
 		}
-		self.skipWaiting();
 	});
 
 	self.addEventListener("activate", (event) => {

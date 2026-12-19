@@ -24,6 +24,13 @@
 			"close": "关闭菜单"
 		},
 		"skipToContent": "跳到正文",
+		"update": {
+			"available": "发现新版本",
+			"hint": "刷新页面即可加载最新内容，当前阅读状态会保留。",
+			"apply": "立即刷新",
+			"applying": "正在更新…",
+			"later": "稍后"
+		},
 		"feed": {
 			"rss": "RSS",
 			"atom": "Atom",
