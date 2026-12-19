@@ -20,6 +20,8 @@ export type PublicationManifestEnvelope = Schema<"PublicationManifestEnvelope">;
 
 export type PublicationManifestIssueResponse = Schema<"PublicationManifestIssueResponse">;
 
+export type PublicationManifestStatusResponse = Schema<"PublicationManifestStatusResponse">;
+
 type AdminPostTranslationsResponse = Schema<"AdminPostTranslationsResponse">;
 
 export type PostRevisionSummary = Schema<"PostRevisionSummary">;
@@ -180,6 +182,15 @@ export function getPostRevisionDiff(
 export function issuePublicationManifest(id: number): Promise<PublicationManifestIssueResponse> {
 	return command<PublicationManifestIssueResponse>(`/api/admin/posts/${id}/manifests`, {
 		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Compare the current saved post state with its latest signed manifest. */
+export function getPublicationManifestStatus(
+	id: number,
+): Promise<PublicationManifestStatusResponse> {
+	return command<PublicationManifestStatusResponse>(`/api/admin/posts/${id}/manifest-status`, {
 		headers: adminAuthHeaders(),
 	});
 }

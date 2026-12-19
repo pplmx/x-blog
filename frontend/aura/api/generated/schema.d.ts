@@ -1143,6 +1143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/posts/{post_id}/manifest-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Get Publication Manifest Status
+         * @description Get whether the current post state matches its latest signed manifest.
+         */
+        get: operations["admin_get_publication_manifest_status_api_admin_posts__post_id__manifest_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/posts/{post_id}/manifests": {
         parameters: {
             query?: never;
@@ -9437,6 +9457,26 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** PublicationManifestStatusResponse */
+        PublicationManifestStatusResponse: {
+            /** Current Publication Sha256 */
+            current_publication_sha256?: string | null;
+            /** Eligible */
+            eligible: boolean;
+            latest?: components["schemas"]["PublicationManifestEnvelope"] | null;
+            /**
+             * Schema Version
+             * @default xblog.publication-manifest-status.v1
+             */
+            schema_version: string;
+            /** Signing Key Id */
+            signing_key_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ineligible" | "unsigned" | "current" | "changed" | "key_changed";
+        };
         /**
          * PushNotifyResponse
          * @description Broadcast dispatch totals; dead endpoints are retired, not errors.
@@ -13356,6 +13396,37 @@ export interface operations {
                 };
                 content: {
                     "text/markdown": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_get_publication_manifest_status_api_admin_posts__post_id__manifest_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationManifestStatusResponse"];
                 };
             };
             /** @description Validation Error */

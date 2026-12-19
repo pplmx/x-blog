@@ -107,6 +107,13 @@ history are excluded.
 
 Admin (requires admin token, `subject` to existing auth/role checks):
 
+- `GET /api/admin/posts/{post_id}/manifest-status` — read-only comparison of
+  the current saved post state with the latest stored manifest. Returns
+  `xblog.publication-manifest-status.v1` with `eligible`, `status`
+  (`ineligible` / `unsigned` / `current` / `changed` / `key_changed`),
+  `current_publication_sha256`, `signing_key_id`, and the latest manifest
+  envelope when present. `404` when disabled or the post is missing;
+  unauthenticated returns `401`.
 - `POST /api/admin/posts/{post_id}/manifests` — issues a manifest for the
   current published, publicly visible post state. Returns
   `{"manifest": envelope, "reused": bool}`. Drafts/scheduled-future posts
@@ -154,11 +161,14 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
 - `GET /api/posts/{slug}/manifests/latest` — latest envelope; `404` when none.
 - `GET /api/posts/{slug}/manifests/{version}` — specific version envelope.
 
-The editor shows a manifest panel when the frontend flag is enabled; it
- flushes unsaved edits through the normal autosave gate before signing and
- shows the version, canonical hash, reused/issued state, and a link to the
- public latest manifest. Signing is explicit; publishing/editing does not
- automatically sign or alter existing manifests.
+The editor shows a manifest panel when the frontend flag is enabled; it loads
+the current status on open and after saves, showing whether the saved
+published content matches the latest manifest or has drifted / needs re-signing
+after a key rotation, plus the latest version, key id, canonical hash, and a
+link to the public latest manifest. Issuing flushes unsaved edits through the
+normal autosave gate before signing and shows the version, canonical hash,
+reused/issued state, and public link. Signing is explicit; publishing/editing
+does not automatically sign or alter existing manifests.
 
 ## Local signed publication ledger (self-managed, offline)
 
@@ -270,8 +280,9 @@ and exits non-zero on failure.
 Coverage: `backend/nova/tests/test_publication_manifest.py` covers disabled
 gates, auth, Ed25519 signing and keyring verification, payload fields,
 idempotent reissue, content updates/hash chain, key rotation, post-deletion
-cleanup, key errors, and the offline verifier; frontend tests cover the editor
-panel and API client. Ledger tests cover sequence/hash chains, public
+cleanup, key errors, status transitions, and the offline verifier; frontend
+tests cover the editor panel status/error/drift states, API client, and public
+manifest links. Ledger tests cover sequence/hash chains, public
 endpoints, offline `--ledger` verification, post-deletion retention, and
 backup round-trips; server verification tests cover valid chains, signature
 tampering, and manifest-hash mismatches; frontend tests cover the

@@ -12,6 +12,7 @@ import type {
 	PostRevisionSummary,
 	PostUpdate,
 	PostViewsTrend,
+	PublicationManifestStatusResponse,
 } from "~~/api/admin/posts";
 import {
 	createAdminPost,
@@ -19,6 +20,7 @@ import {
 	generateAIReview,
 	generateAISummary,
 	createPostPreviewLink,
+	getPublicationManifestStatus,
 	issuePublicationManifest,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
@@ -176,6 +178,48 @@ const aiReviewError = ref<string | null>(null);
 const manifestBusy = ref(false);
 const manifestResult = ref<PublicationManifestIssueResponse | null>(null);
 const manifestError = ref<string | null>(null);
+const manifestStatus = ref<PublicationManifestStatusResponse | null>(null);
+const manifestStatusLoading = ref(false);
+const manifestStatusError = ref<string | null>(null);
+let manifestStatusSeq = 0;
+const manifestStatusLatest = computed(() => {
+	const latest = manifestStatus.value?.latest;
+	if (!latest) return null;
+	const manifest = latest.manifest as Record<string, unknown>;
+	return {
+		version: typeof manifest.version === "number" ? manifest.version : null,
+		keyId: typeof manifest.key_id === "string" ? manifest.key_id : "",
+		canonicalSha256: latest.canonical_sha256,
+	};
+});
+const manifestStatusMessage = computed(() => {
+	const status = manifestStatus.value?.status;
+	const version = manifestStatusLatest.value?.version ?? "?";
+	switch (status) {
+		case "current":
+			return t("admin.postEdit.manifestStatusCurrent", { version });
+		case "changed":
+			return t("admin.postEdit.manifestStatusChanged", { version });
+		case "key_changed":
+			return t("admin.postEdit.manifestStatusKeyChanged", { version });
+		case "unsigned":
+			return t("admin.postEdit.manifestStatusUnsigned");
+		case "ineligible":
+			return t("admin.postEdit.manifestStatusIneligible");
+		default:
+			return "";
+	}
+});
+const manifestStatusTone = computed(() => {
+	const status = manifestStatus.value?.status;
+	if (status === "current") {
+		return "border-emerald-100 bg-emerald-50/60 text-emerald-700 dark:border-emerald-900/30 dark:bg-emerald-900/20 dark:text-emerald-300";
+	}
+	if (status === "changed" || status === "key_changed") {
+		return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300";
+	}
+	return "border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300";
+});
 const manifestView = computed(() => {
 	const result = manifestResult.value;
 	if (!result) return null;
@@ -363,6 +407,32 @@ function clearAIReview() {
 	aiReviewError.value = null;
 }
 
+async function loadPublicationManifestStatus() {
+	const id = currentPostId.value;
+	if (!publicationManifestEnabled || id == null) {
+		manifestStatus.value = null;
+		manifestStatusError.value = null;
+		manifestStatusLoading.value = false;
+		return;
+	}
+	const seq = ++manifestStatusSeq;
+	manifestStatusLoading.value = true;
+	manifestStatusError.value = null;
+	try {
+		const result = await getPublicationManifestStatus(id);
+		if (seq !== manifestStatusSeq) return;
+		manifestStatus.value = result;
+	} catch (err) {
+		if (seq !== manifestStatusSeq) return;
+		manifestStatus.value = null;
+		manifestStatusError.value = apiErrorMessage(err, t("admin.postEdit.manifestStatusFailed"));
+	} finally {
+		if (seq === manifestStatusSeq) manifestStatusLoading.value = false;
+	}
+}
+
+watch(currentPostId, () => void loadPublicationManifestStatus(), { immediate: true });
+
 async function issuePublicationManifestAction() {
 	const id = currentPostId.value;
 	if (!id || manifestBusy.value || !publicationManifestEnabled) return;
@@ -373,7 +443,21 @@ async function issuePublicationManifestAction() {
 			manifestError.value = t("admin.postEdit.manifestSaveFirst");
 			return;
 		}
-		manifestResult.value = await issuePublicationManifest(id);
+		const result = await issuePublicationManifest(id);
+		manifestResult.value = result;
+		const manifest = result.manifest.manifest as Record<string, unknown>;
+		manifestStatusSeq += 1;
+		manifestStatusLoading.value = false;
+		manifestStatusError.value = null;
+		manifestStatus.value = {
+			schema_version: "xblog.publication-manifest-status.v1",
+			eligible: true,
+			status: "current",
+			current_publication_sha256:
+				typeof manifest.publication_sha256 === "string" ? manifest.publication_sha256 : null,
+			signing_key_id: typeof manifest.key_id === "string" ? manifest.key_id : null,
+			latest: result.manifest,
+		};
 	} catch (err) {
 		manifestError.value = apiErrorMessage(err, t("admin.postEdit.manifestFailed"));
 	} finally {
@@ -1002,6 +1086,7 @@ async function runAutosave() {
 		// A saved status/publish_at change revokes or re-scopes preview links;
 		// refresh the active-link list instead of leaving stale entries.
 		void loadPreviewLinks();
+		if (publicationManifestEnabled) void loadPublicationManifestStatus();
 	} catch (err) {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
 		autoSaveError.value = typeof detail === "string" ? detail : t("admin.postEdit.autoSaveError");
@@ -1154,6 +1239,7 @@ async function handleSubmit(e: Event) {
 			// A status/publish_at change revokes preview links server-side; refresh
 			// the list so no stale live-looking link remains on screen.
 			void loadPreviewLinks();
+			if (publicationManifestEnabled) void loadPublicationManifestStatus();
 			// Existing post saved → STAY in the editor. The old always-navigate
 			// dropped the operator on list page 1 with no confirmation the save
 			// landed, and an older post (created_at-desc) wasn't even visible
@@ -1912,6 +1998,56 @@ function handleFileInput(e: Event) {
 				>
 					{{ manifestError }}
 				</p>
+				<p
+					v-if="manifestStatusLoading"
+					data-testid="manifest-status-loading"
+					class="text-xs text-gray-500 dark:text-gray-400"
+				>
+					{{ t("admin.postEdit.manifestStatusLoading") }}
+				</p>
+				<div
+					v-else-if="manifestStatusError"
+					data-testid="manifest-status-error"
+					role="alert"
+					class="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
+				>
+					<span>{{ manifestStatusError }}</span>
+					<button
+						type="button"
+						data-testid="manifest-status-retry"
+						class="underline decoration-dotted hover:no-underline"
+						@click="loadPublicationManifestStatus"
+					>
+						{{ t("admin.postEdit.manifestStatusRetry") }}
+					</button>
+				</div>
+				<div
+					v-else-if="manifestStatus"
+					data-testid="manifest-status"
+					:data-status="manifestStatus.status"
+					class="rounded-xl border px-3 py-2 text-xs"
+					:class="manifestStatusTone"
+				>
+					<p>{{ manifestStatusMessage }}</p>
+					<template v-if="manifestStatusLatest">
+						<p class="mt-1 break-all font-mono text-[11px] opacity-80">
+							v{{ manifestStatusLatest.version }} · {{ manifestStatusLatest.keyId }} ·
+							{{ manifestStatusLatest.canonicalSha256 }}
+						</p>
+						<p class="mt-1">
+							<a
+								data-testid="manifest-status-link"
+								:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/latest`"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="inline-flex items-center gap-1 underline decoration-dotted hover:no-underline"
+							>
+								<Icon icon="lucide:external-link" class="w-3 h-3" />
+								{{ t("admin.postEdit.manifestOpen") }}
+							</a>
+						</p>
+					</template>
+				</div>
 				<div
 					v-if="manifestView"
 					data-testid="manifest-result"

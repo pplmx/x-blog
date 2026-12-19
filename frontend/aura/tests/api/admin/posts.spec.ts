@@ -8,6 +8,7 @@ import {
 	createAITranslationDraft,
 	generateAIReview,
 	generateAISummary,
+	getPublicationManifestStatus,
 	issuePublicationManifest,
 	createPostPreviewLink,
 	createTranslationDraft,
@@ -270,6 +271,15 @@ describe("admin post command", () => {
 
 		expect(commandCalls[0].path).toBe("/api/admin/posts/42/manifests");
 		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+		expect(commandCalls[0].options.body).toBeUndefined();
+	});
+
+	it("fetches publication manifest status with an admin GET", async () => {
+		await getPublicationManifestStatus(42);
+
+		expect(commandCalls[0].path).toBe("/api/admin/posts/42/manifest-status");
+		expect(commandCalls[0].options.method).toBeUndefined();
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 		expect(commandCalls[0].options.body).toBeUndefined();
 	});

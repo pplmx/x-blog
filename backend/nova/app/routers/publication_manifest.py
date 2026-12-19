@@ -42,6 +42,15 @@ class PublicationManifestListResponse(BaseModel):
     manifests: list[PublicationManifestEnvelope]
 
 
+class PublicationManifestStatusResponse(BaseModel):
+    schema_version: str = manifest_service.MANIFEST_STATUS_SCHEMA
+    eligible: bool
+    status: Literal["ineligible", "unsigned", "current", "changed", "key_changed"]
+    current_publication_sha256: str | None = None
+    signing_key_id: str | None = None
+    latest: PublicationManifestEnvelope | None = None
+
+
 class PublicationKey(BaseModel):
     key_id: str
     algorithm: Literal["Ed25519"] = "Ed25519"
@@ -245,6 +254,21 @@ async def get_publication_manifest_version(
     """Get one signed publication manifest version for a public post."""
     try:
         return await manifest_service.get_public_manifest(db, slug, version)
+    except manifest_service.PublicationManifestError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/admin/posts/{post_id}/manifest-status", response_model=PublicationManifestStatusResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_get_publication_manifest_status(
+    request: Request,  # noqa: ARG001
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],  # noqa: ARG001
+):
+    """Get whether the current post state matches its latest signed manifest."""
+    try:
+        return await manifest_service.get_manifest_status(db, post_id)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
 

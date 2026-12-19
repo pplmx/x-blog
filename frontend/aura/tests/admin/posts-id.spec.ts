@@ -47,6 +47,7 @@ const {
 	mockCreateAITranslationDraft,
 	mockGenerateAIReview,
 	mockGenerateAISummary,
+	mockGetPublicationManifestStatus,
 	mockIssuePublicationManifest,
 	mockCreatePostPreviewLink,
 	mockCreateTranslationDraft,
@@ -76,6 +77,7 @@ const {
 	mockCreateAITranslationDraft: vi.fn(),
 	mockGenerateAIReview: vi.fn(),
 	mockGenerateAISummary: vi.fn(),
+	mockGetPublicationManifestStatus: vi.fn(),
 	mockIssuePublicationManifest: vi.fn(),
 	mockCreatePostPreviewLink: vi.fn(),
 	mockCreateTranslationDraft: vi.fn(),
@@ -113,6 +115,7 @@ vi.mock("~~/api/admin/posts", () => ({
 	createAITranslationDraft: mockCreateAITranslationDraft,
 	generateAIReview: mockGenerateAIReview,
 	generateAISummary: mockGenerateAISummary,
+	getPublicationManifestStatus: mockGetPublicationManifestStatus,
 	issuePublicationManifest: mockIssuePublicationManifest,
 	createPostPreviewLink: mockCreatePostPreviewLink,
 	createTranslationDraft: mockCreateTranslationDraft,
@@ -273,6 +276,14 @@ function setupMocks() {
 	mockCreateTranslationDraft.mockResolvedValue({ id: 9, language: "en" });
 	mockCreateAITranslationDraft.mockResolvedValue({ id: 11, language: "en" });
 	mockGenerateAISummary.mockResolvedValue({ excerpt: "AI suggested excerpt" });
+	mockGetPublicationManifestStatus.mockResolvedValue({
+		schema_version: "xblog.publication-manifest-status.v1",
+		eligible: true,
+		status: "unsigned",
+		current_publication_sha256: "current-publication-sha",
+		signing_key_id: "ed25519:abcdef0123456789",
+		latest: null,
+	});
 	mockIssuePublicationManifest.mockResolvedValue({
 		reused: false,
 		manifest: {
@@ -876,6 +887,10 @@ describe("Admin Post Editor Page", () => {
 			await flushPromises();
 
 			expect(wrapper.find('[data-testid="publication-manifest"]').exists()).toBe(true);
+			expect(mockGetPublicationManifestStatus).toHaveBeenCalledWith(1);
+			const initialStatus = wrapper.find('[data-testid="manifest-status"]');
+			expect(initialStatus.attributes("data-status")).toBe("unsigned");
+			expect(initialStatus.text()).toContain("该文章尚未签发发布 Manifest");
 			await wrapper.find('[data-testid="issue-publication-manifest"]').trigger("click");
 			await flushPromises();
 			expect(mockIssuePublicationManifest).toHaveBeenCalledWith(1);
@@ -884,17 +899,86 @@ describe("Admin Post Editor Page", () => {
 			expect(result.text()).toContain("v1");
 			expect(result.text()).toContain("已签发");
 			expect(result.text()).toContain("canonical-sha-256-value");
+			expect(wrapper.find('[data-testid="manifest-status"]').attributes("data-status")).toBe(
+				"current",
+			);
+			expect(wrapper.find('[data-testid="manifest-status"]').text()).toContain(
+				"最新已发布内容与 manifest v1 一致",
+			);
 			const link = wrapper.find('[data-testid="manifest-link"]');
 			expect(link.attributes("href")).toBe("/api/posts/existing-post/manifests/latest");
 		});
 
+		it("shows content drift and the latest manifest link from status", async () => {
+			mockGetPublicationManifestStatus.mockResolvedValueOnce({
+				schema_version: "xblog.publication-manifest-status.v1",
+				eligible: true,
+				status: "changed",
+				current_publication_sha256: "new-sha",
+				signing_key_id: "ed25519:abcdef0123456789",
+				latest: {
+					schema_version: "xblog.publication-manifest-envelope.v1",
+					manifest: {
+						schema: "xblog.publication-manifest.v1",
+						version: 2,
+						key_id: "ed25519:abcdef0123456789",
+						publication_sha256: "old-sha",
+						publication: { slug: "existing-post" },
+					},
+					canonical_sha256: "latest-manifest-sha",
+					signature: {
+						algorithm: "Ed25519",
+						key_id: "ed25519:abcdef0123456789",
+						value: "sig",
+					},
+				},
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			const status = wrapper.find('[data-testid="manifest-status"]');
+			expect(status.attributes("data-status")).toBe("changed");
+			expect(status.text()).toContain("已发布内容相对 manifest v2 已变化");
+			expect(status.text()).toContain("latest-manifest-sha");
+			expect(wrapper.find('[data-testid="manifest-status-link"]').attributes("href")).toBe(
+				"/api/posts/existing-post/manifests/latest",
+			);
+		});
+
+		it("shows a retryable status error without hiding the issue action", async () => {
+			mockGetPublicationManifestStatus
+				.mockRejectedValueOnce({ statusCode: 500 })
+				.mockResolvedValueOnce({
+					schema_version: "xblog.publication-manifest-status.v1",
+					eligible: true,
+					status: "unsigned",
+					current_publication_sha256: "current-publication-sha",
+					signing_key_id: "ed25519:abcdef0123456789",
+					latest: null,
+				});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+			expect(wrapper.find('[data-testid="manifest-status-error"]').text()).toContain(
+				"无法检查发布 manifest 状态",
+			);
+			expect(wrapper.find('[data-testid="issue-publication-manifest"]').exists()).toBe(true);
+			await wrapper.find('[data-testid="manifest-status-retry"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="manifest-status"]').attributes("data-status")).toBe(
+				"unsigned",
+			);
+		});
+
 		it("hides the manifest panel when the runtime flag is off", async () => {
 			runtimeFeatureFlags.publicationManifestEnabled = "";
+			mockGetPublicationManifestStatus.mockClear();
 			try {
 				const PostEditor = await loadPage();
 				const wrapper = await mountWithSuspense(PostEditor);
 				await flushPromises();
 				expect(wrapper.find('[data-testid="publication-manifest"]').exists()).toBe(false);
+				expect(mockGetPublicationManifestStatus).not.toHaveBeenCalled();
 			} finally {
 				runtimeFeatureFlags.publicationManifestEnabled = "1";
 			}

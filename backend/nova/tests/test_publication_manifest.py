@@ -176,6 +176,73 @@ async def test_issue_latest_list_keyring_and_signature_verification(
 
 
 @pytest.mark.usefixtures("manifest_enabled")
+async def test_manifest_status_tracks_content_and_key_changes(
+    client, db_session, auth_headers, admin_user, monkeypatch
+):
+    post = await _add_manifest_post(db_session, admin_user)
+    assert (await client.get(f"/api/admin/posts/{post.id}/manifest-status")).status_code == 401
+    assert (await client.get("/api/admin/posts/999999/manifest-status", headers=auth_headers)).status_code == 404
+    unsigned = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert unsigned.status_code == 200, unsigned.text
+    unsigned_body = unsigned.json()
+    assert unsigned_body["schema_version"] == manifest_service.MANIFEST_STATUS_SCHEMA
+    assert unsigned_body["eligible"] is True
+    assert unsigned_body["status"] == "unsigned"
+    assert unsigned_body["latest"] is None
+    assert unsigned_body["current_publication_sha256"]
+    assert unsigned_body["signing_key_id"]
+
+    issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert issued.status_code == 200
+    issued_envelope = issued.json()["manifest"]
+    current = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert current.status_code == 200
+    current_body = current.json()
+    assert current_body["status"] == "current"
+    assert current_body["latest"] == issued_envelope
+    assert current_body["current_publication_sha256"] == issued_envelope["manifest"]["publication_sha256"]
+    assert current_body["signing_key_id"] == issued_envelope["manifest"]["key_id"]
+
+    rotated_private = _private_key_b64()
+    monkeypatch.setattr(settings, "publication_manifest_private_key", rotated_private)
+    key_changed = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert key_changed.status_code == 200
+    key_changed_body = key_changed.json()
+    assert key_changed_body["status"] == "key_changed"
+    assert key_changed_body["signing_key_id"] != issued_envelope["manifest"]["key_id"]
+    assert key_changed_body["latest"]["manifest"]["version"] == 1
+
+    second = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+    assert second.status_code == 200
+    assert second.json()["manifest"]["manifest"]["version"] == 2
+    updated = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers=auth_headers,
+        json={"content": "# Status changed content"},
+    )
+    assert updated.status_code == 200, updated.text
+    changed = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert changed.status_code == 200
+    changed_body = changed.json()
+    assert changed_body["status"] == "changed"
+    assert changed_body["latest"]["manifest"]["version"] == 2
+    assert changed_body["current_publication_sha256"] != changed_body["latest"]["manifest"]["publication_sha256"]
+
+    unpublished = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers=auth_headers,
+        json={"published": False},
+    )
+    assert unpublished.status_code == 200, unpublished.text
+    ineligible = await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)
+    assert ineligible.status_code == 200
+    assert ineligible.json()["eligible"] is False
+    assert ineligible.json()["status"] == "ineligible"
+    assert ineligible.json()["current_publication_sha256"] is None
+    assert ineligible.json()["latest"]["manifest"]["version"] == 2
+
+
+@pytest.mark.usefixtures("manifest_enabled")
 async def test_idempotent_reissue_update_chain_and_key_rotation(
     client, db_session, auth_headers, admin_user, monkeypatch
 ):
@@ -258,6 +325,7 @@ async def test_disabled_auth_visibility_and_key_errors(
     assert (
         await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
     ).status_code == 404
+    assert (await client.get(f"/api/admin/posts/{post.id}/manifest-status", headers=auth_headers)).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests")).status_code == 404
     assert (await client.get("/api/posts/manifest-post/manifests/latest")).status_code == 404
 

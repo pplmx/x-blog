@@ -41,6 +41,7 @@ LEDGER_ENTRY_ENVELOPE_SCHEMA = "xblog.publication-ledger-entry-envelope.v1"
 LEDGER_SCHEMA = "xblog.publication-ledger.v1"
 LEDGER_VERIFICATION_SCHEMA = "xblog.publication-ledger-verification.v1"
 BUNDLE_SCHEMA = "xblog.publication-bundle.v1"
+MANIFEST_STATUS_SCHEMA = "xblog.publication-manifest-status.v1"
 KEYRING_SCHEMA = "xblog.publication-keyring.v1"
 CANONICALIZATION = "xblog-canonical-json-v1"
 ALGORITHM = "Ed25519"
@@ -302,6 +303,67 @@ async def issue_manifest(db: AsyncSession, post_id: int) -> tuple[dict[str, Any]
         raise PublicationManifestError("Concurrent publication manifest issuance; retry", 409) from exc
     await db.refresh(row)
     return envelope_from_row(row), False
+
+
+async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
+    _ensure_enabled()
+    post = (
+        (
+            await db.execute(
+                select(models.Post)
+                .options(
+                    joinedload(models.Post.category),
+                    joinedload(models.Post.tags),
+                    joinedload(models.Post.series),
+                    joinedload(models.Post.author),
+                )
+                .where(models.Post.id == post_id)
+            )
+        )
+        .unique()
+        .scalar_one_or_none()
+    )
+    if not post:
+        raise PublicationManifestError("Post not found", 404)
+    latest = (
+        (
+            await db.execute(
+                select(models.PostManifest)
+                .where(models.PostManifest.post_id == post.id)
+                .order_by(models.PostManifest.version.desc(), models.PostManifest.id.desc())
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    try:
+        signing_key_id: str | None = load_signing_key().key_id
+    except PublicationManifestError:
+        signing_key_id = None
+    eligible = is_publicly_visible(post)
+    current_publication_sha256: str | None = None
+    if eligible:
+        publication = build_publication(post)
+        current_publication_sha256 = hashlib.sha256(canonical_json_bytes(publication)).hexdigest()
+    if not eligible:
+        status = "ineligible"
+    elif latest is None:
+        status = "unsigned"
+    elif current_publication_sha256 != latest.publication_sha256:
+        status = "changed"
+    elif signing_key_id is not None and signing_key_id != latest.key_id:
+        status = "key_changed"
+    else:
+        status = "current"
+    return {
+        "schema_version": MANIFEST_STATUS_SCHEMA,
+        "eligible": eligible,
+        "status": status,
+        "current_publication_sha256": current_publication_sha256,
+        "signing_key_id": signing_key_id,
+        "latest": envelope_from_row(latest) if latest is not None else None,
+    }
 
 
 async def _append_ledger_entry(

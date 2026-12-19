@@ -8369,6 +8369,68 @@
         "title": "PublicationManifestSignature",
         "type": "object"
       },
+      "PublicationManifestStatusResponse": {
+        "properties": {
+          "current_publication_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Publication Sha256"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationManifestEnvelope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "default": "xblog.publication-manifest-status.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "signing_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Key Id"
+          },
+          "status": {
+            "enum": [
+              "ineligible",
+              "unsigned",
+              "current",
+              "changed",
+              "key_changed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eligible",
+          "status"
+        ],
+        "title": "PublicationManifestStatusResponse",
+        "type": "object"
+      },
       "PushNotifyResponse": {
         "description": "Broadcast dispatch totals; dead endpoints are retired, not errors.",
         "properties": {
@@ -15982,6 +16044,56 @@
         "summary": "Admin Export Post Markdown",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/admin/posts/{post_id}/manifest-status": {
+      "get": {
+        "description": "Get whether the current post state matches its latest signed manifest.",
+        "operationId": "admin_get_publication_manifest_status_api_admin_posts__post_id__manifest_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationManifestStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Get Publication Manifest Status",
+        "tags": [
+          "publication-manifests"
         ]
       }
     },
