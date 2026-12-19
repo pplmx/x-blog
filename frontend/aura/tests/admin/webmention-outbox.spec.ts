@@ -3,20 +3,28 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { mockGetOutbox, mockSendWebmention, mockResendWebmentions, mockGetCandidates, state } =
-	vi.hoisted(() => ({
-		mockGetOutbox: vi.fn(),
-		mockSendWebmention: vi.fn(),
-		mockResendWebmentions: vi.fn(),
-		mockGetCandidates: vi.fn(),
-		state: { enabled: true },
-	}));
+const {
+	mockGetOutbox,
+	mockSendWebmention,
+	mockResendWebmentions,
+	mockGetCandidates,
+	mockDeleteWebmention,
+	state,
+} = vi.hoisted(() => ({
+	mockGetOutbox: vi.fn(),
+	mockSendWebmention: vi.fn(),
+	mockResendWebmentions: vi.fn(),
+	mockGetCandidates: vi.fn(),
+	mockDeleteWebmention: vi.fn(),
+	state: { enabled: true },
+}));
 
 vi.mock("~~/api/admin/webmentionOutbox", () => ({
 	getAdminWebmentionOutbox: (...args: unknown[]) => mockGetOutbox(...args),
 	getAdminWebmentionCandidates: (...args: unknown[]) => mockGetCandidates(...args),
 	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
 	resendAdminWebmentions: (...args: unknown[]) => mockResendWebmentions(...args),
+	deleteAdminWebmention: (...args: unknown[]) => mockDeleteWebmention(...args),
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -91,6 +99,7 @@ describe("admin Webmention outbox page", () => {
 			post_slug: "hello-world",
 			items: [],
 		});
+		mockDeleteWebmention.mockResolvedValue(undefined);
 	});
 
 	it("shows the disabled notice without fetching when off", async () => {
@@ -237,6 +246,23 @@ describe("admin Webmention outbox page", () => {
 		await form.trigger("submit");
 		await flushPromises();
 		expect(wrapper.text()).toContain("该文章没有可重新通知的已发送目标。");
+	});
+
+	it("removes a history row only after confirmation and reloads", async () => {
+		const confirmMock = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+		vi.stubGlobal("confirm", confirmMock);
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		const remove = wrapper.find('[data-testid="outbox-remove"]');
+		await remove.trigger("click");
+		await flushPromises();
+		expect(mockDeleteWebmention).not.toHaveBeenCalled();
+		await remove.trigger("click");
+		await flushPromises();
+		expect(mockDeleteWebmention).toHaveBeenCalledWith(sentRow.id);
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "all", page: 1, limit: 20 });
+		expect(wrapper.text()).toContain("已移除 Webmention 发送记录。");
+		expect(confirmMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("surfaces API errors and supports status filters plus paging", async () => {

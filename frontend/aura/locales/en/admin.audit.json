@@ -95,7 +95,8 @@
 			"webmention": {
 				"approve": "Approved Webmention",
 				"reject": "Rejected Webmention",
-				"send": "Sent Webmention"
+				"send": "Sent Webmention",
+				"delete": "Deleted Webmention outbox entry"
 			},
 			"ai_translation": {
 				"generate": "Generated AI translation draft"

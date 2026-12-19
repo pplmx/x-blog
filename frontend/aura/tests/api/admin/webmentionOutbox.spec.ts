@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	deleteAdminWebmention,
 	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
@@ -56,6 +57,15 @@ describe("Webmention outbox API client", () => {
 		await getAdminWebmentionCandidates(7);
 		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/candidates");
 		expect(fetchCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("deletes one local outbox record", async () => {
+		await deleteAdminWebmention(9);
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/9");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "DELETE",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
 	});
 
 	it("posts a resend for every previously sent target", async () => {

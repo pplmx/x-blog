@@ -60,6 +60,10 @@
 		},
 		"responseStatus": "HTTP {status}",
 		"retry": "Retry",
+		"remove": "Remove",
+		"removing": "Removing…",
+		"removeConfirm": "Remove this Webmention attempt record? This does not retract the already-sent notification.",
+		"removed": "Webmention record removed.",
 		"postFallback": "Post #{id}"
 	}
 }

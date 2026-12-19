@@ -5,6 +5,7 @@ import type {
 	WebmentionOutboxStatus,
 } from "~~/api/admin/webmentionOutbox";
 import {
+	deleteAdminWebmention,
 	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
@@ -41,6 +42,7 @@ const confirmed = ref(false);
 const resendPostIdInput = ref("");
 const resendConfirmed = ref(false);
 const resending = ref(false);
+const removingId = ref<number | null>(null);
 const candidates = ref<WebmentionCandidateItem[]>([]);
 const candidatesLoading = ref(false);
 const candidatesError = ref<string | null>(null);
@@ -248,6 +250,23 @@ async function submitResend() {
 		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
 	} finally {
 		resending.value = false;
+	}
+}
+
+async function removeRow(row: { id: number; target_url: string }) {
+	if (removingId.value !== null || busyId.value !== null) return;
+	if (!confirm(t("admin.webmentionOutbox.removeConfirm", { target: row.target_url }))) return;
+	removingId.value = row.id;
+	actionError.value = null;
+	actionNotice.value = null;
+	try {
+		await deleteAdminWebmention(row.id);
+		actionNotice.value = t("admin.webmentionOutbox.removed");
+		await loadHistory(currentPage.value);
+	} catch (err) {
+		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
+	} finally {
+		removingId.value = null;
 	}
 }
 
@@ -609,13 +628,26 @@ function statusLabel(status: string): string {
 									v-if="row.status === 'failed'"
 									type="button"
 									class="px-2.5 py-1 text-xs font-medium rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/30 disabled:opacity-40"
-									:disabled="busyId !== null"
+									:disabled="busyId !== null || removingId !== null"
 									@click="retrySend(row)"
 								>
 									{{
 										busyId === row.id
 											? t("admin.webmentionOutbox.sending")
 											: t("admin.webmentionOutbox.retry")
+									}}
+								</button>
+								<button
+									type="button"
+									data-testid="outbox-remove"
+									class="ml-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-40"
+									:disabled="removingId !== null || busyId !== null"
+									@click="removeRow(row)"
+								>
+									{{
+										removingId === row.id
+											? t("admin.webmentionOutbox.removing")
+											: t("admin.webmentionOutbox.remove")
 									}}
 								</button>
 							</td>

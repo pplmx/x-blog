@@ -37,6 +37,7 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 | `POST /api/admin/webmention-outbox`                           | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试                                 |
 | `POST /api/admin/webmention-outbox/posts/{post_id}/resend`    | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知）                              |
 | `GET /api/admin/webmention-outbox/posts/{post_id}/candidates` | 本地解析公开文章 Markdown 的外部链接候选（最多 100 个，含现有 outbox 状态/尝试次数）；不抓取外链页面 |
+| `DELETE /api/admin/webmention-outbox/{outbox_id}`             | 移除一条本地 outbox 尝试记录并写入 `webmention.delete` 审计；不会发送远端请求或撤回已发送通知        |
 
 接收成功（新验证通过或重复提交）返回 `202`：
 
@@ -136,6 +137,9 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
   本地 Markdown 渲染与链接提取（排除同站、相对链接、代码块/行内代码与非法 URL），返回去重后
   最多 100 个外部链接及其当前 outbox 状态/尝试次数。管理页“扫描文章外链”按钮加载候选，
   点击即填入目标 URL 输入框；扫描不发出任何网络请求，发送仍需显式确认。
+- 历史清理：`DELETE /api/admin/webmention-outbox/{outbox_id}` 仅移除一条本地发送记录并以
+  `webmention.delete` 写入审计；不会撤回已送达目标站的提及，也不会自动重发。管理页每行提供
+  带确认的“移除”按钮，成功/失败提示与列表刷新沿用现有操作反馈。
 
 ## 当前限制
 

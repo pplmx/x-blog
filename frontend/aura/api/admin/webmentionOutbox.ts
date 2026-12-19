@@ -46,6 +46,14 @@ export function sendAdminWebmention(
 	});
 }
 
+/** Remove one local outbox attempt record without sending a remote request. */
+export function deleteAdminWebmention(outboxId: number): Promise<void> {
+	return command<void>(`/api/admin/webmention-outbox/${outboxId}`, {
+		method: "DELETE",
+		headers: adminAuthHeaders(),
+	});
+}
+
 /** Externally linked targets found in a public post with their outbox status. */
 export function getAdminWebmentionCandidates(
 	postId: number,

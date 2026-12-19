@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = [
 	"admin_passkey.register",
 	"admin_passkey.delete",
 	"webmention.approve",
+	"webmention.delete",
 	"webmention.reject",
 	"webmention.send",
 	"ai_translation.generate",

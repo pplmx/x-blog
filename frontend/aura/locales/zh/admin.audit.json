@@ -95,7 +95,8 @@
 			"webmention": {
 				"approve": "批准了 Webmention",
 				"reject": "拒绝了 Webmention",
-				"send": "发送了 Webmention"
+				"send": "发送了 Webmention",
+				"delete": "删除了 Webmention 发送记录"
 			},
 			"ai_translation": {
 				"generate": "生成了 AI 翻译草稿"

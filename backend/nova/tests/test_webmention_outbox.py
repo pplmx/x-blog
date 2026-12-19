@@ -76,10 +76,15 @@ async def test_outbox_routes_disabled_by_default(client, db_session, auth_header
         f"/api/admin/webmention-outbox/posts/{post.id}/candidates",
         headers=auth_headers,
     )
+    deleted = await client.delete(
+        "/api/admin/webmention-outbox/1",
+        headers=auth_headers,
+    )
     assert listed.status_code == 404
     assert sent.status_code == 404
     assert resend.status_code == 404
     assert candidates.status_code == 404
+    assert deleted.status_code == 404
 
 
 @pytest.mark.usefixtures("outbox_enabled")
@@ -103,6 +108,7 @@ async def test_outbox_validates_targets_and_post_visibility(client, db_session, 
     ).status_code == 401
     assert (await client.post(f"/api/admin/webmention-outbox/posts/{post.id}/resend")).status_code == 401
     assert (await client.get(f"/api/admin/webmention-outbox/posts/{post.id}/candidates")).status_code == 401
+    assert (await client.delete("/api/admin/webmention-outbox/1")).status_code == 401
 
     cases = [
         (post.id, "ftp://target.example/x", 400, "invalid_target"),
@@ -402,6 +408,47 @@ async def test_outbox_resends_update_notifications_only_to_sent_targets(client, 
 
 
 @pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_entry_can_be_removed_with_audit_record(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    monkeypatch.setattr(
+        webmention_outbox,
+        "deliver_webmention",
+        lambda source, target: DeliveryResult(endpoint_url="https://target.example/wm", response_status=202),
+    )
+    sent = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert sent.status_code == 200, sent.text
+    row_id = sent.json()["id"]
+    assert (await client.delete("/api/admin/webmention-outbox/9999", headers=auth_headers)).status_code == 404
+
+    deleted = await client.delete(
+        f"/api/admin/webmention-outbox/{row_id}",
+        headers=auth_headers,
+    )
+    assert deleted.status_code == 204, deleted.text
+    assert (await client.delete(f"/api/admin/webmention-outbox/{row_id}", headers=auth_headers)).status_code == 404
+    listed = await client.get("/api/admin/webmention-outbox", headers=auth_headers)
+    assert listed.json()["total"] == 0
+    audits = (
+        (await db_session.execute(select(models.AuditLog).where(models.AuditLog.action == "webmention.delete")))
+        .scalars()
+        .all()
+    )
+    assert len(audits) == 1
+    assert json.loads(audits[0].metadata_json) == {
+        "outbox_id": row_id,
+        "post_id": post.id,
+        "target_url": TARGET_URL,
+        "status": "sent",
+        "attempts": 1,
+    }
+
+
+@pytest.mark.usefixtures("outbox_enabled")
 async def test_post_delete_purges_outbox_and_routes_are_rate_limited(client, db_session, auth_headers, monkeypatch):
     post = await _add_post(db_session)
     await db_session.commit()
@@ -425,6 +472,7 @@ async def test_post_delete_purges_outbox_and_routes_are_rate_limited(client, db_
     assert "app.routers.webmention_outbox.send_webmention_outbox" in registered
     assert "app.routers.webmention_outbox.resend_webmentions_for_post" in registered
     assert "app.routers.webmention_outbox.list_webmention_candidates" in registered
+    assert "app.routers.webmention_outbox.delete_webmention_outbox_entry" in registered
 
 
 def test_discovery_parsers_support_link_header_and_html_relative_endpoints():

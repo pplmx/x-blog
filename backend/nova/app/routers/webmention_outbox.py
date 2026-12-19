@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -221,6 +221,36 @@ async def send_webmention_outbox(
         },
     )
     return _item(row, post)
+
+
+@router.delete("/{outbox_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def delete_webmention_outbox_entry(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter
+    outbox_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Remove one local outbox attempt record (does not send a remote request)."""
+    row = await db.get(models.WebmentionOutbox, outbox_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Webmention outbox entry not found")
+    details = {
+        "outbox_id": row.id,
+        "post_id": row.post_id,
+        "target_url": row.target_url,
+        "status": row.status,
+        "attempts": row.attempts,
+    }
+    summary = f"webmention outbox #{row.id} post {row.post_id} -> {row.target_url}"
+    await db.delete(row)
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_WEBMENTION_DELETE,
+        summary,
+        details,
+    )
 
 
 @router.post("/posts/{post_id}/resend", response_model=WebmentionOutboxResendResponse)

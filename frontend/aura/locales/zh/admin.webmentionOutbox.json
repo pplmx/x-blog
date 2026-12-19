@@ -60,6 +60,10 @@
 		},
 		"responseStatus": "HTTP {status}",
 		"retry": "重试",
+		"remove": "移除",
+		"removing": "移除中…",
+		"removeConfirm": "确定移除这条 Webmention 发送记录？此操作不会撤回已发送的通知。",
+		"removed": "已移除 Webmention 发送记录。",
 		"postFallback": "文章 #{id}"
 	}
 }

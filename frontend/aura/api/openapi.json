@@ -19334,6 +19334,49 @@
         ]
       }
     },
+    "/api/admin/webmention-outbox/{outbox_id}": {
+      "delete": {
+        "description": "Remove one local outbox attempt record (does not send a remote request).",
+        "operationId": "delete_webmention_outbox_entry_api_admin_webmention_outbox__outbox_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "outbox_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Outbox Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delete Webmention Outbox Entry",
+        "tags": [
+          "webmentions"
+        ]
+      }
+    },
     "/api/admin/webmentions": {
       "get": {
         "description": "Moderation queue, newest-first with exact pagination.",
