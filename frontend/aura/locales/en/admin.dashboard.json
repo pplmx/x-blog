@@ -55,7 +55,7 @@
 		},
 		"backup": {
 			"title": "Backup & restore",
-			"subtitle": "Download a complete v2 snapshot of the whole blog (categories, tags, series, pages, redirects, site settings, comment block rules, post templates, posts, comments, Webmention moderation and outbox records), or restore one. v1 snapshots remain compatible; credentials and uploaded files are excluded.",
+			"subtitle": "Download a complete v2 snapshot of the whole blog (categories, tags, series, pages, redirects, site settings, comment block rules, post templates, posts, comments, Webmention moderation and outbox records, signed publication manifests), or restore one. v1 snapshots remain compatible; credentials and uploaded files are excluded.",
 			"download": "Download full backup",
 			"restore": "Restore backup (JSON)",
 			"downloading": "Downloading…",
@@ -79,6 +79,7 @@
 			"commentsCreated": "Comments +{count}",
 			"webmentions": "Webmentions",
 			"webmentionOutbox": "Webmention outbox",
+			"manifests": "Publication manifests",
 			"skipped": "({count} skipped)",
 			"parseError": "Could not parse the chosen file: not a valid backup JSON",
 			"downloadFailed": "Failed to download the backup. Please try again.",

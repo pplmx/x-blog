@@ -870,6 +870,7 @@ class BackupRestoreCounts(BaseModel):
     comments_skipped: int = 0
     webmentions_restored: int = 0
     webmention_outbox_restored: int = 0
+    manifests_restored: int = 0
 
 
 class BackupRestorePreviewResponse(BackupRestoreCounts):

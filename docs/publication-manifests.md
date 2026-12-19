@@ -152,8 +152,12 @@ on failure.
 ## Retention, deletion, and limitations
 
 - Manifests are append-only per post and deleted with the post (including
-  explicit purge via the additive-table cleanup convention). They are not
-  included in the portable JSON backup yet; an experiment limitation.
+  explicit purge via the additive-table cleanup convention). The portable JSON
+  backup includes each manifest's canonical payload, signature, key id, public
+  key, and timestamps so restores preserve historical verification keys; it
+  never exports the signing private key. Restore verifies the manifest digest,
+  signature, and per-post hash chain, and rejects conflicts with existing
+  immutable `(post, version)` rows.
 - No automatic signing, no timestamp authority/anchoring, no key rotation UI
   beyond configuring a new key (historical public keys remain in keyring via
   stored manifests), and no wallet/DID/blockchain integration.

@@ -107,6 +107,19 @@ All three endpoints are superuser-only and rate-limited like the admin export.
       "updated_at": "2026-01-03T02:00:00"
     }
   ],
+  "post_manifests": [
+    {
+      "post": "a-post",
+      "version": 2,
+      "publication_sha256": "<64-char sha256>",
+      "manifest_sha256": "<64-char sha256>",
+      "canonical_json": "{...canonical manifest JSON...}",
+      "signature": "<unpadded base64url Ed25519 signature>",
+      "key_id": "ed25519:0123456789abcdef",
+      "public_key": "<unpadded base64url raw public key>",
+      "signed_at": "2026-01-03T02:00:00"
+    }
+  ],
   "posts": [
     {
       "slug": "a-post",
@@ -149,21 +162,22 @@ All three endpoints are superuser-only and rate-limited like the admin export.
 Timestamps are naive UTC ISO 8601 strings. `exported_at` is informational.
 Collections are sorted deterministically by natural key:
 
-| Entity         | Natural key          | Fields                                                                                        |
-| -------------- | -------------------- | --------------------------------------------------------------------------------------------- |
-| Category       | `name`               | `name`                                                                                        |
-| Tag            | `name`               | `name`                                                                                        |
-| Series         | `slug`               | `title`, `slug`, `description`                                                                |
-| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                      |
-| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `is_manual`, `enabled`, `created_at` |
-| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                   |
-| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                    |
-| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                               |
-| Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps          |
-| Webmention     | `(post, source_url)` | post slug, source/target URLs, source title/IP, moderation status/reason, timestamps          |
-| Outbox entry   | `(post, target_url)` | post slug, source/target/endpoint URLs, status, attempts, response/error, timestamps          |
-| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps     |
-| Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                            |
+| Entity         | Natural key          | Fields                                                                                                |
+| -------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Category       | `name`               | `name`                                                                                                |
+| Tag            | `name`               | `name`                                                                                                |
+| Series         | `slug`               | `title`, `slug`, `description`                                                                        |
+| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                              |
+| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `is_manual`, `enabled`, `created_at`         |
+| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                           |
+| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                            |
+| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                                       |
+| Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps                  |
+| Webmention     | `(post, source_url)` | post slug, source/target URLs, source title/IP, moderation status/reason, timestamps                  |
+| Outbox entry   | `(post, target_url)` | post slug, source/target/endpoint URLs, status, attempts, response/error, timestamps                  |
+| Post manifest  | `(post, version)`    | publication/manifest SHA-256, canonical JSON, Ed25519 signature, key id, public key, signed timestamp |
+| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, timestamps             |
+| Comment        | `(post, import_key)` | author display fields, content, moderation state, `parent_ordinal`                                    |
 
 ## Excluded data
 
@@ -179,6 +193,9 @@ image. The following never round-trip and are never emitted:
   captions only — never the image bytes or derivatives)
 - admin audit log entries (`audit_logs`) — instance-local security records,
   excluded from snapshots and preserved across content restores
+- the publication manifest signing private key — manifests export only their
+  signatures, public keys, and canonical payloads; the signing key stays in
+  server configuration
 
 Webmention moderation and outbox rows are included because they are part of
 admin-managed content state; like comment `ip_address`, the superuser-only
@@ -215,7 +232,7 @@ writes.
   redirects by `(kind, old_slug)` (preserving `is_manual` and `enabled`); site
   settings by key; comment block rules by `(kind, value)`; post templates by
   name; posts by slug; Webmentions by `(post, source_url)`; Webmention outbox
-  entries by `(post, target_url)`.
+  entries by `(post, target_url)`; publication manifests by `(post, version)`.
   Existing posts are updated in place and their tag list is rebuilt to match
   the snapshot. Existing pages, redirects, settings, block rules, and post
   templates are updated in place. Omitted Webmention/outbox rows are preserved.
@@ -258,10 +275,20 @@ writes.
   source/target/optional endpoint URLs, a `pending`/`sent`/`failed` status,
   non-negative attempts, an optional 100–599 response status, bounded error
   text, unique `(post, target_url)` keys, and valid timestamps.
+- Publication manifest entries require a known existing or restored post slug,
+  positive version, lowercase SHA-256 publication/manifest digests, canonical
+  JSON matching the manifest schema/canonicalization/version/key id/signed
+  timestamp, a matching publication digest, a valid key id derived from the
+  embedded raw public key, a valid Ed25519 signature, and a continuous
+  `previous_manifest_sha256` hash chain starting at version 1 (`null`
+  predecessor). Manifest records are immutable: re-importing identical entries
+  is idempotent, while a snapshot entry for an existing `(post, version)` with
+  different data fails with 422 instead of rewriting history.
 - Caps are enforced before any write: at most 20,000 posts, 100,000 total
   comments, 2,000 pages, 20,000 slug redirects, 500 site settings, 20,000 media
   metadata entries, 500 comment block rules, 500 post templates, 20,000
-  Webmentions, and 20,000 Webmention outbox entries; larger payloads return 422.
+  Webmentions, 20,000 Webmention outbox entries, and 20,000 publication
+  manifests; larger payloads return 422.
 - **No authentication or subscription data round-trips**: admin users, reader
   accounts, password hashes, tokens, and browser push subscriptions are
   excluded from snapshots. Reader-attributed comments restore as anonymous.
@@ -274,7 +301,8 @@ writes.
   `redirects_updated`, `settings_restored`, `media_metadata_restored`,
   `block_rules_restored`, `templates_created`, `templates_updated`,
   `posts_created`, `posts_updated`, `comments_created`, `comments_skipped`,
-  `webmentions_restored`, and `webmention_outbox_restored`.
+  `webmentions_restored`, `webmention_outbox_restored`, and
+  `manifests_restored`.
   The admin dashboard summarizes these counts and surfaces validation errors
   inline. The dashboard previews a selected backup
   file first, shows the planned counts and warnings, keeps confirmation

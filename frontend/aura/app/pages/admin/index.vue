@@ -376,6 +376,9 @@ function backupCounts(counts: AdminBackupRestoreCounts): string {
 		...((counts.webmention_outbox_restored ?? 0) > 0
 			? [`${t("admin.dashboard.backup.webmentionOutbox")} ${counts.webmention_outbox_restored}`]
 			: []),
+		...((counts.manifests_restored ?? 0) > 0
+			? [`${t("admin.dashboard.backup.manifests")} ${counts.manifests_restored}`]
+			: []),
 	].join(" · ");
 }
 

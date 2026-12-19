@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -25,6 +28,7 @@ from app.media_metadata import (
 )
 from app.search_index import replace_post_search_bigrams
 from app.services import page_translations, post_lifecycle
+from app.services import publication_manifest as manifest_service
 from app.services import translations as translations_service
 from app.services.redirects import redirect_map_problem, valid_redirect_slug
 
@@ -59,6 +63,19 @@ _WEBMENTION_OUTBOX_RESTORE_VALUE = tuple[
     tuple[bool, datetime | None],
     tuple[bool, datetime | None],
 ]
+_MANIFEST_RESTORE_VALUE = tuple[
+    str,
+    int,
+    str,
+    str,
+    str,
+    str,
+    str,
+    str,
+    datetime,
+    str | None,
+]
+_MAX_MANIFEST_CANONICAL_CHARS = 200_000
 
 
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
@@ -475,7 +492,7 @@ def _validate_restore_entries(payload: dict) -> None:
     _validate_named_entries(payload.get("tags", []), "tags", 50)
     _validate_series_entries(payload.get("series", []))
     _validate_post_entries(payload.get("posts", []))
-    for field in ("webmentions", "webmention_outbox"):
+    for field in ("webmentions", "webmention_outbox", "post_manifests"):
         if not isinstance(payload.get(field, []), list):
             raise ValueError(f"{field} must be a list")
 
@@ -570,6 +587,127 @@ def _validated_webmentions(
     return validated
 
 
+def _validated_sha256(value: object, field: str) -> str:
+    if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+        raise ValueError(f"{field} must be a lowercase 64-character SHA-256 hex digest")
+    return value
+
+
+def _b64url_bytes(value: object, field: str, *, byte_length: int) -> tuple[bytes, str]:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{field} must be a non-empty base64url string")
+    if len(value) > 128 or any(
+        ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" for ch in value
+    ):
+        raise ValueError(f"{field} must be an unpadded base64url string")
+    try:
+        raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"{field} must be an unpadded base64url string") from exc
+    if len(raw) != byte_length or base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii") != value:
+        raise ValueError(f"{field} must encode exactly {byte_length} bytes")
+    return raw, value
+
+
+def _validated_post_manifests(
+    raw_entries: object,
+    final_post_slugs: set[str],
+) -> list[_MANIFEST_RESTORE_VALUE]:
+    if not isinstance(raw_entries, list):
+        raise ValueError("post_manifests must be a list")
+    seen: set[tuple[str, int]] = set()
+    validated: list[_MANIFEST_RESTORE_VALUE] = []
+    for index, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise ValueError(f"post_manifests[{index}] must be an object")
+        context = f"post_manifests[{index}]"
+        post_slug = _snapshot_required_text(item, "post", context, max_len=200)
+        if not valid_redirect_slug("post", post_slug):
+            raise ValueError(f"{context}.post is invalid")
+        if post_slug not in final_post_slugs:
+            raise ValueError(f"{context}.post references unknown post slug: {post_slug}")
+        version = item.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError(f"{context}.version must be a positive integer")
+        publication_sha256 = _validated_sha256(item.get("publication_sha256"), f"{context}.publication_sha256")
+        manifest_sha256 = _validated_sha256(item.get("manifest_sha256"), f"{context}.manifest_sha256")
+        canonical_json = _snapshot_required_text(item, "canonical_json", context, max_len=_MAX_MANIFEST_CANONICAL_CHARS)
+        _signature_raw, signature = _b64url_bytes(item.get("signature"), f"{context}.signature", byte_length=64)
+        key_id = _snapshot_required_text(item, "key_id", context, max_len=80)
+        public_raw, public_key = _b64url_bytes(item.get("public_key"), f"{context}.public_key", byte_length=32)
+        derived_key_id = manifest_service.KEY_ID_PREFIX + hashlib.sha256(public_raw).hexdigest()[:16]
+        if key_id != derived_key_id:
+            raise ValueError(f"{context}.key_id does not match public_key")
+        signed_has, signed_at = _snapshot_non_null_datetime(item, "signed_at", context)
+        if not signed_has or signed_at is None:
+            raise ValueError(f"{context}.signed_at is required")
+        try:
+            payload = json.loads(canonical_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{context}.canonical_json must be valid JSON") from exc
+        if not isinstance(payload, dict):
+            raise ValueError(f"{context}.canonical_json must be a JSON object")
+        try:
+            canonical = manifest_service.canonical_json_bytes(payload)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{context}.canonical_json must be canonicalizable JSON") from exc
+        if canonical != canonical_json.encode("utf-8"):
+            raise ValueError(f"{context}.canonical_json is not canonical JSON")
+        if hashlib.sha256(canonical).hexdigest() != manifest_sha256:
+            raise ValueError(f"{context}.manifest_sha256 does not match canonical_json")
+        if payload.get("schema") != manifest_service.MANIFEST_SCHEMA:
+            raise ValueError(f"{context}.canonical_json has an unsupported schema")
+        if payload.get("canonicalization") != manifest_service.CANONICALIZATION:
+            raise ValueError(f"{context}.canonical_json has an unsupported canonicalization")
+        if payload.get("version") != version:
+            raise ValueError(f"{context}.version does not match canonical_json")
+        if payload.get("key_id") != key_id:
+            raise ValueError(f"{context}.key_id does not match canonical_json")
+        if payload.get("publication_sha256") != publication_sha256:
+            raise ValueError(f"{context}.publication_sha256 does not match canonical_json")
+        publication = payload.get("publication")
+        if not isinstance(publication, dict):
+            raise ValueError(f"{context}.canonical_json publication must be an object")
+        try:
+            publication_bytes = manifest_service.canonical_json_bytes(publication)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{context}.canonical_json publication must be canonicalizable JSON") from exc
+        if hashlib.sha256(publication_bytes).hexdigest() != publication_sha256:
+            raise ValueError(f"{context}.publication_sha256 does not match canonical publication")
+        payload_signed_at = _parse_snapshot_datetime(payload.get("signed_at"), f"{context}.canonical_json.signed_at")
+        if payload_signed_at is None or signed_at.replace(microsecond=0) != payload_signed_at.replace(microsecond=0):
+            raise ValueError(f"{context}.signed_at does not match canonical_json")
+        if not manifest_service.verify_signature(canonical, signature, public_key):
+            raise ValueError(f"{context}.signature is invalid for public_key")
+        previous = payload.get("previous_manifest_sha256")
+        previous_sha256 = (
+            None if previous is None else _validated_sha256(previous, f"{context}.previous_manifest_sha256")
+        )
+        if version == 1 and previous_sha256 is not None:
+            raise ValueError(f"{context}.previous_manifest_sha256 must be null for version 1")
+        if version > 1 and previous_sha256 is None:
+            raise ValueError(f"{context}.previous_manifest_sha256 is required for version > 1")
+        key = (post_slug, version)
+        if key in seen:
+            raise ValueError(f"Duplicate publication manifest in snapshot: {post_slug} v{version}")
+        seen.add(key)
+        validated.append(
+            (
+                post_slug,
+                version,
+                publication_sha256,
+                manifest_sha256,
+                canonical_json,
+                signature,
+                key_id,
+                public_key,
+                signed_at,
+                previous_sha256,
+            )
+        )
+    return validated
+
+
 def _validated_webmention_outbox(
     raw_entries: object,
     final_post_slugs: set[str],
@@ -634,8 +772,10 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
 
     Content and runtime configuration: categories, tags, series, pages, slug
     redirects, site settings, posts (with their category/tags/series links,
-    view/like counters) and each post's comment threads, parents referenced by
-    their export ordinal. Deliberately EXCLUDES auth/private data — admin and
+    view/like counters), each post's comment threads (parents referenced by
+    their export ordinal), Webmention moderation/outbox rows, and signed
+    publication manifests (with their historical public keys, never the private
+    signing key). Deliberately EXCLUDES auth/private data — admin and
     reader credentials, password resets, 2FA secrets, push subscriptions,
     newsletter subscriber tokens, preview/session tokens, and uploaded media
     files — so a backup never carries a credential. Reader-attributed comments
@@ -799,6 +939,28 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
             ).all()
         )
     ]
+    post_manifests_out = [
+        {
+            "post": post_slug,
+            "version": row.version,
+            "publication_sha256": row.publication_sha256,
+            "manifest_sha256": row.manifest_sha256,
+            "canonical_json": row.canonical_json,
+            "signature": row.signature,
+            "key_id": row.key_id,
+            "public_key": row.public_key,
+            "signed_at": _iso(row.signed_at),
+        }
+        for row, post_slug in list(
+            (
+                await db.execute(
+                    select(models.PostManifest, models.Post.slug)
+                    .join(models.Post, models.PostManifest.post_id == models.Post.id)
+                    .order_by(models.Post.slug, models.PostManifest.version)
+                )
+            ).all()
+        )
+    ]
     webmention_outbox_out = [
         {
             "post": post_slug,
@@ -842,6 +1004,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
         "post_templates": post_templates,
         "webmentions": webmentions_out,
         "webmention_outbox": webmention_outbox_out,
+        "post_manifests": post_manifests_out,
         "posts": posts_out,
     }
 
@@ -860,6 +1023,7 @@ class _RestorePlan:
     validated_comment_block_rules: list[tuple[str, str]]
     validated_webmentions: list[_WEBMENTION_RESTORE_VALUE]
     validated_webmention_outbox: list[_WEBMENTION_OUTBOX_RESTORE_VALUE]
+    validated_post_manifests: list[_MANIFEST_RESTORE_VALUE]
     validated_post_templates: list[
         tuple[
             schemas.PostTemplateCreate,
@@ -909,6 +1073,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "comments_skipped": 0,
         "webmentions_restored": 0,
         "webmention_outbox_restored": 0,
+        "manifests_restored": 0,
     }
     _validate_restore_entries(payload)
 
@@ -982,6 +1147,58 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     final_post_slugs = existing_post_slugs | snapshot_post_slugs
     validated_webmentions = _validated_webmentions(payload.get("webmentions", []), final_post_slugs)
     validated_webmention_outbox = _validated_webmention_outbox(payload.get("webmention_outbox", []), final_post_slugs)
+    validated_post_manifests = _validated_post_manifests(payload.get("post_manifests", []), final_post_slugs)
+    existing_manifests: dict[tuple[str, int], models.PostManifest] = {
+        (post_slug, row.version): row
+        for row, post_slug in list(
+            (
+                await db.execute(
+                    select(models.PostManifest, models.Post.slug).join(
+                        models.Post, models.PostManifest.post_id == models.Post.id
+                    )
+                )
+            ).all()
+        )
+    }
+    final_manifest_hashes = {key: row.manifest_sha256 for key, row in existing_manifests.items()}
+    for (
+        post_slug,
+        version,
+        publication_sha256,
+        manifest_sha256,
+        canonical_json,
+        signature,
+        key_id,
+        public_key,
+        signed_at,
+        _previous_sha256,
+    ) in validated_post_manifests:
+        key = (post_slug, version)
+        existing = existing_manifests.get(key)
+        if existing is not None and (
+            existing.publication_sha256 != publication_sha256
+            or existing.manifest_sha256 != manifest_sha256
+            or existing.canonical_json != canonical_json
+            or existing.signature != signature
+            or existing.key_id != key_id
+            or existing.public_key != public_key
+            or existing.signed_at != signed_at
+        ):
+            raise ValueError(
+                f"Snapshot publication manifest conflicts with existing immutable manifest: {post_slug} v{version}"
+            )
+        final_manifest_hashes[key] = manifest_sha256
+    for manifest in validated_post_manifests:
+        post_slug, version, _pub, _manifest, _canon, _sig, _key, _key_id, _signed, previous_sha256 = manifest
+        if version == 1:
+            continue
+        predecessor_hash = final_manifest_hashes.get((post_slug, version - 1))
+        if predecessor_hash is None:
+            raise ValueError(
+                f"Snapshot publication manifest chain for {post_slug} v{version} is missing previous version"
+            )
+        if predecessor_hash != previous_sha256:
+            raise ValueError(f"Snapshot publication manifest chain mismatch for {post_slug} v{version}")
 
     affected_group_keys: set[str] = {
         group_key for _item, _language, group_key in prepared_posts if group_key is not None
@@ -1113,6 +1330,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
                 keys.add(key)
     counts["webmentions_restored"] = len(validated_webmentions)
     counts["webmention_outbox_restored"] = len(validated_webmention_outbox)
+    counts["manifests_restored"] = len(validated_post_manifests)
 
     return _RestorePlan(
         payload=payload,
@@ -1124,6 +1342,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_comment_block_rules=validated_comment_block_rules,
         validated_webmentions=validated_webmentions,
         validated_webmention_outbox=validated_webmention_outbox,
+        validated_post_manifests=validated_post_manifests,
         validated_post_templates=validated_post_templates,
         existing_templates_by_name=existing_templates_by_name,
         prepared_posts=prepared_posts,
@@ -1164,6 +1383,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_comment_block_rules = plan.validated_comment_block_rules
     validated_webmentions = plan.validated_webmentions
     validated_webmention_outbox = plan.validated_webmention_outbox
+    validated_post_manifests = plan.validated_post_manifests
     validated_post_templates = plan.validated_post_templates
     existing_templates_by_name = plan.existing_templates_by_name
     prepared_posts = plan.prepared_posts
@@ -1403,6 +1623,46 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if post.id is not None:
                 restored_post_ids.add(post.id)
         await translations_service.clear_singleton_groups(db, affected_group_keys)
+
+        existing_manifests = {
+            (post_slug, row.version): row
+            for row, post_slug in (
+                await db.execute(
+                    select(models.PostManifest, models.Post.slug).join(
+                        models.Post, models.PostManifest.post_id == models.Post.id
+                    )
+                )
+            ).all()
+        }
+        for (
+            post_slug,
+            version,
+            publication_sha256,
+            manifest_sha256,
+            canonical_json,
+            signature,
+            key_id,
+            public_key,
+            signed_at,
+            _previous_sha256,
+        ) in validated_post_manifests:
+            key = (post_slug, version)
+            if key in existing_manifests:
+                continue
+            post = post_by_slug[post_slug]
+            row = models.PostManifest(
+                post_id=post.id,
+                version=version,
+                publication_sha256=publication_sha256,
+                manifest_sha256=manifest_sha256,
+                canonical_json=canonical_json,
+                signature=signature,
+                key_id=key_id,
+                public_key=public_key,
+                signed_at=signed_at,
+            )
+            db.add(row)
+            existing_manifests[key] = row
 
         existing_webmentions = {
             (slug, row.source_url): row

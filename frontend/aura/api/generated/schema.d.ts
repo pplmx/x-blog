@@ -179,9 +179,10 @@ export interface paths {
          *     Upserts by natural key: categories/tags by name, series/pages/posts by
          *     slug, redirects by (kind, old_slug), settings by key, media metadata by
          *     upload URL, block rules by (kind, value), post templates by name, comments
-         *     by (post, import_key), Webmentions by (post, source_url), and outbox rows
-         *     by (post, target_url). Returns per-entity created/updated/skipped/restored
-         *     counts.
+         *     by (post, import_key), Webmentions by (post, source_url), outbox rows by
+         *     (post, target_url), and publication manifests by (post, version) with
+         *     immutable conflict checks. Returns per-entity created/updated/skipped/
+         *     restored counts.
          */
         post: operations["restore_backup_api_admin_backup_restore_post"];
         delete?: never;
@@ -6546,6 +6547,11 @@ export interface components {
              */
             comments_skipped: number;
             /**
+             * Manifests Restored
+             * @default 0
+             */
+            manifests_restored: number;
+            /**
              * Media Metadata Restored
              * @default 0
              */
@@ -6642,6 +6648,11 @@ export interface components {
              */
             comments_skipped: number;
             /**
+             * Manifests Restored
+             * @default 0
+             */
+            manifests_restored: number;
+            /**
              * Media Metadata Restored
              * @default 0
              */
@@ -6737,6 +6748,10 @@ export interface components {
             }[];
             /** Pages */
             pages?: {
+                [key: string]: unknown;
+            }[];
+            /** Post Manifests */
+            post_manifests?: {
                 [key: string]: unknown;
             }[];
             /** Post Templates */

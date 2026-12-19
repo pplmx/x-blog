@@ -2121,6 +2121,11 @@
             "title": "Comments Skipped",
             "type": "integer"
           },
+          "manifests_restored": {
+            "default": 0,
+            "title": "Manifests Restored",
+            "type": "integer"
+          },
           "media_metadata_restored": {
             "default": 0,
             "title": "Media Metadata Restored",
@@ -2216,6 +2221,11 @@
           "comments_skipped": {
             "default": 0,
             "title": "Comments Skipped",
+            "type": "integer"
+          },
+          "manifests_restored": {
+            "default": 0,
+            "title": "Manifests Restored",
             "type": "integer"
           },
           "media_metadata_restored": {
@@ -2350,6 +2360,14 @@
               "type": "object"
             },
             "title": "Pages",
+            "type": "array"
+          },
+          "post_manifests": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Post Manifests",
             "type": "array"
           },
           "post_templates": {
@@ -12739,7 +12757,7 @@
     },
     "/api/admin/backup/restore": {
       "post": {
-        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key), Webmentions by (post, source_url), and outbox rows\nby (post, target_url). Returns per-entity created/updated/skipped/restored\ncounts.",
+        "description": "Import an ``x-blog-backup`` v2 snapshot (natural-key upserts, idempotent).\n\nUpserts by natural key: categories/tags by name, series/pages/posts by\nslug, redirects by (kind, old_slug), settings by key, media metadata by\nupload URL, block rules by (kind, value), post templates by name, comments\nby (post, import_key), Webmentions by (post, source_url), outbox rows by\n(post, target_url), and publication manifests by (post, version) with\nimmutable conflict checks. Returns per-entity created/updated/skipped/\nrestored counts.",
         "operationId": "restore_backup_api_admin_backup_restore_post",
         "requestBody": {
           "content": {

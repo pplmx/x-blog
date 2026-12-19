@@ -16,6 +16,9 @@ Covers:
 - Unknown format / too many posts are rejected with 422.
 """
 
+import base64
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -85,6 +88,7 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.Comment))
     await db_session.execute(delete(models.Webmention))
     await db_session.execute(delete(models.WebmentionOutbox))
+    await db_session.execute(delete(models.PostManifest))
     # post_tags is the join table with FKs into posts/tags — clear it before
     # deleting either side (SQLite enforces FKs in the test engine).
     await db_session.execute(delete(models.post_tags))
@@ -472,6 +476,7 @@ class TestBackupV2:
             "post_templates",
             "webmentions",
             "webmention_outbox",
+            "post_manifests",
             "posts",
         }
         assert snap["version"] == 2
@@ -1264,6 +1269,7 @@ class TestBackupPreview:
             "comments_skipped": 1,
             "webmentions_restored": 0,
             "webmention_outbox_restored": 0,
+            "manifests_restored": 0,
         }
         assert {key: preview_body[key] for key in expected} == expected
 
@@ -1895,3 +1901,126 @@ class TestBackupPreview:
         assert message in preview.json()["error"]["message"]
         assert (await db_session.execute(select(func.count()).select_from(models.Webmention))).scalar() == 0
         assert (await db_session.execute(select(func.count()).select_from(models.WebmentionOutbox))).scalar() == 0
+
+    async def test_publication_manifests_round_trip_and_validate(self, client, db_session, auth_headers, monkeypatch):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+        from app.config import settings
+        from app.services import publication_manifest as manifest_service
+
+        private_raw = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+        private_b64 = base64.urlsafe_b64encode(private_raw).rstrip(b"=").decode("ascii")
+        monkeypatch.setattr(settings, "publication_manifest_enabled", True)
+        monkeypatch.setattr(settings, "publication_manifest_private_key", private_b64)
+        monkeypatch.setattr(settings, "site_url", "https://blog.example")
+
+        post = await _seed_blog(db_session)
+        first, reused = await manifest_service.issue_manifest(db_session, post.id)
+        assert reused is False
+        post = (await db_session.execute(select(models.Post).where(models.Post.id == post.id))).scalars().one()
+        post.content = "# hello-world updated"
+        await db_session.commit()
+        second, reused = await manifest_service.issue_manifest(db_session, post.id)
+        assert reused is False
+        assert second["manifest"]["version"] == 2
+
+        snapshot_response = await client.get("/api/admin/backup", headers=auth_headers)
+        assert snapshot_response.status_code == 200
+        assert private_b64 not in snapshot_response.text
+        snapshot = snapshot_response.json()
+        manifests = snapshot["post_manifests"]
+        assert [item["post"] for item in manifests] == ["hello-world", "hello-world"]
+        assert [item["version"] for item in manifests] == [1, 2]
+        assert manifests[0]["manifest_sha256"] == first["canonical_sha256"]
+        assert manifests[1]["manifest_sha256"] == second["canonical_sha256"]
+        assert json.loads(manifests[1]["canonical_json"])["previous_manifest_sha256"] == first["canonical_sha256"]
+
+        await _wipe_content(db_session)
+        preview = await client.post("/api/admin/backup/preview", json=snapshot, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["manifests_restored"] == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 0
+
+        restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["manifests_restored"] == 2
+        rows = list(
+            (await db_session.execute(select(models.PostManifest).order_by(models.PostManifest.version)))
+            .scalars()
+            .all()
+        )
+        assert [row.manifest_sha256 for row in rows] == [
+            first["canonical_sha256"],
+            second["canonical_sha256"],
+        ]
+        for row in rows:
+            assert manifest_service.verify_signature(row.canonical_json.encode("utf-8"), row.signature, row.public_key)
+
+        listed = await client.get("/api/posts/hello-world/manifests")
+        assert listed.status_code == 200, listed.text
+        assert [item["canonical_sha256"] for item in listed.json()["manifests"]] == [
+            second["canonical_sha256"],
+            first["canonical_sha256"],
+        ]
+        keyring = await client.get("/api/publication-manifests/keyring")
+        assert keyring.status_code == 200
+        assert any(item["public_key"] == rows[0].public_key for item in keyring.json()["keys"])
+
+        again = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+        assert again.status_code == 200, again.text
+        assert again.json()["manifests_restored"] == 2
+        assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 2
+
+        tampered = {
+            **snapshot,
+            "post_manifests": [
+                {
+                    **snapshot["post_manifests"][1],
+                    "signature": ("A" if snapshot["post_manifests"][1]["signature"][0] != "A" else "B")
+                    + snapshot["post_manifests"][1]["signature"][1:],
+                }
+            ],
+        }
+        tampered_preview = await client.post("/api/admin/backup/preview", json=tampered, headers=auth_headers)
+        tampered_restore = await client.post("/api/admin/backup/restore", json=tampered, headers=auth_headers)
+        assert tampered_preview.status_code == tampered_restore.status_code == 422
+        assert tampered_preview.json() == tampered_restore.json()
+        assert "signature is invalid" in tampered_preview.json()["error"]["message"]
+
+        key = manifest_service.load_signing_key()
+        alternate_payload = json.loads(snapshot["post_manifests"][0]["canonical_json"])
+        alternate_payload["signed_at"] = "2026-01-01T00:00:01Z"
+        alternate_canonical = manifest_service.canonical_json_bytes(alternate_payload)
+        alternate = {
+            **snapshot["post_manifests"][0],
+            "manifest_sha256": hashlib.sha256(alternate_canonical).hexdigest(),
+            "canonical_json": alternate_canonical.decode("utf-8"),
+            "signature": manifest_service.b64url_encode(key.private_key.sign(alternate_canonical)),
+            "signed_at": "2026-01-01T00:00:01",
+        }
+        conflict = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "post_manifests": [alternate],
+        }
+        conflict_preview = await client.post("/api/admin/backup/preview", json=conflict, headers=auth_headers)
+        conflict_restore = await client.post("/api/admin/backup/restore", json=conflict, headers=auth_headers)
+        assert conflict_preview.status_code == conflict_restore.status_code == 422
+        assert conflict_preview.json() == conflict_restore.json()
+        assert "conflicts with existing immutable manifest" in conflict_preview.json()["error"]["message"]
+        assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 2
+
+        await db_session.execute(delete(models.PostManifest))
+        await db_session.flush()
+        chain_missing = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "post_manifests": [snapshot["post_manifests"][1]],
+        }
+        chain_preview = await client.post("/api/admin/backup/preview", json=chain_missing, headers=auth_headers)
+        chain_restore = await client.post("/api/admin/backup/restore", json=chain_missing, headers=auth_headers)
+        assert chain_preview.status_code == chain_restore.status_code == 422
+        assert chain_preview.json() == chain_restore.json()
+        assert "missing previous version" in chain_preview.json()["error"]["message"]
+        assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 0
