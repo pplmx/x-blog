@@ -12744,6 +12744,47 @@
         "title": "WebmentionOutboxListResponse",
         "type": "object"
       },
+      "WebmentionOutboxResendResponse": {
+        "properties": {
+          "attempted": {
+            "title": "Attempted",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WebmentionOutboxItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "post_slug": {
+            "title": "Post Slug",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "post_id",
+          "post_slug",
+          "attempted",
+          "sent",
+          "failed",
+          "items"
+        ],
+        "title": "WebmentionOutboxResendResponse",
+        "type": "object"
+      },
       "WebmentionSendRequest": {
         "properties": {
           "post_id": {
@@ -18782,6 +18823,56 @@
           }
         ],
         "summary": "Send Webmention Outbox",
+        "tags": [
+          "webmentions"
+        ]
+      }
+    },
+    "/api/admin/webmention-outbox/posts/{post_id}/resend": {
+      "post": {
+        "description": "Explicitly re-notify every previously sent target after a post update.",
+        "operationId": "resend_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__resend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebmentionOutboxResendResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Resend Webmentions For Post",
         "tags": [
           "webmentions"
         ]

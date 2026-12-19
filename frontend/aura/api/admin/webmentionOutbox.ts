@@ -6,6 +6,8 @@ export type WebmentionOutboxItem = Schema<"WebmentionOutboxItem">;
 
 export type WebmentionOutboxListResponse = Schema<"WebmentionOutboxListResponse">;
 
+export type WebmentionOutboxResendResponse = Schema<"WebmentionOutboxResendResponse">;
+
 export type WebmentionOutboxStatus = "sent" | "failed";
 
 export interface WebmentionOutboxFilters {
@@ -38,4 +40,15 @@ export function sendAdminWebmention(
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { post_id: postId, target_url: targetUrl.trim() },
 	});
+}
+
+/** Explicitly re-notify every previously sent target after a post update. */
+export function resendAdminWebmentions(postId: number): Promise<WebmentionOutboxResendResponse> {
+	return command<WebmentionOutboxResendResponse>(
+		`/api/admin/webmention-outbox/posts/${postId}/resend`,
+		{
+			method: "POST",
+			headers: adminAuthHeaders(),
+		},
+	);
 }

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
-import { getAdminWebmentionOutbox, sendAdminWebmention } from "~~/api/admin/webmentionOutbox";
+import {
+	getAdminWebmentionOutbox,
+	resendAdminWebmentions,
+	sendAdminWebmention,
+} from "~~/api/admin/webmentionOutbox";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
 
@@ -44,6 +48,15 @@ describe("Webmention outbox API client", () => {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Authorization: "Bearer admin-jwt" },
 			body: { post_id: 7, target_url: "https://target.example/article" },
+		});
+	});
+
+	it("posts a resend for every previously sent target", async () => {
+		await resendAdminWebmentions(7);
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/resend");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
 		});
 	});
 });

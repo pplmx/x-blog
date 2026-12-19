@@ -1934,6 +1934,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmention-outbox/posts/{post_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Webmentions For Post
+         * @description Explicitly re-notify every previously sent target after a post update.
+         */
+        post: operations["resend_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/webmentions": {
         parameters: {
             query?: never;
@@ -11388,6 +11408,21 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
+        /** WebmentionOutboxResendResponse */
+        WebmentionOutboxResendResponse: {
+            /** Attempted */
+            attempted: number;
+            /** Failed */
+            failed: number;
+            /** Items */
+            items: components["schemas"]["WebmentionOutboxItem"][];
+            /** Post Id */
+            post_id: number;
+            /** Post Slug */
+            post_slug: string;
+            /** Sent */
+            sent: number;
+        };
         /** WebmentionSendRequest */
         WebmentionSendRequest: {
             /** Post Id */
@@ -15020,6 +15055,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebmentionOutboxItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionOutboxResendResponse"];
                 };
             };
             /** @description Validation Error */

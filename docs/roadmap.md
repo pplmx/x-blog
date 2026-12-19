@@ -75,7 +75,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   足以覆盖当前单机场景，不引入 Tempo/Collector（记录见 [`experiments.md`](experiments.md)）；
   已补上轻量 `X-Request-ID` 边缘→代理→后端贯穿与慢代理/后端日志；
   Webmention 已补齐 `/admin/webmentions` 审核页、文章页已批准提及展示与默认关闭的显式发送端
-`/admin/webmention-outbox`（SSRF 安全发现端点、记录失败/手动重试），均保持前后端默认关闭；
+`/admin/webmention-outbox`（SSRF 安全发现端点、记录失败/手动重试），以及按文章批量重发
+Update 通知（仅限当前已成功目标、需显式确认），均保持前后端默认关闭；
   便携 JSON 备份/恢复也已覆盖 Webmention 审核与 outbox 记录（按文章 slug 与 URL 自然键）。
   Webmention 接收端补齐重复提交的 Update/Delete 语义：重新验证来源并更新标题、来源消失或
   不再链接时移出公开列表并保留管理队列记录，瞬时失败保持上次状态。

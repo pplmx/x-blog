@@ -2,7 +2,8 @@
 
 默认关闭的最小 Webmention 接收与审核实验：验证外站页面确实链接到本站文章，
 再把提及写入 `pending` 审核队列；不会自动发布，也不走评论审核的自动批准路径。
-当前模块只提供后端 API 与前端发现标签，尚无后台 UI、发送端（outbox）或自动重发。
+当前模块提供后端 API、前端发现标签、`/admin/webmentions` 审核页与默认关闭的显式发送端
+（outbox）；仍没有自动发送或自动重试队列。
 
 ## 开启方式
 
@@ -26,14 +27,15 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 
 ## 协议与端点
 
-| 端点                                             | 说明                                                                 |
-| ------------------------------------------------ | -------------------------------------------------------------------- |
-| `POST /api/webmentions`                          | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证 |
-| `GET /api/webmentions/post/{post_id}`            | 公开读取已 `approved` 的提及；不返回来源 IP                          |
-| `GET /api/admin/webmentions?status=pending`      | 管理员审核队列，支持 `status` 过滤与分页                             |
-| `POST /api/admin/webmentions/{id}/moderate`      | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）       |
-| `GET /api/admin/webmention-outbox`               | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                    |
-| `POST /api/admin/webmention-outbox`              | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试 |
+| 端点                                                       | 说明                                                                    |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `POST /api/webmentions`                                    | `application/x-www-form-urlencoded` 的 `source` / `target`；同步验证    |
+| `GET /api/webmentions/post/{post_id}`                      | 公开读取已 `approved` 的提及；不返回来源 IP                             |
+| `GET /api/admin/webmentions?status=pending`                | 管理员审核队列，支持 `status` 过滤与分页                                |
+| `POST /api/admin/webmentions/{id}/moderate`                | JSON `{"action":"approve"\|"reject","reason":"..."}`（管理员）          |
+| `GET /api/admin/webmention-outbox`                         | 管理员发送记录（可按 `sent`/`failed` 过滤、分页）                       |
+| `POST /api/admin/webmention-outbox`                        | JSON `{"post_id":1,"target_url":"https://..."}`；显式发现并发送/重试    |
+| `POST /api/admin/webmention-outbox/posts/{post_id}/resend` | 显式向该文章所有当前 `status=sent` 的目标重发 Webmention（Update 通知） |
 
 接收成功（新验证通过或重复提交）返回 `202`：
 
@@ -122,12 +124,20 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
 - 失败详情只保存受控错误码（如 `no_webmention_endpoint`、`endpoint_rejected_410`、
   `target_unverifiable`），不在错误字段保存目标标题或正文；外发 URL 只包含来源文章 URL
   与目标 URL。
+- 更新通知：`POST /api/admin/webmention-outbox/posts/{post_id}/resend` 仅选择该文章当前
+  `status=sent` 的目标，逐个重新发现端点并提交 `source=/posts/<slug>` 与目标 URL，让接收端
+  按重复提交语义重新验证并更新记录；每次尝试仍递增对应 outbox 行的 `attempts`、刷新状态与
+  时间，并写 `webmention.send` 审计（metadata 标记 `resend: true`）。没有已成功目标时返回
+  `attempted: 0`；失败记录不会被批量重发，需在历史中单独重试；不会自动触发。
+- 管理页 `/admin/webmention-outbox` 的“重新通知已发送目标”表单要求文章 ID 与显式确认，
+  提交后展示成功/失败计数并刷新记录。
 
 ## 当前限制
 
-- 接收端已按上述规则处理重复提交的 Update/Delete 语义；发送端仍未实现自动 Update/Delete
-  通知或自动发送/重试队列（发送和重试都需管理员显式操作），也未实现 Vouch 或签名验证。
-  如需公开大规模接入需继续评估反垃圾与审核负担。
+- 接收端已按上述规则处理重复提交的 Update/Delete 语义；发送端支持管理员显式触发的单目标
+  发送/重试与按文章批量重发 Update 通知，但仍未实现自动（定时/事件触发）Update/Delete
+  通知或自动重试队列（文章删除会清理 outbox 行，无法再向历史目标发送删除通知），也未实现
+  Vouch 或签名验证。如需公开大规模接入需继续评估反垃圾与审核负担。
 - `webmentions` 与 `webmention_outbox` 已纳入管理员便携 JSON 备份/恢复（按文章 slug 与
   URL 自然键 upsert；导出含 `source_ip`/`source_title`，仅超级管理员可下载）。恢复只
   还原记录的审核/发送状态，不会重新抓取来源页或触发外发；恢复后仍由管理员显式操作。

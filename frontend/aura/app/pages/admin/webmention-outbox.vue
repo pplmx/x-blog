@@ -3,7 +3,11 @@ import type {
 	WebmentionOutboxListResponse,
 	WebmentionOutboxStatus,
 } from "~~/api/admin/webmentionOutbox";
-import { getAdminWebmentionOutbox, sendAdminWebmention } from "~~/api/admin/webmentionOutbox";
+import {
+	getAdminWebmentionOutbox,
+	resendAdminWebmentions,
+	sendAdminWebmention,
+} from "~~/api/admin/webmentionOutbox";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
@@ -32,6 +36,9 @@ const busyId = ref<number | null>(null);
 const postIdInput = ref("");
 const targetInput = ref("");
 const confirmed = ref(false);
+const resendPostIdInput = ref("");
+const resendConfirmed = ref(false);
+const resending = ref(false);
 let loadSeq = 0;
 
 const items = computed(() => data.value?.items ?? []);
@@ -153,6 +160,41 @@ async function submitSend() {
 	}
 }
 
+async function submitResend() {
+	if (!enabled || resending.value) return;
+	actionError.value = null;
+	actionNotice.value = null;
+	const postId = Number(resendPostIdInput.value);
+	if (!Number.isInteger(postId) || postId <= 0) {
+		actionError.value = t("admin.webmentionOutbox.invalidPostId");
+		return;
+	}
+	if (!resendConfirmed.value) {
+		actionError.value = t("admin.webmentionOutbox.resendConfirmRequired");
+		return;
+	}
+	resending.value = true;
+	try {
+		const result = await resendAdminWebmentions(postId);
+		actionNotice.value =
+			result.attempted === 0
+				? t("admin.webmentionOutbox.resendEmpty")
+				: t("admin.webmentionOutbox.resent", {
+						sent: result.sent,
+						failed: result.failed,
+					});
+		resendPostIdInput.value = "";
+		resendConfirmed.value = false;
+		statusFilter.value = "all";
+		currentPage.value = 1;
+		await loadHistory(1);
+	} catch (err) {
+		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
+	} finally {
+		resending.value = false;
+	}
+}
+
 async function retrySend(row: { id: number; post_id: number; target_url: string }) {
 	if (busyId.value !== null) return;
 	busyId.value = row.id;
@@ -247,6 +289,52 @@ function statusLabel(status: string): string {
 					class="mt-3 px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition-colors"
 				>
 					{{ sending ? t("admin.webmentionOutbox.sending") : t("admin.webmentionOutbox.send") }}
+				</button>
+			</form>
+
+			<form
+				data-testid="resend-form"
+				class="mb-5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
+				@submit.prevent="submitResend"
+			>
+				<h2 class="text-base font-semibold text-gray-900 dark:text-white">
+					{{ t("admin.webmentionOutbox.resendTitle") }}
+				</h2>
+				<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+					{{ t("admin.webmentionOutbox.resendHint") }}
+				</p>
+				<div class="mt-3 grid gap-3 sm:grid-cols-[10rem_1fr]">
+					<label class="block text-sm text-gray-700 dark:text-gray-200">
+						<span class="mb-1 block">{{ t("admin.webmentionOutbox.postIdLabel") }}</span>
+						<input
+							v-model="resendPostIdInput"
+							data-testid="resend-post-id"
+							type="number"
+							min="1"
+							step="1"
+							:placeholder="t('admin.webmentionOutbox.postIdPlaceholder')"
+							class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+						/>
+					</label>
+				</div>
+				<label class="mt-3 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+					<input
+						v-model="resendConfirmed"
+						data-testid="resend-confirm"
+						type="checkbox"
+						class="mt-0.5"
+					/>
+					<span>{{ t("admin.webmentionOutbox.resendConfirmLabel") }}</span>
+				</label>
+				<button
+					type="submit"
+					data-testid="resend-submit"
+					:disabled="resending || !resendConfirmed"
+					class="mt-3 px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 transition-colors"
+				>
+					{{
+						resending ? t("admin.webmentionOutbox.resending") : t("admin.webmentionOutbox.resend")
+					}}
 				</button>
 			</form>
 

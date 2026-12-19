@@ -3,15 +3,17 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { mockGetOutbox, mockSendWebmention, state } = vi.hoisted(() => ({
+const { mockGetOutbox, mockSendWebmention, mockResendWebmentions, state } = vi.hoisted(() => ({
 	mockGetOutbox: vi.fn(),
 	mockSendWebmention: vi.fn(),
+	mockResendWebmentions: vi.fn(),
 	state: { enabled: true },
 }));
 
 vi.mock("~~/api/admin/webmentionOutbox", () => ({
 	getAdminWebmentionOutbox: (...args: unknown[]) => mockGetOutbox(...args),
 	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
+	resendAdminWebmentions: (...args: unknown[]) => mockResendWebmentions(...args),
 }));
 
 vi.stubGlobal("useRuntimeConfig", () => ({
@@ -73,6 +75,14 @@ describe("admin Webmention outbox page", () => {
 		state.enabled = true;
 		mockGetOutbox.mockResolvedValue(response([sentRow]));
 		mockSendWebmention.mockResolvedValue(sentRow);
+		mockResendWebmentions.mockResolvedValue({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 0,
+			sent: 0,
+			failed: 0,
+			items: [],
+		});
 	});
 
 	it("shows the disabled notice without fetching when off", async () => {
@@ -132,6 +142,52 @@ describe("admin Webmention outbox page", () => {
 		await flushPromises();
 		expect(mockSendWebmention).toHaveBeenCalledWith(3, "https://target.example/article");
 		expect(wrapper.text()).toContain("发送失败：endpoint_rejected_410");
+	});
+
+	it("re-notifies previously sent targets only after confirmation", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		const form = wrapper.find('[data-testid="resend-form"]');
+		await wrapper.find('[data-testid="resend-post-id"]').setValue("3");
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("请先勾选确认重新通知。");
+		expect(mockResendWebmentions).not.toHaveBeenCalled();
+
+		await wrapper.find('[data-testid="resend-confirm"]').setValue(true);
+		mockResendWebmentions.mockResolvedValue({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 0,
+			sent: 0,
+			failed: 0,
+			items: [],
+		});
+		mockResendWebmentions.mockResolvedValueOnce({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 2,
+			sent: 1,
+			failed: 1,
+			items: [sentRow, failedRow],
+		});
+		await form.trigger("submit");
+		await flushPromises();
+		expect(mockResendWebmentions).toHaveBeenCalledWith(3);
+		expect(wrapper.text()).toContain("已重新发送：成功 1，失败 1。");
+		expect((wrapper.find('[data-testid="resend-post-id"]').element as HTMLInputElement).value).toBe(
+			"",
+		);
+		expect(
+			(wrapper.find('[data-testid="resend-confirm"]').element as HTMLInputElement).checked,
+		).toBe(false);
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "all", page: 1, limit: 20 });
+
+		await wrapper.find('[data-testid="resend-post-id"]').setValue("3");
+		await wrapper.find('[data-testid="resend-confirm"]').setValue(true);
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("该文章没有可重新通知的已发送目标。");
 	});
 
 	it("surfaces API errors and supports status filters plus paging", async () => {
