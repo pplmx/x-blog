@@ -59,6 +59,7 @@ test.describe("Agent content surface", () => {
 			"list_series",
 			"list_pages",
 			"get_page",
+			"get_site_info",
 		]);
 
 		const fetched = await rpc({
@@ -88,5 +89,19 @@ test.describe("Agent content surface", () => {
 			params: { name: "write_post", arguments: {} },
 		});
 		expect((await unknown.json()).error.code).toBe(-32602);
+
+		const siteInfo = await rpc({
+			jsonrpc: "2.0",
+			id: 6,
+			method: "tools/call",
+			params: { name: "get_site_info", arguments: {} },
+		});
+		const siteInfoBody = await siteInfo.json();
+		expect(siteInfoBody.result.isError).toBe(false);
+		const info = JSON.parse(siteInfoBody.result.content[0].text);
+		expect(info.title).toBeTruthy();
+		expect(info.counts.published_posts).toBeGreaterThan(0);
+		expect(info.endpoints.llms_txt).toMatch(/\/llms\.txt$/);
+		expect(info.feeds.rss).toMatch(/\/rss\/feed\.xml$/);
 	});
 });

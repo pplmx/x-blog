@@ -39,6 +39,7 @@
     - `list_series`：返回公开系列标题、slug、描述、URL 与可见文章数。
     - `list_pages`：`language`（可选，`zh`/`en`）；返回全部（或指定语言）已发布静态页面的标题、slug、语言、URL 与更新时间。
     - `get_page`：`slug`；返回页面元数据 + 原始 Markdown 正文，未知/未发布返回 `isError: true`。
+    - `get_site_info`：无参数；返回站点标题/描述/URL、支持语言、公开文章/页面/系列计数、RSS/Atom/JSON Feed/讨论流/Sitemap 地址，以及 llms.txt、MCP 与文章/页面 Markdown 端点模板。
 - 未知工具和非法参数返回 JSON-RPC `-32602`；未知方法 `-32601`；解析失败
   `-32700`（HTTP 400）。请求体受应用 6 MB 上限保护，`/mcp` 使用
   `RATE_LIMIT_READ` 限速，响应按全局限流器默认值 `Cache-Control: no-store`。
@@ -54,11 +55,11 @@
 `app/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
 slug 标签）：
 
-| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                                              |
-| -------------------------------------- | --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `page_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`                                     |
-| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 四类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                                                                    |
-| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `get_post_manifest` / `list_posts` / `list_series` / `list_pages` / `get_page` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
+| 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                                                                |
+| -------------------------------------- | --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xblog_agent_requests_total`           | Counter   | `surface`, `outcome` | `surface`: `llms_txt` / `post_markdown` / `page_markdown` / `mcp`；`outcome`: `ok` / `not_modified` / `not_found` / `rpc_error` / `parse_error` / `invalid_request` / `error`                                                       |
+| `xblog_agent_request_duration_seconds` | Histogram | `surface`            | 四类接口的处理耗时（秒），Grafana 面板展示 p95                                                                                                                                                                                      |
+| `xblog_agent_mcp_tool_calls_total`     | Counter   | `tool`, `outcome`    | `tool`: `search_posts` / `get_post` / `get_post_manifest` / `list_posts` / `list_series` / `list_pages` / `get_page` / `get_site_info` / `unknown`；`outcome`: `ok` / `tool_error` / `invalid_arguments` / `unknown_tool` / `error` |
 
 Grafana 面板 `infra/grafana/xblog-dashboard.json` 新增 Agent surface request rate、p95
 latency 与 MCP tool calls 三块；PromQL 示例：
@@ -82,6 +83,6 @@ sum(rate(xblog_agent_mcp_tool_calls_total[5m])) by (tool, outcome)
 ## 验证
 
 - 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、文章与页面 Markdown 可见性/
-  条件请求/重定向头、MCP 初始化、工具列表、搜索/读取/分页列表/系列/页面工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
+  条件请求/重定向头、MCP 初始化、工具列表、搜索/读取/分页列表/系列/页面/站点信息工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
 - 前端：`tests/server/agent-surface.spec.ts` 覆盖 `llms.txt`、`/mcp`、
   `/posts/{slug}.md` 与 `/pages/{slug}.md` 代理的 URL、请求头转发、错误状态与 304。

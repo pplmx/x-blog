@@ -16,12 +16,12 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, observability, shared_cache
 from app.conditional import conditional_response
-from app.config import ContentLanguage, settings
+from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
 from app.repositories import series as series_repository
@@ -184,7 +184,8 @@ def _render_llms_txt(
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
             "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
-            "`list_series`, `list_pages`, `get_page`. All content is public and read-only.",
+            "`list_series`, `list_pages`, `get_page`, `get_site_info`. All content is "
+            "public and read-only.",
             "",
         ]
     )
@@ -370,6 +371,10 @@ class ListPagesArgs(BaseModel):
     language: ContentLanguage | None = None
 
 
+class GetSiteInfoArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_posts",
@@ -463,6 +468,18 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "slug": {"type": "string", "minLength": 1, "maxLength": 200},
             },
+        },
+    },
+    {
+        "name": "get_site_info",
+        "description": (
+            "Get site title/description, public content counts, feed URLs, Markdown "
+            "URL templates, and llms.txt/MCP endpoints."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
         },
     },
 ]
@@ -618,6 +635,47 @@ async def _tool_get_page(db: AsyncSession, args: GetPageArgs) -> dict[str, Any]:
     return _mcp_text_result("\n".join(header))
 
 
+async def _tool_get_site_info(db: AsyncSession, _args: GetSiteInfoArgs) -> dict[str, Any]:
+    await posts_service.maybe_notify_due_scheduled_posts(db)
+    _, total_posts = await posts_service.get_posts(
+        db,
+        skip=0,
+        limit=1,
+        published=True,
+        pinned_first=False,
+    )
+    total_pages = int(
+        (await db.execute(select(func.count(models.Page.id)).where(models.Page.published.is_(True)))).scalar() or 0
+    )
+    total_series = len(await series_repository.list_series(db))
+    site_url = _site_url()
+    payload = {
+        "title": settings.site_title or "X-Blog",
+        "description": _one_line(settings.site_description),
+        "site_url": site_url,
+        "languages": list(SUPPORTED_CONTENT_LANGUAGES),
+        "counts": {
+            "published_posts": int(total_posts),
+            "published_pages": total_pages,
+            "series": total_series,
+        },
+        "feeds": {
+            "rss": f"{site_url}/rss/feed.xml",
+            "atom": f"{site_url}/rss/atom.xml",
+            "json": f"{site_url}/rss/feed.json",
+            "discussion_json": f"{site_url}/rss/comments.json",
+            "sitemap": f"{site_url}/sitemap.xml",
+        },
+        "endpoints": {
+            "llms_txt": f"{site_url}/llms.txt",
+            "mcp": f"{site_url}/mcp",
+            "post_markdown": f"{site_url}/posts/{{slug}}.md",
+            "page_markdown": f"{site_url}/pages/{{slug}}.md",
+        },
+    }
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
 async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[str, Any] | None, str | None]:
     try:
         if name == "search_posts":
@@ -644,6 +702,9 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "get_page":
             parsed = cast(GetPageArgs, await _validate_tool_args(GetPageArgs, arguments))
             return await _tool_get_page(db, parsed), None
+        if name == "get_site_info":
+            parsed = cast(GetSiteInfoArgs, await _validate_tool_args(GetSiteInfoArgs, arguments))
+            return await _tool_get_site_info(db, parsed), None
     except (ValueError, ValidationError) as exc:
         return None, f"Invalid arguments for {name}: {exc}"
     return None, f"Unknown tool: {name}"
@@ -674,10 +735,11 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "x-blog", "version": "0.5.1"},
                 "instructions": (
-                    "Public read-only access to X-Blog. Use list_posts or search_posts "
-                    "to discover posts, get_post for the Markdown body, list_pages and "
-                    "get_page for published static pages, and get_post_manifest for "
-                    "signed publication manifests; all content is published, public content."
+                    "Public read-only access to X-Blog. Use get_site_info for site "
+                    "metadata and endpoints, list_posts or search_posts to discover posts, "
+                    "get_post for the Markdown body, list_pages and get_page for published "
+                    "static pages, and get_post_manifest for signed publication manifests; "
+                    "all content is published, public content."
                 ),
             },
         )

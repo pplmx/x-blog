@@ -84,6 +84,7 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "`get_post_manifest`" in body
     assert "`list_pages`" in body
     assert "`get_page`" in body
+    assert "`get_site_info`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
     assert "https://blog.example/pages/{slug}.md" in body
@@ -215,6 +216,7 @@ async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db
     )
     before_list_pages = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "list_pages", "outcome": "ok"})
     before_get_page = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_page", "outcome": "ok"})
+    before_site_info = _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_site_info", "outcome": "ok"})
     await _mcp(
         client,
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "list_pages", "arguments": {}}},
@@ -228,7 +230,14 @@ async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db
             "params": {"name": "get_page", "arguments": {"slug": "metrics-page"}},
         },
     )
+    await _mcp(
+        client,
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "get_site_info", "arguments": {}}},
+    )
     assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "search_posts", "outcome": "ok"}) == before_search + 1
+    assert (
+        _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_site_info", "outcome": "ok"}) == before_site_info + 1
+    )
     assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "list_pages", "outcome": "ok"}) == before_list_pages + 1
     assert _sample("xblog_agent_mcp_tool_calls_total", {"tool": "get_page", "outcome": "ok"}) == before_get_page + 1
     assert (
@@ -250,6 +259,8 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     from app.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
+    monkeypatch.setattr(settings, "site_title", "Agent Blog")
+    monkeypatch.setattr(settings, "site_description", "Agent notes")
     monkeypatch.setattr(settings, "publication_manifest_enabled", False)
     await _add_post(
         db_session,
@@ -314,6 +325,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         "list_series",
         "list_pages",
         "get_page",
+        "get_site_info",
     }
 
     search = await _mcp(
@@ -417,11 +429,42 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     )
     assert hidden_page.json()["result"]["isError"] is True
 
-    manifest_disabled = await _mcp(
+    site_info = await _mcp(
         client,
         {
             "jsonrpc": "2.0",
             "id": 11,
+            "method": "tools/call",
+            "params": {"name": "get_site_info", "arguments": {}},
+        },
+    )
+    site_info_result = site_info.json()["result"]
+    assert site_info_result["isError"] is False
+    info = json.loads(site_info_result["content"][0]["text"])
+    assert info["title"] == "Agent Blog"
+    assert info["description"] == "Agent notes"
+    assert info["site_url"] == "https://blog.example"
+    assert info["languages"] == ["zh", "en"]
+    assert info["counts"] == {"published_posts": 1, "published_pages": 2, "series": 1}
+    assert info["feeds"] == {
+        "rss": "https://blog.example/rss/feed.xml",
+        "atom": "https://blog.example/rss/atom.xml",
+        "json": "https://blog.example/rss/feed.json",
+        "discussion_json": "https://blog.example/rss/comments.json",
+        "sitemap": "https://blog.example/sitemap.xml",
+    }
+    assert info["endpoints"] == {
+        "llms_txt": "https://blog.example/llms.txt",
+        "mcp": "https://blog.example/mcp",
+        "post_markdown": "https://blog.example/posts/{slug}.md",
+        "page_markdown": "https://blog.example/pages/{slug}.md",
+    }
+
+    manifest_disabled = await _mcp(
+        client,
+        {
+            "jsonrpc": "2.0",
+            "id": 12,
             "method": "tools/call",
             "params": {"name": "get_post_manifest", "arguments": {"slug": "agent-post"}},
         },
