@@ -27,6 +27,11 @@
 		"refreshing": "Refresh copy",
 		"saving": "Saving…",
 		"remove": "Remove offline copy",
-		"saveFailed": "Could not save offline. Check your connection and try again."
+		"saveFailed": "Could not save offline. Check your connection and try again.",
+		"searchLabel": "Search offline articles",
+		"searchPlaceholder": "Search offline articles by title or slug…",
+		"searchCount": "Showing {shown} of {total}",
+		"searchEmpty": "No offline articles match your search.",
+		"clearSearch": "Clear search"
 	}
 }

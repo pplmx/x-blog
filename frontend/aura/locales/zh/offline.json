@@ -27,6 +27,11 @@
 		"refreshing": "刷新离线副本",
 		"saving": "保存中…",
 		"remove": "移除离线副本",
-		"saveFailed": "离线保存失败，请检查网络后重试。"
+		"saveFailed": "离线保存失败，请检查网络后重试。",
+		"searchLabel": "搜索离线文章",
+		"searchPlaceholder": "按标题或 slug 搜索离线文章…",
+		"searchCount": "匹配 {shown} / 共 {total} 篇",
+		"searchEmpty": "没有匹配的离线文章。",
+		"clearSearch": "清除搜索"
 	}
 }

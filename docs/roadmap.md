@@ -96,7 +96,7 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
   不改稿），详见 [`translations.md`](translations.md)。内容分发补上 JSON Feed 1.1 端点
   `/rss/feed.json`（支持分类/标签/语言范围、摘要/全文模式、ETag/304 与 Nuxt 代理，并输出
   全局与语言范围的 feed 自动发现链接）；页脚补上仅在捕获到 `beforeinstallprompt` 时显示的
-  安装应用入口；只读 MCP 增加 `list_posts` 分页浏览工具并在
+  安装应用入口；`/offline` 增加离线文章标题/slug 客户端筛选与匹配计数；只读 MCP 增加 `list_posts` 分页浏览工具并在
   `/llms.txt` 资源列表加入 JSON Feed 并补上讨论流 JSON Feed `/rss/comments.json`（与 RSS/Atom
   讨论订阅一致，保持审核/可见性/语言与条件请求契约）；AI 端点新增可选共享 UTC 自然日请求上限
   `AI_DAILY_REQUEST_LIMIT`（Valkey 跨 worker 计数 + 本地回退，0 为不限）。新增默认关闭的

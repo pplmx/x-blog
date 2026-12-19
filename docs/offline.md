@@ -30,6 +30,9 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
   reject with `Unreachable and not cached`.
 - Explicit offline saves only accept `/posts/...` paths (validated again in the
   service worker on every message).
+- `/offline` filters the saved library client-side by title or slug (case-
+  insensitive, trimmed), shows the matched/total count while searching, and
+  offers a clear action when nothing matches; no server or cache changes.
 - `/offline` shows the runtime cache entry count separately and offers
   **清理临时缓存 / Clear temporary cache** while `xblog-offline-v1` has entries.
   Clearing deletes only that runtime cache through `CacheStorage.delete`; the

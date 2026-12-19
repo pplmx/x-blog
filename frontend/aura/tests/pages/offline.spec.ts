@@ -259,6 +259,47 @@ describe("/offline page", () => {
 		wrapper.unmount();
 	});
 
+	it("filters saved offline posts by title or slug and clears an empty search", async () => {
+		seedPosts([
+			{ slug: "vue-guide", title: "Vue Guide" },
+			{ slug: "rust-guide", title: "Rust Guide" },
+			{ slug: "nuxt-notes", title: "Nuxt Notes" },
+		]);
+		installCaches(new Set(["/posts/vue-guide", "/posts/rust-guide", "/posts/nuxt-notes"]));
+		installServiceWorker(() => {});
+		const wrapper = mount(OfflinePage, { global: { stubs } });
+		await flushPromises();
+		const input = wrapper.find('[data-testid="offline-search"]');
+		expect(input.exists()).toBe(true);
+		await input.setValue("  RUST  ");
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(1);
+		expect(wrapper.find('[data-testid="offline-card"]').text()).toContain("Rust Guide");
+		expect(wrapper.find('[data-testid="offline-search-count"]').text()).toContain(
+			"匹配 1 / 共 3 篇",
+		);
+
+		await input.setValue("Nuxt");
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(1);
+		expect(wrapper.find('[data-testid="offline-card"]').text()).toContain("Nuxt Notes");
+
+		await input.setValue("nuxt-notes");
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(1);
+		expect(wrapper.find('[data-testid="offline-card"]').text()).toContain("Nuxt Notes");
+
+		await input.setValue("does-not-exist");
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(0);
+		expect(wrapper.find('[data-testid="offline-search-empty"]').exists()).toBe(true);
+		expect(wrapper.find('[data-testid="offline-search-count"]').text()).toContain(
+			"匹配 0 / 共 3 篇",
+		);
+		await wrapper.find('[data-testid="offline-search-clear"]').trigger("click");
+		await flushPromises();
+		expect((input.element as HTMLInputElement).value).toBe("");
+		expect(wrapper.findAll('[data-testid="offline-card"]')).toHaveLength(3);
+		expect(wrapper.find('[data-testid="offline-search-count"]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+
 	it("shows the unsupported notice and disables save actions without SW/cache support", async () => {
 		seedPosts([{ slug: "hello", title: "Hello" }]);
 		installCaches(new Set(["/posts/hello"]));
