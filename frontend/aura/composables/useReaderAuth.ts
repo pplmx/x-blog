@@ -162,13 +162,18 @@ export function useReaderAuth() {
 	};
 
 	/** Sign in with a discoverable passkey (no email or password) and store the session. */
-	const loginWithPasskey = async (): Promise<ReaderLoginResponse> => {
+	const loginWithPasskey = async (
+		requestOptions: { mediation?: CredentialMediationRequirement; signal?: AbortSignal } = {},
+	): Promise<ReaderLoginResponse> => {
 		const { beginReaderPasskeyLogin, verifyReaderPasskeyLogin } =
 			await import("~~/api/reader/passkeys");
 		const { getPasskeyAssertion } = await import("~~/composables/usePasskeys");
 		try {
 			const { challenge_id, options } = await beginReaderPasskeyLogin();
-			const credential = await getPasskeyAssertion(options);
+			const credential =
+				requestOptions.mediation || requestOptions.signal
+					? await getPasskeyAssertion(options, requestOptions)
+					: await getPasskeyAssertion(options);
 			const session = await verifyReaderPasskeyLogin(challenge_id, credential);
 			if (!session.access_token) {
 				throw new Error("Login failed");

@@ -11,6 +11,7 @@ const loginWithPasskeyMock = vi.fn();
 const registerMock = vi.fn();
 const isAuthenticated = ref(false);
 const passkeysSupportedMock = vi.fn(() => false);
+const conditionalSupportedMock = vi.fn(() => Promise.resolve(false));
 
 vi.mock("~~/composables/useReaderAuth", () => ({
 	useReaderAuth: () => ({
@@ -25,6 +26,7 @@ vi.mock("~~/composables/useReaderAuth", () => ({
 }));
 vi.mock("~~/composables/usePasskeys", () => ({
 	passkeysSupported: () => passkeysSupportedMock(),
+	isConditionalPasskeySupported: () => conditionalSupportedMock(),
 	isPasskeyCancellation: (error: unknown) =>
 		error instanceof Error &&
 		(error.name === "NotAllowedError" || error.message === "PASSKEY_CANCELLED"),
@@ -473,6 +475,75 @@ describe("passwordless reader passkey sign-in", () => {
 		expect(registerMode.find('[data-testid="reader-passkey-signin"]').exists()).toBe(true);
 		await registerMode.findAll("button")[1].trigger("click");
 		expect(registerMode.find('[data-testid="reader-passkey-signin"]').exists()).toBe(false);
+		vi.unstubAllGlobals();
+	});
+});
+
+describe("conditional reader passkey autofill", () => {
+	const signedIn = {
+		access_token: "conditional-token",
+		token_type: "bearer",
+		reader: { id: 1, email: "r@example.com", display_name: null, created_at: null },
+	};
+
+	it("starts conditional autofill on mount, updates autocomplete, and signs in", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		conditionalSupportedMock.mockReset().mockResolvedValue(true);
+		loginWithPasskeyMock.mockReset().mockResolvedValue(signedIn);
+		vi.stubGlobal("useBookmarkSync", () => ({ mergeLocalToCloud: vi.fn(() => Promise.resolve()) }));
+		const navMock = vi.fn();
+		vi.stubGlobal("navigateTo", navMock);
+
+		const wrapper = mountLogin();
+		await flushPromises();
+		await vi.waitFor(() =>
+			expect(loginWithPasskeyMock).toHaveBeenCalledWith(
+				expect.objectContaining({ mediation: "conditional" }),
+			),
+		);
+		const request = loginWithPasskeyMock.mock.calls[0]?.[0] as { signal?: AbortSignal } | undefined;
+		expect(request?.signal).toBeInstanceOf(AbortSignal);
+		expect(wrapper.find('input[type="email"]').attributes("autocomplete")).toBe("email webauthn");
+		await vi.waitFor(() => expect(navMock).toHaveBeenCalledWith("/bookmarks", { replace: true }));
+		vi.unstubAllGlobals();
+	});
+
+	it("aborts the pending conditional request when switching to register", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		conditionalSupportedMock.mockReset().mockResolvedValue(true);
+		const pending = Promise.withResolvers<typeof signedIn>();
+		loginWithPasskeyMock.mockReset().mockImplementation((options?: { signal?: AbortSignal }) => {
+			if (options?.signal) {
+				options.signal.addEventListener("abort", () =>
+					pending.reject(new DOMException("aborted", "AbortError")),
+				);
+				return pending.promise;
+			}
+			return Promise.resolve(signedIn);
+		});
+		const wrapper = mountLogin();
+		await flushPromises();
+		await vi.waitFor(() => expect(loginWithPasskeyMock).toHaveBeenCalled());
+		const request = loginWithPasskeyMock.mock.calls[0]?.[0] as { signal?: AbortSignal } | undefined;
+		expect(request?.signal?.aborted).toBe(false);
+		await wrapper.findAll("button")[1].trigger("click");
+		await flushPromises();
+		expect(request?.signal?.aborted).toBe(true);
+		expect(wrapper.find('input[type="email"]').attributes("autocomplete")).toBe("email");
+		vi.unstubAllGlobals();
+	});
+
+	it("keeps conditional autofill failures silent", async () => {
+		vi.stubGlobal("useRoute", () => ({ query: {} }));
+		passkeysSupportedMock.mockReturnValue(true);
+		conditionalSupportedMock.mockReset().mockResolvedValue(true);
+		loginWithPasskeyMock.mockReset().mockRejectedValue(new DOMException("aborted", "AbortError"));
+		const wrapper = mountLogin();
+		await flushPromises();
+		await vi.waitFor(() => expect(loginWithPasskeyMock).toHaveBeenCalled());
+		expect(wrapper.find('[role="alert"]').exists()).toBe(false);
 		vi.unstubAllGlobals();
 	});
 });

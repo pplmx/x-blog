@@ -1,8 +1,9 @@
 # Passkeys（WebAuthn）
 
 管理员和读者都可以使用 Passkey 免密登录；读者还可以注册 Passkey 作为 TOTP 之外的第二
-因素（仍先验证密码）。两类账号的凭据与 challenge 表隔离，密码 + TOTP / 恢复码仍是管理员
-的回退路径，读者的密码 + TOTP / Passkey 第二因素也保持不变。实现位置：
+因素（仍先验证密码）。两个登录页在浏览器支持 WebAuthn Conditional UI 时还会通过输入框
+自动填充（passkey autofill）提供免密凭据建议。两类账号的凭据与 challenge 表隔离，密码 +
+TOTP / 恢复码仍是管理员的回退路径，读者的密码 + TOTP / Passkey 第二因素也保持不变。实现位置：
 `app/services/passkeys.py`、`app/routers/admin_passkeys.py`、
 `app/routers/reader_passkeys.py`、`frontend/aura/composables/usePasskeys.ts`、
 `frontend/aura/composables/useReaderPasskeys.ts`。
@@ -17,6 +18,12 @@
   `navigator.credentials.get()` → `POST /api/admin/passkeys/login/verify`。
   验证成功后签发与密码登录相同的 admin JWT；启用 2FA 的账号用 Passkey 登录时
   Passkey 的用户验证 + 私钥持有即构成多因素认证。
+- **条件自动填充（Conditional UI）**：登录页挂载时检测
+  `PublicKeyCredential.isConditionalMediationAvailable()`；支持时把用户名输入框设为
+  `autocomplete="username webauthn"`，以 `mediation: "conditional"` 和 `AbortSignal`
+  调用同一套 `/api/admin/passkeys/login/options` + `navigator.credentials.get()`。
+  从自动填充选择 Passkey 后直接走 `/verify` 并完成登录；选择前取消/失败保持静默。点击
+  显式 Passkey 按钮、提交密码或组件卸载会 abort 挂起的 conditional 请求。
 - **管理**：`GET /api/admin/passkeys` 只列出当前管理员的凭据；`DELETE
   /api/admin/passkeys/{id}` 只能删除自己的凭据；注册和删除写入审计日志
   （`admin_passkey.register` / `admin_passkey.delete`）。
@@ -39,6 +46,13 @@
   该断言也直接完成登录：用户验证（PIN/生物识别）+ 私钥持有本身满足多因素要求，
   不会返回 `mfa_token`。前端在登录页的“登录”标签且浏览器支持 WebAuthn 时显示
   “使用 Passkey 登录”按钮，注册模式下不显示。
+- **条件自动填充（Conditional UI）**：登录页挂载时检测
+  `PublicKeyCredential.isConditionalMediationAvailable()`；支持时在“登录”标签把邮箱
+  输入框的 `autocomplete` 升级为 `email webauthn`（注册标签恢复为 `email`），并通过
+  同一套 `POST /api/reader/login/passkey/options` + `navigator.credentials.get({
+  mediation: "conditional", signal })` 请求可发现凭据。用户从自动填充选择 Passkey 后
+  直接验证并完成登录；未选择、取消或选择前失败保持静默。切换注册标签、提交密码、点击
+  显式 Passkey 按钮或组件卸载都会 abort 挂起的 conditional 请求。
 - **密码 + Passkey 第二因素登录**：`POST /api/reader/login` 在读者启用了 TOTP 或至少
   注册了一个 Passkey 时返回 `two_factor_required=true` 与短时效 `mfa_token`，并附带
   `totp_available` / `passkey_available` 告知前端可用方式：
@@ -66,6 +80,9 @@
   跨账号凭据无法通过验证；免密登录用 `credential_id` 解析唯一所有者并只在
   `authenticate` 用途的 challenge 上接受，和 `login_2fa` challenge 互不通用，所有验证
   失败返回同一个 401（停用账号除外）。
+- Conditional UI 只是浏览器自动填充入口，仍走同一套可发现凭据断言、challenge 消费与
+  RP/Origin/UV 校验；`AbortSignal` 只取消本地挂起的浏览器请求，不会放宽或复用服务器
+  challenge，也不会暴露额外账号信息。
 - 凭据表按管理员 `user_id` / 读者 `reader_id` 隔离；删除账号会同步清除对应凭据与
   challenge。
 - 管理端登录接口使用 `RATE_LIMIT_AUTH`，注册/删除使用 `RATE_LIMIT_WRITE`；读者
@@ -94,6 +111,7 @@ WEBAUTHN_RP_NAME=X-Blog  # 可选，默认 SITE_TITLE
   `tests/composables/useReaderPasskeys.spec.ts`、`tests/composables/useReaderAuth.spec.ts`、
   `tests/api/reader/passkeys.spec.ts`、`tests/admin/passkey-login.spec.ts`、
   `tests/admin/security.spec.ts`、`tests/pages/login.spec.ts`、
-  `tests/pages/account.spec.ts`。
+  `tests/pages/account.spec.ts`；其中覆盖 conditional mediation 能力检测、
+  `mediation`/`signal` 透传、输入框 autocomplete、取消/静默失败与显式操作 abort。
 - E2E：`e2e/passkeys.spec.ts` 覆盖管理员 Passkey 注册 + 免密登录，以及读者 Passkey
   注册 + 免密登录 + 密码后的 Passkey 第二因素登录。

@@ -137,6 +137,22 @@ export function passkeysSupported(): boolean {
 	);
 }
 
+interface ConditionalCapablePublicKeyCredential {
+	isConditionalMediationAvailable?: () => Promise<boolean>;
+}
+
+/** Feature-detect WebAuthn conditional mediation (passkey autofill) safely. */
+export async function isConditionalPasskeySupported(): Promise<boolean> {
+	if (!passkeysSupported()) return false;
+	const ctor = window.PublicKeyCredential as unknown as ConditionalCapablePublicKeyCredential;
+	if (typeof ctor.isConditionalMediationAvailable !== "function") return false;
+	try {
+		return await ctor.isConditionalMediationAvailable();
+	} catch {
+		return false;
+	}
+}
+
 export function isPasskeyCancellation(error: unknown): boolean {
 	if (!(error instanceof Error)) return false;
 	return (
@@ -156,12 +172,21 @@ export async function createPasskeyCredential(
 	return serializeAttestationCredential(credential as PublicKeyCredential);
 }
 
+export interface PasskeyAssertionRequestOptions {
+	mediation?: CredentialMediationRequirement;
+	signal?: AbortSignal;
+}
+
 export async function getPasskeyAssertion(
 	options: Record<string, unknown>,
+	requestOptions: PasskeyAssertionRequestOptions = {},
 ): Promise<Record<string, unknown>> {
-	const assertion = await navigator.credentials.get({
+	const credentialRequest: CredentialRequestOptions & { signal?: AbortSignal } = {
 		publicKey: buildRequestOptions(options),
-	});
+	};
+	if (requestOptions.mediation) credentialRequest.mediation = requestOptions.mediation;
+	if (requestOptions.signal) credentialRequest.signal = requestOptions.signal;
+	const assertion = await navigator.credentials.get(credentialRequest);
 	if (!assertion) throw new Error("PASSKEY_CANCELLED");
 	return serializeAssertionCredential(assertion as PublicKeyCredential);
 }
@@ -173,9 +198,14 @@ export async function registerAdminPasskey(name: string): Promise<AdminPasskey> 
 	return verifyAdminPasskeyRegistration(challenge_id, name, credential);
 }
 
-export async function loginWithPasskey(): Promise<PasskeyLoginResult> {
+export async function loginWithPasskey(
+	requestOptions: PasskeyAssertionRequestOptions = {},
+): Promise<PasskeyLoginResult> {
 	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
 	const { challenge_id, options } = await beginAdminPasskeyLogin();
-	const assertion = await getPasskeyAssertion(options);
+	const assertion =
+		requestOptions.mediation || requestOptions.signal
+			? await getPasskeyAssertion(options, requestOptions)
+			: await getPasskeyAssertion(options);
 	return verifyAdminPasskeyLogin(challenge_id, assertion);
 }

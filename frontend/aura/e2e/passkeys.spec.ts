@@ -1,4 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function disableConditionalMediation(page: Page) {
+	await page.addInitScript(() => {
+		const pkc = (
+			window as unknown as {
+				PublicKeyCredential?: { isConditionalMediationAvailable?: () => Promise<boolean> };
+			}
+		).PublicKeyCredential;
+		if (pkc && typeof pkc.isConditionalMediationAvailable === "function") {
+			Object.defineProperty(pkc, "isConditionalMediationAvailable", {
+				value: () => Promise.resolve(false),
+				configurable: true,
+			});
+		}
+	});
+}
 
 test.describe("Admin passkeys", () => {
 	test("registers a passkey and signs in without a password", async ({ page, context }) => {
@@ -32,6 +48,7 @@ test.describe("Admin passkeys", () => {
 		await expect(page.getByText(name)).toBeVisible();
 
 		await page.evaluate(() => localStorage.removeItem("admin_token"));
+		await disableConditionalMediation(page);
 		await page.goto("/admin/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		const passkeyButton = page.getByTestId("passkey-login");
@@ -91,9 +108,22 @@ test.describe("Admin passkeys", () => {
 		});
 		await page.goto("/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
-		const signInButton = page.getByTestId("reader-passkey-signin");
-		await expect(signInButton).toBeVisible({ timeout: 10000 });
-		await signInButton.click();
+		// With conditional mediation available and the virtual authenticator
+		// auto-confirming, the login page's autofill request signs in before any
+		// click (the explicit button is covered with conditional disabled below).
+		await page.waitForURL("**/bookmarks", { timeout: 15000 });
+		expect(await page.evaluate(() => localStorage.getItem("reader_token"))).toBeTruthy();
+
+		await page.evaluate(() => {
+			localStorage.removeItem("reader_token");
+			localStorage.removeItem("reader_profile");
+		});
+		await disableConditionalMediation(page);
+		await page.goto("/login");
+		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
+		const explicitButton = page.getByTestId("reader-passkey-signin");
+		await expect(explicitButton).toBeVisible({ timeout: 10000 });
+		await explicitButton.click();
 		await page.waitForURL("**/bookmarks", { timeout: 15000 });
 		expect(await page.evaluate(() => localStorage.getItem("reader_token"))).toBeTruthy();
 

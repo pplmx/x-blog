@@ -4,11 +4,12 @@
   Uses useAdminAuth composable for token storage + navigation.
 -->
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { adminLogin2FA } from "~~/api/admin/auth";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
 import {
+	isConditionalPasskeySupported,
 	isPasskeyCancellation,
 	loginWithPasskey,
 	passkeysSupported,
@@ -30,9 +31,77 @@ const mfaToken = ref("");
 const twoFactorCode = ref("");
 const passkeyAvailable = ref(false);
 const passkeyPending = ref(false);
+const conditionalPasskeyAvailable = ref(false);
+let conditionalSupported = false;
+let conditionalAbort: AbortController | null = null;
+let conditionalRun = 0;
+let unmounted = false;
 
-onMounted(() => {
+function stopConditionalPasskey() {
+	conditionalRun += 1;
+	conditionalAbort?.abort();
+	conditionalAbort = null;
+}
+
+async function startConditionalPasskey() {
+	if (
+		!conditionalSupported ||
+		unmounted ||
+		twoFactorStep.value ||
+		isPending.value ||
+		passkeyPending.value
+	) {
+		return;
+	}
+	conditionalAbort?.abort();
+	const run = ++conditionalRun;
+	const abort = new AbortController();
+	conditionalAbort = abort;
+	let result: Awaited<ReturnType<typeof loginWithPasskey>>;
+	try {
+		result = await loginWithPasskey({ mediation: "conditional", signal: abort.signal });
+	} catch {
+		// Conditional autofill is opportunistic; explicit buttons show errors.
+		return;
+	} finally {
+		if (conditionalAbort === abort) conditionalAbort = null;
+	}
+	if (
+		unmounted ||
+		run !== conditionalRun ||
+		twoFactorStep.value ||
+		isPending.value ||
+		passkeyPending.value
+	) {
+		return;
+	}
+	if (!result.access_token) {
+		error.value = t("admin.login.errors.passkeyFailed");
+		return;
+	}
+	passkeyPending.value = true;
+	error.value = null;
+	try {
+		await completeLogin(result.access_token);
+	} finally {
+		passkeyPending.value = false;
+	}
+}
+
+onMounted(async () => {
 	passkeyAvailable.value = passkeysSupported();
+	if (!passkeyAvailable.value) return;
+	if (!(await isConditionalPasskeySupported())) return;
+	if (unmounted) return;
+	conditionalSupported = true;
+	conditionalPasskeyAvailable.value = true;
+	await nextTick();
+	startConditionalPasskey();
+});
+
+onBeforeUnmount(() => {
+	unmounted = true;
+	stopConditionalPasskey();
 });
 
 // Session-expired return landing: the transport's admin-401 handler
@@ -58,8 +127,9 @@ async function handleLogin() {
 	// (Enter then click, or a double fire before the disabled state paints)
 	// would otherwise issue two login requests — same re-entry guard the reader
 	// login carries (app/pages/login.vue, deep-dive finding).
-	if (isPending.value) return;
+	if (isPending.value || passkeyPending.value) return;
 	if (!(username.value && password.value)) return;
+	stopConditionalPasskey();
 
 	error.value = null;
 	isPending.value = true;
@@ -93,6 +163,7 @@ async function handleLogin() {
 
 async function handlePasskeyLogin() {
 	if (isPending.value || passkeyPending.value) return;
+	stopConditionalPasskey();
 	error.value = null;
 	passkeyPending.value = true;
 	try {
@@ -198,6 +269,7 @@ function cancelTwoFactor() {
 						id="admin-username"
 						v-model="username"
 						type="text"
+						:autocomplete="conditionalPasskeyAvailable ? 'username webauthn' : 'username'"
 						:placeholder="t('admin.login.usernamePlaceholder')"
 						required
 						class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"

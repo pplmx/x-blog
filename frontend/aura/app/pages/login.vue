@@ -1,9 +1,13 @@
 <!-- Reader login/register; credentials go to /api/reader/{login,register}, JWT stored by useReaderAuth. -->
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
-import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
+import {
+	isConditionalPasskeySupported,
+	isPasskeyCancellation,
+	passkeysSupported,
+} from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 
 const readerAuth = useReaderAuth();
@@ -42,9 +46,81 @@ const totpAvailable = ref(true);
 const passkeyAvailable = ref(false);
 const passkeyPending = ref(false);
 const passkeySigninAvailable = ref(false);
+const conditionalPasskeyAvailable = ref(false);
+let conditionalSupported = false;
+let conditionalAbort: AbortController | null = null;
+let conditionalRun = 0;
+let unmounted = false;
 
-onMounted(() => {
+function stopConditionalPasskey() {
+	conditionalRun += 1;
+	conditionalAbort?.abort();
+	conditionalAbort = null;
+}
+
+async function startConditionalPasskey() {
+	if (
+		!conditionalSupported ||
+		unmounted ||
+		mode.value !== "login" ||
+		twoFactorStep.value ||
+		isPending.value ||
+		passkeyPending.value
+	) {
+		return;
+	}
+	conditionalAbort?.abort();
+	const run = ++conditionalRun;
+	const abort = new AbortController();
+	conditionalAbort = abort;
+	let signedIn = false;
+	try {
+		await readerAuth.loginWithPasskey({ mediation: "conditional", signal: abort.signal });
+		signedIn = true;
+	} catch {
+		// Conditional autofill is opportunistic: no credential chosen, browser
+		// cancellation, or a pre-selection error stays silent. The explicit
+		// button surfaces localized errors instead.
+		return;
+	} finally {
+		if (conditionalAbort === abort) conditionalAbort = null;
+	}
+	if (
+		!signedIn ||
+		unmounted ||
+		run !== conditionalRun ||
+		mode.value !== "login" ||
+		twoFactorStep.value ||
+		isPending.value ||
+		passkeyPending.value
+	) {
+		return;
+	}
+	passkeyPending.value = true;
+	error.value = null;
+	try {
+		await finishSignedIn();
+	} catch {
+		error.value = t("reader.login.errors.passkeyFailed");
+	} finally {
+		passkeyPending.value = false;
+	}
+}
+
+onMounted(async () => {
 	passkeySigninAvailable.value = passkeysSupported();
+	if (!passkeySigninAvailable.value) return;
+	if (!(await isConditionalPasskeySupported())) return;
+	if (unmounted) return;
+	conditionalSupported = true;
+	conditionalPasskeyAvailable.value = true;
+	await nextTick();
+	startConditionalPasskey();
+});
+
+onBeforeUnmount(() => {
+	unmounted = true;
+	stopConditionalPasskey();
 });
 
 /** Map 401 to localized credentials/2FA text; other errors fall back to backend envelope or generic message. */
@@ -72,10 +148,15 @@ function readerAuthErrorMessage(e: unknown): string {
 // aren't left wondering where the extra input appeared.
 const displayNameInput = ref<HTMLInputElement | null>(null);
 function setMode(next: "login" | "register") {
-	if (isPending.value || mode.value === next) return;
+	if (isPending.value || passkeyPending.value || mode.value === next) return;
+	if (mode.value === "login") stopConditionalPasskey();
 	mode.value = next;
 	nextTick(() => {
-		if (next === "register") displayNameInput.value?.focus();
+		if (next === "register") {
+			displayNameInput.value?.focus();
+		} else if (conditionalSupported) {
+			startConditionalPasskey();
+		}
 	});
 }
 
@@ -112,8 +193,9 @@ async function handleSubmit() {
 	// would otherwise issue two login/register requests — a duplicate register
 	// then fails with a server error the reader can't attribute. Same guard the
 	// mode toggle uses (deep-dive finding).
-	if (isPending.value) return;
+	if (isPending.value || passkeyPending.value) return;
 	if (!(email.value && password.value)) return;
+	stopConditionalPasskey();
 	error.value = null;
 	isPending.value = true;
 	try {
@@ -175,6 +257,7 @@ async function handlePasskey2fa() {
 
 async function handlePasskeySignin() {
 	if (isPending.value || passkeyPending.value) return;
+	stopConditionalPasskey();
 	error.value = null;
 	passkeyPending.value = true;
 	try {
@@ -299,7 +382,9 @@ function cancel2fa() {
 						id="reader-email"
 						v-model="email"
 						type="email"
-						autocomplete="email"
+						:autocomplete="
+							mode === 'register' || !conditionalPasskeyAvailable ? 'email' : 'email webauthn'
+						"
 						:placeholder="t('reader.login.emailPlaceholder')"
 						required
 						class="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
@@ -352,7 +437,7 @@ function cancel2fa() {
 
 				<button
 					type="submit"
-					:disabled="isPending || !email || !password"
+					:disabled="isPending || passkeyPending || !email || !password"
 					class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
 				>
 					<span v-if="isPending" class="flex items-center justify-center gap-2">

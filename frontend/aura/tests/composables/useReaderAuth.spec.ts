@@ -220,6 +220,24 @@ describe("useReaderAuth", () => {
 		await expect(loginWithPasskey()).rejects.toMatchObject({ name: "NotAllowedError" });
 	});
 
+	it("loginWithPasskey forwards conditional mediation and abort signal", async () => {
+		beginPasswordlessLoginMock.mockResolvedValue({
+			challenge_id: "challenge-conditional",
+			options: { challenge: "AQID", rpId: "example.test" },
+		});
+		getPasskeyAssertionMock.mockResolvedValue({ id: "cred-conditional" });
+		verifyPasswordlessLoginMock.mockResolvedValue(session);
+		const controller = new AbortController();
+		const { loginWithPasskey } = useReaderAuth();
+
+		await loginWithPasskey({ mediation: "conditional", signal: controller.signal });
+
+		expect(getPasskeyAssertionMock).toHaveBeenCalledWith(
+			{ challenge: "AQID", rpId: "example.test" },
+			{ mediation: "conditional", signal: controller.signal },
+		);
+	});
+
 	it("loginWithPasskey preserves API status codes", async () => {
 		beginPasswordlessLoginMock.mockResolvedValue({ challenge_id: "c", options: {} });
 		getPasskeyAssertionMock.mockResolvedValue({ id: "cred" });

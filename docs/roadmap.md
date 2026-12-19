@@ -63,8 +63,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 ## 进展记录（2026-12-18）
 
 - **阶段一**：Agent 指标与两套真实 MCP 客户端验证完成（[`agent-surface.md`](agent-surface.md)）；
-  读者 Passkeys 已落地并补上可发现凭据免密登录（保留密码 + TOTP / Passkey 第二因素回退，
-  详见 [`passkeys.md`](passkeys.md)）；导航 Speculation Rules / View Transitions 实验实测对 NuxtLink
+ 读者 Passkeys 已落地并补上可发现凭据免密登录与 WebAuthn conditional UI 自动填充（保留
+ 密码 + TOTP / Passkey 第二因素回退，详见 [`passkeys.md`](passkeys.md)）；导航 Speculation Rules / View Transitions 实验实测对 NuxtLink
   SPA 导航无收益，已按止损移除并记录于 [`experiments.md`](experiments.md)；实验开关约定、
   本地预览路径与 `.github/pull_request_template.md` 已补齐。
 - **阶段二**：运行时对照、组件岛屿试点、Webmention 模块与双语混合检索可行性评估均已

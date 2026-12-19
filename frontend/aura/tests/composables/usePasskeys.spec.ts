@@ -23,6 +23,8 @@ import {
 	buildCreationOptions,
 	buildRequestOptions,
 	bytesToBase64url,
+	getPasskeyAssertion,
+	isConditionalPasskeySupported,
 	isPasskeyCancellation,
 	loginWithPasskey,
 	passkeysSupported,
@@ -216,5 +218,79 @@ describe("passkey helpers", () => {
 		vi.stubGlobal("PublicKeyCredential", undefined);
 		expect(passkeysSupported()).toBe(false);
 		await expect(registerAdminPasskey("Laptop")).rejects.toThrow("PASSKEYS_UNSUPPORTED");
+	});
+
+	it("detects conditional mediation support safely", async () => {
+		vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+		Object.defineProperty(navigator, "credentials", {
+			value: { create: vi.fn(), get: vi.fn() },
+			configurable: true,
+		});
+		expect(await isConditionalPasskeySupported()).toBe(false);
+
+		const capable = Object.assign(function PublicKeyCredential() {}, {
+			isConditionalMediationAvailable: vi.fn().mockResolvedValue(true),
+		});
+		vi.stubGlobal("PublicKeyCredential", capable);
+		expect(await isConditionalPasskeySupported()).toBe(true);
+
+		capable.isConditionalMediationAvailable.mockRejectedValue(new Error("unavailable"));
+		expect(await isConditionalPasskeySupported()).toBe(false);
+	});
+
+	it("forwards conditional mediation and abort signal to credentials.get", async () => {
+		vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+		const get = vi.fn().mockResolvedValue(
+			descriptor({
+				rawId: bytes(4, 5),
+				response: {
+					authenticatorData: bytes(1),
+					clientDataJSON: bytes(2),
+					signature: bytes(3),
+				},
+			}),
+		);
+		Object.defineProperty(navigator, "credentials", {
+			value: { create: vi.fn(), get },
+			configurable: true,
+		});
+		const controller = new AbortController();
+		const assertion = await getPasskeyAssertion(
+			{ challenge: "AQID", rpId: "example.test", userVerification: "required" },
+			{ mediation: "conditional", signal: controller.signal },
+		);
+		expect(assertion).toMatchObject({ id: "cred-id", rawId: "BAU" });
+		expect(get).toHaveBeenCalledWith(
+			expect.objectContaining({ mediation: "conditional", signal: controller.signal }),
+		);
+		expect(get.mock.calls[0]?.[0]).toHaveProperty("publicKey.challenge");
+	});
+
+	it("passes conditional login options through loginWithPasskey", async () => {
+		vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+		const get = vi.fn().mockResolvedValue(
+			descriptor({
+				rawId: bytes(4, 5),
+				response: {
+					authenticatorData: bytes(1),
+					clientDataJSON: bytes(2),
+					signature: bytes(3),
+				},
+			}),
+		);
+		Object.defineProperty(navigator, "credentials", {
+			value: { create: vi.fn(), get },
+			configurable: true,
+		});
+		mockBeginLogin.mockResolvedValue({
+			challenge_id: "challenge-conditional",
+			options: { challenge: "AQID", rpId: "example.test", userVerification: "required" },
+		});
+		mockVerifyLogin.mockResolvedValue({ access_token: "jwt", token_type: "bearer" });
+		const controller = new AbortController();
+		await loginWithPasskey({ mediation: "conditional", signal: controller.signal });
+		expect(get).toHaveBeenCalledWith(
+			expect.objectContaining({ mediation: "conditional", signal: controller.signal }),
+		);
 	});
 });
