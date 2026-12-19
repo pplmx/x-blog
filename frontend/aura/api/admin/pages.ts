@@ -18,6 +18,14 @@ export type AdminPageRevisionSummary = Schema<"PageRevisionSummary">;
 
 export type AdminPageRevisionDiff = Schema<"PageRevisionDiff">;
 
+export type AdminPagePreviewLinkResponse = Schema<"PagePreviewLinkResponse">;
+
+export type AdminPagePreviewLinkSummary = Schema<"PagePreviewLinkSummary">;
+
+type AdminPagePreviewLinkList = Schema<"PagePreviewLinkListResponse">;
+
+type AdminPagePreviewLinkRevokeAll = Schema<"PagePreviewLinkRevokeAllResponse">;
+
 type AdminPageTranslationsResponse = Schema<"AdminPageTranslationsResponse">;
 
 export interface AdminPagesQuery {
@@ -91,6 +99,37 @@ export function diffAdminPageRevision(
 export function restoreAdminPageRevision(id: number, revisionId: number): Promise<AdminPageDetail> {
 	return command<AdminPageDetail>(`/api/admin/pages/${id}/revisions/${revisionId}/restore`, {
 		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Mint a read-only preview link for a draft page. */
+export function createAdminPagePreviewLink(id: number): Promise<AdminPagePreviewLinkResponse> {
+	return command<AdminPagePreviewLinkResponse>(`/api/admin/pages/${id}/preview-link`, {
+		method: "POST",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Active (unrevoked, unexpired) preview links for one page. */
+export function listAdminPagePreviewLinks(id: number): Promise<AdminPagePreviewLinkList> {
+	return command<AdminPagePreviewLinkList>(`/api/admin/pages/${id}/preview-links`, {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Revoke one page preview link scoped to its page. */
+export function revokeAdminPagePreviewLink(id: number, linkId: number): Promise<void> {
+	return command<void>(`/api/admin/pages/${id}/preview-links/${linkId}`, {
+		method: "DELETE",
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Revoke every outstanding preview link for one page. */
+export function revokeAllAdminPagePreviewLinks(id: number): Promise<AdminPagePreviewLinkRevokeAll> {
+	return command<AdminPagePreviewLinkRevokeAll>(`/api/admin/pages/${id}/preview-links`, {
+		method: "DELETE",
 		headers: adminAuthHeaders(),
 	});
 }

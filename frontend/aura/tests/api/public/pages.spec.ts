@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ref } from "vue";
 
-import { usePages } from "~~/api/public/pages.ts";
+import { usePages, usePreviewPage } from "~~/api/public/pages.ts";
 
 let queryCalls: Array<{ path: unknown; options: Record<string, unknown> }>;
 
@@ -28,6 +29,17 @@ describe("public pages", () => {
 
 		expect(queryCalls[0].path).toBe("/api/pages");
 		expect(queryCalls[0].options.baseURL).toBe("https://api.example.test");
+	});
+
+	it("builds an encoded page preview path and disables a blank token", () => {
+		const token = ref("abc/def");
+		usePreviewPage(() => token.value);
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/preview/pages/abc%2Fdef");
+		const enabled = queryCalls[0].options.enabled as { value: boolean };
+		expect(enabled.value).toBe(true);
+		token.value = "   ";
+		expect(enabled.value).toBe(false);
 	});
 
 	it("builds a reactive language-filtered URL when given a language", () => {

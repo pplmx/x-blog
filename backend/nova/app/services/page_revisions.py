@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.repositories.posts import record_slug_redirect
+from app.services import page_preview as page_preview_service
 from app.services import page_translations
 
 MAX_REVISIONS_PER_PAGE = 100
@@ -122,6 +123,8 @@ async def restore_page_revision(
             raise ValueError("Slug already in use")
 
     await snapshot_page_revision(db, page)
+    if bool(target.published) or target.slug != page.slug or target.language != page.language:
+        await page_preview_service.revoke_preview_links_for_page(db, page.id)
     if target.slug != page.slug:
         await record_slug_redirect(db, "page", page.slug, target.slug)
     page.title = target.title

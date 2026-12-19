@@ -1,7 +1,7 @@
 import { computed } from "vue";
 import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
-import { query, withQuery } from "../transport";
+import { type ApiQueryOptions, query, withQuery } from "../transport";
 
 type Getter<T> = () => T;
 
@@ -31,4 +31,15 @@ export function usePage(slug: string | Getter<string | null | undefined>) {
 			? () => `/api/pages/${encodeURIComponent(read() ?? "")}`
 			: `/api/pages/${encodeURIComponent(slug)}`;
 	return query<PagePublic>(path, { enabled: hasSlug });
+}
+
+/** Read-only preview of a draft static page through a purpose-scoped token. */
+export function usePreviewPage(
+	token: string | Getter<string>,
+	options: ApiQueryOptions<PagePublic> = {},
+) {
+	const read = () => (typeof token === "function" ? token() : token);
+	const path = () => `/api/preview/pages/${encodeURIComponent(read() ?? "")}`;
+	const hasToken = computed(() => String(read() ?? "").trim().length > 0);
+	return query<PagePublic>(path, { enabled: hasToken, ...options });
 }

@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	createAdminPagePreviewLink,
 	diffAdminPageRevision,
 	fetchAdminPageMarkdown,
 	fetchAdminPageRevisions,
 	importAdminPage,
+	listAdminPagePreviewLinks,
 	previewAdminPageImport,
 	restoreAdminPageRevision,
+	revokeAdminPagePreviewLink,
+	revokeAllAdminPagePreviewLinks,
 } from "~~/api/admin/pages";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
@@ -69,6 +73,35 @@ describe("admin pages API client", () => {
 		expect(fetchCalls[1].url).toBe("/api/admin/pages/5/revisions/9/diff");
 		expect(fetchCalls[1].options).toMatchObject({
 			query: { against_revision_id: 4 },
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+	});
+
+	it("manages page preview links", async () => {
+		await createAdminPagePreviewLink(5);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages/5/preview-link");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+
+		await listAdminPagePreviewLinks(5);
+		expect(fetchCalls[1].url).toBe("/api/admin/pages/5/preview-links");
+		expect(fetchCalls[1].options).toMatchObject({
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+
+		await revokeAdminPagePreviewLink(5, 9);
+		expect(fetchCalls[2].url).toBe("/api/admin/pages/5/preview-links/9");
+		expect(fetchCalls[2].options).toMatchObject({
+			method: "DELETE",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+
+		await revokeAllAdminPagePreviewLinks(5);
+		expect(fetchCalls[3].url).toBe("/api/admin/pages/5/preview-links");
+		expect(fetchCalls[3].options).toMatchObject({
+			method: "DELETE",
 			headers: { Authorization: "Bearer admin-jwt" },
 		});
 	});

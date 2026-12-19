@@ -1,11 +1,13 @@
 {
 	"preview": {
 		"seoTitle": "Post preview — X-Blog",
+		"pageSeoTitle": "Page preview — X-Blog",
 		"back": "Back to posts",
 		"badge": "Preview (not yet live)",
 		"loadFailed": "Couldn't load this post for preview",
 		"readOnlyBadge": "Read-only preview",
 		"readOnlyNote": "Private preview link — this post is not published yet. Do not share it.",
+		"pageReadOnlyNote": "Private preview link — this page is not published yet. Do not share it.",
 		"linkInvalid": "This preview link is invalid or has expired",
 		"backHome": "Back to home"
 	}

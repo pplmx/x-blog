@@ -413,6 +413,31 @@ class PageRevisionDiff(BaseModel):
     lines: list[PageRevisionDiffLine]
 
 
+class PagePreviewLinkResponse(BaseModel):
+    """Admin-issued share link for a draft static page preview."""
+
+    id: int
+    token: str
+    path: str
+    expires_at: datetime
+
+
+class PagePreviewLinkSummary(BaseModel):
+    """An active static-page preview link shown in the manager list."""
+
+    id: int
+    created_at: datetime
+    expires_at: datetime
+
+
+class PagePreviewLinkListResponse(BaseModel):
+    items: list[PagePreviewLinkSummary]
+
+
+class PagePreviewLinkRevokeAllResponse(BaseModel):
+    revoked: int
+
+
 class AdminPageTranslationsResponse(BaseModel):
     translation_group_key: str | None = None
     translations: list[AdminPageTranslationItem] = []

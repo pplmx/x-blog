@@ -12,12 +12,14 @@ import type {
 	AdminPageDetail,
 	AdminPageImportPreview,
 	AdminPageInput,
+	AdminPagePreviewLinkSummary,
 	AdminPageRevisionDiff,
 	AdminPageRevisionSummary,
 	AdminPageTranslationItem,
 } from "~~/api/admin/pages";
 import {
 	createAdminPage,
+	createAdminPagePreviewLink,
 	createPageTranslationDraft,
 	deleteAdminPage,
 	diffAdminPageRevision,
@@ -25,8 +27,11 @@ import {
 	fetchAdminPageRevisions,
 	importAdminPage,
 	linkPageTranslation,
+	listAdminPagePreviewLinks,
 	previewAdminPageImport,
 	restoreAdminPageRevision,
+	revokeAdminPagePreviewLink,
+	revokeAllAdminPagePreviewLinks,
 	unlinkPageTranslation,
 	updateAdminPage,
 	useAdminPages,
@@ -91,9 +96,21 @@ const revisionDiff = ref<AdminPageRevisionDiff | null>(null);
 const restoringId = ref<number | null>(null);
 let diffRequestSeq = 0;
 
+const previewLinks = ref<AdminPagePreviewLinkSummary[]>([]);
+const previewLinksLoading = ref(false);
+const previewLinksError = ref<string | null>(null);
+const previewLinksMessage = ref<string | null>(null);
+const previewLinksBusy = ref(false);
+const previewLinkLoading = ref(false);
+const previewLinkMessage = ref<string | null>(null);
+const previewLinkFailed = ref(false);
+let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
+let previewLinksRequestSeq = 0;
+
 const editingPage = computed(
 	() => pages.value?.find((page) => page.id === editingId.value) ?? null,
 );
+const previewable = computed(() => !!editingPage.value && !editingPage.value.published);
 const editingTranslations = computed<AdminPageTranslationItem[]>(
 	() => editingPage.value?.translations ?? [],
 );
@@ -145,6 +162,105 @@ function closeRevisionDiff() {
 function formatRevisionTime(iso: string): string {
 	const parsed = parseApiDate(iso);
 	return parsed ? parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US") : iso;
+}
+
+function resetPreviewLinkState() {
+	previewLinksRequestSeq += 1;
+	previewLinks.value = [];
+	previewLinksLoading.value = false;
+	previewLinksError.value = null;
+	previewLinksMessage.value = null;
+	previewLinksBusy.value = false;
+	previewLinkLoading.value = false;
+	previewLinkMessage.value = null;
+	previewLinkFailed.value = false;
+	if (previewLinkTimer) {
+		clearTimeout(previewLinkTimer);
+		previewLinkTimer = null;
+	}
+}
+
+async function loadPreviewLinks(pageId = editingId.value) {
+	if (pageId === null) {
+		previewLinks.value = [];
+		previewLinksLoading.value = false;
+		previewLinksError.value = null;
+		return;
+	}
+	const seq = ++previewLinksRequestSeq;
+	previewLinksLoading.value = true;
+	previewLinksError.value = null;
+	try {
+		const response = await listAdminPagePreviewLinks(pageId);
+		if (seq !== previewLinksRequestSeq || editingId.value !== pageId) return;
+		previewLinks.value = response.items ?? [];
+	} catch {
+		if (seq !== previewLinksRequestSeq || editingId.value !== pageId) return;
+		previewLinks.value = [];
+		previewLinksError.value = t("admin.pages.previewLinksLoadFailed");
+	} finally {
+		if (seq === previewLinksRequestSeq) previewLinksLoading.value = false;
+	}
+}
+
+async function revokePreviewLink(linkId: number) {
+	const pageId = editingId.value;
+	if (!pageId || previewLinksBusy.value) return;
+	previewLinksBusy.value = true;
+	previewLinksError.value = null;
+	previewLinksMessage.value = null;
+	try {
+		await revokeAdminPagePreviewLink(pageId, linkId);
+		previewLinksMessage.value = t("admin.pages.previewLinkRevoked");
+		await loadPreviewLinks(pageId);
+	} catch {
+		previewLinksError.value = t("admin.pages.previewLinksRevokeFailed");
+	} finally {
+		previewLinksBusy.value = false;
+	}
+}
+
+async function revokeAllPreviewLinks() {
+	const pageId = editingId.value;
+	if (!pageId || previewLinksBusy.value || previewLinks.value.length === 0) return;
+	previewLinksBusy.value = true;
+	previewLinksError.value = null;
+	previewLinksMessage.value = null;
+	try {
+		const result = await revokeAllAdminPagePreviewLinks(pageId);
+		previewLinksMessage.value = t("admin.pages.previewLinksRevoked", {
+			n: result.revoked,
+		});
+		await loadPreviewLinks(pageId);
+	} catch {
+		previewLinksError.value = t("admin.pages.previewLinksRevokeFailed");
+	} finally {
+		previewLinksBusy.value = false;
+	}
+}
+
+async function copyPreviewLink() {
+	const pageId = editingId.value;
+	if (!pageId || !previewable.value || previewLinkLoading.value) return;
+	if (previewLinkTimer) clearTimeout(previewLinkTimer);
+	previewLinkMessage.value = null;
+	previewLinkFailed.value = false;
+	previewLinkLoading.value = true;
+	try {
+		const link = await createAdminPagePreviewLink(pageId);
+		if (!navigator.clipboard) throw new Error("clipboard unavailable");
+		await navigator.clipboard.writeText(new URL(link.path, window.location.origin).toString());
+		previewLinkMessage.value = t("admin.pages.previewLinkCopied");
+		previewLinkTimer = setTimeout(() => {
+			previewLinkMessage.value = null;
+		}, 4000);
+		void loadPreviewLinks(pageId);
+	} catch {
+		previewLinkFailed.value = true;
+		previewLinkMessage.value = t("admin.pages.previewLinkFailed");
+	} finally {
+		previewLinkLoading.value = false;
+	}
 }
 
 async function loadRevisions() {
@@ -223,6 +339,15 @@ async function handleRestoreRevision(revId: number) {
 		closeRevisionDiff();
 		await refresh();
 		await loadRevisions();
+		if (restored.published) {
+			previewLinksRequestSeq += 1;
+			previewLinks.value = [];
+			previewLinksLoading.value = false;
+			previewLinksError.value = null;
+			previewLinksMessage.value = null;
+		} else {
+			await loadPreviewLinks(pageId);
+		}
 	} catch (e) {
 		if (editingId.value !== pageId) return;
 		revisionMessage.value = apiErrorMessage(e, t("admin.pages.revisionRestoreError"));
@@ -358,6 +483,7 @@ async function exportPage(p: AdminPageDetail) {
 
 function startEdit(p: AdminPageDetail) {
 	resetRevisionState();
+	resetPreviewLinkState();
 	editingId.value = p.id;
 	editingForm.value = {
 		title: p.title,
@@ -368,6 +494,7 @@ function startEdit(p: AdminPageDetail) {
 	};
 	translationError.value = null;
 	linkTranslationSlug.value = "";
+	if (!p.published) void loadPreviewLinks(p.id);
 }
 
 /** Abandon an in-progress edit. A mis-clicked Edit must not trap the operator
@@ -377,6 +504,7 @@ function cancelEdit() {
 	translationError.value = null;
 	linkTranslationSlug.value = "";
 	resetRevisionState();
+	resetPreviewLinkState();
 }
 
 async function confirmEdit(id: number) {
@@ -394,6 +522,7 @@ async function confirmEdit(id: number) {
 		});
 		editingId.value = null;
 		resetRevisionState();
+		resetPreviewLinkState();
 		await refresh();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
@@ -993,6 +1122,117 @@ async function createTranslationAction(id: number) {
 						>
 							{{ translationError }}
 						</p>
+					</div>
+
+					<div
+						v-if="previewable"
+						data-testid="page-preview-links"
+						class="border-t border-gray-100 dark:border-gray-800 pt-4"
+					>
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+								{{ t("admin.pages.previewLinksTitle") }}
+							</h3>
+							<div class="flex flex-wrap items-center gap-2">
+								<button
+									type="button"
+									data-testid="page-preview-create"
+									:disabled="previewLinkLoading"
+									class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-50 transition-colors"
+									@click="copyPreviewLink"
+								>
+									<Icon
+										:icon="previewLinkLoading ? 'lucide:loader-2' : 'lucide:link'"
+										class="w-3.5 h-3.5"
+										:class="{ 'animate-spin': previewLinkLoading }"
+									/>
+									{{ t("admin.pages.copyPreviewLink") }}
+								</button>
+								<button
+									v-if="previewLinks.length > 0"
+									type="button"
+									data-testid="page-preview-revoke-all"
+									:disabled="previewLinksBusy"
+									class="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+									@click="revokeAllPreviewLinks"
+								>
+									{{ t("admin.pages.revokeAllPreviewLinks") }}
+								</button>
+							</div>
+						</div>
+						<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.previewLinksHint") }}
+						</p>
+						<p
+							v-if="previewLinkMessage"
+							data-testid="page-preview-message"
+							:role="previewLinkFailed ? 'alert' : 'status'"
+							class="mt-2 text-sm"
+							:class="
+								previewLinkFailed
+									? 'text-red-600 dark:text-red-400'
+									: 'text-green-600 dark:text-green-400'
+							"
+						>
+							{{ previewLinkMessage }}
+						</p>
+						<p
+							v-if="previewLinksError"
+							role="alert"
+							class="mt-2 text-sm text-red-600 dark:text-red-400"
+						>
+							{{ previewLinksError }}
+						</p>
+						<p v-if="previewLinksLoading" class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+							{{ t("admin.pages.previewLinksLoading") }}
+						</p>
+						<template v-else>
+							<p
+								v-if="previewLinks.length === 0"
+								class="mt-2 text-sm text-gray-500 dark:text-gray-400"
+							>
+								{{ t("admin.pages.previewLinksEmpty") }}
+							</p>
+							<ul v-else class="mt-2 space-y-2">
+								<li
+									v-for="link in previewLinks"
+									:key="link.id"
+									data-testid="page-preview-link-row"
+									class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
+								>
+									<div class="text-xs text-gray-600 dark:text-gray-400">
+										<span>{{
+											t("admin.pages.previewLinkCreatedAt", {
+												time: formatRevisionTime(link.created_at),
+											})
+										}}</span>
+										<span class="mx-1">·</span>
+										<span>{{
+											t("admin.pages.previewLinkExpiresAt", {
+												time: formatRevisionTime(link.expires_at),
+											})
+										}}</span>
+									</div>
+									<button
+										type="button"
+										data-testid="page-preview-revoke"
+										:disabled="previewLinksBusy"
+										class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+										@click="revokePreviewLink(link.id)"
+									>
+										{{ t("admin.pages.revokePreviewLink") }}
+									</button>
+								</li>
+							</ul>
+							<p
+								v-if="previewLinksMessage"
+								data-testid="page-preview-list-message"
+								role="status"
+								class="mt-2 text-xs text-green-600 dark:text-green-400"
+							>
+								{{ previewLinksMessage }}
+							</p>
+						</template>
 					</div>
 
 					<div class="border-t border-gray-100 dark:border-gray-800 pt-4">

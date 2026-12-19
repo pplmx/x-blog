@@ -25,6 +25,10 @@ const {
 	mockFetchAdminPageRevisions,
 	mockDiffAdminPageRevision,
 	mockRestoreAdminPageRevision,
+	mockCreateAdminPagePreviewLink,
+	mockListAdminPagePreviewLinks,
+	mockRevokeAdminPagePreviewLink,
+	mockRevokeAllAdminPagePreviewLinks,
 	mockCreatePageTranslationDraft,
 	mockLinkPageTranslation,
 	mockUnlinkPageTranslation,
@@ -39,6 +43,10 @@ const {
 	mockFetchAdminPageRevisions: vi.fn(),
 	mockDiffAdminPageRevision: vi.fn(),
 	mockRestoreAdminPageRevision: vi.fn(),
+	mockCreateAdminPagePreviewLink: vi.fn(),
+	mockListAdminPagePreviewLinks: vi.fn(),
+	mockRevokeAdminPagePreviewLink: vi.fn(),
+	mockRevokeAllAdminPagePreviewLinks: vi.fn(),
 	mockCreatePageTranslationDraft: vi.fn(),
 	mockLinkPageTranslation: vi.fn(),
 	mockUnlinkPageTranslation: vi.fn(),
@@ -55,6 +63,10 @@ vi.mock("~~/api/admin/pages", () => ({
 	fetchAdminPageRevisions: mockFetchAdminPageRevisions,
 	diffAdminPageRevision: mockDiffAdminPageRevision,
 	restoreAdminPageRevision: mockRestoreAdminPageRevision,
+	createAdminPagePreviewLink: mockCreateAdminPagePreviewLink,
+	listAdminPagePreviewLinks: mockListAdminPagePreviewLinks,
+	revokeAdminPagePreviewLink: mockRevokeAdminPagePreviewLink,
+	revokeAllAdminPagePreviewLinks: mockRevokeAllAdminPagePreviewLinks,
 	createPageTranslationDraft: mockCreatePageTranslationDraft,
 	linkPageTranslation: mockLinkPageTranslation,
 	unlinkPageTranslation: mockUnlinkPageTranslation,
@@ -516,6 +528,7 @@ describe("Admin Pages Page", () => {
 				content: "## Old",
 				published: false,
 			});
+			mockListAdminPagePreviewLinks.mockResolvedValue({ items: [] });
 			window.confirm = vi.fn(() => true);
 			const Page = await loadPage();
 			const wrapper = await mountWithSuspense(Page);
@@ -593,6 +606,141 @@ describe("Admin Pages Page", () => {
 			await flushPromises();
 			expect(window.confirm).toHaveBeenCalled();
 			expect(mockRestoreAdminPageRevision).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("Preview links", () => {
+		beforeEach(() => {
+			mockFetchAdminPages.mockReturnValue(mockFetchResult([{ ...mockPages[1] }]));
+		});
+
+		it("lists active preview links and revokes one", async () => {
+			mockListAdminPagePreviewLinks
+				.mockResolvedValueOnce({
+					items: [
+						{
+							id: 21,
+							created_at: "2026-12-20T01:00:00",
+							expires_at: "2026-12-27T01:00:00",
+						},
+						{
+							id: 22,
+							created_at: "2026-12-19T01:00:00",
+							expires_at: "2026-12-26T01:00:00",
+						},
+					],
+				})
+				.mockResolvedValue({
+					items: [
+						{
+							id: 22,
+							created_at: "2026-12-19T01:00:00",
+							expires_at: "2026-12-26T01:00:00",
+						},
+					],
+				});
+			mockRevokeAdminPagePreviewLink.mockResolvedValue(undefined);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+
+			expect(mockListAdminPagePreviewLinks).toHaveBeenCalledWith(2);
+			const rows = wrapper.findAll('[data-testid="page-preview-link-row"]');
+			expect(rows).toHaveLength(2);
+			await rows[0].find('[data-testid="page-preview-revoke"]').trigger("click");
+			await flushPromises();
+			expect(mockRevokeAdminPagePreviewLink).toHaveBeenCalledWith(2, 21);
+			expect(wrapper.find('[data-testid="page-preview-list-message"]').text()).toContain(
+				"预览链接已撤销",
+			);
+			expect(wrapper.findAll('[data-testid="page-preview-link-row"]')).toHaveLength(1);
+		});
+
+		it("revokes all active preview links", async () => {
+			mockListAdminPagePreviewLinks
+				.mockResolvedValueOnce({
+					items: [
+						{
+							id: 21,
+							created_at: "2026-12-20T01:00:00",
+							expires_at: "2026-12-27T01:00:00",
+						},
+					],
+				})
+				.mockResolvedValue({ items: [] });
+			mockRevokeAllAdminPagePreviewLinks.mockResolvedValue({ revoked: 1 });
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="page-preview-revoke-all"]').trigger("click");
+			await flushPromises();
+			expect(mockRevokeAllAdminPagePreviewLinks).toHaveBeenCalledWith(2);
+			expect(wrapper.find('[data-testid="page-preview-list-message"]').text()).toContain(
+				"已撤销 1 个预览链接",
+			);
+			expect(wrapper.findAll('[data-testid="page-preview-link-row"]')).toHaveLength(0);
+		});
+
+		it("mints and copies a preview link for a draft page", async () => {
+			mockListAdminPagePreviewLinks.mockResolvedValueOnce({ items: [] }).mockResolvedValue({
+				items: [
+					{
+						id: 23,
+						created_at: "2026-12-20T01:00:00",
+						expires_at: "2026-12-27T01:00:00",
+					},
+				],
+			});
+			mockCreateAdminPagePreviewLink.mockResolvedValue({
+				id: 23,
+				token: "page-token",
+				path: "/preview/pages/page-token",
+				expires_at: "2026-12-27T01:00:00",
+			});
+			const writeText = vi.fn().mockResolvedValue(undefined);
+			Object.defineProperty(navigator, "clipboard", {
+				value: { writeText },
+				configurable: true,
+			});
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+			await wrapper.find('[data-testid="page-preview-create"]').trigger("click");
+			await flushPromises();
+
+			expect(mockCreateAdminPagePreviewLink).toHaveBeenCalledWith(2);
+			expect(writeText).toHaveBeenCalledWith(
+				new URL("/preview/pages/page-token", window.location.origin).toString(),
+			);
+			expect(wrapper.find('[data-testid="page-preview-message"]').text()).toContain(
+				"预览链接已复制",
+			);
+			expect(wrapper.findAll('[data-testid="page-preview-link-row"]')).toHaveLength(1);
+		});
+
+		it("hides preview links for a published page", async () => {
+			mockFetchAdminPages.mockReturnValue(mockFetchResult([{ ...mockPages[0] }]));
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			await wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("编辑"))
+				?.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="page-preview-links"]').exists()).toBe(false);
+			expect(mockListAdminPagePreviewLinks).not.toHaveBeenCalled();
 		});
 	});
 

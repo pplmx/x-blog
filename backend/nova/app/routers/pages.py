@@ -30,11 +30,17 @@ from app.cache import clear_feeds_cache
 from app.conditional import conditional_json
 from app.config import ContentLanguage
 from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.limiter import (
+    RATE_LIMIT_PREVIEW_MINT,
+    RATE_LIMIT_READ,
+    RATE_LIMIT_WRITE,
+    admin_preview_mint_rate_key,
+    limiter,
+)
 from app.routers import upload as upload_module
 from app.schemas import IdInt
 from app.services import audit as audit_service
-from app.services import markdown_export, markdown_import, page_revisions, page_translations
+from app.services import markdown_export, markdown_import, page_preview, page_revisions, page_translations
 from app.services import revision_diff as revision_diff_service
 from app.services import series as series_service
 
@@ -341,6 +347,8 @@ async def admin_update_page(
     page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Page not found")
+    previous_language = page.language
+    previous_slug = page.slug
     data = page_in.model_dump(exclude_unset=True)
     if "slug" in data and data["slug"] is not None and data["slug"] != page.slug:
         clash_result = await db.execute(select(models.Page).where(models.Page.slug == data["slug"]))
@@ -364,6 +372,8 @@ async def admin_update_page(
     if old_group and old_group != final_group:
         await page_translations.clear_singleton_groups(db, {old_group}, exclude_ids={page.id})
     try:
+        if page.published or page.language != previous_language or page.slug != previous_slug:
+            await page_preview.revoke_preview_links_for_page(db, page.id)
         await page_revisions.snapshot_page_revision(db, page)
         await db.commit()
     except IntegrityError as exc:
@@ -396,6 +406,7 @@ async def admin_delete_page(
     group_key = page.translation_group_key
     page_slug, page_title = page.slug, page.title
     await db.execute(delete(models.PageRevision).where(models.PageRevision.page_id == page_id))
+    await db.execute(delete(models.PagePreviewLink).where(models.PagePreviewLink.page_id == page_id))
     await db.delete(page)
     await page_translations.cleanup_group_after_delete(db, group_key, page.id)
     await db.commit()
@@ -493,6 +504,122 @@ async def admin_restore_page_revision(
     translations = await _single_page_translations(db, page)
     clear_feeds_cache()
     return _admin_page_detail(page, translations)
+
+
+@admin_router.post("/{page_id}/preview-link", response_model=schemas.PagePreviewLinkResponse)
+@limiter.limit(
+    f"{RATE_LIMIT_PREVIEW_MINT}/minute",
+    key_func=admin_preview_mint_rate_key,
+)
+async def admin_create_page_preview_link(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Mint a read-only preview link for a draft static page."""
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    try:
+        link, token, expires_at = await page_preview.create_preview_link(db, page, current_user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_MINT,
+        f"page {page.slug} preview link #{link.id}",
+        {
+            "page_id": page.id,
+            "page_slug": page.slug,
+            "link_id": link.id,
+            "expires_at": expires_at.isoformat(),
+        },
+    )
+    return {
+        "id": link.id,
+        "token": token,
+        "path": f"/preview/pages/{token}",
+        "expires_at": expires_at,
+    }
+
+
+@admin_router.get("/{page_id}/preview-links", response_model=schemas.PagePreviewLinkListResponse)
+async def admin_list_page_preview_links(
+    page_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """List active preview links for one page (newest first)."""
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    links = await page_preview.list_active_preview_links(db, page)
+    return {
+        "items": [
+            schemas.PagePreviewLinkSummary(
+                id=link.id,
+                created_at=link.created_at,
+                expires_at=link.expires_at,
+            )
+            for link in links
+        ]
+    }
+
+
+@admin_router.delete(
+    "/{page_id}/preview-links/{link_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_revoke_page_preview_link(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    link_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Revoke one preview link; links of another page are uniformly 404."""
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    revoked = await page_preview.revoke_preview_link(db, page.id, link_id)
+    if not revoked:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preview link not found")
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_REVOKE,
+        f"page {page.slug} preview link #{link_id}",
+        {"page_id": page.id, "page_slug": page.slug, "link_id": link_id},
+    )
+
+
+@admin_router.delete(
+    "/{page_id}/preview-links",
+    response_model=schemas.PagePreviewLinkRevokeAllResponse,
+)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_revoke_all_page_preview_links(
+    request: Request,  # noqa: ARG001
+    page_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_admin)],
+):
+    """Revoke every outstanding preview link for one page."""
+    page = await db.get(models.Page, page_id)
+    if not page:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    revoked = await page_preview.revoke_all_preview_links(db, page.id)
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_PREVIEW_LINK_REVOKE_ALL,
+        f"page {page.slug} preview links ({revoked} revoked)",
+        {"page_id": page.id, "page_slug": page.slug, "revoked": revoked},
+    )
+    return {"revoked": revoked}
 
 
 @admin_router.post(

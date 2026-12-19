@@ -5926,6 +5926,91 @@
         "title": "PageLink",
         "type": "object"
       },
+      "PagePreviewLinkListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PagePreviewLinkSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PagePreviewLinkListResponse",
+        "type": "object"
+      },
+      "PagePreviewLinkResponse": {
+        "description": "Admin-issued share link for a draft static page preview.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "path",
+          "expires_at"
+        ],
+        "title": "PagePreviewLinkResponse",
+        "type": "object"
+      },
+      "PagePreviewLinkRevokeAllResponse": {
+        "properties": {
+          "revoked": {
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "PagePreviewLinkRevokeAllResponse",
+        "type": "object"
+      },
+      "PagePreviewLinkSummary": {
+        "description": "An active static-page preview link shown in the manager list.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PagePreviewLinkSummary",
+        "type": "object"
+      },
       "PagePublic": {
         "description": "Public page detail: rendered via the post markdown pipeline.",
         "properties": {
@@ -15632,6 +15717,208 @@
         ]
       }
     },
+    "/api/admin/pages/{page_id}/preview-link": {
+      "post": {
+        "description": "Mint a read-only preview link for a draft static page.",
+        "operationId": "admin_create_page_preview_link_api_admin_pages__page_id__preview_link_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePreviewLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Create Page Preview Link",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/api/admin/pages/{page_id}/preview-links": {
+      "delete": {
+        "description": "Revoke every outstanding preview link for one page.",
+        "operationId": "admin_revoke_all_page_preview_links_api_admin_pages__page_id__preview_links_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePreviewLinkRevokeAllResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Revoke All Page Preview Links",
+        "tags": [
+          "pages"
+        ]
+      },
+      "get": {
+        "description": "List active preview links for one page (newest first).",
+        "operationId": "admin_list_page_preview_links_api_admin_pages__page_id__preview_links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePreviewLinkListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Page Preview Links",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/api/admin/pages/{page_id}/preview-links/{link_id}": {
+      "delete": {
+        "description": "Revoke one preview link; links of another page are uniformly 404.",
+        "operationId": "admin_revoke_page_preview_link_api_admin_pages__page_id__preview_links__link_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Link Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Revoke Page Preview Link",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
     "/api/admin/pages/{page_id}/revisions": {
       "get": {
         "operationId": "admin_list_page_revisions_api_admin_pages__page_id__revisions_get",
@@ -22923,6 +23210,51 @@
         "summary": "Get Post Markdown",
         "tags": [
           "agent"
+        ]
+      }
+    },
+    "/api/preview/pages/{token}": {
+      "get": {
+        "description": "Render a draft static page through a read-only preview token.",
+        "operationId": "get_preview_page_api_preview_pages__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePublic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preview Page",
+        "tags": [
+          "preview"
         ]
       }
     },

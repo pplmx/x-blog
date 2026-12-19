@@ -63,6 +63,8 @@ READER_AUDIENCE = "x-blog-reader"
 # preview token.
 POST_PREVIEW_AUDIENCE = "x-blog-post-preview"
 POST_PREVIEW_EXPIRE_DAYS = float(os.getenv("POST_PREVIEW_EXPIRE_DAYS", "7"))
+PAGE_PREVIEW_AUDIENCE = "x-blog-page-preview"
+PAGE_PREVIEW_EXPIRE_DAYS = float(os.getenv("PAGE_PREVIEW_EXPIRE_DAYS", "7"))
 
 
 def _load_secret_key() -> str:
@@ -554,6 +556,11 @@ def post_preview_expires_at() -> datetime:
     return datetime.now(UTC) + timedelta(days=POST_PREVIEW_EXPIRE_DAYS)
 
 
+def page_preview_expires_at() -> datetime:
+    """Expiry stamped on a newly minted static-page preview token."""
+    return datetime.now(UTC) + timedelta(days=PAGE_PREVIEW_EXPIRE_DAYS)
+
+
 @dataclass(frozen=True)
 class PostPreviewClaims:
     """Verified claims of a preview token (still needs DB revocation checks)."""
@@ -585,6 +592,42 @@ def create_post_preview_token(
         "exp": expires_at or post_preview_expires_at(),
     }
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+@dataclass(frozen=True)
+class PagePreviewClaims:
+    """Verified claims of a static-page preview token."""
+
+    page_id: int
+    jti: str
+
+
+def create_page_preview_token(
+    page_id: int,
+    *,
+    jti: str,
+    expires_at: datetime | None = None,
+) -> str:
+    """Mint a short-lived, read-only token for one draft static page."""
+    to_encode = {
+        "sub": str(page_id),
+        "jti": jti,
+        "aud": PAGE_PREVIEW_AUDIENCE,
+        "exp": expires_at or page_preview_expires_at(),
+    }
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_page_preview_token(token: str) -> PagePreviewClaims | None:
+    """Return verified static-page preview claims, else ``None``."""
+    payload = _decode_payload(token, audience=PAGE_PREVIEW_AUDIENCE)
+    if payload is None:
+        return None
+    page_id = payload.get("sub")
+    jti = payload.get("jti")
+    if not isinstance(page_id, int) or not isinstance(jti, str) or not jti:
+        return None
+    return PagePreviewClaims(page_id=page_id, jti=jti)
 
 
 def decode_post_preview_token(token: str) -> PostPreviewClaims | None:

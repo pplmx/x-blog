@@ -20,6 +20,33 @@ translation pairing, Markdown export/import, and per-page version history.
 - Slug changes record a one-hop `page` redirect so old links keep resolving
   while the target page remains public.
 
+## Preview links
+
+Draft pages can be shared for read-only preview without an admin session:
+
+- `POST /api/admin/pages/{page_id}/preview-link` mints a purpose-scoped token
+  (audience `x-blog-page-preview`, default lifetime 7 days via
+  `PAGE_PREVIEW_EXPIRE_DAYS`) and returns `{id, token, path, expires_at}` with
+  `path: "/preview/pages/{token}"`. Published pages return 400.
+- `GET /api/admin/pages/{page_id}/preview-links` lists active links (newest
+  first, without tokens), `DELETE .../preview-links/{link_id}` revokes one,
+  and `DELETE .../preview-links` revokes all outstanding links for the page.
+- `GET /api/preview/pages/{token}` returns the draft page with the same
+  Markdown/image metadata shape as a public page. Every failure (expired,
+  tampered, audience mismatch, revoked, deleted, published, creator lost
+  admin access or changed credentials/language/slug) is a uniform 404. The
+  response carries `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`,
+  and `Referrer-Policy: no-referrer`; the frontend preview route
+  `/preview/pages/{token}` repeats those document headers.
+
+Preview links are bound to the page's language and slug at mint time. A
+content-only edit keeps active links working, while publishing the page,
+renaming it, or changing its language permanently revokes outstanding links
+(so a later draft round-trip cannot revive them). Deleting an admin user or
+changing an admin password also invalidates that creator's links. Preview
+links are excluded from backup snapshots, consistent with other
+purpose-scoped tokens.
+
 ## Admin manager
 
 The `/admin/pages` page provides:
@@ -31,6 +58,8 @@ The `/admin/pages` page provides:
 - **Export Markdown** and **Import Markdown** actions. The import contract,
   frontmatter fields, validation limits, and draft-only behavior are defined
   in [markdown-frontmatter.md](./markdown-frontmatter.md#static-page-markdown-import).
+- **Preview links** inside the inline editor for drafts (mint/copy, list,
+  revoke one/all; described above).
 - **Version history** inside the inline editor (described below).
 
 ## Version history

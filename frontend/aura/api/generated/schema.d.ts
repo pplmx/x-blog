@@ -808,6 +808,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pages/{page_id}/preview-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Create Page Preview Link
+         * @description Mint a read-only preview link for a draft static page.
+         */
+        post: operations["admin_create_page_preview_link_api_admin_pages__page_id__preview_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/preview-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin List Page Preview Links
+         * @description List active preview links for one page (newest first).
+         */
+        get: operations["admin_list_page_preview_links_api_admin_pages__page_id__preview_links_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Admin Revoke All Page Preview Links
+         * @description Revoke every outstanding preview link for one page.
+         */
+        delete: operations["admin_revoke_all_page_preview_links_api_admin_pages__page_id__preview_links_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pages/{page_id}/preview-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Revoke Page Preview Link
+         * @description Revoke one preview link; links of another page are uniformly 404.
+         */
+        delete: operations["admin_revoke_page_preview_link_api_admin_pages__page_id__preview_links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pages/{page_id}/revisions": {
         parameters: {
             query?: never;
@@ -3175,6 +3239,26 @@ export interface paths {
          * @description Stored Markdown body of one publicly visible post (UTF-8, conditional GET).
          */
         get: operations["get_post_markdown_api_posts__slug__markdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preview/pages/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preview Page
+         * @description Render a draft static page through a read-only preview token.
+         */
+        get: operations["get_preview_page_api_preview_pages__token__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8815,6 +8899,51 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PagePreviewLinkListResponse */
+        PagePreviewLinkListResponse: {
+            /** Items */
+            items: components["schemas"]["PagePreviewLinkSummary"][];
+        };
+        /**
+         * PagePreviewLinkResponse
+         * @description Admin-issued share link for a draft static page preview.
+         */
+        PagePreviewLinkResponse: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Path */
+            path: string;
+            /** Token */
+            token: string;
+        };
+        /** PagePreviewLinkRevokeAllResponse */
+        PagePreviewLinkRevokeAllResponse: {
+            /** Revoked */
+            revoked: number;
+        };
+        /**
+         * PagePreviewLinkSummary
+         * @description An active static-page preview link shown in the manager list.
+         */
+        PagePreviewLinkSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: number;
+        };
         /**
          * PagePublic
          * @description Public page detail: rendered via the post markdown pipeline.
@@ -13233,6 +13362,129 @@ export interface operations {
             };
         };
     };
+    admin_create_page_preview_link_api_admin_pages__page_id__preview_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePreviewLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_page_preview_links_api_admin_pages__page_id__preview_links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePreviewLinkListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_revoke_all_page_preview_links_api_admin_pages__page_id__preview_links_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePreviewLinkRevokeAllResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_revoke_page_preview_link_api_admin_pages__page_id__preview_links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: number;
+                link_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_list_page_revisions_api_admin_pages__page_id__revisions_get: {
         parameters: {
             query?: never;
@@ -17602,6 +17854,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preview_page_api_preview_pages__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePublic"];
                 };
             };
             /** @description Validation Error */

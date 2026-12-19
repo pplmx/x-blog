@@ -184,7 +184,7 @@ def preview_open_rate_key(request: Request) -> str:
     if isinstance(token, str) and token:
         from app import auth
 
-        if auth.decode_post_preview_token(token) is not None:
+        if auth.decode_post_preview_token(token) is not None or auth.decode_page_preview_token(token) is not None:
             digest = hashlib.sha256(token.encode()).hexdigest()
             return f"preview-open:token:{digest}"
     return f"preview-open:ip:{client_rate_key(request)}"

@@ -1351,6 +1351,39 @@ class PageRevision(Base):
     )
 
 
+class PagePreviewLink(Base):
+    """One issued shareable preview link for a draft static page.
+
+    Mirrors PostPreviewLink's purpose-scoped JWT plus revocation row: the
+    token carries the row's ``jti`` and resolves only while the page remains
+    an editable draft with the same language/slug and the creator still holds
+    admin access at the same credential epoch. Additive table; page/user
+    deletion purges rows explicitly.
+    """
+
+    __tablename__ = "page_preview_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    page_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    jti: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    slug: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_by_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    creator_token_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class SlugRedirect(Base):
     """A 301 redirect map from an old public slug to the current one.
 
