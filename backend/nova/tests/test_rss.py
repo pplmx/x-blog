@@ -1,5 +1,7 @@
 """Tests for RSS, Atom, Sitemap, and robots.txt endpoints."""
 
+import json
+
 
 async def test_rss_feed_returns_xml(client):
     """RSS feed should return valid XML with correct content-type."""
@@ -1035,6 +1037,9 @@ async def test_comments_feeds_keep_configured_site_language(client, monkeypatch)
     atom = await client.get("/rss/comments.atom.xml")
     assert atom.status_code == 200
     assert 'xml:lang="en-gb"' in atom.text
+    json_feed = await client.get("/rss/comments.json")
+    assert json_feed.status_code == 200
+    assert json.loads(json_feed.text)["language"] == "en-gb"
 
 
 async def test_global_rss_language_filter_orders_and_declares_language(client, auth_headers):

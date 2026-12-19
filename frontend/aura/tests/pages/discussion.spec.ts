@@ -149,6 +149,14 @@ describe("Discussion feed page ", () => {
 		expect(rss.attributes("type")).toBe("application/rss+xml");
 	});
 
+	it("offers a subscribe link to the discussion JSON Feed", async () => {
+		const wrapper = await mountDiscussionPage();
+		expect(wrapper.text()).toContain("订阅讨论 JSON Feed");
+		const jsonFeed = wrapper.find('a[href="/rss/comments.json"]');
+		expect(jsonFeed.exists()).toBe(true);
+		expect(jsonFeed.attributes("type")).toBe("application/feed+json");
+	});
+
 	it("renders comment cards with commenter, post brief, and a deep link onto the comment", async () => {
 		const wrapper = await mountDiscussionPage();
 		// First card: guest commenter (nickname), its content, and the post brief.

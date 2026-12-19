@@ -75,6 +75,7 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "https://blog.example/series/deep-dive" in body
     assert "https://blog.example/mcp" in body
     assert "https://blog.example/rss/feed.json" in body
+    assert "https://blog.example/rss/comments.json" in body
     assert "`list_posts`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body

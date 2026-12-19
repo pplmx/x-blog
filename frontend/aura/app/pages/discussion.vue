@@ -40,6 +40,12 @@ useHead({
 			title: "Discussion Atom",
 			href: "/rss/comments.atom.xml",
 		},
+		{
+			rel: "alternate",
+			type: "application/feed+json",
+			title: "Discussion JSON Feed",
+			href: "/rss/comments.json",
+		},
 	],
 });
 
@@ -138,15 +144,26 @@ const pageAnnouncement = computed(() => t("common.state.pageAnnounce", { page: p
 			     RSS/Atom feeds surface here so a reader can follow the
 			     conversation in their feed reader, matching the discovery
 			     links the post feeds get. -->
-			<a
-				href="/rss/comments.xml"
-				type="application/rss+xml"
-				class="inline-flex items-center gap-1.5 mt-3 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-				:title="t('discussion.subscribe')"
-			>
-				<Icon icon="lucide:rss" class="w-4 h-4" />
-				{{ t("discussion.subscribe") }}
-			</a>
+			<div class="mt-3 flex flex-wrap items-center gap-4">
+				<a
+					href="/rss/comments.xml"
+					type="application/rss+xml"
+					class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					:title="t('discussion.subscribe')"
+				>
+					<Icon icon="lucide:rss" class="w-4 h-4" />
+					{{ t("discussion.subscribe") }}
+				</a>
+				<a
+					href="/rss/comments.json"
+					type="application/feed+json"
+					class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					:title="t('discussion.subscribeJson')"
+				>
+					<Icon icon="lucide:braces" class="w-4 h-4" />
+					{{ t("discussion.subscribeJson") }}
+				</a>
+			</div>
 		</div>
 
 		<!-- Loading -->

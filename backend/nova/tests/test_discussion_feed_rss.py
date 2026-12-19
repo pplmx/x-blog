@@ -9,12 +9,14 @@ discussion feed/search: pending/rejected comments and comments on draft/
 scheduled posts never appear; the content never carries email/ip.
 """
 
+import json
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 RSS = "/rss/comments.xml"
 ATOM = "/rss/comments.atom.xml"
+JSON_FEED = "/rss/comments.json"
 
 
 def _auth(token):
@@ -140,7 +142,7 @@ class TestRssFeed:
         assert created.status_code == 201, created.text
         await approve_comment(db_session, created.json()["id"], approved=True)
 
-        for path in (RSS, ATOM):
+        for path in (RSS, ATOM, JSON_FEED):
             body = (await client.get(path)).text
             assert email not in body
             assert "forged@example.com" not in body
@@ -173,6 +175,72 @@ class TestAtomFeed:
         root = ET.fromstring(resp.text)
         self_link = [el for el in root.findall("{http://www.w3.org/2005/Atom}link") if el.attrib.get("rel") == "self"]
         assert self_link and self_link[0].attrib["href"].endswith("/rss/comments.atom.xml")
+
+
+class TestJsonFeed:
+    async def test_returns_newest_approved_comments_with_json_feed_fields(
+        self, client, auth_headers, admin_token, monkeypatch
+    ):
+        monkeypatch.setattr("app.routers.rss.settings.site_language", "en-gb")
+        post = await _create_post(client, auth_headers, title="JSON Discussion Post")
+        cid = await _comment(client, admin_token, post["id"], "json feed thought")
+        await _comment(client, admin_token, post["id"], "json rejected thought", approved=False)
+
+        resp = await client.get(JSON_FEED)
+        assert resp.status_code == 200
+        assert resp.headers["content-type"].startswith("application/feed+json")
+        payload = json.loads(resp.text)
+        assert payload["version"] == "https://jsonfeed.org/version/1.1"
+        assert payload["feed_url"].endswith("/rss/comments.json")
+        assert payload["language"] == "en-gb"
+        items = payload["items"]
+        assert len(items) == 1
+        item = items[0]
+        assert item["title"] == "Subber · JSON Discussion Post"
+        assert item["content_text"] == "json feed thought"
+        assert item["url"].endswith(f"/posts/{post['slug']}#comment-{cid}")
+        assert item["id"] == item["url"]
+        assert item["date_published"].endswith("Z")
+        assert item["date_modified"] == item["date_published"]
+        assert "json rejected thought" not in resp.text
+        assert "sub@example.com" not in resp.text
+
+    async def test_visibility_gate_never_leaks_hidden_comments(self, client, auth_headers, db_session, admin_token):
+        from app import models
+
+        post = await _create_post(client, auth_headers)
+        created = await client.post(
+            f"/api/comments/post/{post['id']}",
+            json={"content": "unmoderated secret", "nickname": "Subber", "email": "sub@example.com"},
+        )
+        assert created.status_code == 201
+        draft = await _create_post(client, auth_headers, published=False)
+        future = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+        scheduled = await _create_post(client, auth_headers, published=True, publish_at=future)
+        for p, text in ((draft, "draft leak"), (scheduled, "scheduled leak")):
+            db_session.add(
+                models.Comment(
+                    post_id=p["id"],
+                    nickname="Subber",
+                    email="sub@example.com",
+                    content=text,
+                    is_approved=True,
+                )
+            )
+        await db_session.flush()
+
+        payload = json.loads((await client.get(JSON_FEED)).text)
+        assert payload["items"] == []
+
+    async def test_comments_json_feed_is_conditionally_reusable(self, client, auth_headers, admin_token):
+        post = await _create_post(client, auth_headers)
+        await _comment(client, admin_token, post["id"], "cache me json")
+        first = await client.get(JSON_FEED)
+        assert first.status_code == 200
+        etag = first.headers.get("etag")
+        assert etag
+        second = await client.get(JSON_FEED, headers={"If-None-Match": etag})
+        assert second.status_code == 304
 
 
 class TestFeedCaching:

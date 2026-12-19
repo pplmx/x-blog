@@ -6,12 +6,12 @@
 
 ## 接口
 
-| 入口                             | 说明                                                                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、系列和资源链接（含 RSS/Atom/JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
-| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                      |
-| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                              |
-| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                         |
+| 入口                             | 说明                                                                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、系列和资源链接（含 RSS/Atom/JSON Feed 与讨论 JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
+| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                                       |
+| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                                               |
+| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                                          |
 
 `/mcp` 在 Caddy 层直接反代到后端 `127.0.0.1:18888`，本地 Nuxt dev 通过
 `server/routes/mcp.ts` 代理；`/llms.txt` 同理。`GET /mcp` / `DELETE /mcp` 返回

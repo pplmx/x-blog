@@ -12,6 +12,7 @@
 		"jumpTo": "Jump to the discussion",
 		"meta": "comment",
 		"readerLabel": "Commenter",
-		"subscribe": "Subscribe to the discussion RSS"
+		"subscribe": "Subscribe to the discussion RSS",
+		"subscribeJson": "Subscribe to the discussion JSON Feed"
 	}
 }

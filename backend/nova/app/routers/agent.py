@@ -130,6 +130,7 @@ def _render_llms_txt(posts: list[models.Post], series: list[models.Series], coun
             f"- [RSS feed]({site_url}/rss/feed.xml)",
             f"- [Atom feed]({site_url}/rss/atom.xml)",
             f"- [JSON Feed]({site_url}/rss/feed.json)",
+            f"- [Discussion JSON Feed]({site_url}/rss/comments.json)",
             f"- [Sitemap]({site_url}/sitemap.xml)",
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",

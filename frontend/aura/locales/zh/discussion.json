@@ -12,6 +12,7 @@
 		"jumpTo": "跳到讨论",
 		"meta": "评论",
 		"readerLabel": "评论者",
-		"subscribe": "订阅讨论 RSS"
+		"subscribe": "订阅讨论 RSS",
+		"subscribeJson": "订阅讨论 JSON Feed"
 	}
 }

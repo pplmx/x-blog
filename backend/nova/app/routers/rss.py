@@ -511,6 +511,72 @@ def generate_comments_atom_feed(
     return atom
 
 
+def generate_comments_json_feed(
+    comments: list,
+    site_url: str,
+    title: str,
+    description: str,
+    self_url: str,
+    language: str = "zh-CN",
+) -> str:
+    """Generate a JSON Feed 1.1 document of the latest approved comments."""
+    items = []
+    for c in comments:
+        link = _comment_permalink(site_url, c)
+        post_title = c.post.title if c.post else "Comment"
+        who = _comment_display_name(c)
+        created = _json_feed_timestamp(c.created_at or datetime.now(UTC))
+        items.append(
+            {
+                "id": link,
+                "url": link,
+                "title": _xml_text(f"{who} · {post_title}"),
+                "content_text": _xml_text(c.content or ""),
+                "date_published": created,
+                "date_modified": created,
+            }
+        )
+    feed: dict[str, object] = {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": _xml_text(title),
+        "home_page_url": site_url,
+        "feed_url": self_url,
+        "description": _xml_text(description),
+        "language": language,
+        "items": items,
+    }
+    return _xml_text(json.dumps(feed, ensure_ascii=False, indent=2))
+
+
+@rss_router.get("/comments.json")
+async def get_comments_json_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """JSON Feed 1.1 variant of the site-wide approved discussion stream."""
+    key = ("json-comments",)
+    cached = await shared_cache.get("feeds", key)
+    if cached is not None:
+        return _feed_response(cached, "application/feed+json", request)
+
+    cache_version = await shared_cache.version("feeds")
+    comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
+    site_url = getattr(settings, "site_url", "http://localhost:3000")
+    site_title = getattr(settings, "site_title", "X-Blog")
+    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
+    self_url = f"{site_url}/rss/comments.json"
+    body = generate_comments_json_feed(
+        comments,
+        site_url,
+        f"{site_title} · Discussion",
+        f"{site_description} · latest approved comments",
+        self_url,
+        language=settings.site_language,
+    )
+    await shared_cache.set_value("feeds", key, body, expected_version=cache_version)
+    return _feed_response(body, "application/feed+json", request)
+
+
 @rss_router.get("/comments.xml")
 async def get_comments_rss_feed(
     request: Request,
