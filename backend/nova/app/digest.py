@@ -239,6 +239,16 @@ def _comment_snippet(comment: models.Comment, *, limit: int = 140) -> str:
     return ""
 
 
+def _comment_created_at_naive(value: datetime) -> datetime:
+    """Normalize a comment timestamp to naive UTC for Python-side window checks.
+
+    ``Comment.created_at`` is stored as naive UTC on PostgreSQL while SQLite's
+    ORM adapter can surface an aware value; both represent the same instant."""
+    if value.tzinfo is not None:
+        return value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
 async def collect_guest_thread_digest_deliveries(
     db: AsyncSession, now_naive: datetime
 ) -> list[tuple[models.GuestCommentSubscription, datetime, list[models.Comment]]]:
@@ -247,22 +257,50 @@ async def collect_guest_thread_digest_deliveries(
     that window (the moderation gate — only visible comments are summarized,
     the same rule as the per-comment fan-out). One row per (email, post) keeps
     one digest per followed thread; ``digest_weekly`` defaults false, so no
-    follow is weekly until it opts in."""
-    out: list[tuple[models.GuestCommentSubscription, datetime, list[models.Comment]]] = []
-    for sub in await list_confirmed_guest_thread_digest_subs(db):
-        window_start = guest_thread_digest_window_start(sub, now_naive)
-        comments = (
+    follow is weekly until it opts in.
+
+    Comments and reader-account emails are loaded in batches across all
+    followers (bounded to the rolling 7-day window) instead of querying per
+    subscription — subscriber count must not multiply digest query count."""
+    subs = await list_confirmed_guest_thread_digest_subs(db)
+    if not subs:
+        return []
+    windows = [(sub, guest_thread_digest_window_start(sub, now_naive)) for sub in subs]
+    min_window_start = min(window_start for _, window_start in windows)
+    comments = list(
+        (
             await db.scalars(
                 select(models.Comment)
                 .where(
-                    models.Comment.post_id == sub.post_id,
+                    models.Comment.post_id.in_({sub.post_id for sub in subs}),
                     models.Comment.is_approved.is_(True),
-                    models.Comment.created_at >= _thread_created_lower_bound(db, window_start),
+                    models.Comment.created_at >= _thread_created_lower_bound(db, min_window_start),
                 )
-                .order_by(models.Comment.created_at.asc())
+                .order_by(models.Comment.created_at.asc(), models.Comment.id.asc())
             )
         ).all()
-        if not comments:
+    )
+    if not comments:
+        return []
+    comments_by_post: dict[int, list[models.Comment]] = {}
+    for comment in comments:
+        comments_by_post.setdefault(comment.post_id, []).append(comment)
+    reader_ids = {comment.reader_id for comment in comments if comment.reader_id is not None}
+    account_emails: dict[int, str | None] = {}
+    if reader_ids:
+        account_emails = {
+            acc.id: acc.email.strip().casefold() if acc.email else None
+            for acc in (await db.scalars(select(ReaderAccount).where(ReaderAccount.id.in_(reader_ids)))).all()
+        }
+
+    out: list[tuple[models.GuestCommentSubscription, datetime, list[models.Comment]]] = []
+    for sub, window_start in windows:
+        window_comments = [
+            comment
+            for comment in comments_by_post.get(sub.post_id, [])
+            if comment.created_at is not None and _comment_created_at_naive(comment.created_at) >= window_start
+        ]
+        if not window_comments:
             continue
         # A confirmed follower who also commented this week must not have their
         # own comments replayed back at them: the digest summarizes "what
@@ -271,21 +309,14 @@ async def collect_guest_thread_digest_deliveries(
         # _notify_guest_thread_subscribers skips the commenter's email (round
         # 393; a subscriber-with-own-comment used to get them echoed weekly).
         sub_email = sub.email.strip().casefold()
-        reader_ids = {c.reader_id for c in comments if c.reader_id is not None}
-        account_emails: dict[int, str | None] = {}
-        if reader_ids:
-            account_emails = {
-                acc.id: acc.email.strip().casefold() if acc.email else None
-                for acc in (await db.scalars(select(ReaderAccount).where(ReaderAccount.id.in_(reader_ids)))).all()
-            }
         own_ids = set()
-        for c in comments:
+        for c in window_comments:
             if (c.email and c.email.strip().casefold() == sub_email) or (
                 c.reader_id is not None and account_emails.get(c.reader_id) == sub_email
             ):
                 own_ids.add(c.id)
 
-        visible = [c for c in comments if c.id not in own_ids]
+        visible = [c for c in window_comments if c.id not in own_ids]
         if not visible:
             continue
         out.append((sub, window_start, visible))
@@ -656,11 +687,18 @@ async def send_weekly_digest(
                 )
             )
             guest_targets.append(sub)
+        thread_post_ids = {sub.post_id for sub, _, _ in thread_deliveries}
+        thread_posts_by_id: dict[int, models.Post] = {}
+        if thread_post_ids:
+            thread_posts_by_id = {
+                post.id: post
+                for post in (await db.scalars(select(models.Post).where(models.Post.id.in_(thread_post_ids)))).all()
+            }
         for sub, window_start, comments in thread_deliveries:
             # A follow row can outlive its post (an admin deleting the post does
             # not cascade to the additive table), so skip a post that is gone —
             # the job must never raise and never mail a dead thread.
-            post = await db.get(models.Post, sub.post_id)
+            post = thread_posts_by_id.get(sub.post_id)
             if post is None:
                 continue
             built.append(

@@ -20,7 +20,6 @@ from ._base import (
     _commit_reader_upsert,
     _effective_publish_col,
     _populate_post_metrics,
-    effective_publish_ts,
     escape_like_pattern,
     is_publicly_visible,
     utc_now_naive,
@@ -836,82 +835,117 @@ async def recommend_posts(db: AsyncSession, reader_id: int, limit: int = 6) -> l
     ]
     known_ids = set(history_ids) | set(bookmark_ids)
 
-    # Build interest weights from the reader's known (public) posts.
+    def naive_ts(value: datetime) -> datetime:
+        return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo is not None else value
+
+    def row_visible(published: bool | None, publish_at: datetime | None) -> bool:
+        if not published:
+            return False
+        return publish_at is None or naive_ts(publish_at) <= now
+
+    async def tag_ids_by_post(post_ids: list[int]) -> dict[int, list[int]]:
+        if not post_ids:
+            return {}
+        rows = (
+            await db.execute(
+                select(models.post_tags.c.post_id, models.post_tags.c.tag_id).where(
+                    models.post_tags.c.post_id.in_(post_ids)
+                )
+            )
+        ).all()
+        result: dict[int, list[int]] = {}
+        for post_id, tag_id in rows:
+            result.setdefault(post_id, []).append(tag_id)
+        return result
+
+    # Build interest weights from the reader's known (public) posts without
+    # materializing their bodies.
     category_weight: dict[int, int] = {}
     tag_weight: dict[int, int] = {}
     if known_ids:
-        known_posts = list(
-            (
-                await db.execute(
-                    select(models.Post)
-                    .where(models.Post.id.in_(list(known_ids)))
-                    .options(joinedload(models.Post.category), joinedload(models.Post.tags))
-                )
+        known_id_list = list(known_ids)
+        known_rows = (
+            await db.execute(
+                select(
+                    models.Post.id,
+                    models.Post.category_id,
+                    models.Post.published,
+                    models.Post.publish_at,
+                ).where(models.Post.id.in_(known_id_list))
             )
-            .unique()
-            .scalars()
-        )
-        for post in known_posts:
-            if not is_publicly_visible(post):
+        ).all()
+        known_tags = await tag_ids_by_post(known_id_list)
+        for row in known_rows:
+            if not row_visible(row.published, row.publish_at):
                 continue
-            if post.category_id:
-                category_weight[post.category_id] = category_weight.get(post.category_id, 0) + 1
-            for tag in post.tags:
-                tag_weight[tag.id] = tag_weight.get(tag.id, 0) + 1
+            if row.category_id:
+                category_weight[row.category_id] = category_weight.get(row.category_id, 0) + 1
+            for tag_id in known_tags.get(row.id, []):
+                tag_weight[tag_id] = tag_weight.get(tag_id, 0) + 1
     if not category_weight and not tag_weight:
         return []
 
-    # Bound the candidate scan: scoring runs in Python, so a retrieve-all would
-    # materialize EVERY public post (incl. their 200KB+ content column) per
-    # request — an O(all posts) load on an authenticated-triggerable endpoint
-    # Cap the pool to the most-recent
-    # CANDIDATE_SCAN_LIMIT posts (effective-publish desc — the same "when it
-    # went live" line every other list uses), which keeps the heuristic's
-    # quality identical on blogs under the cap while hard-bounding a
-    # pathological install. Already-known posts are excluded before the cap.
-    candidate_query = select(models.Post).where(
+    # Bound the candidate scan: scoring runs in Python over lightweight columns
+    # (never post bodies), then the final limit rows are loaded eagerly for the
+    # response. CANDIDATE_SCAN_LIMIT keeps the pool bounded on large blogs.
+    candidate_query = select(
+        models.Post.id,
+        models.Post.category_id,
+        models.Post.published,
+        models.Post.publish_at,
+        models.Post.created_at,
+    ).where(
         models.Post.published.is_(True),
         or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
     )
     if known_ids:
         candidate_query = candidate_query.where(models.Post.id.notin_(list(known_ids)))
-    candidates = list(
-        (
+    candidate_rows = (
+        await db.execute(
+            candidate_query.order_by(_effective_publish_col().desc(), models.Post.id.desc()).limit(CANDIDATE_SCAN_LIMIT)
+        )
+    ).all()
+    candidate_tags = await tag_ids_by_post([row.id for row in candidate_rows])
+
+    def affinity(category_id: int | None, tag_ids: list[int]) -> int:
+        score = 0
+        if category_id:
+            score += category_weight.get(category_id, 0) * 10
+        for tag_id in tag_ids:
+            score += tag_weight.get(tag_id, 0) * 2
+        return score
+
+    scored: list[tuple[int, datetime, int]] = []
+    for row in candidate_rows:
+        if not row_visible(row.published, row.publish_at):
+            continue
+        score = affinity(row.category_id, candidate_tags.get(row.id, []))
+        if score <= 0:
+            continue
+        ts = row.publish_at if row.publish_at is not None else row.created_at
+        effective_ts = naive_ts(ts) if ts is not None else now
+        scored.append((score, effective_ts, row.id))
+    scored.sort(key=lambda item: (-item[0], -item[1].timestamp(), -item[2]))
+    top_ids = [item[2] for item in scored[:limit]]
+    if not top_ids:
+        return []
+    posts_by_id = {
+        post.id: post
+        for post in (
             await db.execute(
-                candidate_query.options(
+                select(models.Post)
+                .options(
                     joinedload(models.Post.category),
                     joinedload(models.Post.tags),
                     joinedload(models.Post.series),
                     joinedload(models.Post.author),
                 )
-                .order_by(_effective_publish_col().desc(), models.Post.id.desc())
-                .limit(CANDIDATE_SCAN_LIMIT)
+                .where(models.Post.id.in_(top_ids))
             )
         )
         .unique()
         .scalars()
-    )
-
-    def affinity(post: models.Post) -> int:
-        score = 0
-        if post.category_id:
-            score += category_weight.get(post.category_id, 0) * 10
-        for tag in post.tags:
-            score += tag_weight.get(tag.id, 0) * 2
-        return score
-
-    scored = [(affinity(p), p) for p in candidates if is_publicly_visible(p) and affinity(p) > 0]
-    scored.sort(
-        key=lambda item: (
-            -item[0],
-            # Recency is the effective publish time (publish_at ?? created_at),
-            # the same "published when" line every other list surface uses —
-            # ranking a June-scheduled post by its January draft date pushed it
-            # below a later-drafted post published sooner.
-            -effective_publish_ts(item[1], fallback=now).timestamp(),
-            -item[1].id,
-        )
-    )
-    result = [post for _, post in scored[:limit]]
+    }
+    result = [posts_by_id[post_id] for post_id in top_ids if post_id in posts_by_id]
     await _populate_post_metrics(db, result)
     return result

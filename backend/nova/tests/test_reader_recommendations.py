@@ -179,6 +179,45 @@ class TestRecommendations:
         finally:
             repositories.reading_history.CANDIDATE_SCAN_LIMIT = original
 
+    async def test_candidate_scan_does_not_select_post_bodies(self, client, db_session, test_engine):
+        from sqlalchemy import event
+
+        token = await _token(client)
+        ai = await _category(db_session, "AI")
+        source = await _post(db_session, "Source", category=ai)
+        for index in range(4):
+            await _post(db_session, f"Cand{index}", category=ai)
+        await _read(client, token, source.id)
+
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if statement.lstrip().lower().startswith("select"):
+                statements.append(statement)
+
+        event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            recs = await _recs(client, token)
+        finally:
+            event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert recs
+        full_post_selects = [
+            statement
+            for statement in statements
+            if "from posts" in statement.lower() and "posts.content" in statement.lower()
+        ]
+        # Only the final top-N eager load may read content; the capped
+        # candidate scan must stay on lightweight scoring columns.
+        assert len(full_post_selects) == 1
+        assert " limit " not in full_post_selects[0].lower()
+        assert any(
+            "from posts" in statement.lower()
+            and "posts.content" not in statement.lower()
+            and "posts.category_id" in statement.lower()
+            for statement in statements
+        )
+
     async def test_isolated_between_readers(self, client, db_session):
         ai = await _category(db_session, "AI")
         dev = await _category(db_session, "DevOps")

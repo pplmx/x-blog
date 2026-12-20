@@ -395,7 +395,7 @@ class TestGuestThreadDigestExcludesOwn:
     makes (a subscriber who comments this week used to be mailed a
     digest listing their own words)."""
 
-    async def _guest_digest_sub(self, db, email, post_id) -> int:
+    async def _guest_digest_sub(self, db, email, post_id, *, digest_sent_at=None) -> int:
         from secrets import token_urlsafe
 
         row = models.GuestCommentSubscription(
@@ -405,10 +405,83 @@ class TestGuestThreadDigestExcludesOwn:
             is_confirmed=True,
             digest_weekly=True,
             confirmed_at=datetime.now(),
+            digest_sent_at=digest_sent_at,
         )
         db.add(row)
         await db.flush()
         return row.id
+
+    async def test_guest_thread_digest_batches_queries_and_respects_windows(self, db_session, test_engine):
+        from sqlalchemy import event
+
+        from app.digest import collect_guest_thread_digest_deliveries
+
+        now = datetime(2026, 8, 28, 12, 0, 0)
+        post = await _make_post(db_session, "Batched Thread", "batched-thread")
+        reader = ReaderAccount(email="reader@example.com", password="x", display_name="Reader")
+        db_session.add(reader)
+        await db_session.flush()
+        await self._guest_digest_sub(
+            db_session,
+            "recent@example.com",
+            post.id,
+            digest_sent_at=now - timedelta(days=2),
+        )
+        await self._guest_digest_sub(
+            db_session,
+            "older@example.com",
+            post.id,
+            digest_sent_at=now - timedelta(days=5),
+        )
+        db_session.add_all(
+            [
+                models.Comment(
+                    post_id=post.id,
+                    nickname="Reader",
+                    email=None,
+                    reader_id=reader.id,
+                    content="recent reader comment",
+                    is_approved=True,
+                    created_at=now - timedelta(days=1),
+                ),
+                models.Comment(
+                    post_id=post.id,
+                    nickname="Guest",
+                    email="other@example.com",
+                    content="older guest comment",
+                    is_approved=True,
+                    created_at=now - timedelta(days=4),
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        statements: list[str] = []
+
+        def capture_statement(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if statement.lstrip().lower().startswith("select"):
+                statements.append(statement)
+
+        event.listen(test_engine.sync_engine, "before_cursor_execute", capture_statement)
+        try:
+            rows = await collect_guest_thread_digest_deliveries(db_session, now)
+        finally:
+            event.remove(test_engine.sync_engine, "before_cursor_execute", capture_statement)
+
+        by_email = {sub.email: (window_start, comments) for sub, window_start, comments in rows}
+        assert set(by_email) == {"recent@example.com", "older@example.com"}
+        recent_window, recent_comments = by_email["recent@example.com"]
+        older_window, older_comments = by_email["older@example.com"]
+        assert recent_window == now - timedelta(days=2)
+        assert older_window == now - timedelta(days=5)
+        assert [c.content for c in recent_comments] == ["recent reader comment"]
+        assert [c.content for c in older_comments] == [
+            "older guest comment",
+            "recent reader comment",
+        ]
+        # One query for subscriptions, one batched comment fetch, one batched
+        # account-email lookup — independent of subscriber count.
+        assert len(statements) == 3
 
     async def test_own_guest_comment_is_excluded_from_the_digest(self, db_session):
         post = await _make_post(db_session, "Thread", "thread")
