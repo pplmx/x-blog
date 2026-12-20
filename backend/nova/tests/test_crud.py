@@ -1593,7 +1593,8 @@ class TestDeletePostForeignKey:
         history = models.ReadingHistory(reader_id=42, post_id=post.id, viewed_at=crud.utc_now_naive())
         subscription = models.CommentSubscription(reader_id=42, post_id=post.id)
         daily = models.PostViewsDaily(post_id=post.id, day=crud.utc_now_naive().date())
-        db_session.add_all([bookmark, history, subscription, daily])
+        highlight = models.ReaderHighlight(reader_id=42, post_id=post.id, text="passage")
+        db_session.add_all([bookmark, history, subscription, daily, highlight])
         await db_session.commit()
         post_id = post.id
 
@@ -1620,6 +1621,13 @@ class TestDeletePostForeignKey:
         assert (
             await db_session.execute(
                 select(func.count()).select_from(models.PostViewsDaily).where(models.PostViewsDaily.post_id == post_id)
+            )
+        ).scalar_one() == 0
+        assert (
+            await db_session.execute(
+                select(func.count())
+                .select_from(models.ReaderHighlight)
+                .where(models.ReaderHighlight.post_id == post_id)
             )
         ).scalar_one() == 0
         assert await db_session.get(models.Post, post_id) is None

@@ -204,6 +204,33 @@ async def test_avatar_endpoints_superuser_only_and_404_unknown(
     assert not isolated_admin_avatar_dir.exists() or list(isolated_admin_avatar_dir.iterdir()) == []
 
 
+async def test_deleting_user_removes_author_avatar_file(
+    client, db_session, admin_token, isolated_admin_avatar_dir: Path
+):
+    from app.auth import User, get_password_hash
+
+    target = User(
+        username="avatar_delete",
+        password=get_password_hash("pass"),
+        display_name="Avatar Delete",
+    )
+    db_session.add(target)
+    await db_session.flush()
+    avatar_name = "aabbccdd-1122-3344-5566-778899aabbcc.png"
+    isolated_admin_avatar_dir.mkdir(parents=True, exist_ok=True)
+    avatar_file = isolated_admin_avatar_dir / avatar_name
+    avatar_file.write_bytes(PNG_BYTES)
+    target.avatar_url = f"/static/avatars/{avatar_name}"
+    await db_session.commit()
+
+    response = await client.delete(
+        f"/api/admin/users/{target.id}",
+        headers=_admin_headers(admin_token),
+    )
+    assert response.status_code == 204
+    assert not avatar_file.exists()
+
+
 async def test_avatar_writer_needs_pen_name_absent_from_public_surface(client, admin_token, admin_user):
     # An admin with a pen name gets a public face; the avatar_url never leaks
     # the username, and the admin listing (superuser view) still carries it.

@@ -40,6 +40,7 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     # drift the reader's like count and, on SQLite id reuse, could surface as
     # "liked" on an unrelated later post — deep-dive finding).
     (models.ReaderPostLike, models.ReaderPostLike.post_id),
+    (models.ReaderHighlight, models.ReaderHighlight.post_id),
     # Guest (anonymous) thread subscriptions are the same additive
     # table class with no ORM cascade from Post: deleting a post must purge
     # its (email, post_id) rows too, or on SQLite autoincrement reuse a later

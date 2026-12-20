@@ -512,19 +512,9 @@ async def bulk_delete_comments(db: AsyncSession, ids: list[int]) -> int:
 
 
 async def delete_comment(db: AsyncSession, comment_id: int) -> bool:
-    comment = (await db.execute(select(models.Comment).where(models.Comment.id == comment_id))).scalars().first()
-    if not comment:
-        return False
-    await db.delete(comment)
-    try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise ValueError("Cannot delete comment: it has dependent records") from exc
-    # Deleting an approved comment changes the approved comment_count surfaced
-    # on the cached public posts list.
-    clear_posts_list_cache()
-    return True
+    """Compatibility entry point: every single-comment delete reparents
+    surviving replies so no caller can revive the old orphan/refuse behavior."""
+    return await delete_comment_reparent(db, comment_id)
 
 
 async def delete_comment_reparent(db: AsyncSession, comment_id: int) -> bool:

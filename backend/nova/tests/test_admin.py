@@ -1400,6 +1400,35 @@ class TestAdminUserManagement:
         ).scalar()
         assert remaining == 0
 
+    async def test_delete_user_detaches_posts_and_clears_cache(self, client, auth_headers, db_session, monkeypatch):
+        from app.auth import User, get_password_hash
+        from app.services import admin as admin_module
+
+        author = User(
+            username="detached_author",
+            password=get_password_hash("pass"),
+            display_name="Detached Author",
+        )
+        db_session.add(author)
+        await db_session.flush()
+        post = models.Post(
+            title="Authored Post",
+            slug="authored-detached-post",
+            content="Content",
+            published=True,
+            author_id=author.id,
+        )
+        db_session.add(post)
+        await db_session.commit()
+        cache_calls: list[bool] = []
+        monkeypatch.setattr(admin_module, "clear_posts_list_cache", lambda: cache_calls.append(True))
+
+        response = await client.delete(f"/api/admin/users/{author.id}", headers=auth_headers)
+        assert response.status_code == 204
+        await db_session.refresh(post)
+        assert post.author_id is None
+        assert cache_calls == [True]
+
     async def test_delete_user_not_found(self, client, auth_headers):
         """Test deleting a non-existent user returns 404."""
         response = await client.delete("/api/admin/users/99999", headers=auth_headers)

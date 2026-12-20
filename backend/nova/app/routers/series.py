@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas, shared_cache
 from app.auth import User, get_current_admin
-from app.cache import clear_series_cache
+from app.cache import clear_posts_list_cache
 from app.conditional import conditional_json
 from app.config import ContentLanguage
 from app.database import get_db
@@ -191,7 +191,7 @@ async def reorder_series_episodes(
         episodes = await series_service.reorder_series_episodes(db, series, body.post_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    clear_series_cache()
+    clear_posts_list_cache()
     return [
         SeriesEpisodeItem(
             id=p.id,

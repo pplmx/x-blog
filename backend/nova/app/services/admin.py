@@ -735,6 +735,10 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     # follows that, on SQLite autoincrement id reuse, re-point at an unrelated
     # later user (same orphan class as category/tag/series follows — deep-dive
     # finding).
+    avatar_url = user.avatar_url
+    # Posts authored by the deleted account must not keep a dangling author_id
+    # (SQLite id reuse would attribute them to a future admin).
+    await db.execute(update(models.Post).where(models.Post.author_id == user_id).values(author_id=None))
     await db.execute(delete(models.AuthorFollow).where(models.AuthorFollow.author_id == user_id))
     # Preview links are scoped to the issuing admin; deleting the account
     # removes them (plus the public route's creator check fails closed).
@@ -747,6 +751,8 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     await db.execute(delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == user_id))
     await db.delete(user)
     await db.commit()
+    _delete_author_avatar_file(avatar_url)
+    clear_posts_list_cache()
 
 
 async def list_users(db: AsyncSession) -> Sequence[models.User]:

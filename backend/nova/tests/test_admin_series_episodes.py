@@ -107,6 +107,28 @@ class TestSeriesEpisodes:
             )
         ).status_code == 404
 
+    async def test_reorder_invalidates_posts_list_cache(self, client, auth_headers):
+        series = await _create_series(client, auth_headers, "g")
+        p1 = await _create_post(client, auth_headers, "one", series["id"], 1)
+        p2 = await _create_post(client, auth_headers, "two", series["id"], 2)
+        warmed = (await client.get("/api/posts", params={"limit": 20})).json()
+        assert {p["id"]: p["series_order"] for p in warmed["items"] if p["id"] in {p1["id"], p2["id"]}} == {
+            p1["id"]: 1,
+            p2["id"]: 2,
+        }
+
+        reordered = await client.put(
+            f"/api/series/{series['id']}/episodes/reorder",
+            json={"post_ids": [p2["id"], p1["id"]]},
+            headers=auth_headers,
+        )
+        assert reordered.status_code == 200, reordered.text
+        fresh = (await client.get("/api/posts", params={"limit": 20})).json()
+        assert {p["id"]: p["series_order"] for p in fresh["items"] if p["id"] in {p1["id"], p2["id"]}} == {
+            p1["id"]: 2,
+            p2["id"]: 1,
+        }
+
     async def test_reorder_reflected_in_public_series_detail(self, client, auth_headers):
         series = await _create_series(client, auth_headers, "f")
         p1 = await _create_post(client, auth_headers, "one", series["id"], 1)

@@ -28,6 +28,7 @@ from app.models import (
     ReaderBlock,
     ReaderBookmark,
     ReaderFollow,
+    ReaderHighlight,
     ReaderNotification,
     ReaderNotificationPref,
     ReaderPostLike,
@@ -72,6 +73,7 @@ async def _seed_side_data(db, reader_id: int, post_id: int):
     await db.flush()
     db.add(ReaderBookmark(reader_id=reader_id, post_id=post_id, folder_id=folder.id))
     db.add(ReaderPostLike(reader_id=reader_id, post_id=post_id))
+    db.add(ReaderHighlight(reader_id=reader_id, post_id=post_id, text="saved passage"))
     db.add(ReaderFollow(reader_id=reader_id, followed_id=99))
     # A row where ANOTHER reader follows the deleted one (the followed_id
     # direction): must also be reaped, else a recycled id (SQLite no
@@ -133,18 +135,23 @@ async def test_delete_rejects_wrong_password_and_keeps_account(client, db_sessio
     assert (await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == email))).scalar_one()
 
 
-async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client, db_session):
+async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client, db_session, monkeypatch):
+    from app.repositories import reader as reader_repo
     from app.routers import reader as reader_module
 
     email, headers, _ = await _register(client, tag="happy")
     reader_id = (await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == email))).scalar_one().id
-    post = Post(title="p", slug="slug-delete", content="c", published=True)
+    post = Post(title="p", slug="slug-delete", content="c", published=True, likes=3)
     db_session.add(post)
+    await db_session.flush()
+    underflow_post = Post(title="underflow", slug="slug-delete-underflow", content="c", published=True, likes=0)
+    db_session.add(underflow_post)
     await db_session.flush()
     # A second commenter ensures anonymization targets only this reader.
     other = Comment(post_id=post.id, nickname="Other", content="different", reader_id=99)
     db_session.add(other)
     await _seed_side_data(db_session, reader_id, post.id)
+    db_session.add(ReaderPostLike(reader_id=reader_id, post_id=underflow_post.id))
     comment_id = await _reader_comment(db_session, reader_id, post.id)
     # Give the reader an avatar file that must be reaped. The name matches the
     # avatar shape ({uuid}.ext) so _delete_avatar_file's path guard lets it.
@@ -155,9 +162,16 @@ async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client,
     reader = (await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == email))).scalar_one()
     reader.avatar_url = f"/static/avatars/{avatar_name}"
     await db_session.commit()
+    cache_clears: list[bool] = []
+    monkeypatch.setattr(reader_repo, "clear_counter_caches", lambda: cache_clears.append(True))
 
     resp = await _delete(client, headers)
     assert resp.status_code == 204
+    assert cache_clears == [True]
+    await db_session.refresh(post)
+    await db_session.refresh(underflow_post)
+    assert post.likes == 2
+    assert underflow_post.likes == 0
 
     # The account is gone; the token no longer works.
     assert (
@@ -184,6 +198,7 @@ async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client,
         CommentSubscription,
         ReaderNotification,
         ReaderNotificationPref,
+        ReaderHighlight,
         PushSubscription,
     ):
         assert await _count(db_session, model) == 0, f"leftover {model.__name__} rows"

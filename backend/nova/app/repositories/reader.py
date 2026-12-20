@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, update
+from collections import Counter
+
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
+from app.cache import clear_counter_caches
 
 
 async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.ReaderAccount | None:
@@ -43,6 +46,20 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     await db.execute(delete(models.CommentSubscription).where(models.CommentSubscription.reader_id == reader_id))
     await db.execute(delete(models.PushSubscription).where(models.PushSubscription.reader_id == reader_id))
     await db.execute(delete(models.ReaderNotification).where(models.ReaderNotification.reader_id == reader_id))
+    # Reader likes are aggregates on Post.likes: repair the counters in the
+    # same transaction before the like rows disappear (clamped at zero), then
+    # drop the cached list payloads after commit.
+    liked_post_ids = list(
+        (
+            await db.execute(select(models.ReaderPostLike.post_id).where(models.ReaderPostLike.reader_id == reader_id))
+        ).scalars()
+    )
+    like_counts = Counter(liked_post_ids)
+    for post_id, count in like_counts.items():
+        remaining = func.coalesce(models.Post.likes, 0) - count
+        await db.execute(
+            update(models.Post).where(models.Post.id == post_id).values(likes=case((remaining > 0, remaining), else_=0))
+        )
     await db.execute(
         delete(models.ReaderPasskeyCredential).where(models.ReaderPasskeyCredential.reader_id == reader_id)
     )
@@ -65,6 +82,7 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
         models.ReadingHistory,
         models.ReaderNotificationPref,
         models.ReaderPostLike,
+        models.ReaderHighlight,
         models.AuthorFollow,
     ):
         await db.execute(delete(model).where(model.reader_id == reader_id))
@@ -81,4 +99,6 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     except IntegrityError as exc:
         await db.rollback()
         raise ValueError("Cannot delete account: it has dependent records") from exc
+    if like_counts:
+        clear_counter_caches()
     return True

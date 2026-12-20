@@ -450,6 +450,38 @@ async def test_delete_comment(client, post, auth_headers):
     assert len(list_response.json()["items"]) == 0
 
 
+async def test_delete_comment_reparents_nested_replies(client, post, auth_headers, db_session):
+    from app import models
+
+    parent = models.Comment(post_id=post["id"], nickname="Parent", content="parent", is_approved=True)
+    db_session.add(parent)
+    await db_session.flush()
+    child = models.Comment(
+        post_id=post["id"],
+        nickname="Child",
+        content="child",
+        parent_id=parent.id,
+        is_approved=True,
+    )
+    db_session.add(child)
+    await db_session.flush()
+    grandchild = models.Comment(
+        post_id=post["id"],
+        nickname="Grandchild",
+        content="grandchild",
+        parent_id=child.id,
+        is_approved=True,
+    )
+    db_session.add(grandchild)
+    await db_session.commit()
+
+    response = await client.delete(f"/api/comments/{child.id}", headers=auth_headers)
+    assert response.status_code == 204
+    await db_session.refresh(grandchild)
+    assert grandchild.parent_id == parent.id
+    assert await db_session.get(models.Comment, child.id) is None
+
+
 async def test_delete_comment_not_found(client, auth_headers):
     response = await client.delete(
         "/api/comments/99999",
