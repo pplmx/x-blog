@@ -116,7 +116,9 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   详见 [`pages.md`](pages.md)）。只读 MCP 补齐 `list_categories`/`list_tags`
   分类标签发现工具，并为 `list_posts` 增加按分类、标签、系列过滤能力；
   补充 `list_authors` 作者发现工具、文章元数据作者对象与 `list_posts` 作者过滤，
-  并修正公开作者索引计数以排除未来的定时文章。
+  并修正公开作者索引计数以排除未来的定时文章。Webmention outbox 增加按文章批量重试
+  失败目标端点与管理页确认表单（仅重试 `status=failed` 目标，审计 metadata 标记
+  `retry_failed`）。
 
 ## 明确暂不做
 

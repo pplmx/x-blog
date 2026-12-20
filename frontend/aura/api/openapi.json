@@ -20354,6 +20354,56 @@
         ]
       }
     },
+    "/api/admin/webmention-outbox/posts/{post_id}/retry-failed": {
+      "post": {
+        "description": "Explicitly retry every currently failed target for a public post.",
+        "operationId": "retry_failed_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__retry_failed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "post_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Post Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebmentionOutboxResendResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Retry Failed Webmentions For Post",
+        "tags": [
+          "webmentions"
+        ]
+      }
+    },
     "/api/admin/webmention-outbox/{outbox_id}": {
       "delete": {
         "description": "Remove one local outbox attempt record (does not send a remote request).",

@@ -10,6 +10,7 @@ import {
 	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
+	retryFailedAdminWebmentions,
 	sendAdminWebmention,
 	sendAdminWebmentionDeleteNotices,
 } from "~~/api/admin/webmentionOutbox";
@@ -45,6 +46,9 @@ const confirmed = ref(false);
 const resendPostIdInput = ref("");
 const resendConfirmed = ref(false);
 const resending = ref(false);
+const retryFailedPostIdInput = ref("");
+const retryFailedConfirmed = ref(false);
+const retryFailedSending = ref(false);
 const deleteNoticesPostIdInput = ref("");
 const deleteNoticesConfirmed = ref(false);
 const deleteNoticesSending = ref(false);
@@ -306,6 +310,41 @@ async function submitDeleteNotices() {
 		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
 	} finally {
 		deleteNoticesSending.value = false;
+	}
+}
+
+async function submitRetryFailed() {
+	if (!enabled || retryFailedSending.value) return;
+	actionError.value = null;
+	actionNotice.value = null;
+	const postId = Number(retryFailedPostIdInput.value);
+	if (!Number.isInteger(postId) || postId <= 0) {
+		actionError.value = t("admin.webmentionOutbox.invalidPostId");
+		return;
+	}
+	if (!retryFailedConfirmed.value) {
+		actionError.value = t("admin.webmentionOutbox.retryFailedConfirmRequired");
+		return;
+	}
+	retryFailedSending.value = true;
+	try {
+		const result = await retryFailedAdminWebmentions(postId);
+		actionNotice.value =
+			result.attempted === 0
+				? t("admin.webmentionOutbox.retryFailedEmpty")
+				: t("admin.webmentionOutbox.retryFailedDone", {
+						sent: result.sent,
+						failed: result.failed,
+					});
+		retryFailedPostIdInput.value = "";
+		retryFailedConfirmed.value = false;
+		statusFilter.value = "all";
+		currentPage.value = 1;
+		await loadHistory(1);
+	} catch (err) {
+		actionError.value = apiErrorMessage(err, t("admin.webmentionOutbox.operationFailed"));
+	} finally {
+		retryFailedSending.value = false;
 	}
 }
 
@@ -574,6 +613,54 @@ function statusLabel(status: string): string {
 				>
 					{{
 						resending ? t("admin.webmentionOutbox.resending") : t("admin.webmentionOutbox.resend")
+					}}
+				</button>
+			</form>
+
+			<form
+				data-testid="retry-failed-form"
+				class="mb-5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
+				@submit.prevent="submitRetryFailed"
+			>
+				<h2 class="text-base font-semibold text-gray-900 dark:text-white">
+					{{ t("admin.webmentionOutbox.retryFailedTitle") }}
+				</h2>
+				<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+					{{ t("admin.webmentionOutbox.retryFailedHint") }}
+				</p>
+				<div class="mt-3 grid gap-3 sm:grid-cols-[10rem_1fr]">
+					<label class="block text-sm text-gray-700 dark:text-gray-200">
+						<span class="mb-1 block">{{ t("admin.webmentionOutbox.postIdLabel") }}</span>
+						<input
+							v-model="retryFailedPostIdInput"
+							data-testid="retry-failed-post-id"
+							type="number"
+							min="1"
+							step="1"
+							:placeholder="t('admin.webmentionOutbox.postIdPlaceholder')"
+							class="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+						/>
+					</label>
+				</div>
+				<label class="mt-3 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+					<input
+						v-model="retryFailedConfirmed"
+						data-testid="retry-failed-confirm"
+						type="checkbox"
+						class="mt-0.5"
+					/>
+					<span>{{ t("admin.webmentionOutbox.retryFailedConfirmLabel") }}</span>
+				</label>
+				<button
+					type="submit"
+					data-testid="retry-failed-submit"
+					:disabled="retryFailedSending || !retryFailedConfirmed"
+					class="mt-3 px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+				>
+					{{
+						retryFailedSending
+							? t("admin.webmentionOutbox.retryFailedSending")
+							: t("admin.webmentionOutbox.retryFailed")
 					}}
 				</button>
 			</form>

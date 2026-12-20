@@ -84,12 +84,17 @@ async def test_outbox_routes_disabled_by_default(client, db_session, auth_header
         f"/api/admin/webmention-outbox/posts/{post.id}/delete-notices",
         headers=auth_headers,
     )
+    retry_failed = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/retry-failed",
+        headers=auth_headers,
+    )
     assert listed.status_code == 404
     assert sent.status_code == 404
     assert resend.status_code == 404
     assert candidates.status_code == 404
     assert deleted.status_code == 404
     assert delete_notices.status_code == 404
+    assert retry_failed.status_code == 404
 
 
 @pytest.mark.usefixtures("outbox_enabled")
@@ -115,6 +120,7 @@ async def test_outbox_validates_targets_and_post_visibility(client, db_session, 
     assert (await client.get(f"/api/admin/webmention-outbox/posts/{post.id}/candidates")).status_code == 401
     assert (await client.delete("/api/admin/webmention-outbox/1")).status_code == 401
     assert (await client.post(f"/api/admin/webmention-outbox/posts/{post.id}/delete-notices")).status_code == 401
+    assert (await client.post(f"/api/admin/webmention-outbox/posts/{post.id}/retry-failed")).status_code == 401
 
     cases = [
         (post.id, "ftp://target.example/x", 400, "invalid_target"),
@@ -138,6 +144,12 @@ async def test_outbox_validates_targets_and_post_visibility(client, db_session, 
         response = await client.post(f"/api/admin/webmention-outbox/posts/{post_id}/resend", headers=auth_headers)
         assert response.status_code == 404, response.text
         assert response.json()["error"]["message"] == "Post not found"
+        retry = await client.post(
+            f"/api/admin/webmention-outbox/posts/{post_id}/retry-failed",
+            headers=auth_headers,
+        )
+        assert retry.status_code == 404, retry.text
+        assert retry.json()["error"]["message"] == "Post not found"
     assert (await db_session.execute(select(models.WebmentionOutbox))).scalars().all() == []
 
 
@@ -490,6 +502,96 @@ async def test_outbox_resends_update_notifications_only_to_sent_targets(client, 
 
 
 @pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_retries_only_failed_targets_in_bulk(client, db_session, auth_headers, monkeypatch):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    target_one = "https://one.example/article"
+    target_two = "https://two.example/article"
+    fail_targets: set[str] = {TARGET_URL, target_two}
+    calls: list[tuple[str, str]] = []
+
+    def fake_deliver(source: str, target: str) -> DeliveryResult:
+        calls.append((source, target))
+        if target in fail_targets:
+            raise WebmentionOutboxError("no_webmention_endpoint", 422)
+        return DeliveryResult(endpoint_url="https://target.example/wm", response_status=202)
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", fake_deliver)
+    for target in (TARGET_URL, target_one, target_two):
+        response = await client.post(
+            "/api/admin/webmention-outbox",
+            json={"post_id": post.id, "target_url": target},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+
+    fail_targets = {target_two}
+    retried = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/retry-failed",
+        headers=auth_headers,
+    )
+    assert retried.status_code == 200, retried.text
+    payload = retried.json()
+    assert payload["post_id"] == post.id
+    assert payload["post_slug"] == "hello"
+    assert payload["attempted"] == 2
+    assert payload["sent"] == 1
+    assert payload["failed"] == 1
+    assert [item["target_url"] for item in payload["items"]] == [TARGET_URL, target_two]
+    assert payload["items"][0]["status"] == "sent"
+    assert payload["items"][0]["attempts"] == 2
+    assert payload["items"][1]["status"] == "failed"
+    assert payload["items"][1]["attempts"] == 2
+    assert payload["items"][1]["last_error"] == "no_webmention_endpoint"
+
+    fail_targets = set()
+    retried_again = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/retry-failed",
+        headers=auth_headers,
+    )
+    assert retried_again.status_code == 200, retried_again.text
+    second_payload = retried_again.json()
+    assert second_payload["attempted"] == 1
+    assert second_payload["sent"] == 1
+    assert second_payload["failed"] == 0
+    assert [item["target_url"] for item in second_payload["items"]] == [target_two]
+    assert second_payload["items"][0]["attempts"] == 3
+
+    empty = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/retry-failed",
+        headers=auth_headers,
+    )
+    assert empty.status_code == 200
+    assert empty.json()["attempted"] == 0
+    assert empty.json()["items"] == []
+
+    source = "https://blog.example/posts/hello"
+    assert calls == [
+        (source, TARGET_URL),
+        (source, target_one),
+        (source, target_two),
+        (source, TARGET_URL),
+        (source, target_two),
+        (source, target_two),
+    ]
+    audits = (
+        (
+            await db_session.execute(
+                select(models.AuditLog)
+                .where(models.AuditLog.action == "webmention.send")
+                .order_by(models.AuditLog.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(audits) == 6
+    assert json.loads(audits[3].metadata_json)["retry_failed"] is True
+    assert json.loads(audits[4].metadata_json)["retry_failed"] is True
+    assert json.loads(audits[5].metadata_json)["retry_failed"] is True
+
+
+@pytest.mark.usefixtures("outbox_enabled")
 async def test_outbox_entry_can_be_removed_with_audit_record(client, db_session, auth_headers, monkeypatch):
     post = await _add_post(db_session)
     await db_session.commit()
@@ -565,6 +667,7 @@ async def test_post_delete_purges_outbox_and_routes_are_rate_limited(client, db_
     assert "app.routers.webmention_outbox.list_webmention_candidates" in registered
     assert "app.routers.webmention_outbox.delete_webmention_outbox_entry" in registered
     assert "app.routers.webmention_outbox.send_webmention_delete_notices" in registered
+    assert "app.routers.webmention_outbox.retry_failed_webmentions_for_post" in registered
 
 
 def test_discovery_parsers_support_link_header_and_html_relative_endpoints():

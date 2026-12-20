@@ -89,3 +89,16 @@ export function resendAdminWebmentions(postId: number): Promise<WebmentionOutbox
 		},
 	);
 }
+
+/** Explicitly retry every currently failed target for a public post. */
+export function retryFailedAdminWebmentions(
+	postId: number,
+): Promise<WebmentionOutboxResendResponse> {
+	return command<WebmentionOutboxResendResponse>(
+		`/api/admin/webmention-outbox/posts/${postId}/retry-failed`,
+		{
+			method: "POST",
+			headers: adminAuthHeaders(),
+		},
+	);
+}

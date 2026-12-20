@@ -2231,6 +2231,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/webmention-outbox/posts/{post_id}/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Failed Webmentions For Post
+         * @description Explicitly retry every currently failed target for a public post.
+         */
+        post: operations["retry_failed_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__retry_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/webmention-outbox/{outbox_id}": {
         parameters: {
             query?: never;
@@ -16126,6 +16146,37 @@ export interface operations {
         };
     };
     resend_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebmentionOutboxResendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_failed_webmentions_for_post_api_admin_webmention_outbox_posts__post_id__retry_failed_post: {
         parameters: {
             query?: never;
             header?: never;

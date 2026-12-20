@@ -320,6 +320,62 @@ async def send_webmention_delete_notices(
     )
 
 
+@router.post("/posts/{post_id}/retry-failed", response_model=WebmentionOutboxResendResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def retry_failed_webmentions_for_post(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter
+    post_id: IdInt,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Explicitly retry every currently failed target for a public post."""
+    post = await db.get(models.Post, post_id)
+    if post is None or not is_publicly_visible(post):
+        raise HTTPException(status_code=404, detail="Post not found")
+    targets = list(
+        (
+            await db.execute(
+                select(models.WebmentionOutbox.target_url)
+                .where(
+                    models.WebmentionOutbox.post_id == post.id,
+                    models.WebmentionOutbox.status == "failed",
+                )
+                .order_by(models.WebmentionOutbox.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items: list[WebmentionOutboxItem] = []
+    for target_url in targets:
+        row = await send_webmention(db, post=post, target_url=target_url)
+        await audit_service.record_audit_event(
+            db,
+            current_user,
+            audit_service.ACTION_WEBMENTION_SEND,
+            f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
+            {
+                "outbox_id": row.id,
+                "post_id": post.id,
+                "target_url": row.target_url,
+                "status": row.status,
+                "attempts": row.attempts,
+                "response_status": row.response_status,
+                "retry_failed": True,
+            },
+        )
+        items.append(_item(row, post))
+    sent = sum(1 for item in items if item.status == "sent")
+    return WebmentionOutboxResendResponse(
+        post_id=post.id,
+        post_slug=post.slug,
+        attempted=len(items),
+        sent=sent,
+        failed=len(items) - sent,
+        items=items,
+    )
+
+
 @router.post("/posts/{post_id}/resend", response_model=WebmentionOutboxResendResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def resend_webmentions_for_post(

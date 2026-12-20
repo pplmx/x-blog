@@ -5,6 +5,7 @@ import {
 	getAdminWebmentionCandidates,
 	getAdminWebmentionOutbox,
 	resendAdminWebmentions,
+	retryFailedAdminWebmentions,
 	sendAdminWebmention,
 	sendAdminWebmentionDeleteNotices,
 } from "~~/api/admin/webmentionOutbox";
@@ -86,6 +87,15 @@ describe("Webmention outbox API client", () => {
 	it("posts a resend for every previously sent target", async () => {
 		await resendAdminWebmentions(7);
 		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/resend");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { Authorization: "Bearer admin-jwt" },
+		});
+	});
+
+	it("posts a bulk retry for every failed target", async () => {
+		await retryFailedAdminWebmentions(7);
+		expect(fetchCalls[0].url).toBe("/api/admin/webmention-outbox/posts/7/retry-failed");
 		expect(fetchCalls[0].options).toMatchObject({
 			method: "POST",
 			headers: { Authorization: "Bearer admin-jwt" },

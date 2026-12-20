@@ -7,6 +7,7 @@ const {
 	mockGetOutbox,
 	mockSendWebmention,
 	mockResendWebmentions,
+	mockRetryFailedWebmentions,
 	mockDeleteNotices,
 	mockGetCandidates,
 	mockDeleteWebmention,
@@ -15,6 +16,7 @@ const {
 	mockGetOutbox: vi.fn(),
 	mockSendWebmention: vi.fn(),
 	mockResendWebmentions: vi.fn(),
+	mockRetryFailedWebmentions: vi.fn(),
 	mockDeleteNotices: vi.fn(),
 	mockGetCandidates: vi.fn(),
 	mockDeleteWebmention: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock("~~/api/admin/webmentionOutbox", () => ({
 	sendAdminWebmention: (...args: unknown[]) => mockSendWebmention(...args),
 	sendAdminWebmentionDeleteNotices: (...args: unknown[]) => mockDeleteNotices(...args),
 	resendAdminWebmentions: (...args: unknown[]) => mockResendWebmentions(...args),
+	retryFailedAdminWebmentions: (...args: unknown[]) => mockRetryFailedWebmentions(...args),
 	deleteAdminWebmention: (...args: unknown[]) => mockDeleteWebmention(...args),
 }));
 
@@ -90,6 +93,14 @@ describe("admin Webmention outbox page", () => {
 		mockGetOutbox.mockResolvedValue(response([sentRow]));
 		mockSendWebmention.mockResolvedValue(sentRow);
 		mockResendWebmentions.mockResolvedValue({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 0,
+			sent: 0,
+			failed: 0,
+			items: [],
+		});
+		mockRetryFailedWebmentions.mockResolvedValue({
 			post_id: 3,
 			post_slug: "hello-world",
 			attempted: 0,
@@ -318,6 +329,44 @@ describe("admin Webmention outbox page", () => {
 		await form.trigger("submit");
 		await flushPromises();
 		expect(wrapper.text()).toContain("该文章没有可重新通知的已发送目标。");
+	});
+
+	it("bulk retries failed targets only after confirmation", async () => {
+		const wrapper = mount(OutboxPage, { global: { stubs } });
+		await flushPromises();
+		const form = wrapper.find('[data-testid="retry-failed-form"]');
+		await wrapper.find('[data-testid="retry-failed-post-id"]').setValue("3");
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("请先勾选确认重试。");
+		expect(mockRetryFailedWebmentions).not.toHaveBeenCalled();
+
+		await wrapper.find('[data-testid="retry-failed-confirm"]').setValue(true);
+		mockRetryFailedWebmentions.mockResolvedValueOnce({
+			post_id: 3,
+			post_slug: "hello-world",
+			attempted: 2,
+			sent: 1,
+			failed: 1,
+			items: [sentRow, failedRow],
+		});
+		await form.trigger("submit");
+		await flushPromises();
+		expect(mockRetryFailedWebmentions).toHaveBeenCalledWith(3);
+		expect(wrapper.text()).toContain("已重试失败目标：成功 1，失败 1。");
+		expect(
+			(wrapper.find('[data-testid="retry-failed-post-id"]').element as HTMLInputElement).value,
+		).toBe("");
+		expect(
+			(wrapper.find('[data-testid="retry-failed-confirm"]').element as HTMLInputElement).checked,
+		).toBe(false);
+		expect(mockGetOutbox).toHaveBeenLastCalledWith({ status: "all", page: 1, limit: 20 });
+
+		await wrapper.find('[data-testid="retry-failed-post-id"]').setValue("3");
+		await wrapper.find('[data-testid="retry-failed-confirm"]').setValue(true);
+		await form.trigger("submit");
+		await flushPromises();
+		expect(wrapper.text()).toContain("该文章没有可重试的失败目标。");
 	});
 
 	it("removes a history row only after confirmation and reloads", async () => {
