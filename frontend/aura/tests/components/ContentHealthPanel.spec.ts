@@ -26,6 +26,7 @@ function emptyReport(overrides: Record<string, any> = {}) {
 			missing_alt_text: 0,
 			unreferenced_uploads: 0,
 			stale_drafts: 0,
+			stale_page_drafts: 0,
 			invalid_redirects: 0,
 			total: 0,
 			...overrides.summary,
@@ -36,6 +37,7 @@ function emptyReport(overrides: Record<string, any> = {}) {
 		missing_alt_text: [],
 		unreferenced_uploads: [],
 		stale_drafts: [],
+		stale_page_drafts: [],
 		invalid_redirects: [],
 		...overrides,
 	};
@@ -48,8 +50,9 @@ const populatedReport = emptyReport({
 		missing_alt_text: 1,
 		unreferenced_uploads: 1,
 		stale_drafts: 1,
+		stale_page_drafts: 1,
 		invalid_redirects: 1,
-		total: 7,
+		total: 8,
 	},
 	broken_links: [
 		{
@@ -102,6 +105,15 @@ const populatedReport = emptyReport({
 			age_days: 40,
 		},
 	],
+	stale_page_drafts: [
+		{
+			page_id: 4,
+			title: "Old Page Draft",
+			slug: "old-page-draft",
+			last_updated_at: "2020-01-01T00:00:00",
+			age_days: 33,
+		},
+	],
 	invalid_redirects: [
 		{
 			id: 1,
@@ -150,7 +162,15 @@ describe("ContentHealthPanel", () => {
 		expect(wrapper.text()).toContain("目标未发布");
 		expect(wrapper.text()).toContain("超过 30 天未更新的草稿");
 		expect(wrapper.text()).toContain("40 天未更新");
+		expect(wrapper.text()).toContain("超过 30 天未更新的页面草稿");
+		expect(wrapper.text()).toContain("Old Page Draft");
+		expect(wrapper.text()).toContain("33 天未更新");
 		expect(wrapper.text()).toContain("重定向目标不存在");
+		expect(
+			wrapper
+				.findAll('a[href="/admin/pages"]')
+				.some((link) => link.text().includes("Old Page Draft")),
+		).toBe(true);
 
 		expect(wrapper.find('a[href="/admin/posts/7"]').exists()).toBe(true);
 		expect(wrapper.find('a[href="/admin/pages"]').exists()).toBe(true);

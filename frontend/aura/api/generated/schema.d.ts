@@ -8153,6 +8153,8 @@ export interface components {
             missing_media: components["schemas"]["ContentHealthMissingMedia"][];
             /** Stale Drafts */
             stale_drafts: components["schemas"]["ContentHealthStaleDraft"][];
+            /** Stale Page Drafts */
+            stale_page_drafts: components["schemas"]["ContentHealthStalePageDraft"][];
             summary: components["schemas"]["ContentHealthSummary"];
             /** Unreferenced Uploads */
             unreferenced_uploads: components["schemas"]["ContentHealthUnreferencedUpload"][];
@@ -8177,6 +8179,25 @@ export interface components {
             title: string;
         };
         /**
+         * ContentHealthStalePageDraft
+         * @description An unpublished page untouched for longer than the stale-draft threshold.
+         */
+        ContentHealthStalePageDraft: {
+            /** Age Days */
+            age_days: number;
+            /**
+             * Last Updated At
+             * Format: date-time
+             */
+            last_updated_at: string;
+            /** Page Id */
+            page_id: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * ContentHealthSummary
          * @description Exact counts per defect class; finding lists are capped separately.
          */
@@ -8191,6 +8212,8 @@ export interface components {
             missing_media: number;
             /** Stale Drafts */
             stale_drafts: number;
+            /** Stale Page Drafts */
+            stale_page_drafts: number;
             /** Total */
             total: number;
             /** Unreferenced Uploads */

@@ -179,6 +179,14 @@ function redirectKindLabel(kind: string): string {
 					</div>
 					<div class="rounded-xl border border-gray-100 dark:border-gray-800 p-4">
 						<div class="text-xs text-gray-500 dark:text-gray-400">
+							{{ t("admin.contentHealth.summary.stalePageDrafts") }}
+						</div>
+						<div class="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">
+							{{ report.summary.stale_page_drafts }}
+						</div>
+					</div>
+					<div class="rounded-xl border border-gray-100 dark:border-gray-800 p-4">
+						<div class="text-xs text-gray-500 dark:text-gray-400">
 							{{ t("admin.contentHealth.summary.invalidRedirects") }}
 						</div>
 						<div class="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">
@@ -377,6 +385,49 @@ function redirectKindLabel(kind: string): string {
 							>
 								<NuxtLink
 									:to="`/admin/posts/${item.post_id}`"
+									class="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+								>
+									{{ item.title }}
+								</NuxtLink>
+								<span class="text-xs text-gray-500 dark:text-gray-400">
+									{{ t("admin.contentHealth.fields.ageDays", { n: item.age_days }) }}
+								</span>
+							</li>
+						</ul>
+					</div>
+
+					<!-- Stale page drafts -->
+					<div
+						v-if="report.summary.stale_page_drafts > 0"
+						id="stale-page-drafts"
+						class="rounded-xl border border-gray-100 dark:border-gray-800 p-4"
+					>
+						<h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">
+							{{
+								t("admin.contentHealth.sections.stalePageDrafts", {
+									days: report.limits.stale_draft_days,
+								})
+							}}
+						</h3>
+						<p
+							v-if="report.summary.stale_page_drafts > report.stale_page_drafts.length"
+							class="text-xs text-gray-500 dark:text-gray-400 mb-2"
+						>
+							{{
+								t("admin.contentHealth.showingFirst", {
+									shown: report.stale_page_drafts.length,
+									total: report.summary.stale_page_drafts,
+								})
+							}}
+						</p>
+						<ul class="space-y-2">
+							<li
+								v-for="item in report.stale_page_drafts"
+								:key="`page-draft-${item.page_id}`"
+								class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+							>
+								<NuxtLink
+									to="/admin/pages"
 									class="font-medium text-blue-600 dark:text-blue-400 hover:underline"
 								>
 									{{ item.title }}

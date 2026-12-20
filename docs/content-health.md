@@ -18,7 +18,7 @@ media library, or redirect target management area.
     - broken links, missing media, missing alt text: `(source_kind, source_id,
       target/src/url)`;
     - unreferenced uploads: URL ascending;
-    - stale drafts: last activity timestamp ascending, then post id;
+    - stale drafts: last activity timestamp ascending, then post/page id;
     - invalid redirects: `(kind, old_slug, id)`.
 - The scan reads only the database and the local `static/uploads/` directory;
   it never performs HTTP requests. Links to external origins are ignored.
@@ -32,12 +32,14 @@ media library, or redirect target management area.
 | `missing_alt_text`     | Rendered Markdown images in post/page content (inline, reference-style, and raw `<img>` output) | Flagged when `alt` is missing or whitespace-only. One finding per source+image src.                                                                                                                                                                                                                                                                                                                                                          |
 | `unreferenced_uploads` | Files under `static/uploads/YYYY/MM/`                                                           | Flagged when no post/page content or post `cover_image` references the canonical URL.                                                                                                                                                                                                                                                                                                                                                        |
 | `stale_drafts`         | Unpublished posts (`published = false`)                                                         | Flagged when last activity (`updated_at`, falling back to `created_at`) is strictly older than **30 days** (`limits.stale_draft_days = 30`). Published and scheduled posts are excluded.                                                                                                                                                                                                                                                     |
+| `stale_page_drafts`    | Unpublished static pages (`published = false`)                                                  | Flagged with the same **30 days** threshold (`limits.stale_draft_days = 30`); published pages are excluded. Findings carry `page_id`, `title`, `slug`, `last_updated_at`, and `age_days`.                                                                                                                                                                                                                                                    |
 | `invalid_redirects`    | Every enabled `slug_redirects` row                                                              | Flagged for `self_loop` (`old_slug == new_slug`), `shadowed` (a live post/page/series already owns `old_slug`), `chain` (`new_slug` is itself the `old_slug` of another redirect of the same kind), `target_missing`, or `target_unpublished` (post/page target is not publicly visible). A one-hop redirect to a publicly visible target is valid; disabled rows are ignored.                                                               |
 
 ## Frontend navigation
 
 - Broken link / missing media / missing alt / stale draft findings link to the
-  source post editor (`/admin/posts/{id}`) or pages manager (`/admin/pages`).
+  source post editor (`/admin/posts/{id}`) or pages manager (`/admin/pages`);
+  stale page draft findings also open the pages manager.
 - Missing media and unreferenced upload findings also link to the media
   library, with unreferenced uploads pre-filtering by filename via
   `/admin/media?q=<filename>`.

@@ -4375,6 +4375,13 @@
             "title": "Stale Drafts",
             "type": "array"
           },
+          "stale_page_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthStalePageDraft"
+            },
+            "title": "Stale Page Drafts",
+            "type": "array"
+          },
           "summary": {
             "$ref": "#/components/schemas/ContentHealthSummary"
           },
@@ -4394,6 +4401,7 @@
           "missing_alt_text",
           "unreferenced_uploads",
           "stale_drafts",
+          "stale_page_drafts",
           "invalid_redirects"
         ],
         "title": "ContentHealthReport",
@@ -4434,6 +4442,41 @@
         "title": "ContentHealthStaleDraft",
         "type": "object"
       },
+      "ContentHealthStalePageDraft": {
+        "description": "An unpublished page untouched for longer than the stale-draft threshold.",
+        "properties": {
+          "age_days": {
+            "title": "Age Days",
+            "type": "integer"
+          },
+          "last_updated_at": {
+            "format": "date-time",
+            "title": "Last Updated At",
+            "type": "string"
+          },
+          "page_id": {
+            "title": "Page Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "title",
+          "slug",
+          "last_updated_at",
+          "age_days"
+        ],
+        "title": "ContentHealthStalePageDraft",
+        "type": "object"
+      },
       "ContentHealthSummary": {
         "description": "Exact counts per defect class; finding lists are capped separately.",
         "properties": {
@@ -4457,6 +4500,10 @@
             "title": "Stale Drafts",
             "type": "integer"
           },
+          "stale_page_drafts": {
+            "title": "Stale Page Drafts",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -4472,6 +4519,7 @@
           "missing_alt_text",
           "unreferenced_uploads",
           "stale_drafts",
+          "stale_page_drafts",
           "invalid_redirects",
           "total"
         ],

@@ -246,6 +246,8 @@ async def scan_content_health(
                 models.Page.slug,
                 models.Page.content,
                 models.Page.published,
+                models.Page.updated_at,
+                models.Page.created_at,
             ).order_by(models.Page.id)
         )
     ).all()
@@ -267,7 +269,7 @@ async def scan_content_health(
         posts_by_slug[slug] = (post_id, visible)
         posts_by_id[post_id] = visible
     pages_by_slug: dict[str, tuple[int, bool]] = {
-        slug: (page_id, bool(published)) for page_id, _title, slug, _content, published in page_rows
+        slug: (page_id, bool(published)) for page_id, _title, slug, _content, published, _updated, _created in page_rows
     }
     series_by_slug = {slug: series_id for series_id, slug in series_rows}
     redirect_map = {(row.kind, row.old_slug): row for row in redirect_rows if row.enabled}
@@ -285,7 +287,7 @@ async def scan_content_health(
     ]
     sources.extend(
         _ContentSource(kind="page", id=page_id, title=title, slug=slug, content=content or "", cover_image=None)
-        for page_id, title, slug, content, _published in page_rows
+        for page_id, title, slug, content, _published, _updated, _created in page_rows
     )
 
     resolver = _LinkResolver(
@@ -405,6 +407,26 @@ async def scan_content_health(
             )
     stale_drafts.sort(key=lambda item: (item.last_updated_at, item.post_id))
 
+    stale_page_drafts: list[schemas.ContentHealthStalePageDraft] = []
+    for page_id, title, slug, _content, published, updated_at, created_at in page_rows:
+        if published:
+            continue
+        last_activity = updated_at or created_at
+        if last_activity is None:
+            continue
+        last_activity = _normalize_datetime(last_activity)
+        if last_activity < cutoff:
+            stale_page_drafts.append(
+                schemas.ContentHealthStalePageDraft(
+                    page_id=page_id,
+                    title=title,
+                    slug=slug,
+                    last_updated_at=last_activity,
+                    age_days=max(0, (current - last_activity).days),
+                )
+            )
+    stale_page_drafts.sort(key=lambda item: (item.last_updated_at, item.page_id))
+
     live_entities: dict[str, dict[str, tuple[int, bool]]] = {
         "post": posts_by_slug,
         "page": pages_by_slug,
@@ -455,6 +477,7 @@ async def scan_content_health(
         missing_alt_text=len(missing_alt_text),
         unreferenced_uploads=len(unreferenced_uploads),
         stale_drafts=len(stale_drafts),
+        stale_page_drafts=len(stale_page_drafts),
         invalid_redirects=len(invalid_redirects),
         total=(
             len(broken_links)
@@ -462,6 +485,7 @@ async def scan_content_health(
             + len(missing_alt_text)
             + len(unreferenced_uploads)
             + len(stale_drafts)
+            + len(stale_page_drafts)
             + len(invalid_redirects)
         ),
     )
@@ -476,5 +500,6 @@ async def scan_content_health(
         missing_alt_text=missing_alt_text[:effective_limit],
         unreferenced_uploads=unreferenced_uploads[:effective_limit],
         stale_drafts=stale_drafts[:effective_limit],
+        stale_page_drafts=stale_page_drafts[:effective_limit],
         invalid_redirects=invalid_redirects[:effective_limit],
     )

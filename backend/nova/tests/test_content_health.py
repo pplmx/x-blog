@@ -36,6 +36,7 @@ def _empty_report_payload() -> dict:
             "missing_alt_text": 0,
             "unreferenced_uploads": 0,
             "stale_drafts": 0,
+            "stale_page_drafts": 0,
             "invalid_redirects": 0,
             "total": 0,
         },
@@ -44,6 +45,7 @@ def _empty_report_payload() -> dict:
         "missing_alt_text": [],
         "unreferenced_uploads": [],
         "stale_drafts": [],
+        "stale_page_drafts": [],
         "invalid_redirects": [],
     }
 
@@ -297,6 +299,61 @@ class TestStaleDrafts:
         assert stale[0]["age_days"] >= 44
         assert stale[1]["age_days"] >= 30
         assert data["limits"]["stale_draft_days"] == 30
+
+    async def test_stale_page_drafts_threshold_and_ordering(
+        self, client, auth_headers, db_session, isolated_upload_dir
+    ):
+        now = utc_now_naive()
+        old_1 = now - timedelta(days=50)
+        old_2 = now - timedelta(days=32)
+        recent = now - timedelta(days=3)
+        pages = [
+            models.Page(
+                title="Old Page",
+                slug="old-page",
+                content="",
+                published=False,
+                created_at=old_1,
+                updated_at=old_2,
+            ),
+            models.Page(
+                title="Older Page",
+                slug="older-page",
+                content="",
+                published=False,
+                created_at=old_1,
+            ),
+            models.Page(
+                title="Recent Page",
+                slug="recent-page",
+                content="",
+                published=False,
+                created_at=recent,
+                updated_at=recent,
+            ),
+            models.Page(
+                title="Published Page",
+                slug="published-page",
+                content="",
+                published=True,
+                created_at=old_1,
+                updated_at=old_1,
+            ),
+        ]
+        db_session.add_all(pages)
+        await db_session.commit()
+        await db_session.execute(
+            models.Page.__table__.update().where(models.Page.__table__.c.slug == "older-page").values(updated_at=None)
+        )
+        await db_session.commit()
+
+        data = (await client.get(HEALTH, headers=auth_headers)).json()
+        stale = data["stale_page_drafts"]
+        assert data["summary"]["stale_page_drafts"] == 2
+        assert [item["slug"] for item in stale] == ["older-page", "old-page"]
+        assert stale[0]["age_days"] >= 49
+        assert stale[1]["age_days"] >= 31
+        assert data["summary"]["total"] == data["summary"]["stale_page_drafts"] == 2
 
 
 class TestInvalidRedirects:

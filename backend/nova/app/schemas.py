@@ -1553,6 +1553,7 @@ class ContentHealthSummary(BaseModel):
     missing_alt_text: int
     unreferenced_uploads: int
     stale_drafts: int
+    stale_page_drafts: int
     invalid_redirects: int
     total: int
 
@@ -1612,6 +1613,16 @@ class ContentHealthStaleDraft(BaseModel):
     age_days: int
 
 
+class ContentHealthStalePageDraft(BaseModel):
+    """An unpublished page untouched for longer than the stale-draft threshold."""
+
+    page_id: int
+    title: str
+    slug: str
+    last_updated_at: datetime
+    age_days: int
+
+
 class ContentHealthInvalidRedirect(BaseModel):
     """A SlugRedirect row with a missing/hidden target or an inconsistent chain."""
 
@@ -1634,4 +1645,5 @@ class ContentHealthReport(BaseModel):
     missing_alt_text: list[ContentHealthMissingAlt]
     unreferenced_uploads: list[ContentHealthUnreferencedUpload]
     stale_drafts: list[ContentHealthStaleDraft]
+    stale_page_drafts: list[ContentHealthStalePageDraft]
     invalid_redirects: list[ContentHealthInvalidRedirect]

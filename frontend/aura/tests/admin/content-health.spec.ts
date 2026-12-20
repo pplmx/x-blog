@@ -31,6 +31,7 @@ const emptyReport = {
 		missing_alt_text: 0,
 		unreferenced_uploads: 0,
 		stale_drafts: 0,
+		stale_page_drafts: 0,
 		invalid_redirects: 0,
 		total: 0,
 	},
@@ -40,6 +41,7 @@ const emptyReport = {
 	missing_alt_text: [],
 	unreferenced_uploads: [],
 	stale_drafts: [],
+	stale_page_drafts: [],
 	invalid_redirects: [],
 };
 

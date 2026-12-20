@@ -2,7 +2,7 @@
 	"admin.contentHealth": {
 		"seoTitle": "内容健康检查 - X-Blog",
 		"title": "内容健康检查",
-		"subtitle": "离线扫描站内断链、缺失媒体文件、缺少替代文本的图片、未引用上传、过期草稿和失效重定向。",
+		"subtitle": "离线扫描站内断链、缺失媒体文件、缺少替代文本的图片、未引用上传、过期文章/页面草稿和失效重定向。",
 		"refresh": "刷新",
 		"refreshing": "刷新中…",
 		"loading": "正在扫描内容健康…",
@@ -18,6 +18,7 @@
 			"missingAltText": "缺少替代文本的图片",
 			"unreferencedUploads": "未引用的上传文件",
 			"staleDrafts": "过期草稿",
+			"stalePageDrafts": "过期页面草稿",
 			"invalidRedirects": "失效的重定向"
 		},
 		"reasons": {
@@ -35,6 +36,7 @@
 			"missingAltText": "缺少替代文本的图片",
 			"unreferencedUploads": "未引用的上传文件",
 			"staleDrafts": "超过 {days} 天未更新的草稿",
+			"stalePageDrafts": "超过 {days} 天未更新的页面草稿",
 			"invalidRedirects": "失效的重定向"
 		},
 		"fields": {

@@ -19,6 +19,9 @@ export type ContentHealthUnreferencedUpload = Schema<"ContentHealthUnreferencedU
 
 export type ContentHealthStaleDraft = Schema<"ContentHealthStaleDraft">;
 
+/** An unpublished static page untouched for longer than the stale-draft threshold. */
+export type ContentHealthStalePageDraft = Schema<"ContentHealthStalePageDraft">;
+
 export type ContentHealthInvalidRedirect = Schema<"ContentHealthInvalidRedirect">;
 
 /**
