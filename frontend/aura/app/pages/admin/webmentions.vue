@@ -6,7 +6,7 @@ import type {
 } from "~~/api/admin/webmentions";
 import { getAdminWebmentions, moderateAdminWebmention } from "~~/api/admin/webmentions";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
 
 definePageMeta({ layout: "admin" });
@@ -117,17 +117,7 @@ async function moderate(row: AdminWebmentionItem, action: "approve" | "reject") 
 	}
 }
 
-function formatTimestamp(value: string | null | undefined): string {
-	const parsed = parseApiDate(value ?? null);
-	if (!parsed) return "—";
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-}
+const formatTimestamp = (value: string | null | undefined) => formatDateTime(value, locale.value);
 
 function sourceHost(url: string): string {
 	try {

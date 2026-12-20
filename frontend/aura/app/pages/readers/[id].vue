@@ -9,8 +9,9 @@ import {
 } from "~~/api/public/readers";
 import { formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
+import { onTablistKeydown } from "~~/utils/tablist";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -23,15 +24,8 @@ useSeo(() => ({
 	locale: locale.value,
 }));
 
-// clamp an invalid ?page= (non-numeric, zero, negative) to
-// page 1 at the computed — the profile fetch must never carry NaN/0
-// (guaranteed 422), and the out-of-range clamp watcher below short-circuits
-// NaN/<2, so without this an invalid deep link would brick the profile with a
-// dead Retry. Same pattern as follows.vue/liked.vue.
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+// Clamp an invalid ?page= to page 1; the profile fetch never carries NaN/0.
+const page = useRoutePage();
 
 // Active tab; "likes"/"saved" only render for readers who opted in
 // (public_likes / public_bookmarks) — otherwise the URL's ?view=likes or
@@ -173,8 +167,7 @@ watch([readerId, page, () => route.query.view], () => {
 });
 
 // Page-clamp: an out-of-range deep link (e.g. ?page=99) has an empty page but
-// real total_pages — send the reader back to the last real page (home/search/
-// archive pattern, deep-dive finding).
+// real total_pages — send the reader back to the last real page.
 const activePagination = computed(() =>
 	view.value === "likes"
 		? likedPagination.value
@@ -182,51 +175,20 @@ const activePagination = computed(() =>
 			? savedPagination.value
 			: data.value?.pagination,
 );
-watch(activePagination, (p) => {
-	const requested = page.value;
-	if (!p || Number.isNaN(requested) || requested < 2) return;
-	const last = p.total_pages ?? 1;
-	// Keep the active tab in the URL while clamping; an empty profile
-	// (total_pages 0) drops the page param entirely pattern.
-	if (requested > last) {
+// Keep the active tab in the URL while clamping; an empty profile
+// (total_pages 0) drops the page param entirely.
+usePageClamp(
+	() => activePagination.value,
+	page,
+	(last) => {
 		const query: Record<string, string> = {};
 		if (last >= 1) query.page = String(last);
 		if (view.value === "likes") query.view = "likes";
 		if (view.value === "saved") query.view = "saved";
-		void navigateTo({ query }, { replace: true });
-	}
-});
-
-// ARIA tabs roving (audit): the profile tablist must cycle on
-// ArrowLeft/Right/Home/End, not just click — the same idiomatic role="tab"
-// keyboard contract the search page and CommentForm tablists follow (which
-// the reader-profile page previously lacked; a keyboard user could only ever
-// Tab to the comments tab). Scoped to THIS tablist via e.currentTarget (the
-// CommentForm anti-pattern fix): the page's tabs are the only tablist here
-// today, but the unscoped document-query anti-pattern is the exact one the
-// comment editor already fixed.
-function onTablistKeydown(e: KeyboardEvent): void {
-	const tablist = e.currentTarget instanceof Element ? e.currentTarget : null;
-	const tabs = tablist
-		? Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-		: [];
-	if (tabs.length === 0) return;
-	const current = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
-	const next =
-		e.key === "Home"
-			? 0
-			: e.key === "End"
-				? tabs.length - 1
-				: e.key === "ArrowRight"
-					? (current + 1) % tabs.length
-					: e.key === "ArrowLeft"
-						? (current - 1 + tabs.length) % tabs.length
-						: null;
-	if (next === null) return;
-	e.preventDefault();
-	tabs[next]?.click();
-	tabs[next]?.focus();
-}
+		return query;
+	},
+	{ clampEmpty: true },
+);
 
 /** Switch tabs through the URL so the tab AND the page stay deep-linkable
  *  (a shared ?view=likes / ?view=saved link lands straight on that tab). */
@@ -273,15 +235,10 @@ useHead(() =>
 		: {},
 );
 
-const paginationTokens = computed(() =>
-	paginationPages(activePagination.value?.total_pages ?? 0, page.value),
-);
-
-// Screen-reader page announcement: pagination
-// swaps the active tab's list in place, which is invisible to assistive tech —
-// announce the landed page when it changes.
-const pageAnnouncement = computed(() =>
-	t("common.state.pageAnnounce", { page: activePagination.value?.page ?? page.value }),
+// Windowed tokens + screen-reader announcement for the active tab's list.
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => activePagination.value,
+	page,
 );
 </script>
 

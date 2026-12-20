@@ -15,7 +15,7 @@ import {
 	sendAdminWebmentionDeleteNotices,
 } from "~~/api/admin/webmentionOutbox";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
 
 definePageMeta({ layout: "admin" });
@@ -383,17 +383,7 @@ async function retrySend(row: { id: number; post_id: number; target_url: string 
 	}
 }
 
-function formatTimestamp(value: string | null | undefined): string {
-	const parsed = parseApiDate(value ?? null);
-	if (!parsed) return "—";
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-}
+const formatTimestamp = (value: string | null | undefined) => formatDateTime(value, locale.value);
 
 function statusLabel(status: string): string {
 	return t(`admin.webmentionOutbox.status.${status}`);

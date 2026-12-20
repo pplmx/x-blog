@@ -6,7 +6,14 @@
 
 import { ref } from "vue";
 import { readStoredValue } from "~~/utils/safeStorage";
-import { fetchBackendPublicKey, isSupported, urlBase64ToUint8Array } from "./usePushSubscription";
+import {
+	apiBase,
+	ensurePushSubscription,
+	fetchBackendPublicKey,
+	getActiveSubscription,
+	isSupported,
+	serializePushSubscription,
+} from "./usePushSubscription";
 
 type AdminPushStatus =
 	| "unsupported"
@@ -20,40 +27,11 @@ type AdminPushStatus =
 // Singleton state shared by every consumer of the admin moderation toggle.
 const status = ref<AdminPushStatus>("unsupported");
 
-function apiBase(): string {
-	return useRuntimeConfig().public.apiUrl || "";
-}
-
 function adminHeaders(): Record<string, string> {
 	const headers: Record<string, string> = { "Content-Type": "application/json" };
 	const token = readStoredValue("admin_token");
 	if (token) headers.Authorization = `Bearer ${token}`;
 	return headers;
-}
-
-/** Serialize a browser PushSubscription into the admin backend's wire shape. */
-function subscriptionToBody(sub: PushSubscription): {
-	endpoint: string;
-	keys: { p256dh: string; auth: string };
-} {
-	const b64url = (buffer: ArrayBuffer | null): string => {
-		const bytes = new Uint8Array(buffer ?? new ArrayBuffer(0));
-		let binary = "";
-		bytes.forEach((byte) => {
-			binary += String.fromCharCode(byte);
-		});
-		return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-	};
-	return {
-		endpoint: sub.endpoint,
-		keys: { p256dh: b64url(sub.getKey("p256dh")), auth: b64url(sub.getKey("auth")) },
-	};
-}
-
-async function activeSubscription(): Promise<PushSubscription | null> {
-	const registration = await navigator.serviceWorker.getRegistration("/sw.js");
-	if (!registration) return null;
-	return registration.pushManager.getSubscription();
 }
 
 /** This admin's registered moderation endpoints from the backend ([] on error). */
@@ -87,7 +65,7 @@ async function syncBackend(
 	const res = await fetch(`${apiBase()}/api/admin/push/${path}`, {
 		method: "POST",
 		headers: adminHeaders(),
-		body: JSON.stringify(subscriptionToBody(sub)),
+		body: JSON.stringify(serializePushSubscription(sub)),
 	});
 	if (!res.ok) {
 		// Same session-expiry 401 → re-auth as fetchAdminSubscriptions: a dead
@@ -117,7 +95,7 @@ async function init(): Promise<void> {
 		status.value = "denied";
 		return;
 	}
-	const browserSub = await activeSubscription();
+	const browserSub = await getActiveSubscription();
 	const registered = await fetchAdminSubscriptions();
 	status.value = browserSub && registered.includes(browserSub.endpoint) ? "subscribed" : "idle";
 }
@@ -132,21 +110,10 @@ async function subscribe(): Promise<void> {
 	}
 	status.value = "subscribing";
 	try {
-		const registration = await navigator.serviceWorker.register("/sw.js");
-		await navigator.serviceWorker.ready;
-		if (Notification.permission !== "granted") {
-			const permission = await Notification.requestPermission();
-			if (permission !== "granted") {
-				status.value = "denied";
-				return;
-			}
-		}
-		let sub = await registration.pushManager.getSubscription();
+		const sub = await ensurePushSubscription(publicKey);
 		if (!sub) {
-			sub = await registration.pushManager.subscribe({
-				userVisibleOnly: true,
-				applicationServerKey: urlBase64ToUint8Array(publicKey),
-			});
+			status.value = "denied";
+			return;
 		}
 		await syncBackend(sub, "subscribe");
 		status.value = "subscribed";
@@ -164,7 +131,7 @@ async function unsubscribe(): Promise<void> {
 	if (!isSupported()) return;
 	status.value = "unsubscribing";
 	try {
-		const sub = await activeSubscription();
+		const sub = await getActiveSubscription();
 		if (sub) {
 			// Best-effort backend removal (the endpoint may already be gone).
 			await syncBackend(sub, "unsubscribe").catch(() => {});

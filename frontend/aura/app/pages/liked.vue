@@ -15,12 +15,11 @@ import { getReaderLikes } from "~~/api/reader/likes";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useLikeSync } from "~~/composables/useLikeSync";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
-const route = useRoute();
 const router = useRouter();
 const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
 const { likeSyncIssue, clearLikeSyncIssue, mergeLocalToCloud, unlike } = useLikeSync();
@@ -39,15 +38,9 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-// Page comes from the query string so pagination is deep-linkable; a malformed
-// `?page=abc` parses to NaN, and a `?page=0`/negative value is below the lowest
-// valid page — both resolve to page 1 (the backend rejects PageInt < 1 with 422,
-// and without this a bad deep link would loop on load-failure + retry; deep-dive
-// finding).
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+// Page comes from the query string so pagination is deep-linkable; invalid
+// values resolve to page 1 (the backend rejects PageInt < 1 with 422).
+const page = useRoutePage();
 
 const items = ref<PostList[]>([]);
 const pending = ref(true);
@@ -83,26 +76,13 @@ function clearSearch() {
 	void applySearch();
 }
 
-const paginationTokens = computed(() =>
-	paginationPages(pagination.value?.total_pages ?? 0, page.value),
-);
-
-// Screen-reader page announcement: pagination
-// swaps the grid in place, which is invisible to assistive tech — announce the
-// landed page when it changes.
-const pageAnnouncement = computed(() => t("common.state.pageAnnounce", { page: page.value }));
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
 
 // Stale deep-link clamp (home/search/archive pattern).
-watch(
+usePageClamp(
 	() => pagination.value,
-	(p) => {
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			void navigateTo({ query: { page: String(last) } }, { replace: true });
-		}
-	},
+	page,
+	(last) => ({ page: String(last) }),
 );
 
 async function load() {

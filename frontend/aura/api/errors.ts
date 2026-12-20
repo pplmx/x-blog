@@ -1,3 +1,11 @@
+/** HTTP status carried by a fetch/API rejection, if any. */
+export function apiErrorStatus(error: unknown): number | undefined {
+	const status =
+		(error as { response?: { status?: number } } | undefined)?.response?.status ??
+		(error as { status?: number } | undefined)?.status;
+	return typeof status === "number" ? status : undefined;
+}
+
 /** Extract the backend `{error.message}` envelope, then a client-side Error message, then the localized fallback. */
 export function apiErrorMessage(error: unknown, fallback: string): string {
 	const envelope = (error as { data?: { error?: { message?: string } } } | undefined)?.data?.error

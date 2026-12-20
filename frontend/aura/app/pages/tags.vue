@@ -12,8 +12,9 @@ import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
+import { useTransientError } from "~~/composables/useTransientError";
 import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
@@ -29,7 +30,7 @@ const tagId = computed(() => {
 	const raw = route.query.tag_id ? Number.parseInt(String(route.query.tag_id), 10) : undefined;
 	return raw === undefined || Number.isNaN(raw) || raw < 1 ? undefined : raw;
 });
-const page = computed(() => (route.query.page ? Number.parseInt(String(route.query.page), 10) : 1));
+const page = useRoutePage();
 
 // `withQuery` omits undefined values, so page 1 or an unset tag leaves no
 // trailing query params behind (matches the previous URL construction).
@@ -91,37 +92,22 @@ const postsEmptyText = computed(() =>
 );
 
 // Windowed, ellipsis-aware pagination buttons.
-const paginationTokens = computed(() =>
-	paginationPages(posts.value?.pagination?.total_pages ?? 0, posts.value?.pagination?.page ?? 1),
-);
-
-// Screen-reader page announcement: pagination
-// swaps the list in place, which is invisible to assistive tech — announce the
-// landed page when it changes.
-const pageAnnouncement = computed(() =>
-	t("common.state.pageAnnounce", { page: posts.value?.pagination?.page ?? page.value }),
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => posts.value?.pagination,
+	page,
 );
 
 // A stale/out-of-range page deep link would otherwise render "No posts yet"
-// with no way back — clamp to the last real page once pagination is known
-// (home/search/archive already do this; deep-dive finding).
-watch(
+// with no way back — clamp to the last real page once pagination is known.
+usePageClamp(
 	() => posts.value?.pagination,
-	(p) => {
-		const requested = Number.parseInt(String(route.query.page), 10);
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1 && tagId.value) {
-			navigateTo({
-				query: {
-					tag_id: String(tagId.value),
-					page: String(last),
-					...(language.value ? { lang: language.value } : {}),
-				},
-				replace: true,
-			});
-		}
-	},
+	page,
+	(last) => ({
+		tag_id: String(tagId.value),
+		page: String(last),
+		...(language.value ? { lang: language.value } : {}),
+	}),
+	{ enabled: () => !!tagId.value, replaceInQuery: true },
 );
 
 // Client-side filter for the all-tags view (deep-dive): a real blog's
@@ -208,16 +194,7 @@ const tagNotify = ref(true);
 const tagFollowBusy = ref(false);
 // Follow/notify toggle failures surface here (deep-dive finding): the previous
 // empty catch blocks made an offline/429/500 tap a silent no-op.
-const followError = ref(false);
-let followErrorTimer: ReturnType<typeof setTimeout> | undefined;
-function noteFollowError() {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-	followError.value = true;
-	followErrorTimer = setTimeout(() => {
-		followError.value = false;
-		followErrorTimer = undefined;
-	}, 4000);
-}
+const { error: followError, trigger: noteFollowError } = useTransientError();
 // Dead-session guard (survey finding): the follow APIs are reader-auth-scoped,
 // so an expired stored token made the control signed-in-but-broken — the state
 // GET silently reset to "Follow" and every tap 401'd with no path back to
@@ -318,9 +295,6 @@ watch(
 	},
 	{ immediate: true },
 );
-onUnmounted(() => {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-});
 </script>
 
 <template>

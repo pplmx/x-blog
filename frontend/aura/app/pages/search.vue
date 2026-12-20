@@ -14,10 +14,11 @@ import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { loadPurify, sanitizeHtml } from "~~/composables/useMarkdown";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useRecentSearches } from "~~/composables/useRecentSearches";
 import { useSeo } from "~~/composables/useSeo";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
+import { onTablistKeydown } from "~~/utils/tablist";
 
 const { t, locale } = useLang();
 // Device-local last searches, shown under the bare landing's prompt. Read on
@@ -50,15 +51,8 @@ const MAX_QUERY_TERMS = 10;
 const queryTooManyTerms = computed(
 	() => query.value.split(/\s+/).filter(Boolean).length > MAX_QUERY_TERMS,
 );
-// clamp an invalid ?page= (non-numeric, zero, negative) to
-// page 1 at the computed — the search request must never carry NaN/0
-// (guaranteed 422), and the out-of-range clamp watcher below short-circuits
-// NaN/<2, so without this an invalid deep link would brick the results region
-// with a dead Retry. Same pattern as follows.vue/liked.vue.
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+// Clamp an invalid ?page= to page 1; the search request never carries NaN/0.
+const page = useRoutePage();
 
 // Search MODE: ?type=comments searches the DISCUSSION
 // (approved comments on public posts) instead of posts — the blog's thread is
@@ -240,38 +234,6 @@ function setMode(next: SearchMode): void {
 		navigateTo({ query: q });
 	}
 	scrollToPageTop();
-}
-
-// ARIA tabs roving (audit): the Posts/Comments mode tablist cycles on
-// ArrowLeft/Right/Home/End, matching the idiomatic role="tab" contract the
-// CommentForm preview tabs follow. Focus rides the active tab.
-function onTablistKeydown(e: KeyboardEvent): void {
-	// Scope to THIS tablist (CommentForm audit finding): a
-	// document-wide `[role="tablist"] [role="tab"]` query would capture tabs
-	// from any other tablist mounted on the page (e.g. a CommentForm in the
-	// results), so ArrowKey roving could click/focus the other instance's tab
-	// and teleport the reader's focus. The page hosts one tablist today, but
-	// the unscoped anti-pattern is the exact one CommentForm already fixed.
-	const tablist = e.currentTarget instanceof Element ? e.currentTarget : null;
-	const tabs = tablist
-		? Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-		: [];
-	if (tabs.length === 0) return;
-	const current = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
-	const next =
-		e.key === "Home"
-			? 0
-			: e.key === "End"
-				? tabs.length - 1
-				: e.key === "ArrowRight"
-					? (current + 1) % tabs.length
-					: e.key === "ArrowLeft"
-						? (current - 1 + tabs.length) % tabs.length
-						: null;
-	if (next === null) return;
-	e.preventDefault();
-	tabs[next]?.click();
-	tabs[next]?.focus();
 }
 
 // Search params mirror the previous URL construction: `withQuery` omits empty
@@ -511,12 +473,7 @@ function typeIcon(type: AllSearchItem["type"]): string {
 }
 
 // Windowed, ellipsis-aware pagination buttons.
-const paginationTokens = computed(() =>
-	paginationPages(
-		activeResult.value?.pagination?.total_pages ?? 0,
-		activeResult.value?.pagination?.page ?? 1,
-	),
-);
+const { paginationTokens } = usePaginationMeta(() => activeResult.value?.pagination, page);
 
 // Screen-reader announcement: pagination
 // swaps the results in place, which is invisible to assistive tech, and the
@@ -557,17 +514,11 @@ const pageAnnouncement = computed(() => {
 // the empty-state block hides the pagination bar — a dead end with no way back
 // except hand-editing the URL. When the server reports the last page we're past
 // it, jump the URL to that last page so the reader lands on real results.
-watch(
+usePageClamp(
 	() => activeResult.value?.pagination,
-	(p) => {
-		const requested = Number.parseInt(String(route.query.page), 10);
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			// pageQuery preserves the active mode + post filters.
-			navigateTo({ query: pageQuery({ q: query.value, page: String(last) }), replace: true });
-		}
-	},
+	page,
+	(last) => pageQuery({ q: query.value, page: String(last) }),
+	{ replaceInQuery: true },
 );
 
 // Upgrade snippet sanitization to DOMPurify as soon as it loads (results that

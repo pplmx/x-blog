@@ -13,7 +13,7 @@
   so neither nests under anything (no <NuxtPage> needed).
 -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { useTokenAction } from "~~/composables/useTokenAction";
 
 const { t } = useLang();
 
@@ -25,13 +25,10 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
+const { state } = useTokenAction(async (token) => {
+	const { unsubscribeGuestThreadSubscription } = await import("~~/api/public/comments");
+	await unsubscribeGuestThreadSubscription(token);
 });
-
-const state = ref<"pending" | "done" | "invalid" | "error">("pending");
 // Only a real unsubscribe may claim "已取消订阅"; a spent or unknown token
 // keeps the neutral action title above its invalid-link explanation.
 const pageTitle = computed(() =>
@@ -39,33 +36,6 @@ const pageTitle = computed(() =>
 		? t("reader.commentSubscribe.unsubTitle")
 		: t("reader.commentSubscribe.unsubSeoTitle"),
 );
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		const { unsubscribeGuestThreadSubscription } = await import("~~/api/public/comments");
-		await unsubscribeGuestThreadSubscription(token.value);
-		state.value = "done";
-	} catch (e) {
-		// A 404 = unknown/spent token (the only business-level answer the
-		// endpoint gives; it is also what a random guess gets). Anything else
-		// (no response: unreachable backend) is a NETWORK condition — the token
-		// may still be valid, so we must not claim the link is spent.
-		const status =
-			(e as { response?: { status?: number } } | undefined)?.response?.status ??
-			(e as { status?: number } | undefined)?.status;
-		state.value = status === 404 ? "invalid" : "error";
-	}
-}
-onMounted(() => void run());
 </script>
 
 <template>

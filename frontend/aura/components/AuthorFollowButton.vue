@@ -12,6 +12,8 @@ import {
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useTransientError } from "~~/composables/useTransientError";
+import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "AuthorFollowButton" });
 
@@ -52,16 +54,7 @@ watch(
 	{ immediate: true },
 );
 
-const followError = ref(false);
-let followErrorTimer: ReturnType<typeof setTimeout> | undefined;
-function noteFollowError() {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-	followError.value = true;
-	followErrorTimer = setTimeout(() => {
-		followError.value = false;
-		followErrorTimer = undefined;
-	}, 4000);
-}
+const { error: followError, trigger: noteFollowError } = useTransientError();
 
 async function toggleFollow() {
 	if (followBusy.value) return;
@@ -87,21 +80,11 @@ async function toggleFollow() {
 		followBusy.value = false;
 	}
 }
-onUnmounted(() => {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-});
 </script>
 
 <template>
 	<span class="relative inline-flex">
-		<span
-			v-if="followError"
-			role="status"
-			aria-live="polite"
-			class="absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap pointer-events-none rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/40 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 shadow-sm"
-		>
-			{{ t("post.followAuthorFailed") }}
-		</span>
+		<FollowErrorBubble :message="followError ? t('post.followAuthorFailed') : ''" />
 		<button
 			v-if="signedIn"
 			type="button"

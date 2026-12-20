@@ -53,6 +53,60 @@ export function apiBase(): string {
 	return useRuntimeConfig().public.apiUrl || "";
 }
 
+/** Encode raw subscription key bytes as unpadded base64url. */
+export function bufferToBase64Url(buffer: ArrayBuffer | null): string {
+	const bytes = new Uint8Array(buffer ?? new ArrayBuffer(0));
+	let binary = "";
+	bytes.forEach((byte) => {
+		binary += String.fromCharCode(byte);
+	});
+	return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export interface PushSubscriptionBody {
+	endpoint: string;
+	keys: { p256dh: string; auth: string };
+}
+
+/** Serialize a browser PushSubscription into the backend's wire shape. */
+export function serializePushSubscription(sub: PushSubscription): PushSubscriptionBody {
+	return {
+		endpoint: sub.endpoint,
+		keys: {
+			p256dh: bufferToBase64Url(sub.getKey("p256dh")),
+			auth: bufferToBase64Url(sub.getKey("auth")),
+		},
+	};
+}
+
+export async function getActiveSubscription(): Promise<PushSubscription | null> {
+	const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+	if (!registration) return null;
+	return registration.pushManager.getSubscription();
+}
+
+/**
+ * Register the service worker, obtain notification permission, and return the
+ * browser's push subscription (creating it if needed). Null when permission is
+ * denied; throws on registration/subscription failures.
+ */
+export async function ensurePushSubscription(publicKey: string): Promise<PushSubscription | null> {
+	const registration = await navigator.serviceWorker.register("/sw.js");
+	await navigator.serviceWorker.ready;
+	if (Notification.permission !== "granted") {
+		const permission = await Notification.requestPermission();
+		if (permission !== "granted") return null;
+	}
+	let sub = await registration.pushManager.getSubscription();
+	if (!sub) {
+		sub = await registration.pushManager.subscribe({
+			userVisibleOnly: true,
+			applicationServerKey: urlBase64ToUint8Array(publicKey),
+		});
+	}
+	return sub;
+}
+
 export async function fetchBackendPublicKey(): Promise<string | null> {
 	try {
 		const res = await fetch(`${apiBase()}/api/push/vapid-public-key`);
@@ -62,39 +116,6 @@ export async function fetchBackendPublicKey(): Promise<string | null> {
 	} catch {
 		return null;
 	}
-}
-
-/** Serialize a browser PushSubscription into the backend's wire shape. */
-function subscriptionToBody(
-	sub: PushSubscription,
-	prefs: NewPostPrefs = newPostPrefs.value,
-): {
-	endpoint: string;
-	keys: { p256dh: string; auth: string };
-	want_new_posts: boolean;
-	new_post_category_id: number | null;
-} {
-	const b64url = (buffer: ArrayBuffer | null): string => {
-		const bytes = new Uint8Array(buffer ?? new ArrayBuffer(0));
-		let binary = "";
-		bytes.forEach((byte) => {
-			binary += String.fromCharCode(byte);
-		});
-		return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-	};
-	return {
-		endpoint: sub.endpoint,
-		keys: { p256dh: b64url(sub.getKey("p256dh")), auth: b64url(sub.getKey("auth")) },
-		// New-post notification prefs on this browser.
-		want_new_posts: prefs.want,
-		new_post_category_id: prefs.categoryId,
-	};
-}
-
-async function activeSubscription(): Promise<PushSubscription | null> {
-	const registration = await navigator.serviceWorker.getRegistration("/sw.js");
-	if (!registration) return null;
-	return registration.pushManager.getSubscription();
 }
 
 async function syncBackend(
@@ -108,14 +129,17 @@ async function syncBackend(
 	const headers: Record<string, string> = { "Content-Type": "application/json" };
 	const token = readStoredValue("reader_token");
 	if (token) headers.Authorization = `Bearer ${token}`;
+	const bodyPrefs = path === "subscribe" ? (prefs ?? newPostPrefs.value) : newPostPrefs.value;
 	const res = await fetch(`${apiBase()}/api/push/${path}`, {
 		method: "POST",
 		headers,
 		// On unsubscribe the backend only needs the endpoint; prefs ride along
 		// on subscribe (and resubscribe-with-prefs) to upsert the opt-in.
-		body: JSON.stringify(
-			subscriptionToBody(sub, path === "subscribe" ? prefs : newPostPrefs.value),
-		),
+		body: JSON.stringify({
+			...serializePushSubscription(sub),
+			want_new_posts: bodyPrefs.want,
+			new_post_category_id: bodyPrefs.categoryId,
+		}),
 	});
 	if (!res.ok) throw new Error(`push ${path} failed (${res.status})`);
 }
@@ -138,7 +162,7 @@ async function init(): Promise<void> {
 		status.value = "denied";
 		return;
 	}
-	status.value = (await activeSubscription()) ? "subscribed" : "idle";
+	status.value = (await getActiveSubscription()) ? "subscribed" : "idle";
 }
 
 // In-flight single-flight: a second subscribe() call while one is pending must
@@ -164,21 +188,10 @@ async function subscribe(prefs?: NewPostPrefs): Promise<void> {
 		}
 		status.value = "subscribing";
 		try {
-			const registration = await navigator.serviceWorker.register("/sw.js");
-			await navigator.serviceWorker.ready;
-			if (Notification.permission !== "granted") {
-				const permission = await Notification.requestPermission();
-				if (permission !== "granted") {
-					status.value = "denied";
-					return;
-				}
-			}
-			let sub = await registration.pushManager.getSubscription();
+			const sub = await ensurePushSubscription(publicKey);
 			if (!sub) {
-				sub = await registration.pushManager.subscribe({
-					userVisibleOnly: true,
-					applicationServerKey: urlBase64ToUint8Array(publicKey),
-				});
+				status.value = "denied";
+				return;
 			}
 			await syncBackend(sub, "subscribe");
 			status.value = "subscribed";
@@ -206,7 +219,7 @@ async function unsubscribe(): Promise<void> {
 	if (!isSupported()) return;
 	status.value = "unsubscribing";
 	try {
-		const sub = await activeSubscription();
+		const sub = await getActiveSubscription();
 		if (sub) {
 			// Best-effort backend removal (the endpoint may already be gone).
 			await syncBackend(sub, "unsubscribe").catch(() => {});
@@ -228,7 +241,7 @@ async function unsubscribe(): Promise<void> {
  */
 async function syncReaderBinding(): Promise<void> {
 	if (!isSupported() || status.value !== "subscribed") return;
-	const sub = await activeSubscription();
+	const sub = await getActiveSubscription();
 	if (sub) await syncBackend(sub, "subscribe").catch(() => {});
 }
 
@@ -241,7 +254,7 @@ async function syncReaderBinding(): Promise<void> {
 async function setNewPostPrefs(prefs: NewPostPrefs): Promise<void> {
 	newPostPrefs.value = prefs;
 	if (!isSupported() || status.value !== "subscribed") return;
-	const sub = await activeSubscription();
+	const sub = await getActiveSubscription();
 	if (sub) await syncBackend(sub, "subscribe", prefs);
 }
 

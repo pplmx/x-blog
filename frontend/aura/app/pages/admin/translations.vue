@@ -18,7 +18,7 @@ import {
 	type TranslationHealthResponse,
 } from "~~/api/admin/translations";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
@@ -139,18 +139,7 @@ function issueLabel(issue: string): string {
 	return t(`admin.translations.issue.${issue}`);
 }
 
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "—";
-	const date = parseApiDate(value);
-	if (!date) return "—";
-	return date.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-}
+const formatDate = (value: string | null | undefined) => formatDateTime(value, locale.value);
 
 function driftLabel(seconds: number | null | undefined): string {
 	if (seconds === null || seconds === undefined) return "—";

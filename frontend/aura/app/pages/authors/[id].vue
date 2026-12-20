@@ -3,7 +3,7 @@ import { computed, watch } from "vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import AuthorFollowButton from "~~/components/AuthorFollowButton.vue";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
@@ -20,7 +20,7 @@ const authorId = computed(() => {
 	return Number.isFinite(id) && id >= 1 ? id : undefined;
 });
 
-const page = computed(() => (route.query.page ? Number.parseInt(String(route.query.page), 10) : 1));
+const page = useRoutePage();
 
 // Page 1 leaves the query param off (withQuery omits undefined values) so the
 // canonical URL has no trailing ?page=1.
@@ -92,12 +92,7 @@ useHead(() =>
 		: {},
 );
 
-const paginationTokens = computed(() =>
-	paginationPages(
-		archive.value?.pagination?.total_pages ?? 0,
-		archive.value?.pagination?.page ?? 1,
-	),
-);
+const { paginationTokens } = usePaginationMeta(() => archive.value?.pagination, page);
 
 // Paging swaps the list in place; return the reader to the top so the new page
 // is visible above the fold (same behaviour the home feed established).
@@ -107,18 +102,12 @@ function goToPage(pg: number | string) {
 }
 
 // A stale/out-of-range page deep link would otherwise render "No posts yet"
-// with no way back — clamp to the last real page once pagination is known
-// (same guard home/search/archive/tags use, deep-dive finding).
-watch(
+// with no way back — clamp to the last real page once pagination is known.
+usePageClamp(
 	() => archive.value?.pagination,
-	(p) => {
-		const requested = Number.parseInt(String(route.query.page), 10);
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			navigateTo({ query: { page: String(last) }, replace: true });
-		}
-	},
+	page,
+	(last) => ({ page: String(last) }),
+	{ replaceInQuery: true },
 );
 </script>
 

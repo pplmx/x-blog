@@ -4,7 +4,7 @@ import { type ArchiveEntry, usePostArchive, usePosts } from "~~/api/public/posts
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
@@ -19,7 +19,7 @@ const year = computed(() =>
 const month = computed(() =>
 	route.query.month ? Number.parseInt(String(route.query.month), 10) : undefined,
 );
-const page = computed(() => (route.query.page ? Number.parseInt(String(route.query.page), 10) : 1));
+const page = useRoutePage();
 
 // Only fetch posts when a year/month is actually selected (index view has no
 // post list). `enabled: false` makes Nuxt skip the request without firing it.
@@ -217,41 +217,25 @@ function adjacentLabel(p: { year: number; month: number } | null): string {
 
 // Windowed, ellipsis-aware pagination buttons (same pattern as home/search):
 // a month with 50+ pages of posts must not render one button per page.
-const paginationTokens = computed(() =>
-	paginationPages(posts.value?.pagination?.total_pages ?? 0, posts.value?.pagination?.page ?? 1),
-);
-
-// Screen-reader page announcement: pagination
-// swaps the list in place, which is invisible to assistive tech — announce the
-// landed page when it changes.
-const pageAnnouncement = computed(() =>
-	t("common.state.pageAnnounce", { page: posts.value?.pagination?.page ?? page.value }),
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => posts.value?.pagination,
+	page,
 );
 
 // A stale/out-of-range page deep link (e.g. /archive?year=2020&month=1&page=999
 // after posts were deleted) would otherwise render the "no posts" empty state
 // while earlier pages still hold content — clamp back to the last real page
-// once pagination is known, preserving the year/month period (home/search
-// already do this; deep-dive finding). Loop-safe: the clamp target is
-// valid by construction, so the refetch settles on total_pages === page.
-watch(
+// once pagination is known, preserving the year/month period.
+usePageClamp(
 	() => posts.value?.pagination,
-	(p) => {
-		const requested = Number.parseInt(String(route.query.page), 10);
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			navigateTo({
-				query: {
-					...(year.value ? { year: String(year.value) } : {}),
-					...(month.value ? { month: String(month.value) } : {}),
-					...(language.value ? { lang: language.value } : {}),
-					page: String(last),
-				},
-				replace: true,
-			});
-		}
-	},
+	page,
+	(last) => ({
+		...(year.value ? { year: String(year.value) } : {}),
+		...(month.value ? { month: String(month.value) } : {}),
+		...(language.value ? { lang: language.value } : {}),
+		page: String(last),
+	}),
+	{ replaceInQuery: true },
 );
 
 // Build the archive page's canonical path for a given page: page 1 of the bare

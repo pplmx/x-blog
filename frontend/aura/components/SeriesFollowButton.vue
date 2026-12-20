@@ -10,6 +10,8 @@ import {
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useTransientError } from "~~/composables/useTransientError";
+import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "SeriesFollowButton" });
 
@@ -75,16 +77,7 @@ watch(
 
 // Follow/notify failures surface here (deep-dive finding): an offline/429/500
 // tap must never be a silent no-op.
-const followError = ref(false);
-let followErrorTimer: ReturnType<typeof setTimeout> | undefined;
-function noteFollowError() {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-	followError.value = true;
-	followErrorTimer = setTimeout(() => {
-		followError.value = false;
-		followErrorTimer = undefined;
-	}, 4000);
-}
+const { error: followError, trigger: noteFollowError } = useTransientError();
 
 async function toggleFollow() {
 	if (followBusy.value) return;
@@ -131,9 +124,6 @@ async function toggleNotify() {
 		followBusy.value = false;
 	}
 }
-onUnmounted(() => {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-});
 </script>
 
 <template>
@@ -160,14 +150,7 @@ onUnmounted(() => {
 		<!-- Transient failure bubble: visible and announced via role=status when a
 		     follow/notify call rejects. Anchored absolutely so it never shifts the
 		     series nav row; dropped BELOW the control into the whitespace. -->
-		<span
-			v-if="followError"
-			role="status"
-			aria-live="polite"
-			class="absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap pointer-events-none rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/40 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 shadow-sm"
-		>
-			{{ t("series.followFailed") }}
-		</span>
+		<FollowErrorBubble :message="followError ? t('series.followFailed') : ''" />
 		<button
 			type="button"
 			:disabled="followBusy"

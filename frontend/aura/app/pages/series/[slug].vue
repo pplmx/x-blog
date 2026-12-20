@@ -13,6 +13,7 @@ import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useSeo } from "~~/composables/useSeo";
+import { useTransientError } from "~~/composables/useTransientError";
 import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
@@ -213,16 +214,7 @@ async function loadProgress() {
 
 // Follow/notify failures surface here (deep-dive finding): the previous empty
 // catch blocks made an offline/429/500 tap a silent no-op.
-const followError = ref(false);
-let followErrorTimer: ReturnType<typeof setTimeout> | undefined;
-function noteFollowError() {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-	followError.value = true;
-	followErrorTimer = setTimeout(() => {
-		followError.value = false;
-		followErrorTimer = undefined;
-	}, 4000);
-}
+const { error: followError, trigger: noteFollowError } = useTransientError();
 
 async function toggleFollow() {
 	if (followBusy.value || !series.value?.id) return;
@@ -266,9 +258,6 @@ async function toggleNotify() {
 		followBusy.value = false;
 	}
 }
-onUnmounted(() => {
-	if (followErrorTimer) clearTimeout(followErrorTimer);
-});
 </script>
 
 <template>

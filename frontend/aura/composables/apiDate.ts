@@ -42,3 +42,21 @@ export function formatPostDate(value: string | number | null | undefined, locale
 		}) ?? ""
 	);
 }
+
+/** Admin timestamp display; empty/invalid values render as an em dash. */
+export function formatDateTime(
+	value: string | number | null | undefined,
+	locale: string,
+	options: { seconds?: boolean } = {},
+): string {
+	const parsed = parseApiDate(value);
+	if (!parsed) return "—";
+	return parsed.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		...(options.seconds ? { second: "2-digit" } : {}),
+	});
+}

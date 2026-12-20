@@ -7,7 +7,7 @@
 import type { AdminAuditLogFilters, AdminAuditLogQuery } from "~~/api/admin/audit";
 import { AUDIT_ACTIONS, exportAdminAuditLogs, useAdminAuditLogs } from "~~/api/admin/audit";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
@@ -81,19 +81,8 @@ function roleLabel(role: string | null | undefined): string {
 	return label === key ? role : label;
 }
 
-function formatTimestamp(value: string | null | undefined): string {
-	if (!value) return "—";
-	const parsed = parseApiDate(value);
-	if (!parsed) return "—";
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-	});
-}
+const formatTimestamp = (value: string | null | undefined) =>
+	formatDateTime(value, locale.value, { seconds: true });
 
 function metadataText(metadata: Record<string, unknown> | null | undefined): string {
 	if (!metadata || Object.keys(metadata).length === 0) return "—";

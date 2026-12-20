@@ -8,11 +8,13 @@
  * surrounding chip looks unchanged for anonymous readers. Follow state comes
  * from the shared useTagFollowStore (one list fetch for every chip on a page).
  */
-import { onMounted, ref } from "vue";
+import { onMounted } from "vue";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useTagFollowStore } from "~~/composables/useTagFollowStore";
+import { useTransientError } from "~~/composables/useTransientError";
+import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "TagFollowButton" });
 
@@ -60,19 +62,11 @@ onMounted(() => {
 // explains why. Surface a transient error (visible bubble + role=status live
 // region, auto-clears) instead. The store state stays put on failure (same
 // keep-last-state behavior), so the reader can simply retry.
-const error = ref(false);
-let errorTimer: ReturnType<typeof setTimeout> | undefined;
-function flashError() {
-	error.value = true;
-	clearTimeout(errorTimer);
-	errorTimer = setTimeout(() => {
-		error.value = false;
-	}, 2600);
-}
+const { error, trigger: flashError, clear: clearError } = useTransientError(2600);
 
 async function handleToggleFollow() {
 	if (busy.value) return;
-	error.value = false;
+	clearError();
 	try {
 		await store.toggleFollow(props.tagId);
 	} catch (cause) {
@@ -85,7 +79,7 @@ async function handleToggleFollow() {
 
 async function handleSetNotify() {
 	if (busy.value) return;
-	error.value = false;
+	clearError();
 	try {
 		await store.setNotify(props.tagId, !notify.value);
 	} catch (cause) {
@@ -93,9 +87,6 @@ async function handleSetNotify() {
 		flashError();
 	}
 }
-onUnmounted(() => {
-	if (errorTimer) clearTimeout(errorTimer);
-});
 </script>
 
 <template>
@@ -130,14 +121,7 @@ onUnmounted(() => {
 		     flex, so an above-anchored bubble (bottom-full) painted over the chip in
 		     the row above; dropping it downward lands it in the whitespace
 		     below the footer for the common single-row / last-row cases. -->
-		<span
-			v-if="error"
-			role="status"
-			aria-live="polite"
-			class="absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap pointer-events-none rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/40 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 shadow-sm"
-		>
-			{{ t("tags.followFailed") }}
-		</span>
+		<FollowErrorBubble :message="error ? t('tags.followFailed') : ''" />
 		<!-- Hit-target + in-flight feedback (deep-dive): p-1 padding made
 		     ~22px touch targets well under the 44px guideline, and while busy the
 		     only feedback was disabled:opacity-40 — a follow tap on a slow network

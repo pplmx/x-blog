@@ -11,7 +11,7 @@ import {
 	getReaderRecommendations,
 	getReaderSeriesProgress,
 } from "~~/api/reader/history";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePaginationMeta } from "~~/composables/useRoutePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
@@ -125,10 +125,11 @@ watch(
 	},
 );
 
-// Screen-reader page announcement: pagination swaps the whole feed silently,
-// so a polite live region announces which page is showing.
-const pageAnnouncement = computed(() =>
-	t("common.state.pageAnnounce", { page: posts.value?.pagination?.page ?? page.value }),
+// Windowed tokens + screen-reader announcement: pagination swaps the whole
+// feed silently, so a polite live region announces which page is showing.
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => posts.value?.pagination,
+	page,
 );
 
 const { data: popularPosts } = await popularPostsQuery;
@@ -334,13 +335,6 @@ async function loadInProgress() {
 		serverInProgress.value = [];
 	}
 }
-
-// Windowed, ellipsis-aware pagination buttons: render
-// the first, current±window and last page joined by "…" instead of one button
-// per page, so large blogs don't overflow the layout.
-const paginationTokens = computed(() =>
-	paginationPages(posts.value?.pagination?.total_pages ?? 0, posts.value?.pagination?.page ?? 1),
-);
 
 function fetchPosts(pageNum: number) {
 	// Update page ref first — this triggers useFetch re-fetch via watch

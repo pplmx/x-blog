@@ -10,17 +10,15 @@
  * (`/posts/{slug}#comment-{id}`). Public, no auth, paginated.
  */
 import { computed, onMounted } from "vue";
-import type { PaginationInfo } from "~~/api/contracts/shared";
 import { type DiscussionFeedItem, useDiscussionFeed } from "~~/api/public/comments";
 import { formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
 
 const { t, locale } = useLang();
-const route = useRoute();
 
 // Feed auto-discovery for the discussion: the RSS/Atom
 // feeds of the latest approved comments, so a feed-reader / "subscribe" flow
@@ -49,15 +47,8 @@ useHead({
 	],
 });
 
-// clamp an invalid ?page= (non-numeric, zero, negative) to
-// page 1 at the computed — the feed request must never carry NaN/0 (guaranteed
-// 422), and the out-of-range clamp watcher below short-circuits NaN/<2, so
-// without this an invalid deep link would brick the page with a dead Retry.
-// Same pattern as follows.vue/liked.vue.
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+// Clamp an invalid ?page= to page 1; the feed request never carries NaN/0.
+const page = useRoutePage();
 
 const { data: feed, pending, error, refresh: refreshFeed } = await useDiscussionFeed(page, 20);
 
@@ -97,20 +88,12 @@ function retry() {
 
 // Page-clamp: an out-of-range deep link (?page=99) has an empty page but real
 // total_pages — send the reader back to the last real page (home/archive/
-// search pattern).
-watch(
+// search pattern). An empty feed drops the page param entirely.
+usePageClamp(
 	() => feed.value?.pagination,
-	(p: PaginationInfo | null | undefined) => {
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages;
-		if (last === 0) {
-			// Empty feed: drop the page param entirely.
-			void navigateTo({ query: {} }, { replace: true });
-		} else if (requested > last) {
-			void navigateTo({ query: { page: String(last) } }, { replace: true });
-		}
-	},
+	page,
+	(last): Record<string, string> => (last >= 1 ? { page: String(last) } : {}),
+	{ clampEmpty: true },
 );
 
 function goToPage(pg: number | string) {
@@ -118,14 +101,10 @@ function goToPage(pg: number | string) {
 	scrollToPageTop();
 }
 
-const paginationTokens = computed(() =>
-	paginationPages(feed.value?.pagination?.total_pages ?? 0, page.value),
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => feed.value?.pagination,
+	page,
 );
-
-// Screen-reader page announcement: pagination
-// swaps the feed in place, which is invisible to assistive tech — announce the
-// landed page when it changes.
-const pageAnnouncement = computed(() => t("common.state.pageAnnounce", { page: page.value }));
 </script>
 
 <template>

@@ -6,6 +6,8 @@ import { blockReader, unblockReader } from "~~/api/reader/blocks";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useTransientError } from "~~/composables/useTransientError";
+import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "ReaderBlockButton" });
 
@@ -36,16 +38,7 @@ watch(
 	},
 );
 
-const blockError = ref(false);
-let blockErrorTimer: ReturnType<typeof setTimeout> | undefined;
-function noteBlockError() {
-	if (blockErrorTimer) clearTimeout(blockErrorTimer);
-	blockError.value = true;
-	blockErrorTimer = setTimeout(() => {
-		blockError.value = false;
-		blockErrorTimer = undefined;
-	}, 4000);
-}
+const { error: blockError, trigger: noteBlockError } = useTransientError();
 
 async function applyBlock(nowBlocked: boolean) {
 	if (blockBusy.value) return;
@@ -74,21 +67,11 @@ async function toggleBlock() {
 	if (!blocked.value && !window.confirm(t("readerProfile.blockConfirm"))) return;
 	await applyBlock(!blocked.value);
 }
-onUnmounted(() => {
-	if (blockErrorTimer) clearTimeout(blockErrorTimer);
-});
 </script>
 
 <template>
 	<span class="relative inline-flex items-center">
-		<span
-			v-if="blockError"
-			role="status"
-			aria-live="polite"
-			class="absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap pointer-events-none rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/40 px-2 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 shadow-sm"
-		>
-			{{ t("readerProfile.blockFailed") }}
-		</span>
+		<FollowErrorBubble :message="blockError ? t('readerProfile.blockFailed') : ''" />
 		<button
 			v-if="signedIn && !isSelf"
 			type="button"

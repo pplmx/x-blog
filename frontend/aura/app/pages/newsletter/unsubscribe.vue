@@ -12,7 +12,7 @@
   the same directory with no parent newsletter.vue — no Nuxt nesting issue).
 -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { useTokenAction } from "~~/composables/useTokenAction";
 
 const { t } = useLang();
 
@@ -24,40 +24,10 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
+const { state } = useTokenAction(async (token) => {
+	const { unsubscribeNewsletter } = await import("~~/api/public/newsletter");
+	await unsubscribeNewsletter(token);
 });
-
-const state = ref<"pending" | "done" | "invalid" | "error">("pending");
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		const { unsubscribeNewsletter } = await import("~~/api/public/newsletter");
-		await unsubscribeNewsletter(token.value);
-		state.value = "done";
-	} catch (e) {
-		// A 404 = unknown token (what a random guess gets; also what a
-		// never-subscribed address gets). Anything else (no response:
-		// unreachable backend) is a NETWORK condition — the token may still be
-		// valid, so we must not tell the holder their link is spent.
-		const status =
-			(e as { response?: { status?: number } } | undefined)?.response?.status ??
-			(e as { status?: number } | undefined)?.status;
-		state.value = status === 404 ? "invalid" : "error";
-	}
-}
-onMounted(() => void run());
 </script>
 
 <template>

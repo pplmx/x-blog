@@ -13,12 +13,11 @@ import { computed, onMounted, watch } from "vue";
 import type { PaginationInfo, PostList } from "~~/api/contracts/shared";
 import { getReaderFollowsFeed } from "~~/api/reader/follows";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
-const route = useRoute();
 const router = useRouter();
 const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
 
@@ -38,13 +37,7 @@ useSeo(() => ({
 
 // Page comes from the query string so pagination is deep-linkable and
 // shareable; `navigateTo` with a `?page=` query drives the refetch below.
-// A malformed `?page=abc` parses to NaN, and a `?page=0`/negative is below the
-// lowest valid page — both resolve to page 1 instead of sending an invalid
-// value to the API (a guaranteed 422 loop, review finding).
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+const page = useRoutePage();
 
 const items = ref<PostList[]>([]);
 const pending = ref(true);
@@ -55,33 +48,15 @@ let loadSeq = 0;
 
 // Windowed, ellipsis-aware pagination buttons (same pattern as home/search/
 // archive): a reader following a lot can't get a button per page.
-const paginationTokens = computed(() =>
-	paginationPages(pagination.value?.total_pages ?? 0, page.value),
-);
-
-// Screen-reader page announcement: pagination
-// swaps the grid in place, which is invisible to assistive tech — announce the
-// landed page when it changes.
-const pageAnnouncement = computed(() => t("common.state.pageAnnounce", { page: page.value }));
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
 
 // The feed is auth-scoped: a stale page deep link (e.g. /follows?page=999
 // after follows changed) would otherwise render the empty state while earlier
-// pages still hold content — clamp back to the last real page once known
-// (home/search/archive pattern, deep-dive finding).
-watch(
+// pages still hold content — clamp back to the last real page once known.
+usePageClamp(
 	() => pagination.value,
-	(p) => {
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			// replace (not push): a stale deep link like /follows?page=99 must
-			// not leave itself in history — Back from the clamped page would
-			// re-land on the out-of-range URL and re-clamp (archive-page
-			// parity).
-			void navigateTo({ query: { page: String(last) } }, { replace: true });
-		}
-	},
+	page,
+	(last) => ({ page: String(last) }),
 );
 
 async function load() {

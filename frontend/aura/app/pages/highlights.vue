@@ -14,13 +14,12 @@ import {
 } from "~~/api/reader/highlights";
 import type { PaginationInfo } from "~~/api/contracts/shared";
 import { parseApiDate } from "~~/composables/apiDate";
-import { paginationPages } from "~~/composables/usePagination";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
-const route = useRoute();
 const router = useRouter();
 const loginTarget = { path: "/login", query: { redirect: "/highlights" } } as const;
 const { isAuthenticated } = useReaderAuth();
@@ -34,11 +33,8 @@ useSeo(() => ({
 }));
 
 // Page from the query string (deep-linkable); malformed/too-low values resolve
-// to page 1 instead of a guaranteed 422 loop (follows/liked pattern).
-const page = computed(() => {
-	const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-	return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-});
+// to page 1 instead of a guaranteed 422 loop.
+const page = useRoutePage();
 
 const items = ref<ReaderHighlight[]>([]);
 const loading = ref(true);
@@ -51,24 +47,14 @@ const editNote = ref("");
 let loadSeq = 0;
 
 // Windowed, ellipsis-aware pagination buttons (home/search/follows pattern).
-const paginationTokens = computed(() =>
-	paginationPages(pagination.value?.total_pages ?? 0, page.value),
-);
-// Screen-reader announcement: the list swaps in place when paging (home/archive pattern).
-const pageAnnouncement = computed(() => t("common.state.pageAnnounce", { page: page.value }));
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
 
 // Clamp a stale deep link (?page=99 after highlights changed) back to the last
 // real page instead of rendering a false empty state (follows/liked parity).
-watch(
+usePageClamp(
 	() => pagination.value,
-	(p) => {
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) return;
-		const last = p.total_pages ?? 1;
-		if (requested > last && last >= 1) {
-			void navigateTo({ query: { page: String(last) } }, { replace: true });
-		}
-	},
+	page,
+	(last) => ({ page: String(last) }),
 );
 
 async function load() {

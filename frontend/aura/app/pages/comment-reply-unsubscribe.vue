@@ -13,7 +13,7 @@
   gotcha, per the same-dir [id] pattern).
 -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { useTokenAction } from "~~/composables/useTokenAction";
 
 const { t } = useLang();
 
@@ -25,13 +25,10 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
+const { state } = useTokenAction(async (token) => {
+	const { unsubscribeGuestReplyNotify } = await import("~~/api/public/comments");
+	await unsubscribeGuestReplyNotify(token);
 });
-
-const state = ref<"pending" | "done" | "invalid" | "error">("pending");
 // Neutral title until the token is spent successfully; an invalid link must
 // not be headed by the success claim "已取消订阅".
 const pageTitle = computed(() =>
@@ -39,34 +36,6 @@ const pageTitle = computed(() =>
 		? t("reader.replyUnsubscribe.title")
 		: t("reader.replyUnsubscribe.seoTitle"),
 );
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		const { unsubscribeGuestReplyNotify } = await import("~~/api/public/comments");
-		await unsubscribeGuestReplyNotify(token.value);
-		state.value = "done";
-	} catch (e) {
-		// A 404 = unknown/spent token (the only business-level answer the
-		// endpoint gives; it is also what a random guess gets). Anything else
-		// (no response: unreachable backend) is a NETWORK condition — the token
-		// may still be valid, and re-clicking the emailed link will eventually
-		// work, so we must not tell the holder their link is spent.
-		const status =
-			(e as { response?: { status?: number } } | undefined)?.response?.status ??
-			(e as { status?: number } | undefined)?.status;
-		state.value = status === 404 ? "invalid" : "error";
-	}
-}
-onMounted(() => void run());
 </script>
 
 <template>

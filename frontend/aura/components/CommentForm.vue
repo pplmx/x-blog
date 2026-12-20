@@ -269,6 +269,7 @@ import { type ReaderMentionSuggestion, suggestMentionReaders } from "~~/api/publ
 import { highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
 import { commentMarkdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { onTablistKeydown } from "~~/utils/tablist";
 
 // A post page mounts TWO CommentForms at once — the standalone bottom-of-page
 // form and (while open) an inline reply form — so the DOM ids must be unique
@@ -391,38 +392,6 @@ const success = ref("");
 const previewing = ref(false);
 const previewEl = ref<HTMLElement | null>(null);
 const previewHtml = computed(() => commentMarkdownToHtml(form.value.content));
-
-// ARIA tabs roving (audit): the Write/Preview tablist must cycle on
-// ArrowLeft/Right/Home/End, not just Tab+Enter — the idiomatic keyboard
-// contract for role="tab". Focus moves with the active tab and follows.
-function onTablistKeydown(e: KeyboardEvent): void {
-	// Scope to THIS tablist (audit finding): the post page mounts a bottom
-	// CommentForm AND CommentList mounts another inline on Reply — both share
-	// the same aria-label, so a document-wide query returned every form's tabs
-	// and ArrowKey roving could click/focus the OTHER form's tab, teleporting
-	// the reader's focus mid-comment (the roving handler uses the FIRST
-	// aria-selected tab, which typically belongs to the wrong instance).
-	const tablist = e.currentTarget instanceof Element ? e.currentTarget : null;
-	const tabs = tablist
-		? Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-		: [];
-	if (tabs.length === 0) return;
-	const current = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
-	const next =
-		e.key === "Home"
-			? 0
-			: e.key === "End"
-				? tabs.length - 1
-				: e.key === "ArrowRight"
-					? (current + 1) % tabs.length
-					: e.key === "ArrowLeft"
-						? (current - 1 + tabs.length) % tabs.length
-						: null;
-	if (next === null) return;
-	e.preventDefault();
-	tabs[next]?.click();
-	tabs[next]?.focus();
-}
 
 // Lazy syntax highlighting for fenced code in the preview (same loadHighlighter
 // + highlightCode path as CommentList): once the preview pane
