@@ -13,6 +13,7 @@ import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useSeo } from "~~/composables/useSeo";
+import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
@@ -69,12 +70,7 @@ useHead(() =>
 // Series reading progress: a signed-in reader sees how far
 // through the series they are (derived from their reading history) and can
 // continue from the first unread episode. Guests see no progress.
-const signedIn = computed(
-	() =>
-		typeof window !== "undefined" &&
-		typeof localStorage?.getItem === "function" &&
-		!!localStorage.getItem("reader_token"),
-);
+const signedIn = computed(() => !!readStoredValue("reader_token"));
 const progress = ref<SeriesProgress | null>(null);
 
 // Guard against stale responses across /series/a -> /series/b SPA navigation:

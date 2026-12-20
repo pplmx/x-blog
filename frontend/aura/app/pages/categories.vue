@@ -15,6 +15,7 @@ import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { paginationPages } from "~~/composables/usePagination";
 import { usePushSubscription } from "~~/composables/usePushSubscription";
 import { useSeo } from "~~/composables/useSeo";
+import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
@@ -256,12 +257,7 @@ const followIcon = computed(() =>
 // Durable reader-level category follow: a signed-in reader
 // can follow a category (persisted, cross-device) distinct from the per-device
 // new-post pin above, and manage + toggle notifications on the account page.
-const catSignedIn = computed(
-	() =>
-		typeof window !== "undefined" &&
-		typeof localStorage?.getItem === "function" &&
-		!!localStorage.getItem("reader_token"),
-);
+const catSignedIn = computed(() => !!readStoredValue("reader_token"));
 const catFollowing = ref(false);
 const catNotify = ref(true);
 const catFollowBusy = ref(false);

@@ -5,6 +5,7 @@
  */
 
 import { ref } from "vue";
+import { readStoredValue } from "~~/utils/safeStorage";
 import { fetchBackendPublicKey, isSupported, urlBase64ToUint8Array } from "./usePushSubscription";
 
 type AdminPushStatus =
@@ -25,10 +26,8 @@ function apiBase(): string {
 
 function adminHeaders(): Record<string, string> {
 	const headers: Record<string, string> = { "Content-Type": "application/json" };
-	if (typeof localStorage?.getItem === "function") {
-		const token = localStorage.getItem("admin_token");
-		if (token) headers.Authorization = `Bearer ${token}`;
-	}
+	const token = readStoredValue("admin_token");
+	if (token) headers.Authorization = `Bearer ${token}`;
 	return headers;
 }
 

@@ -1,6 +1,7 @@
 /** Reader Web Push opt-in: fetch VAPID key, register `/sw.js`, persist subscription, expose SSR-safe status. */
 
 import { ref } from "vue";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 type PushStatus =
 	| "unsupported"
@@ -105,10 +106,8 @@ async function syncBackend(
 	// to the reader account (targeted reply notifications).
 	// Anonymous browsers subscribe without it and only receive broadcasts.
 	const headers: Record<string, string> = { "Content-Type": "application/json" };
-	if (typeof localStorage?.getItem === "function") {
-		const token = localStorage.getItem("reader_token");
-		if (token) headers.Authorization = `Bearer ${token}`;
-	}
+	const token = readStoredValue("reader_token");
+	if (token) headers.Authorization = `Bearer ${token}`;
 	const res = await fetch(`${apiBase()}/api/push/${path}`, {
 		method: "POST",
 		headers,

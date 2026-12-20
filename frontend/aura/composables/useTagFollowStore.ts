@@ -6,6 +6,7 @@ import {
 	unfollowReaderTag,
 } from "~~/api/reader/follows";
 import { isStaleSession } from "~~/composables/useReaderAuth";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 /** Singleton tag-follow store keyed by `reader_token`; resets cache when the reader changes. */
 
@@ -26,8 +27,7 @@ let generation = 0;
 
 /** The synchronous auth gate the app already uses for reader-only controls. */
 function currentReaderKey(): string {
-	if (typeof window === "undefined") return "";
-	return window.localStorage?.getItem("reader_token") ?? "";
+	return readStoredValue("reader_token") ?? "";
 }
 
 function isFollowing(tagId: number): boolean {

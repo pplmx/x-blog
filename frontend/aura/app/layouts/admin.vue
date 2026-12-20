@@ -11,6 +11,7 @@ import { changeAdminPassword } from "~~/api/admin/auth";
 import { useAdminAuth } from "~~/composables/useAdminAuth";
 import { useTheme } from "~~/composables/useTheme";
 import { experimentEnabled } from "~~/utils/experiments";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 const { isAuthenticated, logout } = useAdminAuth();
 const { t } = useLang();
@@ -120,10 +121,7 @@ function onSidebarKeydown(e: KeyboardEvent) {
 // /me read never hides privileged UI from a real superuser. The backend still
 // enforces authorization independently (get_current_superuser).
 function readStoredRole(): "superuser" | "editor" {
-	const stored =
-		typeof window !== "undefined" && typeof localStorage?.getItem === "function"
-			? localStorage.getItem("admin_role")
-			: null;
+	const stored = readStoredValue("admin_role");
 	return stored === "editor" ? "editor" : "superuser";
 }
 // Reactive, not a setup-time snapshot: login.vue writes admin_role right before

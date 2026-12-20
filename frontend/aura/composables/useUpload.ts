@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 export function useUpload() {
 	// In-flight counter (not a boolean): two overlapping uploads (e.g. pasting
@@ -21,13 +22,7 @@ export function useUpload() {
 
 			const config = useRuntimeConfig();
 			const apiUrl = config.public.apiUrl;
-			// typeof window guards SSR (see useAdminAuth.hasLocalStorage)
-			const token =
-				typeof window !== "undefined" &&
-				typeof localStorage !== "undefined" &&
-				typeof localStorage.getItem === "function"
-					? localStorage.getItem("admin_token")
-					: null;
+			const token = readStoredValue("admin_token");
 
 			const formData = new FormData();
 			formData.append("file", file);

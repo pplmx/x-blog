@@ -12,6 +12,7 @@ import {
 	useAdminUsers,
 } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
 
@@ -23,10 +24,7 @@ useHead({ title: computed(() => t("admin.users.seoTitle")) });
 // Hide its entire content for editors even on direct navigation (not just the
 // hidden sidebar link) so an editor never sees the provisioning form. The API
 // independently enforces a 403 on every /users call.
-const storedRole =
-	typeof window !== "undefined" && typeof localStorage?.getItem === "function"
-		? localStorage.getItem("admin_role")
-		: null;
+const storedRole = readStoredValue("admin_role");
 const isSuperuserView = ref(storedRole !== "editor");
 
 const { data: users, pending, error, refresh } = await useAdminUsers();
@@ -48,10 +46,8 @@ function decodeJwtSub(token: string): number | null {
 		return null;
 	}
 }
-if (typeof window !== "undefined" && typeof localStorage?.getItem === "function") {
-	const token = localStorage.getItem("admin_token");
-	if (token) currentUserId.value = decodeJwtSub(token);
-}
+const currentAdminToken = readStoredValue("admin_token");
+if (currentAdminToken) currentUserId.value = decodeJwtSub(currentAdminToken);
 const newUsername = ref("");
 const newPassword = ref("");
 const confirmPassword = ref("");

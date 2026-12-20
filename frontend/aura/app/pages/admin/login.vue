@@ -14,6 +14,7 @@ import {
 	loginWithPasskey,
 	passkeysSupported,
 } from "~~/composables/usePasskeys";
+import { getSafeStorage, writeStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
 
@@ -188,10 +189,10 @@ async function completeLogin(accessToken: string) {
 	// superuser-only sections for editors. Read from /me (authoritative);
 	// on failure keep a superuser default (the backend enforces anyway).
 	try {
-		if (typeof localStorage?.setItem === "function") {
-			localStorage.setItem("admin_role", "superuser");
+		if (getSafeStorage()) {
+			writeStoredValue("admin_role", "superuser");
 			const me = await getCurrentAdmin().catch(() => null);
-			if (me?.role) localStorage.setItem("admin_role", me.role);
+			if (me?.role) writeStoredValue("admin_role", me.role);
 		}
 	} catch {
 		/* keep superuser default */

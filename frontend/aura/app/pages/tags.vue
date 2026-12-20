@@ -14,6 +14,7 @@ import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilte
 import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { paginationPages } from "~~/composables/usePagination";
 import { useSeo } from "~~/composables/useSeo";
+import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
@@ -201,12 +202,7 @@ useHead(() => ({
 // follow a tag (persisted, cross-device) — tags are the fine-grained axis
 // categories are too coarse for — and manage + toggle notifications on the
 // account page. Mirrors the category-follow interaction on categories.vue.
-const tagSignedIn = computed(
-	() =>
-		typeof window !== "undefined" &&
-		typeof localStorage?.getItem === "function" &&
-		!!localStorage.getItem("reader_token"),
-);
+const tagSignedIn = computed(() => !!readStoredValue("reader_token"));
 const tagFollowing = ref(false);
 const tagNotify = ref(true);
 const tagFollowBusy = ref(false);

@@ -14,6 +14,7 @@ import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
 import { parseApiDate } from "~~/composables/apiDate";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useSeo } from "~~/composables/useSeo";
+import { readStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
 
@@ -40,9 +41,7 @@ const tagNames = computed(() =>
 );
 
 onMounted(() => {
-	if (typeof localStorage === "undefined" || !localStorage.getItem("admin_token")) {
-		return;
-	}
+	if (!readStoredValue("admin_token")) return;
 	void load();
 });
 

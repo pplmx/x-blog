@@ -16,6 +16,7 @@ import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useSeo } from "~~/composables/useSeo";
+import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 import { defineAsyncComponent, defineComponent, hydrateOnVisible } from "vue";
 
@@ -142,12 +143,7 @@ const { data: trendingPosts } = await trendingPostsQuery;
 // signed-in readers, sourced from their history/bookmark category+tag affinity.
 const recommendedPosts = ref<PostList[]>([]);
 const recommending = ref(false);
-const recSignedIn = computed(
-	() =>
-		typeof window !== "undefined" &&
-		typeof localStorage?.getItem === "function" &&
-		!!localStorage.getItem("reader_token"),
-);
+const recSignedIn = computed(() => !!readStoredValue("reader_token"));
 onMounted(async () => {
 	showContinueRow.value = true;
 	if (!recSignedIn.value) return;
