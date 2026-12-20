@@ -66,9 +66,11 @@
 		"filters": {
 			"category": "Category",
 			"tag": "Tag",
+			"series": "Series",
 			"sort": "Sort",
 			"allCategories": "All categories",
 			"allTags": "All tags",
+			"allSeries": "All series",
 			"sortRelevance": "Relevance",
 			"sortNewest": "Newest",
 			"sortOldest": "Oldest",

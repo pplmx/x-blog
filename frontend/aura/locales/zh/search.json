@@ -66,9 +66,11 @@
 		"filters": {
 			"category": "分类",
 			"tag": "标签",
+			"series": "系列",
 			"sort": "排序",
 			"allCategories": "全部分类",
 			"allTags": "全部标签",
+			"allSeries": "全部系列",
 			"sortRelevance": "相关度",
 			"sortNewest": "最新",
 			"sortOldest": "最旧",

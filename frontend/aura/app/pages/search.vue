@@ -88,11 +88,12 @@ const languageLabel = computed(() =>
 );
 
 // Filter state lives in the URL query so a filtered search is shareable and
-// survives reload: category/tag by name, sort, and an effective
+// survives reload: category/tag by name, series by slug, sort, and an effective
 // publish-time date range (publish_at ?? created_at, matching the feed).
 // Each is bound to the route; changing one resets to page 1.
 const filterCategory = computed(() => (route.query.category as string) || "");
 const filterTag = computed(() => (route.query.tag as string) || "");
+const filterSeries = computed(() => (route.query.series as string) || "");
 // Sort and date filters arrive from share links, so an unknown sort or a
 // malformed date must not reach the API: the backend answers 422 for both,
 // which turns the results region into a dead Retry. Fall back to the defaults
@@ -267,12 +268,13 @@ function onTablistKeydown(e: KeyboardEvent): void {
 
 // Search params mirror the previous URL construction: `withQuery` omits empty
 // strings and undefined values, so a default `relevance` sort and empty
-// category/tag/date filters leave no trailing query params behind. `q` is
+// category/tag/series/date filters leave no trailing query params behind. `q` is
 // always sent (it is the search term).
 const searchParams = computed(() => ({
 	q: query.value,
 	category: filterCategory.value,
 	tag: filterTag.value,
+	series: filterSeries.value,
 	sort: filterSort.value !== "relevance" ? filterSort.value : undefined,
 	date_from: filterDateFrom.value,
 	date_to: filterDateTo.value,
@@ -561,9 +563,10 @@ watch(
 
 // Upgrade snippet sanitization to DOMPurify as soon as it loads (results that
 // arrive later re-render through the stronger sanitizer), and preload the
-// category/tag lists for the filter selects.
+// category/tag/series lists for the filter selects.
 const categories = ref<{ id: number; name: string }[]>([]);
 const tags = ref<{ id: number; name: string }[]>([]);
+const seriesOptions = ref<{ id: number; title: string; slug: string }[]>([]);
 // A taxonomy fetch failure must not look like "there are no categories/tags":
 // the selects would silently shrink to just "All" with no explanation (survey
 // finding). Flag it and offer a retry right by the filters.
@@ -581,6 +584,13 @@ async function loadTaxonomy() {
 		$fetch<{ id: number; name: string }[]>("/api/tags")
 			.then((v) => {
 				tags.value = v ?? [];
+			})
+			.catch(() => {
+				taxonomyFailed.value = true;
+			}),
+		$fetch<{ id: number; title: string; slug: string }[]>("/api/series")
+			.then((v) => {
+				seriesOptions.value = v ?? [];
 			})
 			.catch(() => {
 				taxonomyFailed.value = true;
@@ -923,6 +933,19 @@ function goToPage(pg: number | string) {
 					>
 						<option value="">{{ t("search.filters.allTags") }}</option>
 						<option v-for="tag in tags" :key="tag.id" :value="tag.name">{{ tag.name }}</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+					{{ t("search.filters.series") }}
+					<select
+						:value="filterSeries"
+						class="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+						@change="setFilter('series', ($event.target as HTMLSelectElement).value)"
+					>
+						<option value="">{{ t("search.filters.allSeries") }}</option>
+						<option v-for="series in seriesOptions" :key="series.id" :value="series.slug">
+							{{ series.title }}
+						</option>
 					</select>
 				</label>
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">

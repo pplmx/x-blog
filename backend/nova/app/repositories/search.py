@@ -112,6 +112,7 @@ async def search_posts(
     limit: int = 10,
     category: str | None = None,
     tag: str | None = None,
+    series: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     sort: str = "relevance",
@@ -211,6 +212,7 @@ async def search_posts(
                         and candidate_count is not None
                         and category is None
                         and tag is None
+                        and series is None
                         and date_from is None
                         and date_to is None
                         and language is None
@@ -245,6 +247,8 @@ async def search_posts(
         filters.append(models.Post.category_id.in_(select(models.Category.id).where(models.Category.name == category)))
     if tag:
         filters.append(models.Post.tags.any(models.Tag.name == tag))
+    if series:
+        filters.append(models.Post.series_id.in_(select(models.Series.id).where(models.Series.slug == series)))
     if date_from is not None:
         filters.append(_effective_publish_col() >= date_from)
     if date_to is not None:

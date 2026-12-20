@@ -21041,6 +21041,8 @@ export interface operations {
                 category?: string | null;
                 /** @description narrow to a tag by name */
                 tag?: string | null;
+                /** @description narrow to a series by slug */
+                series?: string | null;
                 /** @description effective publish time >= (ISO date or datetime) — publish_at ?? created_at */
                 date_from?: string | null;
                 /** @description effective publish time <= (ISO date or datetime; a bare date includes the whole day) */

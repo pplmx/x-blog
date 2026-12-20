@@ -154,8 +154,12 @@ async function mountSearchPage({
 	allError?: { message: string } | null;
 	/** "Did you mean" payload — only rendered on zero hits. */
 	suggestResult?: { query: string; suggestions: SearchSuggestion[] };
-	/** Category/tag lists for the filter selects' on-mount $fetch (default empty). */
-	taxonomy?: { categories?: { id: number; name: string }[]; tags?: { id: number; name: string }[] };
+	/** Category/tag/series lists for the filter selects' on-mount $fetch (default empty). */
+	taxonomy?: {
+		categories?: { id: number; name: string }[];
+		tags?: { id: number; name: string }[];
+		series?: { id: number; title: string; slug: string }[];
+	};
 	routeQuery?: Record<string, string>;
 	/** Attach the page to document.body (needed when a handler reads the live DOM). */
 	attachToBody?: boolean;
@@ -230,6 +234,7 @@ async function mountSearchPage({
 			const u = String(url);
 			if (u.includes("/api/categories")) return taxonomy?.categories ?? [];
 			if (u.includes("/api/tags")) return taxonomy?.tags ?? [];
+			if (u.includes("/api/series")) return taxonomy?.series ?? [];
 			if (u.includes("/api/search/suggest")) return suggestResult;
 			throw new Error(`Unexpected $fetch in search test: ${u}`);
 		}),
@@ -590,7 +595,7 @@ describe("Search Page", () => {
 			const wrapper = await mountSearchPage({
 				routeQuery: { q: "test query", sort: "bogus", date_from: "not-a-date" },
 			});
-			const sortSelect = wrapper.findAll("select")[2];
+			const sortSelect = wrapper.findAll("select")[3];
 			expect(sortSelect.element.value).toBe("relevance");
 			expect(wrapper.find('input[type="date"]').element.value).toBe("");
 			const clearBtn = wrapper.findAll("button").find((b) => b.text().includes("清除筛选"));
@@ -1006,7 +1011,7 @@ describe("Search Page", () => {
 			});
 			const navMock = vi.fn();
 			vi.stubGlobal("navigateTo", navMock);
-			const [, tagSel, sortSel] = wrapper.findAll("select");
+			const [, tagSel, , sortSel] = wrapper.findAll("select");
 
 			await tagSel.setValue("React");
 			await flushPromises();
@@ -1019,6 +1024,26 @@ describe("Search Page", () => {
 			await flushPromises();
 			expect(navMock).toHaveBeenLastCalledWith({
 				query: { q: "test query", sort: "newest", page: "1" },
+			});
+		});
+
+		it("navigates with the selected series and resets to page 1", async () => {
+			const wrapper = await mountSearchPage({
+				routeQuery: { q: "test query" },
+				taxonomy: {
+					categories: [{ id: 1, name: "Tech" }],
+					tags: [{ id: 1, name: "React" }],
+					series: [{ id: 5, title: "Rust 系列", slug: "rust-series" }],
+				},
+			});
+			const navMock = vi.fn();
+			vi.stubGlobal("navigateTo", navMock);
+			const seriesSelect = wrapper.findAll("select")[2];
+			expect(seriesSelect.text()).toContain("全部系列");
+			await seriesSelect.setValue("rust-series");
+			await flushPromises();
+			expect(navMock).toHaveBeenLastCalledWith({
+				query: { q: "test query", series: "rust-series", page: "1" },
 			});
 		});
 
@@ -1103,6 +1128,7 @@ describe("Search Page", () => {
 					const u = String(url);
 					if (u.includes("/api/categories")) return undefined;
 					if (u.includes("/api/tags")) return undefined;
+					if (u.includes("/api/series")) return undefined;
 					throw new Error(`Unexpected $fetch: ${u}`);
 				}),
 			);
@@ -1622,7 +1648,8 @@ describe("Content-language filter", () => {
 					suggestCalls.push(u);
 					return { query: "tyop", suggestions: [] };
 				}
-				if (u.includes("/api/categories") || u.includes("/api/tags")) return [];
+				if (u.includes("/api/categories") || u.includes("/api/tags") || u.includes("/api/series"))
+					return [];
 				throw new Error(`Unexpected $fetch: ${u}`);
 			}),
 		);

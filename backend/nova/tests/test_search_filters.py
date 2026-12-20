@@ -30,6 +30,8 @@ async def _seed_search_blog(db_session):
     py_tag = models.Tag(name="python")
     life_tag = models.Tag(name="随笔")
     db_session.add_all([py_tag, life_tag])
+    series = models.Series(title="Python 系列", slug="python-series", description="Python")
+    db_session.add(series)
     await db_session.flush()
     now = datetime.now(UTC)
 
@@ -39,6 +41,7 @@ async def _seed_search_blog(db_session):
     )
     p1.category = tech
     p1.tags = [py_tag]
+    p1.series = series
     p1.views = 100
     p1.likes = 30
     p1.created_at = now - timedelta(days=3)
@@ -64,7 +67,7 @@ async def _seed_search_blog(db_session):
     p3.created_at = now  # newest
 
     await db_session.flush()
-    return {"p1": p1, "p2": p2, "p3": p3, "py_tag": py_tag}
+    return {"p1": p1, "p2": p2, "p3": p3, "py_tag": py_tag, "series": series}
 
 
 def _slugs(resp):
@@ -170,6 +173,32 @@ class TestSearchFilters:
     async def test_category_plus_keyword_composes(self, client, db_session):
         await _seed_search_blog(db_session)
         assert _slugs(await client.get(BASE, params={"q": "随笔", "category": "生活"})) == ["today-life"]
+
+    async def test_filter_by_series_slug_and_composes(self, client, db_session):
+        await _seed_search_blog(db_session)
+        assert _slugs(await client.get(BASE, params={"q": "python", "series": "python-series"})) == ["py-async"]
+        assert _slugs(await client.get(BASE, params={"q": "python", "series": "missing"})) == []
+        assert _slugs(
+            await client.get(
+                BASE,
+                params={"q": "python", "series": "python-series", "category": "技术"},
+            )
+        ) == ["py-async"]
+        assert (
+            _slugs(
+                await client.get(
+                    BASE,
+                    params={"q": "python", "series": "python-series", "tag": "随笔"},
+                )
+            )
+            == []
+        )
+        # A different series value must not reuse the previous cached payload.
+        assert _slugs(await client.get(BASE, params={"q": "python"})) == ["py-viz", "py-async"]
+
+    async def test_series_with_nul_is_422_not_500(self, client):
+        response = await client.get("/api/search", params={"q": "python", "series": "bad\x00slug"})
+        assert response.status_code == 422
 
 
 class TestSearchSort:

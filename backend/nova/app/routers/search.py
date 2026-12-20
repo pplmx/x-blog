@@ -248,6 +248,7 @@ async def search(
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     category: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a category by name")] = None,
     tag: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a tag by name")] = None,
+    series: Annotated[NonNulStr | None, Query(max_length=200, description="narrow to a series by slug")] = None,
     date_from: Annotated[
         str | None,
         Query(max_length=40, description="effective publish time >= (ISO date or datetime) — publish_at ?? created_at"),
@@ -285,7 +286,7 @@ async def search(
     date_to = date_to and inclusive_end_of_day(date_to)
     parsed_from = parse_bound(date_from)
     parsed_to = parse_bound(date_to)
-    cache_key = (q, page, limit, category or None, tag or None, parsed_from, parsed_to, sort, language)
+    cache_key = (q, page, limit, category or None, tag or None, series or None, parsed_from, parsed_to, sort, language)
 
     def schedule_refresh() -> None:
         if cache_key in _SEARCH_REFRESH_KEYS:
@@ -299,6 +300,7 @@ async def search(
                 limit=limit,
                 category=category or None,
                 tag=tag or None,
+                series=series or None,
                 parsed_from=parsed_from,
                 parsed_to=parsed_to,
                 sort=sort,
@@ -356,6 +358,7 @@ async def search(
                         limit=limit,
                         category=category or None,
                         tag=tag or None,
+                        series=series or None,
                         parsed_from=parsed_from,
                         parsed_to=parsed_to,
                         sort=sort,
@@ -655,6 +658,7 @@ async def _build_search_response(
     limit: int,
     category: str | None,
     tag: str | None,
+    series: str | None,
     parsed_from,
     parsed_to,
     sort: str,
@@ -669,6 +673,7 @@ async def _build_search_response(
         limit=limit,
         category=category or None,
         tag=tag or None,
+        series=series or None,
         date_from=parsed_from,
         date_to=parsed_to,
         sort=sort,
@@ -718,6 +723,7 @@ async def _refresh_search_cache(
     limit: int,
     category: str | None,
     tag: str | None,
+    series: str | None,
     parsed_from,
     parsed_to,
     sort: str,
@@ -741,6 +747,7 @@ async def _refresh_search_cache(
                     limit=limit,
                     category=category,
                     tag=tag,
+                    series=series,
                     parsed_from=parsed_from,
                     parsed_to=parsed_to,
                     sort=sort,

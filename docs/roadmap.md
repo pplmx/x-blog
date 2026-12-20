@@ -118,7 +118,8 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   补充 `list_authors` 作者发现工具、文章元数据作者对象与 `list_posts` 作者过滤，
   并修正公开作者索引计数以排除未来的定时文章。Webmention outbox 增加按文章批量重试
   失败目标端点与管理页确认表单（仅重试 `status=failed` 目标，审计 metadata 标记
-  `retry_failed`）。
+  `retry_failed`）。公开 `/api/search` 与搜索页补齐 `series`（系列 slug）筛选，
+  可与关键词、分类、标签、日期、排序、语言及分页组合并进入缓存键。
 
 ## 明确暂不做
 

@@ -41,6 +41,7 @@ export interface PostSearchParams {
 	q?: string;
 	category?: string;
 	tag?: string;
+	series?: string;
 	sort?: string;
 	date_from?: string;
 	date_to?: string;

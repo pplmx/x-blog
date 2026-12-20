@@ -28143,6 +28143,25 @@
             }
           },
           {
+            "description": "narrow to a series by slug",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a series by slug",
+              "title": "Series"
+            }
+          },
+          {
             "description": "effective publish time >= (ISO date or datetime) — publish_at ?? created_at",
             "in": "query",
             "name": "date_from",
