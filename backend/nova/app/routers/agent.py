@@ -198,8 +198,8 @@ def _render_llms_txt(
             f"- Read-only MCP server (Streamable HTTP): {site_url}/mcp",
             "",
             "MCP tools: `search_posts`, `get_post`, `get_post_manifest`, `list_posts`, "
-            "`list_series`, `list_categories`, `list_tags`, `list_authors`, `list_pages`, "
-            "`get_page`, `get_site_info`. All content is public and read-only.",
+            "`list_series`, `list_categories`, `list_tags`, `list_authors`, `list_archive`, "
+            "`list_pages`, `get_page`, `get_site_info`. All content is public and read-only.",
             "",
         ]
     )
@@ -387,6 +387,12 @@ class ListAuthorsArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ListArchiveArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: ContentLanguage | None = None
+
+
 class GetPageArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -516,6 +522,20 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "additionalProperties": False,
             "properties": {},
+        },
+    },
+    {
+        "name": "list_archive",
+        "description": (
+            "List publicly visible post counts grouped by year/month of effective publish "
+            "time, newest-first; optional language filter scopes the buckets."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "language": {"type": "string", "enum": ["zh", "en"]},
+            },
         },
     },
     {
@@ -766,6 +786,12 @@ async def _tool_list_authors(db: AsyncSession, _args: ListAuthorsArgs) -> dict[s
     return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
 
 
+async def _tool_list_archive(db: AsyncSession, args: ListArchiveArgs) -> dict[str, Any]:
+    rows = await posts_service.get_archive(db, language=args.language)
+    payload = {"items": [{"year": year, "month": month, "count": count} for year, month, count in rows]}
+    return _mcp_text_result(json.dumps(payload, ensure_ascii=False))
+
+
 async def _tool_list_pages(db: AsyncSession, args: ListPagesArgs) -> dict[str, Any]:
     pages = await _public_pages(db, args.language)
     payload = {"items": [_page_metadata(page) for page in pages]}
@@ -859,6 +885,9 @@ async def _call_tool(db: AsyncSession, name: str, arguments: Any) -> tuple[dict[
         if name == "list_authors":
             parsed = cast(ListAuthorsArgs, await _validate_tool_args(ListAuthorsArgs, arguments))
             return await _tool_list_authors(db, parsed), None
+        if name == "list_archive":
+            parsed = cast(ListArchiveArgs, await _validate_tool_args(ListArchiveArgs, arguments))
+            return await _tool_list_archive(db, parsed), None
         if name == "list_pages":
             parsed = cast(ListPagesArgs, await _validate_tool_args(ListPagesArgs, arguments))
             return await _tool_list_pages(db, parsed), None
@@ -900,9 +929,9 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
                 "instructions": (
                     "Public read-only access to X-Blog. Use get_site_info for site "
                     "metadata and endpoints, list_posts or search_posts to discover posts, "
-                    "list_series, list_categories, list_tags, and list_authors for taxonomy "
-                    "and writer discovery, get_post for the Markdown body, list_pages and "
-                    "get_page for published "
+                    "list_series, list_categories, list_tags, list_authors, and list_archive "
+                    "for taxonomy, writer, and archive discovery, get_post for the Markdown "
+                    "body, list_pages and get_page for published "
                     "static pages, and get_post_manifest for signed publication manifests; "
                     "all content is published, public content."
                 ),

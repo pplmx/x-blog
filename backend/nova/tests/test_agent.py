@@ -89,6 +89,7 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "`list_categories`" in body
     assert "`list_tags`" in body
     assert "`list_authors`" in body
+    assert "`list_archive`" in body
     assert "`get_site_info`" in body
     assert "https://blog.example/posts/{slug}.md" in body
     assert "https://blog.example/api/posts/{slug}/markdown" in body
@@ -331,6 +332,7 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         "list_categories",
         "list_tags",
         "list_authors",
+        "list_archive",
         "list_pages",
         "get_page",
         "get_site_info",
@@ -922,6 +924,83 @@ async def test_mcp_authors_discovery_and_post_filter(client, db_session, monkeyp
         },
     )
     assert bad_authors.json()["error"]["code"] == -32602
+
+
+async def test_mcp_archive_buckets_respect_language_and_visibility(client, db_session):
+    await _add_post(
+        db_session,
+        slug="archive-zh-june-a",
+        title="Archive ZH June A",
+        language="zh",
+        publish_at=datetime(2024, 6, 1, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(
+        db_session,
+        slug="archive-zh-june-b",
+        title="Archive ZH June B",
+        language="zh",
+        publish_at=datetime(2024, 6, 15, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(
+        db_session,
+        slug="archive-en-may",
+        title="Archive EN May",
+        language="en",
+        publish_at=datetime(2024, 5, 1, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(
+        db_session,
+        slug="archive-zh-draft",
+        title="Archive ZH Draft",
+        language="zh",
+        published=False,
+        publish_at=datetime(2024, 6, 1, tzinfo=UTC).replace(tzinfo=None),
+    )
+    await _add_post(
+        db_session,
+        slug="archive-zh-future",
+        title="Archive ZH Future",
+        language="zh",
+        publish_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=5),
+    )
+    await db_session.commit()
+
+    async def call_archive(arguments: dict):
+        response = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 400,
+                "method": "tools/call",
+                "params": {"name": "list_archive", "arguments": arguments},
+            },
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()["result"]
+        assert result["isError"] is False, result
+        return json.loads(result["content"][0]["text"])
+
+    all_buckets = await call_archive({})
+    assert all_buckets["items"] == [
+        {"year": 2024, "month": 6, "count": 2},
+        {"year": 2024, "month": 5, "count": 1},
+    ]
+    zh_buckets = await call_archive({"language": "zh"})
+    assert zh_buckets["items"] == [{"year": 2024, "month": 6, "count": 2}]
+    en_buckets = await call_archive({"language": "en"})
+    assert en_buckets["items"] == [{"year": 2024, "month": 5, "count": 1}]
+
+    for arguments in ({"language": "fr"}, {"extra": True}):
+        bad = await _mcp(
+            client,
+            {
+                "jsonrpc": "2.0",
+                "id": 401,
+                "method": "tools/call",
+                "params": {"name": "list_archive", "arguments": arguments},
+            },
+        )
+        assert bad.json()["error"]["code"] == -32602, arguments
 
 
 async def test_mcp_protocol_errors_and_methods(client):
