@@ -6967,6 +6967,8 @@ export interface components {
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+            /** Target */
+            target?: string | null;
         };
         /** AuditLogExportResponse */
         AuditLogExportResponse: {
@@ -12079,6 +12081,8 @@ export interface operations {
             query?: {
                 /** @description Exact action key filter */
                 action?: string | null;
+                /** @description Case-insensitive substring filter on target summary */
+                target?: string | null;
                 /** @description Filter by actor admin user id */
                 actor_id?: number | null;
                 /** @description Alias for actor_id */
@@ -12124,6 +12128,8 @@ export interface operations {
             query?: {
                 /** @description Exact action key filter */
                 action?: string | null;
+                /** @description Case-insensitive substring filter on target summary */
+                target?: string | null;
                 /** @description Filter by actor admin user id */
                 actor_id?: number | null;
                 /** @description Alias for actor_id */

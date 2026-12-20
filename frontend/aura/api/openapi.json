@@ -1939,6 +1939,17 @@
               }
             ],
             "title": "Date To"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
           }
         },
         "title": "AuditLogExportFilters",
@@ -13475,6 +13486,25 @@
             }
           },
           {
+            "description": "Case-insensitive substring filter on target summary",
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive substring filter on target summary",
+              "title": "Target"
+            }
+          },
+          {
             "description": "Filter by actor admin user id",
             "in": "query",
             "name": "actor_id",
@@ -13660,6 +13690,25 @@
               ],
               "description": "Exact action key filter",
               "title": "Action"
+            }
+          },
+          {
+            "description": "Case-insensitive substring filter on target summary",
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive substring filter on target summary",
+              "title": "Target"
             }
           },
           {

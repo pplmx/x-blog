@@ -37,6 +37,7 @@ describe("admin audit query", () => {
 			page: 1,
 			limit: 20,
 			action: "",
+			target: "",
 			actor_id: undefined as number | undefined,
 			date_from: "",
 			date_to: "",
@@ -47,6 +48,7 @@ describe("admin audit query", () => {
 				page: filters.value.page,
 				limit: filters.value.limit,
 				action: filters.value.action || undefined,
+				target: filters.value.target || undefined,
 				actor_id: actor,
 				date_from: filters.value.date_from || undefined,
 				date_to: filters.value.date_to || undefined,
@@ -62,12 +64,13 @@ describe("admin audit query", () => {
 			page: 2,
 			limit: 50,
 			action: "media.delete",
+			target: "privacy",
 			actor_id: 7,
 			date_from: "2026-12-01",
 			date_to: "2026-12-16",
 		};
 		expect(path()).toBe(
-			"/api/admin/audit-logs?page=2&limit=50&action=media.delete&actor_id=7&date_from=2026-12-01&date_to=2026-12-16",
+			"/api/admin/audit-logs?page=2&limit=50&action=media.delete&target=privacy&actor_id=7&date_from=2026-12-01&date_to=2026-12-16",
 		);
 	});
 
@@ -78,12 +81,13 @@ describe("admin audit query", () => {
 
 		await exportAdminAuditLogs({
 			action: "media.delete",
+			target: "privacy",
 			actor_id: 7,
 			date_from: "2026-12-01",
 			date_to: "2026-12-16",
 		});
 		expect(commandCalls[1].path).toBe(
-			"/api/admin/audit-logs/export?action=media.delete&actor_id=7&date_from=2026-12-01&date_to=2026-12-16",
+			"/api/admin/audit-logs/export?action=media.delete&target=privacy&actor_id=7&date_from=2026-12-01&date_to=2026-12-16",
 		);
 		expect(commandCalls[1].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});

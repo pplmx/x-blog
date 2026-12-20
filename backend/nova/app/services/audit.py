@@ -241,6 +241,7 @@ AUDIT_EXPORT_MAX_ITEMS = 5000
 def _filtered_audit_stmt(
     *,
     action: str | None = None,
+    target: str | None = None,
     actor_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -248,6 +249,8 @@ def _filtered_audit_stmt(
     stmt = select(models.AuditLog)
     if action:
         stmt = stmt.where(models.AuditLog.action == action)
+    if target:
+        stmt = stmt.where(models.AuditLog.target_summary.icontains(target, autoescape=True))
     if actor_id is not None:
         stmt = stmt.where(models.AuditLog.actor_id == actor_id)
     start = parse_bound(date_from)
@@ -263,6 +266,7 @@ async def list_audit_logs(
     db: AsyncSession,
     *,
     action: str | None = None,
+    target: str | None = None,
     actor_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -272,6 +276,7 @@ async def list_audit_logs(
     """Return newest-first audit events with exact total pagination."""
     stmt = _filtered_audit_stmt(
         action=action,
+        target=target,
         actor_id=actor_id,
         date_from=date_from,
         date_to=date_to,
@@ -303,6 +308,7 @@ async def export_audit_logs(
     db: AsyncSession,
     *,
     action: str | None = None,
+    target: str | None = None,
     actor_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -310,6 +316,7 @@ async def export_audit_logs(
     """Return a filtered newest-first audit export capped at AUDIT_EXPORT_MAX_ITEMS."""
     stmt = _filtered_audit_stmt(
         action=action,
+        target=target,
         actor_id=actor_id,
         date_from=date_from,
         date_to=date_to,
@@ -333,6 +340,7 @@ async def export_audit_logs(
         "filters": {
             "action": action,
             "actor_id": actor_id,
+            "target": target,
             "date_from": date_from,
             "date_to": date_to,
         },

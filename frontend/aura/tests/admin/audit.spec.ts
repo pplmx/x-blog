@@ -144,6 +144,7 @@ describe("Admin Audit Log Page", () => {
 			const wrapper = await mountWithSuspense(Page);
 
 			await wrapper.find("#audit-action-filter").setValue("media.delete");
+			await wrapper.find("#audit-target-filter").setValue("privacy");
 			await wrapper.find("#audit-actor-filter").setValue("7");
 			await wrapper.find("#audit-date-from").setValue("2026-12-01");
 			await wrapper.find("#audit-date-to").setValue("2026-12-16");
@@ -151,6 +152,7 @@ describe("Admin Audit Log Page", () => {
 				page: 1,
 				limit: 20,
 				action: "media.delete",
+				target: "privacy",
 				actor_id: 7,
 				date_from: "2026-12-01",
 				date_to: "2026-12-16",
@@ -163,6 +165,7 @@ describe("Admin Audit Log Page", () => {
 				page: 1,
 				limit: 20,
 				action: undefined,
+				target: undefined,
 				actor_id: undefined,
 				date_from: undefined,
 				date_to: undefined,
@@ -179,6 +182,7 @@ describe("Admin Audit Log Page", () => {
 				exported_at: "2026-12-16T06:00:00",
 				filters: {
 					action: "media.delete",
+					target: "privacy",
 					actor_id: 7,
 					date_from: "2026-12-01",
 					date_to: "2026-12-16",
@@ -194,6 +198,7 @@ describe("Admin Audit Log Page", () => {
 			const Page = await loadPage();
 			const wrapper = await mountWithSuspense(Page);
 			await wrapper.find("#audit-action-filter").setValue("media.delete");
+			await wrapper.find("#audit-target-filter").setValue("privacy");
 			await wrapper.find("#audit-actor-filter").setValue("7");
 			await wrapper.find("#audit-date-from").setValue("2026-12-01");
 			await wrapper.find("#audit-date-to").setValue("2026-12-16");
@@ -201,6 +206,7 @@ describe("Admin Audit Log Page", () => {
 			await flushPromises();
 			expect(mockExportAuditLogs).toHaveBeenCalledWith({
 				action: "media.delete",
+				target: "privacy",
 				actor_id: 7,
 				date_from: "2026-12-01",
 				date_to: "2026-12-16",

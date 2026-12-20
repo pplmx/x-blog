@@ -54,6 +54,7 @@ export interface AdminAuditLogQuery {
 	page?: number;
 	limit?: number;
 	action?: string;
+	target?: string;
 	actor_id?: number;
 	date_from?: string;
 	date_to?: string;
@@ -77,6 +78,7 @@ export function useAdminAuditLogs(params: MaybeGetter<AdminAuditLogQuery> = {}) 
 
 export interface AdminAuditLogFilters {
 	action?: string;
+	target?: string;
 	actor_id?: number;
 	date_from?: string;
 	date_to?: string;

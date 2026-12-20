@@ -108,7 +108,7 @@ keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-2
 - 覆盖：备份/媒体归档恢复、媒体删除/清理、文章/页面删除、预览链接管理、管理员与角色变更、站点设置、文章批量修改等。
 - 每条记录 UTC 时间、操作者 id/角色快照、稳定 action key、目标摘要与脱敏且限长的 JSON 元数据。
 - 写入前过滤 password/token/secret/authorization/cookie 字段及 JWT/Bearer 字符串；预览 token、密码等凭据不入库。
-- 仅成功提交后记录；列表支持 action、操作者、日期范围筛选，`limit` 1–100，按 `(created_at, id)` 倒序。
+- 仅成功提交后记录；列表支持 action、目标摘要包含关键词（`target`，大小写不敏感且转义通配符）、操作者、日期范围筛选，`limit` 1–100，按 `(created_at, id)` 倒序。
 - `GET /api/admin/audit-logs/export` 以相同筛选条件导出最新 5000 条以内的审计事件 JSON
   （`schema_version=xblog.audit-log-export.v1`，含 `exported_at`、回显筛选条件、`total`、
   `returned`、`truncated` 与 `items`）；前端 `/admin/audit` 提供“导出 JSON”按钮，截断时

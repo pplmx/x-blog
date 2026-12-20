@@ -11,6 +11,8 @@
 		"filters": {
 			"action": "操作",
 			"allActions": "全部操作",
+			"target": "目标包含",
+			"targetPlaceholder": "slug、页面、文件名…",
 			"actorId": "操作者 ID",
 			"actorIdPlaceholder": "管理员用户 ID",
 			"dateFrom": "开始日期",

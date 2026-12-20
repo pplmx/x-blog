@@ -147,6 +147,19 @@ async def test_audit_api_auth_pagination_filters_and_deterministic_order(
     assert by_actor.json()["pagination"]["total"] == 1
     assert by_actor.json()["items"][0]["action"] == "page.delete"
 
+    by_target = await client.get("/api/admin/audit-logs?target=PRIVACY", headers=auth_headers)
+    assert by_target.json()["pagination"]["total"] == 1
+    assert by_target.json()["items"][0]["action"] == "page.delete"
+    target_combined = await client.get(
+        f"/api/admin/audit-logs?target=second&action=site_setting.update&actor_id={admin_user.id}",
+        headers=auth_headers,
+    )
+    assert target_combined.json()["pagination"]["total"] == 1
+    assert target_combined.json()["items"][0]["target_summary"] == "second-same-timestamp"
+    literal_wildcard = await client.get("/api/admin/audit-logs?target=%25", headers=auth_headers)
+    assert literal_wildcard.json()["pagination"]["total"] == 0
+    assert (await client.get("/api/admin/audit-logs?target=bad%00value", headers=auth_headers)).status_code == 422
+
     date_filtered = await client.get(
         "/api/admin/audit-logs?date_from=2026-12-10&date_to=2026-12-10", headers=auth_headers
     )
@@ -183,6 +196,7 @@ async def test_audit_api_auth_pagination_filters_and_deterministic_order(
     assert exported_body["filters"] == {
         "action": None,
         "actor_id": None,
+        "target": None,
         "date_from": None,
         "date_to": None,
     }
@@ -200,11 +214,27 @@ async def test_audit_api_auth_pagination_filters_and_deterministic_order(
     assert filtered_body["filters"] == {
         "action": "site_setting.update",
         "actor_id": admin_user.id + 99,
+        "target": None,
         "date_from": None,
         "date_to": None,
     }
     assert filtered_body["total"] == 0
     assert filtered_body["items"] == []
+    target_export = await client.get(
+        "/api/admin/audit-logs/export?target=privacy&action=page.delete",
+        headers=auth_headers,
+    )
+    assert target_export.status_code == 200
+    target_body = target_export.json()
+    assert target_body["filters"] == {
+        "action": "page.delete",
+        "actor_id": None,
+        "target": "privacy",
+        "date_from": None,
+        "date_to": None,
+    }
+    assert target_body["total"] == 1
+    assert [item["id"] for item in target_body["items"]] == [rows[2].id]
     date_export = await client.get(
         "/api/admin/audit-logs/export?date_from=2026-12-10&date_to=2026-12-10",
         headers=auth_headers,

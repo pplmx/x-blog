@@ -1107,6 +1107,7 @@ class AuditLogListResponse(BaseModel):
 class AuditLogExportFilters(BaseModel):
     action: str | None = None
     actor_id: int | None = None
+    target: str | None = None
     date_from: str | None = None
     date_to: str | None = None
 

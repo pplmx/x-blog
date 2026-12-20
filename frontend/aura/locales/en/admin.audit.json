@@ -11,6 +11,8 @@
 		"filters": {
 			"action": "Action",
 			"allActions": "All actions",
+			"target": "Target contains",
+			"targetPlaceholder": "slug, page, filename…",
 			"actorId": "Actor ID",
 			"actorIdPlaceholder": "Admin user ID",
 			"dateFrom": "From date",

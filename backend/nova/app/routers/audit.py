@@ -24,6 +24,10 @@ async def list_audit_logs(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
     action: Annotated[NonNulStr | None, Query(max_length=80, description="Exact action key filter")] = None,
+    target: Annotated[
+        NonNulStr | None,
+        Query(max_length=200, description="Case-insensitive substring filter on target summary"),
+    ] = None,
     actor_id: Annotated[IdInt | None, Query(description="Filter by actor admin user id")] = None,
     actor: Annotated[IdInt | None, Query(description="Alias for actor_id")] = None,
     date_from: Annotated[
@@ -43,6 +47,7 @@ async def list_audit_logs(
     return await audit_service.list_audit_logs(
         db,
         action=action,
+        target=target,
         actor_id=actor_id if actor_id is not None else actor,
         date_from=date_from,
         date_to=date_to,
@@ -58,6 +63,10 @@ async def export_audit_logs(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
     action: Annotated[NonNulStr | None, Query(max_length=80, description="Exact action key filter")] = None,
+    target: Annotated[
+        NonNulStr | None,
+        Query(max_length=200, description="Case-insensitive substring filter on target summary"),
+    ] = None,
     actor_id: Annotated[IdInt | None, Query(description="Filter by actor admin user id")] = None,
     actor: Annotated[IdInt | None, Query(description="Alias for actor_id")] = None,
     date_from: Annotated[
@@ -73,6 +82,7 @@ async def export_audit_logs(
     return await audit_service.export_audit_logs(
         db,
         action=action,
+        target=target,
         actor_id=actor_id if actor_id is not None else actor,
         date_from=date_from,
         date_to=date_to,

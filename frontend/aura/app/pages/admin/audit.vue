@@ -18,6 +18,7 @@ useHead({ title: computed(() => t("admin.audit.seoTitle")) });
 const currentPage = ref(1);
 const pageSize = 20;
 const actionFilter = ref("");
+const targetFilter = ref("");
 const actorFilter = ref("");
 const dateFrom = ref("");
 const dateTo = ref("");
@@ -30,6 +31,7 @@ function activeFilters(): AdminAuditLogFilters {
 	const actorId = actor ? Number.parseInt(actor, 10) : undefined;
 	return {
 		action: actionFilter.value || undefined,
+		target: targetFilter.value.trim() || undefined,
 		actor_id:
 			typeof actorId === "number" && Number.isFinite(actorId) && actorId > 0 ? actorId : undefined,
 		date_from: dateFrom.value || undefined,
@@ -54,6 +56,7 @@ function applyFilters() {
 
 function resetFilters() {
 	actionFilter.value = "";
+	targetFilter.value = "";
 	actorFilter.value = "";
 	dateFrom.value = "";
 	dateTo.value = "";
@@ -170,7 +173,7 @@ async function downloadAuditExport() {
 		<div
 			class="mb-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
 		>
-			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.audit.filters.action") }}
 					<select
@@ -184,6 +187,18 @@ async function downloadAuditExport() {
 							{{ actionLabel(action) }}
 						</option>
 					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+					{{ t("admin.audit.filters.target") }}
+					<input
+						id="audit-target-filter"
+						v-model="targetFilter"
+						type="search"
+						maxlength="200"
+						:placeholder="t('admin.audit.filters.targetPlaceholder')"
+						class="px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+						@change="applyFilters"
+					/>
 				</label>
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.audit.filters.actorId") }}
