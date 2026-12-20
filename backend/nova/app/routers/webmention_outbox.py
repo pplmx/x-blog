@@ -21,6 +21,7 @@ from app.auth import get_current_admin
 from app.config import settings
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.pagination import pagination_dict
 from app.repositories._base import is_publicly_visible
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
@@ -119,6 +120,71 @@ def _item(
     )
 
 
+async def _record_send_audit(
+    db: AsyncSession,
+    current_user: auth.User,
+    post: models.Post,
+    row: models.WebmentionOutbox,
+    **marker: bool,
+) -> None:
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_WEBMENTION_SEND,
+        f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
+        {
+            "outbox_id": row.id,
+            "post_id": post.id,
+            "target_url": row.target_url,
+            "status": row.status,
+            "attempts": row.attempts,
+            "response_status": row.response_status,
+            **marker,
+        },
+    )
+
+
+async def _outbox_target_urls(db: AsyncSession, post_id: int, outbox_status: str) -> list[str]:
+    return list(
+        (
+            await db.execute(
+                select(models.WebmentionOutbox.target_url)
+                .where(
+                    models.WebmentionOutbox.post_id == post_id,
+                    models.WebmentionOutbox.status == outbox_status,
+                )
+                .order_by(models.WebmentionOutbox.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _send_targets(
+    db: AsyncSession,
+    post: models.Post,
+    targets: list[str],
+    current_user: auth.User,
+    *,
+    audit_marker: str,
+) -> WebmentionOutboxResendResponse:
+    items: list[WebmentionOutboxItem] = []
+    for target_url in targets:
+        row = await send_webmention(db, post=post, target_url=target_url)
+        await _record_send_audit(db, current_user, post, row, **{audit_marker: True})
+        items.append(_item(row, post))
+    sent = sum(1 for item in items if item.status == "sent")
+    return WebmentionOutboxResendResponse(
+        post_id=post.id,
+        post_slug=post.slug,
+        attempted=len(items),
+        sent=sent,
+        failed=len(items) - sent,
+        items=items,
+    )
+
+
 @router.get("", response_model=WebmentionOutboxListResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def list_webmention_outbox(
@@ -152,13 +218,9 @@ async def list_webmention_outbox(
         .scalars()
         .all()
     )
-    total_pages = (total + limit - 1) // limit if total > 0 else 0
     return WebmentionOutboxListResponse(
         items=[_item(row) for row in rows],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 
@@ -209,20 +271,7 @@ async def send_webmention_outbox(
         row = await send_webmention(db, post=post, target_url=body.target_url)
     except WebmentionOutboxError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    await audit_service.record_audit_event(
-        db,
-        current_user,
-        audit_service.ACTION_WEBMENTION_SEND,
-        f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
-        {
-            "outbox_id": row.id,
-            "post_id": post.id,
-            "target_url": row.target_url,
-            "status": row.status,
-            "attempts": row.attempts,
-            "response_status": row.response_status,
-        },
-    )
+    await _record_send_audit(db, current_user, post, row)
     return _item(row, post)
 
 
@@ -276,48 +325,8 @@ async def send_webmention_delete_notices(
             status_code=422,
             detail="Unpublish the post before sending deletion notices",
         )
-    targets = list(
-        (
-            await db.execute(
-                select(models.WebmentionOutbox.target_url)
-                .where(
-                    models.WebmentionOutbox.post_id == post.id,
-                    models.WebmentionOutbox.status == "sent",
-                )
-                .order_by(models.WebmentionOutbox.id.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    items: list[WebmentionOutboxItem] = []
-    for target_url in targets:
-        row = await send_webmention(db, post=post, target_url=target_url)
-        await audit_service.record_audit_event(
-            db,
-            current_user,
-            audit_service.ACTION_WEBMENTION_SEND,
-            f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
-            {
-                "outbox_id": row.id,
-                "post_id": post.id,
-                "target_url": row.target_url,
-                "status": row.status,
-                "attempts": row.attempts,
-                "response_status": row.response_status,
-                "delete_notice": True,
-            },
-        )
-        items.append(_item(row, post))
-    sent = sum(1 for item in items if item.status == "sent")
-    return WebmentionOutboxResendResponse(
-        post_id=post.id,
-        post_slug=post.slug,
-        attempted=len(items),
-        sent=sent,
-        failed=len(items) - sent,
-        items=items,
-    )
+    targets = await _outbox_target_urls(db, post.id, "sent")
+    return await _send_targets(db, post, targets, current_user, audit_marker="delete_notice")
 
 
 @router.post("/posts/{post_id}/retry-failed", response_model=WebmentionOutboxResendResponse)
@@ -332,48 +341,8 @@ async def retry_failed_webmentions_for_post(
     post = await db.get(models.Post, post_id)
     if post is None or not is_publicly_visible(post):
         raise HTTPException(status_code=404, detail="Post not found")
-    targets = list(
-        (
-            await db.execute(
-                select(models.WebmentionOutbox.target_url)
-                .where(
-                    models.WebmentionOutbox.post_id == post.id,
-                    models.WebmentionOutbox.status == "failed",
-                )
-                .order_by(models.WebmentionOutbox.id.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    items: list[WebmentionOutboxItem] = []
-    for target_url in targets:
-        row = await send_webmention(db, post=post, target_url=target_url)
-        await audit_service.record_audit_event(
-            db,
-            current_user,
-            audit_service.ACTION_WEBMENTION_SEND,
-            f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
-            {
-                "outbox_id": row.id,
-                "post_id": post.id,
-                "target_url": row.target_url,
-                "status": row.status,
-                "attempts": row.attempts,
-                "response_status": row.response_status,
-                "retry_failed": True,
-            },
-        )
-        items.append(_item(row, post))
-    sent = sum(1 for item in items if item.status == "sent")
-    return WebmentionOutboxResendResponse(
-        post_id=post.id,
-        post_slug=post.slug,
-        attempted=len(items),
-        sent=sent,
-        failed=len(items) - sent,
-        items=items,
-    )
+    targets = await _outbox_target_urls(db, post.id, "failed")
+    return await _send_targets(db, post, targets, current_user, audit_marker="retry_failed")
 
 
 @router.post("/posts/{post_id}/resend", response_model=WebmentionOutboxResendResponse)
@@ -388,45 +357,5 @@ async def resend_webmentions_for_post(
     post = await db.get(models.Post, post_id)
     if post is None or not is_publicly_visible(post):
         raise HTTPException(status_code=404, detail="Post not found")
-    targets = list(
-        (
-            await db.execute(
-                select(models.WebmentionOutbox.target_url)
-                .where(
-                    models.WebmentionOutbox.post_id == post.id,
-                    models.WebmentionOutbox.status == "sent",
-                )
-                .order_by(models.WebmentionOutbox.id.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    items: list[WebmentionOutboxItem] = []
-    for target_url in targets:
-        row = await send_webmention(db, post=post, target_url=target_url)
-        await audit_service.record_audit_event(
-            db,
-            current_user,
-            audit_service.ACTION_WEBMENTION_SEND,
-            f"webmention outbox #{row.id} post {post.slug} -> {row.target_url}",
-            {
-                "outbox_id": row.id,
-                "post_id": post.id,
-                "target_url": row.target_url,
-                "status": row.status,
-                "attempts": row.attempts,
-                "response_status": row.response_status,
-                "resend": True,
-            },
-        )
-        items.append(_item(row, post))
-    sent = sum(1 for item in items if item.status == "sent")
-    return WebmentionOutboxResendResponse(
-        post_id=post.id,
-        post_slug=post.slug,
-        attempted=len(items),
-        sent=sent,
-        failed=len(items) - sent,
-        items=items,
-    )
+    targets = await _outbox_target_urls(db, post.id, "sent")
+    return await _send_targets(db, post, targets, current_user, audit_marker="resend")

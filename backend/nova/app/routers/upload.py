@@ -48,6 +48,9 @@ from app.image_validation import (
 )
 from app.limiter import RATE_LIMIT_WRITE, limiter
 from app.media_metadata import parse_media_original_path
+from app.media_paths import STATIC_DIR
+from app.media_paths import UPLOAD_URL_RE as _UPLOAD_URL_RE
+from app.pagination import pagination_dict
 from app.schemas import (
     MediaMetadata,
     MediaMetadataUpdate,
@@ -74,10 +77,6 @@ router = APIRouter(prefix="/api/upload", tags=["upload"])
 _FILENAME_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|gif|webp)$")
 _YEAR_RE = re.compile(r"^20\d{2}$")
 _MONTH_RE = re.compile(r"^(0[1-9]|1[0-2])$")
-# References to uploaded images inside post content/cover_image.
-_UPLOAD_URL_RE = re.compile(r"/static/uploads/(\d{4})/(\d{2})/([0-9a-f-]{36}\.[a-z]+)")
-
-STATIC_DIR = Path(__file__).parent.parent.parent / "static"
 
 
 @router.post("", response_model=UploadImageResponse)
@@ -365,7 +364,7 @@ async def list_uploaded_files(
     if not uploads_root.is_dir():
         return UploadListResponse(
             items=[],
-            pagination=PaginationMeta(total=0, page=page, limit=page_size, total_pages=0),
+            pagination=PaginationMeta(**pagination_dict(0, page, page_size)),
             total_storage_bytes=0,
         )
 
@@ -416,7 +415,6 @@ async def list_uploaded_files(
     files.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
 
     total = len(files)
-    total_pages = (total + page_size - 1) // page_size
     start = (page - 1) * page_size
     page_entries = files[start : start + page_size]
     page_urls = [
@@ -440,7 +438,7 @@ async def list_uploaded_files(
     ]
     return UploadListResponse(
         items=items,
-        pagination=PaginationMeta(total=total, page=page, limit=page_size, total_pages=total_pages),
+        pagination=PaginationMeta(**pagination_dict(total, page, page_size)),
         total_storage_bytes=total_storage_bytes,
     )
 

@@ -16,6 +16,7 @@ from app import shared_cache
 from app.config import ContentLanguage, settings
 from app.database import AsyncSessionLocal, get_db
 from app.middleware import get_logger
+from app.pagination import pagination_dict
 from app.services import search as search_service
 from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
 
@@ -555,12 +556,7 @@ async def search_all(
 
     return {
         "items": items,
-        "pagination": {
-            "page": page,
-            "limit": limit,
-            "total": total,
-            "total_pages": (total + limit - 1) // limit if limit else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
 
 
@@ -614,12 +610,7 @@ async def search_comments(
 
     return {
         "items": items,
-        "pagination": {
-            "page": page,
-            "limit": limit,
-            "total": total,
-            "total_pages": (total + limit - 1) // limit if limit else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
 
 
@@ -722,12 +713,7 @@ async def _build_search_response(
 
     response = {
         "items": items,
-        "pagination": {
-            "page": page,
-            "limit": limit,
-            "total": total,
-            "total_pages": (total + limit - 1) // limit,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
     return response
 

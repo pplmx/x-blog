@@ -12,6 +12,7 @@ from app import auth
 from app.auth import get_current_admin
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.pagination import pagination_dict
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
 from app.services import publication_manifest as manifest_service
@@ -260,14 +261,10 @@ async def admin_list_publication_ledger(
         entries, total, latest = await manifest_service.list_ledger_entries_page(db, page=page, limit=limit)
     except manifest_service.PublicationManifestError as exc:
         raise _http_error(exc) from exc
-    total_pages = (total + limit - 1) // limit if total > 0 else 0
     return {
         "schema_version": manifest_service.LEDGER_SCHEMA,
         "entries": entries,
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "total_pages": total_pages,
+        **pagination_dict(total, page, limit),
         "latest": latest,
     }
 

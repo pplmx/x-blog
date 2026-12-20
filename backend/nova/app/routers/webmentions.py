@@ -27,6 +27,7 @@ from app.limiter import (
     client_rate_key,
     limiter,
 )
+from app.pagination import pagination_dict
 from app.repositories._base import is_publicly_visible, utc_now_naive
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
@@ -212,13 +213,9 @@ async def list_admin_webmentions(
         .scalars()
         .all()
     )
-    total_pages = (total + limit - 1) // limit if total > 0 else 0
     return AdminWebmentionListResponse(
         items=[_admin_item(row) for row in rows],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 

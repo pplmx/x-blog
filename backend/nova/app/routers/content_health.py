@@ -16,6 +16,7 @@ from app import schemas
 from app.auth import User, get_current_admin
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
+from app.routers import upload as upload_module
 from app.services import content_health as content_health_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -37,4 +38,8 @@ async def get_content_health(
     ] = content_health_service.DEFAULT_FINDING_LIMIT,
 ):
     """Admin-only bounded content health report."""
-    return await content_health_service.scan_content_health(db, limit=limit)
+    return await content_health_service.scan_content_health(
+        db,
+        limit=limit,
+        static_dir=upload_module.STATIC_DIR,
+    )

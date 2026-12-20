@@ -10,8 +10,6 @@ mfa_token.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import secrets
 from datetime import timedelta
 from typing import Any, cast
@@ -39,6 +37,7 @@ from webauthn.helpers.structs import (
 
 from app import auth, models
 from app.config import is_development, settings
+from app.encoding import b64url_decode, b64url_encode
 from app.repositories._base import utc_now_naive
 
 PASSKEY_CHALLENGE_TTL = timedelta(minutes=5)
@@ -56,21 +55,6 @@ class PasskeyError(Exception):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
-
-
-def b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def b64url_decode(value: str) -> bytes:
-    # Reject NUL/whitespace early; urlsafe_b64decode alone accepts some junk.
-    if not value or any(ch.isspace() for ch in value):
-        raise ValueError("Invalid base64url value")
-    padded = value + "=" * (-len(value) % 4)
-    try:
-        return base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (binascii.Error, UnicodeEncodeError, ValueError) as exc:
-        raise ValueError("Invalid base64url value") from exc
 
 
 def _site_origin() -> str:

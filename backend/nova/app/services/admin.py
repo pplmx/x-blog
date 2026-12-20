@@ -42,6 +42,7 @@ from app.image_validation import (
     optimize_image,
     verify_image_decodes,
 )
+from app.pagination import pagination_dict
 from app.repositories._base import (
     escape_like_pattern,
     utc_now_naive,
@@ -529,12 +530,7 @@ async def list_comments(
         )
     return {
         "items": result,
-        "pagination": {
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "total_pages": (total + limit - 1) // limit if total > 0 else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
         "pending_count": pending_count,
     }
 
@@ -1489,12 +1485,7 @@ async def list_readers(
     ]
     return {
         "items": items,
-        "pagination": {
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "total_pages": (total + limit - 1) // limit if total > 0 else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
 
 

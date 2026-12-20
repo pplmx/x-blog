@@ -11,15 +11,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any, cast
 
-from sqlalchemy import func, or_, select, update
-from sqlalchemy.engine import CursorResult
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.repositories._base import post_status, utc_now_naive
 from app.services import posts as posts_service
+from app.services import preview_links
 
 __all__ = [
     "create_preview_link",
@@ -79,33 +78,24 @@ async def list_active_preview_links(
     current_status = post_status(post)
     if current_status not in {"draft", "scheduled"}:
         return []
-    rows = (
-        await db.execute(
-            select(models.PostPreviewLink)
-            .join(auth.User, auth.User.id == models.PostPreviewLink.created_by_id)
-            .where(
-                models.PostPreviewLink.post_id == post.id,
-                models.PostPreviewLink.status == current_status,
-                or_(
-                    models.PostPreviewLink.language.is_(None),
-                    models.PostPreviewLink.language == post.language,
-                ),
-                or_(
-                    models.PostPreviewLink.slug.is_(None),
-                    models.PostPreviewLink.slug == post.slug,
-                ),
-                models.PostPreviewLink.revoked_at.is_(None),
-                models.PostPreviewLink.expires_at > utc_now_naive(),
-                auth.User.role.in_(auth.ADMIN_ROLES),
-                func.coalesce(auth.User.token_version, 0) == models.PostPreviewLink.creator_token_version,
-            )
-            .order_by(
-                models.PostPreviewLink.created_at.desc(),
-                models.PostPreviewLink.id.desc(),
-            )
-        )
-    ).scalars()
-    return list(rows)
+    rows = await preview_links.list_active_links(
+        db,
+        models.PostPreviewLink,
+        "post_id",
+        post.id,
+        [
+            models.PostPreviewLink.status == current_status,
+            or_(
+                models.PostPreviewLink.language.is_(None),
+                models.PostPreviewLink.language == post.language,
+            ),
+            or_(
+                models.PostPreviewLink.slug.is_(None),
+                models.PostPreviewLink.slug == post.slug,
+            ),
+        ],
+    )
+    return rows
 
 
 async def revoke_preview_link(db: AsyncSession, post_id: int, link_id: int) -> bool:
@@ -113,37 +103,12 @@ async def revoke_preview_link(db: AsyncSession, post_id: int, link_id: int) -> b
 
     Idempotent for an already-revoked link of the same post.
     """
-    link = (
-        await db.execute(
-            select(models.PostPreviewLink).where(
-                models.PostPreviewLink.id == link_id,
-                models.PostPreviewLink.post_id == post_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if link is None:
-        return False
-    if link.revoked_at is None:
-        link.revoked_at = utc_now_naive()
-        await db.commit()
-    return True
+    return await preview_links.revoke_link(db, models.PostPreviewLink, "post_id", post_id, link_id)
 
 
 async def revoke_all_preview_links(db: AsyncSession, post_id: int) -> int:
     """Revoke every currently unrevoked link for one post; returns the count."""
-    result = cast(
-        CursorResult[Any],
-        await db.execute(
-            update(models.PostPreviewLink)
-            .where(
-                models.PostPreviewLink.post_id == post_id,
-                models.PostPreviewLink.revoked_at.is_(None),
-            )
-            .values(revoked_at=utc_now_naive())
-        ),
-    )
-    await db.commit()
-    return int(result.rowcount or 0)
+    return await preview_links.revoke_links(db, models.PostPreviewLink, "post_id", post_id, commit=True)
 
 
 async def resolve_preview_link(db: AsyncSession, token: str) -> models.Post | None:
@@ -160,24 +125,7 @@ async def resolve_preview_link(db: AsyncSession, token: str) -> models.Post | No
         return None
     if link.revoked_at is not None or link.expires_at <= utc_now_naive():
         return None
-    creator = await db.get(auth.User, link.created_by_id)
-    if (
-        creator is None
-        or creator.role not in auth.ADMIN_ROLES
-        or (creator.token_version or 0) != link.creator_token_version
-    ):
-        # The issuing admin lost access (role removed / credential epoch
-        # changed / account gone). Revoke this creator's outstanding links
-        # permanently so restoring the role later cannot revive them.
-        await db.execute(
-            update(models.PostPreviewLink)
-            .where(
-                models.PostPreviewLink.created_by_id == link.created_by_id,
-                models.PostPreviewLink.revoked_at.is_(None),
-            )
-            .values(revoked_at=utc_now_naive())
-        )
-        await db.commit()
+    if not await preview_links.creator_access_valid(db, models.PostPreviewLink, link):
         return None
     post = await posts_service.get_post(db, link.post_id)
     if post is None or post_status(post) != link.status:

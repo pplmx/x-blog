@@ -5,16 +5,15 @@ A translation group is an opaque key stored on member posts. The unique index
 language in a group (raw SQL included), while the helpers here layer the
 field-level validation, canonical group cleanup, and visibility rules used by
 every write path (admin editor, public post writes, Markdown import, backup
-restore, revision restore, and delete) plus the public article detail.
+restore, revision restore, and delete) plus the public article detail. The
+model-independent mechanics live in ``translation_groups`` and are shared with
+static pages.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from typing import TypeGuard
-from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -24,8 +23,14 @@ from app import models
 from app.config import SUPPORTED_CONTENT_LANGUAGES
 from app.repositories._base import is_publicly_visible, post_status
 from app.services import post_lifecycle
-
-TRANSLATION_GROUP_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
+from app.services import translation_groups as groups
+from app.services.translation_groups import (
+    TRANSLATION_GROUP_KEY_RE,
+    TranslationError,
+    is_valid_translation_group_key,
+    new_translation_group_key,
+    validate_translation_group_key,
+)
 
 # How far apart the two sides' ``updated_at`` timestamps may drift before the
 # translation-health report flags the pair as stale (inclusive threshold:
@@ -34,40 +39,31 @@ TRANSLATION_GROUP_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
 TRANSLATION_DRIFT_HOURS = 24
 TRANSLATION_DRIFT_THRESHOLD = timedelta(hours=TRANSLATION_DRIFT_HOURS)
 
-
-class TranslationError(ValueError):
-    """Field-level translation pairing failure with an HTTP status."""
-
-    def __init__(self, message: str, status_code: int = 422):
-        super().__init__(message)
-        self.status_code = status_code
-
-
-def is_valid_translation_group_key(value: object) -> TypeGuard[str]:
-    """True for a canonical 32-char lowercase hex translation-group key."""
-    return isinstance(value, str) and TRANSLATION_GROUP_KEY_RE.fullmatch(value) is not None
-
-
-def validate_translation_group_key(value: object) -> str:
-    """Return a canonical group key or raise a 422 field error."""
-    if not is_valid_translation_group_key(value):
-        raise TranslationError("Translation group key must be a 32-character lowercase hex key")
-    return value
-
-
-def new_translation_group_key() -> str:
-    return uuid4().hex
-
-
-async def _group_member_languages(
-    db: AsyncSession,
-    group_key: str,
-    exclude_ids: set[int] | None = None,
-) -> list[str]:
-    stmt = select(models.Post.language).where(models.Post.translation_group_key == group_key)
-    if exclude_ids:
-        stmt = stmt.where(models.Post.id.not_in(exclude_ids))
-    return list((await db.execute(stmt)).scalars().all())
+__all__ = [
+    "TRANSLATION_DRIFT_HOURS",
+    "TRANSLATION_DRIFT_THRESHOLD",
+    "TRANSLATION_GROUP_KEY_RE",
+    "TranslationError",
+    "admin_translations",
+    "cleanup_group_after_delete",
+    "clear_singleton_groups",
+    "ensure_group_assignments_valid",
+    "ensure_language_available",
+    "ensure_language_change_available",
+    "has_group_peer",
+    "is_valid_translation_group_key",
+    "link_existing_translation",
+    "link_translation_by_reference",
+    "new_translation_group_key",
+    "prepare_translation_for_new_post",
+    "public_translations",
+    "resolve_group_for_new_member",
+    "translation_health",
+    "unique_translation_slug",
+    "unlink_post_translation",
+    "unlink_translation",
+    "validate_translation_group_key",
+]
 
 
 async def resolve_group_for_new_member(
@@ -82,7 +78,7 @@ async def resolve_group_for_new_member(
     language to a grouped post (link, new translation, language change, import,
     and restore) resolves through this rule.
     """
-    languages = await _group_member_languages(db, group_key, exclude_ids)
+    languages = await groups.group_member_languages(db, models.Post, group_key, exclude_ids)
     if language in languages:
         raise TranslationError(f"Translation group already contains a post in language '{language}'")
     return bool(languages)
@@ -95,7 +91,7 @@ async def ensure_language_available(
     exclude_ids: set[int] | None = None,
 ) -> None:
     """Reject a second post in the same language within one translation group."""
-    await resolve_group_for_new_member(db, group_key, language, exclude_ids)
+    await groups.ensure_language_available(db, models.Post, "post", group_key, language, exclude_ids)
 
 
 async def ensure_language_change_available(
@@ -104,23 +100,14 @@ async def ensure_language_change_available(
     new_language: str | None,
 ) -> None:
     """Validate a post's target language against its group before mutating."""
-    if not new_language or new_language == post.language or not post.translation_group_key:
-        return
-    await ensure_language_available(db, post.translation_group_key, new_language, {post.id})
+    await groups.ensure_language_change_available(db, models.Post, "post", post, new_language)
 
 
 def ensure_group_assignments_valid(
     assignments: Iterable[tuple[str, str | None]],
 ) -> None:
     """Reject duplicate languages within any group in a batch assignment."""
-    seen: set[tuple[str, str]] = set()
-    for language, group_key in assignments:
-        if not group_key:
-            continue
-        pair = (group_key, language)
-        if pair in seen:
-            raise TranslationError(f"Translation group already contains a post in language '{language}'")
-        seen.add(pair)
+    groups.ensure_group_assignments_valid(assignments, noun="post")
 
 
 async def prepare_translation_for_new_post(
@@ -133,15 +120,7 @@ async def prepare_translation_for_new_post(
     If the source is not paired yet, mint a key and attach it to the source so
     the new post joins the same group in the caller's transaction.
     """
-    if source.language == language:
-        raise TranslationError("A translation must use a different content language than its source")
-    group_key = source.translation_group_key
-    if not group_key:
-        group_key = new_translation_group_key()
-        source.translation_group_key = group_key
-        return group_key
-    await ensure_language_available(db, group_key, language, {source.id})
-    return group_key
+    return await groups.prepare_translation_for_new_member(db, models.Post, "post", source, language)
 
 
 async def link_existing_translation(
@@ -150,35 +129,15 @@ async def link_existing_translation(
     target: models.Post,
 ) -> str:
     """Pair two existing posts as translations and commit the change."""
-    if source.id == target.id:
-        raise TranslationError("A post cannot be linked as a translation of itself")
-    if source.language == target.language:
-        raise TranslationError("Translations must use different content languages")
-
-    source_key = source.translation_group_key
-    target_key = target.translation_group_key
-    if source_key and target_key and source_key != target_key:
-        raise TranslationError("One of these posts already belongs to a different translation group")
-
-    group_key = source_key or target_key or new_translation_group_key()
-    if source_key or target_key:
-        for language in {source.language, target.language}:
-            await ensure_language_available(db, group_key, language, {source.id, target.id})
-
-    source.translation_group_key = group_key
-    target.translation_group_key = group_key
-    try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise TranslationError("Translation group already contains a matching language") from exc
-    except Exception:
-        await db.rollback()
-        raise
-    await db.refresh(source)
-    await db.refresh(target)
-    post_lifecycle.invalidate_post_caches()
-    return group_key
+    return await groups.link_existing_translation(
+        db,
+        models.Post,
+        "post",
+        "posts",
+        source,
+        target,
+        after_commit=post_lifecycle.invalidate_post_caches,
+    )
 
 
 async def link_translation_by_reference(
@@ -189,42 +148,16 @@ async def link_translation_by_reference(
     target_slug: str | None = None,
 ) -> tuple[models.Post, str]:
     """Resolve both posts and pair them atomically; missing posts are 422."""
-    source = await db.get(models.Post, source_id)
-    if source is None:
-        raise TranslationError("Source post not found")
-    if target_post_id is not None:
-        target = await db.get(models.Post, target_post_id)
-    else:
-        target = (await db.execute(select(models.Post).where(models.Post.slug == target_slug))).scalar_one_or_none()
-    if target is None:
-        raise TranslationError("Target post not found")
-    group_key = await link_existing_translation(db, source, target)
-    return source, group_key
-
-
-async def _clear_singleton_groups(
-    db: AsyncSession,
-    group_keys: set[str] | None = None,
-    *,
-    exclude_ids: set[int] | None = None,
-) -> None:
-    if group_keys is not None and not group_keys:
-        return
-    stmt = select(models.Post).where(models.Post.translation_group_key.isnot(None))
-    if group_keys is not None:
-        stmt = stmt.where(models.Post.translation_group_key.in_(group_keys))
-    if exclude_ids:
-        stmt = stmt.where(models.Post.id.not_in(exclude_ids))
-    members = list((await db.execute(stmt)).scalars().all())
-    counts: dict[str, int] = {}
-    for member in members:
-        key = member.translation_group_key
-        if key is not None:
-            counts[key] = counts.get(key, 0) + 1
-    for member in members:
-        key = member.translation_group_key
-        if key is not None and counts.get(key, 0) < 2:
-            member.translation_group_key = None
+    return await groups.link_translation_by_reference(
+        db,
+        models.Post,
+        "post",
+        "posts",
+        source_id,
+        target_id=target_post_id,
+        target_slug=target_slug,
+        after_commit=post_lifecycle.invalidate_post_caches,
+    )
 
 
 async def clear_singleton_groups(
@@ -237,8 +170,7 @@ async def clear_singleton_groups(
     uses that after rewriting snapshot assignments so a member moved out of a
     pair never leaves its former peer with an orphaned key.
     """
-    keys = None if group_keys is None else {key for key in group_keys if key}
-    await _clear_singleton_groups(db, keys)
+    await groups.clear_singleton_groups(db, models.Post, group_keys)
 
 
 async def unlink_translation(db: AsyncSession, post: models.Post) -> None:
@@ -278,28 +210,12 @@ async def cleanup_group_after_delete(
     deleted_post_id: int,
 ) -> None:
     """Clear a group key from the last remaining member (caller commits)."""
-    if not group_key:
-        return
-    # Exclude the deleted row explicitly so it never counts as a remaining
-    # peer even before the caller's DELETE is flushed.
-    await _clear_singleton_groups(db, {group_key}, exclude_ids={deleted_post_id})
+    await groups.cleanup_group_after_delete(db, models.Post, group_key, deleted_post_id)
 
 
 async def has_group_peer(db: AsyncSession, post: models.Post) -> bool:
     """True when another post shares this post's translation group."""
-    if not post.translation_group_key:
-        return False
-    peer = (
-        await db.execute(
-            select(models.Post.id)
-            .where(
-                models.Post.translation_group_key == post.translation_group_key,
-                models.Post.id != post.id,
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    return peer is not None
+    return await groups.has_group_peer(db, models.Post, post)
 
 
 async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[str, str]]:
@@ -360,18 +276,7 @@ async def admin_translations(
 
 async def unique_translation_slug(db: AsyncSession, base_slug: str, language: str) -> str:
     """Derive an unused ``<slug>-<lang>[-N]`` slug within the 200-char limit."""
-    suffix = f"-{language}"
-    stem = base_slug[: 200 - len(suffix)].rstrip("-") or "post"
-    candidate = f"{stem}{suffix}"
-    counter = 2
-    while (
-        await db.execute(select(models.Post.id).where(models.Post.slug == candidate))
-    ).scalar_one_or_none() is not None:
-        counter_suffix = f"-{language}-{counter}"
-        stem = base_slug[: 200 - len(counter_suffix)].rstrip("-") or "post"
-        candidate = f"{stem}{counter_suffix}"
-        counter += 1
-    return candidate
+    return await groups.unique_translation_slug(db, models.Post, base_slug, language, fallback="post")
 
 
 def _naive_utc(value: datetime) -> datetime:
@@ -430,7 +335,7 @@ async def translation_health(db: AsyncSession) -> dict[str, object]:
     # Group keyed posts together; every NULL-key post is its own singleton group.
     keyed: dict[str, list[models.Post]] = {}
     keyed_order: list[str] = []
-    groups: list[tuple[str | None, list[models.Post]]] = []
+    groups_by_key: list[tuple[str | None, list[models.Post]]] = []
     for post in posts:
         key = post.translation_group_key
         if key:
@@ -439,12 +344,12 @@ async def translation_health(db: AsyncSession) -> dict[str, object]:
                 keyed_order.append(key)
             keyed[key].append(post)
         else:
-            groups.append((None, [post]))
-    groups.extend((key, keyed[key]) for key in keyed_order)
+            groups_by_key.append((None, [post]))
+    groups_by_key.extend((key, keyed[key]) for key in keyed_order)
 
     findings: list[dict[str, object]] = []
     coverage = {
-        "total_groups": len(groups),
+        "total_groups": len(groups_by_key),
         "total_posts": len(posts),
         "complete_groups": 0,
         "healthy_groups": 0,
@@ -454,7 +359,7 @@ async def translation_health(db: AsyncSession) -> dict[str, object]:
         "drift_groups": 0,
     }
 
-    for group_key, members in groups:
+    for group_key, members in groups_by_key:
         members = sorted(members, key=lambda member: (member.language, member.id))
         languages = {member.language for member in members}
         missing_languages = [language for language in SUPPORTED_CONTENT_LANGUAGES if language not in languages]

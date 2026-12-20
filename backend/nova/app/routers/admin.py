@@ -31,6 +31,7 @@ from app.limiter import (
 )
 from app.repositories.settings import KNOWN_BOOLEAN_SETTINGS, canonical_boolean_setting
 from app.routers import upload as upload_module
+from app.routers._markdown_upload import read_markdown_upload
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
@@ -878,31 +879,6 @@ async def admin_get_post(
     }
 
 
-async def _read_markdown_import(file: UploadFile) -> str:
-    """Enforce the upload boundary before any parsing or DB work."""
-    filename = (file.filename or "").strip().lower()
-    # Browsers append parameters (``text/markdown; charset=utf-8``); compare the
-    # media type alone. Both the extension and the declared type must be
-    # Markdown-compatible (a .md file mislabeled as an image is rejected).
-    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
-    allowed_types = {"text/markdown", "text/x-markdown", "text/plain", "application/octet-stream", ""}
-    if not filename.endswith((".md", ".markdown")) or content_type not in allowed_types:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Only Markdown files are supported",
-        )
-    raw = await file.read(markdown_import.MAX_IMPORT_BYTES + 1)
-    if len(raw) > markdown_import.MAX_IMPORT_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Markdown file is too large (max {markdown_import.MAX_IMPORT_BYTES} bytes)",
-        )
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail="Markdown file must be UTF-8") from exc
-
-
 def _import_error_detail(error: markdown_import.ImportValidationError | str) -> str:
     if isinstance(error, str):
         return error
@@ -913,7 +889,7 @@ async def _parse_and_resolve_import(
     file: UploadFile,
     db: AsyncSession,
 ) -> tuple[markdown_import.ParsedImport, markdown_import.ResolvedImport]:
-    text = await _read_markdown_import(file)
+    text = await read_markdown_upload(file)
     parsed = markdown_import.parse_markdown_import(text)
     resolved = await markdown_import.resolve_import(db, parsed)
     return parsed, resolved

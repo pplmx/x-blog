@@ -19,6 +19,7 @@ from app.auth import User, get_current_admin
 from app.cache import clear_posts_list_cache
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.pagination import pagination_dict
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import audit as audit_service
 from app.services import redirects as redirects_service
@@ -82,12 +83,7 @@ async def list_slug_redirects(
     )
     return schemas.SlugRedirectListResponse(
         items=[schemas.SlugRedirectRead.model_validate(row) for row in rows],
-        pagination=schemas.PaginationMeta(
-            total=total,
-            page=page,
-            limit=limit,
-            total_pages=(total + limit - 1) // limit if total > 0 else 0,
-        ),
+        pagination=schemas.PaginationMeta(**pagination_dict(total, page, limit)),
     )
 
 

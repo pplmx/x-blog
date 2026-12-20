@@ -21,7 +21,6 @@ key.
 
 from __future__ import annotations
 
-import base64
 import ipaddress
 import json
 import os
@@ -36,14 +35,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount, User
+from app.encoding import b64url_decode
 
 
 def _b64url_decode(value: str) -> bytes | None:
     """Decode a base64url string (padding optional), None if malformed."""
     try:
-        padded = value + "=" * ((4 - len(value) % 4) % 4)
-        return base64.urlsafe_b64decode(padded)
-    except ValueError, TypeError:
+        return b64url_decode(value)
+    except ValueError:
         return None
 
 

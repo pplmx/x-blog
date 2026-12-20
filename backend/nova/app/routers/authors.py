@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, schemas
 from app.conditional import conditional_json
 from app.database import get_db
+from app.pagination import pagination_dict
 from app.schemas import IdInt, PageInt
 from app.services import authors as authors_service
 from app.services import posts as posts_service
@@ -64,18 +65,12 @@ async def get_author_posts(
         raise HTTPException(status_code=404, detail="Author not found")
 
     posts, total = await posts_service.get_posts(db, skip=(page - 1) * limit, limit=limit, author_id=author_id)
-    total_pages = (total + limit - 1) // limit
     # The top-level author envelope lets the archive page title itself by pen
     # name even when the writer has no published posts yet.
     response = schemas.AuthorPostsResponse.model_validate(
         {
             "items": posts,
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
             "author": author,
         }
     )

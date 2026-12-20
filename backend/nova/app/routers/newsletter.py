@@ -39,6 +39,7 @@ from app.database import get_db
 from app.emailer import send_newsletter_confirm_email
 from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.middleware import get_logger
+from app.pagination import pagination_dict
 from app.repositories._base import escape_like_pattern, utc_now_naive
 from app.schemas import NonNulStr
 
@@ -349,12 +350,7 @@ async def admin_list_subscribers(
     )
     return {
         "items": [AdminSubscriberItem.model_validate(r) for r in rows],
-        "pagination": {
-            "page": page,
-            "limit": limit,
-            "total": total,
-            "total_pages": (total + limit - 1) // limit if total else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
 
 

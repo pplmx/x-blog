@@ -38,6 +38,7 @@ from app.limiter import (
     limiter,
 )
 from app.routers import upload as upload_module
+from app.routers._markdown_upload import read_markdown_upload
 from app.schemas import IdInt
 from app.services import audit as audit_service
 from app.services import markdown_export, markdown_import, page_preview, page_revisions, page_translations
@@ -62,19 +63,6 @@ async def _single_page_translations(db: AsyncSession, page: models.Page) -> list
     return await page_translations.admin_page_translations(db, page)
 
 
-async def _read_page_import(file: UploadFile) -> str:
-    raw = await file.read(markdown_import.MAX_IMPORT_BYTES + 1)
-    if len(raw) > markdown_import.MAX_IMPORT_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Markdown file is too large (max {markdown_import.MAX_IMPORT_BYTES} bytes)",
-        )
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail="Markdown file must be UTF-8") from exc
-
-
 def _page_import_error_detail(error: markdown_import.ImportValidationError) -> str:
     return "; ".join(f"{field}: {message}" for field, message in error.errors)
 
@@ -83,7 +71,7 @@ async def _parse_and_resolve_page_import(
     file: UploadFile,
     db: AsyncSession,
 ) -> tuple[markdown_import.ParsedPageImport, markdown_import.ResolvedPageImport]:
-    parsed = markdown_import.parse_page_markdown_import(await _read_page_import(file))
+    parsed = markdown_import.parse_page_markdown_import(await read_markdown_upload(file))
     resolved = await markdown_import.resolve_page_import(db, parsed)
     return parsed, resolved
 

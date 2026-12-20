@@ -13,6 +13,7 @@ from app.auth import User, get_current_admin
 from app.database import get_db
 from app.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_key, limiter
 from app.middleware import get_logger
+from app.pagination import pagination_dict
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
 from app.services import comments as comments_service
@@ -112,7 +113,6 @@ async def discussion_feed(
     rejected comments and comments on draft/scheduled posts never appear.
     """
     comments, total = await comments_service.list_public_comment_feed(db, page=page, limit=limit)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     items = []
     for c in comments:
         base = schemas.CommentPublic.model_validate(c).model_dump()
@@ -125,12 +125,7 @@ async def discussion_feed(
         )
     return DiscussionFeedResponse(
         items=items,
-        pagination=DiscussionFeedPagination(
-            total=total,
-            page=page,
-            limit=limit,
-            total_pages=total_pages,
-        ),
+        pagination=DiscussionFeedPagination(**pagination_dict(total, page, limit)),
     )
 
 
@@ -170,16 +165,12 @@ async def list_comments(
     comments, total = await comments_service.get_comments_paginated(
         db, post_id, page=page, limit=limit, sort=sort, q=q or ""
     )
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
 
     return CommentListResponse(
         # Public endpoint: serialize CommentPublic (strips email/ip_address),
         # never the full Comment row (PII would otherwise ride the public list).
         items=[schemas.CommentPublic.model_validate(c) for c in comments],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 

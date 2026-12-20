@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.dates import inclusive_end_of_day, parse_bound
+from app.pagination import pagination_dict
 from app.repositories._base import utc_now_naive
 
 # Stable action keys. The frontend localizes these keys (unknown keys fall back
@@ -295,12 +296,7 @@ async def list_audit_logs(
     )
     return {
         "items": [audit_log_to_dict(row) for row in rows],
-        "pagination": {
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "total_pages": (total + limit - 1) // limit if total > 0 else 0,
-        },
+        "pagination": pagination_dict(total, page, limit),
     }
 
 

@@ -30,6 +30,7 @@ from app.database import get_db
 from app.exceptions import AppException
 from app.image_validation import MAX_SIZE
 from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
+from app.pagination import pagination_dict
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS, _notify_comment_approved
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
@@ -1444,13 +1445,9 @@ async def list_bookmarks(
     rows, total = await reader_service.list_reader_bookmarks(
         db, current_reader.id, folder_id=folder_id, done=done, page=page, limit=limit
     )
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return BookmarkListResponse(
         items=[BookmarkItem.from_post(p, fid, fname, d) for p, fid, fname, d in rows],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 
@@ -1469,13 +1466,9 @@ async def list_my_post_subscriptions(
     paging like the bookmark list.
     """
     posts, total = await reader_service.list_reader_comment_subscriptions(db, current_reader.id, page=page, limit=limit)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return SubscribedThreadListResponse(
         items=[SubscribedThreadItem.from_post(p) for p in posts],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 
@@ -1560,16 +1553,10 @@ async def list_my_likes(
     (escape-aware, recall-search like history).
     """
     posts, total = await reader_service.list_reader_post_likes(db, current_reader.id, page=page, limit=limit, q=q)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return schemas.PostListResponse.model_validate(
         {
             "items": [schemas.PostList.model_validate(p) for p in posts],
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
         }
     )
 
@@ -1799,16 +1786,10 @@ async def my_follows_feed(
     posts, total = await reader_service.follows_feed_posts(
         db, current_reader.id, limit=limit, offset=(page - 1) * limit
     )
-    total_pages = (total + limit - 1) // limit
     return schemas.PostListResponse.model_validate(
         {
             "items": [schemas.PostList.model_validate(p) for p in posts],
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
         }
     )
 
@@ -2332,13 +2313,9 @@ async def list_reading_history(
     (row kept).
     """
     rows, total = await reader_service.list_reader_history(db, current_reader.id, page=page, limit=limit, q=q)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return ReadingHistoryListResponse(
         items=[ReadingHistoryItem.from_post(p, viewed_at) for p, viewed_at in rows],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 
@@ -2359,10 +2336,7 @@ async def list_in_progress(
     rows, total = await reader_service.list_reader_in_progress(db, current_reader.id, limit=limit)
     return ReadingHistoryListResponse(
         items=[ReadingHistoryItem.from_post(p, viewed_at) for p, viewed_at in rows],
-        total=total,
-        page=1,
-        limit=limit,
-        total_pages=(total + limit - 1) // limit if limit > 0 else 0,
+        **pagination_dict(total, 1, limit),
     )
 
 
@@ -2606,7 +2580,6 @@ async def list_my_comments(
     comments, total = await reader_service.get_reader_comments(
         db, current_reader.id, status=status, page=page, limit=limit, q=q
     )
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     # Batch-load the posts once in a single query instead of db.get per comment
     # (many comments share a post) — one in_() query, not up to 100.
     post_ids = {c.post_id for c in comments}
@@ -2633,7 +2606,7 @@ async def list_my_comments(
                 ),
             )
         )
-    return ReaderCommentListResponse(items=items, total=total, page=page, limit=limit, total_pages=total_pages)
+    return ReaderCommentListResponse(items=items, **pagination_dict(total, page, limit))
 
 
 @router.delete("/me/comments/{comment_id}", status_code=204)
@@ -2771,7 +2744,6 @@ async def list_my_notifications(
         db, current_reader.id, page=page, limit=limit, unread_only=unread
     )
     unread_count = await reader_service.unread_notification_count(db, current_reader.id)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return NotificationListResponse(
         items=[
             NotificationItem(
@@ -2785,11 +2757,8 @@ async def list_my_notifications(
             )
             for n in items
         ],
-        total=total,
         unread=unread_count,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 
@@ -3005,13 +2974,9 @@ async def list_my_highlights(
     rows, total = await reader_service.list_reader_highlights(
         db, current_reader.id, page=page, limit=limit, post_id=post_id
     )
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return schemas.ReaderHighlightListResponse(
         items=[schemas.ReaderHighlightItem.from_highlight(hl, post) for hl, post in rows],
-        total=total,
-        page=page,
-        limit=limit,
-        total_pages=total_pages,
+        **pagination_dict(total, page, limit),
     )
 
 

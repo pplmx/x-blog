@@ -10,7 +10,6 @@ idempotent.
 
 from __future__ import annotations
 
-import base64
 import binascii
 import hashlib
 import json
@@ -31,6 +30,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models
 from app.config import settings
+from app.encoding import b64url_decode, b64url_encode
 from app.repositories._base import effective_publish_ts, is_publicly_visible, utc_now_naive
 from app.repositories.posts import get_post_by_slug
 
@@ -61,15 +61,6 @@ class SigningKey:
     private_key: Ed25519PrivateKey
     public_key: str
     key_id: str
-
-
-def b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def b64url_decode(value: str) -> bytes:
-    padded = value + "=" * (-len(value) % 4)
-    return base64.urlsafe_b64decode(padded.encode("ascii"))
 
 
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:

@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, schemas
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
+from app.pagination import pagination_dict
 from app.schemas import PageInt
 from app.services import reader as reader_service
 
@@ -150,7 +151,6 @@ async def reader_profile(
         raise HTTPException(status_code=404, detail="Reader not found")
 
     comments, total = await reader_service.list_reader_public_comments(db, reader_id, page=page, limit=limit)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     items = []
     for c in comments:
         base = schemas.CommentPublic.model_validate(c).model_dump()
@@ -173,12 +173,7 @@ async def reader_profile(
     return ReaderProfilePage(
         profile=ReaderPublicProfile(**profile_data),
         items=items,
-        pagination=ReaderProfilePagination(
-            total=total,
-            page=page,
-            limit=limit,
-            total_pages=total_pages,
-        ),
+        pagination=ReaderProfilePagination(**pagination_dict(total, page, limit)),
     )
 
 
@@ -205,16 +200,10 @@ async def reader_public_likes(
     if reader is None or not reader.public_likes:
         raise HTTPException(status_code=404, detail="Not found")
     posts, total = await reader_service.list_reader_post_likes(db, reader_id, page=page, limit=limit)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return schemas.PostListResponse.model_validate(
         {
             "items": [schemas.PostList.model_validate(p) for p in posts],
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
         }
     )
 
@@ -244,15 +233,9 @@ async def reader_public_bookmarks(
     if reader is None or not reader.public_bookmarks:
         raise HTTPException(status_code=404, detail="Not found")
     posts, total = await reader_service.list_reader_public_bookmarks(db, reader_id, page=page, limit=limit)
-    total_pages = (total + limit - 1) // limit if limit > 0 else 0
     return schemas.PostListResponse.model_validate(
         {
             "items": [schemas.PostList.model_validate(p) for p in posts],
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
         }
     )

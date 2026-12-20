@@ -374,6 +374,22 @@ async def test_admin_page_markdown_import_validates_contract_and_groups(client, 
     ).status_code == 409
 
 
+async def test_admin_page_markdown_import_rejects_non_markdown_uploads(client, auth_headers):
+    body = '---\nkind: "page"\ntitle: "Valid"\nslug: "valid-page"\n---\nbody\n'
+    wrong_extension = await client.post(
+        "/api/admin/pages/import/preview",
+        files={"file": ("notes.txt", body, "text/markdown")},
+        headers=auth_headers,
+    )
+    assert wrong_extension.status_code == 415
+    wrong_mime = await client.post(
+        "/api/admin/pages/import/preview",
+        files={"file": ("notes.md", body, "image/png")},
+        headers=auth_headers,
+    )
+    assert wrong_mime.status_code == 415
+
+
 async def test_admin_delete_removes_public_page(client, auth_headers):
     pid = (await _create(client, auth_headers, slug="changelog", title="Changelog", published=True)).json()["id"]
     assert (await client.get("/api/pages/changelog")).status_code == 200

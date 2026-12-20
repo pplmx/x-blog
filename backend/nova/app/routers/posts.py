@@ -15,6 +15,7 @@ from app.database import get_db
 from app.emailer import send_guest_thread_confirm_email
 from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.middleware import get_logger
+from app.pagination import pagination_dict
 from app.routers import upload as upload_module
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
 from app.services import posts as posts_service
@@ -79,7 +80,6 @@ async def list_posts(
         language=language,
     )
 
-    total_pages = (total + limit - 1) // limit
     # model_validate (not __init__) applies from_attributes, converting the
     # ORM Post objects into PostList/PaginationMeta Pydantic models like
     # FastAPI does internally. We then dump to a plain dict for caching so
@@ -87,12 +87,7 @@ async def list_posts(
     response = schemas.PostListResponse.model_validate(
         {
             "items": posts,
-            "pagination": {
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "total_pages": total_pages,
-            },
+            "pagination": pagination_dict(total, page, limit),
         }
     )
     serialized = response.model_dump(mode="json")

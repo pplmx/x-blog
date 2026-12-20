@@ -131,8 +131,9 @@ Markdown, including trailing newlines. The admin pages manager exposes an
 ## Static page Markdown import
 
 `POST /api/admin/pages/import/preview` and `POST /api/admin/pages/import`
-accept a UTF-8 page Markdown file (max 2 MB) as multipart field `file`. The
-preview validates the file and returns `PageImportPreview` without writing;
+accept a UTF-8 page Markdown file (`.md`/`.markdown`, max 2 MB) as multipart
+field `file`. The preview validates the file and returns `PageImportPreview`
+without writing;
 the import endpoint re-validates and creates a **draft** page, never
 publishing it. Both endpoints are admin-only and rate-limited.
 

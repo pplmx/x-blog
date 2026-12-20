@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
 from app.config import settings
+from app.media_paths import STATIC_DIR, UPLOAD_URL_RE
 from app.repositories._base import utc_now_naive
-from app.routers import upload as upload_module
 
 STALE_DRAFT_DAYS = 30
 DEFAULT_FINDING_LIMIT = 50
@@ -153,10 +153,7 @@ def _normalize_datetime(value: datetime) -> datetime:
 
 def _uploaded_urls(content: str | None, cover_image: str | None = None) -> set[str]:
     text = " ".join(part for part in (content, cover_image) if part)
-    return {
-        f"/static/uploads/{year}/{month}/{filename}"
-        for year, month, filename in upload_module._UPLOAD_URL_RE.findall(text)
-    }
+    return {f"/static/uploads/{year}/{month}/{filename}" for year, month, filename in UPLOAD_URL_RE.findall(text)}
 
 
 class _LinkResolver:
@@ -217,6 +214,7 @@ async def scan_content_health(
     *,
     limit: int = DEFAULT_FINDING_LIMIT,
     now: datetime | None = None,
+    static_dir: Path | None = None,
 ) -> schemas.ContentHealthReport:
     """Build the bounded content-health report. Pure local DB/filesystem reads."""
     effective_limit = max(1, min(limit, MAX_FINDING_LIMIT))
@@ -303,7 +301,7 @@ async def scan_content_health(
     missing_media: list[schemas.ContentHealthMissingMedia] = []
     missing_alt_text: list[schemas.ContentHealthMissingAlt] = []
     referenced_urls: set[str] = set()
-    uploads_root = Path(upload_module.STATIC_DIR) / "uploads"
+    uploads_root = (static_dir or STATIC_DIR) / "uploads"
 
     for source in sources:
         links, images = parse_markdown_refs(source.content, markdown_parser)
