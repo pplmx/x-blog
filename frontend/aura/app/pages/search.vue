@@ -88,12 +88,18 @@ const languageLabel = computed(() =>
 );
 
 // Filter state lives in the URL query so a filtered search is shareable and
-// survives reload: category/tag by name, series by slug, sort, and an effective
-// publish-time date range (publish_at ?? created_at, matching the feed).
-// Each is bound to the route; changing one resets to page 1.
+// survives reload: category/tag by name, series by slug, author by id, sort,
+// and an effective publish-time date range (publish_at ?? created_at, matching
+// the feed). Each is bound to the route; changing one resets to page 1.
 const filterCategory = computed(() => (route.query.category as string) || "");
 const filterTag = computed(() => (route.query.tag as string) || "");
 const filterSeries = computed(() => (route.query.series as string) || "");
+function sanitizeAuthorId(raw: unknown): number | undefined {
+	if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
+	const value = Number(raw);
+	return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+const filterAuthorId = computed(() => sanitizeAuthorId(route.query.author_id));
 // Sort and date filters arrive from share links, so an unknown sort or a
 // malformed date must not reach the API: the backend answers 422 for both,
 // which turns the results region into a dead Retry. Fall back to the defaults
@@ -149,6 +155,7 @@ function setFilter(key: string, value: string): void {
 			if (k === "sort" && sanitizeSort(v) !== v) continue;
 			if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
 			if (k === "language" && !sanitizeLanguage(v)) continue;
+			if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
 			merged[k] = v;
 		}
 	}
@@ -183,6 +190,7 @@ const activeFilters = computed(() => {
 		if (k === "sort" && sanitizeSort(v) !== v) continue;
 		if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
 		if (k === "language" && !sanitizeLanguage(v)) continue;
+		if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
 		// A default `relevance` sort is not a narrowing filter: it is what the
 		// API does anyway (searchParams omits it too), so it must not light up
 		// the "clear filters" button or survive a clear. (search-filters e2e)
@@ -268,13 +276,14 @@ function onTablistKeydown(e: KeyboardEvent): void {
 
 // Search params mirror the previous URL construction: `withQuery` omits empty
 // strings and undefined values, so a default `relevance` sort and empty
-// category/tag/series/date filters leave no trailing query params behind. `q` is
-// always sent (it is the search term).
+// category/tag/series/author/date filters leave no trailing query params behind.
+// `q` is always sent (it is the search term).
 const searchParams = computed(() => ({
 	q: query.value,
 	category: filterCategory.value,
 	tag: filterTag.value,
 	series: filterSeries.value,
+	author_id: filterAuthorId.value,
 	sort: filterSort.value !== "relevance" ? filterSort.value : undefined,
 	date_from: filterDateFrom.value,
 	date_to: filterDateTo.value,
@@ -563,10 +572,11 @@ watch(
 
 // Upgrade snippet sanitization to DOMPurify as soon as it loads (results that
 // arrive later re-render through the stronger sanitizer), and preload the
-// category/tag/series lists for the filter selects.
+// category/tag/series/author lists for the filter selects.
 const categories = ref<{ id: number; name: string }[]>([]);
 const tags = ref<{ id: number; name: string }[]>([]);
 const seriesOptions = ref<{ id: number; title: string; slug: string }[]>([]);
+const authors = ref<{ id: number; display_name: string }[]>([]);
 // A taxonomy fetch failure must not look like "there are no categories/tags":
 // the selects would silently shrink to just "All" with no explanation (survey
 // finding). Flag it and offer a retry right by the filters.
@@ -591,6 +601,13 @@ async function loadTaxonomy() {
 		$fetch<{ id: number; title: string; slug: string }[]>("/api/series")
 			.then((v) => {
 				seriesOptions.value = v ?? [];
+			})
+			.catch(() => {
+				taxonomyFailed.value = true;
+			}),
+		$fetch<{ id: number; display_name: string }[]>("/api/authors")
+			.then((v) => {
+				authors.value = v ?? [];
 			})
 			.catch(() => {
 				taxonomyFailed.value = true;
@@ -945,6 +962,19 @@ function goToPage(pg: number | string) {
 						<option value="">{{ t("search.filters.allSeries") }}</option>
 						<option v-for="series in seriesOptions" :key="series.id" :value="series.slug">
 							{{ series.title }}
+						</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+					{{ t("search.filters.author") }}
+					<select
+						:value="filterAuthorId ?? ''"
+						class="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+						@change="setFilter('author_id', ($event.target as HTMLSelectElement).value)"
+					>
+						<option value="">{{ t("search.filters.allAuthors") }}</option>
+						<option v-for="author in authors" :key="author.id" :value="author.id">
+							{{ author.display_name }}
 						</option>
 					</select>
 				</label>

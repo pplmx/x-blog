@@ -28162,6 +28162,26 @@
             }
           },
           {
+            "description": "narrow to an author id",
+            "in": "query",
+            "name": "author_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to an author id",
+              "title": "Author Id"
+            }
+          },
+          {
             "description": "effective publish time >= (ISO date or datetime) — publish_at ?? created_at",
             "in": "query",
             "name": "date_from",

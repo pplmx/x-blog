@@ -75,6 +75,13 @@ describe("public posts queries", () => {
 		expect(path()).toBe("/api/search?q=vue&series=vue-series");
 	});
 
+	it("forwards the optional author filter to post search", () => {
+		usePostSearch({ q: "vue", author_id: 7 });
+
+		const path = queryCalls[0].path as () => string;
+		expect(path()).toBe("/api/search?q=vue&author_id=7");
+	});
+
 	it("builds an encoded preview path and disables a blank token", () => {
 		const token = ref("abc/def");
 		usePreviewPost(() => token.value);

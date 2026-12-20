@@ -24,7 +24,7 @@ from ..dates import inclusive_end_of_day, parse_bound
 from ..limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
 from ..repositories._base import _populate_post_metrics
-from ..schemas import CommentPostBrief, CommentPublic, NonNulStr, PageInt, PaginationMeta, PostList
+from ..schemas import CommentPostBrief, CommentPublic, IdInt, NonNulStr, PageInt, PaginationMeta, PostList
 from ..suggest import SUGGEST_LIMIT, suggest_terms
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -249,6 +249,7 @@ async def search(
     category: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a category by name")] = None,
     tag: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a tag by name")] = None,
     series: Annotated[NonNulStr | None, Query(max_length=200, description="narrow to a series by slug")] = None,
+    author_id: Annotated[IdInt | None, Query(description="narrow to an author id")] = None,
     date_from: Annotated[
         str | None,
         Query(max_length=40, description="effective publish time >= (ISO date or datetime) — publish_at ?? created_at"),
@@ -286,7 +287,19 @@ async def search(
     date_to = date_to and inclusive_end_of_day(date_to)
     parsed_from = parse_bound(date_from)
     parsed_to = parse_bound(date_to)
-    cache_key = (q, page, limit, category or None, tag or None, series or None, parsed_from, parsed_to, sort, language)
+    cache_key = (
+        q,
+        page,
+        limit,
+        category or None,
+        tag or None,
+        series or None,
+        author_id or None,
+        parsed_from,
+        parsed_to,
+        sort,
+        language,
+    )
 
     def schedule_refresh() -> None:
         if cache_key in _SEARCH_REFRESH_KEYS:
@@ -301,6 +314,7 @@ async def search(
                 category=category or None,
                 tag=tag or None,
                 series=series or None,
+                author_id=author_id or None,
                 parsed_from=parsed_from,
                 parsed_to=parsed_to,
                 sort=sort,
@@ -359,6 +373,7 @@ async def search(
                         category=category or None,
                         tag=tag or None,
                         series=series or None,
+                        author_id=author_id or None,
                         parsed_from=parsed_from,
                         parsed_to=parsed_to,
                         sort=sort,
@@ -659,6 +674,7 @@ async def _build_search_response(
     category: str | None,
     tag: str | None,
     series: str | None,
+    author_id: int | None,
     parsed_from,
     parsed_to,
     sort: str,
@@ -678,6 +694,7 @@ async def _build_search_response(
         date_to=parsed_to,
         sort=sort,
         language=language,
+        author_id=author_id,
     )
 
     # ts_headline is only useful for ASCII queries — CJK/mixed (and
@@ -724,6 +741,7 @@ async def _refresh_search_cache(
     category: str | None,
     tag: str | None,
     series: str | None,
+    author_id: int | None,
     parsed_from,
     parsed_to,
     sort: str,
@@ -748,6 +766,7 @@ async def _refresh_search_cache(
                     category=category,
                     tag=tag,
                     series=series,
+                    author_id=author_id,
                     parsed_from=parsed_from,
                     parsed_to=parsed_to,
                     sort=sort,

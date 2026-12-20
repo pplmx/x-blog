@@ -117,6 +117,7 @@ async def search_posts(
     date_to: datetime | None = None,
     sort: str = "relevance",
     language: ContentLanguage | None = None,
+    author_id: int | None = None,
 ) -> tuple[list[models.Post], int]:
     offset = (page - 1) * limit
     is_postgres = db.get_bind().dialect.name == "postgresql"
@@ -213,6 +214,7 @@ async def search_posts(
                         and category is None
                         and tag is None
                         and series is None
+                        and author_id is None
                         and date_from is None
                         and date_to is None
                         and language is None
@@ -249,6 +251,8 @@ async def search_posts(
         filters.append(models.Post.tags.any(models.Tag.name == tag))
     if series:
         filters.append(models.Post.series_id.in_(select(models.Series.id).where(models.Series.slug == series)))
+    if author_id is not None:
+        filters.append(models.Post.author_id == author_id)
     if date_from is not None:
         filters.append(_effective_publish_col() >= date_from)
     if date_to is not None:

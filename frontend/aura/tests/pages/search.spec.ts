@@ -159,6 +159,7 @@ async function mountSearchPage({
 		categories?: { id: number; name: string }[];
 		tags?: { id: number; name: string }[];
 		series?: { id: number; title: string; slug: string }[];
+		authors?: { id: number; display_name: string }[];
 	};
 	routeQuery?: Record<string, string>;
 	/** Attach the page to document.body (needed when a handler reads the live DOM). */
@@ -235,6 +236,7 @@ async function mountSearchPage({
 			if (u.includes("/api/categories")) return taxonomy?.categories ?? [];
 			if (u.includes("/api/tags")) return taxonomy?.tags ?? [];
 			if (u.includes("/api/series")) return taxonomy?.series ?? [];
+			if (u.includes("/api/authors")) return taxonomy?.authors ?? [];
 			if (u.includes("/api/search/suggest")) return suggestResult;
 			throw new Error(`Unexpected $fetch in search test: ${u}`);
 		}),
@@ -593,9 +595,14 @@ describe("Search Page", () => {
 			// would leave the results region in a dead Retry. A shared link with
 			// junk falls back to the API defaults instead.
 			const wrapper = await mountSearchPage({
-				routeQuery: { q: "test query", sort: "bogus", date_from: "not-a-date" },
+				routeQuery: {
+					q: "test query",
+					sort: "bogus",
+					date_from: "not-a-date",
+					author_id: "bogus",
+				},
 			});
-			const sortSelect = wrapper.findAll("select")[3];
+			const sortSelect = wrapper.findAll("select")[4];
 			expect(sortSelect.element.value).toBe("relevance");
 			expect(wrapper.find('input[type="date"]').element.value).toBe("");
 			const clearBtn = wrapper.findAll("button").find((b) => b.text().includes("清除筛选"));
@@ -1011,7 +1018,7 @@ describe("Search Page", () => {
 			});
 			const navMock = vi.fn();
 			vi.stubGlobal("navigateTo", navMock);
-			const [, tagSel, , sortSel] = wrapper.findAll("select");
+			const [, tagSel, , , sortSel] = wrapper.findAll("select");
 
 			await tagSel.setValue("React");
 			await flushPromises();
@@ -1044,6 +1051,27 @@ describe("Search Page", () => {
 			await flushPromises();
 			expect(navMock).toHaveBeenLastCalledWith({
 				query: { q: "test query", series: "rust-series", page: "1" },
+			});
+		});
+
+		it("navigates with the selected author and resets to page 1", async () => {
+			const wrapper = await mountSearchPage({
+				routeQuery: { q: "test query" },
+				taxonomy: {
+					categories: [{ id: 1, name: "Tech" }],
+					tags: [{ id: 1, name: "React" }],
+					series: [{ id: 5, title: "Rust 系列", slug: "rust-series" }],
+					authors: [{ id: 7, display_name: "Writer One" }],
+				},
+			});
+			const navMock = vi.fn();
+			vi.stubGlobal("navigateTo", navMock);
+			const authorSelect = wrapper.findAll("select")[3];
+			expect(authorSelect.text()).toContain("全部作者");
+			await authorSelect.setValue("7");
+			await flushPromises();
+			expect(navMock).toHaveBeenLastCalledWith({
+				query: { q: "test query", author_id: "7", page: "1" },
 			});
 		});
 
@@ -1129,6 +1157,7 @@ describe("Search Page", () => {
 					if (u.includes("/api/categories")) return undefined;
 					if (u.includes("/api/tags")) return undefined;
 					if (u.includes("/api/series")) return undefined;
+					if (u.includes("/api/authors")) return undefined;
 					throw new Error(`Unexpected $fetch: ${u}`);
 				}),
 			);
@@ -1648,7 +1677,12 @@ describe("Content-language filter", () => {
 					suggestCalls.push(u);
 					return { query: "tyop", suggestions: [] };
 				}
-				if (u.includes("/api/categories") || u.includes("/api/tags") || u.includes("/api/series"))
+				if (
+					u.includes("/api/categories") ||
+					u.includes("/api/tags") ||
+					u.includes("/api/series") ||
+					u.includes("/api/authors")
+				)
 					return [];
 				throw new Error(`Unexpected $fetch: ${u}`);
 			}),

@@ -16,7 +16,7 @@ views) to /api/search. Key properties:
 
 from datetime import UTC, datetime, timedelta
 
-from app import models, schemas
+from app import auth, models, schemas
 from app.repositories import create_post
 
 BASE = "/api/search"
@@ -199,6 +199,39 @@ class TestSearchFilters:
     async def test_series_with_nul_is_422_not_500(self, client):
         response = await client.get("/api/search", params={"q": "python", "series": "bad\x00slug"})
         assert response.status_code == 422
+
+    async def test_filter_by_author_id_and_cache_isolation(self, client, db_session):
+        data = await _seed_search_blog(db_session)
+        writer = auth.User(
+            username="search-writer",
+            password=auth.get_password_hash("writerpass123"),
+            role=auth.ROLE_EDITOR,
+            display_name="Writer One",
+        )
+        other = auth.User(
+            username="search-other",
+            password=auth.get_password_hash("otherpass123"),
+            role=auth.ROLE_EDITOR,
+            display_name="Writer Two",
+        )
+        db_session.add_all([writer, other])
+        await db_session.flush()
+        data["p1"].author_id = writer.id
+        data["p2"].author_id = other.id
+        data["p3"].author_id = writer.id
+        await db_session.flush()
+
+        assert _slugs(await client.get(BASE, params={"q": "python", "author_id": writer.id})) == ["py-async"]
+        assert _slugs(await client.get(BASE, params={"q": "python", "author_id": other.id})) == ["py-viz"]
+        assert _slugs(await client.get(BASE, params={"q": "python", "author_id": 999999})) == []
+        assert _slugs(
+            await client.get(
+                BASE,
+                params={"q": "python", "author_id": writer.id, "series": "python-series"},
+            )
+        ) == ["py-async"]
+        assert (await client.get(BASE, params={"q": "python", "author_id": 0})).status_code == 422
+        assert (await client.get(BASE, params={"q": "python", "author_id": "abc"})).status_code == 422
 
 
 class TestSearchSort:
