@@ -10,6 +10,7 @@ import {
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
@@ -54,7 +55,6 @@ const tags = computed(() => tagsData.value ?? []);
 const isDeleting = ref(false);
 const isCloningId = ref<number | null>(null);
 const deleteError = ref<string | null>(null);
-const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 const selectedIds = ref<Set<number>>(new Set());
 const isBulkUpdating = ref(false);
 const bulkError = ref<string | null>(null);
@@ -156,22 +156,11 @@ watch(queryParams, () => {
 
 // Debounced search: typing updates searchInput immediately (the box stays
 // responsive) but only the settled term flips searchQuery, which re-runs the
-// watched path — one refetch per search, not per keystroke. Reset to page 1
-// for the fresh result set.
-function onSearchInput() {
-	if (debounceTimer.value) clearTimeout(debounceTimer.value);
-	debounceTimer.value = setTimeout(() => {
-		debounceTimer.value = null;
-		searchQuery.value = searchInput.value.trim();
-		currentPage.value = 0;
-	}, 300);
-}
-
-// Same timer-leak class the media page fixed: a 300ms debounce
-// armed right before SPA navigation away would otherwise fire on the
-// unmounted instance and issue a stray refetch.
-onBeforeUnmount(() => {
-	if (debounceTimer.value) clearTimeout(debounceTimer.value);
+// watched path — one refetch per search, not per keystroke. Reset to page 0
+// for the fresh result set; unmount cleanup lives in the shared composable.
+const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
+	searchQuery.value = value.trim();
+	currentPage.value = 0;
 });
 
 function onStatusChange() {
@@ -199,7 +188,7 @@ async function handleClone(id: number) {
 		await navigateTo(`/admin/posts/${newId}`);
 	} catch (e) {
 		// A silent failure looks like "nothing happened" — surface it.
-		deleteError.value = e instanceof Error ? e.message : t("admin.postsList.cloneFailed");
+		deleteError.value = apiErrorMessage(e, t("admin.postsList.cloneFailed"));
 	} finally {
 		isCloningId.value = null;
 	}
@@ -226,7 +215,7 @@ async function handleDelete(id: number) {
 		}
 	} catch (e) {
 		// A silent failure looks like "nothing happened" — surface it.
-		deleteError.value = e instanceof Error ? e.message : t("admin.postsList.deleteFailed");
+		deleteError.value = apiErrorMessage(e, t("admin.postsList.deleteFailed"));
 	} finally {
 		isDeleting.value = false;
 	}
@@ -456,7 +445,7 @@ function displayDate(post: AdminPost): string {
 					:placeholder="t('admin.postsList.searchPlaceholder')"
 					:aria-label="t('admin.postsList.searchPlaceholder')"
 					class="search-input w-full pl-9 pr-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					@input="onSearchInput"
+					@input="scheduleSearch"
 				/>
 			</div>
 			<select

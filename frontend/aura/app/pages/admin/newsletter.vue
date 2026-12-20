@@ -10,7 +10,7 @@
   page is the management loop that completes the feature.
 -->
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 
 import {
 	type AdminDigestSendSummary,
@@ -22,6 +22,7 @@ import {
 } from "~~/api/admin/newsletter";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
@@ -33,20 +34,14 @@ const currentPage = ref(1);
 const pageSize = 20;
 const statusFilter = ref<AdminNewsletterStatus>("all");
 // Debounced search: the input ref updates instantly, the query ref drives the
-// useFetch path so a pause in typing triggers a refetch pattern.
+// useFetch path so a pause in typing triggers one refetch; timers clear on
+// unmount via the shared composable.
 const searchInput = ref("");
 const searchQ = ref("");
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-function onSearchInput() {
-	clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => {
-		searchQ.value = searchInput.value;
-		currentPage.value = 1;
-	}, 300);
-}
-// A pending debounce must not fire a refetch after the page unmounts (a
-// leaked-timer writes to a dead component; known test/failure mode).
-onUnmounted(() => clearTimeout(searchTimer));
+const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
+	searchQ.value = value;
+	currentPage.value = 1;
+});
 
 const { data, pending, error, refresh } = useAdminNewsletterSubscribers(
 	currentPage,
@@ -310,7 +305,7 @@ async function removeSubscriber(id: number, email: string) {
 				:placeholder="t('admin.newsletter.searchPlaceholder')"
 				:aria-label="t('admin.newsletter.searchPlaceholder')"
 				class="w-full sm:max-w-xs px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-				@input="onSearchInput"
+				@input="scheduleSearch"
 			/>
 			<div
 				class="flex items-center gap-1 rounded-xl border border-gray-200 dark:border-gray-700 p-1"

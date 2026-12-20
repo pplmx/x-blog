@@ -1,17 +1,13 @@
 /** Admin auth state backed by `localStorage`; SSR returns unauthenticated and expired JWT `exp` reads as logged out. */
 
-const ADMIN_TOKEN_KEY = "admin_token";
+import {
+	getSafeStorage,
+	readStoredValue,
+	removeStoredValue,
+	writeStoredValue,
+} from "~~/utils/safeStorage";
 
-function hasLocalStorage(): boolean {
-	// typeof window guards SSR: on Node ≥22 with the webstorage flag the
-	// localStorage global can exist without getItem being a function, which
-	// crashed admin pages during SSR. Only browsers have a usable localStorage.
-	return (
-		typeof window !== "undefined" &&
-		typeof localStorage !== "undefined" &&
-		typeof localStorage.getItem === "function"
-	);
-}
+const ADMIN_TOKEN_KEY = "admin_token";
 
 /** The JWT `exp` claim in seconds since epoch, or null when absent/unparseable. */
 function tokenExpirySeconds(token: string): number | null {
@@ -28,12 +24,11 @@ function tokenExpirySeconds(token: string): number | null {
 
 /** A stored admin token is usable only when it has a numeric unexpired `exp`; missing/malformed tokens are dropped. */
 function hasValidAdminToken(): boolean {
-	if (!hasLocalStorage()) return false;
-	const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+	const token = readStoredValue(ADMIN_TOKEN_KEY);
 	if (!token) return false;
 	const exp = tokenExpirySeconds(token);
 	if (exp === null || exp * 1000 <= Date.now()) {
-		localStorage.removeItem(ADMIN_TOKEN_KEY);
+		removeStoredValue(ADMIN_TOKEN_KEY);
 		return false;
 	}
 	return true;
@@ -52,21 +47,17 @@ export function useAdminAuth() {
 	// token is dropped here, so a return visit / SPA remount of an admin page
 	// after the session lapsed reads as logged-out and the layout's unauth
 	// redirect fires.
-	if (hasLocalStorage()) {
+	if (getSafeStorage()) {
 		isAuthenticated.value = hasValidAdminToken();
 	}
 
 	const login = (token: string) => {
-		if (hasLocalStorage()) {
-			localStorage.setItem(ADMIN_TOKEN_KEY, token);
-		}
+		writeStoredValue(ADMIN_TOKEN_KEY, token);
 		isAuthenticated.value = true;
 	};
 
 	const logout = () => {
-		if (hasLocalStorage()) {
-			localStorage.removeItem(ADMIN_TOKEN_KEY);
-		}
+		removeStoredValue(ADMIN_TOKEN_KEY);
 		isAuthenticated.value = false;
 		// Redirect to login page
 		if (typeof navigateTo !== "undefined") {
@@ -76,9 +67,7 @@ export function useAdminAuth() {
 
 	/** Drop the stale admin session on 401 and hard-redirect to login, preserving an internal `returnTo` path. */
 	const handleAdminUnauthorized = (returnTo?: string): void => {
-		if (hasLocalStorage()) {
-			localStorage.removeItem(ADMIN_TOKEN_KEY);
-		}
+		removeStoredValue(ADMIN_TOKEN_KEY);
 		isAuthenticated.value = false;
 		if (typeof window !== "undefined") {
 			const isInternalAdminPath =

@@ -18,6 +18,7 @@ import {
 } from "~~/api/admin/redirects";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
@@ -29,6 +30,8 @@ const currentPage = ref(1);
 const pageSize = 20;
 const searchInput = ref("");
 const targetFilter = ref("");
+const searchQuery = ref("");
+const targetQuery = ref("");
 const kindFilter = ref<"" | RedirectKind>("");
 const statusFilter = ref<"" | "enabled" | "disabled">("");
 const originFilter = ref<"" | "manual" | "automatic">("");
@@ -36,12 +39,26 @@ const originFilter = ref<"" | "manual" | "automatic">("");
 const queryParams = computed<AdminRedirectsQuery>(() => ({
 	page: currentPage.value,
 	limit: pageSize,
-	q: searchInput.value.trim() || undefined,
-	target: targetFilter.value.trim() || undefined,
+	q: searchQuery.value || undefined,
+	target: targetQuery.value || undefined,
 	kind: kindFilter.value || undefined,
 	enabled: statusFilter.value === "" ? undefined : statusFilter.value === "enabled",
 	is_manual: originFilter.value === "" ? undefined : originFilter.value === "manual",
 }));
+const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(
+	searchInput,
+	(value) => {
+		searchQuery.value = value.trim();
+		currentPage.value = 1;
+	},
+);
+const { schedule: scheduleTarget, cancel: cancelTarget } = useDebouncedValue(
+	targetFilter,
+	(value) => {
+		targetQuery.value = value.trim();
+		currentPage.value = 1;
+	},
+);
 
 const { data, pending, error, refresh } = await useAdminRedirects(() => queryParams.value);
 const items = computed(() => data.value?.items ?? []);
@@ -53,8 +70,12 @@ function applyFilters() {
 }
 
 function resetFilters() {
+	cancelSearch();
+	cancelTarget();
 	searchInput.value = "";
 	targetFilter.value = "";
+	searchQuery.value = "";
+	targetQuery.value = "";
 	kindFilter.value = "";
 	statusFilter.value = "";
 	originFilter.value = "";
@@ -288,7 +309,7 @@ async function handleDelete(row: AdminSlugRedirect) {
 						:placeholder="t('admin.redirects.filters.search')"
 						:aria-label="t('admin.redirects.filters.search')"
 						class="px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200"
-						@input="applyFilters"
+						@input="scheduleSearch"
 					/>
 				</label>
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
@@ -299,7 +320,7 @@ async function handleDelete(row: AdminSlugRedirect) {
 						type="text"
 						:placeholder="t('admin.redirects.placeholders.target')"
 						class="px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200"
-						@input="applyFilters"
+						@input="scheduleTarget"
 					/>
 				</label>
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">

@@ -16,6 +16,7 @@ import {
 import type { MediaMetadata, UploadFileInfo } from "~~/api/contracts/media";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
@@ -47,20 +48,13 @@ const initialQuery = typeof route.query.q === "string" ? route.query.q : "";
 const searchInput = ref(initialQuery);
 const searchQ = ref(initialQuery);
 const q = computed(() => searchQ.value);
-// Debounce + copied-flash timers are tracked here so onUnmounted can clear them
-//: a 300ms search debounce armed right before an SPA
-// navigation away would otherwise fire on the unmounted instance, mutate
-// searchQ/currentPage and issue a stray refetch. The copyUrl flashes are
-// one-shots but clearing them is free and avoids late setState warnings.
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
+// The shared debounce composable clears its own timer on unmount; copyUrl
+// flashes are tracked here so onUnmounted can clear them too.
 const copyTimers = new Set<ReturnType<typeof setTimeout>>();
-function onSearchInput() {
-	clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => {
-		searchQ.value = searchInput.value;
-		currentPage.value = 1; // a new filter starts from the first page
-	}, 300);
-}
+const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
+	searchQ.value = value;
+	currentPage.value = 1; // a new filter starts from the first page
+});
 
 const { data, pending, error, refresh } = await useAdminMedia(currentPage, pageSize, searchQ);
 const items = computed(() => data.value?.items ?? []);
@@ -74,11 +68,9 @@ const libraryStorage = computed<number | null>(() => {
 	return typeof value === "number" && Number.isFinite(value) ? value : null;
 });
 
-// Tear down the debounce + copied-flash timers with the page:
-// an in-flight timer firing after SPA navigation mutates refs on a dead
-// instance and issues a stray request.
+// Tear down copied-flash timers with the page (the search debounce clears
+// itself via the shared composable).
 onUnmounted(() => {
-	clearTimeout(searchTimer);
 	for (const timer of copyTimers) clearTimeout(timer);
 	copyTimers.clear();
 });
@@ -391,7 +383,7 @@ function goToPage(page: number) {
 					:placeholder="t('admin.media.searchPlaceholder')"
 					:aria-label="t('admin.media.searchPlaceholder')"
 					class="w-full px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-					@input="onSearchInput"
+					@input="scheduleSearch"
 				/>
 			</div>
 			<div v-if="selectedCount > 0" class="flex items-center gap-2">

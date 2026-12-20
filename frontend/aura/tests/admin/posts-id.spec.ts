@@ -1578,6 +1578,67 @@ describe("Admin Post Editor Page", () => {
 			expect(wrapper.text()).toContain("已撤销 2 个预览链接");
 		});
 
+		it("ignores a stale preview-list response after a newer refresh", async () => {
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({ ...mockExistingPost, published: false, publish_at: null }),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			type PreviewLink = { id: number; created_at: string; expires_at: string };
+			const first = Promise.withResolvers<{ items: PreviewLink[] }>();
+			const second = Promise.withResolvers<{ items: PreviewLink[] }>();
+			mockListPostPreviewLinks
+				.mockReturnValueOnce(first.promise)
+				.mockReturnValueOnce(second.promise);
+			const writeText = vi.fn().mockResolvedValue(undefined);
+			Object.defineProperty(navigator, "clipboard", {
+				value: { writeText },
+				configurable: true,
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			const previewButton = wrapper
+				.findAll("button")
+				.find((button) => button.text().includes("复制预览链接"));
+			await previewButton?.trigger("click");
+			await flushPromises();
+			expect(mockListPostPreviewLinks).toHaveBeenCalledTimes(2);
+
+			second.resolve({
+				items: [
+					{
+						id: 8,
+						created_at: "2026-12-16T10:00:00",
+						expires_at: "2026-12-23T10:00:00",
+					},
+				],
+			});
+			await flushPromises();
+			const revokeButtons = () =>
+				wrapper.findAll("button").filter((button) => button.text().trim() === "撤销");
+			expect(revokeButtons()).toHaveLength(1);
+
+			first.resolve({
+				items: [
+					{
+						id: 7,
+						created_at: "2026-12-15T10:00:00",
+						expires_at: "2026-12-22T10:00:00",
+					},
+					{
+						id: 9,
+						created_at: "2026-12-15T11:00:00",
+						expires_at: "2026-12-22T11:00:00",
+					},
+				],
+			});
+			await flushPromises();
+			expect(revokeButtons()).toHaveLength(1);
+		});
+
 		it("shows preview-link load and revoke errors", async () => {
 			mockFetchAdminPost.mockReturnValue({
 				data: ref({ ...mockExistingPost, published: false, publish_at: null }),

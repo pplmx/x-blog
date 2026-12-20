@@ -11,6 +11,12 @@
  */
 
 import { apiErrorMessage } from "~~/api/errors";
+import {
+	getSafeStorage,
+	readStoredValue,
+	removeStoredValue,
+	writeStoredValue,
+} from "~~/utils/safeStorage";
 import type {
 	ReaderLoginResponse,
 	ReaderPasswordChangeResponse,
@@ -19,33 +25,9 @@ import type {
 
 const READER_TOKEN_KEY = "reader_token";
 
-function hasLocalStorage(): boolean {
-	return (
-		typeof window !== "undefined" &&
-		typeof localStorage !== "undefined" &&
-		typeof localStorage.getItem === "function"
-	);
-}
-
-/** Best-effort persistence: a storage write that throws (private-mode quota,
- *  Safari's third-party-storage block) must NOT fail the auth call that has
- *  already succeeded server-side. The in-memory singleton carries the session
- *  for the tab, and the next useReaderAuth() call re-reads what got stored
- *  (reader-auth deep-dive finding). */
-function writeStorage(key: string, value: string | null): void {
-	if (!hasLocalStorage()) return;
-	try {
-		if (value === null) localStorage.removeItem(key);
-		else localStorage.setItem(key, value);
-	} catch {
-		/* no-op: in-memory state still holds the session for this tab */
-	}
-}
-
 function loadProfile(): ReaderProfile | null {
-	if (!hasLocalStorage()) return null;
 	try {
-		const raw = localStorage.getItem("reader_profile");
+		const raw = readStoredValue("reader_profile");
 		return raw ? (JSON.parse(raw) as ReaderProfile) : null;
 	} catch {
 		return null;
@@ -53,7 +35,8 @@ function loadProfile(): ReaderProfile | null {
 }
 
 function saveProfile(profile: ReaderProfile | null): void {
-	writeStorage("reader_profile", profile ? JSON.stringify(profile) : null);
+	if (profile) writeStoredValue("reader_profile", JSON.stringify(profile));
+	else removeStoredValue("reader_profile");
 }
 
 // Shared singleton state (mirrors useBookmarks/useAdminAuth): every caller
@@ -93,8 +76,8 @@ export function isStaleSession(cause: unknown): boolean {
 export function useReaderAuth() {
 	// Re-read the store on every call so a re-used module instance (SSR → client
 	// hydration) picks up the persisted token/profile.
-	if (hasLocalStorage()) {
-		isAuthenticated.value = !!localStorage.getItem(READER_TOKEN_KEY);
+	if (getSafeStorage()) {
+		isAuthenticated.value = !!readStoredValue(READER_TOKEN_KEY);
 		reader.value = loadProfile();
 	}
 
@@ -104,7 +87,7 @@ export function useReaderAuth() {
 		// challenge response never reaches here — login() short-
 		// circuits on two_factor_required before it is passed.
 		if (!session.access_token || !session.reader) return;
-		writeStorage(READER_TOKEN_KEY, session.access_token);
+		writeStoredValue(READER_TOKEN_KEY, session.access_token);
 		reader.value = session.reader;
 		saveProfile(session.reader);
 		isAuthenticated.value = true;
@@ -243,7 +226,7 @@ export function useReaderAuth() {
 	};
 
 	const logout = (): void => {
-		writeStorage(READER_TOKEN_KEY, null);
+		removeStoredValue(READER_TOKEN_KEY);
 		reader.value = null;
 		saveProfile(null);
 		isAuthenticated.value = false;
@@ -271,7 +254,7 @@ export function useReaderAuth() {
 			updateToken(data.value);
 		} else {
 			// The reset revoked every old session; do not retain a stale token.
-			writeStorage(READER_TOKEN_KEY, null);
+			removeStoredValue(READER_TOKEN_KEY);
 			saveProfile(null);
 			reader.value = null;
 			isAuthenticated.value = false;
@@ -305,7 +288,7 @@ export function useReaderAuth() {
 		// Same completeness guard as setSession — a fresh rotated token is the
 		// only path here (password change / email confirm), which always has one.
 		if (!session.access_token || !session.reader) return;
-		writeStorage(READER_TOKEN_KEY, session.access_token);
+		writeStoredValue(READER_TOKEN_KEY, session.access_token);
 		reader.value = session.reader;
 		saveProfile(session.reader);
 		isAuthenticated.value = true;

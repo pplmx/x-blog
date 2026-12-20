@@ -138,38 +138,52 @@ describe("Admin Redirects Page", () => {
 		expect(wrapper.text()).toContain("共 2 条重定向");
 	});
 
-	it("updates filter query params and resets paging", async () => {
-		setRedirectsMock(listing(mockRedirects, 45, 3));
-		const Page = await loadPage();
-		const wrapper = await mountWithSuspense(Page);
+	it("debounces text filters and resets params and paging", async () => {
+		vi.useFakeTimers();
+		try {
+			setRedirectsMock(listing(mockRedirects, 45, 3));
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
 
-		const next = wrapper.findAll("button").find((b) => b.text() === "下一页");
-		await next?.trigger("click");
-		expect(mockGetParams().page).toBe(2);
+			const next = wrapper.findAll("button").find((b) => b.text() === "下一页");
+			await next?.trigger("click");
+			expect(mockGetParams().page).toBe(2);
 
-		await wrapper.find("#redirect-search").setValue("old");
-		expect(mockGetParams()).toMatchObject({ page: 1, q: "old" });
-		await wrapper.find("#redirect-target-filter").setValue("new-post");
-		expect(mockGetParams()).toMatchObject({ page: 1, target: "new-post" });
-		await wrapper.find("#redirect-kind-filter").setValue("post");
-		expect(mockGetParams()).toMatchObject({ page: 1, kind: "post" });
-		await wrapper.find("#redirect-status-filter").setValue("disabled");
-		expect(mockGetParams()).toMatchObject({ page: 1, enabled: false });
-		await wrapper.find("#redirect-origin-filter").setValue("manual");
-		expect(mockGetParams()).toMatchObject({ page: 1, is_manual: true });
+			await wrapper.find("#redirect-search").setValue("old");
+			expect(mockGetParams()).toMatchObject({ page: 2, q: undefined });
+			vi.advanceTimersByTime(300);
+			expect(mockGetParams()).toMatchObject({ page: 1, q: "old" });
+			await wrapper.find("#redirect-target-filter").setValue("new-post");
+			vi.advanceTimersByTime(300);
+			expect(mockGetParams()).toMatchObject({ page: 1, target: "new-post" });
+			await wrapper.find("#redirect-kind-filter").setValue("post");
+			expect(mockGetParams()).toMatchObject({ page: 1, kind: "post" });
+			await wrapper.find("#redirect-status-filter").setValue("disabled");
+			expect(mockGetParams()).toMatchObject({ page: 1, enabled: false });
+			await wrapper.find("#redirect-origin-filter").setValue("manual");
+			expect(mockGetParams()).toMatchObject({ page: 1, is_manual: true });
 
-		const reset = wrapper.findAll("button").find((b) => b.text().includes("重置筛选"));
-		expect(reset).toBeDefined();
-		await reset?.trigger("click");
-		expect(mockGetParams()).toEqual({
-			page: 1,
-			limit: 20,
-			q: undefined,
-			target: undefined,
-			kind: undefined,
-			enabled: undefined,
-			is_manual: undefined,
-		});
+			const reset = wrapper.findAll("button").find((b) => b.text().includes("重置筛选"));
+			expect(reset).toBeDefined();
+			await reset?.trigger("click");
+			expect(mockGetParams()).toEqual({
+				page: 1,
+				limit: 20,
+				q: undefined,
+				target: undefined,
+				kind: undefined,
+				enabled: undefined,
+				is_manual: undefined,
+			});
+
+			// A pending debounce must be cancelled by reset (no late q).
+			await wrapper.find("#redirect-search").setValue("stale");
+			await reset?.trigger("click");
+			vi.advanceTimersByTime(400);
+			expect(mockGetParams().q).toBeUndefined();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("creates a manual redirect", async () => {

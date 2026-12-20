@@ -322,6 +322,66 @@ describe("useReaderAuth", () => {
 		}
 	});
 
+	it("login/logout keep working in-memory when localStorage access throws", async () => {
+		const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+		Object.defineProperty(window, "localStorage", {
+			get() {
+				throw new DOMException("blocked", "SecurityError");
+			},
+			configurable: true,
+		});
+		try {
+			readerLoginMock.mockResolvedValue(ok(session));
+			const { isAuthenticated, reader, login, logout } = useReaderAuth();
+			expect(isAuthenticated.value).toBe(false);
+
+			await login("r@example.com", "secret123");
+
+			expect(isAuthenticated.value).toBe(true);
+			expect(reader.value?.email).toBe("r@example.com");
+
+			logout();
+			expect(isAuthenticated.value).toBe(false);
+			expect(reader.value).toBeNull();
+		} finally {
+			if (original) Object.defineProperty(window, "localStorage", original);
+		}
+	});
+
+	it("login/logout keep working in-memory when storage methods throw", async () => {
+		const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+		Object.defineProperty(window, "localStorage", {
+			value: {
+				getItem() {
+					throw new DOMException("blocked", "SecurityError");
+				},
+				setItem() {
+					throw new DOMException("quota", "QuotaExceededError");
+				},
+				removeItem() {
+					throw new DOMException("blocked", "SecurityError");
+				},
+			},
+			configurable: true,
+		});
+		try {
+			readerLoginMock.mockResolvedValue(ok(session));
+			const { isAuthenticated, reader, login, logout } = useReaderAuth();
+			expect(isAuthenticated.value).toBe(false);
+
+			await login("r@example.com", "secret123");
+
+			expect(isAuthenticated.value).toBe(true);
+			expect(reader.value?.email).toBe("r@example.com");
+
+			logout();
+			expect(isAuthenticated.value).toBe(false);
+			expect(reader.value).toBeNull();
+		} finally {
+			if (original) Object.defineProperty(window, "localStorage", original);
+		}
+	});
+
 	it("a corrupted persisted profile reads as no profile instead of crashing", () => {
 		localStorage.setItem("reader_token", "some.jwt");
 		localStorage.setItem("reader_profile", "{not json");

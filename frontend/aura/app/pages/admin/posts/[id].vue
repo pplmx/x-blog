@@ -163,6 +163,8 @@ const previewLinksLoading = ref(false);
 const previewLinksError = ref<string | null>(null);
 const previewLinksMessage = ref<string | null>(null);
 const previewLinksBusy = ref(false);
+// Guards stale list responses when the post switch or a newer load overlaps.
+let previewLinksRequestSeq = 0;
 
 const translations = ref<AdminPostTranslationItem[]>([]);
 const translationGroupKey = ref<string | null>(null);
@@ -537,6 +539,7 @@ const previewable = computed(() => {
 });
 
 async function loadPreviewLinks() {
+	const seq = ++previewLinksRequestSeq;
 	const id = currentPostId.value;
 	if (id == null) {
 		previewLinks.value = [];
@@ -548,12 +551,14 @@ async function loadPreviewLinks() {
 	previewLinksError.value = null;
 	try {
 		const response = await listPostPreviewLinks(id);
+		if (seq !== previewLinksRequestSeq || currentPostId.value !== id) return;
 		previewLinks.value = response.items ?? [];
 	} catch {
+		if (seq !== previewLinksRequestSeq || currentPostId.value !== id) return;
 		previewLinks.value = [];
 		previewLinksError.value = t("admin.postEdit.previewLinksLoadFailed");
 	} finally {
-		previewLinksLoading.value = false;
+		if (seq === previewLinksRequestSeq) previewLinksLoading.value = false;
 	}
 }
 
@@ -704,6 +709,8 @@ const revisionDiff = ref<PostRevisionDiff | null>(null);
 // Guards stale compare responses when the admin closes or switches revisions
 // before an earlier request settles.
 let diffRequestSeq = 0;
+// Guards stale history responses when the panel closes or the post switches.
+let revisionsRequestSeq = 0;
 
 // Unsaved-changes guard state. Declared before the postData
 // watch below, whose immediate:true callback needs loadedSnapshot at setup time.
@@ -1430,16 +1437,25 @@ async function handleNotify() {
 
 /** Load the saved revision history for the current (existing) post. */
 async function loadRevisions() {
+	const seq = ++revisionsRequestSeq;
 	const id = currentPostId.value;
-	if (id === null) return;
+	if (id === null) {
+		revisions.value = [];
+		revisionsLoading.value = false;
+		revisionsError.value = null;
+		return;
+	}
 	revisionsLoading.value = true;
 	revisionsError.value = null;
 	try {
-		revisions.value = await getPostRevisions(id);
+		const response = await getPostRevisions(id);
+		if (seq !== revisionsRequestSeq || currentPostId.value !== id) return;
+		revisions.value = response;
 	} catch {
+		if (seq !== revisionsRequestSeq || currentPostId.value !== id) return;
 		revisionsError.value = t("admin.postEdit.revisionLoadError");
 	} finally {
-		revisionsLoading.value = false;
+		if (seq === revisionsRequestSeq) revisionsLoading.value = false;
 	}
 }
 
@@ -1468,6 +1484,8 @@ function closeRevisionDiff() {
 async function toggleRevisions() {
 	if (revisionsOpen.value) {
 		revisionsOpen.value = false;
+		revisionsRequestSeq += 1;
+		revisionsLoading.value = false;
 		closeRevisionDiff();
 		return;
 	}
@@ -1863,7 +1881,7 @@ function handleFileInput(e: Event) {
 		</div>
 
 		<div v-else-if="!isNew && postError" class="text-center py-12 text-red-500">
-			<p class="mb-4">{{ postError?.message || t("admin.postEdit.loadErrorFallback") }}</p>
+			<p class="mb-4">{{ apiErrorMessage(postError, t("admin.postEdit.loadErrorFallback")) }}</p>
 			<button
 				type="button"
 				class="px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"

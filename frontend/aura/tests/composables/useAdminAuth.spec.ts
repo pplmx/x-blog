@@ -143,6 +143,27 @@ describe("useAdminAuth", () => {
 		}
 	});
 
+	it("login/logout keep working in-memory when localStorage access throws", () => {
+		const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+		Object.defineProperty(window, "localStorage", {
+			get() {
+				throw new DOMException("blocked", "SecurityError");
+			},
+			configurable: true,
+		});
+		try {
+			const { isAuthenticated, login, logout } = useAdminAuth();
+			expect(isAuthenticated.value).toBe(false);
+			login("tok");
+			expect(isAuthenticated.value).toBe(true);
+			logout();
+			expect(isAuthenticated.value).toBe(false);
+		} finally {
+			if (original) Object.defineProperty(window, "localStorage", original);
+			localStorage.clear();
+		}
+	});
+
 	it("adminLoginRequest calls the admin login API", async () => {
 		adminLoginMock.mockResolvedValue({ access_token: "fresh.jwt.token" });
 		const res = await adminLoginRequest("admin", "hunter22");

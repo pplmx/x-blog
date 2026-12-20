@@ -11,6 +11,7 @@ import { activateReader, deactivateReader, useAdminReaders } from "~~/api/admin/
 import type { AdminReader } from "~~/api/contracts/reader";
 import { apiErrorMessage } from "~~/api/errors";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
@@ -21,22 +22,13 @@ useHead({ title: computed(() => t("admin.readers.seoTitle")) });
 const currentPage = ref(1);
 const pageSize = 20;
 // Debounced search: the input ref updates instantly, the query ref drives the
-// useFetch path so a pause in typing triggers a refetch pattern.
+// useFetch path so a pause in typing triggers one refetch; timers are cleared
+// on unmount by the shared composable.
 const searchInput = ref("");
 const searchQ = ref("");
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-function onSearchInput() {
-	clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => {
-		searchTimer = undefined;
-		searchQ.value = searchInput.value;
-		currentPage.value = 1;
-	}, 300);
-}
-// Round-420 unmount-safety sweep: a debounce armed right before an SPA
-// navigation would otherwise fire on the unmounted instance and refetch.
-onUnmounted(() => {
-	clearTimeout(searchTimer);
+const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
+	searchQ.value = value;
+	currentPage.value = 1;
 });
 
 const { data, pending, error, refresh } = await useAdminReaders(currentPage, pageSize, searchQ);
@@ -117,7 +109,7 @@ async function toggleActive(reader: AdminReader) {
 				:placeholder="t('admin.readers.searchPlaceholder')"
 				:aria-label="t('admin.readers.searchPlaceholder')"
 				class="w-full sm:max-w-xs px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-				@input="onSearchInput"
+				@input="scheduleSearch"
 			/>
 			<p v-if="total > 0" class="text-xs text-gray-500 dark:text-gray-400 sm:ml-auto">
 				{{ t("admin.readers.total", { count: total }) }}
