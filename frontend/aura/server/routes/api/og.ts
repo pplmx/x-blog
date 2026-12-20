@@ -10,34 +10,7 @@
  *   /api/og?title=Hello World&type=website
  */
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import satori from "satori";
-import sharp from "sharp";
-
-import { clientRateIp } from "../../utils/clientIp";
-
-// ─── Font loading ─────────────────────────────────────────────────────
-
-/** Path to the Noto Sans SC font bundled in the project. */
-const FONT_PATH = join(process.cwd(), "assets/fonts/NotoSansSC-Regular.otf");
-
-let _fontBuffer: Buffer | null = null;
-
-/** Lazily load the font buffer (so module import doesn't fail during build). */
-function getFontBuffer(): Buffer {
-	if (_fontBuffer) return _fontBuffer;
-	try {
-		_fontBuffer = readFileSync(FONT_PATH);
-	} catch {
-		// Fallback: if the font file is missing, satori will use its default
-		// font which still renders Latin characters correctly.
-		_fontBuffer = Buffer.alloc(0);
-	}
-	return _fontBuffer;
-}
-
-// ─── SVG template ─────────────────────────────────────────────────────
+import { renderDynamicImage, type ImageTemplateProps } from "../../utils/ogImage";
 
 interface OgTemplateProps {
 	title: string;
@@ -96,85 +69,30 @@ function ogTemplate(props: OgTemplateProps): string {
 `;
 }
 
-// ─── Handler ──────────────────────────────────────────────────────────
-
-// Public, unauthenticated, CPU-heavy rendering (satori + sharp) — bound
-// volume per IP so one caller cannot pin the server (issue #20).
-const IMAGE_RATE_LIMIT = 30; // requests
-const IMAGE_RATE_WINDOW_MS = 60_000; // per IP per window
-
-export default defineEventHandler(async (event) => {
-	if (isRateLimited(`og:${clientRateIp(event)}`, IMAGE_RATE_LIMIT, IMAGE_RATE_WINDOW_MS)) {
-		throw createError({ statusCode: 429, statusMessage: "Too many requests" });
-	}
-
-	const query = getQuery(event);
-	const title = typeof query.title === "string" ? query.title : undefined;
-	const site = typeof query.site === "string" ? query.site : "X-Blog";
-	const type = query.type === "website" ? "website" : "article";
-
-	// Cache for 1 hour (3600 seconds)
-	event.res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-	event.res.setHeader("CDN-Cache-Control", "public, max-age=3600");
-
-	// Sanitize + XML-escape before the title reaches the SVG template:
-	// raw input could inject arbitrary SVG markup into the generated image
-	// or break satori's parser (issue #20). Title is length-bounded via
-	// sanitizeImageTitle; `site` must get the same trim/strip/cap — an
-	// unbounded site string would let one request drive unbounded CPU/memory
-	// in satori+sharp, the exact exposure the title bound exists to close.
-	const displayTitle = escapeXml(
-		sanitizeImageTitle(title && title.length > 0 ? title : "X-Blog — 一个现代化的技术博客系统"),
-	);
-	const escapedSite = escapeXml(sanitizeImageTitle(site));
-
-	try {
-		// Generate SVG with satori
-		const svg = await satori(ogTemplate({ title: displayTitle, site: escapedSite, type }), {
-			width: 1200,
-			height: 630,
-			fonts: [
-				{
-					name: "Noto Sans SC",
-					data: getFontBuffer(),
-					weight: 400,
-					style: "normal",
-				},
-			],
-		});
-
-		// Convert SVG to PNG with sharp
-		const png = await sharp(Buffer.from(svg)).png().toBuffer();
-
-		event.res.setHeader("Content-Type", "image/png");
-		event.res.setHeader("Content-Length", png.length.toString());
-		return png;
-	} catch (error) {
-		console.error("OG image generation failed:", error);
-
-		// Fallback: generate a simple SVG directly (no font dependency)
-		const fallbackSvg = `
+function ogFallbackTemplate({ title }: ImageTemplateProps): string {
+	return `
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#1e293b" />
   <foreignObject x="0" y="0" width="1200" height="630">
     <div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; color: white; font-family: sans-serif; text-align: center; padding: 40px; box-sizing: border-box;">
-      <span style="font-size: 48px; font-weight: 700; margin-bottom: 24px;">${displayTitle}</span>
+      <span style="font-size: 48px; font-weight: 700; margin-bottom: 24px;">${title}</span>
       <span style="font-size: 24px; opacity: 0.8;">X-Blog</span>
     </div>
   </foreignObject>
 </svg>
 `;
+}
 
-		try {
-			const fallbackPng = await sharp(Buffer.from(fallbackSvg)).png().toBuffer();
-			event.res.setHeader("Content-Type", "image/png");
-			event.res.setHeader("Content-Length", fallbackPng.length.toString());
-			return fallbackPng;
-		} catch {
-			throw createError({
-				statusCode: 500,
-				statusMessage: "Failed to generate OG image",
-			});
-		}
-	}
-});
+export default defineEventHandler((event) =>
+	renderDynamicImage(event, {
+		key: "og",
+		width: 1200,
+		height: 630,
+		cacheMaxAge: 3600,
+		cacheStaleWhileRevalidate: 86400,
+		errorLabel: "OG image",
+		queryType: true,
+		buildSvg: ogTemplate,
+		buildFallbackSvg: ogFallbackTemplate,
+	}),
+);

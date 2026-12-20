@@ -13,8 +13,9 @@
  * production preview), so it wields its fetch + message handlers for real.
  */
 
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { swControls } from "./helpers";
 
 const PASSWORD = "e2epass123";
 
@@ -37,28 +38,6 @@ async function registerReader(request: APIRequestContext, email: string): Promis
 	expect(resp.status()).toBe(201);
 	const body = (await resp.json()) as { access_token: string };
 	return body.access_token;
-}
-
-/** Register + get the SW to control the page (first install needs a reload). */
-async function swControls(page: Page) {
-	await page.goto("/");
-	await page.waitForFunction(() => "serviceWorker" in navigator);
-	if (await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) return;
-	// Wait for the registration to activate before reloading: reloading while
-	// install is still in flight restarts the page without a controller and
-	// turns a cold SW start into a 15-second timeout under full-suite load.
-	await page.evaluate(async () => {
-		await Promise.race([
-			navigator.serviceWorker.ready,
-			new Promise((resolve) => setTimeout(resolve, 20000)),
-		]);
-	});
-	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
-		await page.reload();
-	}
-	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-		timeout: 30000,
-	});
 }
 
 test("serves a valid PWA manifest for installability", async ({ page, request }) => {

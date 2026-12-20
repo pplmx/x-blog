@@ -10,23 +10,10 @@
  * renders.
  */
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { swControls } from "./helpers";
 
 const OFFLINE_CACHE = "xblog-offline-v1";
-
-/** Register + get the SW to control the page (the first install only starts
- * controlling after a reload). */
-async function swControls(page: Page) {
-	await page.goto("/");
-	await page.waitForFunction(() => "serviceWorker" in navigator);
-	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
-		await page.reload();
-	}
-	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-		timeout: 15000,
-	});
-}
 
 test("renders a previously-visited post with the network offline", async ({ page, context }) => {
 	await swControls(page);

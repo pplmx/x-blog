@@ -8,26 +8,8 @@
  * cache document.
  */
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-
-async function swControls(page: Page) {
-	await page.goto("/");
-	await page.waitForFunction(() => "serviceWorker" in navigator);
-	if (await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) return;
-	await page.evaluate(async () => {
-		await Promise.race([
-			navigator.serviceWorker.ready,
-			new Promise((resolve) => setTimeout(resolve, 20000)),
-		]);
-	});
-	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
-		await page.reload();
-	}
-	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-		timeout: 30000,
-	});
-}
+import { swControls } from "./helpers";
 
 test("a guest can explicitly save a post offline, manage it, and read it with no network", async ({
 	page,

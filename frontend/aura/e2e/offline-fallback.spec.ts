@@ -1,25 +1,7 @@
 /** Offline fallback page: uncached offline navigations get the static page, not a browser error. */
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-
-async function swControls(page: Page) {
-	await page.goto("/");
-	await page.waitForFunction(() => "serviceWorker" in navigator);
-	if (await page.evaluate(() => Boolean(navigator.serviceWorker.controller))) return;
-	await page.evaluate(async () => {
-		await Promise.race([
-			navigator.serviceWorker.ready,
-			new Promise((resolve) => setTimeout(resolve, 20000)),
-		]);
-	});
-	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
-		await page.reload();
-	}
-	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-		timeout: 30000,
-	});
-}
+import { swControls } from "./helpers";
 
 test("offline navigation to an uncached page falls back to the static offline page", async ({
 	page,
