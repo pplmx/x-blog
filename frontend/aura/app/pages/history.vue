@@ -12,6 +12,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { ReaderHistoryInsights } from "~~/api/reader/history";
 import { getReaderHistoryInsights } from "~~/api/reader/history";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { type HistoryEntry, useReadingHistory } from "~~/composables/useReadingHistory";
 import { useSeo } from "~~/composables/useSeo";
 
@@ -36,19 +37,10 @@ const {
 // the term (server for signed-in readers, in-place for guests).
 const searchQuery = ref("");
 // Debounce recall-search so fast typing doesn't fire a server call per
-// keystroke (the seq guard in load() drops out-of-order responses).
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-function onSearch() {
-	if (searchTimer) clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => void load(searchQuery.value), 300);
-}
-// Clear the pending debounce on unmount so a delayed recall-search can't fire
-// against an unmounted component after the reader left (wasted server call).
+// keystroke; the seq guard in load() drops out-of-order responses and the
+// shared composable clears a pending timer on unmount.
+const { schedule: scheduleSearch } = useDebouncedValue(searchQuery, (value) => void load(value));
 onUnmounted(() => {
-	if (searchTimer) {
-		clearTimeout(searchTimer);
-		searchTimer = null;
-	}
 	if (clearedTimer) {
 		clearTimeout(clearedTimer);
 		clearedTimer = null;
@@ -364,7 +356,7 @@ function heatMapSummary(): string {
 					:placeholder="t('history.searchPlaceholder')"
 					:aria-label="t('history.searchAria')"
 					class="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500 transition-colors"
-					@input="onSearch"
+					@input="scheduleSearch"
 				/>
 			</div>
 			<p

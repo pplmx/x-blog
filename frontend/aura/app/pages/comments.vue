@@ -15,6 +15,7 @@ import type {
 } from "~~/api/reader/comments";
 import { deleteMyComment, getMyComments } from "~~/api/reader/comments";
 import { parseApiDate } from "~~/composables/apiDate";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
@@ -44,35 +45,23 @@ const currentPage = ref(1);
 
 // Keyword search over the reader's own comment history:
 // server-side `q` filter so a long history is searched in full, not just the
-// loaded page. Debounced like history's recall-search so fast typing
-// doesn't fire a server call per keystroke; the loadSeq guard below drops
-// out-of-order responses.
+// loaded page. Debounced by the shared composable so fast typing doesn't fire
+// a server call per keystroke; the loadSeq guard below drops out-of-order
+// responses, and unmount cleanup lives in the composable.
 const searchQuery = ref("");
 const searching = computed(() => searchQuery.value.trim() !== "");
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-function onSearch() {
-	if (searchTimer) clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => {
-		// A new term restarts from page 1 — a paging reader searching from a
-		// deep page would otherwise land beyond the (smaller) filtered total.
-		currentPage.value = 1;
-		void load();
-	}, 300);
-}
+const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(searchQuery, () => {
+	// A new term restarts from page 1 — a paging reader searching from a
+	// deep page would otherwise land beyond the (smaller) filtered total.
+	currentPage.value = 1;
+	void load();
+});
 function clearSearch() {
+	cancelSearch();
 	searchQuery.value = "";
-	if (searchTimer) clearTimeout(searchTimer);
 	currentPage.value = 1;
 	void load();
 }
-// Clear the pending debounce on unmount so a delayed search can't fire against
-// an unmounted component (wasted server call, same rule as history.vue).
-onUnmounted(() => {
-	if (searchTimer) {
-		clearTimeout(searchTimer);
-		searchTimer = null;
-	}
-});
 
 // Monotonic request sequence so a slow earlier response (e.g. a page-2 fetch)
 // cannot overwrite a newer filter tab's data after a fast response landed. Same
@@ -271,7 +260,7 @@ function formatDate(dateStr: string): string {
 				:placeholder="t('myComments.searchPlaceholder')"
 				:aria-label="t('myComments.searchAria')"
 				class="w-full pl-9 pr-9 py-2 rounded-lg text-sm border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-				@input="onSearch"
+				@input="scheduleSearch"
 			/>
 			<button
 				v-if="searchQuery"

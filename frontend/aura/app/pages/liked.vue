@@ -9,9 +9,10 @@
  * Auth-scoped like the follows feed: guests are redirected to /login, and a
  * stale session drops back to the same sign-in route.
  */
-import { computed, onMounted, onUnmounted, watch } from "vue";
+import { computed, onMounted, watch } from "vue";
 import type { PaginationInfo, PostList } from "~~/api/contracts/shared";
 import { getReaderLikes } from "~~/api/reader/likes";
+import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useLikeSync } from "~~/composables/useLikeSync";
 import { paginationPages } from "~~/composables/usePagination";
@@ -62,7 +63,6 @@ let loadSeq = 0;
 // fast typing doesn't fire a request per keystroke.
 const searchQuery = ref("");
 const searching = computed(() => searchQuery.value.trim() !== "");
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
 async function applySearch() {
 	// A new term restarts from page 1 — a search from a deep page would
 	// overshoot the (smaller) filtered total. The page lives in the URL, so a
@@ -73,23 +73,15 @@ async function applySearch() {
 	}
 	void load();
 }
-function onSearch() {
-	if (searchTimer) clearTimeout(searchTimer);
-	searchTimer = setTimeout(() => void applySearch(), 300);
-}
+const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(
+	searchQuery,
+	() => void applySearch(),
+);
 function clearSearch() {
+	cancelSearch();
 	searchQuery.value = "";
-	if (searchTimer) clearTimeout(searchTimer);
 	void applySearch();
 }
-// Clear the pending debounce on unmount so a delayed search can't fire against
-// an unmounted component after the reader left (wasted server call).
-onUnmounted(() => {
-	if (searchTimer) {
-		clearTimeout(searchTimer);
-		searchTimer = null;
-	}
-});
 
 const paginationTokens = computed(() =>
 	paginationPages(pagination.value?.total_pages ?? 0, page.value),
@@ -314,7 +306,7 @@ async function handleUnlike(post: PostList) {
 					:placeholder="t('liked.searchPlaceholder')"
 					:aria-label="t('liked.searchAria')"
 					class="w-full pl-9 pr-9 py-2 rounded-xl text-sm border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-pink-500"
-					@input="onSearch"
+					@input="scheduleSearch"
 				/>
 				<button
 					v-if="searchQuery"
