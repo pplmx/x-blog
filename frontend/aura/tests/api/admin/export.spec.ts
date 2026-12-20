@@ -50,6 +50,22 @@ describe("admin CSV export", () => {
 		});
 	});
 
+	it("downloads newsletter CSV with the confirmation filter", async () => {
+		await getAdminExportCsv("newsletter", {
+			status: "confirmed",
+			dateFrom: "2026-01-01",
+			dateTo: "2026-01-31",
+		});
+
+		expect(commandCalls[0].path).toBe(
+			"/api/export/newsletter.csv?status=confirmed&date_from=2026-01-01&date_to=2026-01-31",
+		);
+		expect(commandCalls[0].options.headers).toEqual({
+			Accept: "text/csv",
+			Authorization: "Bearer admin-jwt",
+		});
+	});
+
 	it("omits filters not applicable to the chosen export", async () => {
 		await getAdminExportCsv("posts", { isApproved: true });
 		await getAdminExportCsv("comments", { status: "draft" });

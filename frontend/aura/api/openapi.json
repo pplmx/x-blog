@@ -21750,6 +21750,112 @@
         ]
       }
     },
+    "/api/export/newsletter.csv": {
+      "get": {
+        "description": "Export newsletter subscribers to CSV, filterable by confirmation state\nand created-date range. Superuser-only because the file contains\nsubscriber email addresses (PII); the secret confirmation token is never\nexported and spreadsheet-injection prefixes are neutralized.",
+        "operationId": "export_newsletter_csv_api_export_newsletter_csv_get",
+        "parameters": [
+          {
+            "description": "confirmed | pending",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(confirmed|pending)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "confirmed | pending",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "ISO date: created >= date_from",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date: created >= date_from",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "ISO date: created <= date_to (a bare date includes the whole day)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO date: created <= date_to (a bare date includes the whole day)",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10000,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Export Newsletter Csv",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/export/posts.csv": {
       "get": {
         "description": "Export posts to CSV, filterable by status and created-date range.\n\nPreviously only published posts were exported (hard-capped at 10000 with\nno status/date control) — drafts and scheduled posts were silently omitted.\nNow status defaults to \"all\"; add the status/date columns so an admin can\nsee each row's moderation state.",

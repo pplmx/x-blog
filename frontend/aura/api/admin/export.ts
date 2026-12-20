@@ -1,10 +1,10 @@
 import { adminAuthHeaders } from "../auth";
 import { command, withQuery } from "../transport";
 
-export type AdminExportKind = "posts" | "comments";
+export type AdminExportKind = "posts" | "comments" | "newsletter";
 
 export interface AdminExportFilters {
-	status?: "published" | "draft" | "scheduled";
+	status?: "published" | "draft" | "scheduled" | "confirmed" | "pending";
 	isApproved?: boolean;
 	dateFrom?: string;
 	dateTo?: string;
@@ -16,7 +16,7 @@ export function getAdminExportCsv(
 	filters: AdminExportFilters = {},
 ): Promise<string> {
 	const path = withQuery(`/api/export/${kind}.csv`, {
-		status: kind === "posts" ? filters.status : undefined,
+		status: kind === "posts" || kind === "newsletter" ? filters.status : undefined,
 		is_approved: kind === "comments" ? filters.isApproved : undefined,
 		date_from: filters.dateFrom,
 		date_to: filters.dateTo,

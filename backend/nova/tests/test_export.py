@@ -232,6 +232,98 @@ class TestExportCommentsCsv:
         assert not any("ApprovedCommenter" in r for r in pending_rows)
 
 
+class TestExportNewsletterCsv:
+    async def test_export_newsletter_csv_requires_superuser(self, client, editor_headers):
+        assert (await client.get("/api/export/newsletter.csv")).status_code == 401
+        assert (await client.get("/api/export/newsletter.csv", headers=editor_headers)).status_code == 403
+
+    async def test_export_newsletter_csv_filters_and_neutralizes_formulas(self, client, auth_headers, db_session):
+        from datetime import UTC, datetime
+
+        from app import models
+
+        confirmed = models.NewsletterSubscriber(
+            email="confirmed@example.com",
+            token="confirm-token-secret",
+            is_confirmed=True,
+            digest_weekly=True,
+            created_at=datetime(2026, 1, 2, tzinfo=UTC),
+            confirmed_at=datetime(2026, 1, 2, 1, tzinfo=UTC),
+        )
+        pending = models.NewsletterSubscriber(
+            email="pending@example.com",
+            token="pending-token-secret",
+            is_confirmed=False,
+            created_at=datetime(2026, 1, 3, tzinfo=UTC),
+        )
+        hostile = models.NewsletterSubscriber(
+            email="=cmd@evil.example",
+            token="hostile-token-secret",
+            is_confirmed=False,
+            created_at=datetime(2026, 1, 4, tzinfo=UTC),
+        )
+        older = models.NewsletterSubscriber(
+            email="older@example.com",
+            token="older-token-secret",
+            is_confirmed=True,
+            created_at=datetime(2025, 12, 31, tzinfo=UTC),
+            confirmed_at=datetime(2025, 12, 31, 1, tzinfo=UTC),
+        )
+        db_session.add_all([confirmed, pending, hostile, older])
+        await db_session.commit()
+
+        response = await client.get("/api/export/newsletter.csv", headers=auth_headers)
+        assert response.status_code == 200, response.text
+        assert "text/csv" in response.headers["content-type"]
+        assert "attachment" in response.headers["content-disposition"]
+        assert "newsletter.csv" in response.headers["content-disposition"]
+        body = response.text
+        assert "confirm-token-secret" not in body
+        assert "pending-token-secret" not in body
+        assert "'=cmd@evil.example" in body
+        lines = body.splitlines()
+        assert lines[0].split(",") == [
+            "ID",
+            "Email",
+            "Status",
+            "Digest Weekly",
+            "Confirmed At",
+            "Unsubscribed At",
+            "Created At",
+        ]
+        emails = [line.split(",")[1].replace('"', "") for line in lines[1:]]
+        assert emails == [
+            "'=cmd@evil.example",
+            "pending@example.com",
+            "confirmed@example.com",
+            "older@example.com",
+        ]
+
+        confirmed_rows = (
+            await client.get("/api/export/newsletter.csv?status=confirmed", headers=auth_headers)
+        ).text.splitlines()
+        confirmed_emails = [line.split(",")[1] for line in confirmed_rows[1:]]
+        assert confirmed_emails == ["confirmed@example.com", "older@example.com"]
+
+        pending_rows = (
+            await client.get("/api/export/newsletter.csv?status=pending", headers=auth_headers)
+        ).text.splitlines()
+        pending_emails = [line.split(",")[1].replace('"', "") for line in pending_rows[1:]]
+        assert pending_emails == ["'=cmd@evil.example", "pending@example.com"]
+
+        dated_rows = (
+            await client.get(
+                "/api/export/newsletter.csv?date_from=2026-01-03&date_to=2026-01-03",
+                headers=auth_headers,
+            )
+        ).text.splitlines()
+        dated_emails = [line.split(",")[1] for line in dated_rows[1:]]
+        assert dated_emails == ["pending@example.com"]
+        assert (
+            await client.get("/api/export/newsletter.csv?status=unsubscribed", headers=auth_headers)
+        ).status_code == 422
+
+
 class TestExportDateOnlyInclusive:
     """A bare-date date_to must include the whole picked day in exports.
 

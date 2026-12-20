@@ -269,13 +269,14 @@ onMounted(async () => {
 	}
 });
 
-const exporting = ref<"posts" | "comments" | null>(null);
+const exporting = ref<"posts" | "comments" | "newsletter" | null>(null);
 const exportError = ref("");
 
-// Export options: posts status + both kinds' date
-// range, passed as query params to the CSV endpoints.
+// Export options: per-kind status + shared date range, passed as query params
+// to the CSV endpoints.
 const exportStatus = ref<"all" | "published" | "draft" | "scheduled">("all");
 const exportApproved = ref<"all" | "approved" | "pending">("all");
+const exportNewsletterStatus = ref<"all" | "confirmed" | "pending">("all");
 const exportDateFrom = ref("");
 const exportDateTo = ref("");
 
@@ -284,7 +285,12 @@ async function downloadExport(kind: AdminExportKind): Promise<void> {
 	exportError.value = "";
 	try {
 		const csv = await getAdminExportCsv(kind, {
-			status: kind === "posts" && exportStatus.value !== "all" ? exportStatus.value : undefined,
+			status:
+				kind === "posts" && exportStatus.value !== "all"
+					? exportStatus.value
+					: kind === "newsletter" && exportNewsletterStatus.value !== "all"
+						? exportNewsletterStatus.value
+						: undefined,
 			isApproved:
 				kind !== "comments" || exportApproved.value === "all"
 					? undefined
@@ -1341,6 +1347,22 @@ const stats = computed(() => [
 					</select>
 				</label>
 				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.export.newsletterStatus") }}
+					<select
+						v-model="exportNewsletterStatus"
+						data-testid="export-newsletter-status"
+						class="px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+					>
+						<option value="all">{{ t("admin.dashboard.export.allStatuses") }}</option>
+						<option value="confirmed">
+							{{ t("admin.dashboard.export.newsletterConfirmed") }}
+						</option>
+						<option value="pending">
+							{{ t("admin.dashboard.export.newsletterPending") }}
+						</option>
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
 					{{ t("admin.dashboard.export.fromDate") }}
 					<input
 						v-model="exportDateFrom"
@@ -1385,6 +1407,19 @@ const stats = computed(() => [
 						exporting === "comments"
 							? t("admin.dashboard.export.exporting")
 							: t("admin.dashboard.export.comments")
+					}}
+				</button>
+				<button
+					type="button"
+					:disabled="exporting !== null"
+					class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-60 transition-all"
+					@click="downloadExport('newsletter')"
+				>
+					<Icon icon="lucide:mail" class="w-4 h-4" />
+					{{
+						exporting === "newsletter"
+							? t("admin.dashboard.export.exporting")
+							: t("admin.dashboard.export.newsletter")
 					}}
 				</button>
 			</div>

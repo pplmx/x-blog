@@ -185,6 +185,82 @@ async def export_posts_csv(
     )
 
 
+@router.get("/newsletter.csv")
+@limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
+async def export_newsletter_csv(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_superuser)],
+    status: Annotated[
+        str | None,
+        Query(pattern="^(confirmed|pending)$", description="confirmed | pending"),
+    ] = None,
+    date_from: Annotated[str | None, Query(max_length=40, description="ISO date: created >= date_from")] = None,
+    date_to: Annotated[
+        str | None,
+        Query(max_length=40, description="ISO date: created <= date_to (a bare date includes the whole day)"),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=100000)] = 10000,
+):
+    """Export newsletter subscribers to CSV, filterable by confirmation state
+    and created-date range. Superuser-only because the file contains
+    subscriber email addresses (PII); the secret confirmation token is never
+    exported and spreadsheet-injection prefixes are neutralized.
+    """
+    stmt = select(models.NewsletterSubscriber)
+    if status == "confirmed":
+        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(True))
+    elif status == "pending":
+        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(False))
+    start = parse_bound(date_from)
+    end = parse_bound(inclusive_end_of_day(date_to)) if date_to else None
+    if start is not None:
+        stmt = stmt.where(models.NewsletterSubscriber.created_at >= start)
+    if end is not None:
+        stmt = stmt.where(models.NewsletterSubscriber.created_at <= end)
+    stmt = (
+        stmt.order_by(
+            models.NewsletterSubscriber.created_at.desc(),
+            models.NewsletterSubscriber.id.desc(),
+        )
+        .limit(limit)
+        .execution_options(yield_per=EXPORT_PAGE_SIZE)
+    )
+
+    async def _subscriber_rows() -> AsyncIterator[list[int | object | str]]:
+        results = await db.stream_scalars(stmt)
+        async for subscriber in results:
+            yield [
+                subscriber.id,
+                _csv_safe(subscriber.email),
+                "confirmed" if subscriber.is_confirmed else "pending",
+                "yes" if subscriber.digest_weekly else "no",
+                subscriber.confirmed_at.isoformat() if subscriber.confirmed_at else "",
+                subscriber.unsubscribed_at.isoformat() if subscriber.unsubscribed_at else "",
+                subscriber.created_at.isoformat() if subscriber.created_at else "",
+            ]
+
+    return StreamingResponse(
+        _csv_chunks(
+            [
+                "ID",
+                "Email",
+                "Status",
+                "Digest Weekly",
+                "Confirmed At",
+                "Unsubscribed At",
+                "Created At",
+            ],
+            _subscriber_rows(),
+        ),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=newsletter.csv",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/comments.csv")
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def export_comments_csv(

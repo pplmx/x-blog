@@ -1232,6 +1232,7 @@ describe("Admin Dashboard Page", () => {
 			const wrapper = await mountWithSuspense(DashboardPage);
 			expect(wrapper.text()).toContain("导出文章 CSV");
 			expect(wrapper.text()).toContain("导出评论 CSV");
+			expect(wrapper.text()).toContain("导出订阅者 CSV");
 		});
 
 		it("fetches posts.csv and triggers a download when the posts button is clicked", async () => {
@@ -1264,6 +1265,25 @@ describe("Admin Dashboard Page", () => {
 			);
 			expect(exportCall).toBeDefined();
 			expect(String(exportCall?.[0])).toContain("status=draft");
+		});
+
+		it("fetches newsletter.csv with the newsletter status filter", async () => {
+			const DashboardPage = await loadPage();
+			const wrapper = await mountWithSuspense(DashboardPage);
+			await wrapper.find('[data-testid="export-newsletter-status"]').setValue("confirmed");
+			const newsletterBtn = wrapper
+				.findAll("button")
+				.find((b) => b.text().includes("导出订阅者 CSV"));
+			expect(newsletterBtn).toBeDefined();
+			await newsletterBtn?.trigger("click");
+			await flushPromises();
+			const fetchMock = vi.mocked($fetch);
+			const exportCall = fetchMock.mock.calls.find(([u]) =>
+				String(u).includes("/api/export/newsletter.csv"),
+			);
+			expect(exportCall).toBeDefined();
+			expect(String(exportCall?.[0])).toContain("status=confirmed");
+			expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalled();
 		});
 
 		it("fetches comments.csv when the comments export button is clicked", async () => {

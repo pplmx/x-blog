@@ -199,7 +199,9 @@ image. The following never round-trip and are never emitted:
 - admin users, reader accounts, password hashes, and session/access tokens
 - password-reset tokens and 2FA secrets
 - browser push subscriptions
-- newsletter subscriber addresses/tokens
+- newsletter subscriber addresses/tokens (a superuser can explicitly export
+  subscriber rows via `/api/export/newsletter.csv`, which never includes the
+  secret confirmation token)
 - preview links and other purpose-scoped tokens
 - uploaded media files (the snapshot keeps media metadata URLs, alt text, and
   captions only — never the image bytes or derivatives)

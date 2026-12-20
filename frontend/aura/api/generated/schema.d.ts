@@ -2651,6 +2651,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/export/newsletter.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Newsletter Csv
+         * @description Export newsletter subscribers to CSV, filterable by confirmation state
+         *     and created-date range. Superuser-only because the file contains
+         *     subscriber email addresses (PII); the secret confirmation token is never
+         *     exported and spreadsheet-injection prefixes are neutralized.
+         */
+        get: operations["export_newsletter_csv_api_export_newsletter_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export/posts.csv": {
         parameters: {
             query?: never;
@@ -16917,6 +16940,43 @@ export interface operations {
             query?: {
                 /** @description Filter by moderation status */
                 is_approved?: boolean | null;
+                /** @description ISO date: created >= date_from */
+                date_from?: string | null;
+                /** @description ISO date: created <= date_to (a bare date includes the whole day) */
+                date_to?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_newsletter_csv_api_export_newsletter_csv_get: {
+        parameters: {
+            query?: {
+                /** @description confirmed | pending */
+                status?: string | null;
                 /** @description ISO date: created >= date_from */
                 date_from?: string | null;
                 /** @description ISO date: created <= date_to (a bare date includes the whole day) */
