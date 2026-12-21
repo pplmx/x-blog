@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Admin sidebar toggle for comment-moderation Web Push alerts; disabled with a hint when delivery is unavailable. */
 import { useAdminPushSubscription } from "~~/composables/useAdminPushSubscription";
+import { useTransientError } from "~~/composables/useTransientError";
 
 const { t } = useLang();
 const { status, init, subscribe, unsubscribe } = useAdminPushSubscription();
@@ -10,19 +11,8 @@ onMounted(() => {
 });
 
 // A transient subscribe/unsubscribe failure flashes a short error line below
-// the toggle. The composable RETHROWS on failure so this component owns the
-// feedback at its own click boundary (a shared error ref would fire on any
-// consumer's failure — there is only one, but per-call-site is the correct
-// contract, matching the reader composable).
-const errorVisible = ref(false);
-let errorTimer: ReturnType<typeof setTimeout> | undefined;
-function flashError() {
-	errorVisible.value = true;
-	clearTimeout(errorTimer);
-	errorTimer = setTimeout(() => {
-		errorVisible.value = false;
-	}, 2600);
-}
+// the toggle; per-call-site feedback at this click boundary.
+const { error: errorVisible, trigger: flashError } = useTransientError(2600);
 
 const busy = computed(() => status.value === "subscribing" || status.value === "unsubscribing");
 // No delivery is possible: unsupported/unconfigured/denied all mean a click
@@ -69,9 +59,6 @@ async function onClick() {
 		flashError();
 	}
 }
-onUnmounted(() => {
-	if (errorTimer) clearTimeout(errorTimer);
-});
 </script>
 
 <template>

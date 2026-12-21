@@ -20,7 +20,10 @@
   mobile TOC sheet, …) can clip or stack it accidentally.
 -->
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, ref, watch } from "vue";
+
+import { useBodyScrollLock } from "~~/composables/useBodyScrollLock";
+import { trapTabKey } from "~~/utils/focusRing";
 
 export interface LightboxImage {
 	src: string;
@@ -40,9 +43,9 @@ const emit = defineEmits<{
 const { t } = useLang();
 
 const dialogRef = ref<HTMLElement | null>(null);
+const { lock: lockBodyScroll, unlock: unlockBodyScroll } = useBodyScrollLock();
 // Captured when the overlay opens so close can hand keyboard focus back.
 let triggerEl: HTMLElement | null = null;
-let prevOverflow = "";
 // Tracks open/close edges (not index changes) so a same-open navigation
 // between images leaves focus + scroll untouched.
 let opened = false;
@@ -79,34 +82,11 @@ function onKeydown(event: KeyboardEvent): void {
 			event.preventDefault();
 			step(-1);
 			break;
-		case "Tab": {
-			// Keep Tab cycling inside the modal: a modal must not leak focus to
-			// the page behind the overlay (modal a11y). Wrap at the edges.
-			const focusable = dialogRef.value?.querySelectorAll<HTMLElement>(
-				'button, [href], [tabindex]:not([tabindex="-1"])',
-			);
-			const root = dialogRef.value;
-			const first = focusable?.[0];
-			const last = focusable?.[focusable.length - 1];
-			if (!root || !first || !last) {
-				event.preventDefault();
-				break;
-			}
-			const active = document.activeElement;
-			// The root carries tabindex="-1" (programmatic focus on open) and is
-			// not in the focusable list, so a bare Tab from it also counts as a
-			// leak — wrap it to first/last instead of falling through to the
-			// page behind the backdrop.
-			const atRoot = active === root;
-			if (event.shiftKey && (atRoot || active === first || !root.contains(active))) {
-				event.preventDefault();
-				last.focus();
-			} else if (!event.shiftKey && (atRoot || active === last || !root.contains(active))) {
-				event.preventDefault();
-				first.focus();
-			}
+		case "Tab":
+			// Keep Tab cycling inside the modal (including from the tabindex=-1
+			// root itself); a modal must not leak focus behind the backdrop.
+			trapTabKey(event, dialogRef.value);
 			break;
-		}
 	}
 }
 
@@ -122,12 +102,11 @@ watch(
 			// pre-set index can't touch `document` on the server.
 			if (typeof document === "undefined") return;
 			triggerEl = (document.activeElement as HTMLElement | null) ?? null;
-			prevOverflow = document.body.style.overflow;
-			document.body.style.overflow = "hidden";
+			lockBodyScroll();
 			await nextTick();
 			dialogRef.value?.focus();
 		} else if (index === null && wasOpen) {
-			document.body.style.overflow = prevOverflow;
+			unlockBodyScroll();
 			triggerEl?.focus();
 			triggerEl = null;
 		}
@@ -146,7 +125,7 @@ watch(
 	(len) => {
 		if (props.index === null || (len !== 0 && props.index < len)) return;
 		if (opened) {
-			document.body.style.overflow = prevOverflow;
+			unlockBodyScroll();
 			triggerEl?.focus();
 			triggerEl = null;
 			opened = false;
@@ -154,12 +133,8 @@ watch(
 		close();
 	},
 );
-
-// Unmounted while open (reader navigates away mid-view): never strand body
-// scroll-lock on the next page.
-onBeforeUnmount(() => {
-	if (opened) document.body.style.overflow = prevOverflow;
-});
+// Body scroll-lock is released on unmount by useBodyScrollLock's scope dispose,
+// so navigating away mid-view never strands `overflow: hidden` on the next page.
 </script>
 
 <template>

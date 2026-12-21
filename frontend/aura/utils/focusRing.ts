@@ -14,6 +14,9 @@
 const FOCUSABLE_SELECTOR =
 	'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
+const MODAL_FOCUSABLE_SELECTOR =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export interface NextFocusableOptions {
 	/** Subtree to exclude from the scan — e.g. a popover mid-leave-transition.
 	 * Its descendants are excluded too, but `from` is still found even when it
@@ -39,4 +42,32 @@ export function nextFocusable(
 	);
 	const idx = from ? all.indexOf(from) : -1;
 	return all[shift ? idx - 1 : idx + 1] ?? from ?? document.body;
+}
+
+/**
+ * Keep Tab cycling inside a modal dialog root. Wraps at the edges, also wraps
+ * when focus sits on the root itself (`tabindex="-1"`) or escaped the panel.
+ */
+export function trapTabKey(event: KeyboardEvent, root: HTMLElement | null): void {
+	if (event.key !== "Tab") return;
+	if (!root) {
+		event.preventDefault();
+		return;
+	}
+	const focusables = Array.from(root.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE_SELECTOR));
+	const first = focusables[0];
+	const last = focusables[focusables.length - 1];
+	if (!first || !last) {
+		event.preventDefault();
+		return;
+	}
+	const active = document.activeElement;
+	const atRoot = active === root;
+	if (event.shiftKey && (atRoot || active === first || !root.contains(active))) {
+		event.preventDefault();
+		last.focus();
+	} else if (!event.shiftKey && (atRoot || active === last || !root.contains(active))) {
+		event.preventDefault();
+		first.focus();
+	}
 }

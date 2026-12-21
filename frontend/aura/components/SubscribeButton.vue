@@ -1,29 +1,17 @@
 <script setup lang="ts">
 /** Reader Web Push opt-in button; hidden when unsupported and re-binds existing subscriptions after sign-in. */
+import { useTransientError } from "~~/composables/useTransientError";
+
 const { t } = useLang();
 const { status, init, subscribe, unsubscribe, syncReaderBinding } = usePushSubscription();
 const { isAuthenticated } = useReaderAuth();
 
-// A transient subscribe/unsubscribe failure flashes a short error bubble. The
-// push composable RETHROWS on failure (per-call-site surfacing — a shared error
-// ref previously made a comment-thread/category follow failure flash this
-// header button, the wrong widget), so this component owns its error state and
-// catches at its own click boundary.
-const errorVisible = ref(false);
-let errorTimer: ReturnType<typeof setTimeout> | undefined;
-function flashError() {
-	errorVisible.value = true;
-	clearTimeout(errorTimer);
-	errorTimer = setTimeout(() => {
-		errorVisible.value = false;
-	}, 2600);
-}
+// A transient subscribe/unsubscribe failure flashes a short error bubble;
+// per-call-site feedback at this click boundary.
+const { error: errorVisible, trigger: flashError } = useTransientError(2600);
 
 onMounted(() => {
 	init();
-});
-onUnmounted(() => {
-	if (errorTimer) clearTimeout(errorTimer);
 });
 
 // Bind the browser subscription to the signed-in reader once both are ready.

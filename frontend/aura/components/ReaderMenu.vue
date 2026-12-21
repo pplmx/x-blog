@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed } from "vue";
 
+import { useDropdownMenu } from "~~/composables/useDropdownMenu";
 import { useLang } from "~~/composables/useLang";
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { nextFocusable } from "~~/utils/focusRing";
 
 /** Reader-personal entry, shared with the mobile "我的" group in default.vue. */
 interface MyLink {
@@ -32,81 +32,8 @@ const { unreadCount } = useNotificationBadge();
 // letter avatar's "R" when neither exists yet (mirrors the /account page).
 const displayName = computed(() => reader.value?.display_name ?? reader.value?.email ?? "");
 
-// Dropdown state — same outside-click/Escape/Tab contract as LanguageSwitcher.
-const open = ref(false);
-const root = ref<HTMLElement | null>(null);
-const trigger = ref<HTMLButtonElement | null>(null);
-
-const ROVING_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
-
-const menuItems = () =>
-	Array.from(root.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-
-// Closing removes the focused menuitem from the DOM — return focus to the
-// trigger so a keyboard/SR user keeps their place in the nav (ISS/MENU a11y).
-function closeMenu() {
-	open.value = false;
-	trigger.value?.focus({ preventScroll: true });
-}
-
-function toggle() {
-	if (open.value) {
-		closeMenu();
-		return;
-	}
-	open.value = true;
-	// ARIA menu pattern: focus moves into the list on open, onto the first item.
-	nextTick(() => {
-		menuItems()[0]?.focus({ preventScroll: true });
-	});
-}
-
-function onDocPointer(e: Event) {
-	if (root.value && !root.value.contains(e.target as Node)) open.value = false;
-}
-
-// Full menu keyboard contract: Escape closes (focus back to trigger);
-// ArrowDown/ArrowUp/Home/End roam between the items; Tab hands focus to the
-// next control after the trigger (see LanguageSwitcher's comment).
-function onKeydown(e: KeyboardEvent) {
-	if (e.key === "Escape") {
-		if (open.value) closeMenu();
-		return;
-	}
-	if (!open.value) return;
-	if (e.key === "Tab") {
-		e.preventDefault();
-		open.value = false;
-		const popover = root.value?.querySelector<HTMLElement>('[role="menu"]') ?? null;
-		nextTick(() => {
-			nextFocusable(trigger.value, { exclude: popover, shift: e.shiftKey })?.focus({
-				preventScroll: true,
-			});
-		});
-		return;
-	}
-	if (!ROVING_KEYS.includes(e.key)) return;
-	const items = menuItems();
-	if (items.length === 0) return;
-	e.preventDefault();
-	const active = document.activeElement as HTMLElement | null;
-	const idx = active ? items.indexOf(active) : -1;
-	let next: number;
-	if (e.key === "Home") next = 0;
-	else if (e.key === "End") next = items.length - 1;
-	else if (e.key === "ArrowDown") next = idx < 0 ? 0 : (idx + 1) % items.length;
-	else next = idx <= 0 ? items.length - 1 : idx - 1;
-	items[next]?.focus();
-}
-
-onMounted(() => {
-	document.addEventListener("click", onDocPointer);
-	document.addEventListener("keydown", onKeydown);
-});
-onBeforeUnmount(() => {
-	document.removeEventListener("click", onDocPointer);
-	document.removeEventListener("keydown", onKeydown);
-});
+// Dropdown state/keyboard contract shared with LanguageSwitcher.
+const { open, root, trigger, toggle, closeMenu } = useDropdownMenu();
 
 function onSignOut() {
 	closeMenu();

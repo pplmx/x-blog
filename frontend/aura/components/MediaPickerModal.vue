@@ -7,6 +7,8 @@
 <script setup lang="ts">
 import { useAdminMedia } from "~~/api/admin/media";
 import type { UploadFileInfo } from "~~/api/contracts/media";
+import { useBodyScrollLock } from "~~/composables/useBodyScrollLock";
+import { trapTabKey } from "~~/utils/focusRing";
 
 const props = withDefaults(defineProps<{ open: boolean; pageSize?: number }>(), { pageSize: 60 });
 const emit = defineEmits<{ close: []; select: [url: string] }>();
@@ -39,20 +41,15 @@ const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
 const closeButtonRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLDivElement | null>(null);
 const previouslyFocused = ref<HTMLElement | null>(null);
-// Body-scroll lock while the picker is open (a11y audit): the
-// modal is aria-modal and page-sized (max-h-[80vh] inner scroller), so the
-// page behind must not wheel/PageUp-Down while it is up — MarkdownLightbox
-// treats this as a hard contract (and its spec asserts it), but the picker
-// never locked background scroll, so the editor scrolled behind the overlay.
-let prevOverflow = "";
+// Background page must not wheel/PageUp-Down behind the aria-modal overlay.
+const { lock: lockBodyScroll, unlock: unlockBodyScroll } = useBodyScrollLock();
 
 watch(
 	() => props.open,
 	async (open) => {
 		if (open) {
 			previouslyFocused.value = document.activeElement as HTMLElement | null;
-			prevOverflow = document.body.style.overflow;
-			document.body.style.overflow = "hidden";
+			lockBodyScroll();
 			// Reset to page 1 on every open: currentPage is a
 			// module-persistent ref, so a picker reopened after the library
 			// shrank (uploads/deletes between opens) used to re-fetch a
@@ -73,7 +70,7 @@ watch(
 			await nextTick();
 			closeButtonRef.value?.focus({ preventScroll: true });
 		} else {
-			document.body.style.overflow = prevOverflow;
+			unlockBodyScroll();
 			if (previouslyFocused.value) {
 				previouslyFocused.value.focus({ preventScroll: true });
 				previouslyFocused.value = null;
@@ -93,31 +90,11 @@ onMounted(() => {
 			emit("close");
 			return;
 		}
-		if (e.key !== "Tab") return;
-		const focusables = panelRef.value?.querySelectorAll<HTMLElement>(
-			'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
-		);
-		if (!focusables || focusables.length === 0) return;
-		const first = focusables.item(0);
-		const last = focusables.item(focusables.length - 1);
-		if (!first || !last) return;
-		if (e.shiftKey && document.activeElement === first) {
-			e.preventDefault();
-			last.focus();
-		} else if (!e.shiftKey && document.activeElement === last) {
-			e.preventDefault();
-			first.focus();
-		}
+		trapTabKey(e, panelRef.value);
 	};
 	window.addEventListener("keydown", onKeydown);
 	onUnmounted(() => window.removeEventListener("keydown", onKeydown));
-	// Restore background scroll even if the component unmounts while still
-	// open (e.g. the editor navigates away with the picker up — the open
-	// watcher's else branch never runs then). Mirror of MarkdownLightbox's
-	// onBeforeUnmount restore, and likewise tested by the admin editor spec.
-	onBeforeUnmount(() => {
-		if (props.open) document.body.style.overflow = prevOverflow;
-	});
+	// useBodyScrollLock releases the scroll lock on unmount while open.
 });
 
 function imageUrl(item: UploadFileInfo): string {
