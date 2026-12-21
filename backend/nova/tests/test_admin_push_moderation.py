@@ -142,6 +142,14 @@ class TestAdminSubscribeValidation:
         )
         assert response.status_code == 422
 
+    async def test_rejects_internal_literal_endpoint(self, client, auth_headers):
+        response = await client.post(
+            "/api/admin/push/subscribe",
+            json=_body("http://169.254.169.254/latest/meta-data"),
+            headers=auth_headers,
+        )
+        assert response.status_code == 422
+
     async def test_rejects_invalid_p256dh(self, client, auth_headers):
         response = await client.post(
             "/api/admin/push/subscribe",
