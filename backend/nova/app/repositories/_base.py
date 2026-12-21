@@ -4,7 +4,6 @@ so repository domain modules import them from here instead of duplicating them
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -296,28 +295,6 @@ ACTIVITY_DAYS = 364
 # rows on insert so the inbox can never grow without bound (mirrors the per-post
 # revision cap).
 MAX_NOTIFICATIONS_PER_READER = 200
-
-
-# Reply / thread-comment / @-mention copy: moved here from
-# the comments router so the per-reader localization lives with the fan-out
-# copy, still operator-overridable via the same env vars (the zh site default
-# reads them exactly as before; the English copy is static for now).
-REPLY_NOTIF_TITLE = os.getenv("REPLY_NOTIFICATION_TITLE", "有人回复了你的评论")
-
-
-REPLY_NOTIF_BODY = os.getenv("REPLY_NOTIFICATION_BODY", "《{post_title}》有新回复")
-
-
-THREAD_NOTIF_TITLE = os.getenv("THREAD_NOTIFICATION_TITLE", "你订阅的讨论有新评论")
-
-
-THREAD_NOTIF_BODY = os.getenv("THREAD_NOTIFICATION_BODY", "《{post_title}》有新评论")
-
-
-MENTION_NOTIF_TITLE = os.getenv("MENTION_NOTIFICATION_TITLE", "有人在评论中提到了你")
-
-
-MENTION_NOTIF_BODY = os.getenv("MENTION_NOTIFICATION_BODY", "{commenter} 在《{post_title}》中提到了你")
 
 
 # @-mention resolution.

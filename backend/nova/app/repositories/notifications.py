@@ -24,14 +24,8 @@ from app.infra.webpush import dispatch_new_post
 
 from ._base import (
     MAX_NOTIFICATIONS_PER_READER,
-    MENTION_NOTIF_BODY,
-    MENTION_NOTIF_TITLE,
     MENTION_SCAN_LIMIT,
     MENTION_SUGGEST_LIMIT,
-    REPLY_NOTIF_BODY,
-    REPLY_NOTIF_TITLE,
-    THREAD_NOTIF_BODY,
-    THREAD_NOTIF_TITLE,
     _reload_post_eager,
     logger,
     utc_now_naive,
@@ -156,15 +150,26 @@ def notification_copy(
     if kind == "series_new_part":
         return "系列更新", f"《{post_title}》"
     if kind == "new_post":
-        return "新文章发布", f"《{post_title}》"
+        return (
+            settings.post_notification_title,
+            settings.post_notification_body.replace("{post_title}", post_title),
+        )
     if kind == "reply":
-        return REPLY_NOTIF_TITLE, REPLY_NOTIF_BODY.replace("{post_title}", post_title)
+        return (
+            settings.reply_notification_title,
+            settings.reply_notification_body.replace("{post_title}", post_title),
+        )
     if kind == "thread_comment":
-        return THREAD_NOTIF_TITLE, THREAD_NOTIF_BODY.replace("{post_title}", post_title)
+        return (
+            settings.thread_notification_title,
+            settings.thread_notification_body.replace("{post_title}", post_title),
+        )
     if kind == "mention":
         return (
-            MENTION_NOTIF_TITLE,
-            MENTION_NOTIF_BODY.replace("{commenter}", commenter or "").replace("{post_title}", post_title),
+            settings.mention_notification_title,
+            settings.mention_notification_body.replace("{commenter}", commenter or "").replace(
+                "{post_title}", post_title
+            ),
         )
     if kind == "reader_comment":
         who = commenter or "你关注的读者"

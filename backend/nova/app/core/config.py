@@ -66,6 +66,18 @@ class Settings(BaseSettings):
     auto_approve_reader_comments: bool = False
     # Nickname shown on comments posted through the admin author-reply action.
     author_reply_nickname: str = "X-Blog"
+    # Server-generated notification/inbox/push copy; operators can localize
+    # through env. Templates use {post_title}, {commenter}, {nickname}, {excerpt}.
+    post_notification_title: str = "新文章发布"
+    post_notification_body: str = "《{post_title}》"
+    moderation_notification_title: str = "新评论待审核"
+    moderation_notification_body: str = "《{post_title}》有新的待审评论：{nickname}：{excerpt}"
+    reply_notification_title: str = "有人回复了你的评论"
+    reply_notification_body: str = "《{post_title}》有新回复"
+    thread_notification_title: str = "你订阅的讨论有新评论"
+    thread_notification_body: str = "《{post_title}》有新评论"
+    mention_notification_title: str = "有人在评论中提到了你"
+    mention_notification_body: str = "{commenter} 在《{post_title}》中提到了你"
     sentry_dsn: str | None = None
     # When set, /metrics serves Procrastinate queue gauges to a scraper that
     # presents "Authorization: Bearer <token>". Unset keeps the endpoint off.

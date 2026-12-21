@@ -102,6 +102,21 @@ class TestSettingsEnvironmentVariables:
             # pydantic-settings treats empty string differently from None
             # It may remain as empty string or be coerced to None depending on config
 
+    def test_notification_copy_from_env(self):
+        """Operator can localize notification copy through env."""
+        from app.core.config import Settings
+
+        with patch.dict(
+            os.environ,
+            {
+                "POST_NOTIFICATION_TITLE": "New post",
+                "REPLY_NOTIFICATION_BODY": "New reply on {post_title}",
+            },
+        ):
+            settings = Settings()
+            assert settings.post_notification_title == "New post"
+            assert settings.reply_notification_body == "New reply on {post_title}"
+
 
 class TestSettingsValidation:
     """Tests for settings validation."""

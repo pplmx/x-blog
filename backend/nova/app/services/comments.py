@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
+from app.core.config import settings
 from app.infra.emailer import (
     EmailItem,
     dispatch_notification_emails,
@@ -27,10 +28,6 @@ from app.infra.webpush import (
 )
 from app.middleware import get_logger
 from app.repositories._base import (
-    REPLY_NOTIF_BODY,
-    REPLY_NOTIF_TITLE,
-    THREAD_NOTIF_BODY,
-    THREAD_NOTIF_TITLE,
     is_publicly_visible,
     utc_now_naive,
 )
@@ -76,10 +73,6 @@ from app.repositories.subscriptions import (
 logger = get_logger(__name__)
 
 __all__ = [
-    "REPLY_NOTIF_BODY",
-    "REPLY_NOTIF_TITLE",
-    "THREAD_NOTIF_BODY",
-    "THREAD_NOTIF_TITLE",
     "_maybe_email_guest_manage_link",
     "_maybe_notify_guest_replied_to",
     "_notify_comment_approved",
@@ -204,10 +197,10 @@ async def _notify_thread_subscribers(
     if not subscriptions:
         return
     payload = {
-        "title": THREAD_NOTIF_TITLE,
+        "title": settings.thread_notification_title,
         # replace (not .format) so a { } in the post title can't raise and
         # break the approval — this path must stay best-effort.
-        "body": THREAD_NOTIF_BODY.replace("{post_title}", post.title or ""),
+        "body": settings.thread_notification_body.replace("{post_title}", post.title or ""),
         # Deep-link to the new approved comment (anchor scroll).
         "url": f"/posts/{post.slug}#comment-{new_comment_id}",
     }
@@ -327,10 +320,10 @@ async def _notify_replied_to(
     if not vapid_configured():
         return
     payload = {
-        "title": REPLY_NOTIF_TITLE,
+        "title": settings.reply_notification_title,
         # replace (not .format) so a { } in the post title can't raise and
         # break the comment create — this path must stay best-effort.
-        "body": REPLY_NOTIF_BODY.replace("{post_title}", post.title or ""),
+        "body": settings.reply_notification_body.replace("{post_title}", post.title or ""),
         # Deep-link to the replied-to comment so tapping the notification lands
         # on the reply, not the top of a long post.
         "url": f"/posts/{post.slug}#comment-{reply_comment_id}",

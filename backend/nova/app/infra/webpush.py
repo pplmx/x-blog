@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount, User
+from app.core.config import settings
 from app.core.encoding import b64url_decode
 
 
@@ -251,12 +252,6 @@ async def dispatch_to_subscriptions(
     return {"sent": sent, "failed": failed, "removed": removed, "skipped": skipped}
 
 
-# New-post notification copy (server-generated push, so not i18n-able per
-# browser; operators can localize via env). Defaults match the zh-first site.
-POST_NOTIF_TITLE = os.getenv("POST_NOTIFICATION_TITLE", "新文章发布")
-POST_NOTIF_BODY = os.getenv("POST_NOTIFICATION_BODY", "《{post_title}》")
-
-
 async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict[str, int]:
     """Push 'a new post was published' to opted-in subscriptions.
 
@@ -274,10 +269,10 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
     if not vapid_configured():
         return {"sent": 0, "failed": 0, "removed": 0}
     payload = {
-        "title": POST_NOTIF_TITLE,
+        "title": settings.post_notification_title,
         # replace (not .format) so a { } in the post title can't raise and
         # break the publish — this path must stay best-effort.
-        "body": POST_NOTIF_BODY.replace("{post_title}", post.title or ""),
+        "body": settings.post_notification_body.replace("{post_title}", post.title or ""),
         "url": f"/posts/{post.slug}",
     }
     # Standard new-post recipients, deduped by push endpoint.
@@ -441,18 +436,9 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
     return await dispatch_to_subscriptions(list(by_endpoint.values()), payload, db, logger)
 
 
-# Moderation-alert notification copy (server-generated push, so not i18n-able
-# per browser; operators can localize via env). The blog moderates every comment
-# and the author's only discovery path was re-opening the moderation queue —
-# this push tells them a new comment is waiting, with a short preview so they
-# can judge it before opening the queue.
-MODERATION_NOTIF_TITLE = os.getenv("MODERATION_NOTIFICATION_TITLE", "新评论待审核")
-MODERATION_NOTIF_BODY = os.getenv(
-    "MODERATION_NOTIFICATION_BODY",
-    "《{post_title}》有新的待审评论：{nickname}：{excerpt}",
-)
-
-
+# Moderation-alert push copy is configured through Settings; the author's only
+# discovery path was re-opening the moderation queue, so this push tells them a
+# new comment is waiting, with a short preview to judge it before opening.
 async def dispatch_moderation_pending(db: AsyncSession, post: models.Post, comment, logger) -> dict[str, int]:
     """Push 'a new comment awaits moderation' to opted-in admin accounts.
 
@@ -487,9 +473,9 @@ async def dispatch_moderation_pending(db: AsyncSession, post: models.Post, comme
     nickname = str(comment.nickname or "").strip()[:20]
     excerpt = " ".join(str(comment.content or "").split())[:60]
     payload = {
-        "title": MODERATION_NOTIF_TITLE,
+        "title": settings.moderation_notification_title,
         "body": (
-            MODERATION_NOTIF_BODY.replace("{post_title}", post.title or "")
+            settings.moderation_notification_body.replace("{post_title}", post.title or "")
             .replace("{nickname}", nickname)
             .replace("{excerpt}", excerpt)
         ),

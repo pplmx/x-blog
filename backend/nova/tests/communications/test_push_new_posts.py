@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 from sqlalchemy import func, select
 
-from app.infra import webpush
+from app.core.config import settings
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
 OTHER = "https://fcm.googleapis.com/fcm/send/BBBBBBBBBBBBBBBBBBBBBBBB"
@@ -117,7 +117,7 @@ class TestPublishFanOut:
             await _create_post(client, auth_headers, slug="np-only-opted")
 
         assert mock_send.call_count == 1
-        assert captured[0]["title"] == webpush.POST_NOTIF_TITLE
+        assert captured[0]["title"] == settings.post_notification_title
         assert captured[0]["url"] == "/posts/np-only-opted"
 
     async def test_category_scope_matches_only_followed_category(self, client, auth_headers, db_session):
