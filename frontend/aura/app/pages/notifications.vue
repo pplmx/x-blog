@@ -20,6 +20,7 @@ import {
 	updateReaderNotificationPref,
 } from "~~/api/reader/notifications";
 import { formatDateTime } from "~~/composables/apiDate";
+import LoadMoreButton from "~~/components/LoadMoreButton.vue";
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuthPage } from "~~/composables/useReaderAuthPage";
 import { useSeo } from "~~/composables/useSeo";
@@ -677,31 +678,14 @@ function kindIcon(kind: string): string {
 		<!-- Load-more: a paged inbox must not trap older notifications behind the
          first 100 (bounded reachability, deep-dive finding). A failure keeps
          the rows already shown and offers retry instead of a dead end. -->
-		<div v-if="hasMore" class="mt-6 flex flex-col items-center gap-2">
-			<button
-				type="button"
-				:disabled="loadingMore"
-				class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-				@click="loadMore"
-			>
-				<Icon
-					v-if="loadingMore"
-					icon="lucide:loader-2"
-					class="w-4 h-4 animate-spin"
-					aria-hidden="true"
-					role="presentation"
-				/>
-				{{
-					loadingMore
-						? t("notifications.loadingMore")
-						: loadMoreError
-							? t("common.action.retry")
-							: t("notifications.loadMore")
-				}}
-			</button>
-			<p v-if="loadMoreError" class="text-sm text-red-600 dark:text-red-400">
-				{{ t("common.errors.network") }}
-			</p>
-		</div>
+		<LoadMoreButton
+			v-if="hasMore"
+			:loading="loadingMore"
+			:label="t('notifications.loadMore')"
+			:loading-label="t('notifications.loadingMore')"
+			:error-text="loadMoreError ? t('common.errors.network') : undefined"
+			retry-on-error
+			@click="loadMore"
+		/>
 	</div>
 </template>

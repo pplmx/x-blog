@@ -12,6 +12,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { ReaderHistoryInsights } from "~~/api/reader/history";
 import { getReaderHistoryInsights } from "~~/api/reader/history";
 import { formatDateTime } from "~~/composables/apiDate";
+import LoadMoreButton from "~~/components/LoadMoreButton.vue";
 import { localeTag } from "~~/composables/i18n";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { type HistoryEntry, useReadingHistory } from "~~/composables/useReadingHistory";
@@ -657,26 +658,14 @@ function heatMapSummary(): string {
 			<!-- Load-more (bounded reachability): the server returns at most
            100 rows per page, so older history must not be trapped behind the
            first page. A failure keeps the rows and offers retry. -->
-			<div v-if="hasMore" class="mt-6 flex flex-col items-center gap-2">
-				<button
-					type="button"
-					:disabled="loadingMore"
-					class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-					@click="loadMore"
-				>
-					<Icon
-						v-if="loadingMore"
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ loadingMore ? t("history.loading") : t("history.loadMore") }}
-				</button>
-				<p v-if="loadMoreError" class="text-sm text-red-600 dark:text-red-400">
-					{{ t("common.errors.network") }}
-				</p>
-			</div>
+			<LoadMoreButton
+				v-if="hasMore"
+				:loading="loadingMore"
+				:label="t('history.loadMore')"
+				:loading-label="t('history.loading')"
+				:error-text="loadMoreError ? t('common.errors.network') : undefined"
+				@click="loadMore"
+			/>
 		</div>
 	</div>
 </template>

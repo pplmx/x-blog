@@ -8,13 +8,13 @@ import {
 	setTagFollowNotify,
 	unfollowReaderTag,
 } from "~~/api/reader/follows";
-import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
+import PostFeed from "~~/components/PostFeed.vue";
 import SessionExpiredNotice from "~~/components/SessionExpiredNotice.vue";
 
 const { t, locale } = useLang();
@@ -390,78 +390,19 @@ watch(
 			<!-- Posts region: only this swaps on pending/error — the chrome above
            stays mounted while a tag→tag (or page) navigation refetches. -->
 			<span role="status" aria-live="polite" class="sr-only">{{ pageAnnouncement }}</span>
-			<div v-if="postsPending" class="space-y-4">
-				<div class="bg-gray-100 dark:bg-gray-800 animate-pulse h-8 rounded-lg mb-4 w-1/3" />
-				<div
-					v-for="i in 3"
-					:key="i"
-					class="bg-gray-100 dark:bg-gray-800 animate-pulse h-24 rounded-lg"
-				/>
-			</div>
-
-			<!-- Posts load failed — distinct from "empty": never tell the reader this
-           tag has no posts when we simply couldn't load them. -->
-			<div v-else-if="postsError" class="text-center py-12" role="alert">
-				<p class="text-gray-500 dark:text-gray-400 mb-4">{{ t("common.state.loadFailed") }}</p>
-				<button
-					type="button"
-					class="px-4 py-2 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-					@click="retryPosts"
-				>
-					{{ t("common.action.retry") }}
-				</button>
-			</div>
-
-			<!-- Posts list -->
-			<div v-else-if="posts?.items?.length" class="space-y-6">
-				<div
-					v-for="post in posts.items"
-					:key="post.id"
-					class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
-				>
-					<NuxtLink :to="`/posts/${post.slug}`" class="text-xl font-bold hover:text-blue-600">
-						{{ post.title }}
-					</NuxtLink>
-					<p v-if="post.excerpt" class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-2">
-						{{ post.excerpt }}
-					</p>
-					<div class="flex gap-4 mt-3 text-sm text-gray-500 dark:text-gray-400">
-						<span v-if="post.category">
-							{{ post.category.name }}
-						</span>
-						<span>
-							{{ formatPostDate(effectivePublishTs(post), locale) }}
-						</span>
-						<span>{{ t("tags.views", { count: post.views }) }}</span>
-					</div>
-				</div>
-
-				<!-- Pagination (windowed with ellipsis) -->
-				<div v-if="posts.pagination.total_pages > 1" class="flex justify-center gap-2 mt-8">
-					<button
-						v-for="(pg, i) in paginationTokens"
-						:key="pg === '…' ? `ellipsis-${i}` : pg"
-						:disabled="pg === '…' || pg === posts.pagination.page"
-						:aria-current="pg !== '…' && pg === posts.pagination.page ? 'page' : undefined"
-						:class="[
-							'px-3 py-1 rounded',
-							pg === '…'
-								? 'cursor-default text-gray-400'
-								: pg === posts.pagination.page
-									? 'bg-blue-600 text-white cursor-default'
-									: 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800',
-						]"
-						@click="pg !== '…' && pg !== posts.pagination.page && goToPage(pg)"
-					>
-						{{ pg }}
-					</button>
-				</div>
-			</div>
-
-			<!-- Empty posts -->
-			<div v-else class="text-center py-12 text-gray-500">
-				{{ postsEmptyText }}
-			</div>
+			<PostFeed
+				:posts="posts"
+				:pending="postsPending"
+				:error="!!postsError"
+				:page="page"
+				:active-page="posts?.pagination.page ?? page"
+				:pagination-tokens="paginationTokens"
+				:empty-text="postsEmptyText"
+				views-key="tags"
+				accent="blue"
+				@retry="retryPosts"
+				@page="goToPage"
+			/>
 		</div>
 	</div>
 </template>
