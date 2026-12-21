@@ -1,6 +1,8 @@
 /** Device-local explicit offline post library backed by the service worker cache `xblog-offline-posts-v1`. */
 import { ref } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 /** Must match OFFLINE_POSTS_CACHE_NAME in public/sw.js. */
 export const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
 /** Must match OFFLINE_CACHE_NAME in public/sw.js (bounded runtime cache). */
@@ -140,18 +142,12 @@ function parseStored(raw: string): OfflinePost[] {
 }
 
 function readStored(): OfflinePost[] {
-	if (!isClient()) return [];
-	try {
-		return parseStored(localStorage.getItem(OFFLINE_POSTS_STORAGE_KEY) ?? "");
-	} catch {
-		return [];
-	}
+	return parseStored(readStoredValue(OFFLINE_POSTS_STORAGE_KEY) ?? "");
 }
 
 function writeStored(items: OfflinePost[]): void {
-	if (!isClient()) return;
 	try {
-		localStorage.setItem(OFFLINE_POSTS_STORAGE_KEY, JSON.stringify(items));
+		writeStoredValue(OFFLINE_POSTS_STORAGE_KEY, JSON.stringify(items));
 	} catch {
 		// Storage full/unavailable — the in-memory list still works this visit.
 	}

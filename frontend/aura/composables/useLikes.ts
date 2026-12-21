@@ -1,5 +1,7 @@
 import { ref } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 // Per-user "liked this post" markers, persisted client-side so a visitor can
 // like a post at most once. Without this, POST /like incremented
 // unconditionally and the count could be inflated unboundedly.
@@ -14,10 +16,10 @@ function canUseNuxt(): boolean {
 }
 
 function loadFromStorage(): Set<number> {
-	if (!isClient()) return new Set();
+	const raw = readStoredValue(STORAGE_KEY);
+	if (!raw) return new Set();
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		const arr: unknown = raw ? JSON.parse(raw) : [];
+		const arr: unknown = JSON.parse(raw);
 		return new Set(Array.isArray(arr) ? (arr as number[]) : []);
 	} catch {
 		return new Set();
@@ -25,11 +27,10 @@ function loadFromStorage(): Set<number> {
 }
 
 function saveToStorage(markers: Set<number>): void {
-	if (!isClient()) return;
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify([...markers]));
+		writeStoredValue(STORAGE_KEY, JSON.stringify([...markers]));
 	} catch {
-		// Storage full or unavailable — silently ignore
+		// Storage full/unavailable — silently ignore
 	}
 }
 

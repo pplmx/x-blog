@@ -1,5 +1,7 @@
 import { computed, type Ref, ref } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 export interface Bookmark {
 	id: number;
 	title: string;
@@ -40,10 +42,9 @@ function ensureClientHydration(bookmarks: Ref<Bookmark[]>): void {
 }
 
 function loadFromStorage(): Bookmark[] {
-	if (!isClient()) return [];
+	const raw = readStoredValue(STORAGE_KEY);
+	if (!raw) return [];
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return [];
 		return JSON.parse(raw) as Bookmark[];
 	} catch {
 		return [];
@@ -51,11 +52,10 @@ function loadFromStorage(): Bookmark[] {
 }
 
 function saveToStorage(bookmarks: Bookmark[]): void {
-	if (!isClient()) return;
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(bookmarks));
+		writeStoredValue(STORAGE_KEY, JSON.stringify(bookmarks));
 	} catch {
-		// Storage full or unavailable — silently ignore
+		// Storage full/unavailable or unserializable — silently ignore
 	}
 }
 

@@ -5,16 +5,14 @@
  */
 
 import { ref } from "vue";
+
+import { readStoredValue } from "~~/utils/safeStorage";
 import { useLikes } from "./useLikes";
 
 const READER_TOKEN_KEY = "reader_token";
 
 function hasReaderToken(): boolean {
-	return (
-		typeof window !== "undefined" &&
-		typeof localStorage?.getItem === "function" &&
-		!!localStorage.getItem(READER_TOKEN_KEY)
-	);
+	return Boolean(readStoredValue(READER_TOKEN_KEY));
 }
 
 /** True when a merge/mirror rejection means the stored session is unusable. */

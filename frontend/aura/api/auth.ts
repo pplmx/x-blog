@@ -1,13 +1,7 @@
-function authHeaders(tokenKey: "reader_token" | "admin_token"): HeadersInit {
-	if (
-		typeof window === "undefined" ||
-		typeof localStorage === "undefined" ||
-		typeof localStorage.getItem !== "function"
-	) {
-		return {};
-	}
+import { readStoredValue } from "~~/utils/safeStorage";
 
-	const token = localStorage.getItem(tokenKey);
+function authHeaders(tokenKey: "reader_token" | "admin_token"): HeadersInit {
+	const token = readStoredValue(tokenKey);
 	return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

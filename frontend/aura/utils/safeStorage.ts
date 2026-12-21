@@ -30,13 +30,15 @@ export function readStoredValue(key: string): string | null {
 	}
 }
 
-export function writeStoredValue(key: string, value: string): void {
+export function writeStoredValue(key: string, value: string): boolean {
 	const storage = getSafeStorage();
-	if (!storage) return;
+	if (!storage) return false;
 	try {
 		storage.setItem(key, value);
+		return true;
 	} catch {
-		/* no-op: in-memory state still holds the session for this tab */
+		/* in-memory state still holds the session for this tab */
+		return false;
 	}
 }
 

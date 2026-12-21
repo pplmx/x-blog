@@ -2,6 +2,8 @@
 
 import { ref } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 export interface RecentlyViewedPost {
 	slug: string;
 	title: string;
@@ -16,20 +18,10 @@ const HISTORY_CAP = 50;
 // Prune entries untouched for 30 days so the trail doesn't grow forever.
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-function canUseStorage(): boolean {
-	return (
-		typeof window !== "undefined" &&
-		typeof localStorage !== "undefined" &&
-		typeof localStorage.getItem === "function" &&
-		typeof localStorage.setItem === "function"
-	);
-}
-
 function read(): RecentlyViewedPost[] {
-	if (!canUseStorage()) return [];
+	const raw = readStoredValue(STORAGE_KEY);
+	if (!raw) return [];
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return [];
 		const parsed: unknown = JSON.parse(raw);
 		if (!Array.isArray(parsed)) return [];
 		const now = Date.now();
@@ -46,11 +38,10 @@ function read(): RecentlyViewedPost[] {
 }
 
 function write(items: RecentlyViewedPost[]): void {
-	if (!canUseStorage()) return;
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+		writeStoredValue(STORAGE_KEY, JSON.stringify(items));
 	} catch {
-		// Storage full / unavailable — the in-memory trail still works this visit.
+		// Storage full/unavailable — the in-memory trail still works this visit.
 	}
 }
 

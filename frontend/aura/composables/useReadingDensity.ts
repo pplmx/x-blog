@@ -2,6 +2,8 @@
 
 import { computed, ref, watchEffect } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 export const DENSITY_STEPS = [0.9375, 1, 1.1875] as const;
 export type DensityStep = (typeof DENSITY_STEPS)[number];
 
@@ -11,10 +13,7 @@ const DENSITY_KEY = "xblog_reading_density";
 const DENSITY_VAR = "--reader-density";
 
 function loadStep(): DensityStep {
-	if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {
-		return 1;
-	}
-	const raw = Number(localStorage.getItem(DENSITY_KEY));
+	const raw = Number(readStoredValue(DENSITY_KEY));
 	return (DENSITY_STEPS as readonly number[]).includes(raw) ? (raw as DensityStep) : 1;
 }
 
@@ -39,9 +38,7 @@ export function useReadingDensity() {
 	const save = (next: DensityStep) => {
 		step.value = next;
 		applyToRoot();
-		if (typeof localStorage !== "undefined" && typeof localStorage.setItem === "function") {
-			localStorage.setItem(DENSITY_KEY, String(next));
-		}
+		writeStoredValue(DENSITY_KEY, String(next));
 	};
 
 	const increase = () => {

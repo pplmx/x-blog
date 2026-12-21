@@ -1,5 +1,7 @@
 import { onMounted, ref } from "vue";
 
+import { readStoredValue, removeStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 /**
  * Device-local memory of the reader's last searches.
  *
@@ -12,22 +14,12 @@ import { onMounted, ref } from "vue";
 export const RECENT_SEARCHES_KEY = "xblog.search.recent";
 export const MAX_RECENT_SEARCHES = 5;
 
-function storage(): Storage | null {
-	if (typeof window === "undefined") return null;
-	try {
-		return window.localStorage;
-	} catch {
-		// Some privacy modes throw on access rather than on write.
-		return null;
-	}
-}
-
 /** Stored terms, sanitized: strings only, trimmed, newest first, capped. */
 export function readRecentSearches(): string[] {
-	const store = storage();
-	if (!store) return [];
+	const raw = readStoredValue(RECENT_SEARCHES_KEY);
+	if (!raw) return [];
 	try {
-		const parsed: unknown = JSON.parse(store.getItem(RECENT_SEARCHES_KEY) ?? "[]");
+		const parsed: unknown = JSON.parse(raw);
 		if (!Array.isArray(parsed)) return [];
 		return parsed
 			.filter((term): term is string => typeof term === "string" && term.trim() !== "")
@@ -42,7 +34,6 @@ export function readRecentSearches(): string[] {
 export function rememberSearchTerm(term: string): string[] {
 	const clean = term.trim();
 	if (!clean) return readRecentSearches();
-	const store = storage();
 	const next = [
 		clean,
 		...readRecentSearches().filter(
@@ -50,19 +41,15 @@ export function rememberSearchTerm(term: string): string[] {
 		),
 	].slice(0, MAX_RECENT_SEARCHES);
 	try {
-		store?.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+		writeStoredValue(RECENT_SEARCHES_KEY, JSON.stringify(next));
 	} catch {
-		// Quota or private mode: the chips just do not persist.
+		// Quota/private mode: the chips still update for this visit.
 	}
 	return next;
 }
 
 export function clearRecentSearches(): void {
-	try {
-		storage()?.removeItem(RECENT_SEARCHES_KEY);
-	} catch {
-		// Nothing to clear / storage inaccessible.
-	}
+	removeStoredValue(RECENT_SEARCHES_KEY);
 }
 
 export function useRecentSearches() {

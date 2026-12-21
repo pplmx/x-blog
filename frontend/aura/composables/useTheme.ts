@@ -10,6 +10,8 @@
  */
 import { ref, watch } from "vue";
 
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+
 const isDark = ref(false);
 
 function updateDarkClass(): void {
@@ -21,17 +23,10 @@ function updateDarkClass(): void {
  * Apply the persisted / system theme on mount (SSR-safe), then keep
  * localStorage in sync with every toggle. idempotent-per-call.
  */
-function storage(): Storage | null {
-	return typeof localStorage !== "undefined" ? localStorage : null;
-}
-
 function initTheme(): void {
 	if (typeof window === "undefined") return;
 	try {
-		// Bare `localStorage` (not window.localStorage) so SSR-safe guards and
-		// test-world stubs agree with the rest of the codebase, which reads the
-		// same "theme" key.
-		const saved = storage()?.getItem("theme");
+		const saved = readStoredValue("theme");
 		if (saved === "dark") isDark.value = true;
 		else if (saved === "light") isDark.value = false;
 		else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) isDark.value = true;
@@ -41,11 +36,7 @@ function initTheme(): void {
 	updateDarkClass();
 	watch(isDark, (v) => {
 		updateDarkClass();
-		try {
-			storage()?.setItem("theme", v ? "dark" : "light");
-		} catch {
-			// Storage unavailable (private mode) — the class still applies.
-		}
+		writeStoredValue("theme", v ? "dark" : "light");
 	});
 }
 

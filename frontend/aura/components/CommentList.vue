@@ -619,6 +619,7 @@ import { commentMarkdownToHtml, loadPurify, sanitizeUrl } from "~~/composables/u
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 import CommentForm from "./CommentForm.vue";
 import MarkdownLightbox, { type LightboxImage } from "./MarkdownLightbox.vue";
 
@@ -925,12 +926,10 @@ watch(visibleComments, async () => {
 // One like per comment per browser, matching the post-like dedup.
 const LIKED_PREFIX = "liked-comments:";
 function isCommentLiked(id: number): boolean {
-	if (typeof window === "undefined") return false;
-	return localStorage.getItem(`${LIKED_PREFIX}${id}`) === "1";
+	return readStoredValue(`${LIKED_PREFIX}${id}`) === "1";
 }
 function markCommentLiked(id: number): void {
-	if (typeof window === "undefined") return;
-	localStorage.setItem(`${LIKED_PREFIX}${id}`, "1");
+	writeStoredValue(`${LIKED_PREFIX}${id}`, "1");
 }
 
 // Comment ids with an in-flight like (spins the like icon, disables re-click).
@@ -1108,12 +1107,10 @@ async function confirmDelete(comment: Comment): Promise<void> {
 // reports a comment at most once (mirrors the like dedup).
 const FLAG_PREFIX = "flagged-comments:";
 function isCommentFlagged(id: number): boolean {
-	if (typeof window === "undefined") return false;
-	return localStorage.getItem(`${FLAG_PREFIX}${id}`) === "1";
+	return readStoredValue(`${FLAG_PREFIX}${id}`) === "1";
 }
 function markCommentFlagged(id: number): void {
-	if (typeof window === "undefined") return;
-	localStorage.setItem(`${FLAG_PREFIX}${id}`, "1");
+	writeStoredValue(`${FLAG_PREFIX}${id}`, "1");
 }
 
 const flaggingIds = ref<Set<number>>(new Set());

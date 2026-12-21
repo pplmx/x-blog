@@ -1,5 +1,6 @@
 /** Client-only local draft snapshots so editor work survives offline autosave failures. */
 import type { PostForm } from "~~/api/admin/posts";
+import { readStoredValue, removeStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 
 export const OFFLINE_POST_DRAFT_VERSION = 1;
 export const OFFLINE_POST_DRAFT_PREFIX = "xblog:offline-post-draft:";
@@ -12,15 +13,6 @@ export interface StoredOfflinePostDraft {
 
 export function offlinePostDraftKey(scope: string): string {
 	return `${OFFLINE_POST_DRAFT_PREFIX}${scope}`;
-}
-
-function draftStorage(): Storage | null {
-	if (typeof window === "undefined") return null;
-	try {
-		return window.localStorage;
-	} catch {
-		return null;
-	}
 }
 
 /** Copy only well-typed known form fields from an untrusted stored draft. */
@@ -66,11 +58,9 @@ export function sanitizeOfflineDraftForm(raw: unknown, base: PostForm): PostForm
 }
 
 export function readOfflinePostDraft(scope: string): StoredOfflinePostDraft | null {
-	const storage = draftStorage();
-	if (!storage) return null;
+	const raw = readStoredValue(offlinePostDraftKey(scope));
+	if (!raw) return null;
 	try {
-		const raw = storage.getItem(offlinePostDraftKey(scope));
-		if (!raw) return null;
 		const parsed: unknown = JSON.parse(raw);
 		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
 		const draft = parsed as Partial<StoredOfflinePostDraft>;
@@ -89,8 +79,6 @@ export function readOfflinePostDraft(scope: string): StoredOfflinePostDraft | nu
 
 /** Persist a draft; returns its timestamp, or null when storage is unavailable/full. */
 export function writeOfflinePostDraft(scope: string, form: PostForm): string | null {
-	const storage = draftStorage();
-	if (!storage) return null;
 	const savedAt = new Date().toISOString();
 	try {
 		const payload = JSON.stringify({
@@ -98,19 +86,12 @@ export function writeOfflinePostDraft(scope: string, form: PostForm): string | n
 			savedAt,
 			form,
 		});
-		storage.setItem(offlinePostDraftKey(scope), payload);
-		return savedAt;
+		return writeStoredValue(offlinePostDraftKey(scope), payload) ? savedAt : null;
 	} catch {
 		return null;
 	}
 }
 
 export function clearOfflinePostDraft(scope: string): void {
-	const storage = draftStorage();
-	if (!storage) return;
-	try {
-		storage.removeItem(offlinePostDraftKey(scope));
-	} catch {
-		// Storage access can be blocked by browser privacy modes; nothing to clear.
-	}
+	removeStoredValue(offlinePostDraftKey(scope));
 }
