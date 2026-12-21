@@ -24,6 +24,7 @@ from ._base import (
     _effective_publish_col,
     _populate_post_metrics,
     _reload_post_eager,
+    is_publicly_visible,
     utc_now_naive,
 )
 
@@ -255,6 +256,22 @@ async def record_slug_redirect(db: AsyncSession, kind: str, old_slug: str, new_s
             )
         )
     await db.flush()
+
+
+async def resolve_public_post_slug(
+    db: AsyncSession,
+    slug: str,
+) -> tuple[models.Post | None, str | None]:
+    """Resolve a public post slug to a visible post or a verified redirect."""
+    post = await get_post_by_slug(db, slug)
+    if post is not None and is_publicly_visible(post):
+        return post, None
+    redirect_target = await resolve_slug_redirect(db, "post", slug)
+    if redirect_target:
+        visible_target = await get_post_by_slug(db, redirect_target)
+        if visible_target is not None and is_publicly_visible(visible_target):
+            return None, redirect_target
+    return None, None
 
 
 async def resolve_slug_redirect(db: AsyncSession, kind: str, old_slug: str) -> str | None:

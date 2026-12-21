@@ -24,6 +24,7 @@ from app.repositories.posts import (
     get_trending_posts,
     increment_likes,
     increment_views,
+    resolve_public_post_slug,
     resolve_slug_redirect,
     update_post,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "maybe_notify_due_scheduled_posts",
     "post_status",
     "remove_comment_subscription",
+    "resolve_public_post_slug",
     "resolve_slug_redirect",
     "set_guest_thread_digest",
     "unsubscribe_guest_comment_subscription",

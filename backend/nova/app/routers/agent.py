@@ -236,17 +236,14 @@ async def get_llms_txt(request: Request, db: Annotated[AsyncSession, Depends(get
 
 
 async def _post_markdown_response(request: Request, slug: str, db: AsyncSession) -> Response:
-    post = await posts_service.get_post_by_slug(db, slug)
-    if not post or not posts_service.is_publicly_visible(post):
-        redirect_target = await posts_service.resolve_slug_redirect(db, "post", slug)
+    post, redirect_target = await posts_service.resolve_public_post_slug(db, slug)
+    if post is None:
         if redirect_target:
-            visible_target = await posts_service.get_post_by_slug(db, redirect_target)
-            if visible_target and posts_service.is_publicly_visible(visible_target):
-                raise HTTPException(
-                    status_code=404,
-                    detail="Post not found",
-                    headers={"X-Redirect-To": f"/posts/{redirect_target}"},
-                )
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found",
+                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+            )
         raise HTTPException(status_code=404, detail="Post not found")
     response = conditional_response(post.content, "text/markdown; charset=utf-8", request)
     response.headers["Link"] = f'<{_public_post_url(post)}>; rel="canonical"'

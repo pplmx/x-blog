@@ -103,18 +103,15 @@ async def get_post(
     slug: str,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    post = await posts_service.get_post_by_slug(db, slug)
+    post, redirect_target = await posts_service.resolve_public_post_slug(db, slug)
     # Drafts and not-yet-published scheduled posts are invisible to the public.
-    if not post or not posts_service.is_publicly_visible(post):
-        redirect_target = await posts_service.resolve_slug_redirect(db, "post", slug)
+    if post is None:
         if redirect_target:
-            visible_target = await posts_service.get_post_by_slug(db, redirect_target)
-            if visible_target and posts_service.is_publicly_visible(visible_target):
-                raise HTTPException(
-                    status_code=404,
-                    detail="Post not found",
-                    headers={"X-Redirect-To": f"/posts/{redirect_target}"},
-                )
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found",
+                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+            )
         raise HTTPException(status_code=404, detail="Post not found")
     await posts_service.maybe_notify_due_scheduled_posts(db)
     response.headers["X-API-Version"] = "1"
