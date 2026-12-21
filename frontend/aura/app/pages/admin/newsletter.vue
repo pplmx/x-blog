@@ -21,7 +21,7 @@ import {
 	useAdminNewsletterSubscribers,
 } from "~~/api/admin/newsletter";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
@@ -71,17 +71,6 @@ function goToPage(page: number) {
 // race the readers page guards, on a destructive action).
 const busyIds = ref<Set<number>>(new Set());
 const actionError = ref<string | null>(null);
-
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "—";
-	const d = parseApiDate(value);
-	if (!d) return "—";
-	return d.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
-}
 
 // ---------------------------------------------------------------------------
 // Weekly digest overview + preview panel
@@ -246,7 +235,7 @@ async function removeSubscriber(id: number, email: string) {
 					<dd class="mt-0.5 text-lg font-semibold text-gray-900 dark:text-white">
 						{{
 							digestOverview.last_sent_at
-								? formatDate(digestOverview.last_sent_at)
+								? formatShortDate(digestOverview.last_sent_at, locale)
 								: t("admin.newsletter.digestPanel.neverSent")
 						}}
 					</dd>
@@ -422,7 +411,7 @@ async function removeSubscriber(id: number, email: string) {
 							</span>
 						</td>
 						<td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden sm:table-cell">
-							{{ formatDate(sub.created_at) }}
+							{{ formatShortDate(sub.created_at, locale) }}
 						</td>
 						<td class="px-4 py-3 text-right">
 							<button

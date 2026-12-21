@@ -17,7 +17,7 @@ import {
 	useAdminRedirects,
 } from "~~/api/admin/redirects";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
@@ -91,17 +91,6 @@ function kindLabel(kind: string): string {
 	const key = `admin.redirects.kinds.${kind}`;
 	const label = t(key);
 	return label === key ? kind : label;
-}
-
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "—";
-	const parsed = parseApiDate(value);
-	if (!parsed) return "—";
-	return parsed.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
 }
 
 const newRedirect = ref<AdminSlugRedirectCreate>({
@@ -480,7 +469,7 @@ async function handleDelete(row: AdminSlugRedirect) {
 									</label>
 								</td>
 								<td class="hidden md:table-cell px-4 py-2 text-gray-500 dark:text-gray-400">
-									{{ formatDate(row.created_at) }}
+									{{ formatShortDate(row.created_at, locale) }}
 								</td>
 								<td class="px-4 py-2 text-right whitespace-nowrap">
 									<button
@@ -543,7 +532,7 @@ async function handleDelete(row: AdminSlugRedirect) {
 									</span>
 								</td>
 								<td class="hidden md:table-cell px-4 py-3 text-gray-500 dark:text-gray-400">
-									{{ formatDate(row.created_at) }}
+									{{ formatShortDate(row.created_at, locale) }}
 								</td>
 								<td class="px-4 py-3 text-right whitespace-nowrap">
 									<button

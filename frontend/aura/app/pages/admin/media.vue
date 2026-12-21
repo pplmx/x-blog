@@ -15,25 +15,12 @@ import {
 } from "~~/api/admin/media";
 import type { MediaMetadata, UploadFileInfo } from "~~/api/contracts/media";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-
-// Compact date for the grid cell: honor the selected site
-// language, not the browser's — every other admin grid passes the app locale
-// (readers.vue/newsletter.vue pattern).
-function formatDate(value: string): string {
-	const d = parseApiDate(value);
-	if (!d) return "—";
-	return d.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
-}
 
 useHead({ title: computed(() => t("admin.media.seoTitle")) });
 
@@ -530,7 +517,7 @@ function goToPage(page: number) {
 						{{ t("admin.media.itemTotal", { size: formatSize(itemTotal(item)) }) }}
 					</div>
 					<div class="text-[11px] text-gray-500 dark:text-gray-400">
-						{{ t("admin.media.uploadedAt", { date: formatDate(item.uploaded_at) }) }}
+						{{ t("admin.media.uploadedAt", { date: formatShortDate(item.uploaded_at, locale) }) }}
 					</div>
 
 					<div class="mt-2 space-y-1.5">

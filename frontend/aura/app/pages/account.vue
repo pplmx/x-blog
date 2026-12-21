@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 
 /**
  * Reader account settings: edit the display name, switch
@@ -1222,17 +1222,6 @@ onMounted(() => {
 	bio.value = reader.value?.bio ?? bio.value;
 });
 
-function formatDate(dateStr: string | null | undefined): string {
-	if (!dateStr) return "—";
-	return (
-		parseApiDate(dateStr)?.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-			year: "numeric",
-			month: "short",
-			day: "numeric",
-		}) ?? "—"
-	);
-}
-
 function shortEndpoint(endpoint: string): string {
 	return endpoint.replace(/^https?:\/\//, "").replace(/\/wpush\/v2\/.*$/, "…");
 }
@@ -1951,7 +1940,7 @@ function shortEndpoint(endpoint: string): string {
 									{{ shortEndpoint(device.endpoint) }}
 								</p>
 								<p class="text-xs text-gray-500 dark:text-gray-400">
-									{{ formatDate(device.created_at) }}
+									{{ formatShortDate(device.created_at, locale) }}
 								</p>
 							</div>
 							<button

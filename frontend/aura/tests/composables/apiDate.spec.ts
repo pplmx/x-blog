@@ -10,7 +10,7 @@
  * pass through untouched.
  */
 import { describe, expect, it } from "vite-plus/test";
-import { parseApiDate, toIsoUtc } from "~~/composables/apiDate";
+import { formatShortDate, parseApiDate, toIsoUtc } from "~~/composables/apiDate";
 
 const NAIVE = "2026-08-31T13:52:19";
 
@@ -49,6 +49,15 @@ describe("parseApiDate", () => {
 		expect(parseApiDate(epoch)?.getTime()).toBe(epoch);
 		// A numeric timestamp that cannot be a real Date → null.
 		expect(parseApiDate(NaN)).toBeNull();
+	});
+});
+
+describe("formatShortDate", () => {
+	it("formats locale-aware compact dates and honors the fallback", () => {
+		expect(formatShortDate("2026-09-22T12:00:00Z", "en")).toBe("Sep 22, 2026");
+		expect(formatShortDate("2026-09-22T12:00:00Z", "zh")).toBe("2026年9月22日");
+		expect(formatShortDate(null, "en")).toBe("—");
+		expect(formatShortDate("not-a-date", "zh", "")).toBe("");
 	});
 });
 

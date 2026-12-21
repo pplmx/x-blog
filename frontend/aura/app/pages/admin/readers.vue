@@ -10,7 +10,7 @@
 import { activateReader, deactivateReader, useAdminReaders } from "~~/api/admin/readers";
 import type { AdminReader } from "~~/api/contracts/reader";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
@@ -53,17 +53,6 @@ function goToPage(page: number) {
 // that revokes the reader's JWTs, deep-dive finding).
 const busyIds = ref<Set<number>>(new Set());
 const actionError = ref<string | null>(null);
-
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "—";
-	const d = parseApiDate(value);
-	if (!d) return "—";
-	return d.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
-}
 
 async function toggleActive(reader: AdminReader) {
 	if (busyIds.value.has(reader.id)) return; // single-flight per row
@@ -168,10 +157,10 @@ async function toggleActive(reader: AdminReader) {
 							{{ reader.display_name || "—" }}
 						</td>
 						<td class="hidden sm:table-cell px-4 py-3 text-gray-500 dark:text-gray-400">
-							{{ formatDate(reader.created_at) }}
+							{{ formatShortDate(reader.created_at, locale) }}
 						</td>
 						<td class="hidden lg:table-cell px-4 py-3 text-gray-500 dark:text-gray-400">
-							{{ formatDate(reader.last_login_at) }}
+							{{ formatShortDate(reader.last_login_at, locale) }}
 						</td>
 						<td class="px-4 py-3 text-center text-gray-600 dark:text-gray-300">
 							{{ reader.comment_count }}

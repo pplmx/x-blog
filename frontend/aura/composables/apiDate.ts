@@ -43,6 +43,21 @@ export function formatPostDate(value: string | number | null | undefined, locale
 	);
 }
 
+/** Compact date display (`Sep 22, 2026` / `2026年9月22日`); empty/invalid values use the caller's fallback. */
+export function formatShortDate(
+	value: string | number | null | undefined,
+	locale: string,
+	fallback = "—",
+): string {
+	const parsed = parseApiDate(value);
+	if (!parsed) return fallback;
+	return parsed.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	});
+}
+
 /** Admin timestamp display; empty/invalid values render as an em dash. */
 export function formatDateTime(
 	value: string | number | null | undefined,

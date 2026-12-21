@@ -197,8 +197,8 @@
 								:href="`#comment-${comment.id}`"
 								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
 								:title="t('components.commentList.permalink')"
-								:aria-label="`${formatDate(comment.created_at)} — ${t('components.commentList.permalink')}`"
-								>{{ formatDate(comment.created_at) }}</a
+								:aria-label="`${formatShortDate(comment.created_at, locale, '')} — ${t('components.commentList.permalink')}`"
+								>{{ formatShortDate(comment.created_at, locale, "") }}</a
 							>
 						</div>
 						<!-- Comment markdown rendering: sanitized via the same
@@ -418,8 +418,8 @@
 								:href="`#comment-${reply.id}`"
 								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
 								:title="t('components.commentList.permalink')"
-								:aria-label="`${formatDate(reply.created_at)} — ${t('components.commentList.permalink')}`"
-								>{{ formatDate(reply.created_at) }}</a
+								:aria-label="`${formatShortDate(reply.created_at, locale, '')} — ${t('components.commentList.permalink')}`"
+								>{{ formatShortDate(reply.created_at, locale, "") }}</a
 							>
 						</div>
 						<div
@@ -612,7 +612,7 @@ import {
 	useComments,
 } from "~~/api/public/comments";
 import { deleteMyComment, updateMyComment } from "~~/api/reader/comments";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
 import { commentMarkdownToHtml, loadPurify, sanitizeUrl } from "~~/composables/useMarkdown";
@@ -1340,19 +1340,6 @@ async function loadPage(page: number | "…") {
 	if (!confirmDiscardUnsaved()) return;
 	currentPage.value = page;
 	await refreshList();
-}
-
-function formatDate(dateStr: string): string {
-	// Naive-UTC wire values parse as UTC (parseApiDate appends "Z"); the raw
-	// `new Date(dateStr)` form treated them as local wall-clock and showed the
-	// wrong day to readers east/west of UTC (deep-dive finding).
-	return (
-		parseApiDate(dateStr)?.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-			year: "numeric",
-			month: "short",
-			day: "numeric",
-		}) ?? ""
-	);
 }
 
 // Expose the imperative refetch so a sibling comment form (post page) can

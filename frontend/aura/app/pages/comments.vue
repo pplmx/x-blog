@@ -14,7 +14,7 @@ import type {
 	MyCommentStatusFilter,
 } from "~~/api/reader/comments";
 import { deleteMyComment, getMyComments } from "~~/api/reader/comments";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
@@ -195,16 +195,6 @@ const statusClasses: Record<MyComment["status"], string> = {
 	pending: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
 	rejected: "bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400",
 };
-
-function formatDate(dateStr: string): string {
-	return (
-		parseApiDate(dateStr)?.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-			year: "numeric",
-			month: "short",
-			day: "numeric",
-		}) ?? ""
-	);
-}
 </script>
 
 <template>
@@ -387,7 +377,7 @@ function formatDate(dateStr: string): string {
 						{{ t(`myComments.status.${comment.status}`) }}
 					</span>
 					<span class="text-xs text-gray-500 dark:text-gray-400">{{
-						formatDate(comment.created_at)
+						formatShortDate(comment.created_at, locale, "")
 					}}</span>
 				</div>
 

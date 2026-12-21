@@ -9,7 +9,7 @@ import {
 } from "~~/api/admin/posts";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatShortDate, parseApiDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
 definePageMeta({ layout: "admin" });
@@ -276,13 +276,7 @@ function displayDate(post: AdminPost): string {
 			: (post.updated_at ?? post.created_at);
 	// Compact "short month" form — same as the sibling admin tables
 	// (newsletter/readers/comments), not the ambiguous bare 9/22/2026 default.
-	return (
-		parseApiDate(target)?.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-			year: "numeric",
-			month: "short",
-			day: "numeric",
-		}) ?? ""
-	);
+	return formatShortDate(target, locale.value, "");
 }
 </script>
 
