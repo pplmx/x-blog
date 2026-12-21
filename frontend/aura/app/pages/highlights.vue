@@ -1,10 +1,8 @@
 <script setup lang="ts">
-// /highlights — the signed-in reader's saved passages. Cloud-only: guests are redirected to /login with a return path,
-// like the likes page. Each row links back to its post and exposes inline
-// note editing + delete. Paginated like the follows/liked feed: the page comes
-// from ?page= so it is deep-linkable, and the list is windowed+ellipsis aware
-// (a reader with >100 highlights is otherwise stranded on the first page).
-import { computed, onMounted, ref, watch } from "vue";
+// /highlights — the signed-in reader's saved passages. Cloud-only: guests and
+// stale sessions are redirected to /login with a return path via the shared
+// reader paged list, like the follows/liked feeds.
+import { ref } from "vue";
 
 import {
 	deleteReaderHighlight,
@@ -12,17 +10,12 @@ import {
 	updateReaderHighlightNote,
 	type ReaderHighlight,
 } from "~~/api/reader/highlights";
-import type { PaginationInfo } from "~~/api/contracts/shared";
-import { parseApiDate } from "~~/composables/apiDate";
-import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
-import { scrollToPageTop } from "~~/composables/scrollToTop";
-import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { formatShortDate } from "~~/composables/apiDate";
+import { useReaderPagedList } from "~~/composables/useReaderPagedList";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
-const router = useRouter();
-const loginTarget = { path: "/login", query: { redirect: "/highlights" } } as const;
-const { isAuthenticated } = useReaderAuth();
+const actionError = ref("");
 
 useSeo(() => ({
 	title: t("highlights.seoTitle"),
@@ -32,62 +25,39 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-// Page from the query string (deep-linkable); malformed/too-low values resolve
-// to page 1 instead of a guaranteed 422 loop.
-const page = useRoutePage();
+const {
+	page,
+	items,
+	pending,
+	loadFailed,
+	pagination,
+	paginationTokens,
+	pageAnnouncement,
+	load,
+	retry,
+	goToPage,
+	handleStaleSession,
+} = useReaderPagedList<ReaderHighlight>({
+	path: "/highlights",
+	onLoadStart: () => {
+		actionError.value = "";
+	},
+	fetchPage: async (pg) => {
+		const data = await getReaderHighlights(pg, 50);
+		return {
+			items: data.items,
+			pagination: {
+				total: data.total,
+				page: data.page ?? pg,
+				limit: data.limit ?? 50,
+				total_pages: data.total_pages ?? 0,
+			},
+		};
+	},
+});
 
-const items = ref<ReaderHighlight[]>([]);
-const loading = ref(true);
-const error = ref("");
-const pagination = ref<PaginationInfo | null>(null);
 const editingId = ref<number | null>(null);
 const editNote = ref("");
-// Monotonic request sequence so a slow earlier page response can never
-// overwrite a newer one (follows/liked parity).
-let loadSeq = 0;
-
-// Windowed, ellipsis-aware pagination buttons (home/search/follows pattern).
-const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
-
-// Clamp a stale deep link (?page=99 after highlights changed) back to the last
-// real page instead of rendering a false empty state (follows/liked parity).
-usePageClamp(
-	() => pagination.value,
-	page,
-	(last) => ({ page: String(last) }),
-);
-
-async function load() {
-	if (!isAuthenticated.value) return;
-	const seq = ++loadSeq;
-	loading.value = true;
-	error.value = "";
-	try {
-		const data = await getReaderHighlights(page.value, 50);
-		if (seq !== loadSeq) return; // a newer request wins
-		items.value = data.items;
-		pagination.value = {
-			total: data.total,
-			page: data.page ?? page.value,
-			limit: data.limit ?? 50,
-			total_pages: data.total_pages ?? 0,
-		};
-	} catch {
-		if (seq !== loadSeq) return;
-		error.value = "loadFailed";
-	} finally {
-		if (seq === loadSeq) loading.value = false;
-	}
-}
-
-function goToPage(pg: number | string) {
-	void navigateTo({ query: { page: pg === 1 ? undefined : String(pg) } });
-	scrollToPageTop();
-}
-
-function retry() {
-	void load();
-}
 
 function startEdit(hl: ReaderHighlight) {
 	editingId.value = hl.id;
@@ -95,19 +65,20 @@ function startEdit(hl: ReaderHighlight) {
 }
 
 async function saveNote(hl: ReaderHighlight) {
-	error.value = "";
+	actionError.value = "";
 	try {
 		const updated = await updateReaderHighlightNote(hl.id, editNote.value.trim());
 		Object.assign(hl, updated);
-	} catch {
-		error.value = "saveFailed";
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
+		actionError.value = "saveFailed";
 	}
 	editingId.value = null;
 }
 
 async function remove(hl: ReaderHighlight) {
 	if (!confirm(t("highlights.deleteConfirm"))) return;
-	error.value = "";
+	actionError.value = "";
 	try {
 		await deleteReaderHighlight(hl.id);
 		// Optimistic removal for instant feedback...
@@ -122,42 +93,11 @@ async function remove(hl: ReaderHighlight) {
 			return;
 		}
 		void load();
-	} catch {
-		error.value = "deleteFailed";
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
+		actionError.value = "deleteFailed";
 	}
 }
-
-function formatDate(value: string | null | undefined): string {
-	const d = parseApiDate(value);
-	if (!d) return "";
-	return d.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
-}
-
-onMounted(() => {
-	if (!isAuthenticated.value) {
-		void router.replace(loginTarget);
-		return;
-	}
-	void load();
-});
-
-watch(page, () => {
-	if (isAuthenticated.value) void load();
-});
-
-watch(isAuthenticated, (authed) => {
-	if (authed) {
-		void load();
-	} else {
-		items.value = [];
-		pagination.value = null;
-		void router.replace(loginTarget);
-	}
-});
 </script>
 
 <template>
@@ -171,13 +111,13 @@ watch(isAuthenticated, (authed) => {
 
 		<!-- Transient save/delete errors go here; load failures have their own
 		     retry block below so the message isn't shown twice. -->
-		<p v-if="error && error !== 'loadFailed'" role="alert" class="mb-4 text-sm text-red-500">
-			{{ t(`highlights.${error}`) }}
+		<p v-if="actionError" role="alert" class="mb-4 text-sm text-red-500">
+			{{ t(`highlights.${actionError}`) }}
 		</p>
 
-		<div v-if="loading" class="text-center py-12 text-gray-400">{{ t("highlights.loading") }}</div>
+		<div v-if="pending" class="text-center py-12 text-gray-400">{{ t("highlights.loading") }}</div>
 
-		<div v-else-if="error === 'loadFailed'" class="text-center py-16">
+		<div v-else-if="loadFailed" class="text-center py-16">
 			<p class="text-gray-500" role="alert">{{ t("highlights.loadFailed") }}</p>
 			<button
 				type="button"
@@ -219,7 +159,9 @@ watch(isAuthenticated, (authed) => {
 							>
 								{{ hl.text }}
 							</p>
-							<p class="mt-2 text-xs text-gray-400">{{ formatDate(hl.created_at) }}</p>
+							<p class="mt-2 text-xs text-gray-400">
+								{{ formatShortDate(hl.created_at, locale, "") }}
+							</p>
 						</div>
 						<button
 							type="button"

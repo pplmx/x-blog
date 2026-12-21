@@ -15,14 +15,15 @@ import { computed, ref } from "vue";
 import HighlightsPage from "~/pages/highlights.vue";
 
 const mockReplace = vi.fn();
+const mockLogout = vi.fn();
 let mockRouteQuery: Record<string, string> = {};
 
 const mockAuth = ref({ isAuthenticated: true });
 vi.mock("../../composables/useReaderAuth", () => ({
 	useReaderAuth: () => ({
 		isAuthenticated: computed(() => mockAuth.value.isAuthenticated),
-		logout: vi.fn(),
-		isStaleSession: () => false,
+		logout: mockLogout,
+		isStaleSession: (cause: unknown) => (cause as { stale?: boolean } | undefined)?.stale === true,
 	}),
 }));
 
@@ -76,6 +77,7 @@ beforeEach(() => {
 	mockDeleteHighlight.mockClear();
 	mockDeleteHighlight.mockResolvedValue(null);
 	mockReplace.mockClear();
+	mockLogout.mockClear();
 	vi.stubGlobal("useRoute", () => ({ path: "/highlights", query: mockRouteQuery }));
 	vi.stubGlobal("navigateTo", vi.fn());
 	vi.stubGlobal("useRouter", () => ({ replace: mockReplace }));
@@ -148,6 +150,17 @@ describe("Highlights page", () => {
 		expect(page2?.attributes("aria-current")).toBe("page");
 		expect(page1?.attributes("aria-current")).toBeUndefined();
 		expect(page1?.attributes("disabled")).toBeUndefined();
+	});
+
+	it("drops a stale session to /login instead of a misleading failure block", async () => {
+		listReject = { stale: true };
+		const wrapper = await mountPage();
+		expect(mockLogout).toHaveBeenCalledTimes(1);
+		expect(mockReplace).toHaveBeenCalledWith({
+			path: "/login",
+			query: { redirect: "/highlights" },
+		});
+		expect(wrapper.text()).not.toContain("highlights.loadFailed");
 	});
 
 	it("surfaces a load failure with a retry instead of the empty state", async () => {

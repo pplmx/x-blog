@@ -8,7 +8,7 @@
  * /login (the inbox is auth-scoped). Unlike the fire-and-forget browser push,
  * these rows persist server-side so a reader can review activity they missed.
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import {
 	deleteReaderNotification,
 	getReaderNotificationPrefs,
@@ -21,18 +21,10 @@ import {
 } from "~~/api/reader/notifications";
 import { parseApiDate } from "~~/composables/apiDate";
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
-import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useReaderAuthPage } from "~~/composables/useReaderAuthPage";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
-const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
-const router = useRouter();
-
-// Guests and stale sessions land on /login with the return path back to this
-// page: sign in once and come straight back to the inbox instead of
-// dumping onto the default /bookmarks landing (comments/account parity — the
-// login page only honors same-origin relative redirect values).
-const loginTarget = { path: "/login", query: { redirect: "/notifications" } } as const;
 
 // The nav badge and this inbox share one count: every
 // read/mark-all action re-fetches the shared count from the server (not a
@@ -87,6 +79,28 @@ const prefsError = ref(false);
 const prefsLoading = ref(false);
 const prefsSaving = ref<keyof ReaderNotificationPrefs | null>(null);
 
+// Guests and stale sessions land on /login with the return path back to this
+// page (the shared reader auth gate owns the redirect); signing out clears the
+// private inbox state before leaving the page.
+const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notifications", {
+	onReady: () => {
+		void load();
+		void loadPrefs();
+	},
+	onSignedOut: () => {
+		items.value = [];
+		unread.value = 0;
+		page.value = 1;
+		totalPages.value = 1;
+		loading.value = false;
+		loadingMore.value = false;
+		error.value = false;
+		loadMoreError.value = false;
+		prefs.value = null;
+		prefsError.value = false;
+	},
+});
+
 async function load() {
 	if (!isAuthenticated.value) return;
 	loading.value = true;
@@ -103,11 +117,7 @@ async function load() {
 		// expired/invalid, not a transient outage. Drop the stale session and
 		// send the reader back to sign-in (same route as the guest redirect)
 		// instead of surfacing a misleading network error.
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
+		if (handleStaleSession(cause)) return;
 		error.value = true;
 	} finally {
 		loading.value = false;
@@ -142,11 +152,7 @@ async function loadMore() {
 		totalPages.value = data.total_pages || totalPages.value;
 		void refreshBadge();
 	} catch (cause) {
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
+		if (handleStaleSession(cause)) return;
 		loadMoreError.value = true;
 	} finally {
 		loadingMore.value = false;
@@ -160,11 +166,7 @@ async function loadPrefs() {
 		prefs.value = await getReaderNotificationPrefs();
 		prefsError.value = false;
 	} catch (cause) {
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
+		if (handleStaleSession(cause)) return;
 		// Non-fatal: the inbox still renders; the card just shows its error hint.
 		prefsError.value = true;
 	} finally {
@@ -178,11 +180,7 @@ async function savePref(kind: keyof ReaderNotificationPrefs, enabled: boolean) {
 		prefs.value = await updateReaderNotificationPref(kind, enabled);
 		prefsError.value = false;
 	} catch (cause) {
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
+		if (handleStaleSession(cause)) return;
 		// Roll the toggle back to the server-confirmed state and surface the hint.
 		prefsError.value = true;
 		if (prefs.value) prefs.value[kind] = !enabled;
@@ -276,35 +274,6 @@ const prefRows = computed(() => {
 	return rows;
 });
 
-onMounted(() => {
-	if (!isAuthenticated.value) {
-		void router.replace(loginTarget);
-		return;
-	}
-	void load();
-	void loadPrefs();
-});
-
-// The inbox is auth-scoped: when the reader signs out in the header while on
-// this page, clear the shown state and send them to the same /login the guest
-// guard and stale-session path use — otherwise the private inbox (rows, unread
-// badges) stayed visible under a now-dead session and every interaction 401'd
-// with a misleading "network error" (deep-dive finding).
-watch(isAuthenticated, (authed) => {
-	if (authed) return;
-	items.value = [];
-	unread.value = 0;
-	page.value = 1;
-	totalPages.value = 1;
-	loading.value = false;
-	loadingMore.value = false;
-	error.value = false;
-	loadMoreError.value = false;
-	prefs.value = null;
-	prefsError.value = false;
-	void router.replace(loginTarget);
-});
-
 // In-flight + failure state for the mark-read actions so the buttons disable
 // while running and surface a failure instead of failing silently.
 // The failed action's target is tracked separately from the generic flag so
@@ -329,7 +298,8 @@ async function markRead(item: ReaderNotification) {
 		if (unread.value > 0) unread.value -= 1;
 		noteUnreadChanged();
 		void refreshBadge();
-	} catch {
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
 		markActionFailed.value = true;
 		markFailedTarget.value = item.id;
 	} finally {
@@ -352,7 +322,8 @@ async function markAllRead() {
 		items.value.forEach((i) => {
 			i.read = true;
 		});
-	} catch {
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
 		markActionFailed.value = true;
 		markFailedTarget.value = "all";
 	} finally {
@@ -398,7 +369,8 @@ async function deleteRow(item: ReaderNotification) {
 		noteUnreadChanged();
 		items.value = items.value.filter((i) => i.id !== item.id);
 		void refreshBadge();
-	} catch {
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
 		deleteFailed.value = true;
 		deleteFailedId.value = item.id;
 	} finally {

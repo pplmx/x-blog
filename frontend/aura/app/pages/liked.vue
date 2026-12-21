@@ -4,31 +4,20 @@
  *
  * The "posts I appreciated" surface that joins bookmarks (saved to read) and
  * history (read): every post the signed-in reader liked, newest-like-first,
- * paginated. Likes are durable cloud rows, so a like made on one device shows
- * here on the next — and unlike here removes it (decrementing the count).
- * Auth-scoped like the follows feed: guests are redirected to /login, and a
- * stale session drops back to the same sign-in route.
+ * paginated. The shared paged list owns the auth gate, deep-linkable
+ * pagination, stale-response guard and out-of-range clamp; this page adds the
+ * recall search and in-place unlike.
  */
-import { computed, onMounted, watch } from "vue";
-import type { PaginationInfo, PostList } from "~~/api/contracts/shared";
+import { computed, ref } from "vue";
+import type { PostList } from "~~/api/contracts/shared";
 import { getReaderLikes } from "~~/api/reader/likes";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
-import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useLikeSync } from "~~/composables/useLikeSync";
-import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
-import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useReaderPagedList } from "~~/composables/useReaderPagedList";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
-const router = useRouter();
-const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
 const { likeSyncIssue, clearLikeSyncIssue, mergeLocalToCloud, unlike } = useLikeSync();
-
-// Guests and stale sessions land on /login with the return path back to this
-// page: sign in once and come straight back to the likes instead of
-// dumping onto the default /bookmarks landing (comments/account parity — the
-// login page only honors same-origin relative redirect values).
-const loginTarget = { path: "/login", query: { redirect: "/liked" } } as const;
 
 useSeo(() => ({
 	title: t("liked.seoTitle"),
@@ -38,28 +27,40 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-// Page comes from the query string so pagination is deep-linkable; invalid
-// values resolve to page 1 (the backend rejects PageInt < 1 with 422).
-const page = useRoutePage();
-
-const items = ref<PostList[]>([]);
-const pending = ref(true);
-const loadFailed = ref(false);
-const pagination = ref<PaginationInfo | null>(null);
-// Monotonic request sequence (see load() — the stale-response guard).
-let loadSeq = 0;
-
-// Recall search over the reader's liked posts: the last
-// reader-owned surface without keyword search — bookmarks, history
-// and my-comments all let a reader find a specific item.
-// Server-side `q` (title/excerpt) is debounced like history's recall-search so
-// fast typing doesn't fire a request per keystroke.
+// Recall search over the reader's liked posts: server-side `q` (title/excerpt)
+// is debounced like history's recall-search so fast typing doesn't fire a
+// request per keystroke.
 const searchQuery = ref("");
 const searching = computed(() => searchQuery.value.trim() !== "");
+
+const {
+	page,
+	items,
+	pending,
+	loadFailed,
+	pagination,
+	paginationTokens,
+	pageAnnouncement,
+	load,
+	retry,
+	goToPage,
+	loginTarget,
+	handleStaleSession,
+} = useReaderPagedList<PostList>({
+	path: "/liked",
+	fetchPage: (pg) => getReaderLikes(pg, 12, searchQuery.value),
+	// Reconcile device-local likes up ONCE (a reader who liked while offline or
+	// pre-cloud sees them here) and adopt the merged server set. Deliberately
+	// NOT inside load(): pagination turns re-fetch a page of the server list,
+	// and a push-all/pull-all merge on every turn would hammer the write budget
+	// and stall paging on large liked sets (bookmarks merges once on mount).
+	beforeFirstLoad: mergeLocalToCloud,
+});
+
 async function applySearch() {
 	// A new term restarts from page 1 — a search from a deep page would
 	// overshoot the (smaller) filtered total. The page lives in the URL, so a
-	// term change drops back there and the watch([page]) picks up the reload.
+	// term change drops back there and the page watch picks up the reload.
 	if (page.value !== 1) {
 		void navigateTo({ query: { page: undefined } }, { replace: true });
 		return;
@@ -76,90 +77,8 @@ function clearSearch() {
 	void applySearch();
 }
 
-const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
-
-// Stale deep-link clamp (home/search/archive pattern).
-usePageClamp(
-	() => pagination.value,
-	page,
-	(last) => ({ page: String(last) }),
-);
-
-async function load() {
-	if (!isAuthenticated.value) return;
-	// Monotonic request sequence so a slow earlier response (page / search) can
-	// never overwrite a newer one — the same race every sibling filter/search
-	// page already guards (liked.vue/follows.vue were the holdouts). Without it,
-	// two quick search edits could land out of order and show stale results
-	// under the newer term (deep-dive finding).
-	const seq = ++loadSeq;
-	pending.value = true;
-	loadFailed.value = false;
-	try {
-		const res = await getReaderLikes(page.value, 12, searchQuery.value);
-		if (seq !== loadSeq) return; // a newer request wins
-		items.value = res?.items ?? [];
-		pagination.value = res?.pagination ?? null;
-		const p = res?.pagination;
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) {
-			pending.value = false;
-		} else {
-			const last = p.total_pages ?? 1;
-			pending.value = requested > last && last >= 1;
-		}
-	} catch (cause) {
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
-		if (seq !== loadSeq) return;
-		items.value = [];
-		pagination.value = null;
-		loadFailed.value = true;
-		pending.value = false;
-	}
-}
-
-watch([page], () => {
-	if (isAuthenticated.value) void load();
-});
-
-onMounted(async () => {
-	if (!isAuthenticated.value) {
-		void router.replace(loginTarget);
-		return;
-	}
-	// Reconcile device-local likes up ONCE (a reader who liked while offline or
-	// pre-cloud sees them here) and adopt the merged server set. Deliberately
-	// NOT inside load(): pagination turns re-fetch a page of the server list,
-	// and a push-all/pull-all merge on every turn would hammer the write budget
-	// and stall paging on large liked sets (bookmarks merges once on mount).
-	await mergeLocalToCloud();
-	void load();
-});
-
-watch(isAuthenticated, (authed) => {
-	if (authed) return;
-	items.value = [];
-	pagination.value = null;
-	pending.value = false;
-	loadFailed.value = false;
-	void router.replace(loginTarget);
-});
-
-function goToPage(pg: number | string) {
-	void navigateTo({ query: { page: pg === 1 ? undefined : String(pg) } });
-	scrollToPageTop();
-}
-
-function retry() {
-	void load();
-}
-
-// Per-card unlike: the page is the "posts I appreciated"
-// list, so taking a like back should happen in place, not by visiting the post.
+// Per-card unlike: the page is the "posts I appreciated" list, so taking a
+// like back should happen in place, not by visiting the post.
 // useLikeSync.unlike() clears the local marker + persists + mirrors the DELETE
 // (idempotent 204, decrements the public counter); offline-safe (the next
 // merge re-conciliates). Single-flight per post like bookmarks' remove.
@@ -175,11 +94,7 @@ async function handleUnlike(post: PostList) {
 	try {
 		persisted = await unlike(post.id);
 	} catch (cause) {
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
+		if (handleStaleSession(cause)) return;
 		unlikeFailed.value = true;
 		unlikingIds.value.delete(post.id);
 		return;

@@ -4,28 +4,16 @@
  *
  * The home page caps "Latest from your follows" at 12 posts with no way to
  * browse the rest; this page is the full, paginated feed of every new post
- * from the reader's followed categories + series + tags. Auth-scoped like the
- * notifications inbox: guests are redirected to /login, and a stale session
- * drops back to the same sign-in route instead of showing a broken private
- * list.
+ * from the reader's followed categories + series + tags. The shared paged
+ * list owns the auth gate, deep-linkable pagination, stale-response guard
+ * and out-of-range clamp.
  */
-import { computed, onMounted, watch } from "vue";
-import type { PaginationInfo, PostList } from "~~/api/contracts/shared";
+import type { PostList } from "~~/api/contracts/shared";
 import { getReaderFollowsFeed } from "~~/api/reader/follows";
-import { scrollToPageTop } from "~~/composables/scrollToTop";
-import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
-import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useReaderPagedList } from "~~/composables/useReaderPagedList";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
-const router = useRouter();
-const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
-
-// Guests and stale sessions land on /login with the return path back to this
-// page: sign in once and come straight back to the feed instead of
-// dumping onto the default /bookmarks landing (comments/account parity — the
-// login page only honors same-origin relative redirect values).
-const loginTarget = { path: "/login", query: { redirect: "/follows" } } as const;
 
 useSeo(() => ({
 	title: t("follows.seoTitle"),
@@ -35,112 +23,20 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-// Page comes from the query string so pagination is deep-linkable and
-// shareable; `navigateTo` with a `?page=` query drives the refetch below.
-const page = useRoutePage();
-
-const items = ref<PostList[]>([]);
-const pending = ref(true);
-const loadFailed = ref(false);
-const pagination = ref<PaginationInfo | null>(null);
-// Monotonic request sequence (see load() — the stale-response guard).
-let loadSeq = 0;
-
-// Windowed, ellipsis-aware pagination buttons (same pattern as home/search/
-// archive): a reader following a lot can't get a button per page.
-const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
-
-// The feed is auth-scoped: a stale page deep link (e.g. /follows?page=999
-// after follows changed) would otherwise render the empty state while earlier
-// pages still hold content — clamp back to the last real page once known.
-usePageClamp(
-	() => pagination.value,
+const {
 	page,
-	(last) => ({ page: String(last) }),
-);
-
-async function load() {
-	if (!isAuthenticated.value) return;
-	// Monotonic request sequence so a slow earlier response (page / any future
-	// filter) can never overwrite a newer one — the same race every sibling
-	// filter/search page already guards (liked.vue/follows.vue were the
-	// holdouts; deep-dive finding).
-	const seq = ++loadSeq;
-	pending.value = true;
-	loadFailed.value = false;
-	try {
-		const res = await getReaderFollowsFeed(12, page.value);
-		if (seq !== loadSeq) return; // a newer request wins
-		items.value = res?.items ?? [];
-		pagination.value = res?.pagination ?? null;
-		// Keep the skeleton up while an out-of-range page is being clamped:
-		// the first (empty) response here lands BEFORE the clamp watch
-		// redirects, so clearing pending in a finally would flash the empty
-		// state at a reader who is following things (review finding).
-		// The clamp's follow-up navigation re-runs load() with pending true,
-		// which settles on the last real page.
-		const p = res?.pagination;
-		const requested = page.value;
-		if (!p || Number.isNaN(requested) || requested < 2) {
-			pending.value = false;
-		} else {
-			const last = p.total_pages ?? 1;
-			// Stay pending while an out-of-range request is about to be clamped
-			// (the clamp refetch re-enters load() and settles); settle normally
-			// when already in range.
-			pending.value = requested > last && last >= 1;
-		}
-	} catch (cause) {
-		// A stale session is not a transient outage: drop the dead token and
-		// send the reader back to sign-in (notifications-page parity) instead of
-		// showing a misleading "couldn't load" block under a dead privacy scope.
-		if (isStaleSession(cause)) {
-			logout();
-			void router.replace(loginTarget);
-			return;
-		}
-		if (seq !== loadSeq) return; // a newer request wins
-		items.value = [];
-		pagination.value = null;
-		loadFailed.value = true;
-		pending.value = false;
-	}
-}
-
-// Refetch when the reader turns the page (query change), so pagination works
-// as an in-app SPA navigation without a full reload.
-watch([page], () => {
-	if (isAuthenticated.value) void load();
+	items,
+	pending,
+	loadFailed,
+	pagination,
+	paginationTokens,
+	pageAnnouncement,
+	retry,
+	goToPage,
+} = useReaderPagedList<PostList>({
+	path: "/follows",
+	fetchPage: (pg) => getReaderFollowsFeed(12, pg),
 });
-
-onMounted(() => {
-	if (!isAuthenticated.value) {
-		void router.replace(loginTarget);
-		return;
-	}
-	void load();
-});
-
-// The feed is auth-scoped: when the reader signs out in the header while on
-// this page, clear the shown state and send them to the same /login the guest
-// guard and stale-session path use (notifications-page parity).
-watch(isAuthenticated, (authed) => {
-	if (authed) return;
-	items.value = [];
-	pagination.value = null;
-	pending.value = false;
-	loadFailed.value = false;
-	void router.replace(loginTarget);
-});
-
-function goToPage(pg: number | string) {
-	void navigateTo({ query: { page: pg === 1 ? undefined : String(pg) } });
-	scrollToPageTop();
-}
-
-function retry() {
-	void load();
-}
 </script>
 
 <template>
