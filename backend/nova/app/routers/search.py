@@ -17,6 +17,7 @@ from app.core.database import AsyncSessionLocal, get_db
 from app.core.pagination import pagination_dict
 from app.infra import shared_cache
 from app.middleware import get_logger
+from app.services import posts as posts_service
 from app.services import search as search_service
 from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
 
@@ -25,7 +26,6 @@ from ..content.suggest import SUGGEST_LIMIT, suggest_terms
 from ..core.dates import inclusive_end_of_day, parse_bound
 from ..infra.limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
-from ..repositories._base import _populate_post_metrics
 from ..schemas import CommentPostBrief, CommentPublic, IdInt, NonNulStr, PageInt, PaginationMeta, PostList
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -696,7 +696,7 @@ async def _build_search_response(
     snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
 
     items = []
-    await _populate_post_metrics(db, posts)
+    await posts_service.populate_post_metrics(db, posts)
     for p in posts:
         if use_headline:
             snippet = snippets.get(p.id)

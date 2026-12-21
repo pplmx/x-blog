@@ -5,6 +5,9 @@ Posts service: post read/write/list/detail orchestration (archive, related, subs
 from __future__ import annotations
 
 from app.repositories._base import (
+    _populate_post_metrics as populate_post_metrics,
+)
+from app.repositories._base import (
     is_publicly_visible,
     post_status,
 )
@@ -60,6 +63,7 @@ __all__ = [
     "increment_views",
     "is_publicly_visible",
     "maybe_notify_due_scheduled_posts",
+    "populate_post_metrics",
     "post_exists",
     "post_status",
     "remove_comment_subscription",

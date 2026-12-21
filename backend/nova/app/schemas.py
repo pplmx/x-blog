@@ -1386,6 +1386,53 @@ class Comment(CommentBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ReaderProfile(BaseModel):
+    """Public reader profile (never includes the password hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    display_name: str | None = None
+    # Short "about me": reader-written plain text shown on their public
+    # profile page; None until they write one.
+    bio: str | None = None
+    avatar_url: str | None = None
+    # Opt-in publishing of the public "Liked posts" profile tab — false by
+    # default; a reader who likes being private stays so.
+    public_likes: bool = False
+    # Opt-in publishing of the public "Saved posts" profile tab — false by default, same privacy stance as public_likes.
+    public_bookmarks: bool = False
+    # Reader-owned 2FA flag: whether login demands a TOTP
+    # second step. Exposed on the authenticated /me envelope only (the public
+    # profile never carries it) so /account can render the state; the TOTP
+    # secret itself is never serialized anywhere.
+    two_factor_enabled: bool = False
+    created_at: datetime | None = None
+
+
+class ReaderLoginResponse(BaseModel):
+    """Reader login result.
+
+    The happy path carries ``access_token`` + ``reader``. When the reader has
+    TOTP 2FA enabled login carries NEITHER — only
+    ``two_factor_required`` and the short-lived single-purpose ``mfa_token``
+    that unlocks POST /login/2fa, where the code is exchanged for the real
+    session. The extra optional fields are additive, so existing clients keep
+    working unchanged on the single-step path.
+    """
+
+    access_token: str | None = None
+    token_type: str | None = None
+    reader: ReaderProfile | None = None
+    two_factor_required: bool = False
+    mfa_token: str | None = None
+    # Which second-factor methods the reader can complete after the password
+    # step. Additive fields; older clients ignore them.
+    totp_available: bool = False
+    passkey_available: bool = False
+
+
 class CommentReaderProfile(BaseModel):
     """Public reader identity attached to an attributed comment.
 

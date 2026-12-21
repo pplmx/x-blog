@@ -12,10 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, models
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_AUTH, limiter
-from app.repositories._base import utc_now_naive
-from app.routers.reader import ReaderLoginResponse, ReaderProfile
-from app.schemas import IdInt, NonNulStr
+from app.schemas import IdInt, NonNulStr, ReaderLoginResponse, ReaderProfile
 from app.services import passkeys as passkey_service
+from app.services import reader as reader_service
 from app.services.passkeys import PasskeyError
 
 router = APIRouter(prefix="/api/reader", tags=["reader-passkeys"])
@@ -212,7 +211,7 @@ async def reader_login_passkey_passwordless_verify(
                 detail=exc.message,
             ) from exc
         raise _invalid_passkey_login() from exc
-    reader.last_login_at = utc_now_naive()
+    reader.last_login_at = reader_service.utc_now_naive()
     await db.commit()
     access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
     return {
@@ -261,7 +260,7 @@ async def reader_login_passkey_verify(
         )
     except PasskeyError as exc:
         raise _invalid_second_factor() from exc
-    reader.last_login_at = utc_now_naive()
+    reader.last_login_at = reader_service.utc_now_naive()
     await db.commit()
     access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
     return {
