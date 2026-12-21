@@ -29,6 +29,12 @@ class ReadyResponse(BaseModel):
     checks: dict[str, str]
 
 
+class LivenessResponse(BaseModel):
+    """Liveness check response model."""
+
+    status: str
+
+
 class CacheStatsResponse(BaseModel):
     """Cache statistics response model."""
 
@@ -81,13 +87,14 @@ async def readiness_check(
 
 @router.get(
     "/health/live",
+    response_model=LivenessResponse,
     status_code=status.HTTP_200_OK,
     summary="Liveness Check",
     description="Checks if the service process is alive.",
 )
-async def liveness_check() -> dict[str, str]:
+async def liveness_check() -> LivenessResponse:
     """Liveness check - returns 200 if the process is alive."""
-    return {"status": "alive"}
+    return LivenessResponse(status="alive")
 
 
 @router.get(

@@ -5229,6 +5229,24 @@
         "title": "GuestCommentManageResponse",
         "type": "object"
       },
+      "GuestThreadConfirmResponse": {
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "digest_weekly": {
+            "title": "Digest Weekly",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmed",
+          "digest_weekly"
+        ],
+        "title": "GuestThreadConfirmResponse",
+        "type": "object"
+      },
       "GuestThreadDigestBody": {
         "properties": {
           "digest_weekly": {
@@ -5246,6 +5264,24 @@
           "digest_weekly"
         ],
         "title": "GuestThreadDigestBody",
+        "type": "object"
+      },
+      "GuestThreadDigestResponse": {
+        "properties": {
+          "digest_weekly": {
+            "title": "Digest Weekly",
+            "type": "boolean"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "digest_weekly",
+          "updated"
+        ],
+        "title": "GuestThreadDigestResponse",
         "type": "object"
       },
       "GuestThreadSubscribeBody": {
@@ -5268,6 +5304,24 @@
         "title": "GuestThreadSubscribeBody",
         "type": "object"
       },
+      "GuestThreadSubscribeResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "subscribed": {
+            "title": "Subscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "subscribed",
+          "message"
+        ],
+        "title": "GuestThreadSubscribeResponse",
+        "type": "object"
+      },
       "GuestThreadTokenBody": {
         "properties": {
           "token": {
@@ -5280,6 +5334,19 @@
           "token"
         ],
         "title": "GuestThreadTokenBody",
+        "type": "object"
+      },
+      "GuestThreadUnsubscribeResponse": {
+        "properties": {
+          "unsubscribed": {
+            "title": "Unsubscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unsubscribed"
+        ],
+        "title": "GuestThreadUnsubscribeResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -5385,6 +5452,20 @@
           }
         },
         "title": "HistoryImportResponse",
+        "type": "object"
+      },
+      "LivenessResponse": {
+        "description": "Liveness check response model.",
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LivenessResponse",
         "type": "object"
       },
       "LoginResponse": {
@@ -10833,6 +10914,20 @@
         "title": "ReplyNotifyUnsubscribeBody",
         "type": "object"
       },
+      "ReplyNotifyUnsubscribeResponse": {
+        "description": "Result of flipping guest reply-email consent off.",
+        "properties": {
+          "unsubscribed": {
+            "title": "Unsubscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unsubscribed"
+        ],
+        "title": "ReplyNotifyUnsubscribeResponse",
+        "type": "object"
+      },
       "SearchAllItem": {
         "description": "One merged-search hit, deep-linkable across content types.",
         "properties": {
@@ -12995,6 +13090,19 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VapidPublicKeyResponse": {
+        "properties": {
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "VapidPublicKeyResponse",
         "type": "object"
       },
       "ViewsTrendResponse": {
@@ -21397,7 +21505,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyNotifyUnsubscribeResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -22542,7 +22652,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GuestThreadConfirmResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -22582,7 +22694,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GuestThreadDigestResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -22622,7 +22736,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GuestThreadUnsubscribeResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -22931,7 +23047,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GuestThreadSubscribeResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -23847,7 +23965,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/VapidPublicKeyResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -30066,11 +30186,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Liveness Check Health Live Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LivenessResponse"
                 }
               }
             },

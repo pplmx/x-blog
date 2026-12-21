@@ -264,7 +264,13 @@ class ReplyNotifyUnsubscribeBody(BaseModel):
     token: str = Field(min_length=1, max_length=128)
 
 
-@router.post("/reply-notify/unsubscribe", status_code=200)
+class ReplyNotifyUnsubscribeResponse(BaseModel):
+    """Result of flipping guest reply-email consent off."""
+
+    unsubscribed: bool
+
+
+@router.post("/reply-notify/unsubscribe", response_model=ReplyNotifyUnsubscribeResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def reply_notify_unsubscribe(
     request: Request,  # noqa: ARG001

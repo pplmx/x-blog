@@ -102,7 +102,11 @@ class PushNotifyResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-@router.get("/vapid-public-key")
+class VapidPublicKeyResponse(BaseModel):
+    public_key: str
+
+
+@router.get("/vapid-public-key", response_model=VapidPublicKeyResponse)
 async def get_vapid_public_key():
     """Return the VAPID public key browsers need to subscribe, or 503 unconfigured."""
     if not vapid_configured():

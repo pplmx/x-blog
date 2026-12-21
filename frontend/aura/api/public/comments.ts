@@ -12,6 +12,12 @@ export type CommentListResponse = Schema<"CommentListResponse">;
 /** Label for a comment flag. */
 export type CommentFlagResult = Schema<"CommentFlagResponse">;
 
+export type ReplyNotifyUnsubscribeResponse = Schema<"ReplyNotifyUnsubscribeResponse">;
+export type GuestThreadSubscribeResponse = Schema<"GuestThreadSubscribeResponse">;
+export type GuestThreadConfirmResponse = Schema<"GuestThreadConfirmResponse">;
+export type GuestThreadDigestResponse = Schema<"GuestThreadDigestResponse">;
+export type GuestThreadUnsubscribeResponse = Schema<"GuestThreadUnsubscribeResponse">;
+
 /** Reactive comment thread for a post; `sort` orders newest/oldest/likes and `q` searches within the thread. */
 export function useComments(
 	postId: number,
@@ -62,10 +68,10 @@ export function flagComment(commentId: number): Promise<CommentFlagResult> {
  * per-comment token comes from the unsubscribe link in the guest reply email;
  * posting it proves the address holder owns the comment. 404 = unknown token.
  */
-export function unsubscribeGuestReplyNotify(token: string): Promise<{
-	unsubscribed: boolean;
-}> {
-	return command<{ unsubscribed: boolean }>("/api/comments/reply-notify/unsubscribe", {
+export function unsubscribeGuestReplyNotify(
+	token: string,
+): Promise<ReplyNotifyUnsubscribeResponse> {
+	return command<ReplyNotifyUnsubscribeResponse>("/api/comments/reply-notify/unsubscribe", {
 		method: "POST",
 		body: { token },
 	});
@@ -84,8 +90,8 @@ export function subscribeGuestThread(
 	postId: number,
 	email: string,
 	digestWeekly = false,
-): Promise<{ subscribed: boolean }> {
-	return command<{ subscribed: boolean }>(`/api/posts/${postId}/comment-subscription/guest`, {
+): Promise<GuestThreadSubscribeResponse> {
+	return command<GuestThreadSubscribeResponse>(`/api/posts/${postId}/comment-subscription/guest`, {
 		method: "POST",
 		body: { email, digest_weekly: digestWeekly },
 	});
@@ -94,16 +100,11 @@ export function subscribeGuestThread(
 /** Confirm a guest thread-follow via its emailed token (idempotent 200;
  *  404 = unknown token). POST /api/posts/comment-subscription/guest/confirm.
  *  The stored cadence rides back so the confirm page can seed its toggle. */
-export function confirmGuestThreadSubscription(
-	token: string,
-): Promise<{ confirmed: boolean; digest_weekly: boolean }> {
-	return command<{ confirmed: boolean; digest_weekly: boolean }>(
-		"/api/posts/comment-subscription/guest/confirm",
-		{
-			method: "POST",
-			body: { token },
-		},
-	);
+export function confirmGuestThreadSubscription(token: string): Promise<GuestThreadConfirmResponse> {
+	return command<GuestThreadConfirmResponse>("/api/posts/comment-subscription/guest/confirm", {
+		method: "POST",
+		body: { token },
+	});
 }
 
 /** Flip a guest thread-follow's cadence via its emailed token: weekly summary vs a mail per approved comment. Idempotent 200;
@@ -111,25 +112,25 @@ export function confirmGuestThreadSubscription(
 export function setGuestThreadDigest(
 	token: string,
 	digestWeekly: boolean,
-): Promise<{ digest_weekly: boolean; updated: boolean }> {
-	return command<{ digest_weekly: boolean; updated: boolean }>(
-		"/api/posts/comment-subscription/guest/digest",
-		{
-			method: "POST",
-			body: { token, digest_weekly: digestWeekly },
-		},
-	);
+): Promise<GuestThreadDigestResponse> {
+	return command<GuestThreadDigestResponse>("/api/posts/comment-subscription/guest/digest", {
+		method: "POST",
+		body: { token, digest_weekly: digestWeekly },
+	});
 }
 
 /** Flip a guest thread-follow's consent off via its emailed token (idempotent
  *  200; 404 = unknown token). POST /api/posts/comment-subscription/guest/unsubscribe. */
 export function unsubscribeGuestThreadSubscription(
 	token: string,
-): Promise<{ unsubscribed: boolean }> {
-	return command<{ unsubscribed: boolean }>("/api/posts/comment-subscription/guest/unsubscribe", {
-		method: "POST",
-		body: { token },
-	});
+): Promise<GuestThreadUnsubscribeResponse> {
+	return command<GuestThreadUnsubscribeResponse>(
+		"/api/posts/comment-subscription/guest/unsubscribe",
+		{
+			method: "POST",
+			body: { token },
+		},
+	);
 }
 
 /** One entry on the site-wide discussion feed. */

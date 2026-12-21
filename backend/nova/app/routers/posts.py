@@ -378,7 +378,26 @@ class GuestThreadDigestBody(BaseModel):
     digest_weekly: bool
 
 
-@router.post("/{post_id}/comment-subscription/guest", status_code=202)
+class GuestThreadSubscribeResponse(BaseModel):
+    subscribed: bool
+    message: str
+
+
+class GuestThreadConfirmResponse(BaseModel):
+    confirmed: bool
+    digest_weekly: bool
+
+
+class GuestThreadDigestResponse(BaseModel):
+    digest_weekly: bool
+    updated: bool
+
+
+class GuestThreadUnsubscribeResponse(BaseModel):
+    unsubscribed: bool
+
+
+@router.post("/{post_id}/comment-subscription/guest", response_model=GuestThreadSubscribeResponse, status_code=202)
 @limiter.limit(f"{RATE_LIMIT_NEWSLETTER}/minute")
 async def guest_subscribe_to_post_thread(
     request: Request,  # noqa: ARG001 — slowapi injects for the rate-limit key
@@ -427,7 +446,7 @@ async def guest_subscribe_to_post_thread(
 # never shadow them (FastAPI matches static paths first).
 
 
-@router.post("/comment-subscription/guest/confirm", status_code=200)
+@router.post("/comment-subscription/guest/confirm", response_model=GuestThreadConfirmResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def guest_confirm_post_thread(
     request: Request,  # noqa: ARG001
@@ -450,7 +469,7 @@ async def guest_confirm_post_thread(
     return {"confirmed": True, "digest_weekly": row.digest_weekly if row else False}
 
 
-@router.post("/comment-subscription/guest/digest", status_code=200)
+@router.post("/comment-subscription/guest/digest", response_model=GuestThreadDigestResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def guest_set_post_thread_digest(
     request: Request,  # noqa: ARG001
@@ -465,7 +484,7 @@ async def guest_set_post_thread_digest(
     return {"digest_weekly": body.digest_weekly, "updated": True}
 
 
-@router.post("/comment-subscription/guest/unsubscribe", status_code=200)
+@router.post("/comment-subscription/guest/unsubscribe", response_model=GuestThreadUnsubscribeResponse, status_code=200)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def guest_unsubscribe_post_thread(
     request: Request,  # noqa: ARG001

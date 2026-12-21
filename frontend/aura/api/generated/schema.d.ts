@@ -8569,12 +8569,26 @@ export interface components {
             comment: components["schemas"]["CommentPublic"];
             post?: components["schemas"]["CommentPostBrief"] | null;
         };
+        /** GuestThreadConfirmResponse */
+        GuestThreadConfirmResponse: {
+            /** Confirmed */
+            confirmed: boolean;
+            /** Digest Weekly */
+            digest_weekly: boolean;
+        };
         /** GuestThreadDigestBody */
         GuestThreadDigestBody: {
             /** Digest Weekly */
             digest_weekly: boolean;
             /** Token */
             token: string;
+        };
+        /** GuestThreadDigestResponse */
+        GuestThreadDigestResponse: {
+            /** Digest Weekly */
+            digest_weekly: boolean;
+            /** Updated */
+            updated: boolean;
         };
         /** GuestThreadSubscribeBody */
         GuestThreadSubscribeBody: {
@@ -8586,10 +8600,22 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** GuestThreadSubscribeResponse */
+        GuestThreadSubscribeResponse: {
+            /** Message */
+            message: string;
+            /** Subscribed */
+            subscribed: boolean;
+        };
         /** GuestThreadTokenBody */
         GuestThreadTokenBody: {
             /** Token */
             token: string;
+        };
+        /** GuestThreadUnsubscribeResponse */
+        GuestThreadUnsubscribeResponse: {
+            /** Unsubscribed */
+            unsubscribed: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -8662,6 +8688,14 @@ export interface components {
              * @default 0
              */
             skipped: number;
+        };
+        /**
+         * LivenessResponse
+         * @description Liveness check response model.
+         */
+        LivenessResponse: {
+            /** Status */
+            status: string;
         };
         /**
          * LoginResponse
@@ -10984,6 +11018,14 @@ export interface components {
             token: string;
         };
         /**
+         * ReplyNotifyUnsubscribeResponse
+         * @description Result of flipping guest reply-email consent off.
+         */
+        ReplyNotifyUnsubscribeResponse: {
+            /** Unsubscribed */
+            unsubscribed: boolean;
+        };
+        /**
          * SearchAllItem
          * @description One merged-search hit, deep-linkable across content types.
          */
@@ -11913,6 +11955,11 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VapidPublicKeyResponse */
+        VapidPublicKeyResponse: {
+            /** Public Key */
+            public_key: string;
         };
         /**
          * ViewsTrendResponse
@@ -16787,7 +16834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReplyNotifyUnsubscribeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -17392,7 +17439,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GuestThreadConfirmResponse"];
                 };
             };
             /** @description Validation Error */
@@ -17425,7 +17472,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GuestThreadDigestResponse"];
                 };
             };
             /** @description Validation Error */
@@ -17458,7 +17505,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GuestThreadUnsubscribeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -17651,7 +17698,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["GuestThreadSubscribeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18312,7 +18359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["VapidPublicKeyResponse"];
                 };
             };
         };
@@ -22102,9 +22149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["LivenessResponse"];
                 };
             };
         };
