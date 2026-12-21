@@ -3,16 +3,15 @@
  * Inline author-follow toggle on the post page. Guests see nothing; dead
  * sessions drop the token and show the sign-in prompt.
  */
-import { ref, watch } from "vue";
+import { watch } from "vue";
 import {
 	followReaderAuthor,
 	getReaderAuthorFollows,
 	unfollowReaderAuthor,
 } from "~~/api/reader/follows";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { useTransientError } from "~~/composables/useTransientError";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "AuthorFollowButton" });
@@ -23,63 +22,35 @@ const props = defineProps<{
 }>();
 
 const { t } = useLang();
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
 const { isAuthenticated: signedIn } = useReaderAuth();
 
-const followsAuthor = ref(false);
-const followBusy = ref(false);
-// Stale in-flight guard: SPA nav to a post by a DIFFERENT author must not let
-// the previous author's follow-state GET overwrite the new byline's UI.
-let followSeq = 0;
-
-async function loadFollowState() {
-	if (!signedIn.value) return;
-	const seq = ++followSeq;
-	try {
-		const res = await getReaderAuthorFollows();
-		if (seq !== followSeq) return; // stale — a newer author is in flight
-		followsAuthor.value = (res.items ?? []).some((f) => f.author_id === props.authorId);
-	} catch (cause) {
-		if (seq !== followSeq) return;
-		guardFollowFailure(cause);
-	}
-}
+const {
+	following: followsAuthor,
+	busy: followBusy,
+	followError,
+	sessionExpired,
+	load: loadFollowState,
+	toggleFollow,
+	reset: resetFollowState,
+} = useReaderEntityFollow(
+	() => props.authorId,
+	{
+		getFollows: getReaderAuthorFollows,
+		follow: followReaderAuthor,
+		unfollow: unfollowReaderAuthor,
+		entryId: (item) => item.author_id,
+	},
+	{ signedIn },
+);
 
 watch(
 	[() => props.authorId, signedIn],
 	() => {
-		followsAuthor.value = false;
+		resetFollowState();
 		if (signedIn.value) void loadFollowState();
 	},
 	{ immediate: true },
 );
-
-const { error: followError, trigger: noteFollowError } = useTransientError();
-
-async function toggleFollow() {
-	if (followBusy.value) return;
-	followBusy.value = true;
-	const targetId = props.authorId;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	try {
-		if (followsAuthor.value) {
-			await unfollowReaderAuthor(targetId);
-			if (props.authorId !== targetId) return; // SPA nav mid-toggle — the watch resets the new author's state
-			followsAuthor.value = false;
-		} else {
-			await followReaderAuthor(targetId);
-			if (props.authorId !== targetId) return; // stale resolve must not stamp the new author's button
-			followsAuthor.value = true;
-		}
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive:
-		// a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
-	}
-}
 </script>
 
 <template>

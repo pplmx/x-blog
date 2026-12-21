@@ -13,7 +13,9 @@
   neither nests under anything (no <NuxtPage> needed).
 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
+
+import { useConfirmTokenAction } from "~~/composables/useConfirmTokenAction";
 
 const { t } = useLang();
 
@@ -25,13 +27,18 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
-});
+const { state, digestOn, digestToggling, digestToggleError, digestRenderKey, setDigest } =
+	useConfirmTokenAction({
+		confirm: async (token) => {
+			const { confirmGuestThreadSubscription } = await import("~~/api/public/comments");
+			return confirmGuestThreadSubscription(token);
+		},
+		setDigest: async (token, enabled) => {
+			const { setGuestThreadDigest } = await import("~~/api/public/comments");
+			await setGuestThreadDigest(token, enabled);
+		},
+	});
 
-const state = ref<"pending" | "done" | "invalid" | "unsubscribed" | "error">("pending");
 // The success heading must not appear before the token actually confirmed:
 // an invalid or spent link would otherwise read "已订阅该讨论" directly above
 // the "link is not valid" message.
@@ -40,67 +47,6 @@ const pageTitle = computed(() =>
 		? t("reader.commentSubscribe.confirmTitle")
 		: t("reader.commentSubscribe.confirmSeoTitle"),
 );
-// Weekly-digest cadence toggle: once confirmed, the
-// holder can switch to (or back from) a weekly summary instead of a mail per
-// approved comment, using the same token the confirm link carried — terminal
-// per-comment reminders stay the default (newsletter confirm parity).
-const digestOn = ref(false);
-const digestToggling = ref(false);
-const digestToggleError = ref(false);
-// Bumped whenever a toggle finishes (success or failure) so the checkbox is
-// re-created with the server-truth :checked — on an error digestOn does not
-// change value, and without a key bump Vue would leave the DOM checkbox stuck
-// where the user clicked it instead of snapping it back.
-const digestRenderKey = ref(0);
-async function setDigest(enabled: boolean) {
-	if (!token.value || digestToggling.value) return;
-	digestToggling.value = true;
-	digestToggleError.value = false;
-	try {
-		const { setGuestThreadDigest } = await import("~~/api/public/comments");
-		await setGuestThreadDigest(token.value, enabled);
-		digestOn.value = enabled;
-	} catch {
-		digestToggleError.value = true;
-	} finally {
-		digestToggling.value = false;
-		digestRenderKey.value += 1;
-	}
-}
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		const { confirmGuestThreadSubscription } = await import("~~/api/public/comments");
-		const { digest_weekly } = await confirmGuestThreadSubscription(token.value);
-		// Seed the cadence checkbox from the server's answer — a weekly opt-in
-		// made at subscribe time must show checked, not the per-comment default.
-		digestOn.value = digest_weekly;
-		state.value = "done";
-	} catch (e) {
-		// A 404 = unknown/spent token (the only business-level answer the
-		// endpoint gives; it is also what a random guess gets). A 400 = the
-		// address was deliberately unsubscribed and this is a replayed confirm
-		// link — it gets its own re-subscribe
-		// state, not a "retry the link" message. Anything else (no response:
-		// unreachable backend) is a NETWORK condition — the token may still be
-		// valid, so we must not claim the link is spent.
-		const status =
-			(e as { response?: { status?: number } } | undefined)?.response?.status ??
-			(e as { status?: number } | undefined)?.status;
-		if (status === 400) state.value = "unsubscribed";
-		else state.value = status === 404 ? "invalid" : "error";
-	}
-}
-onMounted(() => void run());
 </script>
 
 <template>

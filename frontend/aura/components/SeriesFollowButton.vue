@@ -1,16 +1,15 @@
 <script setup lang="ts">
 /** Inline follow + notification toggle for the current series (signed-in readers only). */
-import { ref, watch } from "vue";
+import { watch } from "vue";
 import {
 	followReaderSeries,
 	getReaderSeriesFollows,
 	setSeriesFollowNotify,
 	unfollowReaderSeries,
 } from "~~/api/reader/follows";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { useTransientError } from "~~/composables/useTransientError";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "SeriesFollowButton" });
@@ -21,109 +20,43 @@ const props = defineProps<{
 }>();
 
 const { t } = useLang();
-// Dead-session guard (same reasoning as TagFollowButton / the series page):
-// the follow APIs are reader-auth-scoped, so an expired stored token used to
-// make every tap on this post-page control 401 into a generic "follow failed"
-// bubble with no path back to sign-in. On a stale-session 401 the guard drops
-// the dead token and the sign-in prompt renders instead.
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
-
-// Reactive reader-auth singleton (NOT an ad-hoc localStorage read): after
-// guardFollowFailure() drops the dead token, isAuthenticated flips to false
-// and the control unmounts. SSR sees false (no browser storage), so the
-// control never renders server-side.
+// Reactive reader-auth singleton: after guardFollowFailure() drops the dead
+// token, isAuthenticated flips to false and the control unmounts.
 const { isAuthenticated: signedIn } = useReaderAuth();
 
-const followsSeries = ref(false);
-const followNotify = ref(true);
-const followBusy = ref(false);
-// Stale in-flight guard: SPA nav to a post in a DIFFERENT series must not let
-// the previous series' follow-state GET overwrite the new series' UI. A
-// counter stamp invalidates any request that was in flight when the series
-// changed (mirrors the /series page followSeq).
-let followSeq = 0;
+const {
+	following: followsSeries,
+	notify: followNotify,
+	busy: followBusy,
+	followError,
+	sessionExpired,
+	load: loadFollowState,
+	toggleFollow,
+	toggleNotify,
+	reset: resetFollowState,
+} = useReaderEntityFollow(
+	() => props.seriesId,
+	{
+		getFollows: getReaderSeriesFollows,
+		follow: followReaderSeries,
+		unfollow: unfollowReaderSeries,
+		setNotify: setSeriesFollowNotify,
+		entryId: (item) => item.id,
+	},
+	{ signedIn },
+);
 
-async function loadFollowState() {
-	if (!signedIn.value) return;
-	const seq = ++followSeq;
-	try {
-		const res = await getReaderSeriesFollows();
-		if (seq !== followSeq) return; // stale — a newer series is in flight
-		const item = res.items.find((f) => f.id === props.seriesId) ?? null;
-		followsSeries.value = !!item;
-		followNotify.value = item?.notify ?? true;
-	} catch (cause) {
-		if (seq !== followSeq) return;
-		// A dead session is not a transient outage: drop the token so the
-		// control flips to signed-out and the sign-in prompt shows — instead of
-		// silently looking like the reader never followed (survey finding).
-		guardFollowFailure(cause);
-	}
-}
-
-// (Re)load whenever the series or sign-in state changes. Lives after followSeq
-// so the immediate callback never touches a TDZ binding.
+// (Re)load whenever the series or sign-in state changes.
 watch(
 	[() => props.seriesId, signedIn],
 	() => {
-		followsSeries.value = false;
-		followNotify.value = true;
+		resetFollowState();
 		if (signedIn.value) {
 			void loadFollowState();
 		}
 	},
 	{ immediate: true },
 );
-
-// Follow/notify failures surface here (deep-dive finding): an offline/429/500
-// tap must never be a silent no-op.
-const { error: followError, trigger: noteFollowError } = useTransientError();
-
-async function toggleFollow() {
-	if (followBusy.value) return;
-	followBusy.value = true;
-	const targetId = props.seriesId;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	try {
-		if (followsSeries.value) {
-			await unfollowReaderSeries(targetId);
-			if (props.seriesId !== targetId) return; // SPA nav mid-toggle — the watch resets the new series' state
-			followsSeries.value = false;
-		} else {
-			const res = await followReaderSeries(targetId);
-			if (props.seriesId !== targetId) return; // stale resolve must not stamp the new series' button
-			followsSeries.value = true;
-			followNotify.value = res?.notify ?? true;
-		}
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive:
-		// a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
-	}
-}
-
-/** Toggle new-part push on/off for a followed series. */
-async function toggleNotify() {
-	if (followBusy.value || !followsSeries.value) return;
-	followBusy.value = true;
-	const targetId = props.seriesId;
-	followSeq++;
-	const next = !followNotify.value;
-	try {
-		const res = await setSeriesFollowNotify(targetId, next);
-		if (props.seriesId !== targetId) return; // SPA nav mid-save — skip the new series' button
-		followNotify.value = res?.notify ?? next;
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive).
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
-	}
-}
 </script>
 
 <template>

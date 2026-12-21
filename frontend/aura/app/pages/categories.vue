@@ -11,12 +11,10 @@ import {
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
-import { usePushSubscription } from "~~/composables/usePushSubscription";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
+import { usePushSubscription } from "~~/composables/usePushSubscription";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
-import { useTransientError } from "~~/composables/useTransientError";
-import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
@@ -240,109 +238,32 @@ const followIcon = computed(() =>
 	followingThisCategory.value ? "lucide:bell-ring" : "lucide:bell",
 );
 
-// Durable reader-level category follow: a signed-in reader
-// can follow a category (persisted, cross-device) distinct from the per-device
-// new-post pin above, and manage + toggle notifications on the account page.
-const catSignedIn = computed(() => !!readStoredValue("reader_token"));
-const catFollowing = ref(false);
-const catNotify = ref(true);
-const catFollowBusy = ref(false);
-// Follow/notify toggle failures surface here (deep-dive finding): the previous
-// empty catch blocks made an offline/429/500 tap a silent no-op.
-const { error: followError, trigger: noteFollowError } = useTransientError();
-// Dead-session guard (survey finding): the follow APIs are reader-auth-scoped,
-// so an expired stored token made the control signed-in-but-broken — the state
-// GET silently reset to "Follow" and every tap 401'd with no path back to
-// sign-in. On a 401 we drop the dead token (the signed-in gate is localStorage
-// presence, so the button flips to signed-out) and prompt to sign back in.
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
-
-// Follow-state gets the same stale-response guard the series page uses
-// (deep-dive): without it, a slow in-flight GET can overwrite a
-// follow toggle the reader just made — the PUT commits and flips the button
-// to "following", then the stale pre-follow GET resolver flips it back and
-// resets the notify flag; SPA navigation between categories can likewise
-// surface the previous category's state. Declared above the watcher so the
-// immediate callback never touches a TDZ binding.
-let followSeq = 0;
-
-async function loadCategoryFollow() {
-	if (!catSignedIn.value || !categoryId.value) return;
-	const seq = ++followSeq; // invalidate any in-flight older category request
-	try {
-		// Imperative $fetch seam: useFetch-based query()
-		// wrappers silently no-op when called from onMounted in a sync-setup
-		// component — the same class of regression fixed on the account
-		// page. Await the plain response directly.
-		const res = await getReaderCategoryFollows();
-		if (seq !== followSeq) return; // stale — a newer category is in flight
-		const item = res.items.find((c) => c.id === categoryId.value) ?? null;
-		catFollowing.value = !!item;
-		catNotify.value = item?.notify ?? true;
-	} catch (cause) {
-		if (seq === followSeq) {
-			catFollowing.value = false;
-			catNotify.value = true;
-			// A dead session is not a transient outage: drop the token so the
-			// control flips to signed-out, and show the sign-in prompt instead
-			// of silently looking like the reader never followed (survey
-			// finding: expired-session dead-end).
-			guardFollowFailure(cause);
-		}
-	}
-}
-
-async function toggleCategoryFollow() {
-	if (catFollowBusy.value || !categoryId.value) return;
-	catFollowBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	try {
-		if (catFollowing.value) {
-			await unfollowReaderCategory(categoryId.value);
-			catFollowing.value = false;
-		} else {
-			const res = await followReaderCategory(categoryId.value);
-			catFollowing.value = true;
-			catNotify.value = res?.notify ?? true;
-		}
-	} catch (cause) {
-		// Dead session: the action can never succeed signed-out, so drop the
-		// token + prompt to sign in instead of the transient "failed" toast.
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive
-		// finding: a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		catFollowBusy.value = false;
-	}
-}
-
-async function toggleCategoryNotify() {
-	if (catFollowBusy.value || !categoryId.value || !catFollowing.value) return;
-	catFollowBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	const next = !catNotify.value;
-	try {
-		const res = await setCategoryFollowNotify(categoryId.value, next);
-		catNotify.value = res?.notify ?? next;
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive).
-		noteFollowError();
-	} finally {
-		catFollowBusy.value = false;
-	}
-}
+// Durable reader-level category follow (shared follow/notify state machine).
+const {
+	signedIn: catSignedIn,
+	following: catFollowing,
+	notify: catNotify,
+	busy: catFollowBusy,
+	followError,
+	noteFollowError,
+	sessionExpired,
+	load: loadCategoryFollow,
+	toggleFollow: toggleCategoryFollow,
+	toggleNotify: toggleCategoryNotify,
+	reset: resetCategoryFollow,
+} = useReaderEntityFollow(categoryId, {
+	getFollows: getReaderCategoryFollows,
+	follow: followReaderCategory,
+	unfollow: unfollowReaderCategory,
+	setNotify: setCategoryFollowNotify,
+	entryId: (item) => item.id,
+});
 
 onMounted(loadCategoryFollow);
-// SPA navigation between categories (query-only change: /categories →
-// /categories?category_id=2) reuses this component instance, so onMounted does
-// not re-fire — the follow/notify buttons would keep the PREVIOUS category's
-// state (and a "follow" click would double-follow). Re-load whenever the
-// active category changes even on the same mount (deep-dive finding).
+// SPA navigation between categories (query-only change) reuses this component
+// instance — reset and reload follow state whenever the active category changes.
 watch(categoryId, () => {
-	catFollowing.value = false;
-	catNotify.value = true;
+	resetCategoryFollow();
 	void loadCategoryFollow();
 });
 </script>

@@ -4,7 +4,6 @@
   Uses Nuxt's useFetch for data fetching (no React Query needed).
 -->
 <script setup lang="ts">
-import { ref } from "vue";
 import {
 	createAdminTag,
 	deleteAdminTag,
@@ -12,7 +11,7 @@ import {
 	updateAdminTag,
 	useAdminTags,
 } from "~~/api/admin/taxonomy";
-import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTaxonomy } from "~~/composables/useAdminTaxonomy";
 
 definePageMeta({ layout: "admin" });
 
@@ -21,143 +20,37 @@ const { t } = useLang();
 useHead({ title: computed(() => t("admin.tags.seoTitle")) });
 
 const { data: tags, pending, error, refresh } = await useAdminTags();
-const newTagName = ref("");
-const isProcessing = ref(false);
-const editingId = ref<number | null>(null);
-const editingName = ref("");
-const actionError = ref<string | null>(null);
-const mergeSuccess = ref<string | null>(null);
-const mergeSource = ref<{ id: number; name: string; post_count?: number } | null>(null);
-const mergeTargetId = ref<number | null>(null);
-const mergeError = ref<string | null>(null);
-const mergeTargetOptions = computed(() =>
-	(tags.value ?? []).filter((t: { id: number }) => t.id !== mergeSource.value?.id),
-);
-const selectedMergeTarget = computed(() => {
-	if (mergeTargetId.value === null) return null;
-	return (
-		(tags.value ?? []).find(
-			(t: { id: number; name: string; post_count?: number }) => t.id === mergeTargetId.value,
-		) ?? null
-	);
+const {
+	newName: newTagName,
+	isProcessing,
+	editingId,
+	editingName,
+	actionError,
+	mergeSuccess,
+	mergeSource,
+	mergeTargetId,
+	mergeError,
+	mergeTargetOptions,
+	selectedMergeTarget,
+	search,
+	visibleItems: visibleTags,
+	handleCreate,
+	startEdit,
+	cancelEdit,
+	confirmEdit,
+	handleDelete,
+	openMergeDialog,
+	closeMergeDialog,
+	handleMerge,
+} = useAdminTaxonomy({
+	namespace: "admin.tags",
+	items: tags,
+	create: createAdminTag,
+	update: updateAdminTag,
+	remove: deleteAdminTag,
+	merge: mergeAdminTag,
+	refresh,
 });
-// Client-side filter: the taxonomy endpoint returns every tag and a long
-// unbounded list with no way to narrow it is wasted scrolling (part 3).
-// Tags are small enough that in-memory filtering beats server paging.
-const search = ref("");
-const visibleTags = computed(() => {
-	const q = search.value.trim().toLowerCase();
-	if (!q) return tags.value ?? [];
-	return (tags.value ?? []).filter((t: { name: string }) => t.name.toLowerCase().includes(q));
-});
-
-function getErrorMessage(e: unknown): string {
-	// Shared admin error surfacing: backend envelope human message,
-	// else a local non-HTTP error's message, else the localized fallback.
-	return apiErrorMessage(e, t("admin.tags.operationFailed"));
-}
-
-async function handleCreate() {
-	if (isProcessing.value) return; // single-flight — Enter in the form can fire
-	if (!newTagName.value.trim()) return;
-	isProcessing.value = true;
-	actionError.value = null;
-	try {
-		await createAdminTag(newTagName.value.trim());
-		newTagName.value = "";
-		await refresh();
-	} catch (e) {
-		actionError.value = getErrorMessage(e);
-	} finally {
-		isProcessing.value = false;
-	}
-}
-
-async function startEdit(tag: { id: number; name: string }) {
-	editingId.value = tag.id;
-	editingName.value = tag.name;
-}
-
-/** Abandon an in-progress edit. A mis-clicked Edit must not trap the operator
- * into committing or deleting — Cancel (and Escape) restores the row. */
-function cancelEdit() {
-	editingId.value = null;
-	editingName.value = "";
-}
-
-async function confirmEdit(id: number) {
-	if (isProcessing.value) return; // single-flight
-	if (!editingName.value.trim()) return;
-	isProcessing.value = true;
-	actionError.value = null;
-	try {
-		await updateAdminTag(id, editingName.value.trim());
-		editingId.value = null;
-		await refresh();
-	} catch (e) {
-		actionError.value = getErrorMessage(e);
-	} finally {
-		isProcessing.value = false;
-	}
-}
-
-async function handleDelete(id: number) {
-	if (isProcessing.value) return; // single-flight
-	if (!confirm(t("admin.tags.confirmDelete"))) return;
-	isProcessing.value = true;
-	actionError.value = null;
-	try {
-		await deleteAdminTag(id);
-		await refresh();
-	} catch (e) {
-		actionError.value = getErrorMessage(e);
-	} finally {
-		isProcessing.value = false;
-	}
-}
-
-function openMergeDialog(tag: { id: number; name: string; post_count?: number }) {
-	if (isProcessing.value) return;
-	mergeSource.value = tag;
-	mergeTargetId.value = null;
-	mergeError.value = null;
-	mergeSuccess.value = null;
-}
-
-function closeMergeDialog() {
-	if (isProcessing.value) return;
-	mergeSource.value = null;
-	mergeTargetId.value = null;
-	mergeError.value = null;
-}
-
-async function handleMerge() {
-	if (isProcessing.value || !mergeSource.value) return;
-	const targetId = mergeTargetId.value;
-	if (!targetId || targetId === mergeSource.value.id) return;
-	isProcessing.value = true;
-	mergeError.value = null;
-	mergeSuccess.value = null;
-	const sourceId = mergeSource.value.id;
-	try {
-		const result = await mergeAdminTag(sourceId, targetId);
-		mergeSource.value = null;
-		mergeTargetId.value = null;
-		mergeSuccess.value = t("admin.tags.mergeSuccess", {
-			source: result.source_name,
-			target: result.target_name,
-			moved_posts: result.moved_posts,
-			moved_follows: result.moved_follows,
-			deduplicated_posts: result.deduplicated_posts,
-			deduplicated_follows: result.deduplicated_follows,
-		});
-		await refresh();
-	} catch (e) {
-		mergeError.value = getErrorMessage(e);
-	} finally {
-		isProcessing.value = false;
-	}
-}
 </script>
 
 <template>

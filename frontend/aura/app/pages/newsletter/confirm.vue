@@ -12,7 +12,7 @@
   so neither nests under anything — no <NuxtPage> needed.
 -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { useConfirmTokenAction } from "~~/composables/useConfirmTokenAction";
 
 const { t } = useLang();
 
@@ -24,75 +24,17 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
-});
-
-const state = ref<"pending" | "done" | "invalid" | "unsubscribed" | "error">("pending");
-// Weekly-digest cadence toggle: once confirmed, the holder
-// can switch to (or back from) a weekly summary instead of per-post mail using
-// the same token the confirm link carried.
-const digestOn = ref(false);
-const digestToggling = ref(false);
-const digestToggleError = ref(false);
-// Bumped whenever a toggle finishes (success or failure) so the checkbox is
-// re-created with the server-truth :checked — on an error digestOn does not
-// change value, and without a key bump Vue would leave the DOM checkbox stuck
-// where the user clicked it instead of snapping it back.
-const digestRenderKey = ref(0);
-async function setDigest(enabled: boolean) {
-	if (!token.value || digestToggling.value) return;
-	digestToggling.value = true;
-	digestToggleError.value = false;
-	try {
-		const { setNewsletterDigest } = await import("~~/api/public/newsletter");
-		await setNewsletterDigest(token.value, enabled);
-		digestOn.value = enabled;
-	} catch {
-		digestToggleError.value = true;
-	} finally {
-		digestToggling.value = false;
-		digestRenderKey.value += 1;
-	}
-}
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		const { confirmNewsletter } = await import("~~/api/public/newsletter");
-		const { digest_weekly } = await confirmNewsletter(token.value);
-		// Seed the cadence checkbox from the server's answer — a digest opt-in
-		// made at subscribe time must show as checked, not as the per-post
-		// default (only the token holder sees this).
-		digestOn.value = digest_weekly;
-		state.value = "done";
-	} catch (e) {
-		// A 404 = unknown token (the only business-level answer the endpoint
-		// gives; it is also what a random guess gets). A 400 = the address was
-		// deliberately UNSUBSCRIBED and this is a replayed confirm link (round
-		// 393 consent-restart gate) — telling the holder to retry the link
-		// would send them in circles, so it gets its own re-subscribe state.
-		// Anything else (no response: unreachable backend) is a NETWORK
-		// condition — the token may still be valid, so we must not tell the
-		// holder their link is spent.
-		const status =
-			(e as { response?: { status?: number } } | undefined)?.response?.status ??
-			(e as { status?: number } | undefined)?.status;
-		if (status === 400) state.value = "unsubscribed";
-		else state.value = status === 404 ? "invalid" : "error";
-	}
-}
-onMounted(() => void run());
+const { state, digestOn, digestToggling, digestToggleError, digestRenderKey, setDigest } =
+	useConfirmTokenAction({
+		confirm: async (token) => {
+			const { confirmNewsletter } = await import("~~/api/public/newsletter");
+			return confirmNewsletter(token);
+		},
+		setDigest: async (token, enabled) => {
+			const { setNewsletterDigest } = await import("~~/api/public/newsletter");
+			await setNewsletterDigest(token, enabled);
+		},
+	});
 </script>
 
 <template>

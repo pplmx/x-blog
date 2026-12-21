@@ -11,11 +11,9 @@ import {
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
-import { useTransientError } from "~~/composables/useTransientError";
-import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
@@ -184,114 +182,33 @@ useHead(() => ({
 		: [],
 }));
 
-// Durable reader-level tag follow: a signed-in reader can
-// follow a tag (persisted, cross-device) — tags are the fine-grained axis
-// categories are too coarse for — and manage + toggle notifications on the
-// account page. Mirrors the category-follow interaction on categories.vue.
-const tagSignedIn = computed(() => !!readStoredValue("reader_token"));
-const tagFollowing = ref(false);
-const tagNotify = ref(true);
-const tagFollowBusy = ref(false);
-// Follow/notify toggle failures surface here (deep-dive finding): the previous
-// empty catch blocks made an offline/429/500 tap a silent no-op.
-const { error: followError, trigger: noteFollowError } = useTransientError();
-// Dead-session guard (survey finding): the follow APIs are reader-auth-scoped,
-// so an expired stored token made the control signed-in-but-broken — the state
-// GET silently reset to "Follow" and every tap 401'd with no path back to
-// sign-in. On a 401 we drop the dead token (the signed-in gate is localStorage
-// presence, so the button flips to signed-out) and prompt to sign back in.
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
+// Durable reader-level tag follow (shared follow/notify state machine).
+const {
+	signedIn: tagSignedIn,
+	following: tagFollowing,
+	notify: tagNotify,
+	busy: tagFollowBusy,
+	followError,
+	sessionExpired,
+	load: loadTagFollow,
+	toggleFollow: toggleTagFollow,
+	toggleNotify: toggleTagNotify,
+	reset: resetTagFollow,
+} = useReaderEntityFollow(tagId, {
+	getFollows: getReaderTagFollows,
+	follow: followReaderTag,
+	unfollow: unfollowReaderTag,
+	setNotify: setTagFollowNotify,
+	entryId: (item) => item.id,
+});
 
-// Follow-state gets the same stale-response guard the series page uses
-// (deep-dive): without it, a slow in-flight GET can overwrite a
-// follow toggle the reader just made — the PUT commits and flips the button
-// to "following", then the stale pre-follow GET resolver flips it back and
-// resets the notify flag; SPA navigation between tags can likewise surface
-// the previous tag's state. Declared above the watcher so the immediate
-// callback never touches a TDZ binding.
-let followSeq = 0;
-
-async function loadTagFollow() {
-	if (!tagSignedIn.value || !tagId.value) return;
-	const seq = ++followSeq; // invalidate any in-flight older tag request
-	try {
-		// Imperative $fetch seam: useFetch-based query()
-		// wrappers silently no-op when called outside a setup/suspense context —
-		// the same class of regression fixed on the account page and
-		// extended to SPA navigation. Await the plain response directly.
-		const res = await getReaderTagFollows();
-		if (seq !== followSeq) return; // stale — a newer tag is in flight
-		const item = res.items.find((t) => t.id === tagId.value) ?? null;
-		tagFollowing.value = !!item;
-		tagNotify.value = item?.notify ?? true;
-	} catch (cause) {
-		if (seq === followSeq) {
-			tagFollowing.value = false;
-			tagNotify.value = true;
-			// A dead session is not a transient outage: drop the token so the
-			// control flips to signed-out, and show the sign-in prompt instead
-			// of silently looking like the reader never followed (survey
-			// finding: expired-session dead-end).
-			guardFollowFailure(cause);
-		}
-	}
-}
-
-async function toggleTagFollow() {
-	if (tagFollowBusy.value || !tagId.value) return;
-	tagFollowBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	try {
-		if (tagFollowing.value) {
-			await unfollowReaderTag(tagId.value);
-			tagFollowing.value = false;
-		} else {
-			const res = await followReaderTag(tagId.value);
-			tagFollowing.value = true;
-			tagNotify.value = res?.notify ?? true;
-		}
-	} catch (cause) {
-		// Dead session: the action can never succeed signed-out, so drop the
-		// token + prompt to sign in instead of the transient "failed" toast.
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive:
-		// a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		tagFollowBusy.value = false;
-	}
-}
-
-async function toggleTagNotify() {
-	if (tagFollowBusy.value || !tagId.value || !tagFollowing.value) return;
-	tagFollowBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	const next = !tagNotify.value;
-	try {
-		const res = await setTagFollowNotify(tagId.value, next);
-		tagNotify.value = res?.notify ?? next;
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive).
-		noteFollowError();
-	} finally {
-		tagFollowBusy.value = false;
-	}
-}
-
-// The tag page's sidebar links are query-only NuxtLinks, so SPA navigation
-// between values of tag_id reuses this component instance without re-mounting.
-// Reload (or reset) the follow state whenever tagId changes, including the
-// initial value — otherwise the reader sees the previous tag's follow state.
+// SPA navigation between tag_id values reuses this component instance; reset
+// and reload follow state whenever the active tag changes.
 watch(
 	tagId,
 	() => {
-		if (!tagId.value) {
-			tagFollowing.value = false;
-			tagNotify.value = true;
-			return;
-		}
-		loadTagFollow();
+		resetTagFollow();
+		void loadTagFollow();
 	},
 	{ immediate: true },
 );

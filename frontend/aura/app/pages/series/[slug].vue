@@ -11,9 +11,8 @@ import type { SeriesProgress } from "~~/api/reader/history";
 import { getReaderSeriesProgress } from "~~/api/reader/history";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
-import { useTransientError } from "~~/composables/useTransientError";
 import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 
@@ -136,32 +135,37 @@ useHead(() => ({
 		: [],
 }));
 
-// Follow series for 'new part' push: shown to signed-in readers.
-const followsSeries = ref(false);
-const followNotify = ref(true);
-const followBusy = ref(false);
-// Dead-session guard (survey finding): the follow/progress APIs are
-// reader-auth-scoped, so an expired stored token made the control
-// signed-in-but-broken — the state GET silently reset to "not following" and
-// every tap 401'd with no path back to sign-in. On a 401 we drop the dead
-// token (the signed-in gate is localStorage presence, so the control flips to
-// signed-out) and prompt to sign back in.
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
+// Follow series for 'new part' push (shared follow/notify state machine).
+const {
+	following: followsSeries,
+	notify: followNotify,
+	busy: followBusy,
+	followError,
+	sessionExpired,
+	guardFollowFailure,
+	load: loadFollowState,
+	toggleFollow,
+	toggleNotify,
+	reset: resetFollowState,
+} = useReaderEntityFollow(
+	() => series.value?.id,
+	{
+		getFollows: getReaderSeriesFollows,
+		follow: followReaderSeries,
+		unfollow: unfollowReaderSeries,
+		setNotify: setSeriesFollowNotify,
+		entryId: (item) => item.id,
+	},
+	{ signedIn },
+);
 
 // Per-series reader state, reloaded whenever the resolved series changes:
-// SPA navigation between /series/a -> /series/b reuses this component (the
-// useSeriesBySlug getter refetches), so without a keyed watch the new series
-// would keep the previous one's follow/progress (deep-dive re-audit; mirrors
-// the categories/tags pages' routeParam watch). Keyed on the RESOLVED id, not
-// the slug — loadFollowState/loadProgress read series.value.id, which only
-// holds the new series after the refetch resolves. Immediate so the initial
-// hydration load (signedIn flipping true) is covered too. Lives after the
-// follow refs so the immediate callback never touches a TDZ binding.
+// SPA navigation between /series/a -> /series/b reuses this component, so the
+// new slug would otherwise keep the previous series' follow/progress state.
 watch(
 	[() => series.value?.id, signedIn],
 	([id, inSigned]) => {
-		followsSeries.value = false;
-		followNotify.value = true;
+		resetFollowState();
 		progress.value = null;
 		if (!inSigned || !id) return;
 		void loadFollowState();
@@ -169,31 +173,6 @@ watch(
 	},
 	{ immediate: true },
 );
-
-async function loadFollowState() {
-	if (!signedIn.value || !series.value?.id) return;
-	const seq = ++followSeq; // invalidate any in-flight older series' request
-	try {
-		// Imperative $fetch seam: the old useReaderSeriesFollows (useFetch query)
-		// silently never sent its request from onMounted, so the follow state was
-		// always reset to "not following" on every full load/reload (same class as the account/tag GETs, getReaderTagFollows).
-		const res = await getReaderSeriesFollows();
-		if (seq !== followSeq) return; // stale — a newer series is in flight
-		const item = res.items.find((f) => f.id === series.value?.id) ?? null;
-		followsSeries.value = !!item;
-		followNotify.value = item?.notify ?? true;
-	} catch (cause) {
-		if (seq === followSeq) {
-			followsSeries.value = false;
-			followNotify.value = true;
-			// A dead session is not a transient outage: drop the token so the
-			// control flips to signed-out, and show the sign-in prompt instead
-			// of silently looking like the reader never followed (survey
-			// finding: expired-session dead-end).
-			guardFollowFailure(cause);
-		}
-	}
-}
 
 /** Load the reader's progress through this series ($fetch seam). */
 async function loadProgress() {
@@ -209,53 +188,6 @@ async function loadProgress() {
 		// progress box for the same reason as the follow state, so route it
 		// through the same sign-in prompt (guard is idempotent).
 		guardFollowFailure(cause);
-	}
-}
-
-// Follow/notify failures surface here (deep-dive finding): the previous empty
-// catch blocks made an offline/429/500 tap a silent no-op.
-const { error: followError, trigger: noteFollowError } = useTransientError();
-
-async function toggleFollow() {
-	if (followBusy.value || !series.value?.id) return;
-	followBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	try {
-		if (followsSeries.value) {
-			await unfollowReaderSeries(series.value.id);
-			followsSeries.value = false;
-		} else {
-			const res = await followReaderSeries(series.value.id);
-			followsSeries.value = true;
-			followNotify.value = res?.notify ?? true;
-		}
-	} catch (cause) {
-		// Dead session: the action can never succeed signed-out, so drop the
-		// token + prompt to sign in instead of the transient "failed" toast.
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive:
-		// a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
-	}
-}
-
-/** Toggle new-part push on/off for a followed series. */
-async function toggleNotify() {
-	if (followBusy.value || !series.value?.id || !followsSeries.value) return;
-	followBusy.value = true;
-	followSeq++; // a user action supersedes any in-flight follow-state loader
-	const next = !followNotify.value;
-	try {
-		const res = await setSeriesFollowNotify(series.value.id, next);
-		followNotify.value = res?.notify ?? next;
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive).
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
 	}
 }
 </script>
