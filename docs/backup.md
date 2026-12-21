@@ -203,6 +203,8 @@ image. The following never round-trip and are never emitted:
   subscriber rows via `/api/export/newsletter.csv`, which never includes the
   secret confirmation token)
 - preview links and other purpose-scoped tokens
+- page revision history (`page_revisions`) — edit snapshots stay instance-local
+  and are preserved across content restores
 - uploaded media files (the snapshot keeps media metadata URLs, alt text, and
   captions only — never the image bytes or derivatives)
 - admin audit log entries (`audit_logs`) — instance-local security records,

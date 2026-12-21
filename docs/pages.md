@@ -70,7 +70,8 @@ captured on create, Markdown import, translation-draft creation, inline
 update, and before a restore so restoring is itself undoable. The newest 100
 revisions per page are retained, and deleting a page purges its revisions.
 Translation-group pairing is structural metadata and is intentionally not
-stored in revisions.
+stored in revisions. Revision history is also excluded from portable JSON
+snapshots and preserved across content restores ([backup.md](./backup.md)).
 
 Restoring a revision:
 
