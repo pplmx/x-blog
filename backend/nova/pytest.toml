@@ -3,6 +3,12 @@
 # each tool owns one config file (pytest.toml, .coveragerc.toml, ty.toml).
 [pytest]
 testpaths = ["tests"]
+# Test directories are Python namespace packages: no empty __init__.py files.
+# Keep the project root importable for `app` and `tests.*` imports, and tell
+# pytest to resolve module names through namespace packages (default prepend
+# mode otherwise imports test modules as top-level modules).
+pythonpath = ["."]
+consider_namespace_packages = true
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 # pytest-asyncio: the data layer is async, so tests + fixtures are async.
