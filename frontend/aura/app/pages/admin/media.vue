@@ -15,6 +15,7 @@ import {
 } from "~~/api/admin/media";
 import type { MediaMetadata, UploadFileInfo } from "~~/api/contracts/media";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
@@ -328,18 +329,6 @@ async function handleDelete(item: UploadFileInfo) {
 		deletingUrls.value.delete(item.url);
 	}
 }
-
-function goToPage(page: number) {
-	// Re-entry guard during the in-flight refetch: currentPage
-	// drives useAdminMedia's reactive path, but useFetch's pending flag updates
-	// on the NEXT render — a rapid double-click on Next could otherwise advance
-	// two pages before the button disabled (the grid flashing "Loading"
-	// between). Mirrors components/MediaPickerModal.goToPage.
-	if (pending.value || page < 1 || page > totalPages.value) return;
-	// Setting currentPage re-runs the computed listing path (useFetch watches
-	// it), so there's no manual refresh here — a click refetches automatically.
-	currentPage.value = page;
-}
 </script>
 
 <template>
@@ -612,26 +601,15 @@ function goToPage(page: number) {
 			</div>
 		</div>
 
-		<div v-if="totalPages > 1" class="mt-6 flex items-center justify-between">
-			<button
-				type="button"
-				:disabled="pending || currentPage === 1"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage - 1)"
-			>
-				{{ t("admin.media.pagination.prev") }}
-			</button>
-			<span class="text-sm text-gray-500 dark:text-gray-400"
-				>{{ currentPage }} / {{ totalPages }}</span
-			>
-			<button
-				type="button"
-				:disabled="pending || currentPage >= totalPages"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage + 1)"
-			>
-				{{ t("admin.media.pagination.next") }}
-			</button>
-		</div>
+		<AdminPagination
+			class="mt-6 justify-between"
+			:current-page="currentPage"
+			:total-pages="totalPages"
+			:disabled="pending"
+			:prev-label="t('admin.media.pagination.prev')"
+			:next-label="t('admin.media.pagination.next')"
+			:page-label="`${currentPage} / ${totalPages}`"
+			@change="currentPage = $event"
+		/>
 	</div>
 </template>

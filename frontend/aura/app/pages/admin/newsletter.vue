@@ -21,6 +21,7 @@ import {
 	useAdminNewsletterSubscribers,
 } from "~~/api/admin/newsletter";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
@@ -59,12 +60,6 @@ function setStatus(value: AdminNewsletterStatus) {
 const items = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.pagination?.total ?? 0);
 const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
-
-// Clamped page navigation (same guard as the readers/posts list goToPage).
-function goToPage(page: number) {
-	if (page < 1 || page > totalPages.value) return;
-	currentPage.value = page;
-}
 
 // Rows whose delete is in flight, tracked per-row (a single busyId would let a
 // second row's delete clear the first row's in-flight marker — the single-slot
@@ -436,27 +431,15 @@ async function removeSubscriber(id: number, email: string) {
 			</table>
 		</div>
 
-		<!-- Pagination (guarded prev/next, same as the readers list). -->
-		<div v-if="totalPages > 1" class="mt-4 flex items-center justify-center gap-2">
-			<button
-				type="button"
-				:disabled="currentPage <= 1"
-				class="px-3 py-1.5 rounded-lg text-sm border border-gray-200 dark:border-gray-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-100 dark:hover:bg-gray-700"
-				@click="goToPage(currentPage - 1)"
-			>
-				{{ t("common.action.prev") }}
-			</button>
-			<span class="text-sm text-gray-500 dark:text-gray-400">
-				{{ currentPage }} / {{ totalPages }}
-			</span>
-			<button
-				type="button"
-				:disabled="currentPage >= totalPages"
-				class="px-3 py-1.5 rounded-lg text-sm border border-gray-200 dark:border-gray-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-100 dark:hover:bg-gray-700"
-				@click="goToPage(currentPage + 1)"
-			>
-				{{ t("common.action.next") }}
-			</button>
-		</div>
+		<AdminPagination
+			class="mt-4 justify-center"
+			variant="outline"
+			:current-page="currentPage"
+			:total-pages="totalPages"
+			:prev-label="t('common.action.prev')"
+			:next-label="t('common.action.next')"
+			:page-label="`${currentPage} / ${totalPages}`"
+			@change="currentPage = $event"
+		/>
 	</div>
 </template>

@@ -7,6 +7,7 @@
 import type { AdminAuditLogFilters, AdminAuditLogQuery } from "~~/api/admin/audit";
 import { AUDIT_ACTIONS, exportAdminAuditLogs, useAdminAuditLogs } from "~~/api/admin/audit";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
@@ -61,11 +62,6 @@ function resetFilters() {
 	dateFrom.value = "";
 	dateTo.value = "";
 	currentPage.value = 1;
-}
-
-function goToPage(page: number) {
-	if (pending.value || page < 1 || page > totalPages.value) return;
-	currentPage.value = page;
 }
 
 function actionLabel(action: string): string {
@@ -327,26 +323,15 @@ async function downloadAuditExport() {
 			</table>
 		</div>
 
-		<div v-if="totalPages > 1" class="mt-4 flex items-center justify-end gap-2">
-			<button
-				type="button"
-				:disabled="pending || currentPage <= 1"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage - 1)"
-			>
-				{{ t("admin.audit.prevPage") }}
-			</button>
-			<span class="text-sm text-gray-500 dark:text-gray-400">
-				{{ t("admin.audit.pageOf", { page: currentPage, total: totalPages }) }}
-			</span>
-			<button
-				type="button"
-				:disabled="pending || currentPage >= totalPages"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage + 1)"
-			>
-				{{ t("admin.audit.nextPage") }}
-			</button>
-		</div>
+		<AdminPagination
+			class="mt-4 justify-end"
+			:current-page="currentPage"
+			:total-pages="totalPages"
+			:disabled="pending"
+			:prev-label="t('admin.audit.prevPage')"
+			:next-label="t('admin.audit.nextPage')"
+			:page-label="t('admin.audit.pageOf', { page: currentPage, total: totalPages })"
+			@change="currentPage = $event"
+		/>
 	</div>
 </template>

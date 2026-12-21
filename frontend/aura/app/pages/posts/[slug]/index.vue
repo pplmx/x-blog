@@ -17,6 +17,7 @@ import { useLatestPostManifest } from "~~/api/public/manifests";
 import { useSeriesBySlug } from "~~/api/public/series";
 import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
+import { localeTag } from "~~/composables/i18n";
 import { markdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReadingDensity } from "~~/composables/useReadingDensity";
@@ -1178,7 +1179,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							class="w-4 h-4"
 							:class="{ 'animate-spin': likeLoading }"
 						/>
-						{{ (post.likes ?? 0).toLocaleString(locale === "zh" ? "zh-CN" : "en-US") }}
+						{{ (post.likes ?? 0).toLocaleString(localeTag(locale)) }}
 					</button>
 					<!-- Live region: the like count mutates after a round-trip; a screen
                reader that has moved focus never sees the button aria-label

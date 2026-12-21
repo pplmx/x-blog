@@ -17,6 +17,7 @@ import {
 	type CalendarPost,
 	getAdminCalendar,
 } from "~~/api/admin/calendar";
+import { localeTag } from "~~/composables/i18n";
 
 definePageMeta({ layout: "admin" });
 
@@ -69,17 +70,17 @@ const gridRows = computed(() => {
 	return rows;
 });
 const weekdayLabels = computed(() => {
-	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {
+	const fmt = new Intl.DateTimeFormat(localeTag(locale.value), {
 		weekday: "short",
 	});
 	// Start Monday.
 	return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2026, 5, 1 + i)));
 });
 const monthTitle = computed(() =>
-	new Date(year.value, monthIndex.value, 1).toLocaleDateString(
-		locale.value === "zh" ? "zh-CN" : "en-US",
-		{ year: "numeric", month: "long" },
-	),
+	new Date(year.value, monthIndex.value, 1).toLocaleDateString(localeTag(locale.value), {
+		year: "numeric",
+		month: "long",
+	}),
 );
 
 const data = ref<AdminCalendarResponse | null>(null);
@@ -183,7 +184,7 @@ const monthTitleId = "calendar-month-title";
 // posts" rather than silently more links.
 function cellLabel(date: Date, key: string): string {
 	const posts = postsOnDay(key);
-	const dateText = date.toLocaleDateString(locale.value === "zh" ? "zh-CN" : "en-US", {
+	const dateText = date.toLocaleDateString(localeTag(locale.value), {
 		year: "numeric",
 		month: "long",
 		day: "numeric",

@@ -9,6 +9,7 @@ import {
 } from "~~/api/admin/posts";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate, parseApiDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
@@ -165,16 +166,6 @@ const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
 
 function onStatusChange() {
 	currentPage.value = 0;
-}
-
-/** Bounded 0-based navigation: rapid Next clicks on stale `totalPages` could
- *  push currentPage past the last page and strand on a false empty/"create
- *  first post" state — each click is guarded against the current bounds
- *  (deep-dive finding; 0-based analogue of the media page's goToPage). */
-function goToPage(page: number) {
-	const last = Math.max(0, totalPages.value - 1);
-	if (page < 0 || page > last) return;
-	currentPage.value = page;
 }
 
 async function handleClone(id: number) {
@@ -718,26 +709,16 @@ function displayDate(post: AdminPost): string {
 			</div>
 		</div>
 
-		<div v-if="totalPages > 1" class="flex items-center justify-center gap-2 mt-6">
-			<button
-				type="button"
-				:disabled="currentPage === 0"
-				class="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-				@click="goToPage(currentPage - 1)"
-			>
-				{{ t("admin.postsList.pagination.prev") }}
-			</button>
-			<span role="status" class="text-sm text-gray-500 dark:text-gray-400">
-				{{ currentPage + 1 }} / {{ totalPages }}
-			</span>
-			<button
-				type="button"
-				:disabled="currentPage >= totalPages - 1"
-				class="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-				@click="goToPage(currentPage + 1)"
-			>
-				{{ t("admin.postsList.pagination.next") }}
-			</button>
-		</div>
+		<AdminPagination
+			class="mt-6 justify-center"
+			variant="outline"
+			page-role-status
+			:current-page="currentPage + 1"
+			:total-pages="totalPages"
+			:prev-label="t('admin.postsList.pagination.prev')"
+			:next-label="t('admin.postsList.pagination.next')"
+			:page-label="`${currentPage + 1} / ${totalPages}`"
+			@change="currentPage = $event - 1"
+		/>
 	</div>
 </template>

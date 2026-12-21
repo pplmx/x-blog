@@ -1,3 +1,5 @@
+import { localeTag } from "./i18n";
+
 /** Parse API timestamps; zone-less values are UTC (append `Z` before `Date`). */
 export function parseApiDate(value: string | number | Date | null | undefined): Date | null {
 	if (value === null || value === undefined || value === "") return null;
@@ -39,7 +41,7 @@ export function formatPostDate(
 	locale: string,
 ): string {
 	return (
-		parseApiDate(value)?.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
+		parseApiDate(value)?.toLocaleDateString(localeTag(locale), {
 			year: "numeric",
 			month: "long",
 			day: "numeric",
@@ -55,7 +57,7 @@ export function formatShortDate(
 ): string {
 	const parsed = parseApiDate(value);
 	if (!parsed) return fallback;
-	return parsed.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
+	return parsed.toLocaleDateString(localeTag(locale), {
 		year: "numeric",
 		month: "short",
 		day: "numeric",
@@ -70,7 +72,7 @@ export function formatDateTime(
 ): string {
 	const parsed = parseApiDate(value);
 	if (!parsed) return options.fallback ?? "—";
-	return parsed.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
+	return parsed.toLocaleString(localeTag(locale), {
 		year: "numeric",
 		month: options.month ?? "short",
 		day: "numeric",

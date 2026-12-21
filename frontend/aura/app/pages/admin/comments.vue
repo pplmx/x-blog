@@ -11,6 +11,7 @@ import {
 } from "~~/api/admin/comments";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
@@ -798,30 +799,18 @@ async function submitReply(id: number) {
 				</div>
 			</div>
 
-			<div
-				v-if="totalPages > 1"
-				class="flex items-center justify-between pt-6 border-t border-gray-100 dark:border-gray-800"
-			>
-				<button
-					type="button"
-					:disabled="currentPage <= 1"
-					class="px-4 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-					@click="gotoPage(currentPage - 1)"
-				>
-					{{ t("admin.comments.pagination.prev") }}
-				</button>
-				<span class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("admin.comments.pagination.page", { current: currentPage, total: totalPages }) }}
-				</span>
-				<button
-					type="button"
-					:disabled="currentPage >= totalPages"
-					class="px-4 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-900/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-					@click="gotoPage(currentPage + 1)"
-				>
-					{{ t("admin.comments.pagination.next") }}
-				</button>
-			</div>
+			<AdminPagination
+				class="justify-between pt-6 border-t border-gray-100 dark:border-gray-800"
+				variant="comments"
+				:current-page="currentPage"
+				:total-pages="totalPages"
+				:prev-label="t('admin.comments.pagination.prev')"
+				:next-label="t('admin.comments.pagination.next')"
+				:page-label="
+					t('admin.comments.pagination.page', { current: currentPage, total: totalPages })
+				"
+				@change="gotoPage"
+			/>
 		</div>
 	</div>
 </template>

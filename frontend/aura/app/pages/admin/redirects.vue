@@ -17,6 +17,7 @@ import {
 	useAdminRedirects,
 } from "~~/api/admin/redirects";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
@@ -80,11 +81,6 @@ function resetFilters() {
 	statusFilter.value = "";
 	originFilter.value = "";
 	currentPage.value = 1;
-}
-
-function goToPage(page: number) {
-	if (pending.value || page < 1 || page > totalPages.value) return;
-	currentPage.value = page;
 }
 
 function kindLabel(kind: string): string {
@@ -572,27 +568,16 @@ async function handleDelete(row: AdminSlugRedirect) {
 				</table>
 			</div>
 
-			<div v-if="totalPages > 1" class="mt-4 flex items-center justify-end gap-2">
-				<button
-					type="button"
-					:disabled="currentPage <= 1"
-					class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-					@click="goToPage(currentPage - 1)"
-				>
-					{{ t("admin.redirects.prevPage") }}
-				</button>
-				<span class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("admin.redirects.pageOf", { page: currentPage, total: totalPages }) }}
-				</span>
-				<button
-					type="button"
-					:disabled="currentPage >= totalPages"
-					class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-					@click="goToPage(currentPage + 1)"
-				>
-					{{ t("admin.redirects.nextPage") }}
-				</button>
-			</div>
+			<AdminPagination
+				class="mt-4 justify-end"
+				:current-page="currentPage"
+				:total-pages="totalPages"
+				:disabled="pending"
+				:prev-label="t('admin.redirects.prevPage')"
+				:next-label="t('admin.redirects.nextPage')"
+				:page-label="t('admin.redirects.pageOf', { page: currentPage, total: totalPages })"
+				@change="currentPage = $event"
+			/>
 		</template>
 	</div>
 </template>

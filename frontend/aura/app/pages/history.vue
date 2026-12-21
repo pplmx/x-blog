@@ -12,6 +12,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { ReaderHistoryInsights } from "~~/api/reader/history";
 import { getReaderHistoryInsights } from "~~/api/reader/history";
 import { formatDateTime } from "~~/composables/apiDate";
+import { localeTag } from "~~/composables/i18n";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { type HistoryEntry, useReadingHistory } from "~~/composables/useReadingHistory";
 import { useSeo } from "~~/composables/useSeo";
@@ -231,7 +232,7 @@ function heatCellLabel(cell: ActivityCell | null): string {
 	// "Z" and formatting local would re-shift it by the browser offset and
 	// display the prior local day in every negative-offset zone.
 	const d = new Date(`${cell.date}T00:00:00`);
-	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {
+	const fmt = new Intl.DateTimeFormat(localeTag(locale.value), {
 		year: "numeric",
 		month: "short",
 		day: "numeric",

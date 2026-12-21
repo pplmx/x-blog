@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { type ArchiveEntry, usePostArchive, usePosts } from "~~/api/public/posts";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
+import { localeTag } from "~~/composables/i18n";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
@@ -140,10 +141,9 @@ function yearTotal(months: ArchiveEntry[]): number {
 function monthName(month: number): string {
 	// locale is a Ref — comparing the ref itself to "zh" was always false and
 	// rendered English month names in the Chinese UI.
-	return new Date(Date.UTC(2000, month - 1, 1)).toLocaleString(
-		locale.value === "zh" ? "zh-CN" : "en-US",
-		{ month: "long" },
-	);
+	return new Date(Date.UTC(2000, month - 1, 1)).toLocaleString(localeTag(locale.value), {
+		month: "long",
+	});
 }
 
 // Archive index narrowing filter (survey finding): on a multi-year blog the
@@ -155,10 +155,9 @@ const filteredYears = computed<{ year: number; months: ArchiveEntry[] }[]>(() =>
 	const q = archiveQuery.value.trim().toLowerCase();
 	if (!q) return years.value;
 	const label = (m: ArchiveEntry) =>
-		new Date(Date.UTC(m.year, m.month - 1, 1)).toLocaleString(
-			locale.value === "zh" ? "zh-CN" : "en-US",
-			{ month: "long" },
-		);
+		new Date(Date.UTC(m.year, m.month - 1, 1)).toLocaleString(localeTag(locale.value), {
+			month: "long",
+		});
 	const matches = (m: ArchiveEntry) =>
 		label(m).toLowerCase().includes(q) || String(m.year).includes(q) || String(m.month).includes(q);
 	return years.value
@@ -170,10 +169,9 @@ const filteredYears = computed<{ year: number; months: ArchiveEntry[] }[]>(() =>
 // translator receives a concrete value (never undefined).
 const monthLabel = computed(() => {
 	if (!month.value) return "";
-	return new Date(Date.UTC(2000, month.value - 1, 1)).toLocaleString(
-		locale.value === "zh" ? "zh-CN" : "en-US",
-		{ month: "long" },
-	);
+	return new Date(Date.UTC(2000, month.value - 1, 1)).toLocaleString(localeTag(locale.value), {
+		month: "long",
+	});
 });
 
 // Flatten the year buckets into one chronologically-ordered list of months that
@@ -209,10 +207,10 @@ const nextAdjacent = computed(() => {
 
 function adjacentLabel(p: { year: number; month: number } | null): string {
 	if (!p) return "";
-	return new Date(Date.UTC(p.year, p.month - 1, 1)).toLocaleString(
-		locale.value === "zh" ? "zh-CN" : "en-US",
-		{ month: "long", year: "numeric" },
-	);
+	return new Date(Date.UTC(p.year, p.month - 1, 1)).toLocaleString(localeTag(locale.value), {
+		month: "long",
+		year: "numeric",
+	});
 }
 
 // Windowed, ellipsis-aware pagination buttons (same pattern as home/search):

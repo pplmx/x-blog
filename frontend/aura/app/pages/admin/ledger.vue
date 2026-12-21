@@ -14,6 +14,7 @@ import {
 	verifyPublicationLedger,
 } from "~~/api/admin/publicationLedger";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
 
@@ -653,33 +654,21 @@ function shortHash(value: string | null | undefined): string {
 						</tbody>
 					</table>
 				</div>
-				<div
-					v-if="totalPages > 1"
+				<AdminPagination
 					data-testid="ledger-pagination"
-					class="mt-4 flex flex-wrap items-center justify-between gap-3"
-				>
-					<button
-						type="button"
-						data-testid="ledger-prev"
-						:disabled="loading || currentPage <= 1"
-						class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-						@click="goToPage(currentPage - 1)"
-					>
-						{{ t("admin.ledger.prevPage") }}
-					</button>
-					<span data-testid="ledger-page-of" class="text-xs text-gray-500 dark:text-gray-400">
-						{{ t("admin.ledger.pageOf", { page: currentPage, total: totalPages }) }}
-					</span>
-					<button
-						type="button"
-						data-testid="ledger-next"
-						:disabled="loading || currentPage >= totalPages"
-						class="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-						@click="goToPage(currentPage + 1)"
-					>
-						{{ t("admin.ledger.nextPage") }}
-					</button>
-				</div>
+					class="mt-4 flex-wrap justify-between"
+					variant="outline"
+					:current-page="currentPage"
+					:total-pages="totalPages"
+					:disabled="loading"
+					:prev-label="t('admin.ledger.prevPage')"
+					:next-label="t('admin.ledger.nextPage')"
+					:page-label="t('admin.ledger.pageOf', { page: currentPage, total: totalPages })"
+					prev-test-id="ledger-prev"
+					next-test-id="ledger-next"
+					page-test-id="ledger-page-of"
+					@change="goToPage"
+				/>
 				<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
 					{{ t("admin.ledger.verifyHint") }}
 				</p>

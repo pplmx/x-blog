@@ -11,6 +11,7 @@ import {
 	getReaderRecommendations,
 	getReaderSeriesProgress,
 } from "~~/api/reader/history";
+import { localeTag } from "~~/composables/i18n";
 import { usePaginationMeta } from "~~/composables/useRoutePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
@@ -380,7 +381,7 @@ const statsFailed = computed(() => Boolean(statsError.value));
 // Locale-grouped digits per the selected site language, not the browser's
 // (a de-DE browser would otherwise dot-group inside a zh/en UI).
 function formatCount(value: number): string {
-	return value.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US");
+	return value.toLocaleString(localeTag(locale.value));
 }
 const stats = computed(() => {
 	// The stats endpoint is the source of the site-wide total. Falling back to

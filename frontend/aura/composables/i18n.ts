@@ -7,6 +7,11 @@ export interface LocaleOption {
 	native: string;
 }
 
+/** BCP-47 tag used by Intl/date/number formatters for an app locale. */
+export function localeTag(locale: string): string {
+	return locale === "zh" ? "zh-CN" : "en-US";
+}
+
 export const locales: LocaleOption[] = [
 	{ code: "zh", native: "中文" },
 	{ code: "en", native: "English" },

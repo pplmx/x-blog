@@ -10,6 +10,7 @@
 import { activateReader, deactivateReader, useAdminReaders } from "~~/api/admin/readers";
 import type { AdminReader } from "~~/api/contracts/reader";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 
@@ -35,16 +36,6 @@ const { data, pending, error, refresh } = await useAdminReaders(currentPage, pag
 const items = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.pagination?.total ?? 0);
 const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
-
-// Clamped page navigation — the prev/next buttons must never drive currentPage
-// past totalPages (a rapid double-click or a list that shrank between loads
-// stranded the operator on a blank out-of-range page with no recovery: the
-// backend returns empty items and only Prev was responsive). Same guard as the
-// posts list / media page goToPage.
-function goToPage(page: number) {
-	if (page < 1 || page > totalPages.value) return;
-	currentPage.value = page;
-}
 
 // The rows whose activate/deactivate is in flight, tracked per-row (a single
 // `busyId` slot let a second row's toggle clear the first row's in-flight marker
@@ -225,26 +216,14 @@ async function toggleActive(reader: AdminReader) {
 			</div>
 		</div>
 
-		<div v-if="totalPages > 1" class="mt-4 flex items-center justify-end gap-2">
-			<button
-				type="button"
-				:disabled="currentPage <= 1"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage - 1)"
-			>
-				{{ t("admin.readers.prevPage") }}
-			</button>
-			<span class="text-sm text-gray-500 dark:text-gray-400">
-				{{ t("admin.readers.pageOf", { page: currentPage, total: totalPages }) }}
-			</span>
-			<button
-				type="button"
-				:disabled="currentPage >= totalPages"
-				class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-				@click="goToPage(currentPage + 1)"
-			>
-				{{ t("admin.readers.nextPage") }}
-			</button>
-		</div>
+		<AdminPagination
+			class="mt-4 justify-end"
+			:current-page="currentPage"
+			:total-pages="totalPages"
+			:prev-label="t('admin.readers.prevPage')"
+			:next-label="t('admin.readers.nextPage')"
+			:page-label="t('admin.readers.pageOf', { page: currentPage, total: totalPages })"
+			@change="currentPage = $event"
+		/>
 	</div>
 </template>

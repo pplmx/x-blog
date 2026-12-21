@@ -46,6 +46,7 @@ import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { formatDateTime, parseApiDate } from "~~/composables/apiDate";
+import { localeTag } from "~~/composables/i18n";
 import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
@@ -793,7 +794,7 @@ function discardOfflineDraft(): void {
 function formatOfflineDraftTime(savedAt: string): string {
 	const parsed = parseApiDate(savedAt);
 	if (!parsed) return savedAt;
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
+	return parsed.toLocaleString(localeTag(locale.value), {
 		month: "short",
 		day: "numeric",
 		hour: "2-digit",

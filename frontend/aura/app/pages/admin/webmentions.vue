@@ -6,6 +6,7 @@ import type {
 } from "~~/api/admin/webmentions";
 import { getAdminWebmentions, moderateAdminWebmention } from "~~/api/admin/webmentions";
 import { apiErrorMessage } from "~~/api/errors";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
 
@@ -339,27 +340,16 @@ function statusLabel(status: WebmentionStatus): string {
 				</table>
 			</div>
 
-			<div v-if="totalPages > 1" class="mt-4 flex items-center justify-end gap-2">
-				<button
-					type="button"
-					:disabled="loading || currentPage <= 1"
-					class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-					@click="goToPage(currentPage - 1)"
-				>
-					{{ t("admin.webmentions.prevPage") }}
-				</button>
-				<span class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("admin.webmentions.pageOf", { page: currentPage, total: totalPages }) }}
-				</span>
-				<button
-					type="button"
-					:disabled="loading || currentPage >= totalPages"
-					class="px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors"
-					@click="goToPage(currentPage + 1)"
-				>
-					{{ t("admin.webmentions.nextPage") }}
-				</button>
-			</div>
+			<AdminPagination
+				class="mt-4 justify-end"
+				:current-page="currentPage"
+				:total-pages="totalPages"
+				:disabled="loading"
+				:prev-label="t('admin.webmentions.prevPage')"
+				:next-label="t('admin.webmentions.nextPage')"
+				:page-label="t('admin.webmentions.pageOf', { page: currentPage, total: totalPages })"
+				@change="goToPage"
+			/>
 		</template>
 	</div>
 </template>
