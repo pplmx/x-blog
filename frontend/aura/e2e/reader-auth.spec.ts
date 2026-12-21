@@ -8,22 +8,9 @@
  */
 
 import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `reader-${Date.now()}-${emailCounter}@example.com`;
-}
-const PASSWORD = "e2epass123";
-
-async function registerReader(request: APIRequestContext, email: string) {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: "E2E Reader" },
-	});
-	expect(resp.status()).toBe(201);
-	return (await resp.json()) as { access_token: string; reader: { id: number; email: string } };
-}
+import { freshEmail, loginReaderViaUi, registerReader } from "./helpers";
 
 /** Open the first published post page and bookmark it via its detail button. */
 async function bookmarkFirstPost(page: Page): Promise<string> {
@@ -45,7 +32,7 @@ test.describe("Reader accounts + cloud bookmarks", () => {
 		page,
 		request,
 	}) => {
-		const email = freshEmail();
+		const email = freshEmail("reader");
 		await registerReader(request, email);
 		const href = await bookmarkFirstPost(page);
 
@@ -54,11 +41,7 @@ test.describe("Reader accounts + cloud bookmarks", () => {
 		await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible({ timeout: 5000 });
 
 		// Sign in; mergeLocalToCloud keeps it (push + pull union).
-		await page.goto("/login");
-		await page.locator("main input[type='email']").fill(email);
-		await page.locator('input[type="password"]').fill(PASSWORD);
-		await page.locator("main form").press("Enter");
-		await page.waitForURL("**/bookmarks");
+		await loginReaderViaUi(page, email);
 		await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible({ timeout: 5000 });
 	});
 });

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { freshEmail, registerReader } from "./helpers";
+
 async function disableConditionalMediation(page: Page) {
 	await page.addInitScript(() => {
 		const pkc = (
@@ -76,12 +78,8 @@ test.describe("Admin passkeys", () => {
 				automaticPresenceSimulation: true,
 			},
 		});
-		const email = `reader-passkey-${Date.now()}@example.com`;
-		const registered = await request.post("/api/reader/register", {
-			data: { email, password: "readerpass123" },
-		});
-		expect(registered.status()).toBe(201);
-		const session = await registered.json();
+		const email = freshEmail("reader-passkey");
+		const session = await registerReader(request, email, { password: "readerpass123" });
 		await page.goto("/");
 		await page.evaluate(
 			({ token, profile }) => {

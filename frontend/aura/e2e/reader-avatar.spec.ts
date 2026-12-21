@@ -8,13 +8,9 @@
  */
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `avatar-${Date.now()}-${emailCounter}@example.com`;
-}
-const PASSWORD = "e2epass123";
+import { freshEmail, loginAdmin, loginReaderViaUi, registerReader } from "./helpers";
 
 // A tiny, genuinely decodable 1x1 PNG (so Playwright can attach it regardless
 // of whether the file lives on disk; uploads are validated by content, not by
@@ -24,30 +20,7 @@ const PNG_BYTES = Buffer.from(
 	"base64",
 );
 
-async function registerReader(
-	request: import("@playwright/test").APIRequestContext,
-	email: string,
-	displayName: string,
-): Promise<{ token: string; readerId: number }> {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: displayName },
-	});
-	expect(resp.status()).toBe(201);
-	const body = (await resp.json()) as { access_token: string; reader: { id: number } };
-	return { token: body.access_token, readerId: body.reader.id };
-}
-
-async function adminToken(request: import("@playwright/test").APIRequestContext): Promise<string> {
-	const login = await request.post("/api/admin/login", {
-		form: { username: "admin", password: "admin123" },
-	});
-	expect(login.status()).toBe(200);
-	return (await login.json()).access_token as string;
-}
-
-async function pickPost(
-	request: import("@playwright/test").APIRequestContext,
-): Promise<{ id: number; slug: string } | null> {
+async function pickPost(request: APIRequestContext): Promise<{ id: number; slug: string } | null> {
 	const posts = await request.get("/api/posts?limit=1");
 	expect(posts.status()).toBe(200);
 	const data = (await posts.json()) as { items: Array<{ id: number; slug: string }> };
@@ -65,15 +38,14 @@ test.describe("Reader avatar ", () => {
 			return;
 		}
 
-		const email = freshEmail();
-		const { token, readerId } = await registerReader(request, email, "Avatar Reader");
+		const email = freshEmail("avatar");
+		const { access_token: token, reader } = await registerReader(request, email, {
+			displayName: "Avatar Reader",
+		});
+		const readerId = reader.id;
 
 		// Sign in and open account settings.
-		await page.goto("/login");
-		await page.locator("main input[type='email']").fill(email);
-		await page.locator('input[type="password"]').fill(PASSWORD);
-		await page.locator("main form").press("Enter");
-		await page.waitForURL("**/bookmarks");
+		await loginReaderViaUi(page, email);
 		await page.goto("/account");
 
 		// No avatar yet → the initial-letter placeholder (no <img>).
@@ -103,7 +75,7 @@ test.describe("Reader avatar ", () => {
 		const commentId = ((await comment.json()) as { id: number }).id;
 		const approved = await request.patch(`/api/comments/${commentId}/approve`, {
 			data: { approved: true },
-			headers: { Authorization: `Bearer ${await adminToken(request)}` },
+			headers: { Authorization: `Bearer ${await loginAdmin(request)}` },
 		});
 		expect(approved.status()).toBe(200);
 

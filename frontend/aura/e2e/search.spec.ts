@@ -1,14 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+import { loginAdmin } from "./helpers";
+
 test.describe("Search", () => {
 	test("CJK search result renders a highlighted snippet ", async ({ page, request }) => {
 		// Seed a CJK post whose match sits deep in the body, so only the
 		// context-window snippet (not excerpt[:N]) can surface it highlighted.
-		const login = await request.post("/api/admin/login", {
-			form: { username: "admin", password: "admin123" },
-		});
-		expect(login.status()).toBe(200);
-		const token = ((await login.json()) as { access_token: string }).access_token;
+		const token = await loginAdmin(request);
 		const slug = `cjk-snippet-e2e-${Date.now()}`;
 		const body = `开头句。${"填充内容段落。".repeat(60)}评论系统高亮测试位于正文深处。结尾句。`;
 		const create = await request.post("/api/posts", {

@@ -15,18 +15,9 @@
  * server. Unique slugs per run so retries never collide.
  */
 
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-const ADMIN_USERNAME = "admin";
-const ADMIN_PASSWORD = "admin123";
-
-async function adminToken(request: APIRequestContext): Promise<string> {
-	const res = await request.post("/api/admin/login", {
-		form: { username: ADMIN_USERNAME, password: ADMIN_PASSWORD },
-	});
-	expect(res.status()).toBe(200);
-	return ((await res.json()) as { access_token: string }).access_token;
-}
+import { loginAdmin } from "./helpers";
 
 test.describe("Slug-change redirects ", () => {
 	test.skip(
@@ -45,7 +36,7 @@ test.describe("Slug-change redirects ", () => {
 
 		// Seed a published post through the API, then re-slug it exactly as the
 		// admin editor would (the capture happens in admin_update_post).
-		const token = await adminToken(request);
+		const token = await loginAdmin(request);
 		const adminH = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 		const created = await request.post("/api/admin/posts", {
 			headers: adminH,

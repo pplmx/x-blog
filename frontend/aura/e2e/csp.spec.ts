@@ -13,13 +13,13 @@
  *     and the inline JSON-LD is emitted intact.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const CSP_VIOLATION_RE =
 	/Content Security Policy|Refused to (execute|apply|evaluate|load|connect|frame)/i;
 
 /** Collect CSP policy-violation console messages for the rest of the test. */
-function watchCspViolations(page: import("@playwright/test").Page): string[] {
+function watchCspViolations(page: Page): string[] {
 	const violations: string[] = [];
 	page.on("console", (msg) => {
 		if (msg.type() === "error" && CSP_VIOLATION_RE.test(msg.text())) {
@@ -36,7 +36,7 @@ function nonceFrom(csp: string | undefined): string | null {
 }
 
 /** Wait for Vue to finish hydration (`__vue_app__` on the #__nuxt mount). */
-async function waitForHydration(page: import("@playwright/test").Page) {
+async function waitForHydration(page: Page) {
 	await page.waitForFunction(() => {
 		const root = document.getElementById("__nuxt");
 		return Boolean(root && (root as HTMLElement & { __vue_app__?: unknown }).__vue_app__);

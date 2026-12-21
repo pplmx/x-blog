@@ -9,28 +9,12 @@
 
 import { expect, test } from "@playwright/test";
 
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `commenter-${Date.now()}-${emailCounter}@example.com`;
-}
-const PASSWORD = "e2epass123";
-const DISPLAY_NAME = "E2E Commenter";
-
-async function registerReader(
-	request: import("@playwright/test").APIRequestContext,
-	email: string,
-) {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: DISPLAY_NAME },
-	});
-	expect(resp.status()).toBe(201);
-}
+import { freshEmail, loginAdmin, loginReaderViaUi, registerReader } from "./helpers";
 
 test.describe("Reader-attributed comments", () => {
 	test("signed-in reader comments under their verified identity", async ({ page, request }) => {
-		const email = freshEmail();
-		await registerReader(request, email);
+		const email = freshEmail("commenter");
+		await registerReader(request, email, { displayName: "E2E Commenter" });
 
 		// Open the first post (capture its href as a plain string — locators
 		// re-resolve against the current page, and we navigate away for login).
@@ -44,13 +28,8 @@ test.describe("Reader-attributed comments", () => {
 		await page.goto(postHref);
 		await page.locator("section").filter({ hasText: "评论" }).first().waitFor({ state: "visible" });
 
-		// Sign in via the reader /login flow.
-		await page.goto("/login");
-		await page.locator("main input[type='email']").fill(email);
-		await page.locator('input[type="password"]').fill(PASSWORD);
-		await page.locator("main form").press("Enter");
-		// After login the default route is /bookmarks; navigate back to the post.
-		await page.waitForURL("**/bookmarks");
+		// Sign in via the reader /login flow (lands on /bookmarks), then navigate back.
+		await loginReaderViaUi(page, email);
 		await page.goto(postHref);
 
 		// The signed-in comment form shows the verified identity instead of the
@@ -81,10 +60,7 @@ test.describe("Reader-attributed comments", () => {
 		});
 		expect(created.status()).toBe(201);
 		const commentId = (await created.json()).id as number;
-		const admin = await request.post("/api/admin/login", {
-			form: { username: "admin", password: "admin123" },
-		});
-		const token = ((await admin.json()) as { access_token: string }).access_token;
+		const token = await loginAdmin(request);
 		const approved = await request.patch(`/api/comments/${commentId}/approve`, {
 			data: { approved: true },
 			headers: { Authorization: `Bearer ${token}` },

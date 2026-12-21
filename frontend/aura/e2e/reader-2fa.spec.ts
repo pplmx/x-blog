@@ -13,7 +13,9 @@
 import { createHmac } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { E2E_PASSWORD, freshEmail, registerReader } from "./helpers";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -52,28 +54,6 @@ function currentTotp(secret: string): string {
 	return totpAt(secret, Date.now() / 1000 / 30);
 }
 
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `reader-${Date.now()}-${emailCounter}@example.com`;
-}
-const PASSWORD = "e2epass123";
-
-async function registerReader(
-	request: APIRequestContext,
-	email: string,
-): Promise<{ access_token: string; reader_id: number; reader: Record<string, unknown> }> {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: "Two-Factor Reader" },
-	});
-	expect(resp.status()).toBe(201);
-	const body = (await resp.json()) as {
-		access_token: string;
-		reader: { id: number } & Record<string, unknown>;
-	};
-	return { access_token: body.access_token, reader_id: body.reader.id, reader: body.reader };
-}
-
 async function signIn(
 	page: Page,
 	session: { access_token: string; reader: Record<string, unknown> },
@@ -102,7 +82,9 @@ test.describe("TOTP two-factor authentication ", () => {
 		page,
 		request,
 	}) => {
-		const session = await registerReader(request, freshEmail());
+		const session = await registerReader(request, freshEmail("reader"), {
+			displayName: "Two-Factor Reader",
+		});
 
 		// Enroll through the UI: the QR + backup secret render, and entering the
 		// current authenticator code flips the flag on.
@@ -128,7 +110,7 @@ test.describe("TOTP two-factor authentication ", () => {
 		expect((await me.json()).two_factor_enabled).toBe(true);
 
 		// Sign out and sign back in — login must stop at the code step.
-		const codeInput = await loginWithPassword(page, session.reader.email as string, PASSWORD);
+		const codeInput = await loginWithPassword(page, session.reader.email, E2E_PASSWORD);
 		// A wrong code is rejected by the server and STAYS on the step. Pressing
 		// Enter INSIDE the code input submits its own form — a bare
 		// `form.last()` would hit the footer newsletter form instead. The
@@ -154,13 +136,13 @@ test.describe("TOTP two-factor authentication ", () => {
 				Authorization: `Bearer ${session.access_token}`,
 				"Content-Type": "application/json",
 			},
-			data: { current_password: PASSWORD, code: currentTotp(secret) },
+			data: { current_password: E2E_PASSWORD, code: currentTotp(secret) },
 		});
 		expect(disable.status()).toBe(200);
 		await page.goto("/login");
 		const loginForm = page.locator("form").first();
-		await loginForm.locator('input[type="email"]').fill(session.reader.email as string);
-		await loginForm.locator('input[type="password"]').fill(PASSWORD);
+		await loginForm.locator('input[type="email"]').fill(session.reader.email);
+		await loginForm.locator('input[type="password"]').fill(E2E_PASSWORD);
 		await loginForm.press("Enter");
 		// No code input — straight to the site for the now-single-step reader.
 		await page.waitForURL("**/bookmarks", { timeout: 10000 });

@@ -12,15 +12,12 @@
 import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
+
+import { freshEmail, registerReader } from "./helpers";
 
 const SINK_FILE = "/tmp/x-blog-smtp-sink.jsonl";
 const PASSWORD = "e2epass123";
-
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `pwreset-${Date.now()}-${emailCounter}@example.com`;
-}
 
 /** The reset link for the newest message addressed to `email`, or null. */
 function resetTokenFromSink(email: string): string | null {
@@ -37,25 +34,13 @@ function resetTokenFromSink(email: string): string | null {
 	return latest;
 }
 
-async function registerReader(
-	request: import("@playwright/test").APIRequestContext,
-	email: string,
-): Promise<{ access_token: string; email: string }> {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: "E2E Password Reset" },
-	});
-	expect(resp.status()).toBe(201);
-	const body = (await resp.json()) as { access_token: string };
-	return { access_token: body.access_token, email };
-}
-
 /**
  * True when the backend under test can actually send email (the e2e SMTP sink
  * from `just e2e` configures SMTP). Probed at runtime — Playwright never sees
  * the backend's env — so a bare `pnpm test:e2e` (no sink) skips the
  * mail-dependent cases instead of failing them, deterministically.
  */
-async function smtpIsUp(request: import("@playwright/test").APIRequestContext): Promise<boolean> {
+async function smtpIsUp(request: APIRequestContext): Promise<boolean> {
 	const resp = await request.post("/api/reader/password-reset/request", {
 		data: { email: "sink-probe@example.com" },
 	});
@@ -69,7 +54,9 @@ test.describe("Reader password-reset UI", () => {
 	}) => {
 		test.skip(!(await smtpIsUp(request)), "requires the e2e SMTP sink");
 		// Register, then request a reset for the same address.
-		const { access_token, email } = await registerReader(request, freshEmail());
+		const { access_token, email } = await registerReader(request, freshEmail("pwreset"), {
+			displayName: "E2E Password Reset",
+		});
 		const req = await request.post("/api/reader/password-reset/request", {
 			data: { email },
 		});

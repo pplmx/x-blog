@@ -12,44 +12,16 @@
  */
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 
-const PASSWORD = "e2epass123";
-const stamp = Date.now();
-let emailCounter = 0;
-function freshEmail(): string {
-	emailCounter += 1;
-	return `resume-${stamp}-${emailCounter}@example.com`;
-}
-
-async function registerReader(
-	request: import("@playwright/test").APIRequestContext,
-	email: string,
-): Promise<string> {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: "Resume E2E" },
-	});
-	expect(resp.status()).toBe(201);
-	return ((await resp.json()) as { access_token: string }).access_token;
-}
-
-async function adminHeaders(
-	request: import("@playwright/test").APIRequestContext,
-): Promise<Record<string, string>> {
-	// Admin login is an OAuth2 form endpoint (not JSON).
-	const login = await request.post("/api/admin/login", {
-		form: { username: "admin", password: "admin123" },
-	});
-	expect(login.ok()).toBe(true);
-	const token = ((await login.json()) as { access_token: string }).access_token;
-	return { Authorization: `Bearer ${token}` };
-}
+import { adminHeaders, freshEmail, registerReader } from "./helpers";
 
 /** Poll GET /me/history/{post_id} until the saved position satisfies
  * ``predicate`` (the debounced save lags the scroll, so a fixed sleep is
  * flaky under CI latency). Returns the last observed value, or null on
  * timeout — callers assert on the result. */
 async function waitForPosition(
-	request: import("@playwright/test").APIRequestContext,
+	request: APIRequestContext,
 	token: string,
 	postId: number,
 	predicate: (p: number | null) => boolean,
@@ -100,7 +72,9 @@ test.describe("Per-post resume reading ", () => {
 		const postId = ((await created.json()) as { id: number }).id;
 
 		// 2. Register a reader and sign the app in.
-		const token = await registerReader(request, freshEmail());
+		const { access_token: token } = await registerReader(request, freshEmail("resume"), {
+			displayName: "Resume E2E",
+		});
 		await page.addInitScript((tk) => {
 			localStorage.setItem("reader_token", tk);
 		}, token);

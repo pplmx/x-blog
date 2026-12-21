@@ -13,11 +13,9 @@
  * production preview), so it wields its fetch + message handlers for real.
  */
 
-import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { swControls } from "./helpers";
 
-const PASSWORD = "e2epass123";
+import { freshEmail, registerReader, swControls } from "./helpers";
 
 interface Manifest {
 	name?: string;
@@ -28,16 +26,6 @@ interface Manifest {
 	background_color?: string;
 	id?: string;
 	icons?: { src: string; sizes: string; type: string }[];
-}
-
-/** Register a reader account and return its access token. */
-async function registerReader(request: APIRequestContext, email: string): Promise<string> {
-	const resp = await request.post("/api/reader/register", {
-		data: { email, password: PASSWORD, display_name: "PWA E2E" },
-	});
-	expect(resp.status()).toBe(201);
-	const body = (await resp.json()) as { access_token: string };
-	return body.access_token;
 }
 
 test("serves a valid PWA manifest for installability", async ({ page, request }) => {
@@ -74,8 +62,10 @@ test("a signed-in reader can read a bookmarked post offline", async ({
 	// Cold SW install + offline navigation can exceed the 30s default when the
 	// full suite is running; this journey needs more headroom than a page test.
 	test.setTimeout(90_000);
-	const email = `pwa-${Date.now()}@example.com`;
-	const token = await registerReader(request, email);
+	const email = freshEmail("pwa");
+	const { access_token: token } = await registerReader(request, email, {
+		displayName: "PWA E2E",
+	});
 
 	// Sign the app in (useReaderAuth reads "reader_token" from localStorage).
 	await page.addInitScript((tk) => localStorage.setItem("reader_token", tk), token);
