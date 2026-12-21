@@ -20,8 +20,6 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import ValidationError
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
@@ -42,11 +40,26 @@ from app.routers._markdown_upload import read_markdown_upload
 from app.schemas import IdInt
 from app.services import audit as audit_service
 from app.services import markdown_export, markdown_import, page_preview, page_revisions, page_translations
+from app.services import pages as pages_service
 from app.services import revision_diff as revision_diff_service
-from app.services import series as series_service
 
 router = APIRouter(prefix="/api/pages", tags=["pages"])
 admin_router = APIRouter(prefix="/api/admin/pages", tags=["pages"])
+
+
+def _page_http_error(error: pages_service.PageError) -> HTTPException:
+    return HTTPException(
+        status_code=error.status_code,
+        detail=error.detail,
+        headers=error.headers,
+    )
+
+
+async def _require_page(db: AsyncSession, page_id: int) -> models.Page:
+    try:
+        return await pages_service.require_page(db, page_id)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
 
 
 def _admin_page_detail(
@@ -108,11 +121,7 @@ async def list_pages(
     localized footer never repeats translation variants; it is still
     published-only either way.
     """
-    stmt = select(models.Page).where(models.Page.published.is_(True))
-    if language:
-        stmt = stmt.where(models.Page.language == language)
-    result = await db.execute(stmt.order_by(models.Page.title.asc()))
-    pages = result.scalars().all()
+    pages = await pages_service.list_public_pages(db, language)
     return conditional_json(
         [schemas.PageLink.model_validate(p).model_dump(mode="json") for p in pages],
         request,
@@ -123,30 +132,10 @@ async def list_pages(
 async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depends(get_db)]):
     """A published page's full body. Unpublished and unknown slugs both 404
     (no-oracle): a draft is indistinguishable from a never-published page."""
-    result = await db.execute(select(models.Page).where(models.Page.slug == slug, models.Page.published.is_(True)))
-    page = result.scalar_one_or_none()
-    if not page:
-        # Slug-change redirect: a re-slugged page's old URL points at the
-        # canonical target, but only while that target is publicly readable —
-        # a hidden/draft target must not leak its slug through the redirect
-        # header (same no-oracle 404 as an unknown slug).
-        redirect_target = await series_service.resolve_slug_redirect(db, "page", slug)
-        if redirect_target:
-            visible_target = (
-                await db.execute(
-                    select(models.Page).where(
-                        models.Page.slug == redirect_target,
-                        models.Page.published.is_(True),
-                    )
-                )
-            ).scalar_one_or_none()
-            if visible_target:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Page not found",
-                    headers={"X-Redirect-To": f"/pages/{redirect_target}"},
-                )
-        raise HTTPException(status_code=404, detail="Page not found")
+    try:
+        page = await pages_service.get_public_page(db, slug)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     detail = schemas.PagePublic.model_validate(page)
     detail.image_metadata = upload_module.image_metadata_for_content(page.content)
     detail.translations = [
@@ -167,21 +156,8 @@ async def admin_list_pages(
     """Every page (drafts included) with its body, newest-touched first — the
     manager list. Unlike the public list this includes content so the inline
     editor can start from what is saved (pages are few and admin-only)."""
-    stmt = select(models.Page).order_by(models.Page.updated_at.desc(), models.Page.id.desc())
-    if language:
-        stmt = stmt.where(models.Page.language == language)
-    result = await db.execute(stmt)
-    pages = result.scalars().all()
-    grouped = await page_translations.admin_translations_by_group(
-        db, [p.translation_group_key for p in pages if p.translation_group_key]
-    )
-    return [
-        _admin_page_detail(
-            page,
-            [item for item in grouped.get(page.translation_group_key or "", []) if item["id"] != page.id],
-        )
-        for page in pages
-    ]
+    rows = await pages_service.list_admin_pages_with_translations(db, language)
+    return [_admin_page_detail(page, translations) for page, translations in rows]
 
 
 @admin_router.post("", response_model=schemas.AdminPageDetail, status_code=status.HTTP_201_CREATED)
@@ -192,33 +168,11 @@ async def admin_create_page(
     _current_user: Annotated[User, Depends(get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = await db.execute(select(models.Page).where(models.Page.slug == page_in.slug))
-    existing = result.scalar_one_or_none()
-    if existing:
-        raise HTTPException(status_code=409, detail="Slug already in use")
-    if page_in.translation_group_key:
-        try:
-            await page_translations.ensure_language_available(db, page_in.translation_group_key, page_in.language)
-        except page_translations.TranslationError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    page = models.Page(**page_in.model_dump())
-    db.add(page)
-    await series_service.clear_stale_slug_redirect(db, "page", page.slug)
     try:
-        await page_revisions.snapshot_page_revision(db, page)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        if "translation_group" in str(exc.orig).lower():
-            raise HTTPException(
-                status_code=422, detail="Translation group already contains a matching language"
-            ) from exc
-        raise HTTPException(status_code=409, detail="Slug already in use") from exc
-    await db.refresh(page)
+        page = await pages_service.create_page(db, page_in)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     translations = await _single_page_translations(db, page)
-    # A page write changes what the sitemap must list: the cached
-    # sitemap derives from the published page set, so bust just the feed cache.
-    clear_feeds_cache()
     return _admin_page_detail(page, translations)
 
 
@@ -279,25 +233,10 @@ async def admin_import_page_markdown(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     page_data = _validate_import_page(parsed, resolved)
-    page = models.Page(**page_data.model_dump())
-    db.add(page)
-    await series_service.clear_stale_slug_redirect(db, "page", page.slug)
     try:
-        await page_revisions.snapshot_page_revision(db, page)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        if "translation_group" in str(exc.orig).lower():
-            raise HTTPException(
-                status_code=409,
-                detail="Translation group already contains a matching language",
-            ) from exc
-        raise HTTPException(
-            status_code=409,
-            detail=f"Slug '{parsed.slug}' already exists; edit the frontmatter slug and try again",
-        ) from exc
-    await db.refresh(page)
-    clear_feeds_cache()
+        page = await pages_service.create_imported_page(db, page_data)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     return {"id": page.id, "language": page.language}
 
 
@@ -310,9 +249,7 @@ async def admin_export_page_markdown(
     _current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Download one static page as frontmatter + Markdown."""
-    page = (await db.execute(select(models.Page).where(models.Page.id == page_id))).scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    page = await _require_page(db, page_id)
     filename = markdown_export.page_markdown_filename(page)
     include_group = await page_translations.has_group_peer(db, page)
     return Response(
@@ -331,51 +268,11 @@ async def admin_update_page(
     _current_user: Annotated[User, Depends(get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = await db.execute(select(models.Page).where(models.Page.id == page_id))
-    page = result.scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=404, detail="Page not found")
-    previous_language = page.language
-    previous_slug = page.slug
-    data = page_in.model_dump(exclude_unset=True)
-    if "slug" in data and data["slug"] is not None and data["slug"] != page.slug:
-        clash_result = await db.execute(select(models.Page).where(models.Page.slug == data["slug"]))
-        clash = clash_result.scalar_one_or_none()
-        if clash:
-            raise HTTPException(status_code=409, detail="Slug already in use")
-    final_language = data.get("language", page.language)
-    final_group = data.get("translation_group_key", page.translation_group_key)
-    old_group = page.translation_group_key
-    if final_group:
-        try:
-            await page_translations.ensure_language_available(db, final_group, final_language, {page.id})
-        except page_translations.TranslationError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    if "slug" in data and data["slug"] is not None and data["slug"] != page.slug:
-        # Slug-change redirect: the old page URL that was shared/
-        # linked keeps pointing at this page after the rename.
-        await series_service.record_slug_redirect(db, "page", page.slug, data["slug"])
-    for field, value in data.items():
-        setattr(page, field, value)
-    if old_group and old_group != final_group:
-        await page_translations.clear_singleton_groups(db, {old_group}, exclude_ids={page.id})
     try:
-        if page.published or page.language != previous_language or page.slug != previous_slug:
-            await page_preview.revoke_preview_links_for_page(db, page.id)
-        await page_revisions.snapshot_page_revision(db, page)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        if "translation_group" in str(exc.orig).lower():
-            raise HTTPException(
-                status_code=422, detail="Translation group already contains a matching language"
-            ) from exc
-        raise HTTPException(status_code=409, detail="Slug already in use") from exc
-    await db.refresh(page)
+        page = await pages_service.update_page(db, page_id, page_in)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     translations = await _single_page_translations(db, page)
-    # A page write changes what the sitemap must list: the cached
-    # sitemap derives from the published page set, so bust just the feed cache.
-    clear_feeds_cache()
     return _admin_page_detail(page, translations)
 
 
@@ -387,19 +284,10 @@ async def admin_delete_page(
     current_user: Annotated[User, Depends(get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = await db.execute(select(models.Page).where(models.Page.id == page_id))
-    page = result.scalar_one_or_none()
-    if not page:
-        raise HTTPException(status_code=404, detail="Page not found")
-    group_key = page.translation_group_key
-    page_slug, page_title = page.slug, page.title
-    await db.execute(delete(models.PageRevision).where(models.PageRevision.page_id == page_id))
-    await db.execute(delete(models.PagePreviewLink).where(models.PagePreviewLink.page_id == page_id))
-    await db.delete(page)
-    await page_translations.cleanup_group_after_delete(db, group_key, page.id)
-    await db.commit()
-    # A page delete removes a sitemap URL — bust the feed cache.
-    clear_feeds_cache()
+    try:
+        page_slug, page_title = await pages_service.delete_page(db, page_id)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     await audit_service.record_audit_event(
         db,
         current_user,
@@ -417,9 +305,7 @@ async def admin_list_page_revisions(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
 ):
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=404, detail="Page not found")
+    await _require_page(db, page_id)
     return await page_revisions.get_page_revisions(db, page_id)
 
 
@@ -445,9 +331,7 @@ async def admin_diff_page_revision(
     against_revision_id: Annotated[IdInt | None, Query()] = None,
 ):
     """Diff a saved page revision forward to the live page (or another revision)."""
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=404, detail="Page not found")
+    page = await _require_page(db, page_id)
     revision = await page_revisions.get_page_revision(db, page_id, revision_id)
     if not revision:
         raise HTTPException(status_code=404, detail="Revision not found")
@@ -506,9 +390,7 @@ async def admin_create_page_preview_link(
     current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Mint a read-only preview link for a draft static page."""
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    page = await _require_page(db, page_id)
     try:
         link, token, expires_at = await page_preview.create_preview_link(db, page, current_user)
     except ValueError as exc:
@@ -540,9 +422,7 @@ async def admin_list_page_preview_links(
     _current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """List active preview links for one page (newest first)."""
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    page = await _require_page(db, page_id)
     links = await page_preview.list_active_preview_links(db, page)
     return {
         "items": [
@@ -569,9 +449,7 @@ async def admin_revoke_page_preview_link(
     current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Revoke one preview link; links of another page are uniformly 404."""
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    page = await _require_page(db, page_id)
     revoked = await page_preview.revoke_preview_link(db, page.id, link_id)
     if not revoked:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Preview link not found")
@@ -596,9 +474,7 @@ async def admin_revoke_all_page_preview_links(
     current_user: Annotated[User, Depends(get_current_admin)],
 ):
     """Revoke every outstanding preview link for one page."""
-    page = await db.get(models.Page, page_id)
-    if not page:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+    page = await _require_page(db, page_id)
     revoked = await page_preview.revoke_all_preview_links(db, page.id)
     await audit_service.record_audit_event(
         db,
@@ -624,40 +500,10 @@ async def admin_create_page_translation_draft(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Create a draft in the source page's translation group."""
-    source = await db.get(models.Page, page_id)
-    if not source:
-        raise HTTPException(status_code=422, detail="Source page not found")
-    target_language = body.language or ("en" if source.language == "zh" else "zh")
-    if target_language == source.language:
-        raise HTTPException(
-            status_code=422,
-            detail="A translation must use a different content language than its source",
-        )
     try:
-        group_key = await page_translations.prepare_translation_for_new_page(db, source, target_language)
-    except page_translations.TranslationError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    try:
-        slug = await page_translations.unique_page_translation_slug(db, source.slug, target_language)
-        page = models.Page(
-            title=source.title,
-            slug=slug,
-            language=target_language,
-            translation_group_key=group_key,
-            content=source.content,
-            published=False,
-        )
-        db.add(page)
-        await page_revisions.snapshot_page_revision(db, page)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise HTTPException(status_code=422, detail="Translation group already contains a matching language") from exc
-    except Exception:
-        await db.rollback()
-        raise
-    await db.refresh(page)
-    clear_feeds_cache()
+        page = await pages_service.create_translation_draft(db, page_id, body.language)
+    except pages_service.PageError as exc:
+        raise _page_http_error(exc) from exc
     return {"id": page.id, "language": page.language}
 
 
