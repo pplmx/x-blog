@@ -34,6 +34,7 @@ import pytest
 
 from app import models
 from app.schemas import PostCreate
+from tests.support import FakeSMTP, configure_smtp_sink
 
 
 async def _create_post(db_session, slug="guest-reply-post"):
@@ -45,42 +46,10 @@ async def _create_post(db_session, slug="guest-reply-post"):
     )
 
 
-class FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording every delivered message."""
-
-    instances: list[FakeSMTP] = []
-    sent: list[EmailMessage] = []
-
-    def __init__(self, host: str, port: int, timeout: float | None = None):
-        FakeSMTP.instances.append(self)
-
-    def __enter__(self) -> FakeSMTP:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def starttls(self, context: object = None) -> None:
-        return None
-
-    def login(self, user: str, password: str) -> None:
-        return None
-
-    def send_message(self, msg: EmailMessage) -> None:
-        FakeSMTP.sent.append(msg)
-
-
 @pytest.fixture()
 def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
     """Configure SMTP against the fake sink and reset its capture per test."""
-    FakeSMTP.instances = []
-    FakeSMTP.sent = []
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    monkeypatch.setenv("SMTP_FROM", "blog@example.com")
-    monkeypatch.setenv("SITE_URL", "https://blog.example.com")
-    return FakeSMTP
+    return configure_smtp_sink(monkeypatch, with_site_headers=True)
 
 
 async def _guest_comment(client, post_id, *, email="guest@example.com", nickname="Guest", content="hello"):

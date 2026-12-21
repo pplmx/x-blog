@@ -25,6 +25,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.schemas import PostCreate
+from tests.support import FakeSMTP, configure_smtp_sink
 
 BASE = "/api/posts/{post_id}/comment-subscription/guest"
 
@@ -73,42 +74,9 @@ async def _approve(client, auth_headers, comment_id):
     assert resp.status_code == 200, resp.text
 
 
-class FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording every delivered message."""
-
-    sent: list = []
-    instances: list = []
-
-    def __init__(self, *args, **kwargs):
-        FakeSMTP.instances.append(self)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return None
-
-    def starttls(self, context=None):
-        return None
-
-    def login(self, user, password):
-        return None
-
-    def send_message(self, msg):
-        FakeSMTP.sent.append(msg)
-
-    def quit(self):
-        return None
-
-
 def _sink(monkeypatch) -> type[FakeSMTP]:
-    """Configure SMTP against the fake sink and reset its capture per test."""
-    FakeSMTP.instances = []
-    FakeSMTP.sent = []
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    return FakeSMTP
+    """Configure SMTP against the shared fake sink and reset its capture per test."""
+    return configure_smtp_sink(monkeypatch)
 
 
 def _to(sink: type[FakeSMTP], address: str) -> list:

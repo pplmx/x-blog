@@ -36,6 +36,7 @@ from sqlalchemy import select
 
 from app import models
 from app.schemas import PostCreate
+from tests.support import FakeSMTP, configure_smtp_sink
 
 
 async def _create_post(db_session, slug="newsletter-post"):
@@ -57,40 +58,10 @@ async def _create_post(db_session, slug="newsletter-post"):
     return post
 
 
-class FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording every delivered message."""
-
-    instances: list[FakeSMTP] = []
-    sent: list[EmailMessage] = []
-
-    def __init__(self, host: str, port: int, timeout: float | None = None):
-        FakeSMTP.instances.append(self)
-
-    def __enter__(self) -> FakeSMTP:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def starttls(self, context: object = None) -> None:
-        return None
-
-    def login(self, user: str, password: str) -> None:
-        return None
-
-    def send_message(self, msg: EmailMessage) -> None:
-        FakeSMTP.sent.append(msg)
-
-
 @pytest.fixture()
 def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
     """Configure SMTP against the fake sink and reset its capture per test."""
-    FakeSMTP.instances = []
-    FakeSMTP.sent = []
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    return FakeSMTP
+    return configure_smtp_sink(monkeypatch)
 
 
 def _confirm_token(smtp_sink: type[FakeSMTP], address: str) -> str:

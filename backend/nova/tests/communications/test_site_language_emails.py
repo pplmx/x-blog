@@ -18,49 +18,13 @@ from email.message import EmailMessage
 import pytest
 
 from app.infra.emailer import send_guest_comment_manage_email, send_guest_reply_email, send_password_reset_email
-
-
-class _FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording delivered messages (mirrors the
-    emailer/digest suites' sink so all channels assert identically)."""
-
-    instances: list[_FakeSMTP] = []
-    sent: list[EmailMessage] = []
-
-    def __init__(self, host: str, port: int, timeout: float | None = None):
-        self.host = host
-        self.port = port
-        _FakeSMTP.instances.append(self)
-
-    def __enter__(self) -> _FakeSMTP:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def starttls(self, context: object = None) -> None:
-        return None
-
-    def login(self, user: str, password: str) -> None:
-        return None
-
-    def send_message(self, msg: EmailMessage) -> None:
-        _FakeSMTP.sent.append(msg)
+from tests.support import FakeSMTP, configure_smtp_sink
 
 
 @pytest.fixture()
-def smtp_sink_fixture(monkeypatch: pytest.MonkeyPatch):
-    """Point SMTP at the fake sink; both functions send through
-    ``app.infra.emailer``'s smtplib, so patch that module's symbol and set the lazy
-    env config the same way the emailer/digest suites do."""
-    _FakeSMTP.instances = []
-    _FakeSMTP.sent = []
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    monkeypatch.setenv("SMTP_FROM", "blog@example.com")
-    monkeypatch.setenv("SITE_URL", "https://blog.example.com")
-    return _FakeSMTP
+def smtp_sink_fixture(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
+    """Point SMTP at the shared fake sink with site headers."""
+    return configure_smtp_sink(monkeypatch, with_site_headers=True)
 
 
 def _text_part(msg: EmailMessage) -> str:
@@ -78,7 +42,7 @@ class TestGuestReplyEmailLanguage:
             reply_url="/posts/hello#comment-1",
             unsubscribe_url="/comment-reply-unsubscribe?token=abc",
         )
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "有人回复了你的评论"
         assert "《Hello》有一条新回复。" in _text_part(msg)
 
@@ -90,7 +54,7 @@ class TestGuestReplyEmailLanguage:
             reply_url="/posts/hello#comment-1",
             unsubscribe_url="/comment-reply-unsubscribe?token=abc",
         )
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "Someone replied to your comment"
         text = _text_part(msg)
         assert "Hello" in text
@@ -110,7 +74,7 @@ class TestGuestCommentManageEmailLanguage:
             post_url="/posts/hello#comment-1",
             manage_url="/comment-manage?token=abc",
         )
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "你的评论已发布 — 可管理"
         text = _text_part(msg)
         assert "《Hello》" in text
@@ -125,7 +89,7 @@ class TestGuestCommentManageEmailLanguage:
             post_url="/posts/hello#comment-1",
             manage_url="/comment-manage?token=abc",
         )
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "Your comment is live — manage it"
         text = _text_part(msg)
         assert "Hello" in text
@@ -137,7 +101,7 @@ class TestPasswordResetEmailLanguage:
     def test_default_zh_copy_uses_site_title(self, monkeypatch, smtp_sink_fixture):
         monkeypatch.setenv("SITE_TITLE", "我的博客")
         assert send_password_reset_email("reader@example.com", "tok123")
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "重置密码 / Reset password"
         assert "我的博客" in _text_part(msg)
 
@@ -145,7 +109,7 @@ class TestPasswordResetEmailLanguage:
         monkeypatch.setenv("SITE_LANGUAGE", "en")
         monkeypatch.setenv("SITE_TITLE", "My Blog")
         assert send_password_reset_email("reader@example.com", "tok123")
-        msg = _FakeSMTP.sent[0]
+        msg = FakeSMTP.sent[0]
         assert msg["Subject"] == "Reset your My Blog password"
         text = _text_part(msg)
         assert "My Blog" in text

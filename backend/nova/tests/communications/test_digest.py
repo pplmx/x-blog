@@ -18,7 +18,6 @@ tables, so never point it at a real database).
 """
 
 import os
-import smtplib
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 
@@ -39,59 +38,14 @@ from app.services.digest import (
     digest_window_start,
     send_weekly_digest,
 )
-
-
-class _FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording delivered messages (mirrors the
-    emailer suite's sink so both channels assert identically)."""
-
-    instances: list[_FakeSMTP] = []
-    sent: list[EmailMessage] = []
-    fail_on_send: bool = False
-    # Recipients that get an SMTPRecipientsRefused per-message rejection — used
-    # to exercise the digest's partial-delivery idempotency: a full
-    # mailbox drops that reader only, not the whole batch.
-    refuse_to: set[str] | None = None
-
-    def __init__(self, host: str, port: int, timeout: float | None = None):
-        self.host = host
-        self.port = port
-        _FakeSMTP.instances.append(self)
-
-    def __enter__(self) -> _FakeSMTP:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def starttls(self, context: object = None) -> None:
-        return None
-
-    def login(self, user: str, password: str) -> None:
-        return None
-
-    def send_message(self, msg: EmailMessage) -> None:
-        if _FakeSMTP.fail_on_send:
-            raise OSError("smtp down")
-        if _FakeSMTP.refuse_to and msg["To"] in _FakeSMTP.refuse_to:
-            raise smtplib.SMTPRecipientsRefused({msg["To"]: (550, b"mailbox full")})
-        _FakeSMTP.sent.append(msg)
+from tests.support import FakeSMTP, configure_smtp_sink
 
 
 @pytest.fixture()
-def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[_FakeSMTP]:
+def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
     """Point SMTP at the fake sink; both digest tests and the admin endpoint
     send through ``app.infra.emailer.send_messages``, so patch that module's symbol."""
-    _FakeSMTP.instances = []
-    _FakeSMTP.sent = []
-    _FakeSMTP.fail_on_send = False
-    _FakeSMTP.refuse_to = None
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    monkeypatch.setenv("SMTP_FROM", "blog@example.com")
-    monkeypatch.setenv("SITE_URL", "https://blog.example.com")
-    return _FakeSMTP
+    return configure_smtp_sink(monkeypatch, with_site_headers=True)
 
 
 async def _reader(db, email: str, *, active: bool = True, digest: bool = True, display_name: str | None = None) -> int:

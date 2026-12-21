@@ -17,6 +17,8 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
+from tests.support import configure_smtp_sink
+
 PREFS = "/api/reader/me/notification-preferences"
 NOTIFS = "/api/reader/me/notifications"
 
@@ -267,32 +269,7 @@ class TestEmailChannel:
 
     @pytest.fixture(autouse=True)
     def _email_sink(self, monkeypatch: pytest.MonkeyPatch):
-        captured: list = []
-        TestEmailChannel._class_smtp_sent = captured
-
-        class FakeSMTP:
-            def __init__(self, host, port, timeout=None):
-                pass
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return None
-
-            def starttls(self, context=None):
-                return True
-
-            def login(self, user, password):
-                return True
-
-            def send_message(self, msg):
-                captured.append(msg)
-
-        monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
-        monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-        monkeypatch.setenv("SMTP_FROM", "blog@example.com")
-        monkeypatch.setenv("SITE_URL", "https://blog.example.com")
+        TestEmailChannel._class_smtp_sent = configure_smtp_sink(monkeypatch, with_site_headers=True).sent
 
     async def test_defaults_email_off(self, client):
         token = await _token(client, email="mail-default@example.com")

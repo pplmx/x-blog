@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from app.repositories import utc_now_naive
 from app.services.digest import build_digest_message
+from tests.support import FakeSMTP, configure_smtp_sink
 
 NOTIFS = "/api/reader/me/notifications"
 LOCALE = "/api/reader/me/locale"
@@ -57,43 +58,8 @@ async def _publish(client, auth_headers, cat_id, slug):
     return resp.json()
 
 
-class _FakeSMTP:
-    """Minimal smtplib.SMTP stand-in recording delivered messages (mirrors the
-    emailer/digest suites' sink so all channels assert identically)."""
-
-    instances: list[_FakeSMTP] = []
-    sent: list[EmailMessage] = []
-
-    def __init__(self, host: str, port: int, timeout: float | None = None):
-        self.host = host
-        self.port = port
-        _FakeSMTP.instances.append(self)
-
-    def __enter__(self) -> _FakeSMTP:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def starttls(self, context: object = None) -> None:
-        return None
-
-    def login(self, user: str, password: str) -> None:
-        return None
-
-    def send_message(self, msg: EmailMessage) -> None:
-        _FakeSMTP.sent.append(msg)
-
-
-def _smtp_sink(monkeypatch):
-    _FakeSMTP.instances = []
-    _FakeSMTP.sent = []
-    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
-    monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
-    monkeypatch.setenv("SMTP_PORT", "2525")
-    monkeypatch.setenv("SMTP_FROM", "blog@example.com")
-    monkeypatch.setenv("SITE_URL", "https://blog.example.com")
-    return _FakeSMTP
+def _smtp_sink(monkeypatch) -> type[FakeSMTP]:
+    return configure_smtp_sink(monkeypatch, with_site_headers=True)
 
 
 def _text_part(msg: EmailMessage) -> str:
