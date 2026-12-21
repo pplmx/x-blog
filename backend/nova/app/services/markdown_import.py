@@ -119,13 +119,13 @@ def _base36(value: int) -> str:
 def derive_slug(title: str, *, prefix: str = "post") -> str:
     """Match the editor's ASCII slug rule, with a deterministic fallback.
 
-    All-digit slugs are rejected by the post schema (the public route treats
-    them as ids), so a numeric-only result falls back to the hash slug too.
+    Numeric slugs are valid identifiers now that the public route is slug-only;
+    only titles with no ASCII alphanumerics fall back to the hash slug.
     """
     slug = re.sub(r"[^a-z0-9\s-]", "", title.lower())
     slug = re.sub(r"\s+", "-", slug)
     slug = re.sub(r"-+", "-", slug).strip("-")
-    if slug and not (slug.isdigit() and slug.isascii()):
+    if slug:
         return slug
     # JS charCodeAt iterates UTF-16 code units; use the same unit sequence so
     # the fallback matches the admin editor's generateSlug().
@@ -196,13 +196,9 @@ def parse_markdown_import(text: str) -> ParsedImport:
     slug: str | None = None
     if raw_slug is not None:
         slug = _as_string(raw_slug, "slug", errors, max_len=MAX_SLUG_LEN)
-        if slug is not None:
-            if not schemas.SLUG_PATTERN.fullmatch(slug):
-                errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
-                slug = None
-            elif slug.isdigit() and slug.isascii():
-                errors.append(("slug", "must contain at least one non-digit character"))
-                slug = None
+        if slug is not None and not schemas.SLUG_PATTERN.fullmatch(slug):
+            errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
+            slug = None
     elif title is not None:
         slug = derive_slug(title)
 
@@ -297,13 +293,9 @@ def parse_page_markdown_import(text: str) -> ParsedPageImport:
     slug: str | None = None
     if raw_slug is not None:
         slug = _as_string(raw_slug, "slug", errors, max_len=MAX_SLUG_LEN)
-        if slug is not None:
-            if not schemas.SLUG_PATTERN.fullmatch(slug):
-                errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
-                slug = None
-            elif slug.isdigit() and slug.isascii():
-                errors.append(("slug", "must contain at least one non-digit character"))
-                slug = None
+        if slug is not None and not schemas.SLUG_PATTERN.fullmatch(slug):
+            errors.append(("slug", "must match lowercase ASCII words separated by hyphens"))
+            slug = None
     elif title is not None:
         slug = derive_slug(title, prefix="page")
 

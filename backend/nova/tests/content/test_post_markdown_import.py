@@ -213,6 +213,13 @@ async def test_missing_slug_is_derived_and_body_is_preserved(client, auth_header
     assert preview["status"] == "draft"
 
 
+async def test_explicit_numeric_slug_is_accepted(client, auth_headers):
+    text = '---\ntitle: "Numeric"\nslug: "2026"\n---\nbody\n'
+    response = await _upload(client, auth_headers, text, path="preview")
+    assert response.status_code == 200, response.json()
+    assert response.json()["slug"] == "2026"
+
+
 async def test_crlf_frontmatter_is_accepted_and_body_line_endings_preserved(client, auth_headers):
     text = "---\r\ntitle: Windows File\r\n---\r\n# Body\r\n\r\nline\r\n"
     response = await _upload(client, auth_headers, text, path="preview")
@@ -288,7 +295,7 @@ async def test_import_rejects_nul_control_and_nonstring_forms(client, auth_heade
         ('---\ntitle: T\ncategory: "cat\\u0000x"\n---\nbody\n', "category"),
         ("---\ntitle: T\ntags: [null]\n---\nbody\n", "tags"),
         ("---\n1: x\ntitle: T\n---\nbody\n", "frontmatter"),
-        ("---\ntitle: T\nslug: 123\n---\nbody\n", "slug"),
+        ("---\ntitle: T\nslug: Bad Slug\n---\nbody\n", "slug"),
     ):
         response = await _upload(client, auth_headers, text, path="preview")
         assert response.status_code == 422, (text, response.text)
@@ -371,7 +378,7 @@ async def test_unknown_taxonomy_and_slug_collision_never_create_partial_posts(cl
         ("foo_bar", "foobar"),
         ("你好", "post-dzq5"),
         ("🚀", "post-1202r"),
-        ("2026", "post-wy6a"),
+        ("2026", "2026"),
     ],
 )
 async def test_slug_derivation_matches_editor_ascii_rule(client, auth_headers, title, expected):

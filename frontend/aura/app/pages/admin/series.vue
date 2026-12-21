@@ -16,6 +16,7 @@ import {
 	useAdminSeries,
 } from "~~/api/admin/series";
 import { apiErrorMessage } from "~~/api/errors";
+import { generateSlug } from "~~/utils/slug";
 
 definePageMeta({ layout: "admin" });
 
@@ -120,26 +121,6 @@ function getErrorMessage(e: unknown): string {
 	return apiErrorMessage(e, t("admin.series.operationFailed"));
 }
 
-function generateSlug(title: string): string {
-	let slug = title
-		.toLowerCase()
-		.replace(/[^a-z0-9\s-]/g, "")
-		.replace(/\s+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.trim();
-	// Pure-CJK/numeric titles fall back to a deterministic ASCII hash slug
-	// (mirrors the post editor, including UTF-16 charCodeAt iteration).
-	if (!slug || /^\d+$/.test(slug)) {
-		let hash = 0;
-		for (let i = 0; i < title.length; i += 1) {
-			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
-		}
-		slug = `series-${hash.toString(36)}`;
-	}
-	return slug;
-}
-
 async function handleCreate() {
 	if (isProcessing.value) return; // single-flight — Enter in the form can fire
 	if (!newForm.value.title.trim()) return;
@@ -148,7 +129,7 @@ async function handleCreate() {
 	try {
 		const payload = {
 			title: newForm.value.title.trim(),
-			slug: newForm.value.slug.trim() || generateSlug(newForm.value.title.trim()),
+			slug: newForm.value.slug.trim() || generateSlug(newForm.value.title.trim(), "series"),
 			description: newForm.value.description.trim() || null,
 		};
 		await createAdminSeries(payload);
@@ -260,7 +241,7 @@ async function handleDelete(id: number) {
 						<button
 							type="button"
 							class="px-3 py-2 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors shrink-0"
-							@click="newForm.slug = generateSlug(newForm.title || '')"
+							@click="newForm.slug = generateSlug(newForm.title || '', 'series')"
 						>
 							{{ t("admin.postEdit.autoSlug") }}
 						</button>

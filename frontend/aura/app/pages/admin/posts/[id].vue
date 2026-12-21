@@ -47,6 +47,7 @@ import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { formatDateTime, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
+import { generateSlug } from "~~/utils/slug";
 import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
@@ -965,27 +966,6 @@ watch(
 	},
 	{ immediate: true },
 );
-
-function generateSlug(title: string): string {
-	let slug = title
-		.toLowerCase()
-		.replace(/[^a-z0-9\s-]/g, "")
-		.replace(/\s+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.trim();
-	// Titles with no ASCII alphanumerics fall back to a deterministic ASCII
-	// hash slug. Iterate UTF-16 code units so non-BMP characters hash
-	// identically to the backend derive_slug().
-	if (!slug) {
-		let hash = 0;
-		for (let i = 0; i < title.length; i += 1) {
-			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
-		}
-		slug = `post-${hash.toString(36)}`;
-	}
-	return slug;
-}
 
 // publish_at round-trip helpers. The backend stores/publishes publish_at as a
 // naive-UTC datetime (see crud.utc_now_naive), while the datetime-local input

@@ -39,6 +39,7 @@ import {
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 import { formatDateTime } from "~~/composables/apiDate";
+import { generateSlug } from "~~/utils/slug";
 
 definePageMeta({ layout: "admin" });
 
@@ -408,27 +409,6 @@ async function confirmPageImport() {
 	}
 }
 
-// Same CJK-safe slug fallback as the series manager and post editor: a
-// pure-CJK title can't ASCII-slugify, so it gets a deterministic hash slug
-// instead of blocking the save.
-function generateSlug(title: string): string {
-	let slug = title
-		.toLowerCase()
-		.replace(/[^a-z0-9\s-]/g, "")
-		.replace(/\s+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.trim();
-	if (!slug || /^\d+$/.test(slug)) {
-		let hash = 0;
-		for (let i = 0; i < title.length; i += 1) {
-			hash = (hash * 31 + title.charCodeAt(i)) & 0x7fffffff;
-		}
-		slug = `page-${hash.toString(36)}`;
-	}
-	return slug;
-}
-
 async function handleCreate() {
 	if (isProcessing.value) return; // single-flight — Enter in the form can fire
 	if (!newForm.value.title.trim()) return;
@@ -437,7 +417,7 @@ async function handleCreate() {
 	try {
 		const payload: AdminPageInput = {
 			title: newForm.value.title.trim(),
-			slug: newForm.value.slug.trim() || generateSlug(newForm.value.title.trim()),
+			slug: newForm.value.slug.trim() || generateSlug(newForm.value.title.trim(), "page"),
 			content: newForm.value.content,
 			published: newForm.value.published,
 		};
@@ -514,7 +494,7 @@ async function confirmEdit(id: number) {
 	try {
 		await updateAdminPage(id, {
 			title: editingForm.value.title.trim(),
-			slug: editingForm.value.slug.trim() || generateSlug(editingForm.value.title.trim()),
+			slug: editingForm.value.slug.trim() || generateSlug(editingForm.value.title.trim(), "page"),
 			content: editingForm.value.content,
 			published: editingForm.value.published,
 			language: editingForm.value.language,
