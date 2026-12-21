@@ -23,29 +23,26 @@ Security posture (mirroring existing no-oracle patterns):
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime
-from secrets import token_urlsafe
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas
+from app import auth, schemas
 from app.database import get_db
-from app.emailer import send_newsletter_confirm_email
 from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.middleware import get_logger
 from app.pagination import pagination_dict
-from app.repositories._base import escape_like_pattern, utc_now_naive
 from app.schemas import NonNulStr
-
-logger = get_logger(__name__)
+from app.services import newsletter as newsletter_service
 
 router = APIRouter(prefix="/api/newsletter", tags=["newsletter"])
+
+
+def _newsletter_http_error(error: newsletter_service.NewsletterError) -> HTTPException:
+    return HTTPException(status_code=error.status_code, detail=error.detail)
+
 
 # Bounded like the shared email writers (max_length 254 matches the model
 # column and EMAIL_PATTERN keeps garbage out of the subscriber table).
@@ -127,61 +124,8 @@ async def newsletter_subscribe(
     needs a FRESH double-opt-in, never a replay of the cancelled address's old
     confirmation link.
     """
-    email = body.email.strip().lower()
-
-    row = (
-        await db.execute(select(models.NewsletterSubscriber).where(models.NewsletterSubscriber.email == email))
-    ).scalar_one_or_none()
-    if row is None:
-        row = models.NewsletterSubscriber(
-            email=email,
-            token=token_urlsafe(32),
-            is_confirmed=False,
-            digest_weekly=body.digest_weekly,
-        )
-        db.add(row)
-        try:
-            await db.commit()
-        except IntegrityError:
-            # A concurrent subscribe won the unique-email race; reuse the row
-            # that other request created (it is pending, and it is the one to
-            # send its own confirmation — so this request must NOT also mail,
-            # or the address gets two confirmation links).
-            await db.rollback()
-            row = (
-                await db.execute(select(models.NewsletterSubscriber).where(models.NewsletterSubscriber.email == email))
-            ).scalar_one_or_none()
-            if row is None:  # shared-unique race with no winner observable here — treat as transient failure
-                raise
-        else:
-            # Our insert won the race — this is the ONE confirmation email to
-            # send. Firing only here keeps the anti-abuse guarantee (a newly
-            # created row is mailed once; a resubscribed address never is).
-            # Best-effort: a failure is swallowed (never an error to the
-            # subscriber); SMTP unconfigured -> the address just stays pending.
-            await db.refresh(row)
-            try:
-                await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
-            except Exception:
-                logger.exception("newsletter confirmation email failed for %s", email)
-    elif row.unsubscribed_at is not None:
-        # A deliberately cancelled address re-subscribes the RIGHT way: a fresh
-        # token + a fresh double-opt-in email, so replaying the old confirmation
-        # link can never silently flip it back to subscribed. The
-        # anti-abuse guarantee is unchanged for pending/confirmed rows (which
-        # still take the no-op path) and the tight per-IP bucket still applies.
-        row.is_confirmed = False
-        row.confirmed_at = None
-        row.unsubscribed_at = None
-        row.digest_weekly = body.digest_weekly
-        row.token = token_urlsafe(32)
-        await db.commit()
-        await db.refresh(row)
-        try:
-            await asyncio.to_thread(send_newsletter_confirm_email, email, row.token)
-        except Exception:
-            logger.exception("newsletter confirmation email failed for %s", email)
-    return {"subscribed": True, "message": "If this email is new, a confirmation link is on its way"}
+    await newsletter_service.subscribe(db, body.email, body.digest_weekly)
+    return {"subscribed": True, "message": newsletter_service.SUBSCRIBE_MESSAGE}
 
 
 @router.post("/confirm", response_model=NewsletterConfirmResponse, status_code=200)
@@ -196,26 +140,10 @@ async def newsletter_confirm(
     Idempotent (a second click with the same token is a 200); an unknown token
     is 404 so comment-id-style enumeration is impossible.
     """
-    row = (
-        await db.execute(select(models.NewsletterSubscriber).where(models.NewsletterSubscriber.token == body.token))
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Invalid token")
-    if not row.is_confirmed:
-        # Consent restart gate: an address that was explicitly
-        # unsubscribed must NOT be re-activated by replaying its OLD
-        # confirmation link with no fresh opt-in email — the holder cancelled
-        # it, and re-activation starts over via subscribe (fresh token + fresh
-        # confirmation mail). Only a pending (never-confirmed) address confirms
-        # straight out of its original email.
-        if row.unsubscribed_at is not None:
-            raise HTTPException(
-                status_code=400,
-                detail="This address was unsubscribed. Please subscribe again to reactivate",
-            )
-        row.is_confirmed = True
-        row.confirmed_at = utc_now_naive()
-        await db.commit()
+    try:
+        row = await newsletter_service.confirm_subscription(db, body.token)
+    except newsletter_service.NewsletterError as exc:
+        raise _newsletter_http_error(exc) from exc
     # The cadence is returned so the confirm page can show the address's real
     # state (a digest_weekly opt-in at subscribe time shows as such, not as an
     # unchecked per-post default) — not an oracle: only the token holder sees
@@ -236,18 +164,10 @@ async def newsletter_unsubscribe(
     is 404. The row + token stay so a stale link keeps working and the address
     is not re-emailed new posts.
     """
-    row = (
-        await db.execute(select(models.NewsletterSubscriber).where(models.NewsletterSubscriber.token == body.token))
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Invalid token")
-    if row.is_confirmed:
-        row.is_confirmed = False
-        row.confirmed_at = None
-    # Stamp revocation on every unsubscribe (pending or confirmed) so an old
-    # confirm link cannot re-activate the address.
-    row.unsubscribed_at = utc_now_naive()
-    await db.commit()
+    try:
+        await newsletter_service.unsubscribe(db, body.token)
+    except newsletter_service.NewsletterError as exc:
+        raise _newsletter_http_error(exc) from exc
     return {"unsubscribed": True}
 
 
@@ -266,14 +186,10 @@ async def newsletter_digest(
     address to the per-post channel; ``digest_weekly`` subscribers are served
     by the weekly digest job instead of the per-post fan-out.
     """
-    row = (
-        await db.execute(select(models.NewsletterSubscriber).where(models.NewsletterSubscriber.token == body.token))
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Invalid token")
-    if row.digest_weekly != body.enabled:
-        row.digest_weekly = body.enabled
-        await db.commit()
+    try:
+        await newsletter_service.set_digest(db, body.token, body.enabled)
+    except newsletter_service.NewsletterError as exc:
+        raise _newsletter_http_error(exc) from exc
     return {"digest_weekly": body.enabled}
 
 
@@ -323,30 +239,12 @@ async def admin_list_subscribers(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """List newsletter subscribers, newest first, with status/search filters."""
-    stmt = select(models.NewsletterSubscriber)
-    if status == "confirmed":
-        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(True))
-    elif status == "pending":
-        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(False))
-    if q:
-        # Literal substring match: % and _ in the term must not act as
-        # wildcards (readers-list convention, crud.escape_like_pattern) —
-        # unescaped they would degenerate into full-table matches.
-        stmt = stmt.where(models.NewsletterSubscriber.email.ilike(f"%{escape_like_pattern(q)}%", escape="\\"))
-    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
-    rows = (
-        (
-            await db.execute(
-                stmt.order_by(
-                    models.NewsletterSubscriber.created_at.desc(),
-                    models.NewsletterSubscriber.id.desc(),
-                )
-                .offset((page - 1) * limit)
-                .limit(limit)
-            )
-        )
-        .scalars()
-        .all()
+    rows, total = await newsletter_service.list_admin_subscribers(
+        db,
+        status=status,
+        q=q,
+        page=page,
+        limit=limit,
     )
     return {
         "items": [AdminSubscriberItem.model_validate(r) for r in rows],
@@ -389,52 +287,12 @@ async def admin_digest_overview(
     timestamp, and the number of posts the rolling window would carry. No mail
     is sent, no locks taken, nothing stamped — pure aggregation, safe to poll.
     """
-    from app.digest import collect_digest_posts
-
-    now_naive = utc_now_naive()
-
-    reader_count = (
-        await db.execute(
-            select(func.count())
-            .select_from(auth.ReaderAccount)
-            .join(models.ReaderNotificationPref, models.ReaderNotificationPref.reader_id == auth.ReaderAccount.id)
-            .where(
-                auth.ReaderAccount.is_active.is_(True),
-                models.ReaderNotificationPref.email_weekly_digest.is_(True),
-            )
-        )
-    ).scalar_one()
-    guest_count = (
-        await db.execute(
-            select(func.count())
-            .select_from(models.NewsletterSubscriber)
-            .where(
-                models.NewsletterSubscriber.is_confirmed.is_(True),
-                models.NewsletterSubscriber.digest_weekly.is_(True),
-            )
-        )
-    ).scalar_one()
-
-    # Latest non-null digest_sent_at across both recipient kinds (a reader pref
-    # or a guest row). MAX() skips NULLs and returns NULL on an all-NULL set,
-    # so this is exactly "the most recent stamp, or None if nothing went out".
-    sent_ts = (await db.execute(select(func.max(models.ReaderNotificationPref.digest_sent_at)))).scalar_one_or_none()
-    guest_ts = (await db.execute(select(func.max(models.NewsletterSubscriber.digest_sent_at)))).scalar_one_or_none()
-    last_sent: datetime | None = max(
-        (t for t in (sent_ts, guest_ts) if t is not None),
-        default=None,
-    )
-
-    # The same rolling-window superset the job itself uses — the number of
-    # posts a send would (at most) carry. Reuses the digest module's query so
-    # the preview and the job can never drift apart.
-    window_posts = len(await collect_digest_posts(db, now_naive))
-
+    overview = await newsletter_service.digest_overview(db)
     return AdminDigestOverviewResponse(
-        reader_digest_subscribers=reader_count,
-        guest_digest_subscribers=guest_count,
-        last_sent_at=last_sent,
-        window_posts=window_posts,
+        reader_digest_subscribers=overview.reader_digest_subscribers,
+        guest_digest_subscribers=overview.guest_digest_subscribers,
+        last_sent_at=overview.last_sent_at,
+        window_posts=overview.window_posts,
     )
 
 
@@ -452,9 +310,8 @@ async def admin_delete_subscriber(
     address someone else subscribed. The row is gone, so that address is never
     re-emailed new posts and a subsequently posted token is a 404.
     """
-    row = await db.get(models.NewsletterSubscriber, subscriber_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Subscriber not found")
-    await db.delete(row)
-    await db.commit()
+    try:
+        await newsletter_service.delete_subscriber(db, subscriber_id)
+    except newsletter_service.NewsletterError as exc:
+        raise _newsletter_http_error(exc) from exc
     return None

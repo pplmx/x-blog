@@ -14,15 +14,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models
 from app.auth import User, get_current_admin
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, limiter
 from app.schemas import IdInt
 from app.services import analytics as analytics_service
+from app.services import posts as posts_service
 
 router = APIRouter(prefix="/api/admin/stats/views", tags=["stats"])
 
@@ -139,9 +138,7 @@ async def post_views_trend(
     post so the editor can render a per-post sparkline + period total. Same
     admin gate as the other stats endpoints. An unknown post is a 404.
     """
-    result = await db.execute(select(models.Post).where(models.Post.id == post_id))
-    post = result.scalar_one_or_none()
-    if post is None:
+    if not await posts_service.post_exists(db, post_id):
         raise HTTPException(status_code=404, detail="Post not found")
     return await analytics_service.get_post_views_trend(db, post_id, days=days)
 

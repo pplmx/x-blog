@@ -4,12 +4,49 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 
 from ._base import utc_now_naive
+
+
+async def get_blog_stats(db: AsyncSession) -> dict:
+    """Aggregate counters for the public stats endpoint."""
+    total_posts = (await db.execute(select(func.count(models.Post.id)))).scalar() or 0
+    now = utc_now_naive()
+    published_posts = (
+        await db.execute(
+            select(func.count(models.Post.id)).where(
+                models.Post.published.is_(True),
+                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            )
+        )
+    ).scalar() or 0
+    scheduled_posts = (
+        await db.execute(
+            select(func.count(models.Post.id)).where(
+                models.Post.published.is_(True),
+                models.Post.publish_at > now,
+            )
+        )
+    ).scalar() or 0
+    total_categories = (await db.execute(select(func.count(models.Category.id)))).scalar() or 0
+    total_tags = (await db.execute(select(func.count(models.Tag.id)))).scalar() or 0
+    total_comments = (await db.execute(select(func.count(models.Comment.id)))).scalar() or 0
+    total_views = (await db.execute(select(func.sum(models.Post.views)))).scalar() or 0
+    total_likes = (await db.execute(select(func.sum(models.Post.likes)))).scalar() or 0
+    return {
+        "total_posts": int(total_posts),
+        "published_posts": int(published_posts),
+        "scheduled_posts": int(scheduled_posts),
+        "total_categories": int(total_categories),
+        "total_tags": int(total_tags),
+        "total_comments": int(total_comments),
+        "total_views": int(total_views),
+        "total_likes": int(total_likes),
+    }
 
 
 async def get_daily_views_stats(db: AsyncSession, days: int = 30) -> dict:

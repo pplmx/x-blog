@@ -142,6 +142,10 @@ async def get_archive(db: AsyncSession, language: str | None = None) -> list[tup
     return [(int(r[0]), int(r[1]), int(r[2])) for r in rows]
 
 
+async def post_exists(db: AsyncSession, post_id: int) -> bool:
+    return (await db.execute(select(models.Post.id).where(models.Post.id == post_id))).scalar_one_or_none() is not None
+
+
 async def get_post(db: AsyncSession, post_id: int) -> models.Post | None:
     return (
         (

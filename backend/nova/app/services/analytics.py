@@ -8,6 +8,7 @@ from app.repositories._base import (
     utc_now_naive,
 )
 from app.repositories.analytics import (
+    get_blog_stats,
     get_comment_activity_stats,
     get_daily_views_stats,
     get_post_views_trend,
@@ -20,6 +21,7 @@ from app.repositories.search import (
 )
 
 __all__ = [
+    "get_blog_stats",
     "get_comment_activity_stats",
     "get_daily_views_stats",
     "get_follow_stats",
