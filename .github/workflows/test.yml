@@ -120,7 +120,7 @@ jobs:
           cd backend/nova
           uv sync --frozen
           VALKEY_URL=redis://localhost:6379/0 \
-            uv run pytest -o addopts="" tests/test_valkey_integration.py
+            uv run pytest -o addopts="" tests/platform/test_valkey_integration.py
 
   frontend-test:
     runs-on: ubuntu-latest

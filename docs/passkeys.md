@@ -104,7 +104,7 @@ WEBAUTHN_RP_NAME=X-Blog  # 可选，默认 SITE_TITLE
 
 ## 验证
 
-- 后端：`tests/test_passkeys.py` 与 `tests/test_reader_passkeys.py` 使用虚拟
+- 后端：`tests/auth/test_passkeys.py` 与 `tests/reader/test_reader_passkeys.py` 使用虚拟
   authenticator 覆盖注册、排除已有凭据、管理员与读者免密登录、replay/过期/origin 校验、
   跨账号隔离、challenge 用途隔离、停用账号拒绝、TOTP/Passkey 共存与删除账号清理。
 - 前端：`tests/composables/usePasskeys.spec.ts`、

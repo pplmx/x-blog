@@ -86,7 +86,7 @@ sum(rate(xblog_agent_mcp_tool_calls_total[5m])) by (tool, outcome)
 
 ## 验证
 
-- 后端：`tests/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、文章与页面 Markdown 可见性/
+- 后端：`tests/public/test_agent.py` 覆盖 llms.txt 可见性/缓存/ETag、文章与页面 Markdown 可见性/
   条件请求/重定向头、MCP 初始化、工具列表、搜索/读取/分页列表/系列/页面/站点信息工具、签名 manifest 工具与版本读取、错误处理、batch 与 405。
 - 前端：`tests/server/agent-surface.spec.ts` 覆盖 `llms.txt`、`/mcp`、
   `/posts/{slug}.md` 与 `/pages/{slug}.md` 代理的 URL、请求头转发、错误状态与 304。

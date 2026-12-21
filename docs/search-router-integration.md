@@ -83,7 +83,7 @@ redeploy.
 
 ## Verification and limits
 
-`tests/test_search_router.py` covers row maintenance, selective routing,
+`tests/search/test_search_router.py` covers row maintenance, selective routing,
 exact two-character routing, all-exact multi-term intersection, threshold
 fallback for non-exact terms, missing-bigram empty results, unindexed-post
 candidates, and mixed/one-character exclusions. The existing CJK search suite

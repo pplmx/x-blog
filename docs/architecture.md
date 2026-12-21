@@ -45,7 +45,7 @@ x-blog/
 │   │   ├── services/        # business orchestration (incl. digest)
 │   │   └── routers/         # HTTP shells, validation, rate limits
 │   ├── migrations/          # Alembic
-│   └── tests/               # pytest
+│   └── tests/               # pytest grouped by domain
 ├── frontend/aura/           # Nuxt 4 + Vue app (pnpm)
 │   ├── app/                 # route-shaped pages, layouts, plugins
 │   ├── api/                 # generated + domain clients (admin/public/reader)
@@ -70,14 +70,19 @@ Directory conventions:
   templates, block rules), `media` (upload paths, metadata, image processing)
   and `ops` (Procrastinate tasks and periodic job bodies). `repositories`,
   `services`, `routers` and `middleware` are already separated by layer and stay
-  flat by role.
+  flat by role. Backend `tests/` mirrors domains (`admin`, `auth`, `reader`,
+  `content`, `media`, `search`, `comments`, `communications`, `public`, `ops`,
+  `platform`, `contracts`) so `pytest` discovers them recursively with the root
+  `conftest.py`; `scripts/` stays flat because every file is a documented CLI
+  entrypoint.
 - **Frontend `app/`** is route-shaped by Nuxt convention; moving a page changes
   its URL. `api/` and `server/` are split by domain/layer, and `tests/` mirrors
   those domains. `components/` and `composables/` stay flat because Nuxt/Vite
   auto-import them from the configured top-level directories (with
   `pathPrefix: false` for components); nesting them would require extra
   auto-import configuration and broad import-path churn without functional
-  gain.
+  gain. `e2e/` stays flat because Playwright discovers specs recursively from
+  `testDir` and several npm scripts point at explicit spec paths.
 
 ## Tech stack
 

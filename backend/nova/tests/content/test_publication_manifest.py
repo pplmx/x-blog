@@ -633,7 +633,7 @@ async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     ]
     bundle_file = tmp_path / "bundle.json"
     bundle_file.write_text(json.dumps(bundle), encoding="utf-8")
-    script = Path(__file__).parent.parent / "scripts" / "verify_publication_manifest.py"
+    script = Path(__file__).parents[2] / "scripts" / "verify_publication_manifest.py"
     verified_bundle = subprocess.run(
         [sys.executable, str(script), "--bundle", str(bundle_file)],
         capture_output=True,
@@ -892,7 +892,7 @@ async def test_offline_verifier_script(client, db_session, auth_headers, admin_u
     manifest_file.write_text(json.dumps(envelope), encoding="utf-8")
     keyring_file.write_text(json.dumps(keyring), encoding="utf-8")
     markdown_file.write_text(post.content, encoding="utf-8")
-    script = Path(__file__).parent.parent / "scripts" / "verify_publication_manifest.py"
+    script = Path(__file__).parents[2] / "scripts" / "verify_publication_manifest.py"
 
     valid = subprocess.run(
         [

@@ -213,7 +213,7 @@ class TestEnvFileVisibility:
         import subprocess
         import sys
 
-        backend_dir = str(Path(__file__).resolve().parent.parent)
+        backend_dir = str(Path(__file__).resolve().parents[2])
         (tmp_path / ".env").write_text(env_content, encoding="utf-8")
         env = dict(os.environ)
         existing = [k for k in ("PYTHONPATH",) if k in env]

@@ -311,7 +311,7 @@ and exits non-zero on failure.
   configuring a new key (a new version is created) and keep old public keys
   available via the keyring.
 
-Coverage: `backend/nova/tests/test_publication_manifest.py` covers disabled
+Coverage: `backend/nova/tests/content/test_publication_manifest.py` covers disabled
 gates, auth, Ed25519 signing and keyring verification, payload fields,
 idempotent reissue, content updates/hash chain, key rotation, post-deletion
 cleanup, key errors, status transitions, and the offline verifier; frontend

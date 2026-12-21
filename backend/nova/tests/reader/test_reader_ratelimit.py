@@ -51,7 +51,7 @@ async def _create_post(db_session, slug=None):
     The fan-out reads ``post.title`` after an internal commit that expires the
     row, which lazy-loads against the AsyncSession and raises MissingGreenlet
     whenever VAPID is configured (as it is in the test env) — see the same
-    failure in ``tests/test_crud.py::TestCreatePost::test_create_post_with_all_fields``.
+    failure in ``tests/content/test_crud.py::TestCreatePost::test_create_post_with_all_fields``.
     The bookmark route only requires the post to be publicly visible, so the
     post-hoc flip satisfies it without touching the app.
     """

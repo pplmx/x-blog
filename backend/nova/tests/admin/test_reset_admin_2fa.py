@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import auth
 
-SCRIPT = Path(__file__).parent.parent / "scripts" / "reset_admin_2fa.py"
+SCRIPT = Path(__file__).parents[2] / "scripts" / "reset_admin_2fa.py"
 
 
 def _load_script():

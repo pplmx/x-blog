@@ -58,7 +58,7 @@ paired by the existing translation service when the draft is created.
 
 The report reads all posts in one query and performs grouping/classification in
 Python using `post_status`, avoiding dialect-specific date or string SQL. The
-backend tests in `tests/test_translation_health.py` run unchanged under both
+backend tests in `tests/content/test_translation_health.py` run unchanged under both
 SQLite and PostgreSQL (`just test-backend-postgres`).
 
 ## Static pages
@@ -118,8 +118,8 @@ rows or duplicate slugs never appear as links.
   unfiltered suggestions keep all languages. Draft page titles are never
   suggested.
 
-Backend coverage lives in `tests/test_pages.py`, `tests/test_rss.py`, and
-`tests/test_search_language.py`; frontend coverage lives in the page detail,
+Backend coverage lives in `tests/content/test_pages.py`, `tests/public/test_rss.py`, and
+`tests/search/test_search_language.py`; frontend coverage lives in the page detail,
 footer, SEO composable, and public pages API specs.
 
 ## AI translation drafts, excerpt suggestions, and review suggestions (default off, remote API)
@@ -259,7 +259,7 @@ Review errors mirror translation errors (404 disabled, 503 unconfigured,
 and failed calls create no audit record. All AI features share the provider
 settings and server-side rate limit.
 
-Coverage: backend `tests/test_ai_translation.py` (translation, summary, and
+Coverage: backend `tests/content/test_ai_translation.py` (translation, summary, and
 review parsers, HTTP request/headers, credential non-leakage, config guards,
 draft/audit creation, suggestion/review audit without mutation, validation and
 provider failures); frontend API/page tests cover hidden-when-off,

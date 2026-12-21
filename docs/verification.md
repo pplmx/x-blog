@@ -4,9 +4,9 @@ This document records the invariants that had been implicit in the code and
 where each one is now checked. It is deliberately split into three evidence
 levels:
 
-1. **Executable property tests** (`backend/nova/tests/test_properties.py`) —
+1. **Executable property tests** (`backend/nova/tests/contracts/test_properties.py`) —
    Hypothesis generates inputs over the real repository/database path.
-2. **Finite-state proofs** (`backend/nova/tests/test_invariants_formal.py`) —
+2. **Finite-state proofs** (`backend/nova/tests/contracts/test_invariants_formal.py`) —
    exhaustive BFS over every reachable state of a small model, plus Z3 proofs
    for arithmetic. Each model states which code path it mirrors.
 3. **Regression tests** — the concrete test that fails if the fix is removed.
@@ -173,7 +173,7 @@ properties and are not claimed here.
 
 ```bash
 cd backend/nova
-uv run pytest -o addopts="" tests/test_properties.py tests/test_invariants_formal.py
+uv run pytest -o addopts="" tests/contracts/test_properties.py tests/contracts/test_invariants_formal.py
 
 cd frontend/aura
 pnpm test -- tests/properties.spec.ts

@@ -41,7 +41,7 @@ valkey:
 # Run the live Valkey integration tests against :6380 (start `just valkey` first).
 # Override with VALKEY_URL=... just test-valkey.
 test-valkey:
-    cd backend/nova && ./scripts/test_env.sh env VALKEY_URL="${VALKEY_URL:-redis://127.0.0.1:6380/0}" uv run pytest -o addopts="" tests/test_valkey_integration.py
+    cd backend/nova && ./scripts/test_env.sh env VALKEY_URL="${VALKEY_URL:-redis://127.0.0.1:6380/0}" uv run pytest -o addopts="" tests/platform/test_valkey_integration.py
 
 # Run the Procrastinate periodic worker (requires a PostgreSQL DATABASE_URL;
 # it applies Procrastinate's own schema on first start).

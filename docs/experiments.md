@@ -150,7 +150,7 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
 - **开关**：后端 `PUBLICATION_MANIFEST_ENABLED=false` + `PUBLICATION_MANIFEST_PRIVATE_KEY`
   （base64url Ed25519 原始私钥，仅服务端）；前端 `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED`
   默认关闭。
-- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖禁用/认证/可见性/
+- **验证路径**：`backend/nova/tests/content/test_publication_manifest.py` 覆盖禁用/认证/可见性/
   幂等/更新链/密钥轮换/删除清理/离线验证脚本；前端 `posts-id.spec.ts` 与 `api/admin/posts.spec.ts`
   覆盖编辑器面板与 API，`slug.spec.ts` 与 `manifests.spec.ts` 覆盖公开文章页签名版本区与客户端；
   生产构建 + 本地 preview 走签发→公开读取→离线脚本验证；`just ci`。
@@ -172,9 +172,9 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   备份/恢复覆盖账本，OpenAPI/类型检查、迁移检查、定向测试与 `just ci` 通过。
 - **开关**：复用 `PUBLICATION_MANIFEST_ENABLED=false` 与
   `PUBLICATION_MANIFEST_PRIVATE_KEY`，无额外开关或密钥。
-- **验证路径**：`backend/nova/tests/test_publication_manifest.py` 覆盖空账本/签发追加/幂等不追加/
+- **验证路径**：`backend/nova/tests/content/test_publication_manifest.py` 覆盖空账本/签发追加/幂等不追加/
   版本链/密钥轮换 keyring/公开端点/离线 `--ledger` 校验/删除保留/空账本回填与冲突；
-  `tests/test_backup.py` 覆盖账本快照导出、清空恢复与篡改拒绝；前端
+  `tests/ops/test_backup.py` 覆盖账本快照导出、清空恢复与篡改拒绝；前端
   `ledger.spec.ts`/`layout.spec.ts`/`publicationLedger.spec.ts` 覆盖管理页、回填与链校验状态；
   编辑器面板展示当前内容与最新 manifest 的一致性/内容漂移字段/密钥轮换/历史版本状态；
   只读 MCP 暴露 `get_post_manifest` 工具供 agent 读取最新或指定版本签名信封；

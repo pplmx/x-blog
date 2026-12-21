@@ -94,7 +94,7 @@ class TestFailClosedSecret:
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
-            cwd=Path(__file__).resolve().parent.parent,
+            cwd=Path(__file__).resolve().parents[2],
         )
         assert result.returncode != 0
         assert "JWT_SECRET_KEY" in result.stderr
@@ -109,7 +109,7 @@ class TestFailClosedSecret:
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
-            cwd=Path(__file__).resolve().parent.parent,
+            cwd=Path(__file__).resolve().parents[2],
         )
         assert result.returncode != 0
         assert "JWT_SECRET_KEY" in result.stderr
@@ -130,7 +130,7 @@ class TestFailClosedSecret:
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
-            cwd=Path(__file__).resolve().parent.parent,
+            cwd=Path(__file__).resolve().parents[2],
         )
         assert result.returncode == 0, result.stderr
         assert "x-blog-secret-key-dev-only" in result.stdout

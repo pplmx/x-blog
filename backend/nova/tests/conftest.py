@@ -301,7 +301,7 @@ async def _purge_committed_rows(test_engine: AsyncEngine | None):
     the rollback and leak into every later test served by the same worker
     database. Table-wide assertions then depend on test order: with --cov the
     run failed only under ``-n 8``, where
-    tests/test_reader_account_delete.py saw the PushSubscription row committed
+    tests/reader/test_reader_account_delete.py saw the PushSubscription row committed
     by an earlier push test in its worker ("leftover PushSubscription rows").
     Deleting in ``sorted_tables`` reverse order keeps FK-enforced SQLite and
     PostgreSQL happy.

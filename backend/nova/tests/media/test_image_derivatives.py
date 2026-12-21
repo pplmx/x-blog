@@ -201,7 +201,7 @@ def test_backfill_cli_prints_counts_and_exits_zero(tmp_path: Path):
     month.mkdir(parents=True)
     _png(month / "ffff0000-0000-4000-8000-000000000001.png", 1200, 600)
     (month / "ffff0000-0000-4000-8000-000000000002.png").write_bytes(b"corrupt")
-    backend_root = Path(__file__).resolve().parents[1]
+    backend_root = Path(__file__).resolve().parents[2]
     repo_root = backend_root.parents[1]
     result = subprocess.run(
         [

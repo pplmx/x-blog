@@ -191,7 +191,7 @@ class TestScheduledCrossing:
         # A reader-bound push subscription with want_new_posts on, no follow
         # needed (all-posts push reaches every subscription).
         (await _register(client, "sched-push@example.com")).json()["access_token"]
-        from tests.test_push_new_posts import _subscribe_body
+        from tests.communications.test_push_new_posts import _subscribe_body
 
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
 
