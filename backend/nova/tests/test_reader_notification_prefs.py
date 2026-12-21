@@ -289,7 +289,7 @@ class TestEmailChannel:
             def send_message(self, msg):
                 captured.append(msg)
 
-        monkeypatch.setattr("app.emailer.smtplib.SMTP", FakeSMTP)
+        monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
         monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
         monkeypatch.setenv("SMTP_FROM", "blog@example.com")
         monkeypatch.setenv("SITE_URL", "https://blog.example.com")

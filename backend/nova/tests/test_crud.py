@@ -7,8 +7,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app import auth, cache, models, schemas
+from app import auth, models, schemas
 from app import repositories as crud
+from app.infra import cache
 
 
 class TestEffectivePublishTs:

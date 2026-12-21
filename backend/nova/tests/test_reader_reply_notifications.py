@@ -211,12 +211,12 @@ class TestReplyNotification:
         post, parent_id, token_a = await self._parent(client, db_session)
         await _subscribe(client, p256dh=_valid_p256dh(), auth_=_valid_auth(), headers=_auth(token_a))
         token_b = await _token(client, email=f"reply-bzz{self._COUNTER}@example.com", display_name="B")
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             created = await self._reply(client, post.id, parent_id, token_b)
             assert created.status_code == 201, created.text
             assert not mock_send.called, "a pending reply must not push yet"
         # Admin approves -> A is notified.
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             resp = await self._approve(client, created.json()["id"], auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
             assert mock_send.called, "approving a reply to a subscribed reader should push"
@@ -235,7 +235,7 @@ class TestReplyNotification:
         assert created.status_code == 201, created.text
         reply_id = created.json()["id"]
         assert reply_id != parent_id
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await self._approve(client, reply_id, auth_headers=auth_headers)
             assert mock_send.called
             url = mock_send.call_args.kwargs["payload"]["url"]
@@ -247,7 +247,7 @@ class TestReplyNotification:
         token_b = await _token(client, email=f"reply-bzz{self._COUNTER}@example.com", display_name="B")
         created = await self._reply(client, post.id, parent_id, token_b)
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             resp = await self._approve(client, created.json()["id"], approved=False, auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
             assert not mock_send.called
@@ -258,7 +258,7 @@ class TestReplyNotification:
         # A replies to A's own comment; approving it must NOT notify A.
         created = await self._reply(client, post.id, parent_id, token_a, content="self reply")
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await self._approve(client, created.json()["id"], auth_headers=auth_headers)
             assert not mock_send.called
 
@@ -268,7 +268,7 @@ class TestReplyNotification:
         token_b = await _token(client, email=f"reply-bzz{self._COUNTER}@example.com", display_name="B")
         created = await self._reply(client, post.id, parent_id, token_b)
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await self._approve(client, created.json()["id"], auth_headers=auth_headers)
             assert not mock_send.called
 
@@ -286,7 +286,7 @@ class TestReplyNotification:
         token_b = await _token(client, email=f"reply-bzz{self._COUNTER}@example.com", display_name="B")
         created = await self._reply(client, post.id, parent_id, token_b)
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await self._approve(client, created.json()["id"], auth_headers=auth_headers)
             assert not mock_send.called
 
@@ -306,7 +306,7 @@ class TestReplyNotification:
         token_b = await _token(client, email=f"reply-bzz{self._COUNTER}@example.com", display_name="B")
         created = await self._reply(client, post.id, parent_id, token_b)
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push", side_effect=DeadPush) as mock_send:
+        with patch("app.infra.webpush.send_push", side_effect=DeadPush) as mock_send:
             await self._approve(client, created.json()["id"], auth_headers=auth_headers)
             assert mock_send.called
         # The dead subscription was retired.

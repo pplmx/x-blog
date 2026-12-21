@@ -34,25 +34,50 @@ X-Blog is a two-app monorepo. Entry point: [README.md](../README.md); doc map:
 ```text
 x-blog/
 ├── backend/nova/            # FastAPI backend (uv)
-│   ├── app/                 # main.py, config, models, schemas
+│   ├── app/                 # entrypoints + shared models/schemas/auth
+│   │   ├── core/            # config, database, migrations, dates, pagination
+│   │   ├── infra/           # cache, valkey, limiter, mail, webpush, telemetry
+│   │   ├── content/         # search index, suggestions, templates, block rules
+│   │   ├── media/           # upload paths, metadata limits, image processing
+│   │   ├── ops/             # Procrastinate tasks and periodic job bodies
+│   │   ├── middleware/      # HTTP middleware package
 │   │   ├── repositories/    # async SQLAlchemy data access
-│   │   ├── services/        # business orchestration
+│   │   ├── services/        # business orchestration (incl. digest)
 │   │   └── routers/         # HTTP shells, validation, rate limits
 │   ├── migrations/          # Alembic
 │   └── tests/               # pytest
 ├── frontend/aura/           # Nuxt 4 + Vue app (pnpm)
-│   ├── app/                 # pages, layouts, plugins
-│   ├── components/          # Vue components
-│   ├── composables/         # client/server state
-│   ├── server/              # proxy, RSS, sitemap, OG routes
+│   ├── app/                 # route-shaped pages, layouts, plugins
+│   ├── api/                 # generated + domain clients (admin/public/reader)
+│   ├── components/          # flat Nuxt auto-imported Vue components
+│   ├── composables/         # flat Nuxt auto-imported client/server state
+│   ├── server/              # proxy, RSS, sitemap, OG routes, middleware
 │   ├── public/              # assets + sw.js
-│   ├── tests/               # Vitest
+│   ├── tests/               # Vitest grouped by domain
 │   └── e2e/                 # Playwright
 ├── docs/                    # guides; start at docs/README.md
 ├── infra/                   # Caddy, Prometheus, Grafana
 ├── justfile                 # task runner entry point
 └── .rumdl.toml              # Markdown lint config
 ```
+
+Directory conventions:
+
+- **Backend `app/` root** holds only ASGI/worker/CLI entrypoints and the shared
+  `models`/`schemas`/`auth` surfaces. Supporting concerns live in `core`
+  (config, DB, migrations, request primitives), `infra` (cache, Valkey, rate
+  limiting, mail, Web Push, telemetry), `content` (search, suggestions,
+  templates, block rules), `media` (upload paths, metadata, image processing)
+  and `ops` (Procrastinate tasks and periodic job bodies). `repositories`,
+  `services`, `routers` and `middleware` are already separated by layer and stay
+  flat by role.
+- **Frontend `app/`** is route-shaped by Nuxt convention; moving a page changes
+  its URL. `api/` and `server/` are split by domain/layer, and `tests/` mirrors
+  those domains. `components/` and `composables/` stay flat because Nuxt/Vite
+  auto-import them from the configured top-level directories (with
+  `pathPrefix: false` for components); nesting them would require extra
+  auto-import configuration and broad import-path churn without functional
+  gain.
 
 ## Tech stack
 

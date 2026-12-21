@@ -19,11 +19,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models, observability, shared_cache
-from app.conditional import conditional_response
-from app.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
-from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, limiter
+from app import models
+from app.core.conditional import conditional_response
+from app.core.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
+from app.core.database import get_db
+from app.infra import observability, shared_cache
+from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.repositories import series as series_repository
 from app.services import authors as authors_service
 from app.services import categories as categories_service

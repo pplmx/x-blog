@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
-from app.cache import clear_counter_caches
-from app.search_index import replace_post_search_bigrams
+from app.content.search_index import replace_post_search_bigrams
+from app.infra.cache import clear_counter_caches
 from app.services import post_lifecycle
 from app.services import translations as translations_service
 

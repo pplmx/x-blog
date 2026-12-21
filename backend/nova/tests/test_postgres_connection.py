@@ -69,7 +69,7 @@ async def test_postgres_schema_creation():
     """
     from sqlalchemy import event
 
-    from app.database import Base
+    from app.core.database import Base
 
     SCHEMA = "xblog_pgconn_schema_test"
     engine = create_engine(_get_test_url())

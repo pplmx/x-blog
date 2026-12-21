@@ -5,7 +5,7 @@ import asyncio
 import fakeredis.aioredis
 import pytest
 
-from app import valkey
+from app.infra import valkey
 
 
 async def test_pubsub_invalidation_reaches_the_listener(monkeypatch):

@@ -28,16 +28,16 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.config import default_content_language
-from app.database import Base
-from app.database import NaiveUTCDateTime as DateTime
-from app.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
-from app.post_templates import (
+from app.content.post_templates import (
     MAX_TEMPLATE_DESCRIPTION_LEN,
     MAX_TEMPLATE_NAME_LEN,
     MAX_TEMPLATE_SLUG_LEN,
     MAX_TEMPLATE_TITLE_LEN,
 )
+from app.core.config import default_content_language
+from app.core.database import Base
+from app.core.database import NaiveUTCDateTime as DateTime
+from app.media.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
 
 if TYPE_CHECKING:
     # ReaderAccount and User live in app.auth; import for type-checking only
@@ -637,7 +637,7 @@ class CommentLike(Base):
 class CommentBlockRule(Base):
     """A normalized keyword or domain blocked from public comments.
 
-    Rules are stored in canonical form (see ``app.comment_blocklist``), so the
+    Rules are stored in canonical form (see ``app.content.comment_blocklist``), so the
     unique (kind, value) pair rejects case-insensitive duplicates at the DB
     boundary too. Comments matching any rule are stored unapproved for normal
     moderator review regardless of the verified-reader auto-approve setting.

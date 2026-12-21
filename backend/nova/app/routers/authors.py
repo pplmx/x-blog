@@ -17,9 +17,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, schemas
-from app.conditional import conditional_json
-from app.database import get_db
-from app.pagination import pagination_dict
+from app.core.conditional import conditional_json
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
 from app.schemas import IdInt, PageInt
 from app.services import authors as authors_service
 from app.services import posts as posts_service

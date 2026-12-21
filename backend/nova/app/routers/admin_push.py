@@ -20,8 +20,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import User, get_current_admin
-from app.database import get_db
-from app.limiter import RATE_LIMIT_WRITE, limiter
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.services import push as push_service
 
 router = APIRouter(prefix="/api/admin/push", tags=["push"])

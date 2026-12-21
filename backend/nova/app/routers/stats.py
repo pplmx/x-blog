@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, limiter
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.services import analytics as analytics_service
 
 

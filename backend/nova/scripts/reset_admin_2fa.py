@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 sys.path.insert(0, ".")
 from app import auth
-from app.database import AsyncSessionLocal
+from app.core.database import AsyncSessionLocal
 
 
 async def reset(username: str, assume_yes: bool) -> int:

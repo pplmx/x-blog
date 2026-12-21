@@ -6,7 +6,7 @@ editor can curate pages just like categories/series), writes are rate-limited
 (not asserted here), and slug collisions are 409s.
 """
 
-from app.config import settings
+from app.core.config import settings
 from app.services.translations import new_translation_group_key
 
 

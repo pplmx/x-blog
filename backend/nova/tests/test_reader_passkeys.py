@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 
 from app import auth, models
-from app.config import settings
+from app.core.config import settings
 
 REGISTER_OPTIONS = "/api/reader/me/passkeys/register/options"
 REGISTER_VERIFY = "/api/reader/me/passkeys/register/verify"

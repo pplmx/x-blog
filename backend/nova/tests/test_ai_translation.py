@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app import models
-from app.config import settings
+from app.core.config import settings
 from app.services import ai_quota
 from app.services import ai_translation as ai_service
 

@@ -28,12 +28,13 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.cache import (
+from app.infra.cache import (
     clear_categories_cache,
     clear_posts_list_cache,
     clear_tags_cache,
 )
-from app.emailer import dispatch_newsletter_new_post
+from app.infra.emailer import dispatch_newsletter_new_post
+from app.infra.webpush import dispatch_new_post
 from app.repositories._base import (
     _reload_post_eager,
     is_publicly_visible,
@@ -42,7 +43,6 @@ from app.repositories._base import (
     utc_now_naive,
 )
 from app.repositories.notifications import record_new_post_notifications
-from app.webpush import dispatch_new_post
 
 logger = logging.getLogger(__name__)
 

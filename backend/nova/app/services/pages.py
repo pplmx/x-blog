@@ -12,8 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
-from app.cache import clear_feeds_cache
-from app.config import ContentLanguage
+from app.core.config import ContentLanguage
+from app.infra.cache import clear_feeds_cache
 from app.repositories import pages as pages_repo
 from app.services import page_preview, page_revisions, page_translations
 from app.services import series as series_service

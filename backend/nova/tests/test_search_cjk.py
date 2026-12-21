@@ -217,7 +217,7 @@ class TestTsvectorGinIndexPostgres:
         async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
         db = async_session()
         try:
-            from app.database import Base
+            from app.core.database import Base
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
@@ -274,7 +274,7 @@ class TestTsvectorGinIndexPostgres:
             assert "Bitmap Index Scan" in plan or "Index Scan" in plan, f"planner did not use the index:\n{plan}"
         finally:
             await db.close()
-            from app.database import Base
+            from app.core.database import Base
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.drop_all)
@@ -299,7 +299,7 @@ class TestChineseSearchPostgres:
         async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
         db = async_session()
         try:
-            from app.database import Base
+            from app.core.database import Base
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
@@ -324,7 +324,7 @@ class TestChineseSearchPostgres:
             # post with a skewed (aware-default) created_at, breaking its
             # idempotency assertion. Drop the schema like the digest and
             # postgres_connection PG tests do (each create_all's up front).
-            from app.database import Base
+            from app.core.database import Base
 
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.drop_all)

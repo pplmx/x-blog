@@ -31,9 +31,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from app.auth import User, get_current_superuser
-from app.cache import clear_upload_refs_cache
-from app.database import get_db
-from app.limiter import RATE_LIMIT_EXPORT, limiter
+from app.core.database import get_db
+from app.infra.cache import clear_upload_refs_cache
+from app.infra.limiter import RATE_LIMIT_EXPORT, limiter
 from app.routers import upload as upload_router
 from app.schemas import BackupRestoreCounts, BackupRestorePreviewResponse, MediaArchiveRestoreResponse
 from app.services import audit as audit_service

@@ -5,15 +5,15 @@ from sqlalchemy import create_engine, pool
 
 import app.auth  # ensures User model is in metadata
 import app.models  # noqa: F401
-from app.config import settings
-from app.database import Base
+from app.core.config import settings
+from app.core.database import Base
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Honour an explicit URL (set by app.migrations.run_migrations for tests on a
+# Honour an explicit URL (set by app.core.migrations.run_migrations for tests on a
 # throwaway DB); otherwise fall back to the configured database URL. Without
 # this, passing sqlalchemy.url to the Config would be silently overridden and
 # a test migration could not point at a temp database.

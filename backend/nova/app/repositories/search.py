@@ -16,9 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models
-from app.config import ContentLanguage, settings
-from app.observability import record_search_route
-from app.search_index import RouteDecision, decide_term_route, is_routeable_term
+from app.content.search_index import RouteDecision, decide_term_route, is_routeable_term
+from app.core.config import ContentLanguage, settings
+from app.infra.observability import record_search_route
 
 from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
 

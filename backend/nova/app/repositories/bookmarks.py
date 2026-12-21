@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models
-from app.cache import (
+from app.infra.cache import (
     clear_counter_caches,
 )
 

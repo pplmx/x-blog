@@ -56,8 +56,8 @@ Gotchas:
 - **SQLite tests enable FK pragma** (`PRAGMA foreign_keys=ON`); production is
   PostgreSQL and parity is checked by `just test-backend-postgres`.
 - **Shared state is Valkey-backed with in-process fallback.** `VALKEY_URL`
-  connects `app/valkey.py`; limiter/pubsub trip a 30s breaker; local caches and
-  per-worker buckets keep working offline. Invalidation messages name the
+  connects `app/infra/valkey.py`; limiter/pubsub trip a 30s breaker; local
+  caches and per-worker buckets keep working offline. Invalidation messages name the
   smallest namespace set (`posts`, `counters`, `feeds`, `series`, `categories`,
   `tags`, `upload_refs`); add new clear paths to that mapping instead of
   clearing everything.

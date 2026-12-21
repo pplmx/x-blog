@@ -14,16 +14,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.middleware import get_logger
-from app.repositories import push as push_repo
-from app.services import admin as admin_service
-from app.webpush import (
+from app.infra.webpush import (
     MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE,
     _b64url_decode,
     _endpoint_host_is_internal_literal,
     dispatch_to_subscriptions,
     vapid_configured,
 )
+from app.middleware import get_logger
+from app.repositories import push as push_repo
+from app.services import admin as admin_service
 
 logger = get_logger(__name__)
 

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app import tasks, worker
+from app import worker
+from app.ops import tasks
 
 
 async def test_scheduled_posts_task_runs_the_sweep(monkeypatch):

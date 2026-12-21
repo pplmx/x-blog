@@ -8,8 +8,8 @@ import json
 import fakeredis.aioredis
 import pytest
 
-from app import shared_cache
-from app.cache import feed_cache, invalidate_from_peer, posts_list_cache, series_cache
+from app.infra import shared_cache
+from app.infra.cache import feed_cache, invalidate_from_peer, posts_list_cache, series_cache
 
 
 @pytest.fixture(autouse=True)
@@ -174,7 +174,7 @@ async def test_an_in_flight_l2_read_cannot_repopulate_after_a_bump(monkeypatch):
 async def test_l2_lookup_records_hits_misses_and_disabled(monkeypatch):
     from prometheus_client import REGISTRY
 
-    from app import observability
+    from app.infra import observability
 
     def value(result: str) -> float:
         return (

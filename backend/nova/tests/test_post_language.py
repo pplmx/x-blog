@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings, settings
+from app.core.config import Settings, settings
 
 
 async def _create_post(

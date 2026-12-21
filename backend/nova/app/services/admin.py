@@ -18,20 +18,21 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
 from app.auth import ROLE_EDITOR
-from app.cache import (
+from app.content.search_index import replace_post_search_bigrams
+from app.core.dates import (
+    inclusive_end_of_day,
+    parse_bound,
+)
+from app.core.exceptions import (
+    AppException,
+    ErrorCode,
+)
+from app.core.pagination import pagination_dict
+from app.infra.cache import (
     clear_categories_cache,
     clear_posts_list_cache,
     clear_tags_cache,
 )
-from app.dates import (
-    inclusive_end_of_day,
-    parse_bound,
-)
-from app.exceptions import (
-    AppException,
-    ErrorCode,
-)
-from app.pagination import pagination_dict
 from app.repositories import categories as categories_repo
 from app.repositories import tags as tags_repo
 from app.repositories._base import (
@@ -63,7 +64,6 @@ from app.repositories.settings import (
     boolean_setting,
     upsert_site_setting,
 )
-from app.search_index import replace_post_search_bigrams
 from app.services import avatar_storage, post_lifecycle, two_factor
 from app.services import translations as translations_service
 from app.services.comments import (

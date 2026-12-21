@@ -10,12 +10,12 @@ import asyncio
 
 import psycopg
 
-from app.config import settings
-from app.database import is_sqlite
+from app.core.config import settings
+from app.core.database import is_sqlite
+from app.core.migrations import run_migrations
 from app.middleware import setup_logging
 from app.middleware.logging import get_logger
-from app.migrations import run_migrations
-from app.tasks import app, conninfo
+from app.ops.tasks import app, conninfo
 
 # Periodic ticks succeed constantly (one per minute plus the weekly digest);
 # retaining every successful row would grow procrastinate_jobs by ~525k rows a

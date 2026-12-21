@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select, update
 
 from app import models
-from app.config import settings
+from app.core.config import settings
 from app.repositories._base import utc_now_naive
 
 REGISTER_OPTIONS = "/api/admin/passkeys/register/options"

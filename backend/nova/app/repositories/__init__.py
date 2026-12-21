@@ -7,7 +7,7 @@ routers depend on ``app.services``, and the old facade module has been deleted.
 
 from __future__ import annotations
 
-from app.cache import (
+from app.infra.cache import (
     categories_cache,
     clear_categories_cache,
     clear_counter_caches,
@@ -16,13 +16,13 @@ from app.cache import (
     clear_tags_cache,
     tags_cache,
 )
-from app.emailer import (
+from app.infra.emailer import (
     EmailItem,
     dispatch_newsletter_new_post,
     dispatch_notification_emails,
     email_channel_enabled,
 )
-from app.webpush import (
+from app.infra.webpush import (
     dispatch_new_post,
 )
 

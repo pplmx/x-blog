@@ -10,7 +10,7 @@ class TestSettingsDefaults:
 
     def test_database_url_default(self):
         """Test database_url has correct default."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         # Create a fresh Settings instance with no env vars
         with patch.dict(os.environ, {}, clear=True):
@@ -19,7 +19,7 @@ class TestSettingsDefaults:
 
     def test_site_url_default(self):
         """Test site_url has correct default."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings()
@@ -27,7 +27,7 @@ class TestSettingsDefaults:
 
     def test_site_title_default(self):
         """Test site_title has correct default."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings()
@@ -35,7 +35,7 @@ class TestSettingsDefaults:
 
     def test_site_description_default(self):
         """Test site_description has correct default."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings()
@@ -43,7 +43,7 @@ class TestSettingsDefaults:
 
     def test_sentry_dsn_default_none(self):
         """Test sentry_dsn defaults to None."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings()
@@ -55,7 +55,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_database_url_from_env(self):
         """Test database_url can be set via environment variable."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://localhost/mydb"}):
             settings = Settings()
@@ -63,7 +63,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_site_url_from_env(self):
         """Test site_url can be set via environment variable."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_URL": "https://myblog.com"}):
             settings = Settings()
@@ -71,7 +71,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_site_title_from_env(self):
         """Test site_title can be set via environment variable."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_TITLE": "My Custom Blog"}):
             settings = Settings()
@@ -79,7 +79,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_site_description_from_env(self):
         """Test site_description can be set via environment variable."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_DESCRIPTION": "A custom blog description"}):
             settings = Settings()
@@ -87,7 +87,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_sentry_dsn_from_env(self):
         """Test sentry_dsn can be set via environment variable."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SENTRY_DSN": "https://key@sentry.io/123"}):
             settings = Settings()
@@ -95,7 +95,7 @@ class TestSettingsEnvironmentVariables:
 
     def test_sentry_dsn_can_be_empty_string(self):
         """Test sentry_dsn can be set to empty string."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SENTRY_DSN": ""}):
             _settings = Settings()
@@ -108,7 +108,7 @@ class TestSettingsValidation:
 
     def test_settings_is_pydantic_model(self):
         """Test Settings is a Pydantic model."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert hasattr(settings, "model_dump")
@@ -116,7 +116,7 @@ class TestSettingsValidation:
 
     def test_settings_env_file_config(self):
         """Test Settings uses env_file configuration."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         # Verify the model_config includes env_file setting
         settings = Settings()
@@ -124,7 +124,7 @@ class TestSettingsValidation:
 
     def test_settings_all_fields_present(self):
         """Test Settings has all expected fields."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert hasattr(settings, "database_url")
@@ -139,13 +139,13 @@ class TestSettingsSingleton:
 
     def test_settings_singleton_exists(self):
         """Test that settings singleton is created."""
-        from app.config import settings
+        from app.core.config import settings
 
         assert settings is not None
 
     def test_settings_singleton_type(self):
         """Test settings singleton is Settings instance."""
-        from app.config import settings
+        from app.core.config import settings
 
         # Should be a Settings instance (or the model_validate behavior)
         assert hasattr(settings, "database_url")
@@ -156,35 +156,35 @@ class TestSettingsTypeAnnotations:
 
     def test_database_url_type(self):
         """Test database_url is string type."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert isinstance(settings.database_url, str)
 
     def test_site_url_type(self):
         """Test site_url is string type."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert isinstance(settings.site_url, str)
 
     def test_site_title_type(self):
         """Test site_title is string type."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert isinstance(settings.site_title, str)
 
     def test_site_description_type(self):
         """Test site_description is string type."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert isinstance(settings.site_description, str)
 
     def test_sentry_dsn_type(self):
         """Test sentry_dsn is string or None type."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         settings = Settings()
         assert settings.sentry_dsn is None or isinstance(settings.sentry_dsn, str)
@@ -234,8 +234,8 @@ class TestEnvFileVisibility:
             "os.environ.pop('JWT_SECRET_KEY', None);"
             "os.environ.pop('APP_ENV', None);"
             "os.environ.pop('SITE_LANGUAGE', None);"
-            "from app.config import is_development;"
-            "from app.emailer import _is_en_site;"
+            "from app.core.config import is_development;"
+            "from app.infra.emailer import _is_en_site;"
             "print(is_development(), _is_en_site())"
         )
         result = self._run_in_isolated_cwd(tmp_path, self._ENV_CONTENT, code)
@@ -249,7 +249,7 @@ class TestEnvFileVisibility:
         code = (
             "import os;"
             "os.environ['APP_ENV'] = 'production';"
-            "from app.config import is_development;"
+            "from app.core.config import is_development;"
             "print(is_development())"
         )
         result = self._run_in_isolated_cwd(tmp_path, "APP_ENV=development\n", code)
@@ -262,7 +262,7 @@ class TestSettingsEdgeCases:
 
     def test_empty_environment(self):
         """Test settings work with empty environment."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         # Clear all environment vars except those needed for test
         with patch.dict(
@@ -276,7 +276,7 @@ class TestSettingsEdgeCases:
 
     def test_special_characters_in_title(self):
         """Test site_title handles special characters."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_TITLE": "Blog with 'quotes' & symbols!"}):
             settings = Settings()
@@ -285,7 +285,7 @@ class TestSettingsEdgeCases:
 
     def test_url_with_port(self):
         """Test site_url with port number."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_URL": "http://localhost:8080"}):
             settings = Settings()
@@ -293,7 +293,7 @@ class TestSettingsEdgeCases:
 
     def test_https_url(self):
         """Test site_url with HTTPS."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         with patch.dict(os.environ, {"SITE_URL": "https://secure.blog.com"}):
             settings = Settings()
@@ -301,7 +301,7 @@ class TestSettingsEdgeCases:
 
     def test_postgres_database_url(self):
         """Test database_url for PostgreSQL."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         pg_url = "postgresql://user:pass@localhost:5432/mydb"
         with patch.dict(os.environ, {"DATABASE_URL": pg_url}):
@@ -310,7 +310,7 @@ class TestSettingsEdgeCases:
 
     def test_mysql_database_url(self):
         """Test database_url for MySQL."""
-        from app.config import Settings
+        from app.core.config import Settings
 
         mysql_url = "mysql+pymysql://user:pass@localhost:3306/mydb"
         with patch.dict(os.environ, {"DATABASE_URL": mysql_url}):
@@ -327,14 +327,14 @@ class TestDevDefaultSiteUrl:
     """
 
     def test_loopback_and_localhost_are_dev_default(self):
-        from app.config import is_dev_default_site_url
+        from app.core.config import is_dev_default_site_url
 
         assert is_dev_default_site_url("http://localhost:3000")
         assert is_dev_default_site_url("https://localhost:8080")
         assert is_dev_default_site_url("http://127.0.0.1:3000")
 
     def test_real_domains_and_ips_are_not_dev_default(self):
-        from app.config import is_dev_default_site_url
+        from app.core.config import is_dev_default_site_url
 
         assert not is_dev_default_site_url("https://your.blog.example")
         assert not is_dev_default_site_url("http://10.0.0.5:18888")
@@ -343,7 +343,7 @@ class TestDevDefaultSiteUrl:
     def test_default_settings_url_is_dev_default(self):
         """The unconfigured Settings() site_url must trip the guard — that is
         exactly the silent-misconfiguration case it exists to catch."""
-        from app.config import Settings, is_dev_default_site_url
+        from app.core.config import Settings, is_dev_default_site_url
 
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings()

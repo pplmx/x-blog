@@ -150,7 +150,7 @@ async def test_rss_full_feed_keeps_tags_balanced_with_void_elements(client, auth
 async def test_full_feeds_keep_absolute_original_images_without_srcset(client, auth_headers, monkeypatch):
     """Full-content feeds keep the original uploaded image URL, absolutized for
     standalone readers, and never emit derivative-only srcset markup."""
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example.com")
     url = "/static/uploads/2026/01/11111111-2222-4444-8888-000000000001.jpg"
@@ -609,7 +609,7 @@ async def test_sitemap_emits_hreflang_alternates_for_published_page_translations
 
 
 async def test_sitemap_page_x_default_uses_configured_default_language(client, auth_headers, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "default_post_language", "en")
     site_url = "http://localhost:3000"
@@ -728,7 +728,7 @@ async def test_sitemap_emits_hreflang_alternates_for_published_translations(clie
 
 
 async def test_sitemap_x_default_uses_configured_default_language(client, auth_headers, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "default_post_language", "en")
     site_url = "http://localhost:3000"

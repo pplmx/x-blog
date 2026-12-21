@@ -29,8 +29,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app import models
 from app import repositories as crud
 from app.auth import ReaderAccount
-from app.database import Base
-from app.digest import (
+from app.core.database import Base
+from app.services.digest import (
     WEEKLY_WINDOW_DAYS,
     _digest_lock_key,
     build_digest_message,
@@ -81,12 +81,12 @@ class _FakeSMTP:
 @pytest.fixture()
 def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[_FakeSMTP]:
     """Point SMTP at the fake sink; both digest tests and the admin endpoint
-    send through ``app.emailer.send_messages``, so patch that module's symbol."""
+    send through ``app.infra.emailer.send_messages``, so patch that module's symbol."""
     _FakeSMTP.instances = []
     _FakeSMTP.sent = []
     _FakeSMTP.fail_on_send = False
     _FakeSMTP.refuse_to = None
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", _FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")
@@ -324,7 +324,7 @@ class TestNewsletterDigest:
         await _newsletter_subscriber(db_session, "b@example.com", confirmed=True, digest_weekly=False)
         await _newsletter_subscriber(db_session, "c@example.com", confirmed=False, digest_weekly=True)
 
-        from app.digest import collect_newsletter_digest_recipients
+        from app.services.digest import collect_newsletter_digest_recipients
 
         rows = await collect_newsletter_digest_recipients(db_session, datetime.now())
         assert [sub.email for sub, _ in rows] == ["a@example.com"]
@@ -414,7 +414,7 @@ class TestGuestThreadDigestExcludesOwn:
     async def test_guest_thread_digest_batches_queries_and_respects_windows(self, db_session, test_engine):
         from sqlalchemy import event
 
-        from app.digest import collect_guest_thread_digest_deliveries
+        from app.services.digest import collect_guest_thread_digest_deliveries
 
         now = datetime(2026, 8, 28, 12, 0, 0)
         post = await _make_post(db_session, "Batched Thread", "batched-thread")
@@ -508,7 +508,7 @@ class TestGuestThreadDigestExcludesOwn:
         )
         await db_session.commit()
 
-        from app.digest import collect_guest_thread_digest_deliveries
+        from app.services.digest import collect_guest_thread_digest_deliveries
 
         rows = await collect_guest_thread_digest_deliveries(db_session, datetime.now())
         assert [sub for sub, _, _ in rows] == [await db_session.get(models.GuestCommentSubscription, sub_id)]
@@ -542,7 +542,7 @@ class TestGuestThreadDigestExcludesOwn:
         )
         await db_session.commit()
 
-        from app.digest import collect_guest_thread_digest_deliveries
+        from app.services.digest import collect_guest_thread_digest_deliveries
 
         rows = await collect_guest_thread_digest_deliveries(db_session, datetime.now())
         # No other comments exist — the follower's own is the only one, so no
@@ -566,7 +566,7 @@ class TestGuestThreadDigestExcludesOwn:
         )
         await db_session.commit()
 
-        from app.digest import send_weekly_digest
+        from app.services.digest import send_weekly_digest
 
         # The subscriber IS a digest candidate (confirmed + weekly + in window
         # by date) but its only comment is its own → no message is mailed.

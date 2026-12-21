@@ -15,8 +15,8 @@ import time
 import pytest
 from limits import parse
 
-from app import rate_limit, shared_cache, valkey
-from app.cache import invalidate_from_peer, posts_list_cache
+from app.infra import rate_limit, shared_cache, valkey
+from app.infra.cache import invalidate_from_peer, posts_list_cache
 
 pytestmark = pytest.mark.skipif(not os.getenv("VALKEY_URL"), reason="VALKEY_URL is not configured")
 

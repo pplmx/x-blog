@@ -19,9 +19,9 @@ import json
 
 from cachetools import TTLCache
 
-from app import shared_cache
+from app.infra import shared_cache
+from app.infra.valkey import publish_invalidation
 from app.middleware.logging import get_logger
-from app.valkey import publish_invalidation
 
 logger = get_logger(__name__)
 

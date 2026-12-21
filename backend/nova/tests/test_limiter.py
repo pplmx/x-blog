@@ -2,7 +2,7 @@
 
 from starlette.requests import Request
 
-from app.limiter import client_rate_key
+from app.infra.limiter import client_rate_key
 
 
 def _req(peer_ip: str | None, xff: str | None) -> Request:

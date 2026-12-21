@@ -1,15 +1,15 @@
 """Periodic job bodies shared by the Procrastinate worker and tests.
 
-Kept separate from ``app.tasks`` so the database work can be exercised without
+Kept separate from ``app.ops.tasks`` so the database work can be exercised without
 opening a Procrastinate app or a PostgreSQL pool.
 """
 
 from __future__ import annotations
 
-from app.database import AsyncSessionLocal
-from app.digest import send_weekly_digest as _send_weekly_digest
+from app.core.database import AsyncSessionLocal
 from app.middleware.logging import get_logger
 from app.repositories import maybe_notify_due_scheduled_posts
+from app.services.digest import send_weekly_digest as _send_weekly_digest
 
 logger = get_logger(__name__)
 

@@ -18,8 +18,8 @@ from email.message import EmailMessage
 
 from sqlalchemy import select
 
-from app.digest import build_digest_message
 from app.repositories import utc_now_naive
+from app.services.digest import build_digest_message
 
 NOTIFS = "/api/reader/me/notifications"
 LOCALE = "/api/reader/me/locale"
@@ -88,7 +88,7 @@ class _FakeSMTP:
 def _smtp_sink(monkeypatch):
     _FakeSMTP.instances = []
     _FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", _FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")

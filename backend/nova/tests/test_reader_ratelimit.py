@@ -8,7 +8,7 @@ the 1000-row history import with no per-IP backstop. Reads stay unlimited.
 
 slowapi in this stack does not emit X-RateLimit-* headers for FastAPI routes
 (views return models, not Response objects), so the regression signal is real
-enforcement: reload ``app.limiter`` + ``app.routers.reader`` with a tiny
+enforcement: reload ``app.infra.limiter`` + ``app.routers.reader`` with a tiny
 RATE_LIMIT_WRITE_PER_MINUTE, mount the real reader router on a minimal app
 with that fresh limiter, and assert the burst trips 429 on the write route
 while the read route under the same burst stays 200.
@@ -22,8 +22,8 @@ from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 from slowapi.errors import RateLimitExceeded
 
-from app import limiter as app_limiter
-from app.database import get_db
+from app.core.database import get_db
+from app.infra import limiter as app_limiter
 from app.routers import reader as reader_module
 
 WRITE_LIMIT_ENV = "RATE_LIMIT_WRITE_PER_MINUTE"

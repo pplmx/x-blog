@@ -7,8 +7,8 @@ from typing import Literal
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 
-from app.limiter import RATE_LIMIT_READ, limiter
-from app.observability import record_web_vital
+from app.infra.limiter import RATE_LIMIT_READ, limiter
+from app.infra.observability import record_web_vital
 
 router = APIRouter(prefix="/api/vitals", tags=["observability"])
 

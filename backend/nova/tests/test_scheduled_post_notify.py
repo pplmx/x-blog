@@ -200,12 +200,12 @@ class TestScheduledCrossing:
         assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 404  # invisible before crossing
         await _cross_now(db_session, post["id"])
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
 
         assert mock_send.call_count == 1
         # Repeat read after the stamp does not push again.
-        with patch("app.webpush.send_push") as mock_send2:
+        with patch("app.infra.webpush.send_push") as mock_send2:
             assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
         assert mock_send2.call_count == 0
 

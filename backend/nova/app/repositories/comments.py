@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
-from app.cache import (
+from app.core.config import ContentLanguage
+from app.infra.cache import (
     clear_posts_list_cache,
 )
-from app.config import ContentLanguage
 
 from ._base import escape_like_pattern, utc_now_naive
 

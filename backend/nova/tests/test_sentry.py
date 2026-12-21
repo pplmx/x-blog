@@ -8,7 +8,7 @@ class TestSetupSentry:
 
     def test_setup_sentry_no_dsn(self):
         """Test setup_sentry returns early when no DSN is configured."""
-        from app.sentry import setup_sentry
+        from app.infra.sentry import setup_sentry
 
         with patch("sentry_sdk.init") as mock_init:
             setup_sentry()
@@ -18,11 +18,11 @@ class TestSetupSentry:
 
     def test_setup_sentry_with_dsn(self):
         """Test setup_sentry initializes sentry when DSN is configured."""
-        from app.sentry import setup_sentry
+        from app.infra.sentry import setup_sentry
 
         with (
-            patch("app.sentry.sentry_sdk.init") as mock_init,
-            patch("app.config.settings.sentry_dsn", "https://test@example.com/123"),
+            patch("app.infra.sentry.sentry_sdk.init") as mock_init,
+            patch("app.core.config.settings.sentry_dsn", "https://test@example.com/123"),
         ):
             setup_sentry()
 
@@ -41,11 +41,11 @@ class TestSetupSentry:
 
     def test_setup_sentry_integrations(self):
         """Test setup_sentry configures FastAPI and SQLAlchemy integrations."""
-        from app.sentry import setup_sentry
+        from app.infra.sentry import setup_sentry
 
         with (
-            patch("app.sentry.sentry_sdk.init") as mock_init,
-            patch("app.config.settings.sentry_dsn", "https://test@example.com/123"),
+            patch("app.infra.sentry.sentry_sdk.init") as mock_init,
+            patch("app.core.config.settings.sentry_dsn", "https://test@example.com/123"),
         ):
             setup_sentry()
 

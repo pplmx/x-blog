@@ -25,8 +25,9 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import joinedload
 
-from app import cache as cache_module
-from app import models, shared_cache
+from app import models
+from app.infra import cache as cache_module
+from app.infra import shared_cache
 from app.repositories import create_post
 from app.schemas import PostCreate
 from app.services import translations as translations_service
@@ -1909,7 +1910,7 @@ class TestBackupPreview:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-        from app.config import settings
+        from app.core.config import settings
         from app.services import publication_manifest as manifest_service
 
         private_raw = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())

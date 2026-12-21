@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from app.cache import get_cache_info
-from app.database import engine
-from app.limiter import RATE_LIMIT_READ, limiter
-from app.runtime import runtime_lifespan
+from app.core.database import engine
+from app.core.runtime import runtime_lifespan
+from app.infra.cache import get_cache_info
+from app.infra.limiter import RATE_LIMIT_READ, limiter
 
 
 class HealthResponse(BaseModel):

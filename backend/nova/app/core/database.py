@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.types import TypeDecorator
 
-from app.config import settings
+from app.core.config import settings
 
 is_sqlite = settings.database_url.startswith("sqlite")
 

@@ -482,7 +482,7 @@ class TestImageDerivatives:
 
     async def test_derivative_encode_failure_keeps_upload_working(self, client, auth_headers, monkeypatch):
         """An encoder failure must not fail the upload or leave partial files."""
-        from app import image_derivatives
+        from app.media import image_derivatives
 
         real_encode = image_derivatives._encode_image
 
@@ -922,7 +922,7 @@ class TestMediaReferenceCache:
     async def test_clear_posts_list_cache_drops_reference_map(self, client, auth_headers):
         """Every post write clears the reference map (wired through the shared
         clear_posts_list_cache, which all post create/update/delete paths call)."""
-        from app.cache import clear_posts_list_cache, upload_refs_cache
+        from app.infra.cache import clear_posts_list_cache, upload_refs_cache
         from app.routers import upload as upload_module
 
         (upload_module.STATIC_DIR / "uploads").mkdir(parents=True, exist_ok=False)

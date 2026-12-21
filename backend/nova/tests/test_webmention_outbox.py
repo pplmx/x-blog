@@ -11,8 +11,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app import models
-from app.config import settings
-from app.limiter import limiter
+from app.core.config import settings
+from app.infra.limiter import limiter
 from app.services import webmention_outbox
 from app.services.webmention_outbox import (
     DeliveryResult,

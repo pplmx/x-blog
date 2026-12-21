@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, schemas
 from app.auth import get_current_admin
-from app.database import get_db
-from app.exceptions import AppException
-from app.limiter import RATE_LIMIT_WRITE, limiter
+from app.core.database import get_db
+from app.core.exceptions import AppException
+from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import audit as audit_service
 from app.services import post_templates as template_service

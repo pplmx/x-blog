@@ -21,7 +21,7 @@ async def test_web_vital_rejects_negative_and_unknown_metrics(client):
 
 
 async def test_web_vital_metric_appears_in_scrape(client, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "metrics_token", "vitals-secret")
     await client.post(

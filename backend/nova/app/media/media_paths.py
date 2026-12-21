@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-STATIC_DIR = Path(__file__).parent.parent / "static"
+# backend/nova/static (app/media/media_paths.py -> parents[2])
+STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
 
 # References to uploaded images inside post content/cover_image.
 UPLOAD_URL_RE = re.compile(r"/static/uploads/(\d{4})/(\d{2})/([0-9a-f-]{36}\.[a-z]+)")

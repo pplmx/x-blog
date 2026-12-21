@@ -27,7 +27,7 @@ Design contract (recorded):
   HTML part; the unsubscribe button points at the prefs page.
 
 Trigger surfaces: the Procrastinate periodic worker (Monday 08:00,
-``app.tasks.weekly_digest``), the admin
+``app.ops.tasks.weekly_digest``), the admin
 ``POST /api/admin/digests/send-weekly`` endpoint (operator "send now", also the
 e2e/verification lever), and the CLI ``python -m app.digest_cli send-weekly``
 for a manual run. The worker is a separate process, so there is no per-uvicorn
@@ -50,7 +50,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models
 from app.auth import ReaderAccount
-from app.emailer import (
+from app.infra.emailer import (
     _env,
     _header_safe_title,
     _is_en_site,

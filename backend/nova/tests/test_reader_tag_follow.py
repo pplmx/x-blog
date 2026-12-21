@@ -178,7 +178,7 @@ class TestTagDispatch:
         tag_id = await _tag_id(client, "zig")
         await client.put(f"/api/reader/me/tags/{tag_id}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_tagged_post(client, auth_headers, "zeta2", ["zig"])
 
         assert mock_send.call_count == 1
@@ -197,7 +197,7 @@ class TestTagDispatch:
         # Still tracked, just not notified.
         assert (await client.get(FOLLOWS, headers=_auth(token))).json()["total"] == 1
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_tagged_post(client, auth_headers, "eta2", ["sqlite"])
         assert mock_send.call_count == 0
 
@@ -206,7 +206,7 @@ class TestTagDispatch:
         await _create_tagged_post(client, auth_headers, "theta", ["haskell"])
         await _create_tagged_post(client, auth_headers, "theta2", ["haskell"])
         # reader registered + subscribed but does NOT follow the tag.
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_tagged_post(client, auth_headers, "theta3", ["haskell"])
         assert mock_send.call_count == 0
 
@@ -217,7 +217,7 @@ class TestTagDispatch:
         tag_id = await _tag_id(client, "nginx")
         await client.put(f"/api/reader/me/tags/{tag_id}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_tagged_post(client, auth_headers, "iota2", ["nginx"])
         assert mock_send.call_count == 1
 
@@ -231,6 +231,6 @@ class TestTagDispatch:
         await client.put(f"/api/reader/me/tags/{redis_id}/follow", headers=_auth(token))
         await client.put(f"/api/reader/me/tags/{docker_id}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_tagged_post(client, auth_headers, "kappa3", ["redis", "docker"])
         assert mock_send.call_count == 1

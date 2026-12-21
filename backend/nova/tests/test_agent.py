@@ -36,7 +36,7 @@ async def _add_post(
 
 
 async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db_session, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
     monkeypatch.setattr(settings, "site_title", "Example Blog")
@@ -262,7 +262,7 @@ async def test_agent_surface_metrics_track_requests_and_tool_outcomes(client, db
 
 
 async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
     monkeypatch.setattr(settings, "site_title", "Agent Blog")
@@ -489,7 +489,7 @@ async def test_mcp_get_post_manifest_returns_latest_and_specific_version(client,
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-    from app.config import settings
+    from app.core.config import settings
     from app.services import publication_manifest as manifest_service
 
     raw_key = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
@@ -570,7 +570,7 @@ async def test_mcp_get_post_manifest_returns_latest_and_specific_version(client,
 
 
 async def test_mcp_list_posts_respects_visibility_language_and_pagination(client, db_session, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
     await _add_post(
@@ -660,7 +660,7 @@ async def test_mcp_list_posts_respects_visibility_language_and_pagination(client
 
 
 async def test_mcp_taxonomy_discovery_and_post_filters(client, db_session, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
     ai = models.Category(name="AI")
@@ -794,7 +794,7 @@ async def test_mcp_taxonomy_discovery_and_post_filters(client, db_session, monke
 
 
 async def test_mcp_authors_discovery_and_post_filter(client, db_session, monkeypatch):
-    from app.config import settings
+    from app.core.config import settings
 
     monkeypatch.setattr(settings, "site_url", "https://blog.example")
     writer = auth.User(

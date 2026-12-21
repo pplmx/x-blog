@@ -17,16 +17,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models, schemas
-from app.cache import clear_counter_caches
-from app.comment_blocklist import normalize_block_rule_value
-from app.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
-from app.media_metadata import (
+from app.content.comment_blocklist import normalize_block_rule_value
+from app.content.search_index import replace_post_search_bigrams
+from app.core.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
+from app.infra.cache import clear_counter_caches
+from app.media.media_metadata import (
     MAX_ALT_TEXT_LENGTH,
     MAX_CAPTION_LENGTH,
     normalize_media_text,
     parse_media_original_url,
 )
-from app.search_index import replace_post_search_bigrams
 from app.services import page_translations, post_lifecycle
 from app.services import publication_manifest as manifest_service
 from app.services import translations as translations_service

@@ -8,11 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
 from app.auth import get_current_superuser
-from app.database import get_db
-from app.limiter import RATE_LIMIT_WRITE, client_rate_key, limiter
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_WRITE, client_rate_key, limiter
+from app.infra.webpush import vapid_configured, vapid_public_key
 from app.schemas import NonNulStr
 from app.services import push as push_service
-from app.webpush import vapid_configured, vapid_public_key
 
 router = APIRouter(prefix="/api/push", tags=["push"])
 

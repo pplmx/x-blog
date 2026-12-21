@@ -40,7 +40,7 @@ from app.schemas import PostCreate
 
 async def _create_post(db_session, slug="newsletter-post"):
     from app import models
-    from app.emailer import dispatch_newsletter_new_post
+    from app.infra.emailer import dispatch_newsletter_new_post
     from app.middleware import get_logger
 
     # NOTE: not via repositories.create_post — under the async test harness's
@@ -87,7 +87,7 @@ def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
     """Configure SMTP against the fake sink and reset its capture per test."""
     FakeSMTP.instances = []
     FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     return FakeSMTP
@@ -499,7 +499,7 @@ async def test_newline_in_title_does_not_break_publish(client, db_session, smtp_
     await db_session.commit()
     await db_session.refresh(post)
 
-    from app.emailer import dispatch_newsletter_new_post
+    from app.infra.emailer import dispatch_newsletter_new_post
     from app.middleware import get_logger
 
     # The fan-out replica of the publish path; must not raise on a CRLF title.

@@ -16,8 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
-from app.exceptions import AppException, ErrorCode
-from app.post_templates import TEMPLATE_APPLY_FIELDS, TemplateApplyField
+from app.content.post_templates import TEMPLATE_APPLY_FIELDS, TemplateApplyField
+from app.core.exceptions import AppException, ErrorCode
 from app.services import admin as admin_service
 
 logger = logging.getLogger(__name__)

@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.auth import User, get_current_admin
-from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, limiter
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.routers import upload as upload_module
 from app.services import content_health as content_health_service
 

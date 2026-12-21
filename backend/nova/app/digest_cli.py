@@ -3,7 +3,7 @@
 
 The digest job has two triggers: the admin "send now" button
 (``POST /api/admin/digests/send-weekly``) and this standalone command for a
-cron/systemd timer. No in-process timer exists on purpose (see app/digest.py
+cron/systemd timer. No in-process timer exists on purpose (see app/services/digest.py
 module docstring): a periodic job belongs in the deploy layer, not a worker.
 
 Examples::
@@ -25,8 +25,8 @@ import asyncio
 import json
 import sys
 
-from app.database import AsyncSessionLocal
-from app.digest import send_weekly_digest
+from app.core.database import AsyncSessionLocal
+from app.services.digest import send_weekly_digest
 
 
 async def main_async(dry_run: bool) -> int:

@@ -16,10 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
 from app.auth import User, get_current_admin
-from app.cache import clear_posts_list_cache
-from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.pagination import pagination_dict
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra.cache import clear_posts_list_cache
+from app.infra.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import audit as audit_service
 from app.services import redirects as redirects_service

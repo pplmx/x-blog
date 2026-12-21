@@ -1,14 +1,14 @@
 import sqlite3
 from pathlib import Path
 
-from app.migrations import run_migrations
+from app.core.migrations import run_migrations
 
 
 def _upgrade_to(url: str, revision: str) -> None:
     from alembic import command
     from alembic.config import Config
 
-    from app.migrations import _ALEMBIC_INI, _MIGRATIONS_DIR
+    from app.core.migrations import _ALEMBIC_INI, _MIGRATIONS_DIR
 
     cfg = Config(str(_ALEMBIC_INI))
     cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))

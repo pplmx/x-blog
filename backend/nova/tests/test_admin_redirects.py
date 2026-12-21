@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app import cache, models, shared_cache
+from app import models
+from app.infra import cache, shared_cache
 from app.services import audit as audit_service
 
 REDIRECTS = "/api/admin/redirects"

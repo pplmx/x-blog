@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
-from app.database import get_db
-from app.limiter import RATE_LIMIT_PREVIEW_OPEN, limiter, preview_open_rate_key
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_PREVIEW_OPEN, limiter, preview_open_rate_key
 from app.routers import upload as upload_module
 from app.services import page_preview as page_preview_service
 from app.services import post_preview as post_preview_service

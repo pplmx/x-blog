@@ -33,7 +33,7 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.image_derivatives import backfill_image_derivatives  # noqa: E402
+from app.media.image_derivatives import backfill_image_derivatives  # noqa: E402
 
 DEFAULT_UPLOADS_ROOT = BACKEND_ROOT / "static" / "uploads"
 

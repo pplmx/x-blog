@@ -22,8 +22,9 @@ from hypothesis import strategies as st
 from sqlalchemy import delete, select
 from starlette.requests import Request
 
-from app import auth, models, rate_limit
-from app.limiter import _xff_client, client_rate_key
+from app import auth, models
+from app.infra import rate_limit
+from app.infra.limiter import _xff_client, client_rate_key
 from app.repositories import (
     add_reader_post_like,
     approve_comment,

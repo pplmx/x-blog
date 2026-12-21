@@ -17,7 +17,7 @@ import pyotp
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth
-from app.exceptions import AppException, ErrorCode
+from app.core.exceptions import AppException, ErrorCode
 
 
 class TwoFactorAccount(Protocol):

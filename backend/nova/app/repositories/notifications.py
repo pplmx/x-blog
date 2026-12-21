@@ -13,14 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.config import settings
-from app.emailer import (
+from app.core.config import settings
+from app.infra.emailer import (
     EmailItem,
     dispatch_newsletter_new_post,
     dispatch_notification_emails,
     email_channel_enabled,
 )
-from app.webpush import dispatch_new_post
+from app.infra.webpush import dispatch_new_post
 
 from ._base import (
     MAX_NOTIFICATIONS_PER_READER,

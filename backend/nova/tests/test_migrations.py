@@ -1,6 +1,6 @@
 """Tests for the Alembic-based startup schema path.
 
-The app now migrates to head via ``app.migrations.run_migrations`` instead of
+The app now migrates to head via ``app.core.migrations.run_migrations`` instead of
 ``Base.metadata.create_all``. The baseline migration is self-adopting, so it
 must upgrade a create_all-era SQLite DB in place — reproducing the reported
 bug where a stale dev DB missing ``users.token_version`` failed admin login
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.migrations import run_migrations
+from app.core.migrations import run_migrations
 
 
 @pytest.fixture()
@@ -533,7 +533,7 @@ def _upgrade_to(url: str, revision: str) -> None:
     from alembic import command
     from alembic.config import Config
 
-    from app.migrations import _ALEMBIC_INI, _MIGRATIONS_DIR
+    from app.core.migrations import _ALEMBIC_INI, _MIGRATIONS_DIR
 
     cfg = Config(str(_ALEMBIC_INI))
     cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))

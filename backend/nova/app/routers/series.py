@@ -6,13 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models, schemas, shared_cache
+from app import models, schemas
 from app.auth import User, get_current_admin
-from app.cache import clear_posts_list_cache
-from app.conditional import conditional_json
-from app.config import ContentLanguage
-from app.database import get_db
-from app.limiter import RATE_LIMIT_WRITE, limiter
+from app.core.conditional import conditional_json
+from app.core.config import ContentLanguage
+from app.core.database import get_db
+from app.infra import shared_cache
+from app.infra.cache import clear_posts_list_cache
+from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import series as series_service
 

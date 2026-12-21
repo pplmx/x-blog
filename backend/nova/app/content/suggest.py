@@ -25,10 +25,9 @@ from __future__ import annotations
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import ContentLanguage
+from app import models
+from app.core.config import ContentLanguage
 from app.repositories import _effective_publish_col, get_categories, get_tags, utc_now_naive
-
-from . import models
 
 # Minimum normalized similarity for a candidate to be offered. 0.5 admits a
 # single-edit miss even in a short CJK term (2-char "前段" → "前端" is 0.5),

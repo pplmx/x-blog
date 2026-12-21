@@ -29,8 +29,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models
-from app.config import settings
-from app.encoding import b64url_decode, b64url_encode
+from app.core.config import settings
+from app.core.encoding import b64url_decode, b64url_encode
 from app.repositories._base import effective_publish_ts, is_publicly_visible, utc_now_naive
 from app.repositories.posts import get_post_by_slug
 

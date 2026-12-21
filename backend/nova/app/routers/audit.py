@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.auth import User, get_current_admin
-from app.database import get_db
-from app.limiter import RATE_LIMIT_READ, limiter
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import audit as audit_service
 

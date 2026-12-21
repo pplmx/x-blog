@@ -7,10 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.auth import User, get_current_admin
-from app.conditional import conditional_json
-from app.config import ContentLanguage
-from app.database import get_db
-from app.limiter import RATE_LIMIT_WRITE, limiter
+from app.core.conditional import conditional_json
+from app.core.config import ContentLanguage
+from app.core.database import get_db
+from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import tags as tags_service
 

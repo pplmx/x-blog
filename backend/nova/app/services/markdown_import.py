@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
-from app.config import ContentLanguage, default_content_language
+from app.core.config import ContentLanguage, default_content_language
 from app.repositories import posts as posts_repo
 from app.services import page_translations
 from app.services import translations as translations_service

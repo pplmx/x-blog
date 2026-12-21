@@ -185,7 +185,7 @@ async def test_admin_user_patch_invalidates_public_caches(client, admin_token, a
     calls = []
     monkeypatch.setattr(admin_module, "clear_posts_list_cache", lambda: calls.append(1))
     # Seed the caches so "was invalidated" is observable post-write.
-    from app.cache import posts_list_cache, series_cache
+    from app.infra.cache import posts_list_cache, series_cache
 
     posts_list_cache[("seed",)] = {"items": []}
     series_cache["seed"] = {"posts": []}

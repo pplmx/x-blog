@@ -121,7 +121,7 @@ class TestAdminWriteEndpointsRateLimited:
     """
 
     def test_admin_create_update_endpoints_are_rate_limited(self):
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
 
         registered = set(limiter._route_limits)
         for fn_name in (
@@ -136,7 +136,7 @@ class TestAdminWriteEndpointsRateLimited:
 
     def test_admin_delete_endpoints_remain_rate_limited(self):
         """Sanity check the registry also still covers the destructive writes."""
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
 
         registered = set(limiter._route_limits)
         for fn_name in (
@@ -157,7 +157,7 @@ class TestAdminWriteEndpointsRateLimited:
         route but no request ever reaches ``_check_request_limit`` (the
         per-worker MemoryStorage backstop silently disappears).
         """
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
         from app.routers import push
         from app.routers.admin import router as admin_router
 
@@ -184,7 +184,7 @@ class TestAdminWriteEndpointsRateLimited:
         carries — a compromised admin session (or a fault-looping scheduled
         digest send) was unthrottled.
         """
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
         from app.routers.admin import (
             admin_activate_reader,
             admin_deactivate_reader,
@@ -227,7 +227,7 @@ class TestReaderWriteEndpointsRateLimited:
     """
 
     def test_reader_thread_subscription_writes_are_rate_limited(self):
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
 
         registered = set(limiter._route_limits)
         for fn_name in ("subscribe_to_post_thread", "unsubscribe_from_post_thread"):
@@ -236,7 +236,7 @@ class TestReaderWriteEndpointsRateLimited:
             )
 
     def test_reader_self_service_writes_are_rate_limited(self):
-        from app.limiter import limiter
+        from app.infra.limiter import limiter
 
         registered = set(limiter._route_limits)
         for fn_name in ("set_my_notification_pref", "set_my_reader_locale"):

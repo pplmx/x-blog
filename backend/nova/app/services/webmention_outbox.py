@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import auth, models
-from app.config import settings
+from app.core.config import settings
 from app.middleware import get_logger
 from app.repositories._base import is_publicly_visible, utc_now_naive
 from app.services import audit as audit_service

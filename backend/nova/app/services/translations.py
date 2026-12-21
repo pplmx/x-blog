@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.config import SUPPORTED_CONTENT_LANGUAGES
+from app.core.config import SUPPORTED_CONTENT_LANGUAGES
 from app.repositories._base import is_publicly_visible, post_status
 from app.services import post_lifecycle
 from app.services import translation_groups as groups

@@ -70,7 +70,7 @@ def smtp_sink(monkeypatch):
     """Configure SMTP against the fake sink and reset its capture per test."""
     FakeSMTP.instances = []
     FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")

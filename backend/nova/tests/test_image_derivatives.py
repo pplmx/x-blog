@@ -9,8 +9,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from app import image_derivatives
-from app.image_derivatives import (
+from app.media import image_derivatives
+from app.media.image_derivatives import (
     backfill_image_derivatives,
     derivative_path,
     generate_derivatives,

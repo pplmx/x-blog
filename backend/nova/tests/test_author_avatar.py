@@ -149,7 +149,7 @@ async def test_avatar_writes_invalidate_public_caches(client, admin_token, admin
     """Avatar upload/remove changes AuthorBrief.avatar_url rendered from cached
     objects (post bylines, series detail, feeds) — both writes must clear the
     public caches, not wait out the TTL."""
-    from app.cache import posts_list_cache
+    from app.infra.cache import posts_list_cache
 
     calls = []
     monkeypatch.setattr(admin_module, "clear_posts_list_cache", lambda: calls.append(1))

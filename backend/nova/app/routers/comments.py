@@ -10,17 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, schemas
 from app.auth import User, get_current_admin
-from app.database import get_db
-from app.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_key, limiter
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_key, limiter
+from app.infra.webpush import (
+    dispatch_moderation_pending,
+)
 from app.middleware import get_logger
-from app.pagination import pagination_dict
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
 from app.services import comments as comments_service
 from app.services.comments import _notify_comment_approved
-from app.webpush import (
-    dispatch_moderation_pending,
-)
 
 logger = get_logger(__name__)
 

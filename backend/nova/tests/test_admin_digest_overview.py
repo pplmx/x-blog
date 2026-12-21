@@ -28,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app import models
-from app.digest import WEEKLY_WINDOW_DAYS
+from app.services.digest import WEEKLY_WINDOW_DAYS
 
 
 async def _overview(client, headers: dict) -> dict:

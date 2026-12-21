@@ -17,7 +17,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from app.emailer import send_guest_comment_manage_email, send_guest_reply_email, send_password_reset_email
+from app.infra.emailer import send_guest_comment_manage_email, send_guest_reply_email, send_password_reset_email
 
 
 class _FakeSMTP:
@@ -51,11 +51,11 @@ class _FakeSMTP:
 @pytest.fixture()
 def smtp_sink_fixture(monkeypatch: pytest.MonkeyPatch):
     """Point SMTP at the fake sink; both functions send through
-    ``app.emailer``'s smtplib, so patch that module's symbol and set the lazy
+    ``app.infra.emailer``'s smtplib, so patch that module's symbol and set the lazy
     env config the same way the emailer/digest suites do."""
     _FakeSMTP.instances = []
     _FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", _FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")

@@ -36,8 +36,8 @@ from webauthn.helpers.structs import (
 )
 
 from app import auth, models
-from app.config import is_development, settings
-from app.encoding import b64url_decode, b64url_encode
+from app.core.config import is_development, settings
+from app.core.encoding import b64url_decode, b64url_encode
 from app.repositories._base import utc_now_naive
 
 PASSKEY_CHALLENGE_TTL = timedelta(minutes=5)

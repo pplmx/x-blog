@@ -11,9 +11,9 @@ import os
 
 import procrastinate
 
-from app.config import settings
+from app.core.config import settings
 from app.middleware.logging import get_logger
-from app.periodic import notify_due_scheduled_posts, send_weekly_digest
+from app.ops.periodic import notify_due_scheduled_posts, send_weekly_digest
 
 logger = get_logger(__name__)
 
@@ -33,7 +33,7 @@ def conninfo() -> str:
 
 app = procrastinate.App(
     connector=procrastinate.PsycopgConnector(conninfo=conninfo()),
-    import_paths=["app.tasks"],
+    import_paths=["app.ops.tasks"],
 )
 
 

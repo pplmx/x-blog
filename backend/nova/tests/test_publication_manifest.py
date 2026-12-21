@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from sqlalchemy import delete, func, select
 
 from app import models
-from app.config import settings
+from app.core.config import settings
 from app.services import publication_manifest as manifest_service
 
 

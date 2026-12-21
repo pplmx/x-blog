@@ -6,7 +6,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.database import is_sqlite
+from app.core.database import is_sqlite
 from app.repositories._base import utc_now_naive
 
 _JOBS = text(

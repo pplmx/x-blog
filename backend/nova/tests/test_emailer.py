@@ -15,7 +15,7 @@ from email.message import EmailMessage
 import pytest
 
 from app import models
-from app.emailer import (
+from app.infra.emailer import (
     EmailItem,
     _build_message,
     dispatch_notification_emails,
@@ -61,7 +61,7 @@ def smtp_sink(monkeypatch: pytest.MonkeyPatch) -> type[FakeSMTP]:
     """Configure SMTP against the fake sink and reset its capture per test."""
     FakeSMTP.instances = []
     FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")
@@ -201,7 +201,7 @@ class TestDispatch:
                 return None
 
         a = await self._reader(db_session, "a@example.com", email_new_post=True)
-        monkeypatch.setattr("app.emailer.smtplib.SMTP", BoomSMTP)
+        monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", BoomSMTP)
         # Must not raise; reports 0 delivered.
         assert (
             await dispatch_notification_emails(db_session, [EmailItem(a, "new_post", "t", "《p》", "/posts/p")], logger)

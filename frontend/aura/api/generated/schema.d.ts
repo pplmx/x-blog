@@ -2130,7 +2130,7 @@ export interface paths {
          *     sets the face. Same defense-in-depth validation as the reader avatar
          *     (content-type whitelist, size cap, magic bytes, full Pillow decode,
          *     never-larger re-encode that strips EXIF) via the shared
-         *     app.image_validation (live in admin_service.upload_user_avatar). The login
+         *     app.media.image_validation (live in admin_service.upload_user_avatar). The login
          *     username is never exposed by any of this — avatar_url is a public /static
          *     URL only.
          */
@@ -3895,7 +3895,7 @@ export interface paths {
          *
          *     Same defense-in-depth validation as the admin image upload (content-type
          *     whitelist, size cap, magic bytes, full Pillow decode, never-larger re-encode
-         *     that strips EXIF) — shared via app.image_validation so the two upload
+         *     that strips EXIF) — shared via app.media.image_validation so the two upload
          *     surfaces can't drift apart. The new avatar is written to
          *     static/avatars/ first, then the DB row is updated and any previous avatar
          *     file removed, so a failed write never leaves a dangling avatar_url.

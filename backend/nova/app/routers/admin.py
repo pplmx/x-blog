@@ -14,12 +14,11 @@ from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
-from app.comment_blocklist import normalize_block_rule_value
-from app.config import ContentLanguage, default_content_language, settings
-from app.database import get_db
-from app.exceptions import AppException
-from app.image_validation import MAX_SIZE
-from app.limiter import (
+from app.content.comment_blocklist import normalize_block_rule_value
+from app.core.config import ContentLanguage, default_content_language, settings
+from app.core.database import get_db
+from app.core.exceptions import AppException
+from app.infra.limiter import (
     RATE_LIMIT_AI,
     RATE_LIMIT_AUTH,
     RATE_LIMIT_EXPORT,
@@ -29,6 +28,7 @@ from app.limiter import (
     client_rate_key,
     limiter,
 )
+from app.media.image_validation import MAX_SIZE
 from app.repositories.settings import KNOWN_BOOLEAN_SETTINGS, canonical_boolean_setting
 from app.routers import upload as upload_module
 from app.routers._markdown_upload import read_markdown_upload
@@ -451,7 +451,7 @@ async def upload_user_avatar(
     sets the face. Same defense-in-depth validation as the reader avatar
     (content-type whitelist, size cap, magic bytes, full Pillow decode,
     never-larger re-encode that strips EXIF) via the shared
-    app.image_validation (live in admin_service.upload_user_avatar). The login
+    app.media.image_validation (live in admin_service.upload_user_avatar). The login
     username is never exposed by any of this — avatar_url is a public /static
     URL only.
     """
@@ -2317,6 +2317,6 @@ async def admin_send_weekly_digest(
     go out without delivering anything — the operator and e2e/verification
     lever. Returned summary: readers, emails_sent, posts, skipped, reason.
     """
-    from app.digest import send_weekly_digest
+    from app.services.digest import send_weekly_digest
 
     return await send_weekly_digest(db, dry_run=dry_run)

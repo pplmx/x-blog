@@ -12,7 +12,7 @@ def setup_sentry() -> None:
 
     Only activates in production when SENTRY_DSN is configured.
     """
-    dsn = getattr(__import__("app.config", fromlist=["settings"]).settings, "sentry_dsn", None)
+    dsn = getattr(__import__("app.core.config", fromlist=["settings"]).settings, "sentry_dsn", None)
 
     if not dsn:
         return

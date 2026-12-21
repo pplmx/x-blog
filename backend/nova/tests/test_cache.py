@@ -10,7 +10,8 @@ import json
 
 import pytest
 
-from app.cache import (
+from app.core.database import get_db
+from app.infra.cache import (
     cache_clear,
     categories_cache,
     clear_categories_cache,
@@ -25,7 +26,6 @@ from app.cache import (
     series_cache,
     tags_cache,
 )
-from app.database import get_db
 
 
 def test_cache_clear():
@@ -164,7 +164,7 @@ def test_counter_invalidation_keeps_taxonomy_caches_warm():
     ],
 )
 def test_peer_malformed_messages_are_ignored(message):
-    from app import shared_cache
+    from app.infra import shared_cache
 
     categories_cache["k"] = [{"id": 1, "name": "x"}]
     posts_list_cache[("p",)] = {"items": []}
@@ -177,7 +177,7 @@ def test_peer_malformed_messages_are_ignored(message):
 
 
 def test_peer_upload_refs_versioned_empty_versions_clears_cache():
-    from app.cache import upload_refs_cache
+    from app.infra.cache import upload_refs_cache
 
     upload_refs_cache["all"] = {"https://x/y.png": [(1, "post")]}
     invalidate_from_peer(json.dumps({"scope": "upload_refs", "versions": {}}))

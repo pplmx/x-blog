@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 from sqlalchemy import func, select
 
-from app import webpush
+from app.infra import webpush
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
 OTHER = "https://fcm.googleapis.com/fcm/send/BBBBBBBBBBBBBBBBBBBBBBBB"
@@ -112,7 +112,7 @@ class TestPublishFanOut:
         await client.post("/api/push/subscribe", json=_subscribe_body(endpoint=OTHER, prefix=8))
 
         captured = []
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             mock_send.side_effect = lambda **kw: captured.append(kw["payload"])
             await _create_post(client, auth_headers, slug="np-only-opted")
 
@@ -129,7 +129,7 @@ class TestPublishFanOut:
             json=_subscribe_body(endpoint=OTHER, prefix=8, want_new_posts=True, new_post_category_id=cat_b),
         )
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="in-cat-a", category_id=cat_a)
         assert mock_send.call_count == 1
         call = mock_send.call_args.kwargs["payload"]
@@ -144,7 +144,7 @@ class TestPublishFanOut:
             json=_subscribe_body(endpoint=OTHER, prefix=8, want_new_posts=True),
         )
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="in-cat-c", category_id=cat_a)
         assert mock_send.call_count == 2
 
@@ -155,7 +155,7 @@ class TestPublishFanOut:
             json=_subscribe_body(endpoint=OTHER, prefix=8, want_new_posts=True),
         )
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="no-category")
         assert mock_send.call_count == 1
         assert mock_send.call_args.kwargs["payload"]["url"] == "/posts/no-category"
@@ -178,7 +178,7 @@ class TestPublishFanOut:
         )
         assert resp.status_code == 200, resp.text
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="pref-off-post")
         assert mock_send.call_count == 0
 
@@ -193,20 +193,20 @@ class TestPublishFanOut:
         headers = {"Authorization": f"Bearer {token}"}
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True), headers=headers)
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="pref-on-post")
         assert mock_send.call_count == 1
 
     async def test_draft_create_does_not_notify(self, client, auth_headers):
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="draft", published=False)
         assert mock_send.call_count == 0
 
     async def test_scheduled_future_post_does_not_notify(self, client, auth_headers):
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
         future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="scheduled", publish_at=future)
         assert mock_send.call_count == 0
 
@@ -223,7 +223,7 @@ class TestPublishFanOut:
             headers=auth_headers,
         )
         post_id = resp.json()["id"]
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _update_post(client, auth_headers, post_id, published=True)
         assert mock_send.call_count == 1
 
@@ -235,7 +235,7 @@ class TestPublishFanOut:
             headers=auth_headers,
         )
         post_id = resp.json()["id"]
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _update_post(client, auth_headers, post_id, content="edited")
         assert mock_send.call_count == 0
 
@@ -254,7 +254,7 @@ class TestPublishFanOut:
         )
         assert resp.status_code == 201, resp.text
         post_id = resp.json()["id"]
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             publish = await client.put(
                 f"/api/admin/posts/{post_id}",
                 json={"published": True},
@@ -271,7 +271,7 @@ class TestPublishFanOut:
             headers=auth_headers,
         )
         post_id = resp.json()["id"]
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             edit = await client.put(
                 f"/api/admin/posts/{post_id}",
                 json={"content": "edited"},
@@ -293,7 +293,7 @@ class TestPublishFanOut:
 
             raise WebPushException("gone", response=GoneResponse())
 
-        with patch("app.webpush.send_push", side_effect=_gone):
+        with patch("app.infra.webpush.send_push", side_effect=_gone):
             await _create_post(client, auth_headers, slug="dead-sub")
         assert (await db_session.execute(select(func.count()).select_from(models.PushSubscription))).scalar_one() == 0
 
@@ -301,6 +301,6 @@ class TestPublishFanOut:
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
         monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)
         monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_post(client, auth_headers, slug="unconfigured")
         assert mock_send.call_count == 0

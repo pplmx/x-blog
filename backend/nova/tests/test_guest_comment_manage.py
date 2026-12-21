@@ -66,7 +66,7 @@ def smtp_sink(monkeypatch: pytest.MonkeyPatch):
     emailer suites."""
     _FakeSMTP.instances = []
     _FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", _FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", _FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     monkeypatch.setenv("SMTP_FROM", "blog@example.com")

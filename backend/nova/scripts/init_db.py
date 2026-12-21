@@ -14,9 +14,9 @@ from alembic import command
 from alembic.config import Config
 
 from app import auth, models
-from app.config import is_development
-from app.database import AsyncSessionLocal
-from app.search_index import replace_post_search_bigrams
+from app.content.search_index import replace_post_search_bigrams
+from app.core.config import is_development
+from app.core.database import AsyncSessionLocal
 
 DEV_ADMIN_PASSWORD = "admin123"
 

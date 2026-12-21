@@ -19,8 +19,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.dates import inclusive_end_of_day, parse_bound
-from app.pagination import pagination_dict
+from app.core.dates import inclusive_end_of_day, parse_bound
+from app.core.pagination import pagination_dict
 from app.repositories._base import utc_now_naive
 
 # Stable action keys. The frontend localizes these keys (unknown keys fall back

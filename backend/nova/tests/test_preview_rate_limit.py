@@ -12,7 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app import auth
-from app.limiter import limiter
+from app.infra.limiter import limiter
 from app.main import app
 
 MINT_ROUTE = "app.routers.admin.admin_create_post_preview_link"

@@ -16,8 +16,9 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from app import cache as cache_module
-from app import models, shared_cache
+from app import models
+from app.infra import cache as cache_module
+from app.infra import shared_cache
 
 MD = "text/markdown"
 

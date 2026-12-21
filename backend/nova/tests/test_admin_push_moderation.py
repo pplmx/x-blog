@@ -270,7 +270,7 @@ class TestModerationDispatch:
         """The moderation alert fires at CREATE (needs-approval), not approval."""
         post = await _create_post(db_session, slug="mod-push-1")
         await client.post("/api/admin/push/subscribe", json=_body(SUPER_ENDPOINT), headers=auth_headers)
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             created = await _comment(client, post)
             assert created.status_code == 201, created.text
             assert mock_send.called, "a pending comment must push subscribed admins"
@@ -296,7 +296,7 @@ class TestModerationDispatch:
             )
         )
         await db_session.flush()
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _comment(client, post)
             assert not mock_send.called, "reader subscriptions are not moderation targets"
 
@@ -318,13 +318,13 @@ class TestModerationDispatch:
             )
         )
         post = await _create_post(db_session, slug="mod-push-3")
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _comment(client, post)
             assert not mock_send.called, "non-admin-bound rows must be filtered out"
 
     async def test_no_subscriptions_silent_noop(self, client, db_session):
         post = await _create_post(db_session, slug="mod-push-4")
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             created = await _comment(client, post)
             assert created.status_code == 201
             assert not mock_send.called
@@ -345,7 +345,7 @@ class TestModerationDispatch:
             PostCreate(title="Draft", slug="mod-push-draft", content="# x", published=False),
         )
         await client.post("/api/admin/push/subscribe", json=_body(SUPER_ENDPOINT), headers=auth_headers)
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             resp = await client.post(
                 f"/api/comments/post/{draft.id}",
                 json={"nickname": "Guest", "email": "g@x.com", "content": "x"},
@@ -364,7 +364,7 @@ class TestModerationDispatch:
                 super().__init__("gone")
                 self.response = type("R", (), {"status_code": 410})()
 
-        with patch("app.webpush.send_push", side_effect=DeadPush) as mock_send:
+        with patch("app.infra.webpush.send_push", side_effect=DeadPush) as mock_send:
             resp = await _comment(client, post)
             assert resp.status_code == 201, resp.text
             assert mock_send.called

@@ -14,8 +14,8 @@ from datetime import UTC, datetime, timedelta
 from cachetools import TTLCache
 from redis.asyncio import Redis
 
+from app.infra.valkey import get_client
 from app.middleware.logging import get_logger
-from app.valkey import get_client
 
 logger = get_logger(__name__)
 

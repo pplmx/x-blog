@@ -7,15 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas, shared_cache
+from app import auth, models, schemas
 from app.auth import User, get_current_admin
-from app.conditional import conditional_json
-from app.config import ContentLanguage
-from app.database import get_db
-from app.emailer import send_guest_thread_confirm_email
-from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
+from app.core.conditional import conditional_json
+from app.core.config import ContentLanguage
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra import shared_cache
+from app.infra.emailer import send_guest_thread_confirm_email
+from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.middleware import get_logger
-from app.pagination import pagination_dict
 from app.routers import upload as upload_module
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
 from app.services import posts as posts_service

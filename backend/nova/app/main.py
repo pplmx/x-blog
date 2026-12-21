@@ -15,16 +15,18 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import ClientDisconnect
 
-from app.cache import cache_clear, invalidate_from_peer
-from app.config import is_dev_default_site_url, is_development, settings
-from app.database import engine
-from app.limiter import limiter
+from app.core.config import is_dev_default_site_url, is_development, settings
+from app.core.database import engine
+from app.core.migrations import run_migrations
+from app.infra.cache import cache_clear, invalidate_from_peer
+from app.infra.limiter import limiter
+from app.infra.observability import MetricsMiddleware, mark_process_dead
+from app.infra.rate_limit import enforce_shared_rate_limit
+from app.infra.sentry import setup_sentry
+from app.infra.valkey import close_valkey, init_valkey, start_invalidation_listener
 from app.middleware import RequestLoggingMiddleware, get_logger, setup_logging
 from app.middleware.cache import add_cache_policy
 from app.middleware.security import add_security_headers
-from app.migrations import run_migrations
-from app.observability import MetricsMiddleware, mark_process_dead
-from app.rate_limit import enforce_shared_rate_limit
 from app.routers import (
     admin,
     admin_passkeys,
@@ -62,8 +64,6 @@ from app.routers.health import router as health_router
 from app.routers.metrics import router as metrics_router
 from app.routers.rss import rss_router, seo_router
 from app.routers.stats import router as stats_router
-from app.sentry import setup_sentry
-from app.valkey import close_valkey, init_valkey, start_invalidation_listener
 
 logger = get_logger(__name__)
 

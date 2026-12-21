@@ -21,8 +21,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
-from app.config import settings
-from app.media_paths import STATIC_DIR, UPLOAD_URL_RE
+from app.core.config import settings
+from app.media.media_paths import STATIC_DIR, UPLOAD_URL_RE
 from app.repositories._base import utc_now_naive
 
 STALE_DRAFT_DAYS = 30

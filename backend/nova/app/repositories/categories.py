@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
-from app.cache import (
+from app.infra.cache import (
     categories_cache,
     clear_categories_cache,
     clear_posts_list_cache,

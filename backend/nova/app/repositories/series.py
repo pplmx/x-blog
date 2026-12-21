@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models, schemas
-from app.cache import (
+from app.infra.cache import (
     clear_posts_list_cache,
     clear_series_cache,
 )

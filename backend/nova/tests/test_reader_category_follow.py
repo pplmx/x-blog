@@ -166,7 +166,7 @@ class TestCategoryDispatch:
         category = await _create_category(client, auth_headers)
         await client.put(f"/api/reader/me/categories/{category['id']}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_category_post(client, auth_headers, category["id"], "cat-part")
 
         assert mock_send.call_count == 1
@@ -184,7 +184,7 @@ class TestCategoryDispatch:
         # Still tracked, just not notified.
         assert (await client.get(FOLLOWS, headers=_auth(token))).json()["total"] == 1
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_category_post(client, auth_headers, category["id"], "silent-cat")
         assert mock_send.call_count == 0
 
@@ -192,7 +192,7 @@ class TestCategoryDispatch:
         await self._reader_with_subbed_push(client)
         category = await _create_category(client, auth_headers)
         # reader registered + subscribed but does NOT follow the category.
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_category_post(client, auth_headers, category["id"], "unfollowed-cat")
         assert mock_send.call_count == 0
 
@@ -202,6 +202,6 @@ class TestCategoryDispatch:
         category = await _create_category(client, auth_headers)
         await client.put(f"/api/reader/me/categories/{category['id']}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_category_post(client, auth_headers, category["id"], "dedupe-cat")
         assert mock_send.call_count == 1

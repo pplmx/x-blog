@@ -14,9 +14,9 @@ from sqlalchemy.orm import joinedload
 
 from app import models
 from app.auth import User, get_current_superuser
-from app.database import get_db
-from app.dates import inclusive_end_of_day, parse_bound
-from app.limiter import RATE_LIMIT_EXPORT, limiter
+from app.core.database import get_db
+from app.core.dates import inclusive_end_of_day, parse_bound
+from app.infra.limiter import RATE_LIMIT_EXPORT, limiter
 from app.services.analytics import utc_now_naive
 
 router = APIRouter(prefix="/api/export", tags=["export"])

@@ -5,12 +5,12 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.comment_blocklist import (
+from app.content.comment_blocklist import (
     MAX_RULE_COUNT,
     content_matches_rules,
     normalize_block_rule_value,
 )
-from app.exceptions import AppException, ErrorCode
+from app.core.exceptions import AppException, ErrorCode
 from app.repositories.comment_block_rules import (
     DuplicateCommentBlockRuleError,
     count_comment_block_rules,

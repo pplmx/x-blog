@@ -16,13 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import User, get_current_admin
-from app.cache import upload_refs_cache
-from app.database import get_db
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra.cache import upload_refs_cache
+from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 
 # Image validation/optimization shared with the reader avatar uploader
 # — the security surface lives in one place (app/image_validation.py).
 # Private-name aliases keep the module's pre-existing API (used by tests) stable.
-from app.image_derivatives import (
+from app.media.image_derivatives import (
     DerivativeFile,
     generate_derivatives,
     is_derivative_filename,
@@ -31,26 +33,24 @@ from app.image_derivatives import (
     scaled_height,
     scan_derivatives,
 )
-from app.image_validation import (
+from app.media.image_validation import (
     ALLOWED_EXTENSIONS,
     ALLOWED_TYPES,
     ALLOWED_TYPES_MAP,
     MAX_SIZE,
 )
-from app.image_validation import (
+from app.media.image_validation import (
     has_matching_magic_bytes as _has_matching_magic_bytes,
 )
-from app.image_validation import (
+from app.media.image_validation import (
     optimize_image as _optimize_image,
 )
-from app.image_validation import (
+from app.media.image_validation import (
     verify_image_decodes as _verify_image_decodes,
 )
-from app.limiter import RATE_LIMIT_WRITE, limiter
-from app.media_metadata import parse_media_original_path
-from app.media_paths import STATIC_DIR
-from app.media_paths import UPLOAD_URL_RE as _UPLOAD_URL_RE
-from app.pagination import pagination_dict
+from app.media.media_metadata import parse_media_original_path
+from app.media.media_paths import STATIC_DIR
+from app.media.media_paths import UPLOAD_URL_RE as _UPLOAD_URL_RE
 from app.schemas import (
     MediaMetadata,
     MediaMetadataUpdate,

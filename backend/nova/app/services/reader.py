@@ -14,8 +14,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, emailer
-from app.exceptions import AppException, ErrorCode
+from app import auth
+from app.core.exceptions import AppException, ErrorCode
+from app.infra import emailer
 from app.middleware import get_logger
 from app.repositories._base import (
     is_publicly_visible,

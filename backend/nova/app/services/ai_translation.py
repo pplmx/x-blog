@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from app import models
-from app.config import SUPPORTED_CONTENT_LANGUAGES, settings
+from app.core.config import SUPPORTED_CONTENT_LANGUAGES, settings
 from app.middleware import get_logger
 from app.services import ai_quota
 

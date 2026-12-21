@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.emailer import (
+from app.infra.emailer import (
     EmailItem,
     dispatch_notification_emails,
     email_channel_enabled,
@@ -20,6 +20,10 @@ from app.emailer import (
     send_guest_comment_manage_email,
     send_guest_reply_email,
     send_guest_thread_emails,
+)
+from app.infra.webpush import (
+    dispatch_to_subscriptions,
+    vapid_configured,
 )
 from app.middleware import get_logger
 from app.repositories._base import (
@@ -67,10 +71,6 @@ from app.repositories.settings import (
 from app.repositories.subscriptions import (
     comment_subscription_reader_ids,
     list_confirmed_guest_comment_subscribers,
-)
-from app.webpush import (
-    dispatch_to_subscriptions,
-    vapid_configured,
 )
 
 logger = get_logger(__name__)

@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount, User
-from app.encoding import b64url_decode
+from app.core.encoding import b64url_decode
 
 
 def _b64url_decode(value: str) -> bytes | None:

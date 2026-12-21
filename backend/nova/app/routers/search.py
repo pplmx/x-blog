@@ -12,21 +12,21 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import shared_cache
-from app.config import ContentLanguage, settings
-from app.database import AsyncSessionLocal, get_db
+from app.core.config import ContentLanguage, settings
+from app.core.database import AsyncSessionLocal, get_db
+from app.core.pagination import pagination_dict
+from app.infra import shared_cache
 from app.middleware import get_logger
-from app.pagination import pagination_dict
 from app.services import search as search_service
 from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
 
 from .. import models
-from ..dates import inclusive_end_of_day, parse_bound
-from ..limiter import RATE_LIMIT_SEARCH, limiter
+from ..content.suggest import SUGGEST_LIMIT, suggest_terms
+from ..core.dates import inclusive_end_of_day, parse_bound
+from ..infra.limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
 from ..repositories._base import _populate_post_metrics
 from ..schemas import CommentPostBrief, CommentPublic, IdInt, NonNulStr, PageInt, PaginationMeta, PostList
-from ..suggest import SUGGEST_LIMIT, suggest_terms
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 logger = get_logger(__name__)

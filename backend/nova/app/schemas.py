@@ -20,13 +20,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.config import ContentLanguage, default_content_language
-from app.media_metadata import (
-    MAX_ALT_TEXT_LENGTH,
-    MAX_CAPTION_LENGTH,
-    normalize_media_text,
-)
-from app.post_templates import (
+from app.content.post_templates import (
     MAX_TEMPLATE_BODY_LEN,
     MAX_TEMPLATE_DESCRIPTION_LEN,
     MAX_TEMPLATE_NAME_LEN,
@@ -37,6 +31,12 @@ from app.post_templates import (
     TEMPLATE_APPLY_FIELDS,
     TemplateApplyField,
     validate_markdown_body,
+)
+from app.core.config import ContentLanguage, default_content_language
+from app.media.media_metadata import (
+    MAX_ALT_TEXT_LENGTH,
+    MAX_CAPTION_LENGTH,
+    normalize_media_text,
 )
 
 # Bounded integer alias for path/query id + pagination params (deep-dive,

@@ -18,8 +18,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-# backend/nova
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
+# backend/nova (app/core/migrations.py -> parents[2])
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 _ALEMBIC_INI = BACKEND_ROOT / "alembic.ini"
 _MIGRATIONS_DIR = BACKEND_ROOT / "migrations"

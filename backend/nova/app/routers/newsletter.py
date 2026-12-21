@@ -31,9 +31,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, schemas
-from app.database import get_db
-from app.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.pagination import pagination_dict
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.schemas import NonNulStr
 from app.services import newsletter as newsletter_service
 

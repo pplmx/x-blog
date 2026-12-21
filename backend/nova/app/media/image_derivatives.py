@@ -30,7 +30,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from app.image_validation import MAX_IMAGE_PIXELS
+from app.media.image_validation import MAX_IMAGE_PIXELS
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 

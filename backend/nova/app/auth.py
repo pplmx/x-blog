@@ -22,9 +22,9 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.config import is_development
-from app.database import Base, get_db
-from app.database import NaiveUTCDateTime as DateTime
+from app.core.config import is_development
+from app.core.database import Base, get_db
+from app.core.database import NaiveUTCDateTime as DateTime
 
 # ≥32 bytes so PyJWT's HS256 InsecureKeyLengthWarning (RFC 7518 §3.2) stays
 # silent in dev; the key itself is still a well-known, development-only value.

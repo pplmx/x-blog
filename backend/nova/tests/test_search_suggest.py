@@ -17,14 +17,14 @@ public post titles) with plain Python edit distance. Key properties:
 from datetime import UTC, datetime, timedelta
 
 from app import models, schemas
-from app.repositories import create_post
-from app.suggest import (
+from app.content.suggest import (
     SUGGEST_MIN_SCORE,
     build_search_vocabulary,
     levenshtein,
     score_candidate,
     should_suggest,
 )
+from app.repositories import create_post
 
 BASE = "/api/search/suggest"
 

@@ -10,9 +10,9 @@ from limits import parse
 from slowapi.errors import RateLimitExceeded
 from slowapi.wrappers import Limit
 
-from app import rate_limit
-from app.limiter import client_rate_key, limiter
-from app.rate_limit import enforce_shared_rate_limit
+from app.infra import rate_limit
+from app.infra.limiter import client_rate_key, limiter
+from app.infra.rate_limit import enforce_shared_rate_limit
 
 
 @pytest.fixture(autouse=True)

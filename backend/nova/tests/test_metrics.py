@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import metrics
-from app.config import settings
+from app.core.config import settings
+from app.infra import metrics
 
 
 async def test_metrics_is_disabled_without_a_token(client, monkeypatch):
@@ -94,7 +94,7 @@ async def test_metrics_include_request_series_and_skip_scrapes(client, monkeypat
 
 
 def test_render_includes_search_route_series():
-    from app import observability
+    from app.infra import observability
 
     observability.record_search_route("candidate", "candidate", 7, 12.5)
     body = observability.render()
@@ -134,7 +134,7 @@ async def test_render_includes_app_and_queue_series(monkeypatch):
             return Result([(0, 0.0)])
 
     monkeypatch.setattr(metrics, "is_sqlite", False)
-    from app import observability
+    from app.infra import observability
 
     assert "xblog_http_requests_total" in observability.render()
     assert "xblog_queue_jobs" in await metrics.render(FakeSession())  # type: ignore[arg-type]

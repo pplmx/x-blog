@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.emailer import send_newsletter_confirm_email
+from app.infra.emailer import send_newsletter_confirm_email
 from app.middleware import get_logger
 from app.repositories import newsletter as newsletter_repo
 from app.repositories._base import utc_now_naive
@@ -185,7 +185,7 @@ async def delete_subscriber(db: AsyncSession, subscriber_id: int) -> None:
 
 
 async def digest_overview(db: AsyncSession) -> DigestOverview:
-    from app.digest import collect_digest_posts
+    from app.services.digest import collect_digest_posts
 
     now_naive = utc_now_naive()
     return DigestOverview(

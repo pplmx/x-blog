@@ -15,7 +15,8 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import func, select
 
-from app import models, webpush
+from app import models
+from app.infra import webpush
 
 # A syntactically-valid push endpoint (any https URL the push service style uses).
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
@@ -305,7 +306,7 @@ class TestSubscribeHardening:
     async def test_caps_anonymous_subscriptions_per_ip(self, client, db_session):
         """Anonymous growth is bounded per client IP (one browser = one
         endpoint, so a handful of rows per IP is generous; security review)."""
-        from app import webpush
+        from app.infra import webpush
 
         cap = webpush.MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE
         for i in range(cap):
@@ -360,7 +361,7 @@ class TestNotifyDispatch:
         await client.post("/api/push/subscribe", json=_subscribe_body(endpoint=NEW_ENDPOINT, prefix=8))
 
         captured = []
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             mock_send.side_effect = lambda **kw: captured.append(kw)
             response = await client.post(
                 "/api/push/notify",
@@ -390,7 +391,7 @@ class TestNotifyDispatch:
 
             raise WebPushException("gone", response=_Resp())
 
-        with patch("app.webpush.send_push", side_effect=_gone):
+        with patch("app.infra.webpush.send_push", side_effect=_gone):
             response = await client.post(
                 "/api/push/notify",
                 json={"title": "Hi", "url": "/posts/x"},
@@ -414,7 +415,7 @@ class TestNotifyDispatch:
 
             raise WebPushException("down", response=_Resp())
 
-        with patch("app.webpush.send_push", side_effect=_down):
+        with patch("app.infra.webpush.send_push", side_effect=_down):
             response = await client.post(
                 "/api/push/notify",
                 json={"title": "Hi", "url": "/posts/x"},
@@ -443,11 +444,11 @@ class TestSendPushTimeout:
         requests call gets a bounded timeout, so a hanging endpoint is counted
         as failed instead of eating the app's 30s request budget (504)."""
         with (
-            patch("app.webpush.webpush") as mock_webpush,
+            patch("app.infra.webpush.webpush") as mock_webpush,
             # The SSRF guard resolves the host live at dispatch (DNS); tests
             # may run offline, and this case is about timeout wiring, not
             # SSRF. The literal guard + resolver are covered separately.
-            patch("app.webpush._endpoint_targets_internal", return_value=False),
+            patch("app.infra.webpush._endpoint_targets_internal", return_value=False),
         ):
             webpush.send_push(
                 endpoint=ENDPOINT,
@@ -464,7 +465,7 @@ class TestSendPushTimeout:
     def test_send_push_refuses_a_non_public_endpoint(self):
         """The authoritative SSRF guard resolves the host now and refuses an
         internal destination before any outbound request (DNS rebinding)."""
-        with patch("app.webpush.webpush") as mock_webpush, pytest.raises(ValueError, match="non-public"):
+        with patch("app.infra.webpush.webpush") as mock_webpush, pytest.raises(ValueError, match="non-public"):
             webpush.send_push(
                 endpoint="https://127.0.0.1:9090/push",
                 p256dh=_valid_keys()["p256dh"],

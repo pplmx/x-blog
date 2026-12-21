@@ -20,9 +20,9 @@ from limits.limits import RateLimitItem
 from redis.asyncio import Redis
 from slowapi.errors import RateLimitExceeded
 
-from app.limiter import limiter
+from app.infra.limiter import limiter
+from app.infra.valkey import get_client
 from app.middleware.logging import get_logger
-from app.valkey import get_client
 
 logger = get_logger(__name__)
 

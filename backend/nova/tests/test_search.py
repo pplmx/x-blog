@@ -459,7 +459,7 @@ async def test_search_cache_phase_serves_stale_and_rejects_expired():
 async def test_search_timeout_returns_503(client, monkeypatch):
     import asyncio
 
-    from app import config
+    from app.core import config
     from app.routers import search as search_router
 
     async def slow(*_args, **_kwargs):

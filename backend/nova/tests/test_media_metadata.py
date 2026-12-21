@@ -8,7 +8,7 @@ from PIL import Image
 from sqlalchemy import delete, select
 
 from app import models
-from app.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
+from app.media.media_metadata import MAX_ALT_TEXT_LENGTH, MAX_CAPTION_LENGTH
 from app.routers import upload as upload_module
 
 pytestmark = pytest.mark.usefixtures("isolated_upload_dir")

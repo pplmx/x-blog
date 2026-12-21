@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from PIL import UnidentifiedImageError
 
-from app.image_validation import (
+from app.media.image_validation import (
     ALLOWED_TYPES,
     ALLOWED_TYPES_MAP,
     MAX_SIZE,

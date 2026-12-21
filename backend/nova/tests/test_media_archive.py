@@ -22,8 +22,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app import cache
-from app.image_derivatives import backfill_image_derivatives
+from app.infra import cache
+from app.media.image_derivatives import backfill_image_derivatives
 from app.routers import upload as upload_module
 from app.services import media_archive
 

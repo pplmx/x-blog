@@ -20203,7 +20203,7 @@
         ]
       },
       "post": {
-        "description": "Set an admin user's public profile picture (superuser).\n\nThe face half of the writer identity surface (pen name + bio + avatar):\nwhoever sets the pen name and bio (superuser-only PATCH /users/{id}) also\nsets the face. Same defense-in-depth validation as the reader avatar\n(content-type whitelist, size cap, magic bytes, full Pillow decode,\nnever-larger re-encode that strips EXIF) via the shared\napp.image_validation (live in admin_service.upload_user_avatar). The login\nusername is never exposed by any of this — avatar_url is a public /static\nURL only.",
+        "description": "Set an admin user's public profile picture (superuser).\n\nThe face half of the writer identity surface (pen name + bio + avatar):\nwhoever sets the pen name and bio (superuser-only PATCH /users/{id}) also\nsets the face. Same defense-in-depth validation as the reader avatar\n(content-type whitelist, size cap, magic bytes, full Pillow decode,\nnever-larger re-encode that strips EXIF) via the shared\napp.media.image_validation (live in admin_service.upload_user_avatar). The login\nusername is never exposed by any of this — avatar_url is a public /static\nURL only.",
         "operationId": "upload_user_avatar_api_admin_users__user_id__avatar_post",
         "parameters": [
           {
@@ -24693,7 +24693,7 @@
         ]
       },
       "post": {
-        "description": "Set the reader's profile picture (replaces any existing one).\n\nSame defense-in-depth validation as the admin image upload (content-type\nwhitelist, size cap, magic bytes, full Pillow decode, never-larger re-encode\nthat strips EXIF) — shared via app.image_validation so the two upload\nsurfaces can't drift apart. The new avatar is written to\nstatic/avatars/ first, then the DB row is updated and any previous avatar\nfile removed, so a failed write never leaves a dangling avatar_url.",
+        "description": "Set the reader's profile picture (replaces any existing one).\n\nSame defense-in-depth validation as the admin image upload (content-type\nwhitelist, size cap, magic bytes, full Pillow decode, never-larger re-encode\nthat strips EXIF) — shared via app.media.image_validation so the two upload\nsurfaces can't drift apart. The new avatar is written to\nstatic/avatars/ first, then the DB row is updated and any previous avatar\nfile removed, so a failed write never leaves a dangling avatar_url.",
         "operationId": "upload_my_avatar_api_reader_me_avatar_post",
         "requestBody": {
           "content": {

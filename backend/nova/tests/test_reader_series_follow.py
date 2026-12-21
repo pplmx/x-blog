@@ -184,7 +184,7 @@ class TestSeriesPartDispatch:
         series = await _create_series(client, auth_headers)
         await client.put(f"/api/reader/me/series/{series['id']}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_series_post(client, auth_headers, series["id"], 0, "part-one")
 
         assert mock_send.call_count == 1
@@ -195,7 +195,7 @@ class TestSeriesPartDispatch:
         series = await _create_series(client, auth_headers)
         # reader registered + subscribed but does NOT follow the series.
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_series_post(client, auth_headers, series["id"], 0, "part-only")
         assert mock_send.call_count == 0
 
@@ -213,7 +213,7 @@ class TestSeriesPartDispatch:
         # Still listed (tracked), just not notified.
         assert (await client.get(FOLLOWS, headers=_auth(token))).json()["total"] == 1
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_series_post(client, auth_headers, series["id"], 0, "part-silent")
         assert mock_send.call_count == 0
 
@@ -224,7 +224,7 @@ class TestSeriesPartDispatch:
         series = await _create_series(client, auth_headers)
         await client.put(f"/api/reader/me/series/{series['id']}/follow", headers=_auth(token))
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _create_series_post(client, auth_headers, series["id"], 0, "part-dedupe")
 
         assert mock_send.call_count == 1

@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.cache import clear_counter_caches
+from app.infra.cache import clear_counter_caches
 
 
 async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.ReaderAccount | None:

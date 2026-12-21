@@ -20,9 +20,9 @@ from typing import Any
 
 from cachetools import TTLCache
 
+from app.infra.observability import record_l2
+from app.infra.valkey import get_client
 from app.middleware.logging import get_logger
-from app.observability import record_l2
-from app.valkey import get_client
 
 logger = get_logger(__name__)
 

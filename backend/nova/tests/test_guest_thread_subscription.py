@@ -105,7 +105,7 @@ def _sink(monkeypatch) -> type[FakeSMTP]:
     """Configure SMTP against the fake sink and reset its capture per test."""
     FakeSMTP.instances = []
     FakeSMTP.sent = []
-    monkeypatch.setattr("app.emailer.smtplib.SMTP", FakeSMTP)
+    monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", FakeSMTP)
     monkeypatch.setenv("SMTP_HOST", "smtp.test.example")
     monkeypatch.setenv("SMTP_PORT", "2525")
     return FakeSMTP
@@ -534,7 +534,7 @@ class TestThreadWeeklyDigest:
     at the last send and the job never raises."""
 
     async def _run(self, db_session, **kw):
-        from app.digest import send_weekly_digest
+        from app.services.digest import send_weekly_digest
 
         return await send_weekly_digest(db_session, **kw)
 

@@ -1,6 +1,6 @@
 """Conditional-response + cache headers on cacheable public GETs.
 
-Cacheable public endpoints build their responses via ``app.conditional``: a
+Cacheable public endpoints build their responses via ``app.core.conditional``: a
 200 carries a strong ETag + ``Cache-Control: public, max-age=60``, and a
 matching ``If-None-Match`` revalidation returns a 304 without a body. The same
 ETag must be stable across an in-memory cache hit/miss so revalidation works.

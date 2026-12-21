@@ -20,17 +20,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import (
-    auth,
-    emailer,  # noqa: F401 — re-exported so tests can monkeypatch app.routers.reader.emailer
-    models,
-    schemas,
-)
-from app.database import get_db
-from app.exceptions import AppException
-from app.image_validation import MAX_SIZE
-from app.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
-from app.pagination import pagination_dict
+from app import auth, models, schemas
+from app.core.database import get_db
+from app.core.exceptions import AppException
+from app.core.pagination import pagination_dict
+from app.infra import emailer  # noqa: F401 — re-exported so tests can monkeypatch app.routers.reader.emailer
+from app.infra.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
+from app.media.image_validation import MAX_SIZE
 from app.routers.comments import AUTO_APPROVE_READER_COMMENTS, _notify_comment_approved
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
@@ -995,7 +991,7 @@ async def upload_my_avatar(
 
     Same defense-in-depth validation as the admin image upload (content-type
     whitelist, size cap, magic bytes, full Pillow decode, never-larger re-encode
-    that strips EXIF) — shared via app.image_validation so the two upload
+    that strips EXIF) — shared via app.media.image_validation so the two upload
     surfaces can't drift apart. The new avatar is written to
     static/avatars/ first, then the DB row is updated and any previous avatar
     file removed, so a failed write never leaves a dangling avatar_url.

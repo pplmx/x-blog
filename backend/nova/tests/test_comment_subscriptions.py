@@ -175,7 +175,7 @@ class TestThreadFanout:
         await _follow(client, post.id, token_b)
         created = await _comment(client, post.id)  # anonymous author, no self-notify to worry about
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             resp = await _approve(client, created.json()["id"], auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
             assert mock_send.called
@@ -191,7 +191,7 @@ class TestThreadFanout:
         token = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
         await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token))
         await _follow(client, post.id, token)
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             created = await _comment(client, post.id)
             assert created.status_code == 201, created.text
             assert not mock_send.called, "a pending comment must not push yet"
@@ -202,7 +202,7 @@ class TestThreadFanout:
         await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token))
         await _follow(client, post.id, token)
         created = await _comment(client, post.id)
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             resp = await _approve(client, created.json()["id"], approved=False, auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
             assert not mock_send.called
@@ -216,7 +216,7 @@ class TestThreadFanout:
         await _follow(client, post.id, token_a)
         created = await _comment(client, post.id, token=token_a)
         assert created.status_code == 201, created.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _approve(client, created.json()["id"], auth_headers=auth_headers)
             assert not mock_send.called
 
@@ -235,7 +235,7 @@ class TestThreadFanout:
         created = await _comment(client, post.id)
         comment_id = created.json()["id"]
 
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             assert (await _approve(client, comment_id, auth_headers=auth_headers)).status_code == 200
             assert len(mock_send.call_args_list) == 1
             # Reject, then approve again — subscriber A saw the first push, the
@@ -271,7 +271,7 @@ class TestThreadFanout:
         # B replies to A's comment; B does not follow the thread.
         reply = await _comment(client, post.id, token=token_b, content="reply", parent_id=parent.json()["id"])
         assert reply.status_code == 201, reply.text
-        with patch("app.webpush.send_push") as mock_send:
+        with patch("app.infra.webpush.send_push") as mock_send:
             await _approve(client, reply.json()["id"], auth_headers=auth_headers)
             assert mock_send.called
             by_endpoint = {call.kwargs["endpoint"] for call in mock_send.call_args_list}
@@ -291,12 +291,12 @@ class TestThreadFanout:
         created = await _comment(client, post.id)
         # _notify_thread_subscribers calls the by-name import in the comments
         # service, so
-        # patch that binding (patching app.webpush.vapid_configured alone would
+        # patch that binding (patching app.infra.webpush.vapid_configured alone would
         # leave the comments service's vapid_configured — a separate reference —
         # unpatched).
         with (
             patch("app.services.comments.vapid_configured", return_value=False),
-            patch("app.webpush.send_push") as mock_send,
+            patch("app.infra.webpush.send_push") as mock_send,
         ):
             resp = await _approve(client, created.json()["id"], auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
@@ -317,7 +317,7 @@ class TestThreadFanout:
                 super().__init__("gone")
                 self.response = type("R", (), {"status_code": 410})()
 
-        with patch("app.webpush.send_push", side_effect=DeadPush) as mock_send:
+        with patch("app.infra.webpush.send_push", side_effect=DeadPush) as mock_send:
             resp = await _approve(client, created.json()["id"], auth_headers=auth_headers)
             assert resp.status_code == 200, resp.text
             assert mock_send.called

@@ -16,16 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.auth import get_current_admin
-from app.config import settings
-from app.database import get_db
-from app.limiter import (
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.pagination import pagination_dict
+from app.infra.limiter import (
     RATE_LIMIT_READ,
     RATE_LIMIT_WEBMENTION,
     RATE_LIMIT_WRITE,
     client_rate_key,
     limiter,
 )
-from app.pagination import pagination_dict
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
 from app.services import webmentions as webmentions_service

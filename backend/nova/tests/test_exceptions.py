@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.exceptions import (
+from app.core.exceptions import (
     AppException,
     DuplicateException,
     ErrorCode,
