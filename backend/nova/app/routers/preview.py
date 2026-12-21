@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_PREVIEW_OPEN, limiter, preview_open_rate_key
-from app.routers import upload as upload_module
+from app.media.image_metadata import image_metadata_for_content
 from app.services import page_preview as page_preview_service
 from app.services import post_preview as post_preview_service
 
@@ -32,7 +32,7 @@ async def get_preview_page(
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Referrer-Policy"] = "no-referrer"
     detail = schemas.PagePublic.model_validate(page)
-    detail.image_metadata = upload_module.image_metadata_for_content(page.content)
+    detail.image_metadata = image_metadata_for_content(page.content)
     return detail
 
 
@@ -59,5 +59,5 @@ async def get_preview_post(
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Referrer-Policy"] = "no-referrer"
     detail = schemas.Post.model_validate(post)
-    detail.image_metadata = upload_module.image_metadata_for_content(post.content)
+    detail.image_metadata = image_metadata_for_content(post.content)
     return detail

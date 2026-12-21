@@ -35,7 +35,7 @@ from app.infra.limiter import (
     admin_preview_mint_rate_key,
     limiter,
 )
-from app.routers import upload as upload_module
+from app.media.image_metadata import image_metadata_for_content
 from app.routers._markdown_upload import read_markdown_upload
 from app.schemas import IdInt
 from app.services import audit as audit_service
@@ -68,7 +68,7 @@ def _admin_page_detail(
 ) -> schemas.AdminPageDetail:
     detail = schemas.AdminPageDetail.model_validate(page)
     detail.translations = [schemas.AdminPageTranslationItem.model_validate(item) for item in translations]
-    detail.image_metadata = upload_module.image_metadata_for_content(page.content)
+    detail.image_metadata = image_metadata_for_content(page.content)
     return detail
 
 
@@ -137,7 +137,7 @@ async def get_page(request: Request, slug: str, db: Annotated[AsyncSession, Depe
     except pages_service.PageError as exc:
         raise _page_http_error(exc) from exc
     detail = schemas.PagePublic.model_validate(page)
-    detail.image_metadata = upload_module.image_metadata_for_content(page.content)
+    detail.image_metadata = image_metadata_for_content(page.content)
     detail.translations = [
         schemas.PublicTranslationLink.model_validate(translation)
         for translation in await page_translations.public_page_translations(db, page)

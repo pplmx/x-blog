@@ -61,7 +61,9 @@ from app.repositories.posts import (
     restore_post_revision,
 )
 from app.repositories.settings import (
+    KNOWN_BOOLEAN_SETTINGS,
     boolean_setting,
+    canonical_boolean_setting,
     upsert_site_setting,
 )
 from app.services import avatar_storage, post_lifecycle, two_factor
@@ -73,11 +75,13 @@ from app.services.comments import (
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "KNOWN_BOOLEAN_SETTINGS",
     "batch_approve_comments",
     "boolean_setting",
     "bulk_delete_comments",
     "bulk_set_post_status",
     "bulk_update_post_taxonomy",
+    "canonical_boolean_setting",
     "change_password",
     "clone_post",
     "create_category",

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -10,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, schemas
 from app.auth import User, get_current_admin
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_key, limiter
@@ -43,16 +43,11 @@ MAX_QUERY_LENGTH = 200
 VALID_COMMENT_SORTS = ("newest", "oldest", "likes")
 
 
-# Moderation trust tier: when enabled, a comment authored by
-# a verified reader account (reader_id stamped from the reader JWT at create,
-# ) is approved immediately instead of waiting for a moderator, while
-# anonymous comments stay fully moderated. Operator-controlled env toggle;
-# default off preserves the "every comment is moderated" stance.
-def _env_flag(name: str) -> bool:
-    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-AUTO_APPROVE_READER_COMMENTS = _env_flag("AUTO_APPROVE_READER_COMMENTS")
+# Moderation trust tier: when enabled, a comment authored by a verified reader
+# account (reader_id stamped from the reader JWT at create) is approved
+# immediately instead of waiting for a moderator, while anonymous comments stay
+# fully moderated. settings.auto_approve_reader_comments is the env fallback; a
+# persisted site setting wins at runtime (admin settings endpoint).
 
 
 class CommentListResponse(BaseModel):
@@ -219,7 +214,9 @@ async def create_comment(
         if (
             not await comment_blocklist.content_is_blocked(db, created.content)
             and created.reader_id is not None
-            and await comments_service.boolean_setting(db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS)
+            and await comments_service.boolean_setting(
+                db, "auto_approve_reader_comments", settings.auto_approve_reader_comments
+            )
         ):
             approved = await comments_service.approve_comment(db, created.id, approved=True)
             if approved is not None:

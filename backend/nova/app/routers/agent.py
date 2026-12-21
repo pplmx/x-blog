@@ -25,7 +25,6 @@ from app.core.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settin
 from app.core.database import get_db
 from app.infra import observability, shared_cache
 from app.infra.limiter import RATE_LIMIT_READ, limiter
-from app.repositories import series as series_repository
 from app.services import authors as authors_service
 from app.services import categories as categories_service
 from app.services import posts as posts_service
@@ -215,8 +214,8 @@ async def _llms_txt_response(request: Request, db: AsyncSession) -> Response:
     cache_version = await shared_cache.version("feeds")
     posts = await _all_public_posts(db)
     pages = await _public_pages(db)
-    series = await series_repository.list_series(db)
-    counts = await series_repository.visible_series_post_counts(db)
+    series = await series_service.list_series(db)
+    counts = await series_service.visible_series_post_counts(db)
     body = _render_llms_txt(posts, pages, series, counts)
     await shared_cache.set_value("feeds", "llms.txt", body, expected_version=cache_version)
     return conditional_response(body, "text/markdown; charset=utf-8", request)
@@ -732,8 +731,8 @@ async def _tool_list_posts(db: AsyncSession, args: ListPostsArgs) -> dict[str, A
 
 
 async def _tool_list_series(db: AsyncSession, _args: ListSeriesArgs) -> dict[str, Any]:
-    series = await series_repository.list_series(db)
-    counts = await series_repository.visible_series_post_counts(db)
+    series = await series_service.list_series(db)
+    counts = await series_service.visible_series_post_counts(db)
     site_url = _site_url()
     payload = {
         "items": [
@@ -825,7 +824,7 @@ async def _tool_get_site_info(db: AsyncSession, _args: GetSiteInfoArgs) -> dict[
     total_pages = int(
         (await db.execute(select(func.count(models.Page.id)).where(models.Page.published.is_(True)))).scalar() or 0
     )
-    total_series = len(await series_repository.list_series(db))
+    total_series = len(await series_service.list_series(db))
     site_url = _site_url()
     payload = {
         "title": settings.site_title or "X-Blog",

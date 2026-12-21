@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     # Content language assigned to new/imported posts that do not specify one
     # (and backfilled onto pre-language posts by the migration).
     default_post_language: ContentLanguage = "zh"
+    # Env fallback for the verified-reader comment auto-approval tier; a
+    # persisted site setting wins at runtime (admin settings endpoint).
+    auto_approve_reader_comments: bool = False
+    # Nickname shown on comments posted through the admin author-reply action.
+    author_reply_nickname: str = "X-Blog"
     sentry_dsn: str | None = None
     # When set, /metrics serves Procrastinate queue gauges to a scraper that
     # presents "Authorization: Bearer <token>". Unset keeps the endpoint off.

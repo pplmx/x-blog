@@ -42,7 +42,12 @@ import type { Category, Tag } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 import type { BlogStats } from "~~/api/public/stats";
 import { getBlogStats } from "~~/api/public/stats";
-import { effectivePublishTs, formatPostDate, parseApiDate } from "~~/composables/apiDate";
+import {
+	effectivePublishTs,
+	formatDateTime,
+	formatPostDate,
+	parseApiDate,
+} from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
@@ -248,7 +253,7 @@ async function loadDashboard(): Promise<void> {
 		// Stamp the data-freshness time when the load actually completes (deep-dive
 		// finding): the previous const captured setup-time once, so a
 		// post-action reload showed a stale "Updated at" despite fresh numbers.
-		loadedAt.value = new Date().toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US");
+		loadedAt.value = formatDateTime(new Date(), locale.value);
 	}
 }
 onMounted(() => {
@@ -655,7 +660,7 @@ async function loadPendingComments() {
 	}
 }
 
-const loadedAt = ref(new Date().toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US"));
+const loadedAt = ref(formatDateTime(new Date(), locale.value));
 
 const stats = computed(() => [
 	{

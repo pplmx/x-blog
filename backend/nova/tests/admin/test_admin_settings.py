@@ -80,10 +80,10 @@ class TestAffectsCommentTrustTier:
         assert created["is_approved"] is True
 
     async def test_persisted_false_overrides_env_true(self, client, db_session, auth_headers, monkeypatch):
-        from app.routers import comments as comments_router
+        from app.core.config import settings
 
         # Even if the env side were on, a persisted "false" must keep pending.
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
         post = await _make_post(db_session, slug="sett-auto-off")
         assert (await client.put(SETTINGS_URL, json={"value": "false"}, headers=auth_headers)).status_code == 200
 

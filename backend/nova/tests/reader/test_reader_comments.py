@@ -381,11 +381,9 @@ class TestEditOwnComment:
         """With AUTO_APPROVE_READER_COMMENTS on, an edit republishes through
         the same trust tier as a new comment — consistent, not
         a second, stricter fence."""
-        from app.routers import comments as comments_router
-        from app.routers import reader as reader_router
+        from app.core.config import settings
 
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
-        monkeypatch.setattr(reader_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
         post, comment_id, token = await self._own_approved(client, db_session)
         resp = await client.patch(
             f"/api/reader/me/comments/{comment_id}",
@@ -402,11 +400,9 @@ class TestEditOwnComment:
         it must not re-fan out thread notifications to followers: the
         follower seen the original publication; a mere edit is not a new one."""
         from app import models
-        from app.routers import comments as comments_router
-        from app.routers import reader as reader_router
+        from app.core.config import settings
 
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
-        monkeypatch.setattr(reader_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
 
         post = await _create_post(db_session, slug=f"nr-post-{id(self)}")
         fan = await _token(client, email=f"nr-fan-{id(self)}@example.com", display_name="Fan")
@@ -435,12 +431,10 @@ class TestEditOwnComment:
         auto-approve republish, so followers ARE notified then (keeps
         the notification for real new publications, only)."""
         from app import models
-        from app.routers import comments as comments_router
-        from app.routers import reader as reader_router
+        from app.core.config import settings
 
         # Auto-approve off at create: the reader's comment stays pending.
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", False)
-        monkeypatch.setattr(reader_router, "AUTO_APPROVE_READER_COMMENTS", False)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", False)
 
         post = await _create_post(db_session, slug=f"pd-post-{id(self)}")
         fan = await _token(client, email=f"pd-fan-{id(self)}@example.com", display_name="Fan")
@@ -456,8 +450,7 @@ class TestEditOwnComment:
 
         # The edit republishes through the trust tier → a real new publication
         # that the follower should hear about.
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
-        monkeypatch.setattr(reader_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
         resp = await client.patch(
             f"/api/reader/me/comments/{created['id']}",
             json={"content": "edited body"},
@@ -525,9 +518,9 @@ class TestAutoApproveVerifiedReaders:
     """Moderation trust tier: AUTO_APPROVE_READER_COMMENTS."""
 
     async def test_verified_reader_comment_publishes_immediately_when_enabled(self, client, db_session, monkeypatch):
-        from app.routers import comments as comments_router
+        from app.core.config import settings
 
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
         post = await _create_post(db_session, slug=f"auto-on-{id(self)}")
         token = await _token(client, email=f"auto-on-{id(self)}@example.com", display_name="Auto")
         created = (await _post_comment(client, post.id, headers=_auth(token))).json()
@@ -538,18 +531,18 @@ class TestAutoApproveVerifiedReaders:
         assert any(c["id"] == created["id"] for c in listed)
 
     async def test_anonymous_comment_stays_pending_when_enabled(self, client, db_session, monkeypatch):
-        from app.routers import comments as comments_router
+        from app.core.config import settings
 
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", True)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", True)
         post = await _create_post(db_session, slug=f"auto-anon-{id(self)}")
         created = (await _post_comment(client, post.id)).json()  # no reader token -> anonymous
 
         assert created["is_approved"] is False, "anonymous comment must stay moderated"
 
     async def test_verified_reader_comment_stays_pending_when_disabled(self, client, db_session, monkeypatch):
-        from app.routers import comments as comments_router
+        from app.core.config import settings
 
-        monkeypatch.setattr(comments_router, "AUTO_APPROVE_READER_COMMENTS", False)
+        monkeypatch.setattr(settings, "auto_approve_reader_comments", False)
         post = await _create_post(db_session, slug=f"auto-off-{id(self)}")
         token = await _token(client, email=f"auto-off-{id(self)}@example.com", display_name="Waiter")
         created = (await _post_comment(client, post.id, headers=_auth(token))).json()

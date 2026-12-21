@@ -1,6 +1,7 @@
 /** Parse API timestamps; zone-less values are UTC (append `Z` before `Date`). */
-export function parseApiDate(value: string | number | null | undefined): Date | null {
+export function parseApiDate(value: string | number | Date | null | undefined): Date | null {
 	if (value === null || value === undefined || value === "") return null;
+	if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
 	if (typeof value === "number") {
 		// Epoch milliseconds (some callers/tests feed Date.UTC(...) directly).
 		const d = new Date(value);
@@ -33,7 +34,10 @@ export function toIsoUtc(value: string | undefined | null): string | undefined {
  * read like a different date depending on the page. Accepts the app locale
  * code ("zh" | "en") like the callers already pass to toLocaleDateString.
  */
-export function formatPostDate(value: string | number | null | undefined, locale: string): string {
+export function formatPostDate(
+	value: string | number | Date | null | undefined,
+	locale: string,
+): string {
 	return (
 		parseApiDate(value)?.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
 			year: "numeric",
@@ -45,7 +49,7 @@ export function formatPostDate(value: string | number | null | undefined, locale
 
 /** Compact date display (`Sep 22, 2026` / `2026年9月22日`); empty/invalid values use the caller's fallback. */
 export function formatShortDate(
-	value: string | number | null | undefined,
+	value: string | number | Date | null | undefined,
 	locale: string,
 	fallback = "—",
 ): string {
@@ -60,15 +64,15 @@ export function formatShortDate(
 
 /** Admin timestamp display; empty/invalid values render as an em dash. */
 export function formatDateTime(
-	value: string | number | null | undefined,
+	value: string | number | Date | null | undefined,
 	locale: string,
-	options: { seconds?: boolean } = {},
+	options: { seconds?: boolean; month?: "short" | "long"; fallback?: string } = {},
 ): string {
 	const parsed = parseApiDate(value);
-	if (!parsed) return "—";
+	if (!parsed) return options.fallback ?? "—";
 	return parsed.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
 		year: "numeric",
-		month: "short",
+		month: options.month ?? "short",
 		day: "numeric",
 		hour: "2-digit",
 		minute: "2-digit",

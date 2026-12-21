@@ -34,7 +34,7 @@ from app.auth import User, get_current_superuser
 from app.core.database import get_db
 from app.infra.cache import clear_upload_refs_cache
 from app.infra.limiter import RATE_LIMIT_EXPORT, limiter
-from app.routers import upload as upload_router
+from app.media import media_paths
 from app.schemas import BackupRestoreCounts, BackupRestorePreviewResponse, MediaArchiveRestoreResponse
 from app.services import audit as audit_service
 from app.services import backup as backup_service
@@ -244,7 +244,7 @@ async def download_media_archive(
     os.close(fd)
     temp_path = Path(temp_name)
     try:
-        await run_in_threadpool(media_archive.write_media_archive, upload_router.STATIC_DIR, temp_path)
+        await run_in_threadpool(media_archive.write_media_archive, media_paths.STATIC_DIR, temp_path)
     except BaseException:
         _remove_temp_file(temp_path)
         raise
@@ -288,7 +288,7 @@ async def restore_media_archive(
         result = await run_in_threadpool(
             media_archive.restore_media_archive,
             archive_bytes,
-            upload_router.STATIC_DIR,
+            media_paths.STATIC_DIR,
         )
     except media_archive.MediaArchiveConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

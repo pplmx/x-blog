@@ -9,7 +9,7 @@
  */
 import type { Post } from "~~/api/public/posts";
 import { usePreviewPost } from "~~/api/public/posts";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatPostDate } from "~~/composables/apiDate";
 import { readingMinutes } from "~~/composables/useReadingTime";
 
 const { t, locale } = useLang();
@@ -36,8 +36,8 @@ useHead(() => ({
 	],
 }));
 
-const publishedAt = computed(() =>
-	parseApiDate(post.value?.publish_at ?? post.value?.created_at ?? null),
+const publishedDate = computed(() =>
+	formatPostDate(post.value?.publish_at ?? post.value?.created_at ?? null, locale.value),
 );
 const readingTime = computed(() => readingMinutes(post.value?.content));
 
@@ -117,15 +117,9 @@ function retry() {
 						<Icon icon="lucide:clock" class="w-3 h-3" />
 						{{ t("post.readingTime", { count: readingTime }) }}
 					</span>
-					<span v-if="publishedAt" class="text-xs text-gray-400 flex items-center gap-1">
+					<span v-if="publishedDate" class="text-xs text-gray-400 flex items-center gap-1">
 						<Icon icon="lucide:calendar" class="w-3.5 h-3.5" />
-						{{
-							publishedAt.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
-								year: "numeric",
-								month: "long",
-								day: "numeric",
-							})
-						}}
+						{{ publishedDate }}
 					</span>
 				</div>
 

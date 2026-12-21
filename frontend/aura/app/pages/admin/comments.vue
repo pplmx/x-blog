@@ -11,7 +11,7 @@ import {
 } from "~~/api/admin/comments";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
@@ -742,11 +742,7 @@ async function submitReply(id: number) {
 						<div class="text-xs text-gray-600 dark:text-gray-300 space-x-3">
 							<span>{{ comment.post_title }}</span>
 							<span>{{ comment.ip_address }}</span>
-							<span>{{
-								parseApiDate(comment.created_at)?.toLocaleString(
-									locale === "zh" ? "zh-CN" : "en-US",
-								) ?? ""
-							}}</span>
+							<span>{{ formatDateTime(comment.created_at, locale) }}</span>
 						</div>
 					</div>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { apiErrorMessage } from "~~/api/errors";
-import { formatShortDate } from "~~/composables/apiDate";
+import { formatDateTime, formatShortDate } from "~~/composables/apiDate";
 
 /**
  * Reader account settings: edit the display name, switch
@@ -555,10 +555,7 @@ async function handleDeletePasskey(passkey: ReaderPasskey) {
 
 function formatPasskeyDate(value: string | null): string {
 	if (!value) return t("account.passkeys.neverUsed");
-	const normalized = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
-	const parsed = new Date(normalized);
-	if (Number.isNaN(parsed.getTime())) return value;
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US");
+	return formatDateTime(value, locale.value, { fallback: value });
 }
 
 /* Email change -------------------------------------- */

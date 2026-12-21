@@ -13,6 +13,23 @@ from app.middleware.logging import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _restore_logging_state():
+    """Keep setup_logging()'s global mutations inside the test that makes them."""
+    root_logger = logging.getLogger()
+    saved_handlers = root_logger.handlers[:]
+    saved_root_level = root_logger.level
+    uvicorn_logger = logging.getLogger("uvicorn.access")
+    saved_uvicorn_level = uvicorn_logger.level
+    xblog_logger = logging.getLogger("xblog")
+    saved_xblog_level = xblog_logger.level
+    yield
+    root_logger.handlers[:] = saved_handlers
+    root_logger.setLevel(saved_root_level)
+    uvicorn_logger.setLevel(saved_uvicorn_level)
+    xblog_logger.setLevel(saved_xblog_level)
+
+
 class TestSetupLogging:
     """Tests for setup_logging function."""
 
@@ -175,29 +192,28 @@ class TestRequestLoggingMiddleware:
 
         monkeypatch.setattr(logging_mod.time, "perf_counter", fake_clock)
 
-        # Capture each log record's extras from a real handler.
+        # Capture each log record's extras on an isolated logger: mutating the
+        # shared "xblog" logger/handler tree is order-dependent when another
+        # test's app lifespan calls setup_logging() on the same worker.
         records: list[logging.LogRecord] = []
         handler = logging.Handler()
         handler.emit = lambda record: records.append(record)
-        logger = logging.getLogger("xblog")
-        logger.addHandler(handler)
-        logger.setLevel(logging.WARNING)
-        try:
-            scope = {
-                "type": "http",
-                "method": "GET",
-                "path": "/slow",
-                "headers": [],
-                "query_string": b"",
-                "client": ("1.2.3.4", 1234),
-                "http_version": "1.1",
-                "scheme": "http",
-                "server": ("testserver", 80),
-            }
-            req = StarletteRequest(scope)
-            await middleware.dispatch(req, slow_app)
-        finally:
-            logger.removeHandler(handler)
+        capture_logger = logging.Logger("xblog.test.middleware.slow", level=logging.WARNING)
+        capture_logger.addHandler(handler)
+        monkeypatch.setattr(logging_mod, "logger", capture_logger)
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/slow",
+            "headers": [],
+            "query_string": b"",
+            "client": ("1.2.3.4", 1234),
+            "http_version": "1.1",
+            "scheme": "http",
+            "server": ("testserver", 80),
+        }
+        req = StarletteRequest(scope)
+        await middleware.dispatch(req, slow_app)
 
         completed = [r for r in records if r.getMessage() == "request_completed"]
         assert completed, "expected a request_completed warning record"

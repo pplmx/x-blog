@@ -10,7 +10,7 @@
  * pass through untouched.
  */
 import { describe, expect, it } from "vite-plus/test";
-import { formatShortDate, parseApiDate, toIsoUtc } from "~~/composables/apiDate";
+import { formatDateTime, formatShortDate, parseApiDate, toIsoUtc } from "~~/composables/apiDate";
 
 const NAIVE = "2026-08-31T13:52:19";
 
@@ -50,6 +50,12 @@ describe("parseApiDate", () => {
 		// A numeric timestamp that cannot be a real Date → null.
 		expect(parseApiDate(NaN)).toBeNull();
 	});
+
+	it("accepts Date values and rejects an invalid Date", () => {
+		const d = new Date(2026, 0, 15, 10, 30, 0);
+		expect(parseApiDate(d)).toBe(d);
+		expect(parseApiDate(new Date("invalid"))).toBeNull();
+	});
 });
 
 describe("formatShortDate", () => {
@@ -58,6 +64,15 @@ describe("formatShortDate", () => {
 		expect(formatShortDate("2026-09-22T12:00:00Z", "zh")).toBe("2026年9月22日");
 		expect(formatShortDate(null, "en")).toBe("—");
 		expect(formatShortDate("not-a-date", "zh", "")).toBe("");
+	});
+});
+
+describe("formatDateTime", () => {
+	it("formats Date values and honors fallback for invalid input", () => {
+		const d = new Date(2026, 8, 22, 12, 30, 0);
+		expect(formatDateTime(d, "en")).toContain("Sep 22, 2026");
+		expect(formatDateTime("not-a-date", "en")).toBe("—");
+		expect(formatDateTime("not-a-date", "en", { fallback: "raw" })).toBe("raw");
 	});
 });
 

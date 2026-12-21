@@ -8,6 +8,7 @@ import {
 } from "~~/api/admin/auth";
 import { type AdminPasskey, deleteAdminPasskey, getAdminPasskeys } from "~~/api/admin/passkeys";
 import { useCurrentAdmin } from "~~/api/admin/users";
+import { formatDateTime } from "~~/composables/apiDate";
 import {
 	isPasskeyCancellation,
 	passkeysSupported,
@@ -107,10 +108,7 @@ async function handleDeletePasskey(passkey: AdminPasskey) {
 
 function formatPasskeyDate(value: string | null): string {
 	if (!value) return t("admin.security.passkeys.neverUsed");
-	const normalized = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
-	const parsed = new Date(normalized);
-	if (Number.isNaN(parsed.getTime())) return value;
-	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US");
+	return formatDateTime(value, locale.value, { fallback: value });
 }
 
 async function startSetup() {

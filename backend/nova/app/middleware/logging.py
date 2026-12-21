@@ -14,6 +14,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 _PREVIEW_TOKEN_PATH = re.compile(r"(/api/preview/posts/|/preview/)([^/?#]+)")
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
+# Module-level logger so tests can inject a dedicated logger through
+# monkeypatch instead of sharing the global "xblog" logging tree across the
+# xdist worker (lifespan startup calls setup_logging() in other tests).
+logger = logging.getLogger("xblog")
+
 
 def resolve_request_id(incoming: str | None) -> str:
     """Reuse a caller's bounded correlation ID or mint a fresh short one."""
@@ -70,7 +75,6 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         start_time = time.perf_counter()
 
         # Create adapter with request context
-        logger = logging.getLogger("xblog")
         extra = {
             "request_id": request_id,
             "method": request.method,

@@ -38,7 +38,7 @@ import {
 } from "~~/api/admin/pages";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 
 definePageMeta({ layout: "admin" });
 
@@ -160,8 +160,7 @@ function closeRevisionDiff() {
 }
 
 function formatRevisionTime(iso: string): string {
-	const parsed = parseApiDate(iso);
-	return parsed ? parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US") : iso;
+	return formatDateTime(iso, locale.value, { fallback: iso });
 }
 
 function resetPreviewLinkState() {

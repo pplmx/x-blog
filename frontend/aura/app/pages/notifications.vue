@@ -19,7 +19,7 @@ import {
 	type ReaderNotificationPrefs,
 	updateReaderNotificationPref,
 } from "~~/api/reader/notifications";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuthPage } from "~~/composables/useReaderAuthPage";
 import { useSeo } from "~~/composables/useSeo";
@@ -393,17 +393,7 @@ function kindLabel(item: ReaderNotification): string {
 }
 
 function timeLabel(item: ReaderNotification): string {
-	if (!item.created_at) return "";
-	const d = parseApiDate(item.created_at);
-	if (!d) return "";
-	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-	return fmt.format(d);
+	return formatDateTime(item.created_at, locale.value, { month: "long", fallback: "" });
 }
 
 function kindIcon(kind: string): string {

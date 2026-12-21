@@ -21,18 +21,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, schemas
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.pagination import pagination_dict
 from app.infra import emailer  # noqa: F401 — re-exported so tests can monkeypatch app.routers.reader.emailer
 from app.infra.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
 from app.media.image_validation import MAX_SIZE
-from app.routers.comments import AUTO_APPROVE_READER_COMMENTS, _notify_comment_approved
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
 from app.services import passkeys as passkey_service
 from app.services import reader as reader_service
 from app.services.avatar_storage import delete_avatar_file
+from app.services.comments import _notify_comment_approved
 
 # Reader avatar storage lives in a dedicated static/avatars/ namespace, NOT the
 # admin media library's static/uploads/: the admin media
@@ -2679,7 +2680,9 @@ async def edit_my_comment(
     if (
         not await comment_blocklist.content_is_blocked(db, updated.content)
         and updated.reader_id is not None
-        and await reader_service.boolean_setting(db, "auto_approve_reader_comments", AUTO_APPROVE_READER_COMMENTS)
+        and await reader_service.boolean_setting(
+            db, "auto_approve_reader_comments", settings.auto_approve_reader_comments
+        )
     ):
         approved = await reader_service.approve_comment(db, updated.id, approved=True)
         if approved is not None:

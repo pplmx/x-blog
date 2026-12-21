@@ -11,7 +11,7 @@ import { computed, onMounted, ref } from "vue";
 import type { AdminPostDetail } from "~~/api/admin/posts";
 import { getAdminPost } from "~~/api/admin/posts";
 import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatPostDate } from "~~/composables/apiDate";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useSeo } from "~~/composables/useSeo";
 import { readStoredValue } from "~~/utils/safeStorage";
@@ -128,12 +128,7 @@ async function load() {
 					</span>
 					<span class="text-xs text-gray-400 flex items-center gap-1">
 						<Icon icon="lucide:calendar" class="w-3.5 h-3.5" />
-						{{
-							parseApiDate(post.publish_at ?? post.created_at)?.toLocaleDateString(
-								locale === "zh" ? "zh-CN" : "en-US",
-								{ year: "numeric", month: "long", day: "numeric" },
-							) ?? ""
-						}}
+						{{ formatPostDate(post.publish_at ?? post.created_at, locale) }}
 					</span>
 				</div>
 

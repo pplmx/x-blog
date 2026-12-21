@@ -1248,7 +1248,7 @@ class TestAdminCommentReply:
         assert resp.status_code == 401
 
     async def test_reply_creates_approved_author_comment(self, client, auth_headers, db_session):
-        from app.routers.admin import AUTHOR_REPLY_NICKNAME
+        from app.core.config import settings
 
         comment, post = await self._create_comment(db_session)
         resp = await self._reply(client, auth_headers, comment.id, content="The author answers here.")
@@ -1258,7 +1258,7 @@ class TestAdminCommentReply:
         assert reply["parent_id"] == comment.id
         assert reply["is_approved"] is True
         assert reply["is_author_reply"] is True
-        assert reply["nickname"] == AUTHOR_REPLY_NICKNAME
+        assert reply["nickname"] == settings.author_reply_nickname
         assert reply["content"] == "The author answers here."
         # Immediately approved and public: the public thread carries the reply
         # with its author flag so readers see the badge.

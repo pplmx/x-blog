@@ -1029,25 +1029,11 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						/>
 						<span class="flex items-center gap-1.5">
 							<Icon icon="lucide:calendar" class="w-3.5 h-3.5" />
-							{{
-								publishedAt?.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
-									year: "numeric",
-									month: "long",
-									day: "numeric",
-								}) ?? ""
-							}}
+							{{ formatPostDate(publishedAt, locale) }}
 						</span>
 						<span v-if="updatedAt" class="flex items-center gap-1.5">
 							<Icon icon="lucide:history" class="w-3.5 h-3.5" />
-							{{
-								t("post.updated", {
-									date: updatedAt.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
-										year: "numeric",
-										month: "long",
-										day: "numeric",
-									}),
-								})
-							}}
+							{{ t("post.updated", { date: formatPostDate(updatedAt, locale) }) }}
 						</span>
 					</div>
 

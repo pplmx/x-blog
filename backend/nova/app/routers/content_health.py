@@ -16,7 +16,7 @@ from app import schemas
 from app.auth import User, get_current_admin
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_READ, limiter
-from app.routers import upload as upload_module
+from app.media import media_paths
 from app.services import content_health as content_health_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -41,5 +41,5 @@ async def get_content_health(
     return await content_health_service.scan_content_health(
         db,
         limit=limit,
-        static_dir=upload_module.STATIC_DIR,
+        static_dir=media_paths.STATIC_DIR,
     )

@@ -30,9 +30,9 @@ from app.media.image_derivatives import (
     is_derivative_filename,
     list_derivative_files,
     remove_derivatives,
-    scaled_height,
     scan_derivatives,
 )
+from app.media.image_metadata import derivative_infos
 from app.media.image_validation import (
     ALLOWED_EXTENSIONS,
     ALLOWED_TYPES,
@@ -58,9 +58,7 @@ from app.schemas import (
     PaginationMeta,
     UploadBatchDeleteRequest,
     UploadCleanupResponse,
-    UploadDerivativeInfo,
     UploadFileInfo,
-    UploadImageMetadata,
     UploadImageResponse,
     UploadListResponse,
     UploadPostRef,
@@ -144,7 +142,7 @@ async def upload_image(
         url=f"/static/uploads/{year}/{month}/{filename}",
         width=width,
         height=height,
-        derivatives=_derivative_infos(filepath, year, month, width, height),
+        derivatives=derivative_infos(filepath, year, month, width, height),
     )
 
 
@@ -211,75 +209,6 @@ async def _referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]
     return [(post_id, title) for post_id, title in result.all()]
 
 
-def _derivative_infos(
-    full_path: Path,
-    year: str,
-    month: str,
-    width: int | None,
-    height: int | None,
-    derivatives: list[DerivativeFile] | None = None,
-) -> list[UploadDerivativeInfo]:
-    """Describe the derivatives stored beside one upload (filesystem-derived)."""
-    infos: list[UploadDerivativeInfo] = []
-    for derivative in derivatives if derivatives is not None else list_derivative_files(full_path):
-        derivative_height: int | None = None
-        if width and height:
-            derivative_height = scaled_height(width, height, derivative.width)
-        else:
-            try:
-                with Image.open(derivative.path) as image:
-                    derivative_height = image.height
-            except OSError:
-                pass
-        infos.append(
-            UploadDerivativeInfo(
-                url=f"/static/uploads/{year}/{month}/{derivative.path.name}",
-                format=derivative.format,
-                width=derivative.width,
-                height=derivative_height,
-                size=derivative.size,
-            )
-        )
-    return infos
-
-
-def image_metadata_for_content(content: str | None) -> dict[str, UploadImageMetadata]:
-    """Resolve local uploaded-image metadata for Markdown content.
-
-    Read payloads (posts, pages, previews) carry this map so the renderer can
-    emit responsive ``<picture>`` sources from derivatives that actually exist
-    on disk — without exposing nonexistent URLs or guessing original
-    dimensions. Only strict upload paths under ``STATIC_DIR/uploads`` are
-    resolved; external URLs never appear and simply fall back to the original
-    image in the renderer.
-    """
-    if not content:
-        return {}
-    metadata: dict[str, UploadImageMetadata] = {}
-    for year, month, filename in _UPLOAD_URL_RE.findall(content):
-        if not (_YEAR_RE.match(year) and _MONTH_RE.match(month) and _FILENAME_RE.match(filename)):
-            continue
-        url = f"/static/uploads/{year}/{month}/{filename}"
-        if url in metadata:
-            continue
-        filepath = STATIC_DIR / "uploads" / year / month / filename
-        if not filepath.is_file():
-            continue
-        width = height = None
-        try:
-            with Image.open(filepath) as image:
-                width, height = image.size
-        except OSError, ValueError:
-            pass  # best-effort dimensions; still expose any derivatives on disk
-        metadata[url] = UploadImageMetadata(
-            url=url,
-            width=width,
-            height=height,
-            derivatives=_derivative_infos(filepath, year, month, width, height),
-        )
-    return metadata
-
-
 def _upload_file_info(
     full_path: Path,
     refs: dict[str, list[tuple[int, str]]],
@@ -322,7 +251,7 @@ def _upload_file_info(
     except OSError, ValueError:
         pass  # filesystem metadata only; dims are best-effort
     post_refs = [UploadPostRef(id=post_id, title=title) for post_id, title in refs.get(url, [])]
-    derivative_infos = _derivative_infos(full_path, year, month, width, height, derivative_files)
+    derivative_items = derivative_infos(full_path, year, month, width, height, derivative_files)
     derivative_bytes = sum(derivative.size for derivative in derivative_files)
     return UploadFileInfo(
         url=url,
@@ -335,7 +264,7 @@ def _upload_file_info(
         height=height,
         available_widths=sorted({derivative.width for derivative in derivative_files}),
         available_formats=sorted({derivative.format for derivative in derivative_files}),
-        derivatives=derivative_infos,
+        derivatives=derivative_items,
         uploaded_at=uploaded_at,
         referenced=bool(post_refs),
         referencing_posts=post_refs,

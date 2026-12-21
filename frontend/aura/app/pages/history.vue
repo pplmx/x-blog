@@ -11,7 +11,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { ReaderHistoryInsights } from "~~/api/reader/history";
 import { getReaderHistoryInsights } from "~~/api/reader/history";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { type HistoryEntry, useReadingHistory } from "~~/composables/useReadingHistory";
 import { useSeo } from "~~/composables/useSeo";
@@ -156,33 +156,20 @@ async function clearHistory() {
 }
 
 function viewedLabel(item: HistoryEntry): string {
-	const d = parseApiDate(item.viewedAt);
-	if (!d) return t("history.unviewed");
-	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-	return fmt.format(d);
+	return (
+		formatDateTime(item.viewedAt, locale.value, { month: "long", fallback: "" }) ||
+		t("history.unviewed")
+	);
 }
 
 // Latest-activity card: the server summary carries
 // lastViewedAt, which was loaded into stats but never rendered — surface it
 // as an absolute localized date-time (same shape as viewedLabel).
 function lastActivityLabel(): string {
-	if (!stats.value?.lastViewedAt) return t("history.noActivity");
-	const d = parseApiDate(stats.value.lastViewedAt);
-	if (!d) return t("history.noActivity");
-	const fmt = new Intl.DateTimeFormat(locale.value === "zh" ? "zh-CN" : "en-US", {
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-	return fmt.format(d);
+	return (
+		formatDateTime(stats.value?.lastViewedAt, locale.value, { month: "long", fallback: "" }) ||
+		t("history.noActivity")
+	);
 }
 
 // Reading gamification: a GitHub-style activity heatmap of

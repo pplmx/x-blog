@@ -144,15 +144,15 @@ def isolated_upload_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     directory that every xdist worker shares. Under ``-n auto`` a delete test in
     one worker removes a file while another worker's list test stats it
     (FileNotFoundError), so the full suite flaked with a different upload test
-    failing on every run. Point ``app.routers.upload.STATIC_DIR`` at a fresh
-    temp dir per test (requested via ``pytestmark`` on test_upload) so workers
-    never touch each other's files, mirroring the per-worker SQLite database
-    above. The route derives ``upload_dir``/``uploads_root`` from this module
-    constant at call time; the tests resolve it through the module too, so both
-    stay consistent.
+    failing on every run. Point the canonical ``media_paths.STATIC_DIR`` (and the
+    upload router's module binding) at a fresh temp dir per test so every
+    consumer — upload routes, media metadata, backups, content health, and the
+    tests' path helpers — shares the same isolated root.
     """
+    from app.media import media_paths
     from app.routers import upload
 
+    monkeypatch.setattr(media_paths, "STATIC_DIR", tmp_path)
     monkeypatch.setattr(upload, "STATIC_DIR", tmp_path)
     yield tmp_path
 

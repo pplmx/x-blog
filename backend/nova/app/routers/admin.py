@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import datetime
 from typing import Annotated, Literal, cast
 
@@ -28,11 +27,9 @@ from app.infra.limiter import (
     client_rate_key,
     limiter,
 )
+from app.media.image_metadata import image_metadata_for_content
 from app.media.image_validation import MAX_SIZE
-from app.repositories.settings import KNOWN_BOOLEAN_SETTINGS, canonical_boolean_setting
-from app.routers import upload as upload_module
 from app.routers._markdown_upload import read_markdown_upload
-from app.routers.comments import AUTO_APPROVE_READER_COMMENTS
 from app.schemas import (
     AuthorBrief,
     Comment,
@@ -875,7 +872,7 @@ async def admin_get_post(
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
         "translation_group_key": post.translation_group_key,
         "translations": translations,
-        "image_metadata": upload_module.image_metadata_for_content(post.content),
+        "image_metadata": image_metadata_for_content(post.content),
     }
 
 
@@ -1985,13 +1982,6 @@ async def admin_delete_comment(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-# Author-reply identity: the blog owner's replies to
-# commenters carry this nickname — brand it per deployment via env, default to
-# the site's product name. It is server-set, never client-supplied, so a
-# commenter cannot spoof the author banner.
-AUTHOR_REPLY_NICKNAME = os.getenv("AUTHOR_REPLY_NICKNAME", "X-Blog")
-
-
 class AdminReplyRequest(BaseModel):
     """Body for POST /api/admin/comments/{id}/reply."""
 
@@ -2020,7 +2010,7 @@ async def admin_reply_comment(
     """
     try:
         return await admin_service.reply_comment(
-            db, comment_id, body.content, client_rate_key(request), AUTHOR_REPLY_NICKNAME
+            db, comment_id, body.content, client_rate_key(request), settings.author_reply_nickname
         )
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
@@ -2138,9 +2128,9 @@ async def get_site_setting_ep(
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Read a runtime site setting (admin only). Unknown keys are 404."""
-    if key not in KNOWN_BOOLEAN_SETTINGS:
+    if key not in admin_service.KNOWN_BOOLEAN_SETTINGS:
         raise HTTPException(status_code=404, detail="Unknown setting")
-    effective = await _effective_boolean_setting(db, key, AUTO_APPROVE_READER_COMMENTS)
+    effective = await _effective_boolean_setting(db, key, settings.auto_approve_reader_comments)
     return SettingRead(key=key, value="true" if effective else "false")
 
 
@@ -2154,10 +2144,10 @@ async def put_site_setting_ep(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Persist a runtime site setting (admin only). Unknown keys / bad values 404/422."""
-    if key not in KNOWN_BOOLEAN_SETTINGS:
+    if key not in admin_service.KNOWN_BOOLEAN_SETTINGS:
         raise HTTPException(status_code=404, detail="Unknown setting")
     try:
-        canonical = canonical_boolean_setting(key, body.value)
+        canonical = admin_service.canonical_boolean_setting(key, body.value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     existing = await db.get(models.SiteSetting, key)

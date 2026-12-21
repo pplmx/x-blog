@@ -45,7 +45,7 @@ import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
-import { parseApiDate } from "~~/composables/apiDate";
+import { formatDateTime, parseApiDate } from "~~/composables/apiDate";
 import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
@@ -791,8 +791,8 @@ function discardOfflineDraft(): void {
 }
 
 function formatOfflineDraftTime(savedAt: string): string {
-	const parsed = new Date(savedAt);
-	if (Number.isNaN(parsed.getTime())) return savedAt;
+	const parsed = parseApiDate(savedAt);
+	if (!parsed) return savedAt;
 	return parsed.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US", {
 		month: "short",
 		day: "numeric",
@@ -1460,14 +1460,9 @@ async function loadRevisions() {
 }
 
 function formatApiTime(iso: string): string {
-	// Revision timestamps are naive-UTC (backend pins the PG session to UTC);
-	// the bare `new Date()` here parsed them as the browser's local wall-clock
-	// and showed every revision time shifted by the operator's offset.
-	// parseApiDate appends the Z the wire contract implies (deep-dive finding).
-	const d = parseApiDate(iso);
-	// render in the selected site language, not the browser's
-	// (the admin comment list already passes the app locale this way).
-	return d ? d.toLocaleString(locale.value === "zh" ? "zh-CN" : "en-US") : iso;
+	// Revision/preview-link timestamps are naive-UTC; render through the shared
+	// helper in the selected site language rather than the browser default.
+	return formatDateTime(iso, locale.value, { fallback: iso });
 }
 
 /** Close the revision diff view and invalidate any in-flight compare. */

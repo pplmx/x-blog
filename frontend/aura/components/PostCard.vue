@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
-import { effectivePublishTs, parseApiDate } from "~~/composables/apiDate";
+import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 
 interface Props {
 	post: PostList;
@@ -15,17 +15,7 @@ const { locale, t } = useLang();
 // A card dates a post by when it went live (publish_at ?? created_at): the
 // feed now orders by effective publish time, so a scheduled post must show
 // the date readers actually got it, not the month it was drafted.
-const date = computed(
-	() =>
-		parseApiDate(effectivePublishTs(props.post))?.toLocaleDateString(
-			locale.value === "zh" ? "zh-CN" : "en-US",
-			{
-				year: "numeric",
-				month: "long",
-				day: "numeric",
-			},
-		) ?? "",
-);
+const date = computed(() => formatPostDate(effectivePublishTs(props.post), locale.value));
 </script>
 
 <template>
