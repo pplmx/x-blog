@@ -130,8 +130,8 @@ export function previewAdminPostImport(file: File): Promise<AdminPostImportPrevi
 }
 
 /** Create a draft from a validated Markdown file; the backend never publishes. */
-export function importAdminPost(file: File): Promise<{ id: number }> {
-	return command<{ id: number }>("/api/admin/posts/import", {
+export function importAdminPost(file: File): Promise<Schema<"AdminPostIdResponse">> {
+	return command<Schema<"AdminPostIdResponse">>("/api/admin/posts/import", {
 		method: "POST",
 		headers: adminAuthHeaders(),
 		body: markdownImportForm(file),

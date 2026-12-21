@@ -28,7 +28,15 @@ from app.core.pagination import pagination_dict
 from app.infra import emailer  # noqa: F401 — re-exported so tests can monkeypatch app.routers.reader.emailer
 from app.infra.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_EXPORT, RATE_LIMIT_REGISTER, RATE_LIMIT_WRITE, limiter
 from app.media.image_validation import MAX_SIZE
-from app.schemas import IdInt, NonNulStr, PageInt, ReaderLoginResponse, ReaderProfile
+from app.schemas import (
+    IdInt,
+    MessageResponse,
+    NonNulStr,
+    NotificationReadAllResponse,
+    PageInt,
+    ReaderLoginResponse,
+    ReaderProfile,
+)
 from app.services import comment_blocklist
 from app.services import passkeys as passkey_service
 from app.services import reader as reader_service
@@ -1097,7 +1105,7 @@ async def disable_two_factor(
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
-@router.post("/me/email/request", status_code=202)
+@router.post("/me/email/request", response_model=MessageResponse, status_code=202)
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def request_email_change(
     request: Request,  # noqa: ARG001
@@ -1166,7 +1174,7 @@ async def confirm_email_change(
     }
 
 
-@router.post("/password-reset/request", status_code=202)
+@router.post("/password-reset/request", response_model=MessageResponse, status_code=202)
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def request_password_reset(
     request: Request,  # noqa: ARG001
@@ -2764,7 +2772,7 @@ async def delete_notification(
         raise HTTPException(status_code=404, detail="Notification not found")
 
 
-@router.post("/me/notifications/read-all", response_model=dict[str, int])
+@router.post("/me/notifications/read-all", response_model=NotificationReadAllResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def mark_all_notifications_read(
     request: Request,  # noqa: ARG001

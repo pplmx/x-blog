@@ -2,12 +2,7 @@ import { adminAuthHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
-export type AdminLoginResult = {
-	access_token?: string | null;
-	token_type?: string | null;
-	two_factor_required?: boolean;
-	mfa_token?: string | null;
-};
+export type AdminLoginResult = Schema<"LoginResponse">;
 
 /**
  * Admin login — POST /api/admin/login (OAuth2-style form body).
@@ -36,16 +31,19 @@ export function adminLogin2FA(mfaToken: string, code: string): Promise<AdminLogi
 	});
 }
 
-export function setupAdmin2FA(): Promise<{ secret: string; otpauth_uri: string }> {
-	return command<{ secret: string; otpauth_uri: string }>("/api/admin/me/2fa/setup", {
+export function setupAdmin2FA(): Promise<Schema<"AdminTwoFactorSetupResponse">> {
+	return command<Schema<"AdminTwoFactorSetupResponse">>("/api/admin/me/2fa/setup", {
 		method: "POST",
 		headers: adminAuthHeaders(),
 	});
 }
 
 /** Change the signed-in admin's password (current password required). */
-export function changeAdminPassword(currentPassword: string, newPassword: string): Promise<void> {
-	return command<void>("/api/admin/password", {
+export function changeAdminPassword(
+	currentPassword: string,
+	newPassword: string,
+): Promise<Schema<"MessageResponse">> {
+	return command<Schema<"MessageResponse">>("/api/admin/password", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { current_password: currentPassword, new_password: newPassword },
@@ -68,8 +66,8 @@ export function enableAdmin2FA(
 export function regenerateAdminRecoveryCodes(
 	currentPassword: string,
 	code: string,
-): Promise<{ recovery_codes: string[] }> {
-	return command<{ recovery_codes: string[] }>("/api/admin/me/2fa/recovery-codes", {
+): Promise<Schema<"AdminRecoveryCodesResponse">> {
+	return command<Schema<"AdminRecoveryCodesResponse">>("/api/admin/me/2fa/recovery-codes", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { current_password: currentPassword, code },

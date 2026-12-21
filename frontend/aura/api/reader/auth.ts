@@ -54,7 +54,7 @@ export function readerLogin2FA(body: { mfa_token: string; code: string }) {
  * an account-existence oracle); the UI shows a generic success either way.
  */
 export function requestPasswordReset(body: { email: string }) {
-	return query<{ message: string }>("/api/reader/password-reset/request", {
+	return query<Schema<"MessageResponse">>("/api/reader/password-reset/request", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body,
@@ -84,7 +84,7 @@ export function confirmPasswordReset(body: { token: string; new_password: string
  * is authenticated, so it is never anonymously reachable.
  */
 export function requestEmailChange(body: { new_email: string; current_password: string }) {
-	return command<{ message: string }>("/api/reader/me/email/request", {
+	return command<Schema<"MessageResponse">>("/api/reader/me/email/request", {
 		method: "POST",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body,

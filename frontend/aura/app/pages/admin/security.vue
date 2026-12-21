@@ -106,7 +106,7 @@ async function handleDeletePasskey(passkey: AdminPasskey) {
 	}
 }
 
-function formatPasskeyDate(value: string | null): string {
+function formatPasskeyDate(value: string | null | undefined): string {
 	if (!value) return t("admin.security.passkeys.neverUsed");
 	return formatDateTime(value, locale.value, { fallback: value });
 }

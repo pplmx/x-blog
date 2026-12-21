@@ -54,8 +54,10 @@ export function getReaderBookmarkFolders(): Promise<BookmarkFolderListResponse> 
 }
 
 /** Create a bookmark folder (requires reader token). */
-export function createReaderBookmarkFolder(name: string): Promise<{ id: number; name: string }> {
-	return command<{ id: number; name: string }>("/api/reader/me/bookmarks/folders", {
+export function createReaderBookmarkFolder(
+	name: string,
+): Promise<Schema<"BookmarkFolderResponse">> {
+	return command<Schema<"BookmarkFolderResponse">>("/api/reader/me/bookmarks/folders", {
 		method: "POST",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { name },
@@ -66,8 +68,8 @@ export function createReaderBookmarkFolder(name: string): Promise<{ id: number; 
 export function renameReaderBookmarkFolder(
 	folderId: number,
 	name: string,
-): Promise<{ id: number; name: string }> {
-	return command<{ id: number; name: string }>(`/api/reader/me/bookmarks/folders/${folderId}`, {
+): Promise<Schema<"BookmarkFolderResponse">> {
+	return command<Schema<"BookmarkFolderResponse">>(`/api/reader/me/bookmarks/folders/${folderId}`, {
 		method: "PATCH",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { name },
@@ -86,20 +88,17 @@ export function deleteReaderBookmarkFolder(folderId: number): Promise<null> {
 export function assignBookmarkFolder(
 	postId: number,
 	folderId: number | null,
-): Promise<{ post_id: number; folder_id: number | null }> {
-	return command<{ post_id: number; folder_id: number | null }>(
-		`/api/reader/me/bookmarks/${postId}/folder`,
-		{
-			method: "PATCH",
-			headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
-			body: { folder_id: folderId },
-		},
-	);
+): Promise<Schema<"AssignFolderResponse">> {
+	return command<Schema<"AssignFolderResponse">>(`/api/reader/me/bookmarks/${postId}/folder`, {
+		method: "PATCH",
+		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		body: { folder_id: folderId },
+	});
 }
 
 /** Save a bookmark. Returns 201 (new) / 200 (already existed) — idempotent. */
-export function addReaderBookmark(postId: number): Promise<{ post_id: number }> {
-	return command<{ post_id: number }>(`/api/reader/me/bookmarks/${postId}`, {
+export function addReaderBookmark(postId: number): Promise<Schema<"AddBookmarkResponse">> {
+	return command<Schema<"AddBookmarkResponse">>(`/api/reader/me/bookmarks/${postId}`, {
 		method: "PUT",
 		headers: readerAuthHeaders(),
 	});
@@ -110,8 +109,8 @@ export function addReaderBookmark(postId: number): Promise<{ post_id: number }> 
 export function setBookmarkDone(
 	postId: number,
 	done: boolean,
-): Promise<{ post_id: number; done: boolean }> {
-	return command<{ post_id: number; done: boolean }>(`/api/reader/me/bookmarks/${postId}/done`, {
+): Promise<Schema<"BookmarkDoneResponse">> {
+	return command<Schema<"BookmarkDoneResponse">>(`/api/reader/me/bookmarks/${postId}/done`, {
 		method: "PATCH",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { done },

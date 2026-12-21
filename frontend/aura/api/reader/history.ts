@@ -52,12 +52,10 @@ export function recordReaderHistory(
 /** The reader's saved resume offset for a post, if any. */
 export function getReaderReadingPosition(
 	postId: number,
-): Promise<{ post_id: number; scroll_position: number | null; scroll_fraction: number | null }> {
-	return command<{
-		post_id: number;
-		scroll_position: number | null;
-		scroll_fraction: number | null;
-	}>(`/api/reader/me/history/${postId}`, { headers: readerAuthHeaders() });
+): Promise<Schema<"ReadingPositionResponse">> {
+	return command<Schema<"ReadingPositionResponse">>(`/api/reader/me/history/${postId}`, {
+		headers: readerAuthHeaders(),
+	});
 }
 
 /**

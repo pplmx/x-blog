@@ -27,8 +27,8 @@ export function markReaderNotificationRead(notificationId: number): Promise<Read
 }
 
 /** Mark every unread notification read; returns the count updated. */
-export function markAllReaderNotificationsRead(): Promise<{ updated: number }> {
-	return command<{ updated: number }>("/api/reader/me/notifications/read-all", {
+export function markAllReaderNotificationsRead(): Promise<Schema<"NotificationReadAllResponse">> {
+	return command<Schema<"NotificationReadAllResponse">>("/api/reader/me/notifications/read-all", {
 		method: "POST",
 		headers: readerAuthHeaders(),
 	});

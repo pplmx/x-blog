@@ -1,19 +1,11 @@
 import { readerAuthHeaders } from "../auth";
+import type { Schema } from "../generated";
 import { command } from "../transport";
 import type { ReaderLoginResponse } from "./auth";
 
-export type ReaderPasskey = {
-	id: number;
-	name: string;
-	created_at: string;
-	last_used_at: string | null;
-	transports: string[];
-};
+export type ReaderPasskey = Schema<"ReaderPasskeyCredentialView">;
 
-export type ReaderPasskeyChallenge = {
-	challenge_id: string;
-	options: Record<string, unknown>;
-};
+export type ReaderPasskeyChallenge = Schema<"ReaderPasskeyChallengeResponse">;
 
 export function getReaderPasskeys(): Promise<ReaderPasskey[]> {
 	return command<ReaderPasskey[]>("/api/reader/me/passkeys", {

@@ -5592,6 +5592,20 @@
         "title": "MediaMetadataUpdate",
         "type": "object"
       },
+      "MessageResponse": {
+        "description": "Generic human-readable operation acknowledgement.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "MessageResponse",
+        "type": "object"
+      },
       "NameRequest": {
         "description": "JSON body for category/tag create and rename (the admin UI sends a body).",
         "properties": {
@@ -5906,6 +5920,20 @@
           "email_weekly_digest"
         ],
         "title": "NotificationPrefs",
+        "type": "object"
+      },
+      "NotificationReadAllResponse": {
+        "description": "Count of notifications marked read by the bulk action.",
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "NotificationReadAllResponse",
         "type": "object"
       },
       "NotifyRequest": {
@@ -12595,6 +12623,20 @@
         "title": "UploadBatchDeleteRequest",
         "type": "object"
       },
+      "UploadBatchDeleteResponse": {
+        "description": "Count of uploads deleted by the bulk media action.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "UploadBatchDeleteResponse",
+        "type": "object"
+      },
       "UploadCleanupResponse": {
         "description": "Result of deleting every unreferenced managed upload.",
         "properties": {
@@ -16758,7 +16800,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -25790,7 +25834,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -27023,11 +27069,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Mark All Notifications Read Api Reader Me Notifications Read All Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NotificationReadAllResponse"
                 }
               }
             },
@@ -28066,7 +28108,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -29667,11 +29711,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Delete Uploaded Files Batch Api Upload Files Batch Delete Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UploadBatchDeleteResponse"
                 }
               }
             },

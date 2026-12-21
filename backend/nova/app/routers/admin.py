@@ -34,6 +34,7 @@ from app.schemas import (
     AuthorBrief,
     Comment,
     IdInt,
+    MessageResponse,
     NonNulStr,
     PageInt,
     PaginationMeta,
@@ -1952,7 +1953,7 @@ async def dismiss_comment_flags(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@router.post("/password")
+@router.post("/password", response_model=MessageResponse)
 @limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
 async def change_password(
     request: Request,  # noqa: ARG001

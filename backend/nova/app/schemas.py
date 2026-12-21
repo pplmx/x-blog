@@ -75,6 +75,24 @@ def _reject_nul(value: object) -> object:
 NonNulStr = Annotated[str, AfterValidator(_reject_nul)]
 
 
+class MessageResponse(BaseModel):
+    """Generic human-readable operation acknowledgement."""
+
+    message: str
+
+
+class NotificationReadAllResponse(BaseModel):
+    """Count of notifications marked read by the bulk action."""
+
+    updated: int
+
+
+class UploadBatchDeleteResponse(BaseModel):
+    """Count of uploads deleted by the bulk media action."""
+
+    deleted: int
+
+
 # Slug pattern: lowercase alphanumerics joined by single hyphens. Free-form
 # slugs with spaces/&/CJK produce broken RSS/Atom/sitemap URLs and can never
 # be matched by the public /posts/{slug_or_id} route.

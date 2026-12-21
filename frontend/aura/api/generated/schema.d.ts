@@ -8762,6 +8762,14 @@ export interface components {
             caption?: string | null;
         };
         /**
+         * MessageResponse
+         * @description Generic human-readable operation acknowledgement.
+         */
+        MessageResponse: {
+            /** Message */
+            message: string;
+        };
+        /**
          * NameRequest
          * @description JSON body for category/tag create and rename (the admin UI sends a body).
          */
@@ -8916,6 +8924,14 @@ export interface components {
             reply: boolean;
             /** Thread Comment */
             thread_comment: boolean;
+        };
+        /**
+         * NotificationReadAllResponse
+         * @description Count of notifications marked read by the bulk action.
+         */
+        NotificationReadAllResponse: {
+            /** Updated */
+            updated: number;
         };
         /** NotifyRequest */
         NotifyRequest: {
@@ -11752,6 +11768,14 @@ export interface components {
             urls?: string[];
         };
         /**
+         * UploadBatchDeleteResponse
+         * @description Count of uploads deleted by the bulk media action.
+         */
+        UploadBatchDeleteResponse: {
+            /** Deleted */
+            deleted: number;
+        };
+        /**
          * UploadCleanupResponse
          * @description Result of deleting every unreferenced managed upload.
          */
@@ -14006,7 +14030,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -19568,7 +19592,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -20308,9 +20332,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["NotificationReadAllResponse"];
                 };
             };
         };
@@ -20987,7 +21009,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MessageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -21823,9 +21845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["UploadBatchDeleteResponse"];
                 };
             };
             /** @description Validation Error */

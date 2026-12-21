@@ -553,7 +553,7 @@ async function handleDeletePasskey(passkey: ReaderPasskey) {
 	}
 }
 
-function formatPasskeyDate(value: string | null): string {
+function formatPasskeyDate(value: string | null | undefined): string {
 	if (!value) return t("account.passkeys.neverUsed");
 	return formatDateTime(value, locale.value, { fallback: value });
 }

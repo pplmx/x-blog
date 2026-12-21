@@ -41,14 +41,7 @@ export function getReaderDataExport(): Promise<Record<string, unknown>> {
 
 /** Update the reader's own profile (display_name, bio, public_likes,
  * public_bookmarks; email immutable — explicit null bio clears it). */
-export function updateReaderProfile(body: {
-	display_name?: string;
-	bio?: string | null;
-	/** Opt-in publishing of the public "Liked posts" profile tab. */
-	public_likes?: boolean;
-	/** Opt-in publishing of the public "Saved posts" profile tab. */
-	public_bookmarks?: boolean;
-}): Promise<ReaderProfile> {
+export function updateReaderProfile(body: Schema<"ReaderProfileUpdate">): Promise<ReaderProfile> {
 	return command<ReaderProfile>("/api/reader/me", {
 		method: "PATCH",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
@@ -88,8 +81,8 @@ export function enableReader2FA(
 export function regenerateReaderRecoveryCodes(
 	current_password: string,
 	code: string,
-): Promise<{ recovery_codes: string[] }> {
-	return command<{ recovery_codes: string[] }>("/api/reader/me/2fa/recovery-codes", {
+): Promise<Schema<"ReaderRecoveryCodesResponse">> {
+	return command<Schema<"ReaderRecoveryCodesResponse">>("/api/reader/me/2fa/recovery-codes", {
 		method: "POST",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { current_password, code },
@@ -107,8 +100,8 @@ export function disableReader2FA(current_password: string, code: string): Promis
 /** Persist the reader's notification-copy language: the
  * durable inbox titles and emails are generated with this locale once the
  * language switcher calls it for a signed-in reader. */
-export function setReaderLocale(locale: "en" | "zh"): Promise<{ locale: "en" | "zh" }> {
-	return command<{ locale: "en" | "zh" }>("/api/reader/me/locale", {
+export function setReaderLocale(locale: "en" | "zh"): Promise<Schema<"ReaderLocaleUpdate">> {
+	return command<Schema<"ReaderLocaleUpdate">>("/api/reader/me/locale", {
 		method: "PUT",
 		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
 		body: { locale },

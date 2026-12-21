@@ -57,6 +57,7 @@ from app.schemas import (
     PageInt,
     PaginationMeta,
     UploadBatchDeleteRequest,
+    UploadBatchDeleteResponse,
     UploadCleanupResponse,
     UploadFileInfo,
     UploadImageResponse,
@@ -515,7 +516,7 @@ def _parse_upload_url(url: str) -> tuple[str, str, str] | None:
     return year, month, filename
 
 
-@router.post("/files/batch-delete", response_model=dict[str, int])
+@router.post("/files/batch-delete", response_model=UploadBatchDeleteResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def delete_uploaded_files_batch(
     request: Request,  # noqa: ARG001

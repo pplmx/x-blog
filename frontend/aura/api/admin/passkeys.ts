@@ -1,23 +1,12 @@
 import { adminAuthHeaders } from "../auth";
+import type { Schema } from "../generated";
 import { command } from "../transport";
 
-export type AdminPasskey = {
-	id: number;
-	name: string;
-	created_at: string;
-	last_used_at: string | null;
-	transports: string[];
-};
+export type AdminPasskey = Schema<"PasskeyCredentialView">;
 
-export type PasskeyOptionsResponse = {
-	challenge_id: string;
-	options: Record<string, unknown>;
-};
+export type PasskeyOptionsResponse = Schema<"PasskeyChallengeResponse">;
 
-export type PasskeyLoginResult = {
-	access_token: string;
-	token_type: string;
-};
+export type PasskeyLoginResult = Schema<"PasskeyLoginResponse">;
 
 export function beginAdminPasskeyLogin(): Promise<PasskeyOptionsResponse> {
 	return command<PasskeyOptionsResponse>("/api/admin/passkeys/login/options", {

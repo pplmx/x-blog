@@ -7,6 +7,7 @@ import type {
 	UploadFileInfo,
 	UploadListResponse,
 } from "../contracts/media";
+import type { Schema } from "../generated";
 import { command, query, withQuery } from "../transport";
 
 /** Admin media library listing (reactive; newest first).
@@ -95,9 +96,7 @@ export function updateAdminMediaMetadata(
 
 /** Delete one uploaded image and every derivative stored beside it.
  * Rejects with 409 while posts still embed the original. */
-export function deleteAdminMediaFile(
-	urlOrItem: UploadFileInfo | string,
-): Promise<{ message: string }> {
+export function deleteAdminMediaFile(urlOrItem: UploadFileInfo | string): Promise<void> {
 	let parts: [string, string, string];
 	try {
 		parts = uploadPathParts(urlOrItem);
@@ -105,7 +104,7 @@ export function deleteAdminMediaFile(
 		return Promise.reject(error);
 	}
 	const [year, month, filename] = parts;
-	return command<{ message: string }>(`/api/upload/files/${year}/${month}/${filename}`, {
+	return command<void>(`/api/upload/files/${year}/${month}/${filename}`, {
 		method: "DELETE",
 		headers: adminAuthHeaders(),
 	});
@@ -118,8 +117,10 @@ export function deleteAdminMediaFile(
  * unreferenced cards are selectable in the UI, so a real batch is always
  * clean — but referenced URLs stay a valid defensive 409.
  */
-export function batchDeleteAdminMediaFiles(urls: string[]): Promise<{ deleted: number }> {
-	return command<{ deleted: number }>("/api/upload/files/batch-delete", {
+export function batchDeleteAdminMediaFiles(
+	urls: string[],
+): Promise<Schema<"UploadBatchDeleteResponse">> {
+	return command<Schema<"UploadBatchDeleteResponse">>("/api/upload/files/batch-delete", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
 		body: { urls },
