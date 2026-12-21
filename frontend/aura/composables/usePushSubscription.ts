@@ -3,7 +3,7 @@
 import { ref } from "vue";
 import { readStoredValue } from "~~/utils/safeStorage";
 
-type PushStatus =
+export type PushStatus =
 	| "unsupported"
 	| "unconfigured"
 	| "idle"
@@ -11,10 +11,6 @@ type PushStatus =
 	| "subscribed"
 	| "subscribing"
 	| "unsubscribing";
-
-// Singleton state shared by every consumer (header button etc.) — mirrors the
-// useBookmarks module-scoped-state pattern.
-const status = ref<PushStatus>("unsupported");
 
 // New-post notification preference for THIS browser: whether
 // it wants new-post pushes and, if so, whether narrowed to one followed
@@ -118,6 +114,98 @@ export async function fetchBackendPublicKey(): Promise<string | null> {
 	}
 }
 
+export interface PushSubscriptionControllerConfig {
+	/** After the key/permission checks, decide whether the browser is opted in. */
+	isSubscribed: (browserSub: PushSubscription | null) => boolean | Promise<boolean>;
+	/** Persist or remove this browser's subscription in the target backend surface. */
+	sync: (sub: PushSubscription, path: "subscribe" | "unsubscribe") => Promise<void>;
+	/** Whether unsubscribe also destroys the shared browser subscription (reader yes; admin no). */
+	unsubscribeBrowser?: boolean;
+}
+
+/**
+ * Shared browser-push state machine for reader and admin subscriptions.
+ *
+ * Both surfaces fetch the VAPID key, request permission once, persist the
+ * subscription, and expose the same status values. Only the backend sync call
+ * and whether local `sub.unsubscribe()` runs differ. Keeping one controller also
+ * gives both paths the same single-flight subscribe guard (a double-click while
+ * the VAPID key round-trip is still pending must not run two permission flows).
+ */
+export function createPushSubscriptionController(config: PushSubscriptionControllerConfig) {
+	const status = ref<PushStatus>("unsupported");
+	let inFlight: Promise<void> | null = null;
+
+	async function init(): Promise<void> {
+		if (!isSupported()) {
+			status.value = "unsupported";
+			return;
+		}
+		if (!(await fetchBackendPublicKey())) {
+			status.value = "unconfigured";
+			return;
+		}
+		if (Notification.permission === "denied") {
+			status.value = "denied";
+			return;
+		}
+		const browserSub = await getActiveSubscription();
+		status.value = (await config.isSubscribed(browserSub)) ? "subscribed" : "idle";
+	}
+
+	async function subscribe(): Promise<void> {
+		if (!isSupported() || status.value === "denied") return;
+		if (inFlight) return inFlight; // single-flight: join the running subscribe
+		const flow = (async () => {
+			const publicKey = await fetchBackendPublicKey();
+			if (!publicKey) {
+				status.value = "unconfigured";
+				return;
+			}
+			status.value = "subscribing";
+			try {
+				const sub = await ensurePushSubscription(publicKey);
+				if (!sub) {
+					status.value = "denied";
+					return;
+				}
+				await config.sync(sub, "subscribe");
+				status.value = "subscribed";
+			} catch (err) {
+				// Transient failure: revert to a retryable "idle" and rethrow so the
+				// initiating caller surfaces it (per-call-site feedback, never a
+				// global error banner on the wrong widget).
+				status.value = "idle";
+				throw err;
+			}
+		})();
+		inFlight = flow;
+		try {
+			return await flow;
+		} finally {
+			if (inFlight === flow) inFlight = null;
+		}
+	}
+
+	async function unsubscribe(): Promise<void> {
+		if (!isSupported()) return;
+		status.value = "unsubscribing";
+		try {
+			const sub = await getActiveSubscription();
+			if (sub) {
+				// Best-effort backend removal (the endpoint may already be gone).
+				await config.sync(sub, "unsubscribe").catch(() => {});
+				if (config.unsubscribeBrowser) await sub.unsubscribe();
+			}
+			status.value = "idle";
+		} catch (err) {
+			status.value = "subscribed";
+			throw err;
+		}
+	}
+
+	return { status, init, subscribe, unsubscribe };
+}
 async function syncBackend(
 	sub: PushSubscription,
 	path: "subscribe" | "unsubscribe",
@@ -144,92 +232,17 @@ async function syncBackend(
 	if (!res.ok) throw new Error(`push ${path} failed (${res.status})`);
 }
 
-/**
- * (Re)sync state with the browser on mount: re-detects an existing push
- * subscription so reloading a previously-opted-in visitor keeps the button in
- * the "subscribed" state without an extra backend round-trip.
- */
-async function init(): Promise<void> {
-	if (!isSupported()) {
-		status.value = "unsupported";
-		return;
-	}
-	if (!(await fetchBackendPublicKey())) {
-		status.value = "unconfigured";
-		return;
-	}
-	if (Notification.permission === "denied") {
-		status.value = "denied";
-		return;
-	}
-	status.value = (await getActiveSubscription()) ? "subscribed" : "idle";
-}
+const pushController = createPushSubscriptionController({
+	isSubscribed: (browserSub) => browserSub !== null,
+	sync: (sub, path) => syncBackend(sub, path),
+	unsubscribeBrowser: true,
+});
+const { status } = pushController;
 
-// In-flight single-flight: a second subscribe() call while one is pending must
-// coalesce onto the running flow, not start its own. status flips to
-// "subscribing" only AFTER the backend key round-trip, so a double-click (or
-// the header bell + a thread/category follow in the same tick) used to slip
-// two `Notification.requestPermission()` flows through that window — the
-// browser rejects the second, and the loser's catch reverted the SHARED module
-// status to a false "denied", disabling every push affordance app-wide until
-// the reader resets browser settings (deep-dive finding).
-let inFlight: Promise<void> | null = null;
-
-/** Opt this browser in: register the SW, request permission once, subscribe. */
+/** Opt this browser in: remember prefs and join the shared single-flight flow. */
 async function subscribe(prefs?: NewPostPrefs): Promise<void> {
 	if (prefs) newPostPrefs.value = prefs;
-	if (!isSupported() || status.value === "denied") return;
-	if (inFlight) return inFlight; // single-flight: join the running subscribe
-	const flow = (async () => {
-		const publicKey = await fetchBackendPublicKey();
-		if (!publicKey) {
-			status.value = "unconfigured";
-			return;
-		}
-		status.value = "subscribing";
-		try {
-			const sub = await ensurePushSubscription(publicKey);
-			if (!sub) {
-				status.value = "denied";
-				return;
-			}
-			await syncBackend(sub, "subscribe");
-			status.value = "subscribed";
-		} catch (err) {
-			// Transient failure: the browser state reverts to a retryable "idle"
-			// HERE, and the error is RETHROWN so the initiating caller surfaces it.
-			// (A module-scoped error ref caused a comment-thread/category follow
-			// failure to flash the header button — the wrong widget re-open.)
-			status.value = "idle";
-			throw err;
-		}
-	})();
-	inFlight = flow;
-	try {
-		return await flow;
-	} finally {
-		// Clear only our own flow: if prefs changed between the coalesced call and
-		// this one the guard still holds one in-flight subscribe at a time.
-		if (inFlight === flow) inFlight = null;
-	}
-}
-
-/** Opt this browser out: forget it on the backend, then unsubscribe locally. */
-async function unsubscribe(): Promise<void> {
-	if (!isSupported()) return;
-	status.value = "unsubscribing";
-	try {
-		const sub = await getActiveSubscription();
-		if (sub) {
-			// Best-effort backend removal (the endpoint may already be gone).
-			await syncBackend(sub, "unsubscribe").catch(() => {});
-			await sub.unsubscribe();
-		}
-		status.value = "idle";
-	} catch (err) {
-		status.value = "subscribed";
-		throw err;
-	}
+	return pushController.subscribe();
 }
 
 /**
@@ -261,9 +274,9 @@ async function setNewPostPrefs(prefs: NewPostPrefs): Promise<void> {
 export function usePushSubscription() {
 	return {
 		status,
-		init,
+		init: pushController.init,
 		subscribe,
-		unsubscribe,
+		unsubscribe: pushController.unsubscribe,
 		syncReaderBinding,
 		setNewPostPrefs,
 		newPostPrefs,
