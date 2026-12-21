@@ -13,7 +13,7 @@ from app.cache import (
     clear_posts_list_cache,
 )
 
-from ._base import utc_now_naive
+from ._base import ReferencedTaxonomyError, utc_now_naive
 
 
 async def get_categories(db: AsyncSession, language: str | None = None) -> list[dict]:
@@ -135,7 +135,7 @@ async def delete_category(db: AsyncSession, category_id: int) -> bool:
         )
     ).scalar() or 0
     if post_count > 0:
-        raise ValueError("Cannot delete category: it is referenced by posts")
+        raise ReferencedTaxonomyError("category", int(post_count))
     # CategoryFollow is an additive table with no ORM cascade from
     # Category: purge the follow rows too, or a deleted category leaves stale
     # follows behind that, on SQLite autoincrement id reuse, re-point at an

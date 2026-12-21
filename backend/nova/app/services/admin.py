@@ -7,19 +7,16 @@ orchestration.
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Sequence
 from pathlib import Path
-from uuid import uuid4
+from typing import Any
 
-import pyotp
-from PIL import UnidentifiedImageError
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app import auth, models
+from app import auth, models, schemas
 from app.auth import ROLE_EDITOR
 from app.cache import (
     clear_categories_cache,
@@ -34,16 +31,11 @@ from app.exceptions import (
     AppException,
     ErrorCode,
 )
-from app.image_validation import (
-    ALLOWED_TYPES,
-    ALLOWED_TYPES_MAP,
-    MAX_SIZE,
-    has_matching_magic_bytes,
-    optimize_image,
-    verify_image_decodes,
-)
 from app.pagination import pagination_dict
+from app.repositories import categories as categories_repo
+from app.repositories import tags as tags_repo
 from app.repositories._base import (
+    ReferencedTaxonomyError,
     escape_like_pattern,
     utc_now_naive,
 )
@@ -72,7 +64,7 @@ from app.repositories.settings import (
     upsert_site_setting,
 )
 from app.search_index import replace_post_search_bigrams
-from app.services import post_lifecycle
+from app.services import avatar_storage, post_lifecycle, two_factor
 from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
@@ -747,7 +739,7 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     await db.execute(delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == user_id))
     await db.delete(user)
     await db.commit()
-    _delete_author_avatar_file(avatar_url)
+    avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, avatar_url)
     clear_posts_list_cache()
 
 
@@ -795,23 +787,14 @@ async def change_password(
 
 
 async def setup_two_factor(db: AsyncSession, current_user: auth.User) -> dict[str, str]:
-    """Create fresh TOTP enrollment material for the current admin.
-
-    Nothing is enabled until ``enable_two_factor`` proves possession. A repeat
-    setup before enabling replaces the pending seed; once enabled this 409s.
-    """
-    if current_user.two_factor_enabled:
-        raise AppException(
-            ErrorCode.OPERATION_NOT_ALLOWED,
-            "Two-factor authentication is already enabled",
-            status_code=409,
-        )
-    secret = pyotp.random_base32()
-    current_user.two_factor_secret = secret
-    await db.commit()
+    """Create fresh TOTP enrollment material for the current admin."""
     label = current_user.display_name or current_user.username
-    otpauth_uri = pyotp.TOTP(secret).provisioning_uri(name=label, issuer_name="X-Blog Admin")
-    return {"secret": secret, "otpauth_uri": otpauth_uri}
+    return await two_factor.setup_totp(
+        db,
+        current_user,
+        uri_name=label,
+        issuer_name="X-Blog Admin",
+    )
 
 
 async def enable_two_factor(
@@ -821,23 +804,13 @@ async def enable_two_factor(
     code: str,
 ) -> tuple[auth.User, list[str]]:
     """Enable TOTP only after proving the password and a live code."""
-    if not auth.verify_password(current_password, current_user.password):
-        raise ValueError("Current password is incorrect")
-    if current_user.two_factor_enabled:
-        raise AppException(
-            ErrorCode.OPERATION_NOT_ALLOWED,
-            "Two-factor authentication is already enabled",
-            status_code=409,
-        )
-    if not current_user.two_factor_secret:
-        raise ValueError("Run /me/2fa/setup first")
-    if not auth.verify_totp(current_user.two_factor_secret, code):
-        raise ValueError("Invalid authentication code")
-    current_user.two_factor_enabled = True
-    recovery_codes, hashed = auth.generate_recovery_codes()
-    current_user.two_factor_recovery_hashes = hashed
-    await db.commit()
-    return current_user, recovery_codes
+    return await two_factor.enable_totp(
+        db,
+        current_user,
+        current_password=current_password,
+        code=code,
+        password_error="Current password is incorrect",
+    )
 
 
 async def disable_two_factor(
@@ -847,18 +820,13 @@ async def disable_two_factor(
     code: str,
 ) -> auth.User:
     """Disable TOTP only with both the current password and a live code."""
-    if not auth.verify_password(current_password, current_user.password):
-        raise ValueError("Current password is incorrect")
-    if not current_user.two_factor_enabled or not current_user.two_factor_secret:
-        raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(current_user.two_factor_secret, current_user.two_factor_recovery_hashes, code)
-    if not valid:
-        raise ValueError("Invalid authentication code")
-    current_user.two_factor_enabled = False
-    current_user.two_factor_secret = None
-    current_user.two_factor_recovery_hashes = None
-    await db.commit()
-    return current_user
+    return await two_factor.disable_totp(
+        db,
+        current_user,
+        current_password=current_password,
+        code=code,
+        password_error="Current password is incorrect",
+    )
 
 
 async def regenerate_recovery_codes(
@@ -867,22 +835,14 @@ async def regenerate_recovery_codes(
     current_password: str,
     code: str,
 ) -> list[str]:
-    """Replace the recovery-code batch after proving password + second factor.
-
-    A current TOTP or an unused recovery code is accepted; the new batch makes
-    every older recovery code dead.
-    """
-    if not auth.verify_password(current_password, current_user.password):
-        raise ValueError("Current password is incorrect")
-    if not current_user.two_factor_enabled or not current_user.two_factor_secret:
-        raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(current_user.two_factor_secret, current_user.two_factor_recovery_hashes, code)
-    if not valid:
-        raise ValueError("Invalid authentication code")
-    recovery_codes, hashed = auth.generate_recovery_codes()
-    current_user.two_factor_recovery_hashes = hashed
-    await db.commit()
-    return recovery_codes
+    """Replace the recovery-code batch after proving password + second factor."""
+    return await two_factor.regenerate_recovery_codes_totp(
+        db,
+        current_user,
+        current_password=current_password,
+        code=code,
+        password_error="Current password is incorrect",
+    )
 
 
 # Author avatar storage lives in a dedicated static/avatars/ namespace (same
@@ -890,34 +850,6 @@ async def regenerate_recovery_codes(
 # static/uploads/ only, so a writer's profile picture must not appear in or
 # collide with the author's uploaded post images.
 AUTHOR_AVATAR_DIR = Path(__file__).parent.parent.parent / "static" / "avatars"
-# Avatars are stored as `{uuid4}.{ext}` (same shape as media uploads); the
-# remove route whitelists the exact shape so a DB value can never become a
-# filesystem path outside the avatar dir (mirrors upload.py's _FILENAME_RE
-# and reader.py's reader-avatar guard).
-_AUTHOR_AVATAR_FILENAME_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|gif|webp)$"
-)
-
-
-def _delete_author_avatar_file(avatar_url: str | None) -> None:
-    """Best-effort delete of a stored author-avatar file, given its /static URL.
-
-    Only ever removes a file whose name matches the exact avatar shape (so a
-    corrupted/foreign avatar_url value can't be turned into a filesystem path —
-    path-traversal guard, same discipline as reader.py). A missing file is
-    fine — the URL is the source of truth and a stale row shouldn't fail the
-    write that cleans it up.
-    """
-    if not avatar_url:
-        return
-    name = avatar_url.rsplit("/", 1)[-1]
-    if not _AUTHOR_AVATAR_FILENAME_RE.match(name):
-        return
-    path = AUTHOR_AVATAR_DIR / name
-    try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        logger.warning("could not remove stale author-avatar file %s", path)
 
 
 async def upload_user_avatar(
@@ -928,44 +860,23 @@ async def upload_user_avatar(
 ) -> models.User:
     """Set an admin user's public profile picture (superuser).
 
-    Same defense-in-depth validation as the reader avatar (content-type
-    whitelist, size cap, magic bytes, full Pillow decode, never-larger
-    re-encode that strips EXIF) via the shared app.image_validation. The new
-    avatar is written to static/avatars first, then the DB row is updated and
-    any previous avatar file removed, so a failed write never leaves a dangling
-    URL. The login username is never exposed by any of this — avatar_url is a
-    public /static URL only.
+    Validation + file write + cleanup use the shared avatar_storage pipeline,
+    so reader and author avatar surfaces cannot drift apart. The target user
+    is resolved before writing anything to disk so an unknown id 404s without
+    orphaning a file in static/avatars.
     """
-    if content_type not in ALLOWED_TYPES:
-        raise ValueError("Unsupported file type")
-    if len(content) > MAX_SIZE:
-        raise ValueError("File too large (max 5MB)")
-    if not has_matching_magic_bytes(content, content_type):
-        raise ValueError("File content does not match the declared image type")
-    try:
-        verify_image_decodes(content)
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise ValueError("File is not a valid image") from exc
+    contents = avatar_storage.validate_and_optimize_avatar(content_type, content)
 
-    contents = optimize_image(content, content_type)
-
-    # Resolve the target user BEFORE writing anything to disk so an unknown id
-    # 404s without orphaning a file in static/avatars.
     user = (await db.execute(select(auth.User).where(auth.User.id == user_id))).scalar_one_or_none()
     if not user:
         raise AppException(ErrorCode.NOT_FOUND, "User not found", status_code=404)
 
-    ext = ALLOWED_TYPES_MAP.get(content_type, "jpg")
-    filename = f"{uuid4()}.{ext}"
-    AUTHOR_AVATAR_DIR.mkdir(parents=True, exist_ok=True)
-    filepath = AUTHOR_AVATAR_DIR / filename
-    filepath.write_bytes(contents)
-
+    avatar_url = avatar_storage.write_avatar_file(AUTHOR_AVATAR_DIR, content_type, contents)
     previous = user.avatar_url
-    user.avatar_url = f"/static/avatars/{filename}"
+    user.avatar_url = avatar_url
     await db.commit()
     await db.refresh(user)
-    _delete_author_avatar_file(previous)
+    avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, previous)
     # Avatar swaps are visible on cached post bylines / series details / feeds
     # (AuthorBrief.avatar_url) — clear so the new face appears immediately
     # (same cache contract as the other author-identity writes).
@@ -983,7 +894,7 @@ async def remove_user_avatar(db: AsyncSession, user_id: int) -> models.User:
         user.avatar_url = None
         await db.commit()
         await db.refresh(user)
-        _delete_author_avatar_file(previous)
+        avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, previous)
         # Removing the face changes every byline that showed it; clear so the
         # cached post lists / series / feeds drop the deleted avatar.
         clear_posts_list_cache()
@@ -997,145 +908,84 @@ async def remove_user_avatar(db: AsyncSession, user_id: int) -> models.User:
 
 async def create_category(db: AsyncSession, name: str) -> dict:
     """Create a category, 400 when the name already exists."""
-    existing = (await db.execute(select(models.Category).where(models.Category.name == name))).scalar_one_or_none()
-    if existing:
-        raise ValueError("Category already exists")
-
-    category = models.Category(name=name)
-    db.add(category)
     try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
+        category = await categories_repo.create_category(db, schemas.CategoryCreate(name=name))
+    except ValueError as exc:
         raise ValueError("Category already exists") from exc
-    await db.refresh(category)
-    clear_categories_cache()
     return {"id": category.id, "name": category.name}
 
 
 async def update_category(db: AsyncSession, category_id: int, name: str) -> dict:
     """Rename a category, 404 when missing, 400 on a duplicate name."""
-    category = (await db.execute(select(models.Category).where(models.Category.id == category_id))).scalar_one_or_none()
-    if not category:
-        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Category not found", status_code=404)
-
-    category.name = name
     try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
+        category = await categories_repo.update_category(db, category_id, schemas.CategoryCreate(name=name))
+    except ValueError as exc:
         raise ValueError("Category already exists") from exc
-    clear_categories_cache()
-    # Renamed name is embedded in cached public post lists and feeds.
-    clear_posts_list_cache()
+    if category is None:
+        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Category not found", status_code=404)
     return {"id": category.id, "name": category.name}
 
 
 async def delete_category(db: AsyncSession, category_id: int) -> None:
     """Delete a category, 404 when missing, 400 while posts reference it."""
-    category = (await db.execute(select(models.Category).where(models.Category.id == category_id))).scalar_one_or_none()
-    if not category:
-        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Category not found", status_code=404)
-
-    # Check for posts referencing this category
-    post_count = (
-        await db.execute(select(func.count()).select_from(models.Post).where(models.Post.category_id == category_id))
-    ).scalar() or 0
-    if post_count > 0:
-        raise ValueError(f"Cannot delete category: {post_count} post(s) reference it")
-
-    # CategoryFollow is an additive table with no ORM cascade from Category:
-    # purge the rows so a deleted category cannot leave stale follows behind.
-    await db.execute(delete(models.CategoryFollow).where(models.CategoryFollow.category_id == category_id))
-    await db.delete(category)
     try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise ValueError("Cannot delete category: it is referenced by posts") from exc
-    clear_categories_cache()
+        deleted = await categories_repo.delete_category(db, category_id)
+    except ReferencedTaxonomyError as exc:
+        raise ValueError(f"Cannot delete category: {exc.post_count} post(s) reference it") from exc
+    if not deleted:
+        raise AppException(ErrorCode.CATEGORY_NOT_FOUND, "Category not found", status_code=404)
 
 
 async def create_tag(db: AsyncSession, name: str) -> dict:
     """Create a tag, 400 when the name already exists."""
-    existing = (await db.execute(select(models.Tag).where(models.Tag.name == name))).scalar_one_or_none()
-    if existing:
-        raise ValueError("Tag already exists")
-
-    tag = models.Tag(name=name)
-    db.add(tag)
     try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
+        tag = await tags_repo.create_tag(db, schemas.TagCreate(name=name))
+    except ValueError as exc:
         raise ValueError("Tag already exists") from exc
-    await db.refresh(tag)
-    clear_tags_cache()
     return {"id": tag.id, "name": tag.name}
 
 
 async def update_tag(db: AsyncSession, tag_id: int, name: str) -> dict:
     """Rename a tag, 404 when missing, 400 on a duplicate name."""
-    tag = (await db.execute(select(models.Tag).where(models.Tag.id == tag_id))).scalar_one_or_none()
-    if not tag:
-        raise AppException(ErrorCode.TAG_NOT_FOUND, "Tag not found", status_code=404)
-
-    tag.name = name
     try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
+        tag = await tags_repo.update_tag(db, tag_id, schemas.TagCreate(name=name))
+    except ValueError as exc:
         raise ValueError("Tag already exists") from exc
-    clear_tags_cache()
-    # Renamed name is embedded in cached public post lists and feeds.
-    clear_posts_list_cache()
+    if tag is None:
+        raise AppException(ErrorCode.TAG_NOT_FOUND, "Tag not found", status_code=404)
     return {"id": tag.id, "name": tag.name}
 
 
 async def delete_tag(db: AsyncSession, tag_id: int) -> None:
     """Delete a tag, 404 when missing, 400 while posts reference it."""
-    tag = (await db.execute(select(models.Tag).where(models.Tag.id == tag_id))).scalar_one_or_none()
-    if not tag:
+    try:
+        deleted = await tags_repo.delete_tag(db, tag_id)
+    except ReferencedTaxonomyError as exc:
+        raise ValueError(f"Cannot delete tag: {exc.post_count} post(s) reference it") from exc
+    if not deleted:
         raise AppException(ErrorCode.TAG_NOT_FOUND, "Tag not found", status_code=404)
 
-    # Check for posts referencing this tag
-    post_count = (
-        await db.execute(select(func.count()).select_from(models.Post).where(models.Post.tags.any(id=tag_id)))
-    ).scalar() or 0
-    if post_count > 0:
-        raise ValueError(f"Cannot delete tag: {post_count} post(s) reference it")
 
-    # TagFollow is an additive table with no ORM cascade from Tag: purge the
-    # rows so a deleted tag cannot leave stale follows behind.
-    await db.execute(delete(models.TagFollow).where(models.TagFollow.tag_id == tag_id))
-    await db.delete(tag)
-    try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise ValueError("Cannot delete tag: it is referenced by posts") from exc
-    clear_tags_cache()
-
-
-async def _merge_category_follows(db: AsyncSession, source_id: int, target_id: int) -> tuple[int, int]:
+async def _merge_follows(
+    db: AsyncSession,
+    follow_model: Any,
+    owner_attr: str,
+    source_id: int,
+    target_id: int,
+) -> tuple[int, int]:
     """Reassign source follows to the target, merging duplicate reader rows.
 
     Returns ``(moved, deduplicated)``. Duplicate rows keep the target row and
     OR the notify flags so a reader who asked for notifications on either
-    taxonomy keeps them; the earliest follow timestamp is preserved.
+    taxonomy keeps them; the earliest follow timestamp is preserved. Shared by
+    the category and tag merge flows (their follow tables differ only by the
+    owner column).
     """
-    source_rows = list(
-        (
-            await db.execute(select(models.CategoryFollow).where(models.CategoryFollow.category_id == source_id))
-        ).scalars()
-    )
+    owner_col = getattr(follow_model, owner_attr)
+    source_rows = list((await db.execute(select(follow_model).where(owner_col == source_id))).scalars())
     if not source_rows:
         return 0, 0
-    target_rows = list(
-        (
-            await db.execute(select(models.CategoryFollow).where(models.CategoryFollow.category_id == target_id))
-        ).scalars()
-    )
+    target_rows = list((await db.execute(select(follow_model).where(owner_col == target_id))).scalars())
     target_by_reader = {row.reader_id: row for row in target_rows}
     duplicate_source_ids: list[int] = []
     move_source_ids: list[int] = []
@@ -1149,43 +999,10 @@ async def _merge_category_follows(db: AsyncSession, source_id: int, target_id: i
             existing.created_at = follow.created_at
         duplicate_source_ids.append(follow.id)
     if duplicate_source_ids:
-        await db.execute(delete(models.CategoryFollow).where(models.CategoryFollow.id.in_(duplicate_source_ids)))
+        await db.execute(delete(follow_model).where(follow_model.id.in_(duplicate_source_ids)))
     if move_source_ids:
         await db.execute(
-            update(models.CategoryFollow)
-            .where(models.CategoryFollow.id.in_(move_source_ids))
-            .values(category_id=target_id)
-        )
-    return len(move_source_ids), len(duplicate_source_ids)
-
-
-async def _merge_tag_follows(db: AsyncSession, source_id: int, target_id: int) -> tuple[int, int]:
-    """Reassign source tag follows to the target, merging duplicate rows."""
-    source_rows = list(
-        (await db.execute(select(models.TagFollow).where(models.TagFollow.tag_id == source_id))).scalars()
-    )
-    if not source_rows:
-        return 0, 0
-    target_rows = list(
-        (await db.execute(select(models.TagFollow).where(models.TagFollow.tag_id == target_id))).scalars()
-    )
-    target_by_reader = {row.reader_id: row for row in target_rows}
-    duplicate_source_ids: list[int] = []
-    move_source_ids: list[int] = []
-    for follow in source_rows:
-        existing = target_by_reader.get(follow.reader_id)
-        if existing is None:
-            move_source_ids.append(follow.id)
-            continue
-        existing.notify = bool(existing.notify or follow.notify)
-        if follow.created_at is not None and (existing.created_at is None or follow.created_at < existing.created_at):
-            existing.created_at = follow.created_at
-        duplicate_source_ids.append(follow.id)
-    if duplicate_source_ids:
-        await db.execute(delete(models.TagFollow).where(models.TagFollow.id.in_(duplicate_source_ids)))
-    if move_source_ids:
-        await db.execute(
-            update(models.TagFollow).where(models.TagFollow.id.in_(move_source_ids)).values(tag_id=target_id)
+            update(follow_model).where(follow_model.id.in_(move_source_ids)).values({owner_attr: target_id})
         )
     return len(move_source_ids), len(duplicate_source_ids)
 
@@ -1221,7 +1038,9 @@ async def merge_category(db: AsyncSession, source_id: int, target_id: int) -> di
             or 0
         )
         await db.execute(update(models.Post).where(models.Post.category_id == source_id).values(category_id=target_id))
-        moved_follows, deduplicated_follows = await _merge_category_follows(db, source_id, target_id)
+        moved_follows, deduplicated_follows = await _merge_follows(
+            db, models.CategoryFollow, "category_id", source_id, target_id
+        )
         await db.execute(delete(models.Category).where(models.Category.id == source_id))
         await db.commit()
     except Exception:
@@ -1276,7 +1095,7 @@ async def merge_tag(db: AsyncSession, source_id: int, target_id: int) -> dict:
                 [{"post_id": post_id, "tag_id": target_id} for post_id in sorted(moved_post_ids)],
             )
         await db.execute(delete(models.post_tags).where(models.post_tags.c.tag_id == source_id))
-        moved_follows, deduplicated_follows = await _merge_tag_follows(db, source_id, target_id)
+        moved_follows, deduplicated_follows = await _merge_follows(db, models.TagFollow, "tag_id", source_id, target_id)
         await db.execute(delete(models.Tag).where(models.Tag.id == source_id))
         await db.commit()
     except Exception:

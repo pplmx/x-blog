@@ -36,7 +36,7 @@ from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
 from app.services import passkeys as passkey_service
 from app.services import reader as reader_service
-from app.services.reader import _delete_avatar_file
+from app.services.avatar_storage import delete_avatar_file
 
 # Reader avatar storage lives in a dedicated static/avatars/ namespace, NOT the
 # admin media library's static/uploads/: the admin media
@@ -1305,7 +1305,7 @@ async def delete_my_account(
     # The account row is gone; its avatar file (a reader-private upload) goes
     # too — crud only reaps DB rows (was added after the last
     # deletion deep-dive, so the file would otherwise linger after delete).
-    _delete_avatar_file(AVATAR_DIR, avatar_url)
+    delete_avatar_file(AVATAR_DIR, avatar_url)
     return None
 
 

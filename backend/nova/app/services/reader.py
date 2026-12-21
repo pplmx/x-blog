@@ -6,28 +6,16 @@ comments, series/tag/category follows -- the aggregate reader domain.
 from __future__ import annotations
 
 import asyncio
-import re
 from datetime import timedelta
 from pathlib import Path
 from secrets import token_urlsafe
-from uuid import uuid4
 
-import pyotp
-from PIL import UnidentifiedImageError
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, emailer
 from app.exceptions import AppException, ErrorCode
-from app.image_validation import (
-    ALLOWED_TYPES,
-    ALLOWED_TYPES_MAP,
-    MAX_SIZE,
-    has_matching_magic_bytes,
-    optimize_image,
-    verify_image_decodes,
-)
 from app.middleware import get_logger
 from app.repositories._base import (
     is_publicly_visible,
@@ -132,6 +120,7 @@ from app.repositories.settings import (
 from app.repositories.subscriptions import (
     list_reader_comment_subscriptions,
 )
+from app.services import avatar_storage, two_factor
 
 logger = get_logger(__name__)
 
@@ -140,41 +129,14 @@ logger = get_logger(__name__)
 #: links). The pending change is cleared when it lapses.
 EMAIL_CHANGE_TTL_MINUTES = 60
 
+
 # Reader avatar storage lives in a dedicated static/avatars/ namespace, NOT the
 # admin media library's static/uploads/: the admin media
 # listing walks static/uploads/ only, so a reader's profile picture must not
 # appear in or collide with the author's uploaded post images. The directory
-# itself is owned by the router (which passes it to these functions); only the
-# filename whitelist and best-effort cleanup live here.
-# Avatars are stored as `{uuid4}.{ext}` (same shape as media uploads); the
-# remove path whitelists the exact shape so a DB value can never become a
-# filesystem path outside the avatar dir (mirrors upload.py's _FILENAME_RE).
-_AVATAR_FILENAME_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|gif|webp)$"
-)
-
-
-def _delete_avatar_file(avatar_dir: Path, avatar_url: str | None) -> None:
-    """Best-effort delete of a stored avatar file, given its /static URL.
-
-    Only ever removes a file whose name matches the exact avatar shape (so a
-    corrupted/foreign avatar_url value can't be turned into a filesystem path
-    — path-traversal guard, same discipline as upload.py). A missing file is
-    fine — the URL is the source of truth and a stale row shouldn't fail the
-    write that cleans it up.
-    """
-    if not avatar_url:
-        return
-    name = avatar_url.rsplit("/", 1)[-1]
-    if not _AVATAR_FILENAME_RE.match(name):
-        return
-    path = avatar_dir / name
-    try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        logger.warning("could not remove stale avatar file %s", path)
-
-
+# itself is owned by the router (which passes it to these functions); the
+# shared avatar_storage pipeline owns validation, filename whitelist, and
+# best-effort cleanup.
 async def update_my_profile(
     db: AsyncSession,
     current_reader: auth.ReaderAccount,
@@ -211,40 +173,20 @@ async def upload_my_avatar(
 ) -> auth.ReaderAccount:
     """Set the reader's profile picture (replaces any existing one).
 
-    Same defense-in-depth validation as the admin image upload (content-type
-    whitelist, size cap, magic bytes, full Pillow decode, never-larger re-encode
-    that strips EXIF) — shared via app.image_validation so the two upload
-    surfaces can't drift apart. The new avatar is written to
-    static/avatars/ first, then the DB row is updated and any previous avatar
-    file removed, so a failed write never leaves a dangling avatar_url.
+    Validation, storage, and cleanup use the shared avatar_storage pipeline
+    (content-type whitelist, size cap, magic bytes, full Pillow decode,
+    never-larger re-encode that strips EXIF) so reader and author avatar
+    surfaces cannot drift apart. The new avatar is written first, then the DB
+    row is updated and any previous avatar file removed, so a failed write
+    never leaves a dangling avatar_url.
     """
-    if content_type not in ALLOWED_TYPES:
-        raise ValueError("Unsupported file type")
-    # Cap memory: read at most MAX_SIZE+1 bytes and reject before an oversized
-    # body balloons RAM (reading the whole stream first would buffer it all).
-    if len(contents) > MAX_SIZE:
-        raise ValueError("File too large (max 5MB)")
-    if not has_matching_magic_bytes(contents, content_type):
-        raise ValueError("File content does not match the declared image type")
-    try:
-        verify_image_decodes(contents)
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise ValueError("File is not a valid image") from exc
-
-    contents = optimize_image(contents, content_type)
-
-    ext = ALLOWED_TYPES_MAP.get(content_type, "jpg")
-    filename = f"{uuid4()}.{ext}"
-    avatar_dir.mkdir(parents=True, exist_ok=True)
-    filepath = avatar_dir / filename
-    filepath.write_bytes(contents)
-
-    avatar_url = f"/static/avatars/{filename}"
+    contents = avatar_storage.validate_and_optimize_avatar(content_type, contents)
+    avatar_url = avatar_storage.write_avatar_file(avatar_dir, content_type, contents)
     previous = current_reader.avatar_url
     current_reader.avatar_url = avatar_url
     await db.commit()
     await db.refresh(current_reader)
-    _delete_avatar_file(avatar_dir, previous)
+    avatar_storage.delete_avatar_file(avatar_dir, previous)
     return current_reader
 
 
@@ -259,7 +201,7 @@ async def remove_my_avatar(
         current_reader.avatar_url = None
         await db.commit()
         await db.refresh(current_reader)
-        _delete_avatar_file(avatar_dir, previous)
+        avatar_storage.delete_avatar_file(avatar_dir, previous)
     return current_reader
 
 
@@ -291,25 +233,13 @@ async def setup_two_factor(
     db: AsyncSession,
     current_reader: auth.ReaderAccount,
 ) -> dict[str, str]:
-    """Generate fresh TOTP enrollment material.
-
-    Returns a new base32 secret + an otpauth:// provisioning URI (for an
-    authenticator QR or manual entry). Nothing is ENABLED yet — the reader must
-    prove possession via /me/2fa/enable. A repeat call before enabling simply
-    generates a fresh secret (the previous enrollment is discarded); once
-    enabled the secret is never re-exposed and this endpoint 409s.
-    """
-    if current_reader.two_factor_enabled:
-        raise AppException(
-            ErrorCode.OPERATION_NOT_ALLOWED,
-            "Two-factor authentication is already enabled",
-            status_code=409,
-        )
-    secret = pyotp.random_base32()
-    current_reader.two_factor_secret = secret
-    await db.commit()
-    otpauth_uri = pyotp.TOTP(secret).provisioning_uri(name=current_reader.email, issuer_name="X-Blog")
-    return {"secret": secret, "otpauth_uri": otpauth_uri}
+    """Generate fresh TOTP enrollment material for the reader."""
+    return await two_factor.setup_totp(
+        db,
+        current_reader,
+        uri_name=current_reader.email,
+        issuer_name="X-Blog",
+    )
 
 
 async def enable_two_factor(
@@ -318,32 +248,14 @@ async def enable_two_factor(
     current_password: str,
     code: str,
 ) -> tuple[auth.ReaderAccount, list[str]]:
-    """Prove the account AND the authenticator, then turn 2FA on.
-
-    The current password is verified first (a session alone must not be able to
-    enroll a factor the owner can't remove — security review MEDIUM),
-    then the single code must match the stored seed. Either failure is a flat
-    400 with no hint of which half was wrong. Once enabled, POST /login starts
-    returning an mfa_token instead of an access token. Existing sessions stay
-    valid — enabling a second factor does not log the reader out.
-    """
-    if not auth.verify_password(current_password, current_reader.password):
-        raise ValueError("Incorrect current password")
-    if current_reader.two_factor_enabled:
-        raise AppException(
-            ErrorCode.OPERATION_NOT_ALLOWED,
-            "Two-factor authentication is already enabled",
-            status_code=409,
-        )
-    if not current_reader.two_factor_secret:
-        raise ValueError("Run /me/2fa/setup first")
-    if not auth.verify_totp(current_reader.two_factor_secret, code):
-        raise ValueError("Invalid authentication code")
-    current_reader.two_factor_enabled = True
-    recovery_codes, hashed = auth.generate_recovery_codes()
-    current_reader.two_factor_recovery_hashes = hashed
-    await db.commit()
-    return current_reader, recovery_codes
+    """Prove password + live code, enable 2FA, and issue recovery codes."""
+    return await two_factor.enable_totp(
+        db,
+        current_reader,
+        current_password=current_password,
+        code=code,
+        password_error="Incorrect current password",
+    )
 
 
 async def disable_two_factor(
@@ -352,26 +264,14 @@ async def disable_two_factor(
     current_password: str,
     code: str,
 ) -> auth.ReaderAccount:
-    """Turn 2FA back off — only with the current password AND a valid code.
-
-    Both are required so neither a stolen session alone nor a stolen password
-    alone can silently drop the second factor. On success the seed is cleared,
-    so enrollment must restart from /me/2fa/setup.
-    """
-    if not auth.verify_password(current_password, current_reader.password):
-        raise ValueError("Incorrect current password")
-    if not current_reader.two_factor_enabled or not current_reader.two_factor_secret:
-        raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(
-        current_reader.two_factor_secret, current_reader.two_factor_recovery_hashes, code
+    """Turn 2FA off only with the current password AND a valid code."""
+    return await two_factor.disable_totp(
+        db,
+        current_reader,
+        current_password=current_password,
+        code=code,
+        password_error="Incorrect current password",
     )
-    if not valid:
-        raise ValueError("Invalid authentication code")
-    current_reader.two_factor_enabled = False
-    current_reader.two_factor_secret = None
-    current_reader.two_factor_recovery_hashes = None
-    await db.commit()
-    return current_reader
 
 
 async def regenerate_recovery_codes(
@@ -381,19 +281,13 @@ async def regenerate_recovery_codes(
     code: str,
 ) -> list[str]:
     """Replace recovery codes after proving the password and second factor."""
-    if not auth.verify_password(current_password, current_reader.password):
-        raise ValueError("Incorrect current password")
-    if not current_reader.two_factor_enabled or not current_reader.two_factor_secret:
-        raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(
-        current_reader.two_factor_secret, current_reader.two_factor_recovery_hashes, code
+    return await two_factor.regenerate_recovery_codes_totp(
+        db,
+        current_reader,
+        current_password=current_password,
+        code=code,
+        password_error="Incorrect current password",
     )
-    if not valid:
-        raise ValueError("Invalid authentication code")
-    recovery_codes, hashed = auth.generate_recovery_codes()
-    current_reader.two_factor_recovery_hashes = hashed
-    await db.commit()
-    return recovery_codes
 
 
 async def request_email_change(

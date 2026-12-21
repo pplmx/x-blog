@@ -13,7 +13,7 @@ from app.cache import (
     tags_cache,
 )
 
-from ._base import utc_now_naive
+from ._base import ReferencedTaxonomyError, utc_now_naive
 
 
 async def get_tags(db: AsyncSession, language: str | None = None) -> list[dict]:
@@ -128,7 +128,7 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> bool:
             )
         ).scalar() or 0
         if post_count > 0:
-            raise ValueError("Cannot delete tag: it is referenced by posts")
+            raise ReferencedTaxonomyError("tag", int(post_count))
         # TagFollow is an additive table with no ORM cascade from Tag:
         # purge the follow rows too, or a deleted tag leaves stale follows that,
         # on SQLite autoincrement id reuse, re-point at an unrelated later tag

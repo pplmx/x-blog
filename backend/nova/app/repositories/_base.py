@@ -145,6 +145,20 @@ def effective_publish_ts(post: models.Post, fallback: datetime | None = None) ->
     return ts
 
 
+class ReferencedTaxonomyError(ValueError):
+    """Taxonomy deletion blocked by referencing posts (carries the count).
+
+    The repository-level message stays generic for the public taxonomy routers
+    (and ValueErrors'); admin surfaces catch this subtype to keep their
+    count-bearing copy without re-querying.
+    """
+
+    def __init__(self, kind: str, post_count: int) -> None:
+        super().__init__(f"Cannot delete {kind}: it is referenced by posts")
+        self.kind = kind
+        self.post_count = post_count
+
+
 async def _populate_post_metrics(db: AsyncSession, posts: list[models.Post]) -> None:
     """Fill `comment_count` + `reading_time` on a list of Post in-place.
 
