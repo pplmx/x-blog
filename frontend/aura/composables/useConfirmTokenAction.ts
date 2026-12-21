@@ -1,4 +1,5 @@
-import { computed, onMounted, ref } from "vue";
+import { ref } from "vue";
+import { useTokenAction } from "./useTokenAction";
 
 export type ConfirmTokenState = "pending" | "done" | "invalid" | "unsubscribed" | "error";
 
@@ -17,19 +18,23 @@ export interface ConfirmTokenApi {
  * anything else stays a network error so a live token is never called spent.
  */
 export function useConfirmTokenAction(api: ConfirmTokenApi) {
-	const route = useRoute();
-	const token = computed(() => {
-		const value = route.query.token;
-		return typeof value === "string" && value ? value : "";
-	});
-	const state = ref<ConfirmTokenState>("pending");
 	const digestOn = ref(false);
 	const digestToggling = ref(false);
 	const digestToggleError = ref(false);
 	// Re-key the checkbox after each toggle so an error snaps the DOM back to
 	// the server-known :checked value instead of staying where the user clicked.
 	const digestRenderKey = ref(0);
-	let fired = false;
+
+	const { token, state } = useTokenAction<ConfirmTokenState>(
+		async (value) => {
+			const { digest_weekly } = await api.confirm(value);
+			digestOn.value = digest_weekly;
+		},
+		{
+			mapError: (status) =>
+				status === 400 ? "unsubscribed" : status === 404 ? "invalid" : "error",
+		},
+	);
 
 	async function setDigest(enabled: boolean) {
 		if (!token.value || digestToggling.value) return;
@@ -46,26 +51,5 @@ export function useConfirmTokenAction(api: ConfirmTokenApi) {
 		}
 	}
 
-	async function run() {
-		if (fired) return;
-		if (!token.value) {
-			state.value = "invalid";
-			return;
-		}
-		fired = true;
-		try {
-			const { digest_weekly } = await api.confirm(token.value);
-			digestOn.value = digest_weekly;
-			state.value = "done";
-		} catch (cause) {
-			const status =
-				(cause as { response?: { status?: number } } | undefined)?.response?.status ??
-				(cause as { status?: number } | undefined)?.status;
-			if (status === 400) state.value = "unsubscribed";
-			else state.value = status === 404 ? "invalid" : "error";
-		}
-	}
-
-	onMounted(() => void run());
 	return { token, state, digestOn, digestToggling, digestToggleError, digestRenderKey, setDigest };
 }

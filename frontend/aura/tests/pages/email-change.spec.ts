@@ -59,6 +59,20 @@ describe("email-change page", () => {
 		expect(navigateTo).toHaveBeenCalledWith("/account", { replace: true });
 	});
 
+	it("keeps the success state when post-success navigation rejects", async () => {
+		confirmEmailChange.mockResolvedValue({
+			access_token: "fresh.jwt",
+			token_type: "bearer",
+			reader: { id: 1, email: "new@example.com" },
+		});
+		navigateTo.mockRejectedValueOnce(new Error("navigation aborted"));
+		const wrapper = mountPage({ token: "abcd.efgh.ijkl" });
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("登录邮箱已更新");
+		expect(wrapper.text()).not.toContain("网络异常");
+	});
+
 	it("shows the spent-link message for a 400 (invalid/used/expired token)", async () => {
 		const wrapped = Object.assign(new Error("Invalid or expired verification link"), {
 			statusCode: 400,

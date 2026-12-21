@@ -12,9 +12,8 @@
   failure is clearly NOT a spent link (mirrors newsletter/confirm.vue).
 -->
 <script setup lang="ts">
-import { ref } from "vue";
-
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useTokenAction } from "~~/composables/useTokenAction";
 
 const readerAuth = useReaderAuth();
 const { t } = useLang();
@@ -27,48 +26,19 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const route = useRoute();
-const token = computed(() => {
-	const v = route.query.token;
-	return typeof v === "string" && v ? v : "";
-});
-
-const state = ref<"pending" | "done" | "taken" | "invalid" | "error">("pending");
-
-// Fire once when the page mounts with a token. Guarded by an in-flight flag so
-// a duplicate onMounted/route change can't POST twice.
-let fired = false;
-async function run() {
-	if (fired) return;
-	if (!token.value) {
-		state.value = "invalid";
-		return;
-	}
-	fired = true;
-	try {
-		await readerAuth.confirmEmailChange(token.value);
-		state.value = "done";
-	} catch (e) {
-		// A 400 = invalid/used/expired link, 409 = target taken while pending —
-		// both business-level answers. Anything else (no response: unreachable
-		// backend) is a NETWORK condition — the token may still be valid, so we
-		// must not tell the holder their link is spent. Only these failures
-		// touch state; a navigation error is NOT a redemption failure.
-		const status =
-			(e as { statusCode?: number } | undefined)?.statusCode ??
-			(e as { response?: { status?: number } } | undefined)?.response?.status;
-		if (status === 409) state.value = "taken";
-		else if (status === 400) state.value = "invalid";
-		else state.value = "error";
-		return;
-	}
-	// Route only after a truthful success is fixed — a rejecting navigateTo
-	// (e.g. middleware error, tests) must not overwrite the success state with
-	// a network-failure message while the reader is in fact signed in under the
-	// new email and the link is already spent.
-	await navigateTo("/account", { replace: true });
-}
-onMounted(() => void run());
+// A 400 = invalid/used/expired link, 409 = target taken while pending — both
+// business-level answers. Anything else (unreachable backend) stays `error`
+// so a live token is not called spent. Navigation runs after `done` is fixed,
+// so a rejecting navigateTo cannot overwrite the success state.
+const { state } = useTokenAction<"pending" | "done" | "taken" | "invalid" | "error">(
+	async (token) => {
+		await readerAuth.confirmEmailChange(token);
+	},
+	{
+		mapError: (status) => (status === 409 ? "taken" : status === 400 ? "invalid" : "error"),
+		onSuccess: () => navigateTo("/account", { replace: true }),
+	},
+);
 </script>
 
 <template>

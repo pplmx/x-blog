@@ -1,8 +1,9 @@
-/** HTTP status carried by a fetch/API rejection, if any. */
+/** HTTP status carried by a fetch/API rejection (`response.status`, `status`, or `statusCode`), if any. */
 export function apiErrorStatus(error: unknown): number | undefined {
 	const status =
 		(error as { response?: { status?: number } } | undefined)?.response?.status ??
-		(error as { status?: number } | undefined)?.status;
+		(error as { status?: number } | undefined)?.status ??
+		(error as { statusCode?: number } | undefined)?.statusCode;
 	return typeof status === "number" ? status : undefined;
 }
 

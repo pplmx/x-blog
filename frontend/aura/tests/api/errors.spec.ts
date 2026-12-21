@@ -3,9 +3,18 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { apiErrorMessage } from "~~/api/errors";
+import { apiErrorStatus, apiErrorMessage } from "~~/api/errors";
 
 const FALLBACK = "操作失败，请重试";
+
+describe("apiErrorStatus", () => {
+	it("reads the HTTP status from all error shapes", () => {
+		expect(apiErrorStatus({ response: { status: 404 } })).toBe(404);
+		expect(apiErrorStatus({ status: 409 })).toBe(409);
+		expect(apiErrorStatus({ statusCode: 400 })).toBe(400);
+		expect(apiErrorStatus(new Error("network"))).toBeUndefined();
+	});
+});
 
 describe("apiErrorMessage", () => {
 	it("returns the backend envelope's human message over ofetch noise", () => {
