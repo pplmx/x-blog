@@ -12,9 +12,7 @@ from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin
@@ -28,14 +26,10 @@ from app.limiter import (
     limiter,
 )
 from app.pagination import pagination_dict
-from app.repositories._base import is_publicly_visible, utc_now_naive
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
-from app.services.webmentions import (
-    WebmentionError,
-    WebmentionStatus,
-    accept_webmention,
-)
+from app.services import webmentions as webmentions_service
+from app.services.webmentions import WebmentionError, WebmentionStatus, accept_webmention
 
 
 def _require_enabled() -> None:
@@ -154,23 +148,10 @@ async def list_post_webmentions(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ):
     """Approved mentions for a public post (never pending/rejected or PII)."""
-    post = await db.get(models.Post, post_id)
-    if post is None or not is_publicly_visible(post):
-        raise HTTPException(status_code=404, detail="Post not found")
-    approved = (models.Webmention.post_id == post_id) & (models.Webmention.status == "approved")
-    total = int((await db.execute(select(func.count()).select_from(models.Webmention).where(approved))).scalar() or 0)
-    rows = (
-        (
-            await db.execute(
-                select(models.Webmention)
-                .where(approved)
-                .order_by(models.Webmention.created_at.desc(), models.Webmention.id.desc())
-                .limit(limit)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    try:
+        rows, total = await webmentions_service.list_public_webmentions(db, post_id, limit)
+    except WebmentionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return PublicWebmentionListResponse(
         items=[
             PublicWebmentionItem(
@@ -197,22 +178,7 @@ async def list_admin_webmentions(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Moderation queue, newest-first with exact pagination."""
-    stmt = select(models.Webmention)
-    if review_status is not None:
-        stmt = stmt.where(models.Webmention.status == review_status)
-    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
-    rows = (
-        (
-            await db.execute(
-                stmt.options(joinedload(models.Webmention.post))
-                .order_by(models.Webmention.created_at.desc(), models.Webmention.id.desc())
-                .offset((page - 1) * limit)
-                .limit(limit)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    rows, total = await webmentions_service.list_admin_webmentions(db, review_status, page, limit)
     return AdminWebmentionListResponse(
         items=[_admin_item(row) for row in rows],
         **pagination_dict(total, page, limit),
@@ -229,20 +195,16 @@ async def moderate_webmention(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Approve or reject a pending mention; approval is required for publication."""
-    row = (
-        await db.execute(
-            select(models.Webmention)
-            .options(joinedload(models.Webmention.post))
-            .where(models.Webmention.id == webmention_id)
+    try:
+        row = await webmentions_service.moderate_webmention(
+            db,
+            webmention_id,
+            action=body.action,
+            reason=body.reason,
         )
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Webmention not found")
+    except WebmentionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     approved = body.action == "approve"
-    row.status = "approved" if approved else "rejected"
-    row.reject_reason = None if approved else ((body.reason or "").strip() or None)
-    row.reviewed_at = utc_now_naive()
-    await db.commit()
     slug = row.post.slug if row.post is not None else None
     await audit_service.record_audit_event(
         db,

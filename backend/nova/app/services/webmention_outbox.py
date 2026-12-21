@@ -15,13 +15,15 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
-from app import models
+from app import auth, models
 from app.config import settings
 from app.middleware import get_logger
-from app.repositories._base import utc_now_naive
+from app.repositories._base import is_publicly_visible, utc_now_naive
+from app.services import audit as audit_service
 from app.services.content_health import parse_markdown_refs
 from app.services.webmentions import (
     ALLOWED_SOURCE_CONTENT_TYPES,
@@ -229,6 +231,131 @@ def deliver_webmention(source_url: str, target_url: str) -> DeliveryResult:
     endpoint = discover_webmention_endpoint(page)
     status = post_webmention(endpoint, source_url, target.canonical)
     return DeliveryResult(endpoint_url=endpoint.canonical, response_status=status)
+
+
+@dataclass(frozen=True)
+class WebmentionCandidate:
+    target_url: str
+    outbox_row: models.WebmentionOutbox | None
+
+
+async def get_visible_outbox_post(db: AsyncSession, post_id: int) -> models.Post:
+    post = await db.get(models.Post, post_id)
+    if post is None or not is_publicly_visible(post):
+        raise WebmentionOutboxError("Post not found", status_code=404)
+    return post
+
+
+async def get_unpublished_outbox_post(db: AsyncSession, post_id: int) -> models.Post:
+    post = await db.get(models.Post, post_id)
+    if post is None:
+        raise WebmentionOutboxError("Post not found", status_code=404)
+    if is_publicly_visible(post):
+        raise WebmentionOutboxError(
+            "Unpublish the post before sending deletion notices",
+            status_code=422,
+        )
+    return post
+
+
+async def list_outbox_entries(
+    db: AsyncSession,
+    *,
+    status: str | None,
+    post_id: int | None,
+    page: int,
+    limit: int,
+) -> tuple[list[models.WebmentionOutbox], int]:
+    """Attempt history, newest-first with exact pagination."""
+    stmt = select(models.WebmentionOutbox)
+    if status is not None:
+        stmt = stmt.where(models.WebmentionOutbox.status == status)
+    if post_id is not None:
+        stmt = stmt.where(models.WebmentionOutbox.post_id == post_id)
+    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
+    rows = (
+        (
+            await db.execute(
+                stmt.options(joinedload(models.WebmentionOutbox.post))
+                .order_by(
+                    models.WebmentionOutbox.updated_at.desc(),
+                    models.WebmentionOutbox.id.desc(),
+                )
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows), total
+
+
+async def list_post_webmention_candidates(
+    db: AsyncSession,
+    post_id: int,
+) -> tuple[models.Post, list[WebmentionCandidate]]:
+    post = await get_visible_outbox_post(db, post_id)
+    rows = (
+        (await db.execute(select(models.WebmentionOutbox).where(models.WebmentionOutbox.post_id == post.id)))
+        .scalars()
+        .all()
+    )
+    rows_by_target = {row.target_url: row for row in rows}
+    candidates = [
+        WebmentionCandidate(target_url=target_url, outbox_row=rows_by_target.get(target_url))
+        for target_url in extract_external_link_targets(post.content)
+    ]
+    return post, candidates
+
+
+async def list_outbox_target_urls(
+    db: AsyncSession,
+    post_id: int,
+    outbox_status: str,
+) -> list[str]:
+    return list(
+        (
+            await db.execute(
+                select(models.WebmentionOutbox.target_url)
+                .where(
+                    models.WebmentionOutbox.post_id == post_id,
+                    models.WebmentionOutbox.status == outbox_status,
+                )
+                .order_by(models.WebmentionOutbox.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def delete_outbox_entry(
+    db: AsyncSession,
+    outbox_id: int,
+    current_user: auth.User,
+) -> bool:
+    """Delete one attempt row and record the audit event in the same transaction."""
+    row = await db.get(models.WebmentionOutbox, outbox_id)
+    if row is None:
+        return False
+    details = {
+        "outbox_id": row.id,
+        "post_id": row.post_id,
+        "target_url": row.target_url,
+        "status": row.status,
+        "attempts": row.attempts,
+    }
+    summary = f"webmention outbox #{row.id} post {row.post_id} -> {row.target_url}"
+    await db.delete(row)
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_WEBMENTION_DELETE,
+        summary,
+        details,
+    )
+    return True
 
 
 async def send_webmention(

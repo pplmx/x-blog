@@ -12,9 +12,7 @@ from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin
@@ -22,12 +20,11 @@ from app.config import settings
 from app.database import get_db
 from app.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.pagination import pagination_dict
-from app.repositories._base import is_publicly_visible
 from app.schemas import IdInt, PageInt
 from app.services import audit as audit_service
+from app.services import webmention_outbox as outbox_service
 from app.services.webmention_outbox import (
     WebmentionOutboxError,
-    extract_external_link_targets,
     send_webmention,
 )
 
@@ -144,23 +141,6 @@ async def _record_send_audit(
     )
 
 
-async def _outbox_target_urls(db: AsyncSession, post_id: int, outbox_status: str) -> list[str]:
-    return list(
-        (
-            await db.execute(
-                select(models.WebmentionOutbox.target_url)
-                .where(
-                    models.WebmentionOutbox.post_id == post_id,
-                    models.WebmentionOutbox.status == outbox_status,
-                )
-                .order_by(models.WebmentionOutbox.id.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-
-
 async def _send_targets(
     db: AsyncSession,
     post: models.Post,
@@ -200,23 +180,12 @@ async def list_webmention_outbox(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Attempt history, newest-first with exact pagination."""
-    stmt = select(models.WebmentionOutbox)
-    if outbox_status is not None:
-        stmt = stmt.where(models.WebmentionOutbox.status == outbox_status)
-    if post_id is not None:
-        stmt = stmt.where(models.WebmentionOutbox.post_id == post_id)
-    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
-    rows = (
-        (
-            await db.execute(
-                stmt.options(joinedload(models.WebmentionOutbox.post))
-                .order_by(models.WebmentionOutbox.updated_at.desc(), models.WebmentionOutbox.id.desc())
-                .offset((page - 1) * limit)
-                .limit(limit)
-            )
-        )
-        .scalars()
-        .all()
+    rows, total = await outbox_service.list_outbox_entries(
+        db,
+        status=outbox_status,
+        post_id=post_id,
+        page=page,
+        limit=limit,
     )
     return WebmentionOutboxListResponse(
         items=[_item(row) for row in rows],
@@ -233,25 +202,20 @@ async def list_webmention_candidates(
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """External links in a public post's Markdown with their outbox status."""
-    post = await db.get(models.Post, post_id)
-    if post is None or not is_publicly_visible(post):
-        raise HTTPException(status_code=404, detail="Post not found")
-    rows = (
-        (await db.execute(select(models.WebmentionOutbox).where(models.WebmentionOutbox.post_id == post.id)))
-        .scalars()
-        .all()
-    )
-    rows_by_target = {row.target_url: row for row in rows}
-    items: list[WebmentionCandidateItem] = []
-    for target_url in extract_external_link_targets(post.content):
-        row = rows_by_target.get(target_url)
-        items.append(
-            WebmentionCandidateItem(
-                target_url=target_url,
-                outbox_status=cast(OutboxStatus, row.status) if row is not None else None,
-                attempts=row.attempts if row is not None else 0,
-            )
+    try:
+        post, candidates = await outbox_service.list_post_webmention_candidates(db, post_id)
+    except WebmentionOutboxError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    items = [
+        WebmentionCandidateItem(
+            target_url=candidate.target_url,
+            outbox_status=(
+                cast(OutboxStatus, candidate.outbox_row.status) if candidate.outbox_row is not None else None
+            ),
+            attempts=candidate.outbox_row.attempts if candidate.outbox_row is not None else 0,
         )
+        for candidate in candidates
+    ]
     return WebmentionCandidatesResponse(post_id=post.id, post_slug=post.slug, items=items)
 
 
@@ -264,9 +228,10 @@ async def send_webmention_outbox(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Explicitly discover the target endpoint and send/retry a Webmention."""
-    post = await db.get(models.Post, body.post_id)
-    if post is None or not is_publicly_visible(post):
-        raise HTTPException(status_code=404, detail="Post not found")
+    try:
+        post = await outbox_service.get_visible_outbox_post(db, body.post_id)
+    except WebmentionOutboxError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     try:
         row = await send_webmention(db, post=post, target_url=body.target_url)
     except WebmentionOutboxError as exc:
@@ -284,25 +249,8 @@ async def delete_webmention_outbox_entry(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Remove one local outbox attempt record (does not send a remote request)."""
-    row = await db.get(models.WebmentionOutbox, outbox_id)
-    if row is None:
+    if not await outbox_service.delete_outbox_entry(db, outbox_id, current_user):
         raise HTTPException(status_code=404, detail="Webmention outbox entry not found")
-    details = {
-        "outbox_id": row.id,
-        "post_id": row.post_id,
-        "target_url": row.target_url,
-        "status": row.status,
-        "attempts": row.attempts,
-    }
-    summary = f"webmention outbox #{row.id} post {row.post_id} -> {row.target_url}"
-    await db.delete(row)
-    await audit_service.record_audit_event(
-        db,
-        current_user,
-        audit_service.ACTION_WEBMENTION_DELETE,
-        summary,
-        details,
-    )
 
 
 @router.post("/posts/{post_id}/delete-notices", response_model=WebmentionOutboxResendResponse)
@@ -317,15 +265,11 @@ async def send_webmention_delete_notices(
 
     Receivers re-fetch the source URL, see 404/410, and apply delete semantics.
     """
-    post = await db.get(models.Post, post_id)
-    if post is None:
-        raise HTTPException(status_code=404, detail="Post not found")
-    if is_publicly_visible(post):
-        raise HTTPException(
-            status_code=422,
-            detail="Unpublish the post before sending deletion notices",
-        )
-    targets = await _outbox_target_urls(db, post.id, "sent")
+    try:
+        post = await outbox_service.get_unpublished_outbox_post(db, post_id)
+    except WebmentionOutboxError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    targets = await outbox_service.list_outbox_target_urls(db, post.id, "sent")
     return await _send_targets(db, post, targets, current_user, audit_marker="delete_notice")
 
 
@@ -338,10 +282,11 @@ async def retry_failed_webmentions_for_post(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Explicitly retry every currently failed target for a public post."""
-    post = await db.get(models.Post, post_id)
-    if post is None or not is_publicly_visible(post):
-        raise HTTPException(status_code=404, detail="Post not found")
-    targets = await _outbox_target_urls(db, post.id, "failed")
+    try:
+        post = await outbox_service.get_visible_outbox_post(db, post_id)
+    except WebmentionOutboxError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    targets = await outbox_service.list_outbox_target_urls(db, post.id, "failed")
     return await _send_targets(db, post, targets, current_user, audit_marker="retry_failed")
 
 
@@ -354,8 +299,9 @@ async def resend_webmentions_for_post(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     """Explicitly re-notify every previously sent target after a post update."""
-    post = await db.get(models.Post, post_id)
-    if post is None or not is_publicly_visible(post):
-        raise HTTPException(status_code=404, detail="Post not found")
-    targets = await _outbox_target_urls(db, post.id, "sent")
+    try:
+        post = await outbox_service.get_visible_outbox_post(db, post_id)
+    except WebmentionOutboxError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    targets = await outbox_service.list_outbox_target_urls(db, post.id, "sent")
     return await _send_targets(db, post, targets, current_user, audit_marker="resend")

@@ -27,9 +27,10 @@ from html.parser import HTMLParser
 from typing import Literal
 from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app import models
 from app.config import settings
@@ -368,6 +369,83 @@ def extract_source_mention(html: str, base_url: str, target_url: str) -> SourceM
         if candidate.match_key == target.match_key:
             return SourceMention(title=parser.title)
     return None
+
+
+async def list_public_webmentions(
+    db: AsyncSession,
+    post_id: int,
+    limit: int,
+) -> tuple[list[models.Webmention], int]:
+    """Approved mentions for a publicly readable post, newest first."""
+    post = await db.get(models.Post, post_id)
+    if post is None or not is_publicly_visible(post):
+        raise WebmentionError("Post not found", status_code=404)
+    approved = (models.Webmention.post_id == post_id) & (models.Webmention.status == "approved")
+    total = int((await db.execute(select(func.count()).select_from(models.Webmention).where(approved))).scalar() or 0)
+    rows = (
+        (
+            await db.execute(
+                select(models.Webmention)
+                .where(approved)
+                .order_by(models.Webmention.created_at.desc(), models.Webmention.id.desc())
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows), total
+
+
+async def list_admin_webmentions(
+    db: AsyncSession,
+    review_status: WebmentionStatus | None,
+    page: int,
+    limit: int,
+) -> tuple[list[models.Webmention], int]:
+    """Moderation queue, newest-first with exact pagination."""
+    stmt = select(models.Webmention)
+    if review_status is not None:
+        stmt = stmt.where(models.Webmention.status == review_status)
+    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0)
+    rows = (
+        (
+            await db.execute(
+                stmt.options(joinedload(models.Webmention.post))
+                .order_by(models.Webmention.created_at.desc(), models.Webmention.id.desc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows), total
+
+
+async def moderate_webmention(
+    db: AsyncSession,
+    webmention_id: int,
+    *,
+    action: Literal["approve", "reject"],
+    reason: str | None,
+) -> models.Webmention:
+    """Persist an admin decision on one pending or previously reviewed mention."""
+    row = (
+        await db.execute(
+            select(models.Webmention)
+            .options(joinedload(models.Webmention.post))
+            .where(models.Webmention.id == webmention_id)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise WebmentionError("Webmention not found", status_code=404)
+    approved = action == "approve"
+    row.status = "approved" if approved else "rejected"
+    row.reject_reason = None if approved else ((reason or "").strip() or None)
+    row.reviewed_at = utc_now_naive()
+    await db.commit()
+    return row
 
 
 async def accept_webmention(
