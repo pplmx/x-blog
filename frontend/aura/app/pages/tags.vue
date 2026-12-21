@@ -15,6 +15,7 @@ import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/us
 import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
+import SessionExpiredNotice from "~~/components/SessionExpiredNotice.vue";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -383,24 +384,7 @@ watch(
 				<p v-if="followError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
 					{{ t("tags.followFailed") }}
 				</p>
-				<!-- Dead-session prompt (survey finding): the follow control flipped to
-             signed-out when the reader token expired — offer the way back in. -->
-				<p
-					v-if="sessionExpired"
-					role="alert"
-					class="mt-3 flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400"
-				>
-					<Icon
-						icon="lucide:triangle-alert"
-						class="w-4 h-4 shrink-0"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("common.sessionExpired") }}
-					<NuxtLink to="/login" class="font-medium underline underline-offset-2 hover:opacity-80">
-						{{ t("reader.nav.signIn") }}
-					</NuxtLink>
-				</p>
+				<SessionExpiredNotice v-if="sessionExpired" />
 			</div>
 
 			<!-- Posts region: only this swaps on pending/error — the chrome above
