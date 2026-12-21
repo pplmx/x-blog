@@ -11,6 +11,7 @@ import {
 	updateAdminTag,
 	useAdminTags,
 } from "~~/api/admin/taxonomy";
+import TaxonomyMergeModal from "~~/components/TaxonomyMergeModal.vue";
 import { useAdminTaxonomy } from "~~/composables/useAdminTaxonomy";
 
 definePageMeta({ layout: "admin" });
@@ -254,84 +255,17 @@ const {
 		</div>
 
 		<!-- Merge dialog -->
-		<div
-			v-if="mergeSource"
-			class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-			@click.self="closeMergeDialog"
-		>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="tag-merge-title"
-				data-testid="taxonomy-merge-dialog"
-				class="w-full max-w-md rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-6 shadow-xl"
-			>
-				<h2 id="tag-merge-title" class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">
-					{{ t("admin.tags.mergeTitle") }}
-				</h2>
-				<label class="block text-sm text-gray-600 dark:text-gray-400 mb-4">
-					<span class="block mb-1">{{ t("admin.tags.mergeTargetLabel") }}</span>
-					<select
-						v-model="mergeTargetId"
-						data-testid="taxonomy-merge-target"
-						:disabled="isProcessing"
-						class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-					>
-						<option value="">{{ t("admin.tags.mergeTargetPlaceholder") }}</option>
-						<option v-for="option in mergeTargetOptions" :key="option.id" :value="option.id">
-							{{ option.name }}
-						</option>
-					</select>
-				</label>
-				<p
-					v-if="selectedMergeTarget"
-					data-testid="taxonomy-merge-impact"
-					class="mb-4 text-sm text-amber-700 dark:text-amber-300"
-				>
-					{{
-						t("admin.tags.mergeImpact", {
-							source: mergeSource.name,
-							source_posts: mergeSource.post_count ?? 0,
-							target: selectedMergeTarget.name,
-							target_posts: selectedMergeTarget.post_count ?? 0,
-						})
-					}}
-				</p>
-				<div
-					v-if="mergeError"
-					role="alert"
-					data-testid="taxonomy-merge-error"
-					class="mb-4 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-sm text-red-600 dark:text-red-400"
-				>
-					{{ mergeError }}
-				</div>
-				<div class="flex justify-end gap-2">
-					<button
-						type="button"
-						:disabled="isProcessing"
-						class="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors"
-						@click="closeMergeDialog"
-					>
-						{{ t("admin.tags.cancel") }}
-					</button>
-					<button
-						type="button"
-						data-testid="taxonomy-merge-confirm"
-						:disabled="!mergeTargetId || isProcessing"
-						class="px-4 py-2 text-sm bg-amber-500 text-white rounded-lg font-medium hover:bg-amber-600 disabled:opacity-50 transition-colors"
-						@click="handleMerge"
-					>
-						<Icon
-							v-if="isProcessing"
-							icon="lucide:loader-2"
-							class="w-4 h-4 animate-spin inline-block mr-1.5"
-							aria-hidden="true"
-							role="presentation"
-						/>
-						{{ isProcessing ? t("admin.tags.merging") : t("admin.tags.mergeConfirm") }}
-					</button>
-				</div>
-			</div>
-		</div>
+		<TaxonomyMergeModal
+			namespace="admin.tags"
+			:source="mergeSource"
+			:target-id="mergeTargetId"
+			:target-options="mergeTargetOptions"
+			:selected-target="selectedMergeTarget"
+			:error="mergeError"
+			:processing="isProcessing"
+			@change-target="mergeTargetId = $event"
+			@close="closeMergeDialog"
+			@confirm="handleMerge"
+		/>
 	</div>
 </template>

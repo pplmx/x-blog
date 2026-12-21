@@ -10,6 +10,7 @@ const props = withDefaults(
 		nextLabel: string;
 		disabled?: boolean;
 		variant?: "soft" | "outline" | "comments";
+		compact?: boolean;
 		pageRoleStatus?: boolean;
 		prevTestId?: string;
 		nextTestId?: string;
@@ -18,6 +19,7 @@ const props = withDefaults(
 	{
 		disabled: false,
 		variant: "soft",
+		compact: false,
 		pageRoleStatus: false,
 	},
 );
@@ -25,6 +27,9 @@ const props = withDefaults(
 const emit = defineEmits<{ change: [page: number] }>();
 
 const buttonClass = computed(() => {
+	if (props.compact) {
+		return "px-3 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40";
+	}
 	if (props.variant === "outline") {
 		return "rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 transition-colors";
 	}
@@ -33,6 +38,12 @@ const buttonClass = computed(() => {
 	}
 	return "px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40 transition-colors";
 });
+
+const pageClass = computed(() =>
+	props.compact
+		? "text-xs text-gray-500 dark:text-gray-400"
+		: "text-sm text-gray-500 dark:text-gray-400",
+);
 
 function goTo(page: number) {
 	if (props.disabled || page < 1 || page > props.totalPages || page === props.currentPage) return;
@@ -54,7 +65,7 @@ function goTo(page: number) {
 		<span
 			:data-testid="pageTestId"
 			:role="pageRoleStatus ? 'status' : undefined"
-			class="text-sm text-gray-500 dark:text-gray-400"
+			:class="pageClass"
 		>
 			{{ pageLabel }}
 		</span>

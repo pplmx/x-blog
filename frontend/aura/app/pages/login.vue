@@ -1,13 +1,10 @@
 <!-- Reader login/register; credentials go to /api/reader/{login,register}, JWT stored by useReaderAuth. -->
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { nextTick, ref } from "vue";
 
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
-import {
-	isConditionalPasskeySupported,
-	isPasskeyCancellation,
-	passkeysSupported,
-} from "~~/composables/usePasskeys";
+import { useConditionalPasskey } from "~~/composables/useConditionalPasskey";
+import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 
 const readerAuth = useReaderAuth();
@@ -45,82 +42,28 @@ const totpCode = ref("");
 const totpAvailable = ref(true);
 const passkeyAvailable = ref(false);
 const passkeyPending = ref(false);
-const passkeySigninAvailable = ref(false);
-const conditionalPasskeyAvailable = ref(false);
-let conditionalSupported = false;
-let conditionalAbort: AbortController | null = null;
-let conditionalRun = 0;
-let unmounted = false;
-
-function stopConditionalPasskey() {
-	conditionalRun += 1;
-	conditionalAbort?.abort();
-	conditionalAbort = null;
-}
-
-async function startConditionalPasskey() {
-	if (
-		!conditionalSupported ||
-		unmounted ||
-		mode.value !== "login" ||
-		twoFactorStep.value ||
-		isPending.value ||
-		passkeyPending.value
-	) {
-		return;
-	}
-	conditionalAbort?.abort();
-	const run = ++conditionalRun;
-	const abort = new AbortController();
-	conditionalAbort = abort;
-	let signedIn = false;
-	try {
-		await readerAuth.loginWithPasskey({ mediation: "conditional", signal: abort.signal });
-		signedIn = true;
-	} catch {
-		// Conditional autofill is opportunistic: no credential chosen, browser
-		// cancellation, or a pre-selection error stays silent. The explicit
-		// button surfaces localized errors instead.
-		return;
-	} finally {
-		if (conditionalAbort === abort) conditionalAbort = null;
-	}
-	if (
-		!signedIn ||
-		unmounted ||
-		run !== conditionalRun ||
-		mode.value !== "login" ||
-		twoFactorStep.value ||
-		isPending.value ||
-		passkeyPending.value
-	) {
-		return;
-	}
-	passkeyPending.value = true;
-	error.value = null;
-	try {
+const {
+	supported: passkeySigninAvailable,
+	available: conditionalPasskeyAvailable,
+	start: startConditionalPasskey,
+	stop: stopConditionalPasskey,
+} = useConditionalPasskey({
+	enabled: () =>
+		mode.value === "login" && !twoFactorStep.value && !isPending.value && !passkeyPending.value,
+	login: async (signal) => {
+		await readerAuth.loginWithPasskey({ mediation: "conditional", signal });
+		return true;
+	},
+	onSuccess: async () => {
+		error.value = null;
 		await finishSignedIn();
-	} catch {
+	},
+	onError: () => {
 		error.value = t("reader.login.errors.passkeyFailed");
-	} finally {
-		passkeyPending.value = false;
-	}
-}
-
-onMounted(async () => {
-	passkeySigninAvailable.value = passkeysSupported();
-	if (!passkeySigninAvailable.value) return;
-	if (!(await isConditionalPasskeySupported())) return;
-	if (unmounted) return;
-	conditionalSupported = true;
-	conditionalPasskeyAvailable.value = true;
-	await nextTick();
-	startConditionalPasskey();
-});
-
-onBeforeUnmount(() => {
-	unmounted = true;
-	stopConditionalPasskey();
+	},
+	setPending: (pending) => {
+		passkeyPending.value = pending;
+	},
 });
 
 /** Map 401 to localized credentials/2FA text; other errors fall back to backend envelope or generic message. */
@@ -154,7 +97,7 @@ function setMode(next: "login" | "register") {
 	nextTick(() => {
 		if (next === "register") {
 			displayNameInput.value?.focus();
-		} else if (conditionalSupported) {
+		} else {
 			startConditionalPasskey();
 		}
 	});

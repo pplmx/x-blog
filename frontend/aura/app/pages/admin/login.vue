@@ -4,16 +4,12 @@
   Uses useAdminAuth composable for token storage + navigation.
 -->
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { ref } from "vue";
 import { adminLogin2FA } from "~~/api/admin/auth";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
-import {
-	isConditionalPasskeySupported,
-	isPasskeyCancellation,
-	loginWithPasskey,
-	passkeysSupported,
-} from "~~/composables/usePasskeys";
+import { useConditionalPasskey } from "~~/composables/useConditionalPasskey";
+import { isPasskeyCancellation, loginWithPasskey } from "~~/composables/usePasskeys";
 import { getSafeStorage, writeStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
@@ -30,79 +26,33 @@ const isPending = ref(false);
 const twoFactorStep = ref(false);
 const mfaToken = ref("");
 const twoFactorCode = ref("");
-const passkeyAvailable = ref(false);
 const passkeyPending = ref(false);
-const conditionalPasskeyAvailable = ref(false);
-let conditionalSupported = false;
-let conditionalAbort: AbortController | null = null;
-let conditionalRun = 0;
-let unmounted = false;
-
-function stopConditionalPasskey() {
-	conditionalRun += 1;
-	conditionalAbort?.abort();
-	conditionalAbort = null;
-}
-
-async function startConditionalPasskey() {
-	if (
-		!conditionalSupported ||
-		unmounted ||
-		twoFactorStep.value ||
-		isPending.value ||
-		passkeyPending.value
-	) {
-		return;
-	}
-	conditionalAbort?.abort();
-	const run = ++conditionalRun;
-	const abort = new AbortController();
-	conditionalAbort = abort;
-	let result: Awaited<ReturnType<typeof loginWithPasskey>>;
-	try {
-		result = await loginWithPasskey({ mediation: "conditional", signal: abort.signal });
-	} catch {
-		// Conditional autofill is opportunistic; explicit buttons show errors.
-		return;
-	} finally {
-		if (conditionalAbort === abort) conditionalAbort = null;
-	}
-	if (
-		unmounted ||
-		run !== conditionalRun ||
-		twoFactorStep.value ||
-		isPending.value ||
-		passkeyPending.value
-	) {
-		return;
-	}
-	if (!result.access_token) {
+let conditionalAccessToken: string | null = null;
+const {
+	supported: passkeyAvailable,
+	available: conditionalPasskeyAvailable,
+	stop: stopConditionalPasskey,
+} = useConditionalPasskey({
+	enabled: () => !twoFactorStep.value && !isPending.value && !passkeyPending.value,
+	login: async (signal) => {
+		const result = await loginWithPasskey({ mediation: "conditional", signal });
+		if (!result.access_token) return false;
+		conditionalAccessToken = result.access_token;
+		return true;
+	},
+	onSuccess: async () => {
+		error.value = null;
+		await completeLogin(conditionalAccessToken ?? "");
+	},
+	onRejected: () => {
 		error.value = t("admin.login.errors.passkeyFailed");
-		return;
-	}
-	passkeyPending.value = true;
-	error.value = null;
-	try {
-		await completeLogin(result.access_token);
-	} finally {
-		passkeyPending.value = false;
-	}
-}
-
-onMounted(async () => {
-	passkeyAvailable.value = passkeysSupported();
-	if (!passkeyAvailable.value) return;
-	if (!(await isConditionalPasskeySupported())) return;
-	if (unmounted) return;
-	conditionalSupported = true;
-	conditionalPasskeyAvailable.value = true;
-	await nextTick();
-	startConditionalPasskey();
-});
-
-onBeforeUnmount(() => {
-	unmounted = true;
-	stopConditionalPasskey();
+	},
+	onError: () => {
+		error.value = t("admin.login.errors.passkeyFailed");
+	},
+	setPending: (pending) => {
+		passkeyPending.value = pending;
+	},
 });
 
 // Session-expired return landing: the transport's admin-401 handler

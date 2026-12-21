@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { useAdminMedia } from "~~/api/admin/media";
 import type { UploadFileInfo } from "~~/api/contracts/media";
+import AdminPagination from "~~/components/AdminPagination.vue";
 import { useBodyScrollLock } from "~~/composables/useBodyScrollLock";
 import { trapTabKey } from "~~/utils/focusRing";
 
@@ -106,18 +107,6 @@ function select(item: UploadFileInfo) {
 	emit("select", item.url);
 	emit("close");
 }
-
-function goToPage(page: number) {
-	// Re-entry guard during the in-flight refetch: apiPage drives useAdminMedia's
-	// reactive path, but useFetch's pending flag updates on the NEXT render — a
-	// rapid double-click on Next could otherwise advance two pages before the
-	// button disabled (the grid flashing "Loading" between). Same class as the
-	// admin media page's single-flight guards (survey finding).
-	if (pending.value || page < 0 || page >= totalPages.value) return;
-	currentPage.value = page;
-	// No manual refresh: apiPage is a reactive source of useAdminMedia's path,
-	// so useFetch re-fetches this page automatically.
-}
 </script>
 
 <template>
@@ -201,30 +190,17 @@ function goToPage(page: number) {
 					</div>
 				</div>
 
-				<div
-					v-if="totalPages > 1"
-					class="flex items-center justify-between p-3 border-t border-gray-200 dark:border-gray-700"
-				>
-					<button
-						type="button"
-						:disabled="pending || currentPage === 0"
-						class="px-3 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40"
-						@click="goToPage(currentPage - 1)"
-					>
-						{{ t("components.mediaPicker.prev") }}
-					</button>
-					<span class="text-xs text-gray-500 dark:text-gray-400"
-						>{{ currentPage + 1 }} / {{ totalPages }}</span
-					>
-					<button
-						type="button"
-						:disabled="pending || currentPage >= totalPages - 1"
-						class="px-3 py-1 text-xs rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-40"
-						@click="goToPage(currentPage + 1)"
-					>
-						{{ t("components.mediaPicker.next") }}
-					</button>
-				</div>
+				<AdminPagination
+					class="justify-between p-3 border-t border-gray-200 dark:border-gray-700"
+					compact
+					:current-page="currentPage + 1"
+					:total-pages="totalPages"
+					:disabled="pending"
+					:prev-label="t('components.mediaPicker.prev')"
+					:next-label="t('components.mediaPicker.next')"
+					:page-label="`${currentPage + 1} / ${totalPages}`"
+					@change="currentPage = $event - 1"
+				/>
 			</div>
 		</div>
 	</Teleport>
