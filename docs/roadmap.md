@@ -201,6 +201,9 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   增加零结果计数，`GET /api/admin/stats/searches` 直接改为 `{ top_terms, zero_result_terms }`
   结构（不保留旧列表兼容层）；新增 `GET /api/admin/stats/feedback` 汇总有用率与低评分文章，
   管理仪表盘展示零结果搜索词、读者反馈汇总与需关注文章。
+- **参考引用与复制 Markdown**：文章页自动提取正文中的唯一外部 HTTP(S) 链接，忽略相对/站内/
+  `mailto`/代码块/图片，按出现顺序渲染“参考与引用”区（显示域名并通过 `rel="noopener noreferrer nofollow"` 新标签打开）；分享栏在正文存在时提供“复制为 Markdown”，输出带标题的
+  `# title` + 原文 Markdown，复用剪贴板降级与无障碍状态播报；纯前端切片，不改后端/OpenAPI。
 
 ## 明确暂不做
 

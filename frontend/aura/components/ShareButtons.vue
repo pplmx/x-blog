@@ -79,6 +79,33 @@
 			</svg>
 		</button>
 
+		<!-- Copy article as Markdown -->
+		<button
+			v-if="markdownText"
+			type="button"
+			data-testid="copy-markdown"
+			@click="handleCopyMarkdown"
+			class="min-w-[44px] min-h-[44px] p-2 rounded-full bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+			:title="
+				mdCopied
+					? t('components.share.markdownCopied')
+					: mdCopyFailed
+						? t('components.share.markdownCopyFailed')
+						: t('components.share.copyMarkdown')
+			"
+			:aria-label="
+				mdCopied
+					? t('components.share.markdownCopied')
+					: mdCopyFailed
+						? t('components.share.markdownCopyFailed')
+						: t('components.share.copyMarkdown')
+			"
+		>
+			<Icon v-if="mdCopied" icon="lucide:check" class="w-5 h-5 text-green-600" />
+			<Icon v-else-if="mdCopyFailed" icon="lucide:x" class="w-5 h-5 text-red-500" />
+			<Icon v-else icon="lucide:file-code" class="w-5 h-5" />
+		</button>
+
 		<!-- Copy Link -->
 		<button
 			type="button"
@@ -106,15 +133,7 @@
 
 		<!-- Live region: screen-reader users hear the clipboard outcome (success
          and failure), not just a silent icon swap. -->
-		<span class="sr-only" role="status" aria-live="polite">
-			{{
-				copied
-					? t("components.share.linkCopied")
-					: copyFailed
-						? t("components.share.copyFailed")
-						: ""
-			}}
-		</span>
+		<span class="sr-only" role="status" aria-live="polite">{{ statusMessage }}</span>
 	</div>
 </template>
 
@@ -124,6 +143,8 @@ import { computed, onMounted, ref } from "vue";
 interface Props {
 	title: string;
 	url?: string;
+	/** Article Markdown body; when present, offer a "Copy as Markdown" action. */
+	markdown?: string;
 }
 
 const props = defineProps<Props>();
@@ -132,16 +153,40 @@ const { t } = useLang();
 
 const copied = ref(false);
 const copyFailed = ref(false);
+const mdCopied = ref(false);
+const mdCopyFailed = ref(false);
+const statusMessage = ref("");
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
+let mdCopyTimer: ReturnType<typeof setTimeout> | undefined;
+
 function flashCopy(ok: boolean) {
 	copied.value = ok;
 	copyFailed.value = !ok;
+	statusMessage.value = ok ? t("components.share.linkCopied") : t("components.share.copyFailed");
 	if (copyTimer) clearTimeout(copyTimer);
 	copyTimer = setTimeout(() => {
 		copied.value = false;
 		copyFailed.value = false;
 	}, 2000);
 }
+
+function flashMarkdownCopy(ok: boolean) {
+	mdCopied.value = ok;
+	mdCopyFailed.value = !ok;
+	statusMessage.value = ok
+		? t("components.share.markdownCopied")
+		: t("components.share.markdownCopyFailed");
+	if (mdCopyTimer) clearTimeout(mdCopyTimer);
+	mdCopyTimer = setTimeout(() => {
+		mdCopied.value = false;
+		mdCopyFailed.value = false;
+	}, 2000);
+}
+
+const markdownText = computed(() => {
+	const body = props.markdown?.trim();
+	return body ? `# ${props.title}\n\n${body}\n` : "";
+});
 
 const currentUrl = computed(
 	() => props.url || (typeof window === "undefined" ? "" : window.location.href),
@@ -226,20 +271,29 @@ function fallbackCopy(text: string): boolean {
 	}
 }
 
-async function handleCopyLink() {
-	let ok = false;
+async function copyText(text: string): Promise<boolean> {
 	try {
-		await navigator.clipboard.writeText(currentUrl.value);
-		ok = true;
+		await navigator.clipboard.writeText(text);
+		return true;
 	} catch {
 		// No clipboard permission (non-secure context / denied): fall back to a
 		// hidden textarea + execCommand; only if THAT fails do we surface the
 		// red-X failure — never fail silently either way.
-		ok = fallbackCopy(currentUrl.value);
+		return fallbackCopy(text);
 	}
-	flashCopy(ok);
 }
+
+async function handleCopyLink() {
+	flashCopy(await copyText(currentUrl.value));
+}
+
+async function handleCopyMarkdown() {
+	if (!markdownText.value) return;
+	flashMarkdownCopy(await copyText(markdownText.value));
+}
+
 onUnmounted(() => {
 	if (copyTimer) clearTimeout(copyTimer);
+	if (mdCopyTimer) clearTimeout(mdCopyTimer);
 });
 </script>

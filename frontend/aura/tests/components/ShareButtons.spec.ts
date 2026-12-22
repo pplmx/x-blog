@@ -15,12 +15,14 @@ import ShareButtons from "~~/components/ShareButtons.vue";
 function mountShareButtons({
 	title = "Test Post Title",
 	url = "https://example.com/test-post",
+	markdown,
 }: {
 	title?: string;
 	url?: string;
+	markdown?: string;
 } = {}) {
 	return mount(ShareButtons, {
-		props: { title, url },
+		props: { title, url, markdown },
 		global: {
 			stubs: {
 				Icon: {
@@ -127,6 +129,39 @@ describe("ShareButtons", () => {
 			await weiboButton.trigger("click");
 
 			expect(openSpy).toHaveBeenCalledWith(expect.any(String), "_blank", "width=550,height=450");
+		});
+	});
+
+	describe("Copy Markdown", () => {
+		it("stays hidden when no article Markdown is provided", () => {
+			const wrapper = mountShareButtons();
+			expect(wrapper.find('[data-testid="copy-markdown"]').exists()).toBe(false);
+			expect(
+				mountShareButtons({ markdown: "   " }).find('[data-testid="copy-markdown"]').exists(),
+			).toBe(false);
+		});
+
+		it("copies the titled Markdown body to the clipboard and announces success", async () => {
+			const wrapper = mountShareButtons({
+				title: "Hello World",
+				markdown: "Body **markdown**\n\n- item",
+			});
+			const button = wrapper.find('[data-testid="copy-markdown"]');
+			expect(button.attributes("aria-label")).toBe("复制为 Markdown");
+			await button.trigger("click");
+			await flushPromises();
+			expect(clipboardSpy).toHaveBeenCalledWith("# Hello World\n\nBody **markdown**\n\n- item\n");
+			expect(button.attributes("aria-label")).toBe("Markdown 已复制");
+			expect(wrapper.find('[role="status"]').text()).toContain("Markdown 已复制");
+		});
+
+		it("surfaces Markdown copy failure without throwing", async () => {
+			clipboardSpy.mockRejectedValueOnce(new Error("denied"));
+			const wrapper = mountShareButtons({ markdown: "Body" });
+			const button = wrapper.find('[data-testid="copy-markdown"]');
+			await expect(button.trigger("click")).resolves.not.toThrow();
+			expect(button.attributes("aria-label")).toBe("复制 Markdown 失败");
+			expect(wrapper.find('[role="status"]').text()).toContain("复制 Markdown 失败");
 		});
 	});
 

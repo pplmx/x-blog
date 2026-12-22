@@ -4,6 +4,8 @@ import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
+import PostReferences from "~~/components/PostReferences.vue";
+import ShareButtons from "~~/components/ShareButtons.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
@@ -33,6 +35,7 @@ import { useArticleHighlights } from "~~/composables/useArticleHighlights";
 import { usePostSeo } from "~~/composables/useSeo";
 import { extractToc } from "~~/composables/useToc";
 import { experimentEnabled } from "~~/utils/experiments";
+import { extractExternalReferences } from "~~/utils/references";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -125,6 +128,7 @@ watch(
 const toc = computed(() =>
 	post.value?.content ? extractToc(markdownToHtml(post.value.content)) : [],
 );
+const references = computed(() => extractExternalReferences(post.value?.content ?? ""));
 
 // Readers deciding whether an article is still current read the date as a
 // signal. Show the publish date always, and a separate "updated" stamp only
@@ -1407,7 +1411,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 				<!-- Share -->
 				<div class="mt-6">
-					<ShareButtons :title="post.title" />
+					<ShareButtons :title="post.title" :markdown="post.content" />
 				</div>
 
 				<!-- Reading controls: A-/A+ body scale (existing), line height,
@@ -1582,6 +1586,8 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						</li>
 					</ol>
 				</section>
+
+				<PostReferences v-if="references.length" :references="references" />
 
 				<PostFeedback
 					:key="post.id"

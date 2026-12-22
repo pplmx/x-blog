@@ -80,6 +80,9 @@
 			"increase": "Increase text size",
 			"decrease": "Decrease text size"
 		},
+		"references": {
+			"title": "References"
+		},
 		"feedback": {
 			"prompt": "Was this article helpful?",
 			"helpful": "Helpful",

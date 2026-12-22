@@ -114,6 +114,9 @@
 			"linkedin": "Share to LinkedIn",
 			"copyLink": "Copy link",
 			"linkCopied": "Link copied",
+			"copyMarkdown": "Copy as Markdown",
+			"markdownCopied": "Markdown copied",
+			"markdownCopyFailed": "Couldn't copy Markdown",
 			"copyFailed": "Couldn't copy link",
 			"native": "Share"
 		},

@@ -2563,6 +2563,38 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("References and Markdown sharing", () => {
+		it("renders deduplicated external references and skips internal links", async () => {
+			const wrapper = await mountPostPage({
+				post: {
+					...mockPost,
+					content:
+						"# Intro\n\nSee [MDN](https://developer.mozilla.org/en-US/docs/Web/API) and [again](https://developer.mozilla.org/en-US/docs/Web/API#section) and [internal](/posts/related-post-one).",
+				},
+			});
+			const section = wrapper.find('[data-testid="post-references"]');
+			expect(section.exists()).toBe(true);
+			expect(section.text()).toContain("参考与引用");
+			expect(section.text()).toContain("MDN");
+			expect(section.text()).toContain("developer.mozilla.org");
+			const links = wrapper.findAll('[data-testid="post-reference-link"]');
+			expect(links).toHaveLength(1);
+			expect(links[0].attributes("href")).toBe("https://developer.mozilla.org/en-US/docs/Web/API");
+			expect(links[0].attributes("rel")).toContain("noopener");
+		});
+
+		it("copies the article Markdown from the share controls", async () => {
+			const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+			const wrapper = await mountPostPage();
+			await wrapper.find('[data-testid="copy-markdown"]').trigger("click");
+			await flushPromises();
+			expect(writeText).toHaveBeenCalledWith(
+				"# Test Article Post\n\n# Introduction\n\nThis is the post content.\n",
+			);
+			writeText.mockRestore();
+		});
+	});
+
 	describe("Article feedback", () => {
 		it("shows helpfulness counts and records one vote", async () => {
 			localStorage.removeItem("xblog_post_feedback:test-article-post");

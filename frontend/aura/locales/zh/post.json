@@ -80,6 +80,9 @@
 			"increase": "增大字号",
 			"decrease": "减小字号"
 		},
+		"references": {
+			"title": "参考与引用"
+		},
 		"feedback": {
 			"prompt": "这篇文章对你有帮助吗？",
 			"helpful": "有帮助",
