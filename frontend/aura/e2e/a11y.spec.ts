@@ -9,7 +9,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { freshEmail, registerReader } from "./helpers";
+import { freshEmail, loginReaderViaUi, registerReader } from "./helpers";
 
 type Theme = "light" | "dark";
 type PageSpec = { name: string; path: string };
@@ -146,6 +146,14 @@ for (const theme of ["light", "dark"] as const) {
 		});
 	}
 }
+
+test("notification inbox has no serious/critical axe violations", async ({ page, request }) => {
+	const reader = await registerReader(request, freshEmail("a11y-notify"));
+	await loginReaderViaUi(page, reader.email);
+	for (const theme of ["light", "dark"] as const) {
+		await scan(page, { name: "notification inbox", path: "/notifications" }, theme);
+	}
+});
 
 test("public reading list share page has no serious/critical axe violations", async ({
 	page,

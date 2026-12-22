@@ -524,7 +524,7 @@ function kindIcon(kind: string): string {
 				v-if="unread > 0"
 				type="button"
 				:disabled="markingAll"
-				class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+				class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
 				@click="markAllRead"
 			>
 				<Icon
@@ -594,7 +594,7 @@ function kindIcon(kind: string): string {
 			</p>
 			<p
 				v-if="prefsLoading"
-				class="mt-4 flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+				class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400"
 			>
 				<Icon
 					icon="lucide:loader-2"
@@ -803,7 +803,7 @@ function kindIcon(kind: string): string {
 						<Icon :icon="kindIcon(item.kind)" class="w-5 h-5 mt-0.5 shrink-0 text-amber-500" />
 						<div class="min-w-0 flex-1">
 							<div class="flex items-center gap-2">
-								<span class="text-sm text-amber-600 dark:text-amber-400">{{
+								<span class="text-sm text-amber-800 dark:text-amber-300">{{
 									kindLabel(item)
 								}}</span>
 								<span
@@ -827,7 +827,7 @@ function kindIcon(kind: string): string {
 						type="button"
 						:disabled="markingIds.has(item.id)"
 						:aria-label="t('notifications.markRead')"
-						class="shrink-0 self-center p-4 text-xs font-medium whitespace-nowrap text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-r-xl disabled:opacity-60 disabled:cursor-not-allowed transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+						class="shrink-0 self-center p-4 text-xs font-medium whitespace-nowrap text-amber-800 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-r-xl disabled:opacity-60 disabled:cursor-not-allowed transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
 						@click.stop="markRead(item)"
 					>
 						<span v-if="markingIds.has(item.id)" class="inline-flex items-center gap-1">

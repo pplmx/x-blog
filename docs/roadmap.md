@@ -275,6 +275,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **分类/系列/作者 JSON Feed 补齐**：新增 `/rss/category/{name}.json`、`/rss/series/{slug}.json` 与
   `/rss/authors/{id}.json`，与现有 XML Feed 共享语言/全文参数、缓存失效、ETag/304 与 404/422 边界；
   分类、标签、系列、作者页补发 `application/feed+json` 自动发现链接，底层抽取共享 scoped feed 渲染辅助函数。
+- **通知中心无障碍**：新增登录读者通知中心 axe e2e（明暗主题），修复通知类型、标为已读、清除已读与偏好加载提示的浅色层级对比度。
 
 ## 明确暂不做
 
