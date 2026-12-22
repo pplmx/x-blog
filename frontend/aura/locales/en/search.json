@@ -82,6 +82,12 @@
 			"clearAll": "Clear filters",
 			"loadFailed": "Couldn't load filter options — check your connection."
 		},
+		"feed": {
+			"label": "Subscribe to this search",
+			"title": "Save the current query and filters as an RSS/JSON feed",
+			"rss": "RSS",
+			"json": "JSON Feed"
+		},
 		"tooShort": "Single-character Chinese search is too broad; enter at least two characters.",
 		"tooManyTerms": "Search supports at most 10 terms; remove some and try again."
 	}

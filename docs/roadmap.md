@@ -223,6 +223,10 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   管理端可对已审核评论“设为精选/取消精选”（未审核返回 409，驳回或读者/访客编辑自动清除精选）；
   公开评论列表精选优先排序并展示“精选”徽标（顶层与回复均支持）；备份快照/恢复同步该字段，
   不改变评论审核门槛与通知语义。
+- **搜索条件订阅源**：新增 `/rss/search.xml` 与 `/rss/search.json`，复用搜索 API 的
+  `q/category/tag/series/author_id/language/sort/date_from/date_to` 查询参数与校验规则，输出
+  最多 20 条的 RSS 2.0 / JSON Feed 1.1（支持 `full`、条件 GET/feed 缓存及镜像全部筛选的
+  `rel=self` URL）；搜索页在文章模式且查询合法时提供当前筛选条件的 RSS/JSON 订阅链接。
 
 ## 明确暂不做
 

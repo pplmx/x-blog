@@ -1691,4 +1691,53 @@ describe("Content-language filter", () => {
 		await flushPromises();
 		expect(suggestCalls.some((u) => u.includes("language=en"))).toBe(true);
 	});
+
+	it("renders RSS and JSON feed links encoding the active post-search filters", async () => {
+		const wrapper = await mountSearchPage({
+			routeQuery: {
+				q: "test query",
+				category: "Tech",
+				tag: "nuxt",
+				series: "series-one",
+				author_id: "3",
+				language: "en",
+				sort: "newest",
+				date_from: "2026-01-01",
+				date_to: "2026-01-31",
+			},
+		});
+		expect(wrapper.find('[data-testid="search-feeds"]').exists()).toBe(true);
+		const rss = wrapper.find('[data-testid="search-feed-rss"]');
+		const json = wrapper.find('[data-testid="search-feed-json"]');
+		expect(rss.attributes("target")).toBe("_blank");
+		expect(rss.attributes("rel")).toBe("noopener noreferrer");
+		const rssUrl = new URL(rss.attributes("href") ?? "", "https://example.com");
+		expect(rssUrl.pathname).toBe("/rss/search.xml");
+		expect(rssUrl.searchParams.get("q")).toBe("test query");
+		for (const [key, value] of Object.entries({
+			q: "test query",
+			category: "Tech",
+			tag: "nuxt",
+			series: "series-one",
+			author_id: "3",
+			language: "en",
+			sort: "newest",
+			date_from: "2026-01-01",
+			date_to: "2026-01-31",
+		})) {
+			expect(rssUrl.searchParams.get(key)).toBe(value);
+		}
+		const jsonUrl = new URL(json.attributes("href") ?? "", "https://example.com");
+		expect(jsonUrl.pathname).toBe("/rss/search.json");
+		expect(jsonUrl.searchParams.get("q")).toBe("test query");
+	});
+
+	it("hides feed links outside posts mode or for rejected queries", async () => {
+		const comments = await mountSearchPage({
+			routeQuery: { q: "test query", type: "comments" },
+		});
+		expect(comments.find('[data-testid="search-feeds"]').exists()).toBe(false);
+		const short = await mountSearchPage({ routeQuery: { q: "猫" } });
+		expect(short.find('[data-testid="search-feeds"]').exists()).toBe(false);
+	});
 });

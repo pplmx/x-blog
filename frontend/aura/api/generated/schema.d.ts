@@ -6411,6 +6411,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/search.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Search Json Feed
+         * @description JSON Feed 1.1 subscription feed for the current search query and filters.
+         */
+        get: operations["get_search_json_feed_rss_search_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rss/search.xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Search Rss Feed
+         * @description RSS 2.0 subscription feed for the current search query and filters.
+         */
+        get: operations["get_search_rss_feed_rss_search_xml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/series/{slug}.xml": {
         parameters: {
             query?: never;
@@ -23620,6 +23660,104 @@ export interface operations {
                 tag_id?: number | null;
                 /** @description Filter posts by content language */
                 lang?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_search_json_feed_rss_search_json_get: {
+        parameters: {
+            query: {
+                /** @description search query */
+                q: string;
+                /** @description narrow to a category by name */
+                category?: string | null;
+                /** @description narrow to a tag by name */
+                tag?: string | null;
+                /** @description narrow to a series by slug */
+                series?: string | null;
+                /** @description narrow to an author id */
+                author_id?: number | null;
+                /** @description effective publish time >= (ISO date or datetime) */
+                date_from?: string | null;
+                /** @description effective publish time <= (ISO date or datetime; bare date includes the whole day) */
+                date_to?: string | null;
+                /** @description relevance | newest | oldest | views */
+                sort?: string;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
+                full?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_search_rss_feed_rss_search_xml_get: {
+        parameters: {
+            query: {
+                /** @description search query */
+                q: string;
+                /** @description narrow to a category by name */
+                category?: string | null;
+                /** @description narrow to a tag by name */
+                tag?: string | null;
+                /** @description narrow to a series by slug */
+                series?: string | null;
+                /** @description narrow to an author id */
+                author_id?: number | null;
+                /** @description effective publish time >= (ISO date or datetime) */
+                date_from?: string | null;
+                /** @description effective publish time <= (ISO date or datetime; bare date includes the whole day) */
+                date_to?: string | null;
+                /** @description relevance | newest | oldest | views */
+                sort?: string;
+                /** @description narrow to one content language */
+                language?: ("zh" | "en") | null;
+                full?: boolean;
             };
             header?: never;
             path?: never;

@@ -32597,6 +32597,414 @@
         ]
       }
     },
+    "/rss/search.json": {
+      "get": {
+        "description": "JSON Feed 1.1 subscription feed for the current search query and filters.",
+        "operationId": "get_search_json_feed_rss_search_json_get",
+        "parameters": [
+          {
+            "description": "search query",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "search query",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "narrow to a category by name",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a category by name",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "narrow to a tag by name",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a tag by name",
+              "title": "Tag"
+            }
+          },
+          {
+            "description": "narrow to a series by slug",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a series by slug",
+              "title": "Series"
+            }
+          },
+          {
+            "description": "narrow to an author id",
+            "in": "query",
+            "name": "author_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to an author id",
+              "title": "Author Id"
+            }
+          },
+          {
+            "description": "effective publish time >= (ISO date or datetime)",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "effective publish time >= (ISO date or datetime)",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "effective publish time <= (ISO date or datetime; bare date includes the whole day)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "effective publish time <= (ISO date or datetime; bare date includes the whole day)",
+              "title": "Date To"
+            }
+          },
+          {
+            "description": "relevance | newest | oldest | views",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "relevance",
+              "description": "relevance | newest | oldest | views",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Search Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/search.xml": {
+      "get": {
+        "description": "RSS 2.0 subscription feed for the current search query and filters.",
+        "operationId": "get_search_rss_feed_rss_search_xml_get",
+        "parameters": [
+          {
+            "description": "search query",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "search query",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "narrow to a category by name",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a category by name",
+              "title": "Category"
+            }
+          },
+          {
+            "description": "narrow to a tag by name",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a tag by name",
+              "title": "Tag"
+            }
+          },
+          {
+            "description": "narrow to a series by slug",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to a series by slug",
+              "title": "Series"
+            }
+          },
+          {
+            "description": "narrow to an author id",
+            "in": "query",
+            "name": "author_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to an author id",
+              "title": "Author Id"
+            }
+          },
+          {
+            "description": "effective publish time >= (ISO date or datetime)",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "effective publish time >= (ISO date or datetime)",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "effective publish time <= (ISO date or datetime; bare date includes the whole day)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "effective publish time <= (ISO date or datetime; bare date includes the whole day)",
+              "title": "Date To"
+            }
+          },
+          {
+            "description": "relevance | newest | oldest | views",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "relevance",
+              "description": "relevance | newest | oldest | views",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "narrow to one content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "narrow to one content language",
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Search Rss Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/series/{slug}.xml": {
       "get": {
         "description": "RSS 2.0 feed scoped to a series (by its slug).\n\nUnknown slug -> 404. Cached under a scoped key.",

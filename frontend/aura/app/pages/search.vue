@@ -629,6 +629,31 @@ function handleSearchInput() {
  * Jump straight to a remembered term from the bare landing. Promotes it to the
  * front of the list first, so the chip row reflects the new click order.
  */
+// Subscription links encode the exact current post-search query and filters,
+// so a reader can save the search as an RSS/JSON feed in their feed reader.
+const canSubscribeSearch = computed(
+	() =>
+		mode.value === "posts" &&
+		Boolean(query.value) &&
+		!queryTooShort.value &&
+		!queryTooManyTerms.value,
+);
+
+function searchFeedHref(format: "rss" | "json"): string {
+	const params = new URLSearchParams();
+	params.set("q", query.value);
+	if (filterCategory.value) params.set("category", filterCategory.value);
+	if (filterTag.value) params.set("tag", filterTag.value);
+	if (filterSeries.value) params.set("series", filterSeries.value);
+	if (filterAuthorId.value !== undefined) params.set("author_id", String(filterAuthorId.value));
+	if (filterLanguage.value) params.set("language", filterLanguage.value);
+	if (filterSort.value !== "relevance") params.set("sort", filterSort.value);
+	if (filterDateFrom.value) params.set("date_from", filterDateFrom.value);
+	if (filterDateTo.value) params.set("date_to", filterDateTo.value);
+	const extension = format === "rss" ? "xml" : "json";
+	return `/rss/search.${extension}?${params.toString()}`;
+}
+
 function searchRecentTerm(term: string) {
 	rememberSearch(term);
 	navigateTo({ query: { q: term } });
@@ -875,6 +900,36 @@ function goToPage(pg: number | string) {
 						)
 					}}
 				</p>
+				<div
+					v-if="canSubscribeSearch"
+					data-testid="search-feeds"
+					class="mt-3 flex flex-wrap items-center gap-2 text-xs"
+				>
+					<span class="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400">
+						<Icon icon="lucide:rss" class="w-3.5 h-3.5" />
+						{{ t("search.feed.label") }}
+					</span>
+					<a
+						data-testid="search-feed-rss"
+						:href="searchFeedHref('rss')"
+						target="_blank"
+						rel="noopener noreferrer"
+						:title="t('search.feed.title')"
+						class="inline-flex items-center rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 font-medium text-gray-600 dark:text-gray-300 hover:border-blue-500 hover:text-blue-600 dark:hover:border-blue-400 dark:hover:text-blue-400 transition-colors"
+					>
+						{{ t("search.feed.rss") }}
+					</a>
+					<a
+						data-testid="search-feed-json"
+						:href="searchFeedHref('json')"
+						target="_blank"
+						rel="noopener noreferrer"
+						:title="t('search.feed.title')"
+						class="inline-flex items-center rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 font-medium text-gray-600 dark:text-gray-300 hover:border-blue-500 hover:text-blue-600 dark:hover:border-blue-400 dark:hover:text-blue-400 transition-colors"
+					>
+						{{ t("search.feed.json") }}
+					</a>
+				</div>
 			</div>
 
 			<!-- Filters: category/tag/date-range narrowing + sort. Values

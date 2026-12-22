@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Annotated
-from urllib.parse import quote
+from typing import Annotated, Any
+from urllib.parse import quote, urlencode
 from xml.sax.saxutils import escape as _sax_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -16,9 +16,11 @@ from app import auth, models
 from app.core.conditional import PUBLIC_CACHE_CONTROL, conditional_response
 from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
+from app.core.dates import inclusive_end_of_day, parse_bound
 from app.infra import shared_cache
-from app.schemas import IdInt
+from app.schemas import IdInt, NonNulStr
 from app.services import rss as rss_service
+from app.services import search as search_service
 from app.services.content_html import render_content_html
 
 # RSS router with /rss prefix
@@ -498,6 +500,185 @@ async def get_comments_atom_feed(
         )
 
     return await _serve_cached_feed(key, "application/atom+xml", request, build)
+
+
+SEARCH_FEED_MAX_QUERY_LENGTH = 200
+SEARCH_FEED_MAX_TERMS = 10
+SEARCH_FEED_SORTS = ("relevance", "newest", "oldest", "views")
+
+
+async def _search_feed_params(
+    q: Annotated[
+        NonNulStr,
+        Query(min_length=1, max_length=SEARCH_FEED_MAX_QUERY_LENGTH, description="search query"),
+    ],
+    category: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a category by name")] = None,
+    tag: Annotated[NonNulStr | None, Query(max_length=50, description="narrow to a tag by name")] = None,
+    series: Annotated[NonNulStr | None, Query(max_length=200, description="narrow to a series by slug")] = None,
+    author_id: Annotated[IdInt | None, Query(description="narrow to an author id")] = None,
+    date_from: Annotated[
+        str | None,
+        Query(
+            max_length=40,
+            description="effective publish time >= (ISO date or datetime)",
+        ),
+    ] = None,
+    date_to: Annotated[
+        str | None,
+        Query(
+            max_length=40,
+            description="effective publish time <= (ISO date or datetime; bare date includes the whole day)",
+        ),
+    ] = None,
+    sort: Annotated[str, Query(description="relevance | newest | oldest | views")] = "relevance",
+    language: Annotated[ContentLanguage | None, Query(description="narrow to one content language")] = None,
+    full: bool = True,
+) -> dict[str, Any]:
+    """Validate and normalize the shared query params for search feeds."""
+    q_clean = q.strip()
+    if not q_clean:
+        raise HTTPException(status_code=422, detail="q must be a non-blank search term")
+    if len(q_clean.split()) > SEARCH_FEED_MAX_TERMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"q must contain at most {SEARCH_FEED_MAX_TERMS} terms",
+        )
+    if len(q_clean) == 1 and search_service._has_cjk(q_clean):
+        raise HTTPException(status_code=422, detail="CJK search needs at least two characters")
+    if sort not in SEARCH_FEED_SORTS:
+        raise HTTPException(status_code=422, detail=f"sort must be one of {list(SEARCH_FEED_SORTS)}")
+    return {
+        "q": q_clean,
+        "category": category,
+        "tag": tag,
+        "series": series,
+        "author_id": author_id,
+        "date_from": parse_bound(date_from),
+        "date_to": parse_bound(inclusive_end_of_day(date_to) if date_to else None),
+        "date_from_raw": date_from,
+        "date_to_raw": date_to,
+        "sort": sort,
+        "language": language,
+        "full": full,
+    }
+
+
+def _search_feed_self_url(site_url: str, kind: str, params: dict[str, Any]) -> str:
+    """Mirror every active search filter in the feed's rel=self URL."""
+    query: list[tuple[str, str]] = [("q", str(params["q"]))]
+    for key in ("category", "tag", "series", "language"):
+        value = params.get(key)
+        if value:
+            query.append((key, str(value)))
+    if params.get("author_id") is not None:
+        query.append(("author_id", str(params["author_id"])))
+    for raw_key, query_key in (("date_from_raw", "date_from"), ("date_to_raw", "date_to")):
+        value = params.get(raw_key)
+        if value:
+            query.append((query_key, str(value)))
+    if params.get("sort") and params["sort"] != "relevance":
+        query.append(("sort", str(params["sort"])))
+    if not params.get("full", True):
+        query.append(("full", "false"))
+    extension = "xml" if kind == "rss" else "json"
+    return f"{site_url}/rss/search.{extension}?{urlencode(query, quote_via=quote)}"
+
+
+async def _serve_search_feed(
+    kind: str,
+    request: Request,
+    db: AsyncSession,
+    params: dict[str, Any],
+) -> Response:
+    await search_service.maybe_notify_due_scheduled_posts(db)
+    key = (
+        "rss-search",
+        kind,
+        params["q"],
+        params["category"],
+        params["tag"],
+        params["series"],
+        params["author_id"],
+        params["date_from"],
+        params["date_to"],
+        params["sort"],
+        params["language"],
+        params["full"],
+    )
+    media_type = "application/rss+xml" if kind == "rss" else "application/feed+json"
+
+    async def build() -> str:
+        posts, _ = await search_service.search_posts(
+            db,
+            params["q"],
+            page=1,
+            limit=20,
+            category=params["category"],
+            tag=params["tag"],
+            series=params["series"],
+            date_from=params["date_from"],
+            date_to=params["date_to"],
+            sort=params["sort"],
+            language=params["language"],
+            author_id=params["author_id"],
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        scope_parts = []
+        for key_name in ("category", "tag", "series", "language"):
+            value = params.get(key_name)
+            if value:
+                scope_parts.append(f"{key_name}: {value}")
+        if params.get("author_id") is not None:
+            scope_parts.append(f"author_id: {params['author_id']}")
+        if params.get("date_from_raw"):
+            scope_parts.append(f"from: {params['date_from_raw']}")
+        if params.get("date_to_raw"):
+            scope_parts.append(f"to: {params['date_to_raw']}")
+        scope = f" · {' · '.join(scope_parts)}" if scope_parts else ""
+        title = f'Search "{params["q"]}" — {site_title}'
+        description = f"{site_description} · search: {params['q']}{scope}"
+        self_url = _search_feed_self_url(site_url, kind, params)
+        if kind == "rss":
+            return generate_rss_feed(
+                posts,
+                site_url,
+                title,
+                description,
+                full_content=params["full"],
+                self_url=self_url,
+                language=params["language"],
+            )
+        return generate_json_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=params["full"],
+            self_url=self_url,
+            language=params["language"],
+        )
+
+    return await _serve_cached_feed(key, media_type, request, build)
+
+
+@rss_router.get("/search.xml")
+async def get_search_rss_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    params: Annotated[dict[str, Any], Depends(_search_feed_params)],
+) -> Response:
+    """RSS 2.0 subscription feed for the current search query and filters."""
+    return await _serve_search_feed("rss", request, db, params)
+
+
+@rss_router.get("/search.json")
+async def get_search_json_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    params: Annotated[dict[str, Any], Depends(_search_feed_params)],
+) -> Response:
+    """JSON Feed 1.1 subscription feed for the current search query and filters."""
+    return await _serve_search_feed("json", request, db, params)
 
 
 @rss_router.get("/feed.xml")
