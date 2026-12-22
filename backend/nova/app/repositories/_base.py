@@ -1,6 +1,4 @@
-"""Shared cross-domain helpers and constants moved verbatim from ``app/crud.py``
-so repository domain modules import them from here instead of duplicating them
-(Phase 1 of the crud.py cleanup)."""
+"""Shared cross-domain helpers and constants for repository domain modules."""
 
 from __future__ import annotations
 
@@ -233,8 +231,8 @@ def escape_like_pattern(query: str) -> str:
 async def _bump_post_likes(db: AsyncSession, post_id: int, delta: int) -> None:
     """Atomic UPDATE of a post's like counter WITHOUT committing.
 
-    Shared by increment_likes/decrement_likes (standalone commits) and the
-    reader like-row paths (merged into the row's own transaction so a
+    Shared by increment_likes (standalone commits) and the reader like-row
+    paths (merged into the row's own transaction so a
     crash between the two can never leave a durable like row with a counter
     that was never bumped — the same atomicity fix comments got).
     """

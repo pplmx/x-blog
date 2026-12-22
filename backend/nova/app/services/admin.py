@@ -548,8 +548,8 @@ async def batch_approve_comments(db: AsyncSession, ids: list[int], approved: boo
     for c in changed:
         c.is_approved = approved
         # Stamp reviewed_at on both outcomes so rejected comments leave the
-        # moderation pending queue (get_pending_comments filters is_approved
-        # AND reviewed_at is NULL) instead of lingering "pending" forever.
+        # moderation pending queue (the admin comments query filters is_approved
+        # AND reviewed_at IS NULL) instead of lingering "pending" forever.
         # Mirrors approve_comment's naive-UTC stamp (keeps these writes consistent with the naive column).
         c.reviewed_at = utc_now_naive()
     if changed:

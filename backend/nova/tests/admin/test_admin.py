@@ -1711,7 +1711,7 @@ class TestAdminBatchApprove:
         row = await db_session.get(models.Comment, c.id)
         assert row.is_approved is False
         # A rejected comment must leave the moderation pending queue: reviewed_at
-        # is stamped so get_pending_comments (is_approved AND reviewed_at NULL)
+        # is stamped so the admin comments query (is_approved AND reviewed_at NULL)
         # no longer returns it, and the author's history shows "rejected" not
         # "pending" (previously batch-reject was a silent no-op).
         assert row.reviewed_at is not None

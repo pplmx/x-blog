@@ -393,7 +393,7 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
 
     # Per-kind opt-out: drop push subscriptions whose reader
     # turned 'new_post' off — same reader-level intent as the inbox gating in
-    # crud.record_new_post_notifications, so an opted-out reader gets neither the
+    # record_new_post_notifications, so an opted-out reader gets neither the
     # durable row nor the browser push. Anonymous subscriptions (reader_id NULL)
     # are unaffected.
     if by_endpoint:

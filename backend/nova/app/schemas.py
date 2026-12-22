@@ -139,7 +139,7 @@ def _strip_blank(value: str) -> str:
 def _normalize_naive_utc(value: datetime | None) -> datetime | None:
     """Coerce an aware datetime to the naive-UTC domain.
 
-    Timestamps are stored/serialized as naive UTC (see crud.utc_now_naive).
+    Timestamps are stored/serialized as naive UTC (see app.core.dates.utc_now_naive).
     A caller can still send a zone-marked ISO (e.g. a date-picker's
     `toISOString()`); treat it as the same instant the author meant: convert
     to UTC and drop the tz so downstream ``publish_at`` comparisons against
@@ -601,7 +601,7 @@ class PostUpdate(BaseModel):
     series_order: int | None = Field(default=None, ge=0)
     cover_image: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
     # Cap the replacement list at the same width as PostCreate.tags (deep-dive);
-    # unknown ids are still validated in crud.update_post.
+    # unknown ids are still validated in the post update write path.
     tag_ids: list[int] | None = Field(default=None, max_length=50)
 
     @field_validator("cover_image")
@@ -634,7 +634,7 @@ def _coalesce_null_false(value: object) -> object:
     """Map a stray NULL to False for a read-side `pinned` field.
 
     Same raw-import NULL-parity discipline as ``_coalesce_null_zero`` (and the
-    ORDER BY COALESCE in crud.get_posts/get_adjacent_posts/admin list).
+    ORDER BY COALESCE in get_posts/get_adjacent_posts/admin list).
     Post.pinned is nullable with only a Python-side default, so a
     NULL-pinned row must read back as ``false``, never a validation 500.
     (``likes`` is numeric — though also nullable — and is handled by
@@ -1185,7 +1185,7 @@ class TrendingPost(PostList):
 
     PostList plus the sum of views within the trending window (default: last 7
     days) from ``post_views_daily``, so the home page can say 'N reads this
-    week' instead of the all-time counter. crud.get_trending_posts attaches it
+    week' instead of the all-time counter. get_trending_posts attaches it
     as a transient attribute on the ORM instance; it is required (no default)
     so serializing a plain Post as a TrendingPost fails loudly rather than
     emitting a wrong '0 reads this week'.

@@ -489,26 +489,6 @@ async def increment_likes(db: AsyncSession, post_id: int) -> models.Post | None:
     return post
 
 
-async def decrement_likes(db: AsyncSession, post_id: int) -> models.Post | None:
-    """Decrement the like count for a post using atomic SQL update, floored at 0.
-
-    The counter is a rough popularity badge (incrementable by guests too, so it
-    is never an exact reader count); unlike must not tear it below zero. Same
-    cache invalidation as increment_likes (the count is embedded in list
-    payloads). Used by the reader unlike path when a durable like
-    row is actually removed.
-    """
-    await _bump_post_likes(db, post_id, -1)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-    clear_counter_caches()
-    post = await _reload_post_eager(db, post_id)
-    return post
-
-
 async def get_popular_posts(db: AsyncSession, limit: int = 5) -> list[models.Post]:
     """Get the most popular posts by view count."""
     now = utc_now_naive()

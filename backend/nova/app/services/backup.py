@@ -1543,9 +1543,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     # The whole import must COMMIT: get_db closes the session without committing
     # (a bare db.close() rolls back the pending transaction), so flush-only work
     # here silently persisted nothing in production even though the endpoint
-    # returned 200 with created/updated counts. Every other write path
-    # in crud.py commits explicitly for exactly this reason. A mid-import
-    # exception rolls back so no half-imported state survives.
+    # returned 200 with created/updated counts. Every other write path commits
+    # explicitly for exactly this reason. A mid-import exception rolls back so
+    # no half-imported state survives.
     restored_post_ids: set[int] = set()
     restore_changes: list[tuple[models.Post, post_lifecycle.PostState]] = []
     announce_candidates: list[models.Post] = []

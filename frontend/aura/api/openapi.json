@@ -12524,7 +12524,7 @@
         "type": "object"
       },
       "TrendingPost": {
-        "description": "A public top-post by in-window views.\n\nPostList plus the sum of views within the trending window (default: last 7\ndays) from ``post_views_daily``, so the home page can say 'N reads this\nweek' instead of the all-time counter. crud.get_trending_posts attaches it\nas a transient attribute on the ORM instance; it is required (no default)\nso serializing a plain Post as a TrendingPost fails loudly rather than\nemitting a wrong '0 reads this week'.",
+        "description": "A public top-post by in-window views.\n\nPostList plus the sum of views within the trending window (default: last 7\ndays) from ``post_views_daily``, so the home page can say 'N reads this\nweek' instead of the all-time counter. get_trending_posts attaches it\nas a transient attribute on the ORM instance; it is required (no default)\nso serializing a plain Post as a TrendingPost fails loudly rather than\nemitting a wrong '0 reads this week'.",
         "properties": {
           "author": {
             "anyOf": [

@@ -86,20 +86,6 @@ async def list_reader_series_follows(db: AsyncSession, reader_id: int) -> list[m
     return rows
 
 
-async def list_series_follow_reader_ids(db: AsyncSession, series_id: int) -> list[int]:
-    """Reader ids following a series with notifications on (for 'new part' push dispatch)."""
-    return [
-        reader_id
-        for (reader_id,) in (
-            await db.execute(
-                select(models.SeriesFollow.reader_id).where(
-                    models.SeriesFollow.series_id == series_id, models.SeriesFollow.notify.is_(True)
-                )
-            )
-        ).all()
-    ]
-
-
 async def get_category_follow(db: AsyncSession, reader_id: int, category_id: int) -> models.CategoryFollow | None:
     """Return the reader's follow for a category, or None."""
     return (
@@ -168,21 +154,6 @@ async def list_reader_category_follows(db: AsyncSession, reader_id: int) -> list
         ).scalars()
     )
     return rows
-
-
-async def list_category_follow_reader_ids(db: AsyncSession, category_id: int) -> list[int]:
-    """Reader ids following a category with notifications on (for new-post dispatch)."""
-    return [
-        reader_id
-        for (reader_id,) in (
-            await db.execute(
-                select(models.CategoryFollow.reader_id).where(
-                    models.CategoryFollow.category_id == category_id,
-                    models.CategoryFollow.notify.is_(True),
-                )
-            )
-        ).all()
-    ]
 
 
 async def get_author_follow(db: AsyncSession, reader_id: int, author_id: int) -> models.AuthorFollow | None:

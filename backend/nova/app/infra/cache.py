@@ -28,7 +28,7 @@ logger = get_logger(__name__)
 # Explicit 3-arg generic (key, value, size) so ``ty`` types cache reads and
 # writes; cachetools cannot infer KT/VT from its constructor arguments.
 # Category/Tag lists cached as plain dicts (not ORM objects) so they survive
-# across per-request Sessions; see get_categories/get_tags in crud.py.
+# across per-request Sessions; see repositories/categories.py and tags.py.
 categories_cache: TTLCache[str, list[dict], float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=20,
     ttl=1800,  # 30 minutes for categories

@@ -36,7 +36,6 @@ __all__ = [
     "ensure_language_available",
     "ensure_language_change_available",
     "is_valid_translation_group_key",
-    "link_existing_page_translation",
     "link_page_translation_by_reference",
     "new_translation_group_key",
     "prepare_translation_for_new_page",
@@ -83,15 +82,6 @@ async def prepare_translation_for_new_page(
     the new page joins the same group in the caller's transaction.
     """
     return await groups.prepare_translation_for_new_member(db, models.Page, "page", source, language)
-
-
-async def link_existing_page_translation(
-    db: AsyncSession,
-    source: models.Page,
-    target: models.Page,
-) -> str:
-    """Pair two existing pages as translations and commit the change."""
-    return await groups.link_existing_translation(db, models.Page, "page", "pages", source, target)
 
 
 async def link_page_translation_by_reference(

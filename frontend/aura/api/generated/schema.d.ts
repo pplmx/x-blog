@@ -11713,7 +11713,7 @@ export interface components {
          *
          *     PostList plus the sum of views within the trending window (default: last 7
          *     days) from ``post_views_daily``, so the home page can say 'N reads this
-         *     week' instead of the all-time counter. crud.get_trending_posts attaches it
+         *     week' instead of the all-time counter. get_trending_posts attaches it
          *     as a transient attribute on the ORM instance; it is required (no default)
          *     so serializing a plain Post as a TrendingPost fails loudly rather than
          *     emitting a wrong '0 reads this week'.

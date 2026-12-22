@@ -151,12 +151,6 @@ async def reorder_series_episodes(db: AsyncSession, series: models.Series, post_
     return posts
 
 
-async def series_post_count(db: AsyncSession, series_id: int) -> int:
-    """Total posts linked to a series (any status), for the admin episode view."""
-    stmt = select(models.Post).where(models.Post.series_id == series_id)
-    return (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0
-
-
 async def create_series(db: AsyncSession, data: schemas.SeriesCreate) -> models.Series:
     """Create a series. Raises ValueError on a duplicate slug."""
     db_series = models.Series(

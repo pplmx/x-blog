@@ -106,8 +106,8 @@ class Post(Base):
     # series migration is entirely additive per and SQLite's alembic
     # dialect can't add an FK column to an existing table without batch-mode
     # table recreation. Referential integrity is enforced at the ORM layer
-    # (crud validates series on create/update and unlinks posts on series
-    # delete), so the join below is declared explicitly instead.
+    # (the service layer validates series on create/update and unlinks posts on
+    # series delete), so the join below is declared explicitly instead.
     series_id: Mapped[int | None] = mapped_column(Integer, index=True)
     series_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
     # Author attribution: the admin user who wrote the post.
@@ -995,7 +995,7 @@ class ReaderNotificationPref(Base):
     # digest) — the idempotency/window marker the job uses so a reader is not
     # re-mailed for a window that already went out.
     digest_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # Set only on PATCH (naive UTC, utc_now_naive in crud) — no model default, so
+    # Set only on PATCH (naive UTC, utc_now_naive) — no model default, so
     # a GET-materialized row left untouched has NULL (never modified) and no
     # aware-vs-naive mix in one column.
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -1041,8 +1041,8 @@ class AuthorFollow(Base):
     subscribe to JUST that writer — category/series follows are topic-shaped,
     so there was no way to follow the person. Mirrors CategoryFollow: one row
     per reader↔author pair, ``notify`` decouples tracking
-    from push fan-out, and the durable new-post fan-out (crud
-    record_new_post_notifications) + the Web Push fan-out (webpush
+    from push fan-out, and the durable new-post fan-out
+    (notifications.record_new_post_notifications) + the Web Push fan-out (webpush
     dispatch_new_post) both reach writer followers. Only a pen-named author is
     followable (the public surface is no-oracle; a username-only admin has no
     public identity to follow). ``author_id`` is a plain integer with no

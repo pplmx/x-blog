@@ -422,24 +422,6 @@ async def update_reader_comment(
     return comment, was_public
 
 
-async def get_pending_comments(db: AsyncSession) -> list[models.Comment]:
-    """Get all pending (unapproved) comments."""
-    return list(
-        (
-            await db.execute(
-                select(models.Comment)
-                .where(models.Comment.is_approved == False)  # noqa: E712
-                .order_by(models.Comment.created_at.desc())
-            )
-        ).scalars()
-    )
-
-
-async def get_all_comments(db: AsyncSession) -> list[models.Comment]:
-    """Get all comments for admin review."""
-    return list((await db.execute(select(models.Comment).order_by(models.Comment.created_at.desc()))).scalars())
-
-
 async def bulk_delete_comments(db: AsyncSession, ids: list[int]) -> int:
     """Delete many comments at once, keeping the thread consistent.
 
@@ -838,9 +820,9 @@ async def search_comments(
     """
     now = utc_now_naive()
     if not query.strip():
-        # Defense-in-depth: the router rejects blank q with 422, but this crud
-        # call must never degrade into an ILIKE '% %' that matches every public
-        # comment if a future caller forgets the boundary check.
+        # Defense-in-depth: the router rejects blank q with 422, but this
+        # repository call must never degrade into an ILIKE '% %' that matches
+        # every public comment if a future caller forgets the boundary check.
         return [], 0
     # Whitespace-separated terms; run-on whitespace yields no empty terms.
     terms = [t for t in query.split() if t]
