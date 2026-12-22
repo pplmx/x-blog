@@ -9,7 +9,6 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 from app.infra.cache import (
@@ -17,6 +16,8 @@ from app.infra.cache import (
 )
 
 from ._base import (
+    POST_EAGER_CATEGORY_TAGS,
+    POST_EAGER_WITH_AUTHOR,
     _bump_post_likes,
     _commit_reader_upsert,
     _populate_post_metrics,
@@ -197,12 +198,9 @@ async def list_reader_post_likes(
             )
         )
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
-    query = query.options(
-        joinedload(models.Post.category),
-        joinedload(models.Post.tags),
-        joinedload(models.Post.series),
-        joinedload(models.Post.author),
-    ).order_by(models.ReaderPostLike.created_at.desc(), models.Post.id.desc())
+    query = query.options(*POST_EAGER_WITH_AUTHOR).order_by(
+        models.ReaderPostLike.created_at.desc(), models.Post.id.desc()
+    )
     if limit is not None:
         query = query.offset((page - 1) * limit).limit(limit)
     rows = list((await db.execute(query)).unique().scalars())
@@ -264,12 +262,9 @@ async def list_reader_public_bookmarks(
         )
     )
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
-    query = query.options(
-        joinedload(models.Post.category),
-        joinedload(models.Post.tags),
-        joinedload(models.Post.series),
-        joinedload(models.Post.author),
-    ).order_by(models.ReaderBookmark.created_at.desc(), models.Post.id.desc())
+    query = query.options(*POST_EAGER_WITH_AUTHOR).order_by(
+        models.ReaderBookmark.created_at.desc(), models.Post.id.desc()
+    )
     if limit is not None:
         query = query.offset((page - 1) * limit).limit(limit)
     rows = list((await db.execute(query)).unique().scalars())
@@ -316,7 +311,7 @@ async def list_reader_bookmarks(
     if done is not None:
         query = query.where(models.ReaderBookmark.done.is_(done))
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
-    query = query.options(joinedload(models.Post.category), joinedload(models.Post.tags)).order_by(
+    query = query.options(*POST_EAGER_CATEGORY_TAGS).order_by(
         models.ReaderBookmark.created_at.desc(), models.Post.id.desc()
     )
     if limit is not None:

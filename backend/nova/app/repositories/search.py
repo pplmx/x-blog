@@ -13,14 +13,13 @@ from sqlalchemy import and_, exists, func, or_, select, text, true, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.content.search_index import RouteDecision, decide_term_route, is_routeable_term
 from app.core.config import ContentLanguage, settings
 from app.infra.observability import record_search_route
 
-from ._base import _effective_publish_col, escape_like_pattern, utc_now_naive
+from ._base import POST_EAGER_WITH_AUTHOR, _effective_publish_col, escape_like_pattern, utc_now_naive
 
 # Keep this logger independent of the request logger's WARNING floor: route
 # decisions are intentionally INFO-level operational events.
@@ -297,12 +296,7 @@ async def search_posts(
             .where(*filters)
             .where(ts_vector.op("@@")(ts_query))
             .order_by(*_sort_order(ts_vector, ts_query))
-            .options(
-                joinedload(models.Post.category),
-                joinedload(models.Post.tags),
-                joinedload(models.Post.series),
-                joinedload(models.Post.author),
-            )
+            .options(*POST_EAGER_WITH_AUTHOR)
             .offset(offset)
             .limit(limit)
         )
@@ -339,12 +333,7 @@ async def search_posts(
             .where(scheduled_filter)
             .where(*filters)
             .order_by(*_sort_order())
-            .options(
-                joinedload(models.Post.category),
-                joinedload(models.Post.tags),
-                joinedload(models.Post.series),
-                joinedload(models.Post.author),
-            )
+            .options(*POST_EAGER_WITH_AUTHOR)
             .offset(offset)
             .limit(limit)
         )

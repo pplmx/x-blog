@@ -9,7 +9,6 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
@@ -29,6 +28,7 @@ from app.infra.limiter import (
 )
 from app.media.image_metadata import image_metadata_for_content
 from app.media.image_validation import MAX_SIZE
+from app.repositories._base import POST_EAGER_WITH_SERIES
 from app.routers._markdown_upload import read_markdown_upload
 from app.schemas import (
     AuthorBrief,
@@ -827,17 +827,7 @@ async def admin_get_post(
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     post = (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_SERIES).where(models.Post.id == post_id)))
         .unique()
         .scalar_one_or_none()
     )
@@ -1181,17 +1171,7 @@ async def admin_clone_post(
     # (and reads category/series), and a bare select leaves them as lazy
     # attrs that fire an async lazy-load -> MissingGreenlet 500.
     source = (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_SERIES).where(models.Post.id == post_id)))
         .unique()
         .scalar_one_or_none()
     )

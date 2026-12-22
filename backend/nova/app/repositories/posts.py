@@ -9,13 +9,13 @@ from sqlalchemy import case, delete, extract, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 from app.infra.cache import clear_counter_caches
 
 from ._base import (
     MAX_REVISIONS_PER_POST,
+    POST_EAGER_WITH_AUTHOR,
     _bump_post_likes,
     _effective_publish_col,
     _populate_post_metrics,
@@ -78,12 +78,7 @@ async def get_posts(
     # PostList payload serializes Post.series, and without the join a plain
     # lazy="select" fires a second query per row — up to `limit` extra
     # round-trips on every uncached list render, deep-dive finding).
-    query = query.options(
-        joinedload(models.Post.category),
-        joinedload(models.Post.tags),
-        joinedload(models.Post.series),
-        joinedload(models.Post.author),
-    )
+    query = query.options(*POST_EAGER_WITH_AUTHOR)
 
     # Pinned first (except pure-recency feeds), then effective publish time,
     # then id for deterministic pagination. COALESCE pinned for PG/SQLite
@@ -144,18 +139,7 @@ async def post_exists(db: AsyncSession, post_id: int) -> bool:
 
 async def get_post(db: AsyncSession, post_id: int) -> models.Post | None:
     return (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.id == post_id)))
         .unique()
         .scalars()
         .first()
@@ -164,18 +148,7 @@ async def get_post(db: AsyncSession, post_id: int) -> models.Post | None:
 
 async def get_post_by_slug(db: AsyncSession, slug: str) -> models.Post | None:
     return (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
-                .where(models.Post.slug == slug)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.slug == slug)))
         .unique()
         .scalars()
         .first()
@@ -500,12 +473,7 @@ async def get_popular_posts(db: AsyncSession, limit: int = 5) -> list[models.Pos
                     models.Post.published.is_(True),
                     or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
                 )
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
+                .options(*POST_EAGER_WITH_AUTHOR)
                 # COALESCE NULL views to 0 in the ORDER BY: Post.views is nullable
                 # (Python-side default only), and Postgres ranks NULLs FIRST on DESC by
                 # default — a NULL-counter row would top the popular list on
@@ -558,12 +526,7 @@ async def get_trending_posts(db: AsyncSession, days: int = 7, limit: int = 5) ->
                     models.Post.published.is_(True),
                     or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
                 )
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
+                .options(*POST_EAGER_WITH_AUTHOR)
                 .order_by(daily.c.window_views.desc(), models.Post.id.desc())
                 .limit(limit)
             )
@@ -598,12 +561,7 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
         posts = list(
             (
                 await db.execute(
-                    query.options(
-                        joinedload(models.Post.category),
-                        joinedload(models.Post.tags),
-                        joinedload(models.Post.series),
-                        joinedload(models.Post.author),
-                    )
+                    query.options(*POST_EAGER_WITH_AUTHOR)
                     .order_by(_effective_publish_col().desc(), models.Post.id.desc())
                     .limit(limit)
                 )
@@ -640,12 +598,7 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
             models.Post.id != post_id,
             or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
         )
-        .options(
-            joinedload(models.Post.category),
-            joinedload(models.Post.tags),
-            joinedload(models.Post.series),
-            joinedload(models.Post.author),
-        )
+        .options(*POST_EAGER_WITH_AUTHOR)
     )
 
     # Same category gets higher priority (add 100 to match_count).
@@ -754,12 +707,7 @@ async def get_adjacent_posts(db: AsyncSession, post_id: int) -> tuple[models.Pos
             await db.execute(
                 select(models.Post)
                 .where(models.Post.id.in_([pid for pid in (previous_id, following_id) if pid is not None]))
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
+                .options(*POST_EAGER_WITH_AUTHOR)
             )
         )
         .unique()

@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from app import models
 
 from ._base import (
+    POST_EAGER_WITH_AUTHOR,
     _commit_reader_upsert,
     _effective_publish_col,
     _populate_post_metrics,
@@ -561,12 +562,7 @@ async def follows_feed_posts(
             or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
             or_(*scope),
         )
-        .options(
-            joinedload(models.Post.category),
-            joinedload(models.Post.tags),
-            joinedload(models.Post.series),
-            joinedload(models.Post.author),
-        )
+        .options(*POST_EAGER_WITH_AUTHOR)
     )
 
     # Count before pagination (the global feed pattern) so the reader can page

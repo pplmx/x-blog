@@ -36,6 +36,7 @@ from app.infra.cache import (
 from app.repositories import categories as categories_repo
 from app.repositories import tags as tags_repo
 from app.repositories._base import (
+    POST_EAGER_WITH_SERIES,
     ReferencedTaxonomyError,
     escape_like_pattern,
     utc_now_naive,
@@ -1162,11 +1163,7 @@ async def list_posts(
     posts = (
         (
             await db.execute(
-                stmt.options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                )
+                stmt.options(*POST_EAGER_WITH_SERIES)
                 # id tiebreak: imported/bulk-restored rows share created_at; without a
                 # unique final sort key, offset pages can skip/duplicate across page
                 # boundaries on ties (same fix the moderation queue got — get_comments_paginated).

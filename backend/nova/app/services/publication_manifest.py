@@ -26,12 +26,11 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 from app.core.config import settings
 from app.core.encoding import b64url_decode, b64url_encode
-from app.repositories._base import effective_publish_ts, is_publicly_visible, utc_now_naive
+from app.repositories._base import POST_EAGER_WITH_AUTHOR, effective_publish_ts, is_publicly_visible, utc_now_naive
 from app.repositories.posts import get_post_by_slug
 
 MANIFEST_SCHEMA = "xblog.publication-manifest.v1"
@@ -220,18 +219,7 @@ async def issue_manifest(db: AsyncSession, post_id: int) -> tuple[dict[str, Any]
     _ensure_enabled()
     key = load_signing_key()
     post = (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.id == post_id)))
         .unique()
         .scalar_one_or_none()
     )
@@ -300,18 +288,7 @@ async def issue_manifest(db: AsyncSession, post_id: int) -> tuple[dict[str, Any]
 async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
     _ensure_enabled()
     post = (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.id == post_id)))
         .unique()
         .scalar_one_or_none()
     )
@@ -400,12 +377,7 @@ async def get_manifest_coverage(db: AsyncSession) -> dict[str, Any]:
         (
             await db.execute(
                 select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
+                .options(*POST_EAGER_WITH_AUTHOR)
                 .where(models.Post.published.is_(True))
                 .order_by(models.Post.id.asc())
             )

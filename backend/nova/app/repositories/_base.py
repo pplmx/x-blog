@@ -27,6 +27,24 @@ logger = get_logger(__name__)
 # behavior identical on blogs under the cap and hard-bounds a pathological one.
 CANDIDATE_SCAN_LIMIT = 2000
 
+# Canonical Post relationship eager-load sets. Keep payload queries on shared
+# sets so a newly serialized relationship is not forgotten in one query.
+POST_EAGER_WITH_AUTHOR = (
+    joinedload(models.Post.category),
+    joinedload(models.Post.tags),
+    joinedload(models.Post.series),
+    joinedload(models.Post.author),
+)
+POST_EAGER_WITH_SERIES = (
+    joinedload(models.Post.category),
+    joinedload(models.Post.tags),
+    joinedload(models.Post.series),
+)
+POST_EAGER_CATEGORY_TAGS = (
+    joinedload(models.Post.category),
+    joinedload(models.Post.tags),
+)
+
 
 _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     (models.ReaderBookmark, models.ReaderBookmark.post_id),
@@ -199,17 +217,7 @@ async def _reload_post_eager(db: AsyncSession, post_id: int) -> models.Post | No
     object carried its relationships.
     """
     return (
-        (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                )
-                .where(models.Post.id == post_id)
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_WITH_SERIES).where(models.Post.id == post_id)))
         .unique()
         .scalars()
         .first()

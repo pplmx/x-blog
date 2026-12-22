@@ -9,7 +9,6 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
 
@@ -17,6 +16,8 @@ from ._base import (
     ACTIVITY_DAYS,
     CANDIDATE_SCAN_LIMIT,
     HISTORY_IMPORT_CLOCK_SKEW,
+    POST_EAGER_CATEGORY_TAGS,
+    POST_EAGER_WITH_AUTHOR,
     _commit_reader_upsert,
     _effective_publish_col,
     _populate_post_metrics,
@@ -241,7 +242,7 @@ async def list_reader_history(
         select(models.Post, models.ReadingHistory.viewed_at)
         .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
         .where(*filters)
-        .options(joinedload(models.Post.category), joinedload(models.Post.tags))
+        .options(*POST_EAGER_CATEGORY_TAGS)
     )
     rows = (
         (
@@ -295,7 +296,7 @@ async def list_reader_in_progress(
                 select(models.Post, models.ReadingHistory.viewed_at)
                 .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
                 .where(*filters)
-                .options(joinedload(models.Post.category), joinedload(models.Post.tags))
+                .options(*POST_EAGER_CATEGORY_TAGS)
                 .order_by(models.ReadingHistory.viewed_at.desc(), models.ReadingHistory.post_id.desc())
                 .limit(limit)
             )
@@ -456,7 +457,7 @@ async def reader_history_stats(
                 select(models.Post, models.ReadingHistory.viewed_at)
                 .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
                 .where(models.ReadingHistory.reader_id == reader_id, *visibility)
-                .options(joinedload(models.Post.category), joinedload(models.Post.tags))
+                .options(*POST_EAGER_CATEGORY_TAGS)
                 .order_by(models.ReadingHistory.viewed_at.desc(), models.Post.id.desc())
                 .limit(recent_limit)
             )
@@ -932,16 +933,7 @@ async def recommend_posts(db: AsyncSession, reader_id: int, limit: int = 6) -> l
     posts_by_id = {
         post.id: post
         for post in (
-            await db.execute(
-                select(models.Post)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                    joinedload(models.Post.author),
-                )
-                .where(models.Post.id.in_(top_ids))
-            )
+            await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.id.in_(top_ids)))
         )
         .unique()
         .scalars()

@@ -10,13 +10,13 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 from app.auth import User, get_current_superuser
 from app.core.database import get_db
 from app.core.dates import inclusive_end_of_day, parse_bound
 from app.infra.limiter import RATE_LIMIT_EXPORT, limiter
+from app.repositories._base import POST_EAGER_CATEGORY_TAGS
 from app.services.analytics import utc_now_naive
 
 router = APIRouter(prefix="/api/export", tags=["export"])
@@ -131,11 +131,7 @@ async def export_posts_csv(
         while remaining > 0:
             page_stmt = stmt if last_id is None else stmt.where(models.Post.id < last_id)
             want = min(EXPORT_PAGE_SIZE, remaining)
-            page_stmt = (
-                page_stmt.options(joinedload(models.Post.category), joinedload(models.Post.tags))
-                .order_by(models.Post.id.desc())
-                .limit(want)
-            )
+            page_stmt = page_stmt.options(*POST_EAGER_CATEGORY_TAGS).order_by(models.Post.id.desc()).limit(want)
             page = (await db.execute(page_stmt)).unique().scalars().all()
             if not page:
                 return

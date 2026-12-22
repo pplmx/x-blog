@@ -6,11 +6,10 @@ from datetime import UTC, datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 
-from ._base import _commit_reader_upsert, is_publicly_visible, utc_now_naive
+from ._base import POST_EAGER_CATEGORY_TAGS, _commit_reader_upsert, is_publicly_visible, utc_now_naive
 
 
 async def get_comment_subscription(db: AsyncSession, reader_id: int, post_id: int) -> models.CommentSubscription | None:
@@ -251,7 +250,7 @@ async def list_reader_comment_subscriptions(
     rows = list(
         (
             await db.execute(
-                query.options(joinedload(models.Post.category), joinedload(models.Post.tags))
+                query.options(*POST_EAGER_CATEGORY_TAGS)
                 .order_by(
                     models.CommentSubscription.created_at.desc(),
                     models.CommentSubscription.id.desc(),  # id tiebreak

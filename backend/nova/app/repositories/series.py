@@ -5,7 +5,6 @@ from __future__ import annotations
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models, schemas
 from app.infra.cache import (
@@ -13,7 +12,7 @@ from app.infra.cache import (
     clear_series_cache,
 )
 
-from ._base import _populate_post_metrics, utc_now_naive
+from ._base import POST_EAGER_WITH_SERIES, _populate_post_metrics, utc_now_naive
 from .posts import clear_stale_slug_redirect, record_slug_redirect
 
 
@@ -79,11 +78,7 @@ async def get_series_visible_posts(
             await db.execute(
                 select(models.Post)
                 .where(*conditions)
-                .options(
-                    joinedload(models.Post.category),
-                    joinedload(models.Post.tags),
-                    joinedload(models.Post.series),
-                )
+                .options(*POST_EAGER_WITH_SERIES)
                 .order_by(models.Post.series_order, models.Post.id)
             )
         )
