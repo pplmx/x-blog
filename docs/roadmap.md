@@ -280,6 +280,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **月度阅读回顾邮件**：新增默认关闭的 `email_monthly_recap` 偏好（迁移、通知偏好页开关、数据导出同步）与 Procrastinate 每月 1 日任务（`MONTHLY_READING_RECAP_CRON`）；按 `WEEKLY_DIGEST_TIMEZONE` 汇总上月阅读回顾并发送中英文 HTML/文本邮件，含月度回顾链接、上月对比、`monthly_recap_sent_at` 幂等、SMTP 缺失/部分投递重试语义与完整测试。
 - **回顾页资源优化与无障碍**：年度/月度回顾 locale 从公共入口改为 `/year-review`、`/month-review` 路由懒加载，减少公共首屏字典体积；新增月度回顾 axe 回归（明暗主题），并复测通知偏好新增开关后的通知中心无障碍。
 - **WebSub 实时推送（默认关闭）**：配置 `WEBSUB_HUB_URL` 后 worker 每分钟向 hub 发布新可见文章（`websub_notified_at` 幂等标记、计划文章到点后触发、hub 失败保留重试、PG advisory lock 隔离）；主 RSS 响应附带 hub/self `Link` 自动发现头，未配置时完全保持原行为。
+- **移动端视口回归扩展**：`mobile-no-horizontal-overflow` e2e 覆盖扩展到标签、作者、开始页、周刊归档、关于页、访客书签与搜索页，320/390px 均无横向溢出。
 
 ## 明确暂不做
 

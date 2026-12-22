@@ -15,8 +15,15 @@ const ROUTES = [
 	"/posts/welcome-to-x-blog",
 	"/archive",
 	"/categories",
+	"/tags",
 	"/series",
+	"/authors",
 	"/comments",
+	"/start",
+	"/newsletter/archive",
+	"/about",
+	"/bookmarks",
+	"/search?q=评论",
 	"/nope",
 ];
 
