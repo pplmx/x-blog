@@ -83,8 +83,8 @@ const segments = computed(() => {
 });
 
 onMounted(async () => {
-	window.addEventListener("scroll", hideFootnotePreview, { passive: true });
-	window.addEventListener("resize", hideFootnotePreview);
+	window.addEventListener("scroll", hideNotePreviews, { passive: true });
+	window.addEventListener("resize", hideNotePreviews);
 	await loadPurify();
 	purifyReady.value = true;
 	await nextTick();
@@ -106,7 +106,7 @@ watch(
 	() => props.content,
 	() => {
 		contentEpoch += 1;
-		hideFootnotePreview();
+		hideNotePreviews();
 		mermaidObserver?.disconnect();
 		pendingMermaid.clear();
 		codeObserver?.disconnect();
@@ -274,8 +274,8 @@ onBeforeUnmount(() => {
 	codeObserver = null;
 	pendingCode.clear();
 	if (typeof window !== "undefined") {
-		window.removeEventListener("scroll", hideFootnotePreview);
-		window.removeEventListener("resize", hideFootnotePreview);
+		window.removeEventListener("scroll", hideNotePreviews);
+		window.removeEventListener("resize", hideNotePreviews);
 	}
 });
 
@@ -300,10 +300,38 @@ interface FootnotePreview {
 	left: number;
 	width: number;
 }
+interface GlossaryPreview {
+	term: string;
+	note: string;
+	top: number;
+	left: number;
+	width: number;
+}
 const footnotePreview = ref<FootnotePreview | null>(null);
+const glossaryPreview = ref<GlossaryPreview | null>(null);
 
-function hideFootnotePreview(): void {
+function hideNotePreviews(): void {
 	footnotePreview.value = null;
+	glossaryPreview.value = null;
+}
+
+function tooltipCoords(
+	anchor: HTMLElement,
+	text: string,
+): Pick<FootnotePreview, "top" | "left" | "width"> {
+	const rect = anchor.getBoundingClientRect();
+	const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+	const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 768;
+	const width = Math.min(320, Math.max(200, viewportWidth - 24));
+	const estimatedHeight = Math.min(180, 32 + Math.ceil(text.length / 34) * 18);
+	const left = Math.min(
+		Math.max(12, rect.left + rect.width / 2 - width / 2),
+		Math.max(12, viewportWidth - width - 12),
+	);
+	const above =
+		rect.bottom + estimatedHeight + 12 > viewportHeight && rect.top > estimatedHeight + 12;
+	const top = above ? Math.max(12, rect.top - estimatedHeight - 8) : rect.bottom + 8;
+	return { top, left, width };
 }
 
 function footnoteDefinitionText(label: string): string | null {
@@ -329,45 +357,67 @@ function showFootnotePreview(event: Event): void {
 	const label = anchor.textContent?.trim() || href.slice(4);
 	const text = footnoteDefinitionText(label);
 	if (!text) {
-		hideFootnotePreview();
+		hideNotePreviews();
 		return;
 	}
-	const rect = anchor.getBoundingClientRect();
-	const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
-	const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 768;
-	const width = Math.min(320, Math.max(200, viewportWidth - 24));
-	const estimatedHeight = Math.min(180, 32 + Math.ceil(text.length / 34) * 18);
-	const left = Math.min(
-		Math.max(12, rect.left + rect.width / 2 - width / 2),
-		Math.max(12, viewportWidth - width - 12),
-	);
-	const above =
-		rect.bottom + estimatedHeight + 12 > viewportHeight && rect.top > estimatedHeight + 12;
-	const top = above ? Math.max(12, rect.top - estimatedHeight - 8) : rect.bottom + 8;
-	footnotePreview.value = { label, text, top, left, width };
+	glossaryPreview.value = null;
+	footnotePreview.value = { label, text, ...tooltipCoords(anchor, text) };
+}
+
+function showGlossaryPreview(termEl: HTMLElement): void {
+	const term = (termEl.dataset.glossaryTerm ?? termEl.textContent ?? "").trim();
+	const note = (termEl.dataset.glossaryNote ?? "").trim();
+	if (!term || !note) {
+		hideNotePreviews();
+		return;
+	}
+	footnotePreview.value = null;
+	glossaryPreview.value = { term, note, ...tooltipCoords(termEl, `${term} ${note}`) };
+}
+
+function showNotePreviewFromEvent(event: Event): void {
+	const target = event.target;
+	if (!(target instanceof Element) || !rootEl.value?.contains(target)) return;
+	const footnote = target.closest<HTMLAnchorElement>("a.footnote-ref");
+	if (footnote) {
+		showFootnotePreview(event);
+		return;
+	}
+	const term = target.closest<HTMLElement>(".glossary-term");
+	if (term) showGlossaryPreview(term);
 }
 
 function handleFootnoteMouseOver(event: MouseEvent): void {
-	showFootnotePreview(event);
+	showNotePreviewFromEvent(event);
 }
 
 function handleFootnoteMouseOut(event: MouseEvent): void {
 	const target = event.target;
-	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+	if (target instanceof Element && target.closest("a.footnote-ref, .glossary-term")) {
+		hideNotePreviews();
+	}
 }
 
 function handleFootnoteFocusIn(event: FocusEvent): void {
-	showFootnotePreview(event);
+	showNotePreviewFromEvent(event);
 }
 
 function handleFootnoteFocusOut(event: FocusEvent): void {
 	const target = event.target;
-	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+	if (target instanceof Element && target.closest("a.footnote-ref, .glossary-term")) {
+		hideNotePreviews();
+	}
 }
 
 function handleFootnoteClick(event: MouseEvent): void {
 	const target = event.target;
-	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+	if (!(target instanceof Element)) return;
+	if (target.closest("a.footnote-ref")) {
+		hideNotePreviews();
+		return;
+	}
+	const term = target.closest<HTMLElement>(".glossary-term");
+	if (term) showGlossaryPreview(term);
 }
 
 // --- Heading permalinks ---
@@ -620,7 +670,7 @@ function lineNumbers(code: string): number[] {
 		@focusin="handleFootnoteFocusIn"
 		@focusout="handleFootnoteFocusOut"
 		@click="handleFootnoteClick"
-		@keydown.escape="hideFootnotePreview"
+		@keydown.escape="hideNotePreviews"
 	>
 		<template v-for="seg in segments" :key="seg.key">
 			<!-- Plain HTML (sanitised) -->
@@ -796,6 +846,24 @@ function lineNumbers(code: string): number[] {
 			>[{{ footnotePreview.label }}]</span
 		>{{ footnotePreview.text }}
 	</div>
+
+	<div
+		v-if="glossaryPreview"
+		data-testid="glossary-preview"
+		role="tooltip"
+		:aria-label="t('components.markdown.glossaryPreview')"
+		class="no-print pointer-events-none fixed z-50 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs leading-relaxed text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+		:style="{
+			top: `${glossaryPreview.top}px`,
+			left: `${glossaryPreview.left}px`,
+			width: `${glossaryPreview.width}px`,
+		}"
+	>
+		<span class="block font-semibold text-gray-900 dark:text-gray-100">{{
+			glossaryPreview.term
+		}}</span>
+		<span class="mt-1 block">{{ glossaryPreview.note }}</span>
+	</div>
 </template>
 
 <style scoped>
@@ -909,6 +977,16 @@ function lineNumbers(code: string): number[] {
    ("↩") is subtle and keeps the default link color for discoverability. */
 .markdown-content :deep(.footnote-ref) {
 	@apply font-medium no-underline scroll-mt-24;
+}
+
+/* Glossary/translation notes: dotted cue signals an inline explanation without
+   turning the term into a link; focus-visible matches the reader's keyboard. */
+.markdown-content :deep(.glossary-term) {
+	@apply underline decoration-dotted decoration-1 underline-offset-4 decoration-blue-400 dark:decoration-blue-500 cursor-help rounded-sm;
+}
+
+.markdown-content :deep(.glossary-term:focus-visible) {
+	@apply outline-none ring-2 ring-blue-500/50 ring-offset-1 dark:ring-offset-gray-900;
 }
 
 .markdown-content :deep(.footnotes) {

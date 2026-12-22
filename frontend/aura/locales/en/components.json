@@ -145,7 +145,8 @@
 			"lightboxDialogAria": "Image viewer",
 			"permalink": "Link to this section",
 			"tableRegion": "Table, scrollable horizontally",
-			"footnotePreview": "Footnote preview"
+			"footnotePreview": "Footnote preview",
+			"glossaryPreview": "Glossary note"
 		},
 		"postCard": {
 			"pinned": "Pinned",

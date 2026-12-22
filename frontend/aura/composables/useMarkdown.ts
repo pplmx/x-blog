@@ -610,9 +610,55 @@ const blockFootnoteExtension: TokenizerAndRendererExtension = {
 	},
 };
 
+function escapeGlossaryText(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+// Inline glossary/translation note: `{{term|note}}` renders a focusable term
+// whose note is stored in data attributes so MarkdownContent can show the
+// existing accessible tooltip without a second v-html injection surface.
+// Code spans/fences never reach this tokenizer (marked handles them first or
+// the segmenter extracts fences before parsing).
+interface GlossaryToken {
+	type: "xblogGlossary";
+	raw: string;
+	term: string;
+	note: string;
+}
+
+const inlineGlossaryExtension: TokenizerAndRendererExtension = {
+	name: "xblogGlossary",
+	level: "inline",
+	start(src: string): number {
+		return src.indexOf("{{");
+	},
+	tokenizer(src: string): GlossaryToken | undefined {
+		const match = /^\{\{([^{}\n|]+)\|([^{}\n]+)\}\}/.exec(src);
+		if (!match) return undefined;
+		const [raw, rawTerm, rawNote] = match;
+		const term = (rawTerm ?? "").trim();
+		const note = (rawNote ?? "").trim();
+		if (!term || !note) return undefined;
+		return { type: "xblogGlossary", raw: raw ?? "", term, note };
+	},
+	renderer(token: Tokens.Generic): string {
+		const term = escapeGlossaryText(String(token.term ?? ""));
+		const note = escapeGlossaryText(String(token.note ?? ""));
+		return (
+			`<span class="glossary-term" tabindex="0" role="note"` +
+			` data-glossary-term="${term}" data-glossary-note="${note}">${term}</span>`
+		);
+	},
+};
+
 marked.use({
 	renderer: headingRenderer,
-	extensions: [inlineFootnoteExtension, blockFootnoteExtension],
+	extensions: [inlineGlossaryExtension, inlineFootnoteExtension, blockFootnoteExtension],
 });
 
 /** Convert remaining Markdown to HTML; the caller owns heading id state. */

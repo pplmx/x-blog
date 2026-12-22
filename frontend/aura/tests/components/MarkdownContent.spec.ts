@@ -243,6 +243,37 @@ describe("MarkdownContent", () => {
 			expect(wrapper.find('[data-testid="footnote-preview"]').exists()).toBe(false);
 		});
 
+		it("shows and hides glossary/translation note previews on hover, focus, click, and Escape", async () => {
+			const wrapper = mountMarkdown("Use {{Event Loop|调度异步任务的机制}} carefully.");
+			await flushPromises();
+			const term = wrapper.find(".glossary-term");
+			expect(term.exists()).toBe(true);
+			expect(term.attributes("tabindex")).toBe("0");
+			expect(term.attributes("role")).toBe("note");
+			expect(term.text()).toBe("Event Loop");
+
+			await term.trigger("mouseover");
+			let preview = wrapper.find('[data-testid="glossary-preview"]');
+			expect(preview.exists()).toBe(true);
+			expect(preview.attributes("role")).toBe("tooltip");
+			expect(preview.text()).toContain("Event Loop");
+			expect(preview.text()).toContain("调度异步任务的机制");
+
+			await term.trigger("mouseout");
+			expect(wrapper.find('[data-testid="glossary-preview"]').exists()).toBe(false);
+
+			await term.trigger("focusin");
+			expect(wrapper.find('[data-testid="glossary-preview"]').exists()).toBe(true);
+			await wrapper.find(".markdown-content").trigger("keydown", { key: "Escape" });
+			expect(wrapper.find('[data-testid="glossary-preview"]').exists()).toBe(false);
+
+			await term.trigger("click");
+			preview = wrapper.find('[data-testid="glossary-preview"]');
+			expect(preview.exists()).toBe(true);
+			await term.trigger("focusout");
+			expect(wrapper.find('[data-testid="glossary-preview"]').exists()).toBe(false);
+		});
+
 		it("does not show a preview when the footnote definition is missing", async () => {
 			const wrapper = mountMarkdown("Dangling marker[^missing].");
 			await flushPromises();

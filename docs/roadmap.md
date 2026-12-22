@@ -201,6 +201,10 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   译文链接和并排译文对象暴露 `ai_assisted`，文章页始终展示当前语言与 AI 辅助徽标（含双语
   两栏），管理端文章/翻译列表展示同一标记；分组文章缺少已发布语言时公开
   `missing_translation_languages`，页面明确提示缺失语言并说明当前展示的回退版本。
+- **术语表与译注悬停**：新增 Markdown 内联语法 `{{术语|译注}}`，渲染为可聚焦的
+  `.glossary-term`（`tabindex="0"`、`role="note"`、转义后的 data 属性），代码块/行内代码与
+  不完整标记保持原样；MarkdownContent 复用现有悬停/聚焦浮层机制，在鼠标悬停、键盘聚焦或
+  触屏点击时展示术语与译注，移出/失焦/Escape/滚动/缩放/内容切换隐藏，纯前端切面。
 - **读者反馈闭环（breaking API 调整）**：文章页新增匿名“有帮助/没帮助”反馈，后端仅保存每篇
   聚合计数并通过 `POST /api/posts/{slug}/feedback` 原子累加、在 `PostDetail` 返回计数；搜索日志
   增加零结果计数，`GET /api/admin/stats/searches` 直接改为 `{ top_terms, zero_result_terms }`

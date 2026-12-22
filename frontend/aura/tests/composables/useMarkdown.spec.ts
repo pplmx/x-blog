@@ -619,6 +619,33 @@ describe("inline Markdown footnotes ", () => {
 		expect(toc).toHaveLength(1);
 	});
 
+	it("renders glossary/translation notes as escaped focusable spans", () => {
+		const html = markdownToHtml(
+			'Use {{Event Loop|事件循环调度异步任务，含 <script>alert(1)</script> 和 "引号"}} here.',
+		);
+		expect(html).toContain('class="glossary-term"');
+		expect(html).toContain('tabindex="0"');
+		expect(html).toContain('role="note"');
+		expect(html).toContain('data-glossary-term="Event Loop"');
+		expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+		expect(html).not.toContain("<script>");
+		expect(html).toContain(">Event Loop</span>");
+
+		const sanitized = sanitizeHtml(html);
+		expect(sanitized).toContain("data-glossary-term=");
+		expect(sanitized).toContain("data-glossary-note=");
+		expect(sanitized).not.toContain("<script");
+	});
+
+	it("leaves malformed glossary markers and code spans untouched", () => {
+		const plain = markdownToHtml("Literal {{no pipe}} and {{ | empty term}} stay.");
+		expect(plain).not.toContain("glossary-term");
+		expect(plain).toContain("{{no pipe}}");
+		const code = markdownToHtml("`{{term|note}}` stays code");
+		expect(code).not.toContain("glossary-term");
+		expect(code).toContain("<code>{{term|note}}</code>");
+	});
+
 	it("footnote HTML survives sanitization (id/class/sup pass, scripts die)", () => {
 		// The rendered footnote list is piped through sanitizeHtml before
 		// hitting v-html; the anchor ids/classes that power the backlinks must

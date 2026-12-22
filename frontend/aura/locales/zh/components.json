@@ -145,7 +145,8 @@
 			"lightboxDialogAria": "图片查看器",
 			"permalink": "链接到本节",
 			"tableRegion": "表格，可横向滚动",
-			"footnotePreview": "脚注预览"
+			"footnotePreview": "脚注预览",
+			"glossaryPreview": "术语与译注"
 		},
 		"postCard": {
 			"pinned": "置顶",
