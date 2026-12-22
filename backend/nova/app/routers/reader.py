@@ -266,6 +266,76 @@ class BookmarkDoneResponse(BaseModel):
     done: bool
 
 
+class SavedSearchCreate(BaseModel):
+    name: Annotated[NonNulStr, Field(min_length=1, max_length=60)]
+    q: Annotated[NonNulStr, Field(min_length=1, max_length=200)]
+    category: Annotated[NonNulStr, Field(max_length=50)] | None = None
+    tag: Annotated[NonNulStr, Field(max_length=50)] | None = None
+    series: Annotated[NonNulStr, Field(max_length=200)] | None = None
+    author_id: IdInt | None = None
+    language: ContentLanguage | None = None
+    sort: Literal["relevance", "newest", "oldest", "views"] = "relevance"
+    date_from: Annotated[NonNulStr, Field(max_length=40)] | None = None
+    date_to: Annotated[NonNulStr, Field(max_length=40)] | None = None
+    notify: bool = True
+
+    @field_validator("name", "q", mode="before")
+    @classmethod
+    def strip_required(cls, value: object) -> object:
+        return schemas._strip_blank(value) if isinstance(value, str) else value
+
+    @field_validator("category", "tag", "series", "date_from", "date_to", mode="before")
+    @classmethod
+    def strip_optional(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+
+class SavedSearchNotifyUpdate(BaseModel):
+    notify: bool
+
+
+class SavedSearchItem(BaseModel):
+    id: int
+    name: str
+    q: str
+    category: str | None = None
+    tag: str | None = None
+    series: str | None = None
+    author_id: int | None = None
+    language: str | None = None
+    sort: str = "relevance"
+    date_from: str | None = None
+    date_to: str | None = None
+    notify: bool = True
+    created_at: datetime | None = None
+
+
+class SavedSearchListResponse(BaseModel):
+    items: list[SavedSearchItem]
+    total: int
+
+
+def _saved_search_item(row: models.ReaderSavedSearch) -> SavedSearchItem:
+    return SavedSearchItem(
+        id=row.id,
+        name=row.name,
+        q=row.q,
+        category=row.category,
+        tag=row.tag,
+        series=row.series,
+        author_id=row.author_id,
+        language=row.language,
+        sort=row.sort,
+        date_from=row.date_from,
+        date_to=row.date_to,
+        notify=row.notify,
+        created_at=row.created_at,
+    )
+
+
 class SeriesProgressResponse(BaseModel):
     """A reader's progress through a series, derived from their history
     . ``next_slug`` is the first unread post in series order,
@@ -286,9 +356,9 @@ class DataExportResponse(BaseModel):
 
     Now covers every reader-owned dataset: profile, bookmarks, comments,
     history, likes, follows (category/tag/series),
-    notification preferences, the durable inbox rows, and push-subscription
-    device summaries (endpoints + created_at only — never the cryptographic
-    keys). Nothing cross-reader.
+    notification preferences, the durable inbox rows, saved searches, and
+    push-subscription device summaries (endpoints + created_at only — never
+    the cryptographic keys). Nothing cross-reader.
     """
 
     account: dict
@@ -301,6 +371,7 @@ class DataExportResponse(BaseModel):
     notification_prefs: dict | None = None
     notifications: list[dict] = []
     push_subscriptions: list[dict] = []
+    saved_searches: list[dict] = []
 
 
 class FollowedSeriesItem(BaseModel):
@@ -1659,6 +1730,62 @@ async def delete_bookmark_folder(
 ):
     """Delete a folder (its bookmarks become uncategorized). Idempotent 204."""
     await reader_service.delete_bookmark_folder(db, current_reader.id, folder_id)
+    return None
+
+
+@router.get("/me/saved-searches", response_model=SavedSearchListResponse)
+async def list_saved_searches(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """List the signed-in reader's saved post-search filters."""
+    rows = await reader_service.list_reader_saved_searches(db, current_reader.id)
+    return SavedSearchListResponse(items=[_saved_search_item(row) for row in rows], total=len(rows))
+
+
+@router.post("/me/saved-searches", response_model=SavedSearchItem, status_code=201)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def create_saved_search(
+    request: Request,  # noqa: ARG001
+    body: SavedSearchCreate,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Save the current search filters; duplicate names and the cap are 409."""
+    row, created = await reader_service.create_reader_saved_search(db, current_reader.id, body.model_dump())
+    if row is None:
+        raise HTTPException(status_code=409, detail="Saved search limit reached")
+    if not created:
+        raise HTTPException(status_code=409, detail="Saved search name already exists")
+    return _saved_search_item(row)
+
+
+@router.patch("/me/saved-searches/{search_id}", response_model=SavedSearchItem)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def update_saved_search(
+    request: Request,  # noqa: ARG001
+    search_id: IdInt,
+    body: SavedSearchNotifyUpdate,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Toggle new-post alerts for one saved search."""
+    row = await reader_service.set_reader_saved_search_notify(db, current_reader.id, search_id, body.notify)
+    if not row:
+        raise HTTPException(status_code=404, detail="Saved search not found")
+    return _saved_search_item(row)
+
+
+@router.delete("/me/saved-searches/{search_id}", status_code=204)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def delete_saved_search(
+    request: Request,  # noqa: ARG001
+    search_id: IdInt,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Delete one saved search (idempotent 204)."""
+    await reader_service.delete_reader_saved_search(db, current_reader.id, search_id)
     return None
 
 

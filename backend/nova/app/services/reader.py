@@ -122,6 +122,12 @@ from app.repositories.reading_history import (
     recommend_posts,
     record_reading_history,
 )
+from app.repositories.saved_searches import (
+    create_reader_saved_search,
+    delete_reader_saved_search,
+    list_reader_saved_searches,
+    set_reader_saved_search_notify,
+)
 from app.repositories.series import (
     get_series_by_slug,
 )
@@ -651,11 +657,13 @@ __all__ = [
     "confirm_password_reset",
     "count_reader_followers",
     "create_bookmark_folder",
+    "create_reader_saved_search",
     "delete_bookmark_folder",
     "delete_reader_account",
     "delete_reader_comment",
     "delete_reader_highlight",
     "delete_reader_notification",
+    "delete_reader_saved_search",
     "disable_two_factor",
     "effective_publish_ts",
     "enable_two_factor",
@@ -692,6 +700,7 @@ __all__ = [
     "list_reader_post_likes",
     "list_reader_public_bookmarks",
     "list_reader_public_comments",
+    "list_reader_saved_searches",
     "list_reader_series_follows",
     "list_reader_tag_follows",
     "mark_all_reader_notifications_read",
@@ -725,6 +734,7 @@ __all__ = [
     "set_reader_digest_language",
     "set_reader_locale",
     "set_reader_notification_kind",
+    "set_reader_saved_search_notify",
     "set_series_follow_notify",
     "set_tag_follow_notify",
     "setup_two_factor",

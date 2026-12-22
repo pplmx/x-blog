@@ -94,6 +94,7 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
         models.ReaderPostLike,
         models.ReaderHighlight,
         models.AuthorFollow,
+        models.ReaderSavedSearch,
     ):
         await db.execute(delete(model).where(model.reader_id == reader_id))
     for model, col in (

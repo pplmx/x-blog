@@ -88,6 +88,20 @@
 			"rss": "RSS",
 			"json": "JSON Feed"
 		},
+		"saved": {
+			"label": "Saved searches",
+			"save": "Save this search",
+			"saving": "Saving…",
+			"loading": "Loading saved searches…",
+			"namePrompt": "Name this search:",
+			"deleteConfirm": "Delete saved search \"{name}\"?",
+			"notifyOn": "Notify me when new posts match",
+			"notifyOff": "New-post alerts off",
+			"notifyAria": "Toggle new-post alerts for {name}",
+			"deleteAria": "Delete saved search {name}",
+			"failed": "Couldn't update saved searches — please try again.",
+			"retry": "Retry"
+		},
 		"tooShort": "Single-character Chinese search is too broad; enter at least two characters.",
 		"tooManyTerms": "Search supports at most 10 terms; remove some and try again."
 	}

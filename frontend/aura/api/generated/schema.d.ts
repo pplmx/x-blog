@@ -5310,6 +5310,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/me/saved-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Saved Searches
+         * @description List the signed-in reader's saved post-search filters.
+         */
+        get: operations["list_saved_searches_api_reader_me_saved_searches_get"];
+        put?: never;
+        /**
+         * Create Saved Search
+         * @description Save the current search filters; duplicate names and the cap are 409.
+         */
+        post: operations["create_saved_search_api_reader_me_saved_searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/saved-searches/{search_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Saved Search
+         * @description Delete one saved search (idempotent 204).
+         */
+        delete: operations["delete_saved_search_api_reader_me_saved_searches__search_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Saved Search
+         * @description Toggle new-post alerts for one saved search.
+         */
+        patch: operations["update_saved_search_api_reader_me_saved_searches__search_id__patch"];
+        trace?: never;
+    };
     "/api/reader/me/series-follows": {
         parameters: {
             query?: never;
@@ -8854,9 +8902,9 @@ export interface components {
          *
          *     Now covers every reader-owned dataset: profile, bookmarks, comments,
          *     history, likes, follows (category/tag/series),
-         *     notification preferences, the durable inbox rows, and push-subscription
-         *     device summaries (endpoints + created_at only — never the cryptographic
-         *     keys). Nothing cross-reader.
+         *     notification preferences, the durable inbox rows, saved searches, and
+         *     push-subscription device summaries (endpoints + created_at only — never
+         *     the cryptographic keys). Nothing cross-reader.
          */
         DataExportResponse: {
             /** Account */
@@ -8916,6 +8964,13 @@ export interface components {
              * @default []
              */
             push_subscriptions: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Saved Searches
+             * @default []
+             */
+            saved_searches: {
                 [key: string]: unknown;
             }[];
         };
@@ -12117,6 +12172,85 @@ export interface components {
         ReplyNotifyUnsubscribeResponse: {
             /** Unsubscribed */
             unsubscribed: boolean;
+        };
+        /** SavedSearchCreate */
+        SavedSearchCreate: {
+            /** Author Id */
+            author_id?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /** Language */
+            language?: ("zh" | "en") | null;
+            /** Name */
+            name: string;
+            /**
+             * Notify
+             * @default true
+             */
+            notify: boolean;
+            /** Q */
+            q: string;
+            /** Series */
+            series?: string | null;
+            /**
+             * Sort
+             * @default relevance
+             * @enum {string}
+             */
+            sort: "relevance" | "newest" | "oldest" | "views";
+            /** Tag */
+            tag?: string | null;
+        };
+        /** SavedSearchItem */
+        SavedSearchItem: {
+            /** Author Id */
+            author_id?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /** Id */
+            id: number;
+            /** Language */
+            language?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Notify
+             * @default true
+             */
+            notify: boolean;
+            /** Q */
+            q: string;
+            /** Series */
+            series?: string | null;
+            /**
+             * Sort
+             * @default relevance
+             */
+            sort: string;
+            /** Tag */
+            tag?: string | null;
+        };
+        /** SavedSearchListResponse */
+        SavedSearchListResponse: {
+            /** Items */
+            items: components["schemas"]["SavedSearchItem"][];
+            /** Total */
+            total: number;
+        };
+        /** SavedSearchNotifyUpdate */
+        SavedSearchNotifyUpdate: {
+            /** Notify */
+            notify: boolean;
         };
         /**
          * SearchAllItem
@@ -22326,6 +22460,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostList"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_saved_searches_api_reader_me_saved_searches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchListResponse"];
+                };
+            };
+        };
+    };
+    create_saved_search_api_reader_me_saved_searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedSearchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_search_api_reader_me_saved_searches__search_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_saved_search_api_reader_me_saved_searches__search_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedSearchNotifyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchItem"];
                 };
             };
             /** @description Validation Error */

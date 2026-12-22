@@ -19,6 +19,7 @@ import { useRecentSearches } from "~~/composables/useRecentSearches";
 import { useSeo } from "~~/composables/useSeo";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
 import { onTablistKeydown } from "~~/utils/tablist";
+import SearchSavedSearches from "~~/components/SearchSavedSearches.vue";
 
 const { t, locale } = useLang();
 // Device-local last searches, shown under the bare landing's prompt. Read on
@@ -639,6 +640,21 @@ const canSubscribeSearch = computed(
 		!queryTooManyTerms.value,
 );
 
+const savedSearchCurrent = computed(() => {
+	if (!canSubscribeSearch.value) return null;
+	return {
+		q: query.value,
+		category: filterCategory.value || undefined,
+		tag: filterTag.value || undefined,
+		series: filterSeries.value || undefined,
+		author_id: filterAuthorId.value,
+		language: filterLanguage.value || undefined,
+		sort: filterSort.value,
+		date_from: filterDateFrom.value || undefined,
+		date_to: filterDateTo.value || undefined,
+	};
+});
+
 function searchFeedHref(format: "rss" | "json"): string {
 	const params = new URLSearchParams();
 	params.set("q", query.value);
@@ -683,6 +699,7 @@ function goToPage(pg: number | string) {
 
 <template>
 	<div class="max-w-5xl mx-auto">
+		<SearchSavedSearches :can-save="canSubscribeSearch" :current="savedSearchCurrent" />
 		<!-- Empty query state -->
 		<div v-if="!query" class="flex flex-col items-center justify-center py-20">
 			<div

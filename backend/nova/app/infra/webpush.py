@@ -37,6 +37,7 @@ from app import models
 from app.auth import ReaderAccount, User
 from app.core.config import settings
 from app.core.encoding import b64url_decode
+from app.repositories.saved_searches import matching_saved_search_reader_ids
 
 
 def _b64url_decode(value: str) -> bytes | None:
@@ -390,6 +391,18 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
                 )
             ).all():
                 by_endpoint[sub.endpoint] = sub
+
+    # Readers whose saved searches match this post receive the same new-post
+    # push through their registered devices; unioned by endpoint with the
+    # follower paths above so one device never gets duplicate pushes.
+    saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
+    if saved_search_reader_ids:
+        for sub in (
+            await db.scalars(
+                select(models.PushSubscription).where(models.PushSubscription.reader_id.in_(saved_search_reader_ids))
+            )
+        ).all():
+            by_endpoint[sub.endpoint] = sub
 
     # Per-kind opt-out: drop push subscriptions whose reader
     # turned 'new_post' off — same reader-level intent as the inbox gating in

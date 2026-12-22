@@ -31,6 +31,7 @@ from ._base import (
     utc_now_naive,
 )
 from .follows import list_author_follow_reader_ids, list_tag_follow_reader_ids
+from .saved_searches import matching_saved_search_reader_ids
 
 
 async def _prune_notifications_for_readers(db: AsyncSession, reader_ids: set[int]) -> None:
@@ -383,7 +384,10 @@ async def record_new_post_notifications(db: AsyncSession, post: models.Post) -> 
         # new posts (topic regardless) reach them under the same new_post kind.
         if post.author_id is not None:
             author_reader_ids.update(await list_author_follow_reader_ids(db, post.author_id))
-        target_reader_ids = series_reader_ids | category_reader_ids | tag_reader_ids | author_reader_ids
+        saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
+        target_reader_ids = (
+            series_reader_ids | category_reader_ids | tag_reader_ids | author_reader_ids | saved_search_reader_ids
+        )
         # A deactivated reader is a moderation action: they keep their follow
         # rows, but must not still receive the durable inbox row. The email fan-out and push already filter is_active —
         # the inbox was the last channel that didn't.

@@ -35,7 +35,7 @@
 			"kind": {
 				"new_post": {
 					"label": "New posts",
-					"desc": "Notify me when something I follow publishes a new post."
+					"desc": "Notify me when something I follow or a saved search matches a new post."
 				},
 				"reply": {
 					"label": "Replies to my comments",
@@ -55,7 +55,7 @@
 				},
 				"email_new_post": {
 					"label": "Email: new posts",
-					"desc": "Email me when something I follow publishes a new post."
+					"desc": "Email me when something I follow or a saved search matches a new post."
 				},
 				"email_reply": {
 					"label": "Email: replies",

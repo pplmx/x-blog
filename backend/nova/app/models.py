@@ -1024,6 +1024,39 @@ class ReaderNotificationPref(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class ReaderSavedSearch(Base):
+    """A saved post-search filter set with opt-in new-post alerts.
+
+    Signed-in readers can persist the search page's current filters and revisit
+    them from /search. ``notify`` opts the saved search into the existing
+    new_post fan-out (durable inbox, optional email/push), matching the post's
+    title/excerpt/content, category, tag, series, author and language. Additive
+    table, no DB-level FK (SQLite alembic cannot add FK-carrying columns); rows
+    are account-private and removed on account deletion.
+    """
+
+    __tablename__ = "reader_saved_searches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    reader_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    q: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    tag: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    series: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    author_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    sort: Mapped[str] = mapped_column(String(16), nullable=False, default="relevance")
+    date_from: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    date_to: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    notify: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+
+    __table_args__ = (UniqueConstraint("reader_id", "name", name="uq_reader_saved_searches_reader_name"),)
+
+
 class SeriesFollow(Base):
     """A reader following a series (notify control).
 

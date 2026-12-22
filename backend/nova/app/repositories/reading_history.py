@@ -26,6 +26,7 @@ from ._base import (
     utc_now_naive,
 )
 from .bookmarks import list_reader_bookmarks, list_reader_post_likes_for_export
+from .saved_searches import export_reader_saved_searches
 from .series import get_series_visible_posts
 
 
@@ -958,6 +959,7 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
         "notification_prefs": notification_prefs,
         "notifications": notifications,
         "push_subscriptions": push_subscriptions,
+        "saved_searches": await export_reader_saved_searches(db, reader_id),
     }
 
 

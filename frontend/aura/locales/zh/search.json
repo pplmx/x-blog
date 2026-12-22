@@ -88,6 +88,20 @@
 			"rss": "RSS",
 			"json": "JSON Feed"
 		},
+		"saved": {
+			"label": "已保存的搜索",
+			"save": "保存当前搜索",
+			"saving": "保存中…",
+			"loading": "加载已保存的搜索…",
+			"namePrompt": "为这个搜索命名：",
+			"deleteConfirm": "删除已保存的搜索“{name}”？",
+			"notifyOn": "有新文章匹配时通知我",
+			"notifyOff": "已关闭新文章通知",
+			"notifyAria": "切换“{name}”的新文章通知",
+			"deleteAria": "删除已保存的搜索“{name}”",
+			"failed": "保存的搜索操作失败，请重试。",
+			"retry": "重试"
+		},
 		"tooShort": "单个汉字搜索范围过大，请输入至少两个字符。",
 		"tooManyTerms": "搜索最多支持 10 个关键词，请精简后重试。"
 	}
