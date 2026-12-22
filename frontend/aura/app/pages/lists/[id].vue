@@ -187,6 +187,26 @@ async function copyShareLink() {
 						<span>{{ t("readingLists.byOwner", { name: ownerName }) }}</span>
 					</NuxtLink>
 					<div class="flex flex-wrap items-center gap-2">
+						<a
+							:href="`/rss/lists/${data.list.id}/feed.xml`"
+							data-testid="public-reading-list-rss"
+							:title="t('readingLists.feedTitle')"
+							:aria-label="t('readingLists.feedRssAria', { name: data.list.name })"
+							class="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-orange-600 dark:text-orange-400 hover:bg-white dark:hover:bg-gray-900 transition-colors"
+						>
+							<Icon icon="lucide:rss" class="w-3.5 h-3.5" />
+							RSS
+						</a>
+						<a
+							:href="`/rss/lists/${data.list.id}/feed.json`"
+							data-testid="public-reading-list-json"
+							:title="t('readingLists.feedTitle')"
+							:aria-label="t('readingLists.feedJsonAria', { name: data.list.name })"
+							class="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-white dark:text-gray-300 dark:hover:bg-gray-900 transition-colors"
+						>
+							<Icon icon="lucide:code-2" class="w-3.5 h-3.5" />
+							JSON
+						</a>
 						<button
 							type="button"
 							data-testid="public-reading-list-copy"

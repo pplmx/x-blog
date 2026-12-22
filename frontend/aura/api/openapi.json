@@ -33589,6 +33589,112 @@
         ]
       }
     },
+    "/rss/lists/{folder_id}/feed.json": {
+      "get": {
+        "description": "JSON Feed 1.1 feed for an explicitly public reading list.",
+        "operationId": "get_reading_list_json_feed_rss_lists__folder_id__feed_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Reading List Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/lists/{folder_id}/feed.xml": {
+      "get": {
+        "description": "RSS 2.0 feed for an explicitly public reading list.",
+        "operationId": "get_reading_list_rss_feed_rss_lists__folder_id__feed_xml_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Reading List Rss Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/search.json": {
       "get": {
         "description": "JSON Feed 1.1 subscription feed for the current search query and filters.",

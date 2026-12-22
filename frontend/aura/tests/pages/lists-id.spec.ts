@@ -119,6 +119,12 @@ describe("Public reading list share page", () => {
 		expect(root.find(".nuxt-link-stub").attributes("href")).toBe("/readers/5");
 		expect(root.find('[data-testid="post-card"]').text()).toContain("Systems post");
 		expect(root.text()).toContain("readingLists.countLabel");
+		expect(root.find('[data-testid="public-reading-list-rss"]').attributes("href")).toBe(
+			"/rss/lists/9/feed.xml",
+		);
+		expect(root.find('[data-testid="public-reading-list-json"]').attributes("href")).toBe(
+			"/rss/lists/9/feed.json",
+		);
 
 		const seoGetter = mockUseSeo.mock.calls.at(-1)?.[0] as () => Record<string, unknown>;
 		const seo = seoGetter();

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models
 from app.infra.cache import (
     clear_counter_caches,
+    clear_feeds_cache,
 )
 
 from ._base import (
@@ -467,6 +468,7 @@ async def rename_bookmark_folder(
     folder.name = name
     db.add(folder)
     await db.commit()
+    clear_feeds_cache()
     await db.refresh(folder)
     return folder
 
@@ -481,6 +483,7 @@ async def set_bookmark_folder_visibility(
     folder.is_public = bool(is_public)
     db.add(folder)
     await db.commit()
+    clear_feeds_cache()
     await db.refresh(folder)
     return folder
 
@@ -501,6 +504,7 @@ async def delete_bookmark_folder(db: AsyncSession, reader_id: int, folder_id: in
     )
     await db.delete(folder)
     await db.commit()
+    clear_feeds_cache()
     return True
 
 

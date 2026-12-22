@@ -19,6 +19,7 @@ from app.core.database import get_db
 from app.core.dates import inclusive_end_of_day, parse_bound
 from app.infra import shared_cache
 from app.schemas import IdInt, NonNulStr
+from app.services import reader as reader_service
 from app.services import rss as rss_service
 from app.services import search as search_service
 from app.services.content_html import render_content_html
@@ -659,6 +660,78 @@ async def _serve_search_feed(
         )
 
     return await _serve_cached_feed(key, media_type, request, build)
+
+
+async def _serve_reading_list_feed(
+    kind: str,
+    folder_id: int,
+    request: Request,
+    db: AsyncSession,
+    full: bool = True,
+) -> Response:
+    folder = await reader_service.get_bookmark_folder_by_id(db, folder_id)
+    if folder is None or not folder.is_public:
+        raise HTTPException(status_code=404, detail="Not found")
+    owner = await reader_service.get_reader_public_profile(db, folder.reader_id)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = ("rss-reading-list", kind, folder.id, full)
+    media_type = "application/rss+xml" if kind == "rss" else "application/feed+json"
+
+    async def build() -> str:
+        posts, _ = await reader_service.list_reader_public_bookmarks(
+            db, owner.id, page=1, limit=20, folder_id=folder.id
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        owner_name = owner.display_name or "reader"
+        title = f"{folder.name} — {site_title}"
+        description = f"{site_description} · reading list by {owner_name}"
+        extension = "xml" if kind == "rss" else "json"
+        self_url = f"{site_url}/rss/lists/{folder.id}/feed.{extension}"
+        if not full:
+            self_url += "?full=false"
+        if kind == "rss":
+            return generate_rss_feed(
+                posts,
+                site_url,
+                title,
+                description,
+                full_content=full,
+                self_url=self_url,
+            )
+        return generate_json_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+        )
+
+    return await _serve_cached_feed(key, media_type, request, build)
+
+
+@rss_router.get("/lists/{folder_id}/feed.xml")
+async def get_reading_list_rss_feed(
+    folder_id: IdInt,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+) -> Response:
+    """RSS 2.0 feed for an explicitly public reading list."""
+    return await _serve_reading_list_feed("rss", folder_id, request, db, full)
+
+
+@rss_router.get("/lists/{folder_id}/feed.json")
+async def get_reading_list_json_feed(
+    folder_id: IdInt,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+) -> Response:
+    """JSON Feed 1.1 feed for an explicitly public reading list."""
+    return await _serve_reading_list_feed("json", folder_id, request, db, full)
 
 
 @rss_router.get("/search.xml")
