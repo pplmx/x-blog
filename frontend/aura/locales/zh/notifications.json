@@ -75,6 +75,10 @@
 				"email_weekly_digest": {
 					"label": "邮件：每周精选",
 					"desc": "每周一封邮件，汇总本周发布的新文章。"
+				},
+				"email_monthly_recap": {
+					"label": "邮件：月度回顾",
+					"desc": "每月一封邮件，回顾你上个月的阅读足迹。"
 				}
 			}
 		},

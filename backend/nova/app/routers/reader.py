@@ -3145,6 +3145,9 @@ class NotificationPrefs(BaseModel):
     # Recurring digest opt-in: one aggregated weekly email,
     # independent of the per-event toggles above.
     email_weekly_digest: bool
+    # Recurring personal reading recap: one email per month summarizing the
+    # reader's own previous-month reading activity.
+    email_monthly_recap: bool
     # Optional content-language filter for the weekly digest (None = all).
     digest_language: Literal["zh", "en"] | None = None
 
@@ -3171,6 +3174,7 @@ def _notification_prefs_payload(prefs: models.ReaderNotificationPref) -> Notific
         email_thread_comment=prefs.email_thread_comment,
         email_mention=prefs.email_mention,
         email_weekly_digest=prefs.email_weekly_digest,
+        email_monthly_recap=prefs.email_monthly_recap,
         digest_language=digest_language,
     )
 

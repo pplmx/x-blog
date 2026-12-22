@@ -115,6 +115,7 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "email_monthly_recap": False,
             "digest_language": None,
         }
 
@@ -138,12 +139,22 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "email_monthly_recap": False,
             "digest_language": None,
         }
         # back on
         on = await client.patch(PREFS, json={"kind": "reply", "enabled": True}, headers=headers)
         assert on.status_code == 200
         assert on.json()["reply"] is True
+
+    async def test_monthly_recap_opt_in_persists(self, client):
+        token = await _token(client, email="monthly-recap-pref@example.com")
+        headers = _auth(token)
+        data = await _opt_in(client, token, "email_monthly_recap")
+        assert data["email_monthly_recap"] is True
+        assert data["email_weekly_digest"] is False
+        again = (await client.get(PREFS, headers=headers)).json()
+        assert again["email_monthly_recap"] is True
 
     async def test_unknown_kind_422(self, client):
         token = await _token(client)
@@ -166,6 +177,7 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "email_monthly_recap": False,
             "digest_language": None,
         }
 

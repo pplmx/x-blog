@@ -351,6 +351,13 @@ const prefRows = computed(() => {
 			desc: t("notifications.prefs.kind.email_weekly_digest.desc"),
 			on: prefs.value.email_weekly_digest,
 		},
+		{
+			key: "email_monthly_recap",
+			icon: "lucide:calendar",
+			label: t("notifications.prefs.kind.email_monthly_recap.label"),
+			desc: t("notifications.prefs.kind.email_monthly_recap.desc"),
+			on: prefs.value.email_monthly_recap,
+		},
 	];
 	return rows;
 });

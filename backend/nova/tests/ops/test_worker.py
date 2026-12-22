@@ -28,11 +28,20 @@ async def test_weekly_digest_task_runs_the_digest(monkeypatch):
     assert await tasks.weekly_digest(timestamp=0) == {"emails_sent": 1}
 
 
-def test_periodic_registry_registers_both_jobs():
+async def test_monthly_reading_recap_task_runs_the_recap(monkeypatch):
+    async def fake_recap() -> dict[str, object]:
+        return {"emails_sent": 1}
+
+    monkeypatch.setattr(tasks, "send_monthly_reading_recap", fake_recap)
+    assert await tasks.monthly_reading_recap(timestamp=0) == {"emails_sent": 1}
+
+
+def test_periodic_registry_registers_all_jobs():
     jobs = {entry.task.name: entry.cron for entry in tasks.app.periodic_registry.periodic_tasks.values()}
     assert jobs == {
         "xblog.scheduled_posts_fanout": "* * * * *",
         "xblog.weekly_digest": "0 8 * * 1",
+        "xblog.monthly_reading_recap": "0 9 1 * *",
     }
 
 

@@ -10,6 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.middleware.logging import get_logger
 from app.services.digest import send_weekly_digest as _send_weekly_digest
 from app.services.posts import maybe_notify_due_scheduled_posts
+from app.services.reading_recap import send_monthly_reading_recap as _send_monthly_reading_recap
 
 logger = get_logger(__name__)
 
@@ -29,4 +30,12 @@ async def send_weekly_digest() -> dict[str, object]:
     async with AsyncSessionLocal() as db:
         summary = await _send_weekly_digest(db)
     logger.info("weekly_digest_ran", extra={"summary": summary})
+    return summary
+
+
+async def send_monthly_reading_recap() -> dict[str, object]:
+    """Run the monthly personal reading recap (advisory lock guards overlap)."""
+    async with AsyncSessionLocal() as db:
+        summary = await _send_monthly_reading_recap(db)
+    logger.info("monthly_reading_recap_ran", extra={"summary": summary})
     return summary

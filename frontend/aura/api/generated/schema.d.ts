@@ -9965,6 +9965,8 @@ export interface components {
             digest_language?: ("zh" | "en") | null;
             /** Email Mention */
             email_mention: boolean;
+            /** Email Monthly Recap */
+            email_monthly_recap: boolean;
             /** Email New Post */
             email_new_post: boolean;
             /** Email Reply */

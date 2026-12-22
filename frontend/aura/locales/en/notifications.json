@@ -75,6 +75,10 @@
 				"email_weekly_digest": {
 					"label": "Email: weekly digest",
 					"desc": "One weekly email summarizing the week's new posts."
+				},
+				"email_monthly_recap": {
+					"label": "Email: monthly recap",
+					"desc": "One monthly email summarizing your reading footprint for the previous month."
 				}
 			}
 		},

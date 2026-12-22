@@ -1018,6 +1018,13 @@ class ReaderNotificationPref(Base):
     # digest) — the idempotency/window marker the job uses so a reader is not
     # re-mailed for a window that already went out.
     digest_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Monthly reading recap: an opt-in recurring email summarizing the reader's
+    # own reading activity for the previous calendar month; independent of the
+    # weekly new-posts digest and off by default.
+    email_monthly_recap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Last monthly-recap send for this reader (naive UTC): idempotency marker
+    # so a repeated tick never re-sends the same calendar month.
+    monthly_recap_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Set only on PATCH (naive UTC, utc_now_naive) — no model default, so
     # a GET-materialized row left untouched has NULL (never modified) and no
     # aware-vs-naive mix in one column.

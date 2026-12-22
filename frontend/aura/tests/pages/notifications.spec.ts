@@ -55,6 +55,7 @@ const mockFetchPrefs = vi.fn(async (): Promise<ReaderNotificationPrefs> => ({
 	email_thread_comment: false,
 	email_mention: false,
 	email_weekly_digest: false,
+	email_monthly_recap: false,
 	digest_language: null,
 }));
 const mockUpdateDigestLanguage = vi.fn(async (language: "zh" | "en" | null) => ({
@@ -68,6 +69,7 @@ const mockUpdateDigestLanguage = vi.fn(async (language: "zh" | "en" | null) => (
 	email_thread_comment: false,
 	email_mention: false,
 	email_weekly_digest: true,
+	email_monthly_recap: false,
 	digest_language: language,
 }));
 const mockUpdatePref = vi.fn(
@@ -85,6 +87,7 @@ const mockUpdatePref = vi.fn(
 		email_thread_comment: kind === "email_thread_comment" ? enabled : false,
 		email_mention: kind === "email_mention" ? enabled : false,
 		email_weekly_digest: kind === "email_weekly_digest" ? enabled : false,
+		email_monthly_recap: kind === "email_monthly_recap" ? enabled : false,
 		digest_language: null,
 	}),
 );
@@ -453,13 +456,13 @@ describe("Notifications page ", () => {
 		expect(wrapper.text()).toContain("通知偏好");
 		expect(wrapper.text()).toContain("被提及");
 		const switches = wrapper.findAll('button[role="switch"]');
-		expect(switches).toHaveLength(10);
+		expect(switches).toHaveLength(11);
 		// Five on-by-default in-app kinds (incl. reader_comment)…
 		for (let i = 0; i < 5; i += 1) {
 			expect(switches[i].attributes("aria-checked")).toBe("true");
 		}
-		// …then the five opt-in email kinds, all off.
-		for (let i = 5; i < 10; i += 1) {
+		// …then the six opt-in email kinds, all off.
+		for (let i = 5; i < 11; i += 1) {
 			expect(switches[i].attributes("aria-checked")).toBe("false");
 		}
 	});
@@ -498,6 +501,18 @@ describe("Notifications page ", () => {
 		expect(switches[9].attributes("aria-checked")).toBe("true");
 		// Per-event email kinds stay off.
 		expect(switches[8].attributes("aria-checked")).toBe("false");
+	});
+
+	it("toggles the monthly reading recap opt-in", async () => {
+		const wrapper = await mountPage();
+		const switches = wrapper.findAll('button[role="switch"]');
+		expect(wrapper.text()).toContain("月度回顾");
+		expect(switches[10].attributes("aria-checked")).toBe("false");
+		await switches[10].trigger("click");
+		await flushPromises();
+		expect(mockUpdatePref).toHaveBeenCalledWith("email_monthly_recap", true);
+		expect(switches[10].attributes("aria-checked")).toBe("true");
+		expect(switches[9].attributes("aria-checked")).toBe("false");
 	});
 
 	it("toggles a kind off and persists via updateReaderNotificationPref", async () => {
@@ -588,6 +603,8 @@ describe("Notifications page ", () => {
 			email_thread_comment: false,
 			email_mention: false,
 			email_weekly_digest: false,
+			email_monthly_recap: false,
+			digest_language: null,
 		});
 		await flushPromises();
 		expect(wrapper.findAll('[data-testid="pref-saving"]')).toHaveLength(0);
@@ -956,7 +973,7 @@ describe("Notifications page ", () => {
 		expect(retry).toBeDefined();
 		await retry?.trigger("click");
 		await flushPromises();
-		expect(wrapper.findAll('button[role="switch"]')).toHaveLength(10);
+		expect(wrapper.findAll('button[role="switch"]')).toHaveLength(11);
 		expect(wrapper.text()).not.toContain("网络错误");
 	});
 });

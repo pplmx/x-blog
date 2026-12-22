@@ -13,7 +13,7 @@ import procrastinate
 
 from app.core.config import settings
 from app.middleware.logging import get_logger
-from app.ops.periodic import notify_due_scheduled_posts, send_weekly_digest
+from app.ops.periodic import notify_due_scheduled_posts, send_monthly_reading_recap, send_weekly_digest
 
 logger = get_logger(__name__)
 
@@ -58,3 +58,15 @@ async def weekly_digest(timestamp: int) -> dict[str, object]:
     """Monday morning digest; the digest's advisory lock makes overlap safe."""
     del timestamp  # Procrastinate's periodic protocol injects the tick time.
     return await send_weekly_digest()
+
+
+@app.periodic(
+    cron=os.getenv("MONTHLY_READING_RECAP_CRON", "0 9 1 * *"),
+    periodic_id="monthly-reading-recap",
+    tzinfo=os.getenv("WEEKLY_DIGEST_TIMEZONE", "Asia/Shanghai"),
+)
+@app.task(name="xblog.monthly_reading_recap")
+async def monthly_reading_recap(timestamp: int) -> dict[str, object]:
+    """Monthly personal reading recap; advisory lock makes overlap safe."""
+    del timestamp  # Procrastinate's periodic protocol injects the tick time.
+    return await send_monthly_reading_recap()

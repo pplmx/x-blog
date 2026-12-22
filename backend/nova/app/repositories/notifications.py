@@ -685,6 +685,7 @@ EMAIL_KINDS: tuple[str, ...] = (
     "email_thread_comment",
     "email_mention",
     "email_weekly_digest",
+    "email_monthly_recap",
 )
 
 
