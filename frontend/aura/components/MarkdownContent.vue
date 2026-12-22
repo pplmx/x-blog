@@ -19,7 +19,15 @@
 -->
 <script setup lang="ts">
 import "katex/dist/katex.min.css";
-import { type ComponentPublicInstance, computed, nextTick, onMounted, ref, watch } from "vue";
+import {
+	type ComponentPublicInstance,
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	watch,
+} from "vue";
 import { escapeHtml, highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
 import {
 	type ImageMetadataMap,
@@ -75,6 +83,8 @@ const segments = computed(() => {
 });
 
 onMounted(async () => {
+	window.addEventListener("scroll", hideFootnotePreview, { passive: true });
+	window.addEventListener("resize", hideFootnotePreview);
 	await loadPurify();
 	purifyReady.value = true;
 	await nextTick();
@@ -96,6 +106,7 @@ watch(
 	() => props.content,
 	() => {
 		contentEpoch += 1;
+		hideFootnotePreview();
 		mermaidObserver?.disconnect();
 		pendingMermaid.clear();
 		codeObserver?.disconnect();
@@ -262,6 +273,10 @@ onBeforeUnmount(() => {
 	codeObserver?.disconnect();
 	codeObserver = null;
 	pendingCode.clear();
+	if (typeof window !== "undefined") {
+		window.removeEventListener("scroll", hideFootnotePreview);
+		window.removeEventListener("resize", hideFootnotePreview);
+	}
 });
 
 // Content-generation counter: bumped every time props.content changes. Async
@@ -272,6 +287,88 @@ onBeforeUnmount(() => {
 let contentEpoch = 0;
 
 const { t, locale } = useLang();
+
+// --- Footnote preview ---
+// Footnote prose lives at the bottom of long posts; readers on hover or
+// keyboard focus get an inline preview without losing their place. The tooltip
+// is plain text (the sanitized definition's textContent, backref removed), so
+// no second v-html surface is introduced.
+interface FootnotePreview {
+	label: string;
+	text: string;
+	top: number;
+	left: number;
+	width: number;
+}
+const footnotePreview = ref<FootnotePreview | null>(null);
+
+function hideFootnotePreview(): void {
+	footnotePreview.value = null;
+}
+
+function footnoteDefinitionText(label: string): string | null {
+	const root = rootEl.value;
+	if (!root) return null;
+	const definition = Array.from(root.querySelectorAll<HTMLElement>("li[id]")).find(
+		(element) => element.id === `fn:${label}`,
+	);
+	if (!definition) return null;
+	const clone = definition.cloneNode(true) as HTMLElement;
+	for (const backref of clone.querySelectorAll(".footnote-backref")) backref.remove();
+	const text = (clone.textContent ?? "").replace(/\s+/g, " ").trim();
+	return text || null;
+}
+
+function showFootnotePreview(event: Event): void {
+	const target = event.target;
+	if (!(target instanceof Element) || !rootEl.value?.contains(target)) return;
+	const anchor = target.closest<HTMLAnchorElement>("a.footnote-ref");
+	if (!anchor) return;
+	const href = anchor.getAttribute("href") ?? "";
+	if (!href.startsWith("#fn:")) return;
+	const label = anchor.textContent?.trim() || href.slice(4);
+	const text = footnoteDefinitionText(label);
+	if (!text) {
+		hideFootnotePreview();
+		return;
+	}
+	const rect = anchor.getBoundingClientRect();
+	const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+	const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 768;
+	const width = Math.min(320, Math.max(200, viewportWidth - 24));
+	const estimatedHeight = Math.min(180, 32 + Math.ceil(text.length / 34) * 18);
+	const left = Math.min(
+		Math.max(12, rect.left + rect.width / 2 - width / 2),
+		Math.max(12, viewportWidth - width - 12),
+	);
+	const above =
+		rect.bottom + estimatedHeight + 12 > viewportHeight && rect.top > estimatedHeight + 12;
+	const top = above ? Math.max(12, rect.top - estimatedHeight - 8) : rect.bottom + 8;
+	footnotePreview.value = { label, text, top, left, width };
+}
+
+function handleFootnoteMouseOver(event: MouseEvent): void {
+	showFootnotePreview(event);
+}
+
+function handleFootnoteMouseOut(event: MouseEvent): void {
+	const target = event.target;
+	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+}
+
+function handleFootnoteFocusIn(event: FocusEvent): void {
+	showFootnotePreview(event);
+}
+
+function handleFootnoteFocusOut(event: FocusEvent): void {
+	const target = event.target;
+	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+}
+
+function handleFootnoteClick(event: MouseEvent): void {
+	const target = event.target;
+	if (target instanceof Element && target.closest("a.footnote-ref")) hideFootnotePreview();
+}
 
 // --- Heading permalinks ---
 // Headings carry ids from the markdown pipeline but no visible way to copy a
@@ -515,7 +612,16 @@ function lineNumbers(code: string): number[] {
 </script>
 
 <template>
-	<div ref="rootEl" class="prose dark:prose-invert max-w-none markdown-content">
+	<div
+		ref="rootEl"
+		class="prose dark:prose-invert max-w-none markdown-content"
+		@mouseover="handleFootnoteMouseOver"
+		@mouseout="handleFootnoteMouseOut"
+		@focusin="handleFootnoteFocusIn"
+		@focusout="handleFootnoteFocusOut"
+		@click="handleFootnoteClick"
+		@keydown.escape="hideFootnotePreview"
+	>
 		<template v-for="seg in segments" :key="seg.key">
 			<!-- Plain HTML (sanitised) -->
 			<div v-if="seg.type === 'html'" v-html="seg.html" class="contents" />
@@ -673,6 +779,23 @@ function lineNumbers(code: string): number[] {
 	</div>
 
 	<MarkdownLightbox :images="images" v-model:index="lightboxIndex" />
+
+	<div
+		v-if="footnotePreview"
+		data-testid="footnote-preview"
+		role="tooltip"
+		:aria-label="t('components.markdown.footnotePreview')"
+		class="no-print pointer-events-none fixed z-50 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs leading-relaxed text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+		:style="{
+			top: `${footnotePreview.top}px`,
+			left: `${footnotePreview.left}px`,
+			width: `${footnotePreview.width}px`,
+		}"
+	>
+		<span class="mr-1 font-semibold text-gray-900 dark:text-gray-100"
+			>[{{ footnotePreview.label }}]</span
+		>{{ footnotePreview.text }}
+	</div>
 </template>
 
 <style scoped>

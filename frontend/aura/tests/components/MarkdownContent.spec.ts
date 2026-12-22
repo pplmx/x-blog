@@ -219,6 +219,36 @@ describe("MarkdownContent", () => {
 			// The raw marker never leaks into rendered text.
 			expect(wrapper.text()).not.toContain("[^1]");
 		});
+
+		it("shows a plain-text preview on hover/focus and hides on leave or Escape", async () => {
+			const wrapper = mountMarkdown(
+				"Citations matter[^1].\n\n[^1]: The **source** material with [link](https://example.com).",
+			);
+			await flushPromises();
+			const marker = wrapper.find(".footnote-ref");
+			await marker.trigger("mouseover");
+			const preview = wrapper.find('[data-testid="footnote-preview"]');
+			expect(preview.exists()).toBe(true);
+			expect(preview.attributes("role")).toBe("tooltip");
+			expect(preview.text()).toContain("[1]");
+			expect(preview.text()).toContain("The source material with link.");
+			expect(preview.text()).not.toContain("↩");
+
+			await marker.trigger("mouseout");
+			expect(wrapper.find('[data-testid="footnote-preview"]').exists()).toBe(false);
+
+			await marker.trigger("focusin");
+			expect(wrapper.find('[data-testid="footnote-preview"]').exists()).toBe(true);
+			await wrapper.find(".markdown-content").trigger("keydown", { key: "Escape" });
+			expect(wrapper.find('[data-testid="footnote-preview"]').exists()).toBe(false);
+		});
+
+		it("does not show a preview when the footnote definition is missing", async () => {
+			const wrapper = mountMarkdown("Dangling marker[^missing].");
+			await flushPromises();
+			await wrapper.find(".footnote-ref").trigger("mouseover");
+			expect(wrapper.find('[data-testid="footnote-preview"]').exists()).toBe(false);
+		});
 	});
 
 	describe("Code blocks", () => {

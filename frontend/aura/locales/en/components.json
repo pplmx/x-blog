@@ -142,7 +142,8 @@
 			"lightboxCounter": "Image {current} of {total}",
 			"lightboxDialogAria": "Image viewer",
 			"permalink": "Link to this section",
-			"tableRegion": "Table, scrollable horizontally"
+			"tableRegion": "Table, scrollable horizontally",
+			"footnotePreview": "Footnote preview"
 		},
 		"postCard": {
 			"pinned": "Pinned",

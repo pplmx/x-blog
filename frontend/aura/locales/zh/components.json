@@ -142,7 +142,8 @@
 			"lightboxCounter": "第 {current} / {total} 张图片",
 			"lightboxDialogAria": "图片查看器",
 			"permalink": "链接到本节",
-			"tableRegion": "表格，可横向滚动"
+			"tableRegion": "表格，可横向滚动",
+			"footnotePreview": "脚注预览"
 		},
 		"postCard": {
 			"pinned": "置顶",
