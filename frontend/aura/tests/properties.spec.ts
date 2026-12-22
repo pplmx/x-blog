@@ -333,6 +333,9 @@ describe("route-local locale bundles (property)", () => {
 		expect(localeBundlesForPath("/administrator")).toEqual([]);
 		expect(localeBundlesForPath("/comments/42")).toEqual(["myComments"]);
 		expect(localeBundlesForPath("/comment-manage")).toEqual([]);
+		expect(localeBundlesForPath("/year-review")).toEqual(["yearReview"]);
+		expect(localeBundlesForPath("/month-review")).toEqual(["monthReview"]);
+		expect(localeBundlesForPath("/year-review-archive")).toEqual([]);
 	});
 
 	it("never returns a namespace that is not route-local", () => {

@@ -155,6 +155,14 @@ test("notification inbox has no serious/critical axe violations", async ({ page,
 	}
 });
 
+test("monthly reading review has no serious/critical axe violations", async ({ page, request }) => {
+	const reader = await registerReader(request, freshEmail("a11y-month"));
+	await loginReaderViaUi(page, reader.email);
+	for (const theme of ["light", "dark"] as const) {
+		await scan(page, { name: "monthly review", path: "/month-review" }, theme);
+	}
+});
+
 test("public reading list share page has no serious/critical axe violations", async ({
 	page,
 	request,

@@ -32,6 +32,8 @@ export const lazyLocaleNamespaces = [
 	"follows",
 	"myComments",
 	"readingLists",
+	"yearReview",
+	"monthReview",
 ] as const;
 
 // Eagerly load the public bundles once (works in Nuxt/Vite SSR + client +
@@ -52,6 +54,8 @@ const bundles = import.meta.glob(
 		"!../locales/*/follows.json",
 		"!../locales/*/myComments.json",
 		"!../locales/*/readingLists.json",
+		"!../locales/*/yearReview.json",
+		"!../locales/*/monthReview.json",
 	],
 	{ eager: true, import: "default" },
 ) as Record<string, Record<string, Record<string, unknown>>>;
@@ -69,6 +73,8 @@ const lazyBundles = import.meta.glob(
 		"../locales/*/follows.json",
 		"../locales/*/myComments.json",
 		"../locales/*/readingLists.json",
+		"../locales/*/yearReview.json",
+		"../locales/*/monthReview.json",
 	],
 	{ import: "default" },
 ) as Record<string, () => Promise<Record<string, Record<string, unknown>>>>;
