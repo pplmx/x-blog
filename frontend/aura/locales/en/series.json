@@ -22,6 +22,8 @@
 		"continueReading": "Continue reading",
 		"completed": "Completed",
 		"subscribeFeed": "RSS feed",
+		"exportMarkdown": "Export Markdown",
+		"exportEpub": "Download EPUB",
 		"followNewParts": "Notify me of new parts",
 		"followingNewParts": "Following new parts",
 		"followNewPartsTitle": "Follow this series for notifications when a new part is published",

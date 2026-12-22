@@ -3,12 +3,10 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from typing import Annotated
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 from xml.sax.saxutils import escape as _sax_escape
 
-import markdown as md
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import func, select
@@ -21,6 +19,7 @@ from app.core.database import get_db
 from app.infra import shared_cache
 from app.schemas import IdInt
 from app.services import rss as rss_service
+from app.services.content_html import render_content_html
 
 # RSS router with /rss prefix
 rss_router = APIRouter(prefix="", tags=["rss"])
@@ -166,163 +165,9 @@ def _language_query(url: str, language: str | None) -> str:
     return f"{url}?lang={language}" if language is not None else url
 
 
-# Elements stripped from feed content (can never appear) — the allow-list of
-# tags/attrs that survive mirrors the frontend's markdown+DOMPurify pipeline so
-# feed readers get the rendered article, not raw markdown, and never script.
-_ALLOWED_TAGS = {
-    "p",
-    "br",
-    "hr",
-    "a",
-    "img",
-    "em",
-    "strong",
-    "code",
-    "pre",
-    "blockquote",
-    "ul",
-    "ol",
-    "li",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "table",
-    "thead",
-    "tbody",
-    "tr",
-    "th",
-    "td",
-    "del",
-    "sup",
-    "sub",
-    "span",
-    "div",
-}
-# ``id``/``class`` are needed by the footnotes extension — the
-# python-markdown footnotes renderer emits <sup id="fnref:1"> / <li id="fn:1">
-# anchors plus ``class="footnote-ref|footnote-backref"`` styling hooks, and
-# stripping them would break the in-article backlinks a feed reader opens.
-# Both are inert (no URL, no event handler); the frontend DOMPurify pipeline
-# already permits them, so this mirrors the browser render path.
-_ALLOWED_ATTRS = {"href", "src", "alt", "title", "target", "rel", "id", "class"}
-
-# URL-bearing attributes that would let an author ship a scriptable link into
-# an untrusted reader (web-based RSS/Atom consumers may render these). The Nuxt
-# frontend strips javascript:/data:/vbscript: via DOMPurify; mirror that here so
-# the feed path gets the same defence-in-depth.
-_URL_ATTRS = {"href", "src"}
-_UNSAFE_SCHEMES = ("javascript", "data", "vbscript")
-
-
-def _safe_attrs(attrs: list) -> list:
-    """Keep only allowed attrs, dropping on* handlers and scriptable URLs."""
-    allowed = []
-    for k, v in attrs:
-        if k not in _ALLOWED_ATTRS or k.lower().startswith("on"):
-            continue
-        if k in _URL_ATTRS:
-            scheme = urlparse(v).scheme.lower()
-            if scheme in _UNSAFE_SCHEMES:
-                continue
-        allowed.append((k, v))
-    return allowed
-
-
-class _FeedSanitizer(HTMLParser):
-    """Strip disallowed tags and unsafe attributes from rendered markdown.
-
-    `convert_charrefs=False` keeps entity references intact so character
-    refs in the source content aren't double-escaped.
-
-    ``site_url`` rewrites root-relative image ``src`` values to absolute URLs
-    for feed readers (which have no page origin to resolve them against). The
-    original upload URL is kept intact; responsive ``srcset`` attributes are
-    not allowed through.
-    """
-
-    def __init__(self, site_url: str | None = None) -> None:
-        super().__init__(convert_charrefs=False)
-        self.out: list[str] = []
-        self._stack: list[str] = []
-        self._site_url = site_url.rstrip("/") if site_url else None
-
-    def _attrs(self, attrs: list) -> list:
-        allowed = _safe_attrs(attrs)
-        if not self._site_url:
-            return allowed
-        absolute = []
-        for key, value in allowed:
-            if key == "src" and value.startswith("/") and not value.startswith("//"):
-                value = f"{self._site_url}{value}"
-            absolute.append((key, value))
-        return absolute
-
-    # Void (empty) elements have no closing tag per HTML5. HTMLParser reports
-    # `<br>`/`<hr>`/`<img>` as handle_starttag (not handle_startendtag), so
-    # pushing them onto the stack consumes a slot that a later real close tag
-    # pops — dropping the enclosing `</p>`/`</div>`. Markdown's nl2br emits
-    # `<br>`, so this corrupted full-content RSS/Atom feeds.
-    _VOID_TAGS = frozenset({"br", "hr", "img"})
-
-    def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag in _ALLOWED_TAGS:
-            if tag not in self._VOID_TAGS:
-                self._stack.append(tag)
-            allowed = self._attrs(attrs)
-            attr_str = "".join(f' {k}="{escape(v, {"&": "&amp;", '"': "&quot;"})}"' for k, v in allowed)
-            self.out.append(f"<{tag}{attr_str}>")
-        else:
-            self._stack.append("")  # placeholder so a matching close tag is dropped
-
-    def handle_endtag(self, tag: str) -> None:
-        if self._stack:
-            opened = self._stack.pop()
-            if opened == tag:
-                self.out.append(f"</{tag}>")
-
-    def handle_startendtag(self, tag: str, attrs: list) -> None:
-        if tag in _ALLOWED_TAGS:
-            allowed = self._attrs(attrs)
-            attr_str = "".join(f' {k}="{escape(v, {"&": "&amp;", '"': "&quot;"})}"' for k, v in allowed)
-            self.out.append(f"<{tag}{attr_str}/>")
-
-    def handle_data(self, data: str) -> None:
-        self.out.append(data)
-
-    def handle_entityref(self, name: str) -> None:
-        self.out.append(f"&{name};")
-
-    def handle_charref(self, name: str) -> None:
-        self.out.append(f"&#{name};")
-
-    def handle_comment(self, data: str) -> None:
-        pass
-
-    def handle_pi(self, data: str) -> None:
-        pass
-
-    def handle_decl(self, decl: str) -> None:
-        pass
-
-
 def _feed_content_html(content: str, site_url: str | None = None) -> str:
-    """Render a post's Markdown to sanitized HTML for full-content feeds.
-
-    Feeds keep the original image URL (never derivative-only ``srcset``
-    output); when ``site_url`` is supplied, root-relative image sources are
-    made absolute so standalone feed readers can load them.
-    """
-    # "footnotes": an author's [^1]/[^1]: citation markers render as
-    # a backlinked reference list instead of leaking literal [^1] text into the
-    # feed (mirrors the frontend marked footnote extension in useMarkdown.ts).
-    html = md.markdown(content, extensions=["fenced_code", "tables", "nl2br", "footnotes"])
-    sanitizer = _FeedSanitizer(site_url)
-    sanitizer.feed(html)
-    sanitizer.close()
-    return "".join(sanitizer.out)
+    """Render a post's Markdown to sanitized HTML for full-content feeds."""
+    return render_content_html(content, site_url)
 
 
 def generate_rss_feed(

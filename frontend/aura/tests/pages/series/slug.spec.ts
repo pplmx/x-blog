@@ -249,6 +249,22 @@ describe("Series Detail Page", () => {
 		expect(wrapper.find('a[href="/rss/series/fastapi-deep-dive.xml?lang=en"]').exists()).toBe(true);
 	});
 
+	it("offers Markdown and EPUB export links with the active language filter", async () => {
+		const wrapper = await mountSeriesDetailPage({ query: { lang: "en" } });
+		const markdown = wrapper.find('[data-testid="series-export-markdown"]');
+		const epub = wrapper.find('[data-testid="series-export-epub"]');
+		expect(markdown.attributes("href")).toBe("/series/fastapi-deep-dive.md?language=en");
+		expect(epub.attributes("href")).toBe("/series/fastapi-deep-dive.epub?language=en");
+		expect(markdown.attributes("download")).toBeDefined();
+		expect(epub.attributes("download")).toBeDefined();
+	});
+
+	it("hides export links for an empty series", async () => {
+		const wrapper = await mountSeriesDetailPage({ series: emptySeries });
+		expect(wrapper.find('[data-testid="series-export-markdown"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="series-export-epub"]').exists()).toBe(false);
+	});
+
 	it("renders a localized filtered empty state", async () => {
 		const wrapper = await mountSeriesDetailPage({
 			series: emptySeries,

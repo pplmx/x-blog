@@ -187,6 +187,11 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   （隐藏目录/相关文章/评论区并居中正文），偏好保存到 localStorage 并由 client boot plugin 在所有
   页面恢复；`--reader-leading` 接入 Markdown 行高，`html[data-reader-motion="reduce"]` 复用系统
   reduced-motion 的动画折叠语义。纯客户端切片，不改后端/OpenAPI，SSR 默认输出与既有排版不变。
+- **系列 Markdown / EPUB 导出**：新增 `GET /api/series/{slug}/markdown` 与 `/epub`（按系列顺序、
+  仅公开可见文章、支持 `language` 过滤、旧 slug 重定向、ETag/304 与附件下载）；EPUB 3 使用确定性
+  ZIP 元数据、`mimetype` 首项存储、共享 sanitized Markdown→XHTML 渲染器（图片保留绝对站点链接，
+  不拉取外链）与严格 XML 可解析章节；系列页提供带当前语言筛选的导出入口，Nuxt 中间件代理
+  `/series/{slug}.md` 与 `.epub` 二进制下载。单篇打印/PDF 路由保持既有行为。
 
 ## 明确暂不做
 

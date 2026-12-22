@@ -199,6 +199,63 @@ describe("agent surface proxies", () => {
 		expect(fetchCalls[1]?.options.headers).toMatchObject({ "if-none-match": '"md-etag"' });
 	});
 
+	it("proxies pretty /series/{slug}.md URLs with language query and attachment headers", async () => {
+		const middleware = await loadMarkdownMiddleware();
+		responseQueue.push(
+			rawResponse(
+				200,
+				{
+					etag: '"series-md"',
+					"content-type": "text/markdown; charset=utf-8",
+					"content-disposition": 'attachment; filename="fastapi.md"',
+				},
+				"# FastAPI",
+			),
+		);
+		const event = makeEvent({ path: "/series/fastapi.md", query: { language: "en" } });
+		await expect(Promise.resolve(middleware(event as never))).resolves.toBe("# FastAPI");
+		expect(fetchCalls[0]?.url).toBe(`${apiUrl}/api/series/fastapi/markdown?language=en`);
+		expect(event.responseHeaders["content-disposition"]).toBe('attachment; filename="fastapi.md"');
+		expect(event.status).toBe(200);
+	});
+
+	it("proxies /series/{slug}.epub as binary and preserves 304 handling", async () => {
+		const middleware = await loadMarkdownMiddleware();
+		const payload = new TextEncoder().encode("EPUB-BYTES").buffer;
+		responseQueue.push(
+			rawResponse(
+				200,
+				{
+					etag: '"series-epub"',
+					"content-type": "application/epub+zip",
+					"content-disposition": 'attachment; filename="fastapi.epub"',
+				},
+				payload,
+			),
+		);
+		const event = makeEvent({ path: "/series/fastapi.epub", query: { language: "zh" } });
+		const result = (await Promise.resolve(middleware(event as never))) as Buffer;
+		expect(fetchCalls[0]?.url).toBe(`${apiUrl}/api/series/fastapi/epub?language=zh`);
+		expect(fetchCalls[0]?.options).toMatchObject({
+			responseType: "arrayBuffer",
+			headers: { accept: "application/epub+zip" },
+		});
+		expect(Buffer.isBuffer(result)).toBe(true);
+		expect(result.toString()).toBe("EPUB-BYTES");
+		expect(event.responseHeaders["content-type"]).toBe("application/epub+zip");
+		expect(event.responseHeaders["content-disposition"]).toBe(
+			'attachment; filename="fastapi.epub"',
+		);
+
+		responseQueue.push(rawResponse(304, { etag: '"series-epub"' }));
+		const cached = makeEvent({
+			path: "/series/fastapi.epub",
+			headers: { "if-none-match": '"series-epub"' },
+		});
+		await expect(Promise.resolve(middleware(cached as never))).resolves.toBeNull();
+		expect(cached.status).toBe(304);
+	});
+
 	it("proxies pretty /pages/{slug}.md URLs and preserves 304 headers", async () => {
 		const middleware = await loadMarkdownMiddleware();
 		responseQueue.push(

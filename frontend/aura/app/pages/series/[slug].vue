@@ -118,6 +118,15 @@ const feedUrl = computed(() => {
 	const base = `/rss/series/${series.value.slug}.xml`;
 	return language.value ? `${base}?lang=${language.value}` : base;
 });
+// Public read-only exports (Markdown bundle + EPUB 3), proxied through Nuxt
+// with the active language filter and conditional ETag handling.
+const exportQuery = computed(() => (language.value ? `?language=${language.value}` : ""));
+const markdownExportUrl = computed(() =>
+	series.value?.slug ? `/series/${series.value.slug}.md${exportQuery.value}` : "",
+);
+const epubExportUrl = computed(() =>
+	series.value?.slug ? `/series/${series.value.slug}.epub${exportQuery.value}` : "",
+);
 // Reading budget for the whole series, summed from the per-post estimates the
 // API already returns — lets a reader judge whether to start a long series.
 const totalReadingMinutes = computed(() =>
@@ -280,6 +289,26 @@ async function loadProgress() {
 					>
 						<Icon icon="lucide:rss" class="w-4 h-4" />
 						{{ t("series.subscribeFeed") }}
+					</a>
+					<a
+						v-if="series.posts?.length && markdownExportUrl"
+						:href="markdownExportUrl"
+						download
+						data-testid="series-export-markdown"
+						class="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 transition-colors"
+					>
+						<Icon icon="lucide:file-text" class="w-4 h-4" />
+						{{ t("series.exportMarkdown") }}
+					</a>
+					<a
+						v-if="series.posts?.length && epubExportUrl"
+						:href="epubExportUrl"
+						download
+						data-testid="series-export-epub"
+						class="inline-flex items-center gap-1 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 transition-colors"
+					>
+						<Icon icon="lucide:book-open" class="w-4 h-4" />
+						{{ t("series.exportEpub") }}
 					</a>
 					<button
 						v-if="signedIn && !sessionExpired"
