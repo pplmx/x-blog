@@ -290,6 +290,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **保存搜索 OPML 导出**：已保存搜索栏新增 OPML 2.0 下载按钮，把全部已保存搜索的绝对 RSS 地址导出为可导入阅读器的订阅文件（XML 转义与筛选查询串共用现有 Feed URL 构建逻辑）。
 - **播客页浏览器回归**：`/podcast` 纳入 320/390px 移动端无横向溢出、公共页 axe 明暗主题扫描，并新增带音频节目的 Playwright 播放器/文字稿/订阅入口测试与音频文章明暗主题 axe 回归。
 - **音频文章 SEO 元数据**：音频文章页面输出 `og:audio`/`og:audio:type` 与 `BlogPosting.audio`（`AudioObject`，含内容 URL、MIME 与 ISO 8601 时长），普通文章输出保持不变。
+- **音频文字稿搜索**：关键词同时匹配文章标题/摘要/正文与 `audio_transcript`，CJK bigram sidecar 同步收录并以替换语义维护；PostgreSQL 为文字稿新增独立 tsvector GIN 索引（迁移）与分段 OR 查询，搜索摘要可定位并安全高亮文字稿命中。
 
 ## 明确暂不做
 

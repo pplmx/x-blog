@@ -291,6 +291,49 @@ class TestChineseSearchPostgres:
     OLD tsvector code this test fails (the original bug); with the ILIKE
     fallback it passes."""
 
+    async def test_ascii_transcript_matches_on_postgres(self, pg_scratch_engine):
+        """The PostgreSQL tsvector path searches audio_transcript too."""
+        from sqlalchemy.ext.asyncio import AsyncSession
+        from sqlalchemy.orm import sessionmaker
+
+        from app.services.posts import create_post
+
+        engine = pg_scratch_engine
+        async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+        db = async_session()
+        try:
+            from app.core.database import Base
+
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            post = await create_post(
+                db,
+                PostCreate(
+                    title="Audio episode",
+                    slug="pg-audio-transcript",
+                    content="Article body only",
+                    audio_url="/static/audio/2026/12/episode.mp3",
+                    audio_transcript="Spoken PostgreSQL transcript phrase",
+                    published=True,
+                ),
+            )
+            await db.commit()
+
+            found, total = await search_posts(db, "PostgreSQL transcript")
+            assert total == 1
+            assert [item.id for item in found] == [post.id]
+
+            snippet = await _build_snippet(post, "PostgreSQL transcript", True, db)
+            assert snippet is not None
+            assert "<mark>" in snippet
+        finally:
+            await db.close()
+            from app.core.database import Base
+
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.drop_all)
+            await engine.dispose()
+
     async def test_chinese_partial_prefix_matches_on_postgres(self, pg_scratch_engine):
         from sqlalchemy.ext.asyncio import AsyncSession
         from sqlalchemy.orm import sessionmaker

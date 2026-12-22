@@ -65,7 +65,11 @@ async def replace_post_search_bigrams(db: AsyncSession, post: models.Post) -> No
     await db.execute(delete(models.PostSearchBigram).where(models.PostSearchBigram.post_id == post.id))
     rows = [
         {"post_id": post.id, "bigram": bigram}
-        for bigram in sorted(cjk_bigrams(" ".join((post.title or "", post.excerpt or "", post.content or ""))))
+        for bigram in sorted(
+            cjk_bigrams(
+                " ".join((post.title or "", post.excerpt or "", post.content or "", post.audio_transcript or ""))
+            )
+        )
     ]
     if rows:
         await db.execute(insert(models.PostSearchBigram), rows)

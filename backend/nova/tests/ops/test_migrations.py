@@ -441,6 +441,90 @@ async def test_posts_tsvector_index_downgrade_drops_on_postgres(monkeypatch):
     assert executed and "DROP INDEX CONCURRENTLY" in executed[0]
 
 
+# ---------------------------------------------------------------------------
+# Audio-transcript tsvector GIN index (perf, PG-only):
+# the second functional index covers to_tsvector('english', COALESCE(
+# audio_transcript, '')) so the ASCII search OR expression can use a BitmapOr
+# across the content and transcript indexes. SQLite is a no-op; PG creation
+# and downgrade stay concurrent and idempotent.
+# ---------------------------------------------------------------------------
+
+
+async def test_audio_transcript_tsvector_index_created_concurrently_on_postgres(monkeypatch):
+    from migrations.versions import b9d1e3f5a7c9_add_audio_transcript_tsvector_gin_index as migration
+
+    executed = []
+
+    @contextmanager
+    def autocommit_block():
+        yield
+
+    class Context:
+        pass
+
+    Context.autocommit_block = staticmethod(autocommit_block)
+
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=False))
+    monkeypatch.setattr(migration.op, "get_context", lambda: Context())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.upgrade()
+
+    assert executed and "USING gin" in executed[0]
+    assert "COALESCE(audio_transcript, '')" in executed[0]
+    assert migration.INDEX_NAME in executed[0]
+
+
+async def test_audio_transcript_tsvector_index_skipped_when_present_on_postgres(monkeypatch):
+    from migrations.versions import b9d1e3f5a7c9_add_audio_transcript_tsvector_gin_index as migration
+
+    executed = []
+
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=True))
+    monkeypatch.setattr(migration.op, "get_context", lambda: object())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.upgrade()
+
+    assert executed == []
+
+
+async def test_audio_transcript_tsvector_index_is_noop_on_sqlite(monkeypatch):
+    from migrations.versions import b9d1e3f5a7c9_add_audio_transcript_tsvector_gin_index as migration
+
+    executed = []
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=False, dialect="sqlite"))
+    monkeypatch.setattr(migration.op, "get_context", lambda: object())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.upgrade()
+    assert executed == []
+
+
+async def test_audio_transcript_tsvector_index_downgrade_drops_on_postgres(monkeypatch):
+    from migrations.versions import b9d1e3f5a7c9_add_audio_transcript_tsvector_gin_index as migration
+
+    executed = []
+
+    @contextmanager
+    def autocommit_block():
+        yield
+
+    class Context:
+        pass
+
+    Context.autocommit_block = staticmethod(autocommit_block)
+
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=True))
+    monkeypatch.setattr(migration.op, "get_context", lambda: Context())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.downgrade()
+
+    assert executed and "DROP INDEX CONCURRENTLY" in executed[0]
+    assert migration.INDEX_NAME in executed[0]
+
+
 @pytest.fixture()
 def stale_bookmark_sqlite_url(tmp_path: Path) -> str:
     """A create_all-era SQLite DB whose reader_bookmarks lacks the done column.

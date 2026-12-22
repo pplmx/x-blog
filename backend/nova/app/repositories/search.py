@@ -264,7 +264,7 @@ async def search_posts(
     # metric; the CJK substring path has none, so "relevance" degrades to
     # newest there — documented). newest/oldest also key off
     # effective publish time so search order matches the feed order.
-    def _sort_order(ts_vector=None, ts_query=None):
+    def _sort_order(ts_vector=None, ts_query=None, transcript_vector=None):
         # Every branch ends with a Post.id tiebreak: equal keys (two posts
         # batch-scheduled to the same whole-second publish_at, equal view
         # counts) would otherwise resolve by query plan, making pages unstable
@@ -279,7 +279,10 @@ async def search_posts(
             # popular-posts ranking; a NULL counter ranks as 0.
             return (func.coalesce(models.Post.views, 0).desc(), models.Post.id.desc())
         if sort == "relevance" and ts_vector is not None:
-            return (func.ts_rank(ts_vector, ts_query).desc(), models.Post.id.desc())
+            rank = func.ts_rank(ts_vector, ts_query)
+            if transcript_vector is not None:
+                rank = func.greatest(rank, func.ts_rank(transcript_vector, ts_query))
+            return (rank.desc(), models.Post.id.desc())
         return (_effective_publish_col().desc(), models.Post.id.desc())
 
     if use_tsvector:
@@ -288,14 +291,19 @@ async def search_posts(
             "english",
             models.Post.title + " " + func.coalesce(models.Post.excerpt, "") + " " + models.Post.content,
         )
+        transcript_vector = func.to_tsvector("english", func.coalesce(models.Post.audio_transcript, ""))
+        ts_match = or_(
+            ts_vector.op("@@")(ts_query),
+            transcript_vector.op("@@")(ts_query),
+        )
 
         stmt = (
             select(models.Post)
             .where(models.Post.published.is_(True))
             .where(scheduled_filter)
             .where(*filters)
-            .where(ts_vector.op("@@")(ts_query))
-            .order_by(*_sort_order(ts_vector, ts_query))
+            .where(ts_match)
+            .order_by(*_sort_order(ts_vector, ts_query, transcript_vector))
             .options(*POST_EAGER_WITH_AUTHOR)
             .offset(offset)
             .limit(limit)
@@ -306,18 +314,20 @@ async def search_posts(
             .where(models.Post.published.is_(True))
             .where(scheduled_filter)
             .where(*filters)
-            .where(ts_vector.op("@@")(ts_query))
+            .where(ts_match)
         )
     else:
         # CJK/mixed substring matching: every whitespace-separated term must
-        # appear (as a substring) in the title, excerpt, or content. Per-term
-        # OR over fields, AND over terms — mirrors plainto_tsquery AND semantics
-        # so a query like "TypeScript 类型" matches TypeScript in the title and
-        # 类型 in the content. excerpt is covered like the tsvector path.
+        # appear (as a substring) in the title, excerpt, content, or audio
+        # transcript. Per-term OR over fields, AND over terms — mirrors
+        # plainto_tsquery AND semantics so a query like "TypeScript 类型" matches
+        # TypeScript in the title and 类型 in the content. excerpt and the
+        # transcript are covered like the tsvector path.
         fields = (
             models.Post.title,
             models.Post.excerpt,
             models.Post.content,
+            models.Post.audio_transcript,
         )
         term_clauses = [
             and_(or_(*(field.ilike(f"%{escape_like_pattern(term)}%", escape="\\") for field in fields)))
