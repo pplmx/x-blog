@@ -452,6 +452,13 @@ const sidebarStats = computed(() => [
 						{{ t("home.hero.searchAction") }}
 					</NuxtLink>
 					<NuxtLink
+						to="/start"
+						class="inline-flex items-center gap-2 px-6 py-3 bg-white/15 text-white border border-white/25 rounded-xl font-medium hover:bg-white/25 transition-all backdrop-blur-sm"
+					>
+						<Icon icon="lucide:compass" class="w-4 h-4" />
+						{{ t("home.hero.startAction") }}
+					</NuxtLink>
+					<NuxtLink
 						to="/about"
 						class="inline-flex items-center gap-2 px-6 py-3 bg-indigo-900 text-white rounded-xl font-medium hover:bg-indigo-950 transition-all backdrop-blur-sm"
 					>

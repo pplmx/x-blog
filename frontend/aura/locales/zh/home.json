@@ -8,6 +8,7 @@
 			"badge": "技术博客",
 			"title": "探索技术的无限可能",
 			"description": "X-Blog 是一个基于 FastAPI + Nuxt 4 构建的现代化技术博客系统，分享前端、后端、架构等领域的实践经验。",
+			"startAction": "从这里开始",
 			"searchAction": "搜索文章",
 			"aboutAction": "关于本站"
 		},

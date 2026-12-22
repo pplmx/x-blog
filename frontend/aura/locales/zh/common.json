@@ -2,6 +2,7 @@
 	"common": {
 		"nav": {
 			"home": "首页",
+			"start": "开始阅读",
 			"about": "关于",
 			"authors": "作者",
 			"categories": "分类",

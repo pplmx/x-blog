@@ -416,6 +416,7 @@ async def test_sitemap_includes_static_pages(client):
     assert response.status_code == 200
     content = response.text
     assert "/about" in content
+    assert "http://localhost:3000/start</loc>" in content
     # /search is deliberately noindex, so listing it would spend crawl budget
     # on a URL search engines are told to drop.
     assert "/search</loc>" not in content

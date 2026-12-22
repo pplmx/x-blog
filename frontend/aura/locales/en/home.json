@@ -8,6 +8,7 @@
 			"badge": "Tech Blog",
 			"title": "Explore the Infinite Possibilities of Technology",
 			"description": "X-Blog is a modern tech blog system built with FastAPI + Nuxt 4, sharing hands-on experience across frontend, backend, architecture and more.",
+			"startAction": "Start here",
 			"searchAction": "Search articles",
 			"aboutAction": "About this site"
 		},

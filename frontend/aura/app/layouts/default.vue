@@ -454,6 +454,11 @@ onMounted(initTheme);
 							>{{ t("common.nav.home") }}</NuxtLink
 						>
 						<NuxtLink
+							to="/start"
+							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+							>{{ t("common.nav.start") }}</NuxtLink
+						>
+						<NuxtLink
 							to="/about"
 							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
 							>{{ t("common.nav.about") }}</NuxtLink

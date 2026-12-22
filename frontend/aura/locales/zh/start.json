@@ -1,0 +1,38 @@
+{
+	"start": {
+		"seo": {
+			"title": "从这里开始 — X-Blog",
+			"description": "第一次来到 X-Blog？从精选文章、系列阅读路径和主题分类开始探索。"
+		},
+		"hero": {
+			"badge": "读者指南",
+			"title": "从这里开始",
+			"description": "第一次来？先读编辑精选，再按系列或主题继续探索；也可以直接搜索你关心的话题。",
+			"searchAction": "搜索文章",
+			"archiveAction": "浏览全部文章"
+		},
+		"featured": {
+			"title": "从这里开始",
+			"note": "精选入门文章，帮助你快速了解这里的主题。",
+			"fallbackNote": "还没有置顶文章，先从最新发布的几篇开始。"
+		},
+		"series": {
+			"title": "按系列阅读",
+			"note": "系列已经排好阅读顺序，从头开始最完整。",
+			"viewAll": "全部系列"
+		},
+		"topics": {
+			"title": "按主题探索",
+			"note": "通过分类和标签找到你感兴趣的方向。",
+			"categories": "分类",
+			"tags": "标签"
+		},
+		"latest": {
+			"title": "最新文章",
+			"note": "不想按顺序读，就从最近更新的内容开始。",
+			"viewAll": "查看归档"
+		},
+		"partialLoadFailed": "部分内容加载失败，可以重试或继续浏览已加载的内容。",
+		"empty": "还没有可推荐的内容，先看看全部文章吧。"
+	}
+}

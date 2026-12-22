@@ -1013,6 +1013,13 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <priority>0.5</priority>
 </url>""")
 
+    # Reader onboarding page: curated entry point for first-time readers
+    urls.append(f"""<url>
+    <loc>{site_url}/start</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+</url>""")
+
     # Categories browse page
     urls.append(f"""<url>
     <loc>{site_url}/categories</loc>

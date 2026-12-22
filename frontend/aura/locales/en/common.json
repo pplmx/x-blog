@@ -2,6 +2,7 @@
 	"common": {
 		"nav": {
 			"home": "Home",
+			"start": "Start here",
 			"about": "About",
 			"authors": "Authors",
 			"categories": "Categories",

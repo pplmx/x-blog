@@ -1,0 +1,38 @@
+{
+	"start": {
+		"seo": {
+			"title": "Start here — X-Blog",
+			"description": "New to X-Blog? Start with featured posts, series reading paths and topic browsing."
+		},
+		"hero": {
+			"badge": "Reader guide",
+			"title": "Start here",
+			"description": "New here? Read the editor's picks first, then follow a series or explore by topic. You can also search for what you care about.",
+			"searchAction": "Search articles",
+			"archiveAction": "Browse all articles"
+		},
+		"featured": {
+			"title": "Start here",
+			"note": "Featured posts to get you oriented quickly.",
+			"fallbackNote": "No pinned posts yet — begin with the latest articles."
+		},
+		"series": {
+			"title": "Read by series",
+			"note": "Series already put articles in reading order; starting from the beginning works best.",
+			"viewAll": "All series"
+		},
+		"topics": {
+			"title": "Explore by topic",
+			"note": "Find something you care about through categories and tags.",
+			"categories": "Categories",
+			"tags": "Tags"
+		},
+		"latest": {
+			"title": "Latest articles",
+			"note": "Prefer browsing by recency? Start with the latest updates.",
+			"viewAll": "View archive"
+		},
+		"partialLoadFailed": "Some content failed to load. Retry or keep browsing what loaded.",
+		"empty": "Nothing to recommend yet — browse all articles instead."
+	}
+}
