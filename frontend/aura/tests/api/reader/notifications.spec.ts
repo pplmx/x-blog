@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	clearReadReaderNotifications,
 	getMyPushSubscriptions,
 	getReaderNotificationPrefs,
 	getReaderNotifications,
@@ -44,7 +45,31 @@ describe("reader notification commands", () => {
 	it("omits the unread filter when listing everything", async () => {
 		await getReaderNotifications(1, 50);
 
-		expect(commandCalls[0].options.query).toEqual({ page: 1, limit: 50, unread: undefined });
+		expect(commandCalls[0].options.query).toEqual({
+			page: 1,
+			limit: 50,
+			unread: undefined,
+			kind: undefined,
+		});
+	});
+
+	it("passes a notification kind filter to the inbox query", async () => {
+		await getReaderNotifications(1, 100, true, "mention");
+
+		expect(commandCalls[0].options.query).toEqual({
+			page: 1,
+			limit: 100,
+			unread: "true",
+			kind: "mention",
+		});
+	});
+
+	it("clears read notifications with DELETE", async () => {
+		await clearReadReaderNotifications();
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/notifications/read");
+		expect(commandCalls[0].options.method).toBe("DELETE");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
 	});
 
 	it("marks one notification read with POST", async () => {

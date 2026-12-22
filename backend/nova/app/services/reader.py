@@ -91,6 +91,7 @@ from app.repositories.highlights import (
     update_reader_highlight,
 )
 from app.repositories.notifications import (
+    clear_read_reader_notifications,
     delete_reader_notification,
     get_reader_notification_prefs,
     list_reader_notifications,
@@ -651,6 +652,7 @@ __all__ = [
     "boolean_setting",
     "build_reader_login_response",
     "change_my_password",
+    "clear_read_reader_notifications",
     "clear_reader_bookmarks",
     "clear_reader_history",
     "confirm_email_change",

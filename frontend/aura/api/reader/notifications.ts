@@ -6,14 +6,36 @@ export type ReaderNotification = Schema<"NotificationItem">;
 
 export type ReaderNotificationListResponse = Schema<"NotificationListResponse">;
 
+export type ReaderNotificationKind =
+	| "new_post"
+	| "series_new_part"
+	| "reply"
+	| "thread_comment"
+	| "mention"
+	| "reader_comment";
+
 /** The signed-in reader's durable notification inbox, newest first. */
 export function getReaderNotifications(
 	page = 1,
 	limit = 50,
 	unreadOnly = false,
+	kind: ReaderNotificationKind | null = null,
 ): Promise<ReaderNotificationListResponse> {
 	return command<ReaderNotificationListResponse>("/api/reader/me/notifications", {
-		query: { page, limit, unread: unreadOnly ? "true" : undefined },
+		query: {
+			page,
+			limit,
+			unread: unreadOnly ? "true" : undefined,
+			kind: kind ?? undefined,
+		},
+		headers: readerAuthHeaders(),
+	});
+}
+
+/** Delete every read notification for the signed-in reader. */
+export function clearReadReaderNotifications(): Promise<Schema<"NotificationClearReadResponse">> {
+	return command<Schema<"NotificationClearReadResponse">>("/api/reader/me/notifications/read", {
+		method: "DELETE",
 		headers: readerAuthHeaders(),
 	});
 }

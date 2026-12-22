@@ -43,6 +43,7 @@ const mockMarkRead = vi.fn(async (id: number) => ({
 }));
 const mockMarkAllRead = vi.fn(async () => ({ updated: 2 }));
 const mockDeleteRow = vi.fn(async (_id: number) => undefined);
+const mockClearRead = vi.fn(async () => ({ deleted: 1 }));
 const mockFetchPrefs = vi.fn(async (): Promise<ReaderNotificationPrefs> => ({
 	new_post: true,
 	reply: true,
@@ -93,6 +94,7 @@ vi.mock("~~/api/reader/notifications", () => ({
 	markReaderNotificationRead: mockMarkRead,
 	markAllReaderNotificationsRead: mockMarkAllRead,
 	deleteReaderNotification: mockDeleteRow,
+	clearReadReaderNotifications: mockClearRead,
 	getReaderNotificationPrefs: mockFetchPrefs,
 	updateReaderNotificationPref: mockUpdatePref,
 	updateReaderDigestLanguage: mockUpdateDigestLanguage,
@@ -147,6 +149,7 @@ describe("Notifications page ", () => {
 		mockMarkRead.mockClear();
 		mockMarkAllRead.mockClear();
 		mockDeleteRow.mockClear();
+		mockClearRead.mockClear();
 		mockFetchPrefs.mockReset();
 		mockUpdatePref.mockClear();
 		mockLogout.mockClear();
@@ -176,6 +179,93 @@ describe("Notifications page ", () => {
 		const wrapper = await mountPage();
 		expect(wrapper.text()).toContain("通知中心");
 		expect(wrapper.text()).toContain("暂无通知");
+	});
+
+	it("filters the inbox by unread and kind and clears filters", async () => {
+		const pageCalls = () => mockFetch.mock.calls.filter((call) => call[1] === 100);
+		const wrapper = await mountPage();
+		expect(pageCalls().at(-1)).toEqual([1, 100]);
+
+		await wrapper.find('[data-testid="notification-filter-unread"]').setValue(true);
+		await flushPromises();
+		expect(pageCalls().at(-1)).toEqual([1, 100, true, null]);
+
+		await wrapper.find('[data-testid="notification-filter-kind"]').setValue("reply");
+		await flushPromises();
+		expect(pageCalls().at(-1)).toEqual([1, 100, true, "reply"]);
+		expect(wrapper.text()).toContain("没有符合筛选条件的通知");
+		expect(wrapper.text()).not.toContain("暂无通知");
+
+		const clearFilter = wrapper
+			.findAll("button")
+			.find((button) => button.text().includes("清除筛选"));
+		expect(clearFilter).toBeDefined();
+		await clearFilter?.trigger("click");
+		await flushPromises();
+		expect(pageCalls().at(-1)).toEqual([1, 100]);
+		expect(wrapper.text()).toContain("暂无通知");
+	});
+
+	it("clears read notifications after confirmation and reloads the inbox", async () => {
+		vi.stubGlobal("confirm", () => true);
+		mockFetch.mockResolvedValueOnce({
+			items: [
+				makeNotif({ id: 1, title: "read one", read: true }),
+				makeNotif({ id: 2, title: "unread one", read: false }),
+			],
+			total: 2,
+			unread: 1,
+			page: 1,
+			limit: 100,
+			total_pages: 1,
+		});
+		const wrapper = await mountPage();
+		const clearButton = wrapper.find('[data-testid="notification-clear-read"]');
+		expect(clearButton.exists()).toBe(true);
+
+		await clearButton.trigger("click");
+		await flushPromises();
+		expect(mockClearRead).toHaveBeenCalledTimes(1);
+		expect(mockFetch.mock.calls.filter((call) => call[1] === 100)).toHaveLength(2);
+		expect(wrapper.find('[data-testid="notification-clear-read"]').exists()).toBe(false);
+	});
+
+	it("does not clear read notifications when confirmation is declined", async () => {
+		vi.stubGlobal("confirm", () => false);
+		mockFetch.mockResolvedValue({
+			items: [makeNotif({ id: 1, read: true })],
+			total: 1,
+			unread: 0,
+			page: 1,
+			limit: 100,
+			total_pages: 1,
+		});
+		const wrapper = await mountPage();
+		await wrapper.find('[data-testid="notification-clear-read"]').trigger("click");
+		await flushPromises();
+		expect(mockClearRead).not.toHaveBeenCalled();
+	});
+
+	it("surfaces a failure when clearing read notifications fails", async () => {
+		vi.stubGlobal("confirm", () => true);
+		mockFetch.mockResolvedValue({
+			items: [makeNotif({ id: 1, read: true })],
+			total: 1,
+			unread: 0,
+			page: 1,
+			limit: 100,
+			total_pages: 1,
+		});
+		mockClearRead.mockRejectedValueOnce(new Error("boom"));
+		const wrapper = await mountPage();
+		await wrapper.find('[data-testid="notification-clear-read"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("清除已读通知失败，请重试。");
+		const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"));
+		expect(retry).toBeDefined();
+		expect(
+			wrapper.find('[data-testid="notification-clear-read"]').attributes("disabled"),
+		).toBeUndefined();
 	});
 
 	it("lists notifications newest-first with read/unread and deep links", async () => {

@@ -5034,14 +5034,35 @@ export interface paths {
          *     Unlike the fire-and-forget browser push, these rows are persisted at the
          *     same dispatch points (new post in a followed series/category, reply to the
          *     reader's comment, new comment on a followed thread) so a reader can review
-         *     activity they missed. ``unread`` filters to not-yet-read rows; ``unread``
-         *     in the response is the total unread count for the badge regardless of the
-         *     filter. Auth-scoped; the global middleware defaults these to no-store.
+         *     activity they missed. ``unread`` filters to not-yet-read rows; ``kind``
+         *     narrows to one notification source; ``unread`` in the response is the total
+         *     unread count for the badge regardless of the filter. Auth-scoped; the global
+         *     middleware defaults these to no-store.
          */
         get: operations["list_my_notifications_api_reader_me_notifications_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Read Notifications
+         * @description Delete all already-read notifications for the signed-in reader.
+         */
+        delete: operations["clear_read_notifications_api_reader_me_notifications_read_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9716,6 +9737,11 @@ export interface components {
         NewsletterUnsubscribeResponse: {
             /** Unsubscribed */
             unsubscribed: boolean;
+        };
+        /** NotificationClearReadResponse */
+        NotificationClearReadResponse: {
+            /** Deleted */
+            deleted: number;
         };
         /** NotificationDigestLanguageUpdate */
         NotificationDigestLanguageUpdate: {
@@ -22067,6 +22093,8 @@ export interface operations {
                 limit?: number;
                 /** @description filter to unread notifications only */
                 unread?: boolean;
+                /** @description filter to one notification kind */
+                kind?: ("new_post" | "series_new_part" | "reply" | "thread_comment" | "mention" | "reader_comment") | null;
             };
             header?: never;
             path?: never;
@@ -22090,6 +22118,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_read_notifications_api_reader_me_notifications_read_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationClearReadResponse"];
                 };
             };
         };

@@ -5,6 +5,9 @@
 		"title": "Notifications",
 		"empty": "No notifications yet",
 		"emptyDesc": "When something you follow updates, or someone replies to you, it will show up here.",
+		"emptyFiltered": "No notifications match these filters",
+		"emptyFilteredDesc": "Try another type or turn off unread-only.",
+		"clearFilter": "Clear filters",
 		"markAllRead": "Mark all as read",
 		"markRead": "Mark as read",
 		"deleteRow": "Delete this notification",
@@ -78,8 +81,17 @@
 		"loadMore": "Load more",
 		"loadingMore": "Loading…",
 		"deleteConfirm": "Delete this notification?",
+		"clearReadConfirm": "Clear all read notifications?",
 		"markReadFailed": "Couldn't mark as read — please try again.",
 		"deleteFailed": "Couldn't delete this notification — please try again.",
-		"loadFailed": "Couldn't load your notifications — please try again."
+		"clearReadFailed": "Couldn't clear read notifications — please try again.",
+		"loadFailed": "Couldn't load your notifications — please try again.",
+		"filters": {
+			"unreadOnly": "Unread only",
+			"kind": "Type",
+			"allKinds": "All types",
+			"clearRead": "Clear read",
+			"clearingRead": "Clearing…"
+		}
 	}
 }

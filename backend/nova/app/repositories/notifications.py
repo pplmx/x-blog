@@ -814,11 +814,17 @@ async def set_reader_notification_kind(
 
 
 async def list_reader_notifications(
-    db: AsyncSession, reader_id: int, page: int = 1, limit: int = 20, unread_only: bool = False
+    db: AsyncSession,
+    reader_id: int,
+    page: int = 1,
+    limit: int = 20,
+    unread_only: bool = False,
+    kind: str | None = None,
 ) -> tuple[list[models.ReaderNotification], int]:
     """The reader's notification inbox rows, newest first, paginated.
 
-    ``unread_only`` filters to rows with read_at NULL (for an unread badge).
+    ``unread_only`` filters to rows with read_at NULL (for an unread badge);
+    ``kind`` narrows to one notification source (validated by the route).
     Returns (items, total). Unlike the post lists, inbox rows do not carry a
     public-visibility check — a notification points at a post that may later be
     unpublished, but the inbox records the *event*, not current visibility.
@@ -826,6 +832,8 @@ async def list_reader_notifications(
     query = select(models.ReaderNotification).where(models.ReaderNotification.reader_id == reader_id)
     if unread_only:
         query = query.where(models.ReaderNotification.read_at.is_(None))
+    if kind is not None:
+        query = query.where(models.ReaderNotification.kind == kind)
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     items = list(
         (
@@ -890,6 +898,25 @@ async def mark_all_reader_notifications_read(db: AsyncSession, reader_id: int) -
     ).rowcount
     await db.commit()
     return updated
+
+
+async def clear_read_reader_notifications(db: AsyncSession, reader_id: int) -> int:
+    """Delete every already-read row of a reader's inbox; returns count removed.
+
+    Scoped by reader_id so one reader's bulk cleanup can never touch another
+    reader's rows. Unread rows and per-reader retention are unchanged.
+    """
+    deleted = cast(
+        CursorResult[Any],
+        await db.execute(
+            delete(models.ReaderNotification).where(
+                models.ReaderNotification.reader_id == reader_id,
+                models.ReaderNotification.read_at.is_not(None),
+            )
+        ),
+    ).rowcount
+    await db.commit()
+    return deleted
 
 
 async def delete_reader_notification(db: AsyncSession, reader_id: int, notification_id: int) -> bool:

@@ -133,6 +133,36 @@ class TestListAndMarkRead:
         assert data["items"][0]["title"] == "unread1"
         assert data["unread"] == 1
 
+    async def test_kind_filter_and_invalid_kind(self, client, db_session):
+        reg = await _register(client, email="kind@example.com")
+        token = reg.json()["access_token"]
+        rid = reg.json()["reader"]["id"]
+        headers = _auth(token)
+        from app import models
+
+        db_session.add_all(
+            [
+                models.ReaderNotification(reader_id=rid, kind="reply", title="reply-row"),
+                models.ReaderNotification(reader_id=rid, kind="new_post", title="post-row"),
+                models.ReaderNotification(reader_id=rid, kind="mention", title="mention-row"),
+            ]
+        )
+        await db_session.commit()
+
+        resp = await client.get(NOTIFS, params={"kind": "reply"}, headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert [item["title"] for item in data["items"]] == ["reply-row"]
+        assert data["total"] == 1
+        assert data["unread"] == 3
+
+        combined = await client.get(NOTIFS, params={"kind": "new_post", "unread": "true"}, headers=headers)
+        assert combined.status_code == 200
+        assert [item["title"] for item in combined.json()["items"]] == ["post-row"]
+
+        invalid = await client.get(NOTIFS, params={"kind": "not-a-kind"}, headers=headers)
+        assert invalid.status_code == 422
+
     async def test_read_all(self, client, db_session):
         reg = await _register(client, email="all@example.com")
         token = reg.json()["access_token"]
@@ -184,6 +214,48 @@ class TestDeleteNotification:
 
     async def test_delete_requires_reader_token(self, client):
         assert (await client.delete(f"{NOTIFS}/1")).status_code == 401
+
+    async def test_clear_read_requires_reader_token(self, client):
+        assert (await client.delete(f"{NOTIFS}/read")).status_code == 401
+
+    async def test_clear_read_only_removes_own_read_rows(self, client, db_session):
+        from datetime import datetime
+
+        from app import models
+
+        reg = await _register(client, email="clearread@example.com")
+        token = reg.json()["access_token"]
+        rid = reg.json()["reader"]["id"]
+        headers = _auth(token)
+        other = (await _register(client, email="otherclear@example.com")).json()["reader"]["id"]
+        db_session.add_all(
+            [
+                models.ReaderNotification(reader_id=rid, kind="reply", title="read-mine", read_at=datetime(2026, 1, 1)),
+                models.ReaderNotification(reader_id=rid, kind="reply", title="unread-mine"),
+                models.ReaderNotification(
+                    reader_id=other, kind="reply", title="read-theirs", read_at=datetime(2026, 1, 1)
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        first = await client.delete(f"{NOTIFS}/read", headers=headers)
+        assert first.status_code == 200
+        assert first.json() == {"deleted": 1}
+
+        remaining = (await client.get(NOTIFS, headers=headers)).json()
+        assert [item["title"] for item in remaining["items"]] == ["unread-mine"]
+        assert remaining["total"] == 1
+        other_row = (
+            await db_session.execute(
+                select(models.ReaderNotification).where(models.ReaderNotification.reader_id == other)
+            )
+        ).scalar_one()
+        assert other_row.title == "read-theirs"
+
+        again = await client.delete(f"{NOTIFS}/read", headers=headers)
+        assert again.status_code == 200
+        assert again.json() == {"deleted": 0}
 
     async def test_delete_own_notification(self, client, db_session):
         reg = await _register(client, email="del@example.com")

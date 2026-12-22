@@ -6633,6 +6633,19 @@
         "title": "NewsletterUnsubscribeResponse",
         "type": "object"
       },
+      "NotificationClearReadResponse": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "NotificationClearReadResponse",
+        "type": "object"
+      },
       "NotificationDigestLanguageUpdate": {
         "properties": {
           "language": {
@@ -29708,7 +29721,7 @@
     },
     "/api/reader/me/notifications": {
       "get": {
-        "description": "The signed-in reader's durable notification inbox, newest first.\n\nUnlike the fire-and-forget browser push, these rows are persisted at the\nsame dispatch points (new post in a followed series/category, reply to the\nreader's comment, new comment on a followed thread) so a reader can review\nactivity they missed. ``unread`` filters to not-yet-read rows; ``unread``\nin the response is the total unread count for the badge regardless of the\nfilter. Auth-scoped; the global middleware defaults these to no-store.",
+        "description": "The signed-in reader's durable notification inbox, newest first.\n\nUnlike the fire-and-forget browser push, these rows are persisted at the\nsame dispatch points (new post in a followed series/category, reply to the\nreader's comment, new comment on a followed thread) so a reader can review\nactivity they missed. ``unread`` filters to not-yet-read rows; ``kind``\nnarrows to one notification source; ``unread`` in the response is the total\nunread count for the badge regardless of the filter. Auth-scoped; the global\nmiddleware defaults these to no-store.",
         "operationId": "list_my_notifications_api_reader_me_notifications_get",
         "parameters": [
           {
@@ -29746,6 +29759,32 @@
               "title": "Unread",
               "type": "boolean"
             }
+          },
+          {
+            "description": "filter to one notification kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new_post",
+                    "series_new_part",
+                    "reply",
+                    "thread_comment",
+                    "mention",
+                    "reader_comment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filter to one notification kind",
+              "title": "Kind"
+            }
           }
         ],
         "responses": {
@@ -29776,6 +29815,33 @@
           }
         ],
         "summary": "List My Notifications",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/notifications/read": {
+      "delete": {
+        "description": "Delete all already-read notifications for the signed-in reader.",
+        "operationId": "clear_read_notifications_api_reader_me_notifications_read_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationClearReadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Clear Read Notifications",
         "tags": [
           "reader"
         ]

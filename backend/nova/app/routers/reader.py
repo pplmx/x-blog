@@ -2919,6 +2919,9 @@ async def edit_my_comment(
 # ---------------------------------------------------------------------------
 
 
+NotificationKind = Literal["new_post", "series_new_part", "reply", "thread_comment", "mention", "reader_comment"]
+
+
 class NotificationItem(BaseModel):
     """One durable reader notification (inbox). ``kind`` tags the source so the
     UI can render an icon/filter; ``read`` derives from read_at. ``url`` deep-links
@@ -2944,6 +2947,10 @@ class NotificationListResponse(BaseModel):
     total_pages: int = 1
 
 
+class NotificationClearReadResponse(BaseModel):
+    deleted: int
+
+
 @router.get("/me/notifications", response_model=NotificationListResponse)
 async def list_my_notifications(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
@@ -2951,19 +2958,21 @@ async def list_my_notifications(
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     unread: Annotated[bool, Query(description="filter to unread notifications only")] = False,
+    kind: Annotated[NotificationKind | None, Query(description="filter to one notification kind")] = None,
 ):
     """The signed-in reader's durable notification inbox, newest first.
 
     Unlike the fire-and-forget browser push, these rows are persisted at the
     same dispatch points (new post in a followed series/category, reply to the
     reader's comment, new comment on a followed thread) so a reader can review
-    activity they missed. ``unread`` filters to not-yet-read rows; ``unread``
-    in the response is the total unread count for the badge regardless of the
-    filter. Auth-scoped; the global middleware defaults these to no-store.
+    activity they missed. ``unread`` filters to not-yet-read rows; ``kind``
+    narrows to one notification source; ``unread`` in the response is the total
+    unread count for the badge regardless of the filter. Auth-scoped; the global
+    middleware defaults these to no-store.
 
     """
     items, total = await reader_service.list_reader_notifications(
-        db, current_reader.id, page=page, limit=limit, unread_only=unread
+        db, current_reader.id, page=page, limit=limit, unread_only=unread, kind=kind
     )
     unread_count = await reader_service.unread_notification_count(db, current_reader.id)
     return NotificationListResponse(
@@ -3011,6 +3020,18 @@ async def mark_notification_read(
         read=row.read_at is not None,
         created_at=row.created_at,
     )
+
+
+@router.delete("/me/notifications/read", response_model=NotificationClearReadResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def clear_read_notifications(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Delete all already-read notifications for the signed-in reader."""
+    deleted = await reader_service.clear_read_reader_notifications(db, current_reader.id)
+    return NotificationClearReadResponse(deleted=deleted)
 
 
 @router.delete("/me/notifications/{notification_id}", status_code=204)

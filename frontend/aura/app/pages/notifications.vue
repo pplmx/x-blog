@@ -10,12 +10,14 @@
  */
 import { computed, ref } from "vue";
 import {
+	clearReadReaderNotifications,
 	deleteReaderNotification,
 	getReaderNotificationPrefs,
 	getReaderNotifications,
 	markAllReaderNotificationsRead,
 	markReaderNotificationRead,
 	type ReaderNotification,
+	type ReaderNotificationKind,
 	type ReaderNotificationPrefs,
 	type ReaderNotificationToggleKey,
 	updateReaderDigestLanguage,
@@ -49,6 +51,33 @@ const items = ref<ReaderNotification[]>([]);
 const unread = ref(0);
 const loading = ref(false);
 const error = ref(false);
+
+// Inbox filter state. The server paginates and counts unread before filters,
+// so changing a filter reloads page 1 and keeps the badge total independent.
+const FILTER_KINDS: readonly ReaderNotificationKind[] = [
+	"new_post",
+	"series_new_part",
+	"reply",
+	"thread_comment",
+	"mention",
+	"reader_comment",
+];
+const unreadOnly = ref(false);
+const selectedKind = ref<ReaderNotificationKind | "">("");
+const clearingRead = ref(false);
+const clearFailed = ref(false);
+const hasActiveFilter = computed(() => unreadOnly.value || selectedKind.value !== "");
+const hasReadItems = computed(() => items.value.some((item) => item.read));
+
+function currentFilterKey(): string {
+	return `${unreadOnly.value ? "1" : "0"}:${selectedKind.value}`;
+}
+
+function inboxRequest(pageNumber: number) {
+	const kind = selectedKind.value || null;
+	if (!unreadOnly.value && !kind) return getReaderNotifications(pageNumber, 100);
+	return getReaderNotifications(pageNumber, 100, unreadOnly.value, kind);
+}
 
 // Monotonic guard for loadMore's unread write (audit finding): a page-2
 // loadMore already in flight when the reader marks a row read / deletes it can
@@ -93,6 +122,7 @@ const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notification
 		void loadPrefs();
 	},
 	onSignedOut: () => {
+		loadSeq++;
 		items.value = [];
 		unread.value = 0;
 		page.value = 1;
@@ -103,21 +133,31 @@ const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notification
 		loadMoreError.value = false;
 		prefs.value = null;
 		prefsError.value = false;
+		unreadOnly.value = false;
+		selectedKind.value = "";
+		clearingRead.value = false;
+		clearFailed.value = false;
 	},
 });
 
+let loadSeq = 0;
+
 async function load() {
 	if (!isAuthenticated.value) return;
+	const seq = ++loadSeq;
+	const filterKey = currentFilterKey();
 	loading.value = true;
 	error.value = false;
 	try {
-		const data = await getReaderNotifications(1, 100);
+		const data = await inboxRequest(1);
+		if (seq !== loadSeq || filterKey !== currentFilterKey()) return;
 		items.value = data.items;
 		unread.value = data.unread;
 		page.value = data.page || 1;
 		totalPages.value = data.total_pages || 1;
 		void refreshBadge();
 	} catch (cause) {
+		if (seq !== loadSeq || filterKey !== currentFilterKey()) return;
 		// The inbox is auth-scoped: a 401 means the stored reader token is
 		// expired/invalid, not a transient outage. Drop the stale session and
 		// send the reader back to sign-in (same route as the guest redirect)
@@ -125,8 +165,23 @@ async function load() {
 		if (handleStaleSession(cause)) return;
 		error.value = true;
 	} finally {
-		loading.value = false;
+		if (seq === loadSeq) loading.value = false;
 	}
+}
+
+/** Reload page 1 with the current unread/kind filters. */
+function applyFilters() {
+	clearFailed.value = false;
+	loadMoreError.value = false;
+	page.value = 1;
+	totalPages.value = 1;
+	void load();
+}
+
+function clearFilters() {
+	unreadOnly.value = false;
+	selectedKind.value = "";
+	applyFilters();
 }
 
 // Fetch the next page and append to the existing rows (deduped by id so a
@@ -140,8 +195,10 @@ async function loadMore() {
 	loadingMore.value = true;
 	loadMoreError.value = false;
 	const epoch = unreadEpoch; // snapshot — a local mutation invalidates this write
+	const filterKey = currentFilterKey();
 	try {
-		const data = await getReaderNotifications(next, 100);
+		const data = await inboxRequest(next);
+		if (filterKey !== currentFilterKey()) return;
 		const seen = new Set(items.value.map((i) => i.id));
 		const fresh = data.items.filter((i) => !seen.has(i.id));
 		items.value.push(...fresh);
@@ -366,6 +423,23 @@ function retryMarkRead() {
 	markFailedTarget.value = null;
 }
 
+/** Delete all already-read rows after confirmation, then reload the inbox. */
+async function clearRead() {
+	if (clearingRead.value) return;
+	if (!window.confirm(t("notifications.clearReadConfirm"))) return;
+	clearingRead.value = true;
+	clearFailed.value = false;
+	try {
+		await clearReadReaderNotifications();
+		await load();
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
+		clearFailed.value = true;
+	} finally {
+		clearingRead.value = false;
+	}
+}
+
 // Deleting an inbox row: the durable inbox had no prune
 // path (mark read/read-all only clear the badge), so consumed rows accumulated
 // forever. Delete removes exactly one row with the same in-flight/failure
@@ -465,12 +539,13 @@ function kindIcon(kind: string): string {
 		<!-- Each failure carries its own copy + a targeted retry: a
          failed mark-read or delete must not read as a failed inbox load. -->
 		<div
-			v-if="error || markActionFailed || deleteFailed"
+			v-if="error || markActionFailed || deleteFailed || clearFailed"
 			class="mb-4 flex flex-wrap items-center gap-3 text-sm text-red-600 dark:text-red-400"
 		>
 			<p v-if="error">{{ t("notifications.loadFailed") }}</p>
 			<p v-else-if="markActionFailed">{{ t("notifications.markReadFailed") }}</p>
 			<p v-else-if="deleteFailed">{{ t("notifications.deleteFailed") }}</p>
+			<p v-else-if="clearFailed">{{ t("notifications.clearReadFailed") }}</p>
 			<button
 				v-if="error"
 				type="button"
@@ -492,6 +567,14 @@ function kindIcon(kind: string): string {
 				type="button"
 				class="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
 				@click="retryDelete"
+			>
+				{{ t("common.action.retry") }}
+			</button>
+			<button
+				v-else-if="clearFailed"
+				type="button"
+				class="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+				@click="clearRead"
 			>
 				{{ t("common.action.retry") }}
 			</button>
@@ -614,6 +697,56 @@ function kindIcon(kind: string): string {
 			</p>
 		</section>
 
+		<div
+			v-if="isAuthenticated && !error"
+			class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 py-3"
+		>
+			<label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+				<input
+					v-model="unreadOnly"
+					data-testid="notification-filter-unread"
+					type="checkbox"
+					class="rounded border-gray-300 accent-amber-600"
+					@change="applyFilters"
+				/>
+				{{ t("notifications.filters.unreadOnly") }}
+			</label>
+			<label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+				<span>{{ t("notifications.filters.kind") }}</span>
+				<select
+					v-model="selectedKind"
+					data-testid="notification-filter-kind"
+					class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+					@change="applyFilters"
+				>
+					<option value="">{{ t("notifications.filters.allKinds") }}</option>
+					<option v-for="kind in FILTER_KINDS" :key="kind" :value="kind">
+						{{ t(`notifications.kind.${kind}`) }}
+					</option>
+				</select>
+			</label>
+			<button
+				v-if="hasReadItems"
+				type="button"
+				data-testid="notification-clear-read"
+				:disabled="clearingRead"
+				class="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+				@click="clearRead"
+			>
+				<Icon
+					:icon="clearingRead ? 'lucide:loader-2' : 'lucide:trash-2'"
+					class="w-3.5 h-3.5"
+					:class="{ 'animate-spin': clearingRead }"
+					aria-hidden="true"
+				/>
+				{{
+					clearingRead
+						? t("notifications.filters.clearingRead")
+						: t("notifications.filters.clearRead")
+				}}
+			</button>
+		</div>
+
 		<div v-if="loading" class="py-12 text-center text-gray-400">
 			<Icon icon="lucide:loader-2" class="w-8 h-8 animate-spin mx-auto" />
 		</div>
@@ -627,11 +760,19 @@ function kindIcon(kind: string): string {
 				class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
 			/>
 			<p class="text-lg font-semibold text-gray-700 dark:text-gray-300">
-				{{ t("notifications.empty") }}
+				{{ hasActiveFilter ? t("notifications.emptyFiltered") : t("notifications.empty") }}
 			</p>
 			<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-				{{ t("notifications.emptyDesc") }}
+				{{ hasActiveFilter ? t("notifications.emptyFilteredDesc") : t("notifications.emptyDesc") }}
 			</p>
+			<button
+				v-if="hasActiveFilter"
+				type="button"
+				class="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+				@click="clearFilters"
+			>
+				{{ t("notifications.clearFilter") }}
+			</button>
 		</div>
 
 		<ul v-else-if="!error" class="space-y-3">
