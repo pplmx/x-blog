@@ -380,17 +380,43 @@ const postMissing = computed(
 if (import.meta.server && postMissing.value && !slugRedirect) {
 	setResponseStatus(404);
 }
-useHead(() =>
-	postMissing.value
-		? {
-				title: t("post.notFoundTitle"),
-				meta: [
-					{ name: "description", content: t("post.notFoundDesc") },
-					{ name: "robots", content: "noindex" },
-				],
-			}
-		: {},
-);
+useHead(() => {
+	if (postMissing.value) {
+		return {
+			title: t("post.notFoundTitle"),
+			meta: [
+				{ name: "description", content: t("post.notFoundDesc") },
+				{ name: "robots", content: "noindex" },
+			],
+		};
+	}
+	const slug = post.value?.slug;
+	if (!slug) return {};
+	const feedBase = `/rss/posts/${encodeURIComponent(slug)}/comments`;
+	const title = post.value?.title || slug;
+	return {
+		link: [
+			{
+				rel: "alternate",
+				type: "application/rss+xml",
+				title: `${title} — Comments RSS`,
+				href: `${feedBase}.xml`,
+			},
+			{
+				rel: "alternate",
+				type: "application/atom+xml",
+				title: `${title} — Comments Atom`,
+				href: `${feedBase}.atom.xml`,
+			},
+			{
+				rel: "alternate",
+				type: "application/feed+json",
+				title: `${title} — Comments JSON Feed`,
+				href: `${feedBase}.json`,
+			},
+		],
+	};
+});
 
 const likeLoading = ref(false);
 const likeError = ref<string | null>(null);
@@ -1722,7 +1748,12 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					data-reading-chrome="comments"
 					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
 				>
-					<CommentList :key="post.id" ref="commentListRef" :post-id="post.id" />
+					<CommentList
+						:key="post.id"
+						ref="commentListRef"
+						:post-id="post.id"
+						:post-slug="post.slug"
+					/>
 					<!-- Closed posts keep existing comments but hide the comment form. -->
 					<div
 						v-if="post.comments_enabled !== false"

@@ -281,6 +281,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **回顾页资源优化与无障碍**：年度/月度回顾 locale 从公共入口改为 `/year-review`、`/month-review` 路由懒加载，减少公共首屏字典体积；新增月度回顾 axe 回归（明暗主题），并复测通知偏好新增开关后的通知中心无障碍。
 - **WebSub 实时推送（默认关闭）**：配置 `WEBSUB_HUB_URL` 后 worker 每分钟向 hub 发布新可见文章（`websub_notified_at` 幂等标记、计划文章到点后触发、hub 失败保留重试、PG advisory lock 隔离）；主 RSS 响应附带 hub/self `Link` 自动发现头，未配置时完全保持原行为。
 - **移动端视口回归扩展**：`mobile-no-horizontal-overflow` e2e 覆盖扩展到标签、作者、开始页、周刊归档、关于页、访客书签与搜索页，320/390px 均无横向溢出。
+- **文章级评论订阅源**：新增 `GET /rss/posts/{slug}/comments.{xml,json}` 与 `comments.atom.xml`，仅输出该公开文章下已审核评论（草稿/计划文章统一 404，旧 slug 301 到新地址），共享评论可见性门槛、条件请求与 feeds 缓存失效；文章页评论标题栏增加 RSS 入口，页头自动发现 RSS/Atom/JSON Feed，Nitro 代理同步支持新路径与媒体类型。
 
 ## 明确暂不做
 

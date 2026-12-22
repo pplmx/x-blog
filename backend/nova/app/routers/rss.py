@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode
 from xml.sax.saxutils import escape as _sax_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -355,6 +355,7 @@ def generate_comments_rss_feed(
     description: str,
     self_url: str,
     language: str = "zh-CN",
+    home_url: str | None = None,
 ) -> str:
     """Generate an RSS 2.0 feed of the latest approved comments. One item per
     comment: the post title as the entry title, the
@@ -376,7 +377,7 @@ def generate_comments_rss_feed(
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 <channel>
     <title>{escape(title)}</title>
-    <link>{escape(site_url)}</link>
+    <link>{escape(home_url or site_url)}</link>
     <description>{escape(description)}</description>
     <language>{escape(language)}</language>
     <lastBuildDate>{datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")}</lastBuildDate>
@@ -394,6 +395,7 @@ def generate_comments_atom_feed(
     description: str,
     self_url: str,
     language: str = "zh-CN",
+    home_url: str | None = None,
 ) -> str:
     """Atom feed variant of the discussion feed."""
     items = []
@@ -414,7 +416,7 @@ def generate_comments_atom_feed(
     atom = f"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{escape(language)}">
     <title>{escape(title)}</title>
-    <link href="{escape(site_url)}"/>
+    <link href="{escape(home_url or site_url)}"/>
     <link href="{escape(self_url)}" rel="self"/>
     <id>{escape(self_url)}</id>
     <subtitle>{escape(description)}</subtitle>
@@ -431,6 +433,7 @@ def generate_comments_json_feed(
     description: str,
     self_url: str,
     language: str = "zh-CN",
+    home_url: str | None = None,
 ) -> str:
     """Generate a JSON Feed 1.1 document of the latest approved comments."""
     items = []
@@ -452,7 +455,7 @@ def generate_comments_json_feed(
     feed: dict[str, object] = {
         "version": "https://jsonfeed.org/version/1.1",
         "title": _xml_text(title),
-        "home_page_url": site_url,
+        "home_page_url": _xml_text(home_url or site_url),
         "feed_url": self_url,
         "description": _xml_text(description),
         "language": language,
@@ -539,6 +542,89 @@ async def get_comments_atom_feed(
         )
 
     return await _serve_cached_feed(key, "application/atom+xml", request, build)
+
+
+async def _serve_post_comment_feed(
+    kind: str,
+    slug: str,
+    request: Request,
+    db: AsyncSession,
+) -> Response:
+    """RSS/Atom/JSON feed scoped to one public post's approved discussion."""
+    post, redirect_target = await rss_service.resolve_public_post_slug(db, slug)
+    suffix = {"rss": "comments.xml", "atom": "comments.atom.xml", "json": "comments.json"}[kind]
+    if post is None:
+        if redirect_target:
+            return RedirectResponse(
+                url=f"/rss/posts/{quote(redirect_target)}/{suffix}",
+                status_code=301,
+            )
+        raise HTTPException(status_code=404, detail="Post not found")
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = (f"rss-post-comments-{kind}", post.id)
+
+    async def build() -> str:
+        comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20, post_id=post.id)
+        site_url, site_title, site_description = _feed_site_meta()
+        post_url = f"{site_url}/posts/{post.slug}"
+        self_url = f"{site_url}/rss/posts/{quote(post.slug)}/{suffix}"
+        title = f"{post.title} — {site_title}"
+        description = f"{site_description} · latest approved comments on {post.title}"
+        generator = {
+            "rss": generate_comments_rss_feed,
+            "atom": generate_comments_atom_feed,
+            "json": generate_comments_json_feed,
+        }[kind]
+        return generator(
+            comments,
+            site_url,
+            title,
+            description,
+            self_url,
+            language=settings.site_language,
+            home_url=post_url,
+        )
+
+    return await _serve_cached_feed(
+        key,
+        {
+            "rss": "application/rss+xml",
+            "atom": "application/atom+xml",
+            "json": "application/feed+json",
+        }[kind],
+        request,
+        build,
+    )
+
+
+@rss_router.get("/posts/{slug}/comments.xml")
+async def get_post_comments_rss_feed(
+    slug: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """RSS 2.0 feed of the approved comments on one public post."""
+    return await _serve_post_comment_feed("rss", slug, request, db)
+
+
+@rss_router.get("/posts/{slug}/comments.json")
+async def get_post_comments_json_feed(
+    slug: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """JSON Feed 1.1 feed of the approved comments on one public post."""
+    return await _serve_post_comment_feed("json", slug, request, db)
+
+
+@rss_router.get("/posts/{slug}/comments.atom.xml")
+async def get_post_comments_atom_feed(
+    slug: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Atom feed of the approved comments on one public post."""
+    return await _serve_post_comment_feed("atom", slug, request, db)
 
 
 SEARCH_FEED_MAX_QUERY_LENGTH = 200

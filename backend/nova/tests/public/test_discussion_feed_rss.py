@@ -49,6 +49,65 @@ async def _comment(client, admin_token, post_id, content, approved=True):
     return cid
 
 
+class TestPostCommentFeeds:
+    async def test_scoped_feeds_only_include_that_posts_approved_comments(self, client, auth_headers, admin_token):
+        post = await _create_post(client, auth_headers, title="Scoped Post")
+        other = await _create_post(client, auth_headers, title="Other Post")
+        cid = await _comment(client, admin_token, post["id"], "scoped approved thought")
+        await _comment(client, admin_token, other["id"], "other post thought")
+        pending = await client.post(
+            f"/api/comments/post/{post['id']}",
+            json={"content": "scoped pending thought", "nickname": "Subber", "email": "sub@example.com"},
+        )
+        assert pending.status_code == 201
+
+        rss = await client.get(f"/rss/posts/{post['slug']}/comments.xml")
+        assert rss.status_code == 200
+        assert rss.headers["content-type"].startswith("application/rss+xml")
+        root = ET.fromstring(rss.text)
+        items = root.findall(".//item")
+        assert len(items) == 1
+        assert "scoped approved thought" in items[0].findtext("description", "")
+        assert "other post thought" not in rss.text
+        assert "scoped pending thought" not in rss.text
+        assert items[0].findtext("link", "").endswith(f"/posts/{post['slug']}#comment-{cid}")
+        assert f"/posts/{post['slug']}</link>" in rss.text
+
+        json_feed = await client.get(f"/rss/posts/{post['slug']}/comments.json")
+        assert json_feed.status_code == 200
+        assert json_feed.headers["content-type"].startswith("application/feed+json")
+        document = json.loads(json_feed.text)
+        assert document["home_page_url"].endswith(f"/posts/{post['slug']}")
+        assert len(document["items"]) == 1
+        assert document["items"][0]["url"].endswith(f"/posts/{post['slug']}#comment-{cid}")
+
+        atom = await client.get(f"/rss/posts/{post['slug']}/comments.atom.xml")
+        assert atom.status_code == 200
+        assert atom.headers["content-type"].startswith("application/atom+xml")
+        atom_root = ET.fromstring(atom.text)
+        entries = atom_root.findall(".//{http://www.w3.org/2005/Atom}entry")
+        assert len(entries) == 1
+        assert "scoped approved thought" in atom.text
+        assert "other post thought" not in atom.text
+
+    async def test_unknown_or_unpublished_post_comment_feed_is_404(self, client, auth_headers):
+        draft = await _create_post(client, auth_headers, title="Draft Post", published=False)
+        assert (await client.get(f"/rss/posts/{draft['slug']}/comments.xml")).status_code == 404
+        assert (await client.get("/rss/posts/missing-post/comments.json")).status_code == 404
+
+    async def test_new_approved_comment_invalidates_cached_post_feed(self, client, auth_headers, admin_token):
+        post = await _create_post(client, auth_headers, title="Fresh Post")
+        first = await _comment(client, admin_token, post["id"], "first comment")
+        before = await client.get(f"/rss/posts/{post['slug']}/comments.xml")
+        assert before.status_code == 200
+        assert "first comment" in before.text
+        second = await _comment(client, admin_token, post["id"], "second comment")
+        after = await client.get(f"/rss/posts/{post['slug']}/comments.xml")
+        assert after.status_code == 200
+        assert "second comment" in after.text
+        assert f"#comment-{first}" in after.text and f"#comment-{second}" in after.text
+
+
 class TestRssFeed:
     async def test_returns_newest_approved_comments_with_deep_links(self, client, auth_headers, admin_token):
         post = await _create_post(client, auth_headers, title="Sub Post")

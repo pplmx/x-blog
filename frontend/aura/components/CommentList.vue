@@ -12,6 +12,17 @@
            to this discussion and get a push on each newly approved comment.
            Guests get the email variant — it renders
            nothing for signed-in readers, so the two never overlap. -->
+			<a
+				v-if="props.postSlug"
+				:href="`/rss/posts/${encodeURIComponent(props.postSlug)}/comments.xml`"
+				type="application/rss+xml"
+				class="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+				:title="t('components.commentList.feed')"
+				:aria-label="t('components.commentList.feed')"
+			>
+				<Icon icon="lucide:rss" class="w-3.5 h-3.5" />
+				{{ t("components.commentList.feed") }}
+			</a>
 			<ThreadSubscribeButton v-if="props.postId" :post-id="props.postId" />
 			<GuestThreadFollow v-if="props.postId" :post-id="props.postId" />
 		</div>
@@ -797,6 +808,7 @@ onBeforeUnmount(() => {
 
 interface Props {
 	postId: number;
+	postSlug?: string;
 }
 
 const props = defineProps<Props>();

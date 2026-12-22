@@ -21,6 +21,7 @@ from app.repositories.notifications import (
 )
 from app.repositories.posts import (
     get_posts,
+    resolve_public_post_slug,
 )
 from app.repositories.series import (
     get_series_by_slug,
@@ -45,5 +46,6 @@ __all__ = [
     "list_public_comment_feed",
     "list_series",
     "maybe_notify_due_scheduled_posts",
+    "resolve_public_post_slug",
     "utc_now_naive",
 ]

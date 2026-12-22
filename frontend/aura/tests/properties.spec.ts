@@ -164,9 +164,15 @@ describe("date, query, reading and identity helpers (property)", () => {
 				randomText(rand, 8),
 			).join("/");
 			if (!isScopedFeedPath(path)) continue;
-			expect(path.split("/")).toHaveLength(2);
+			const parts = path.split("/");
+			expect([2, 3]).toContain(parts.length);
 			expect(path).not.toContain("..");
 			expect(path).not.toContain("\\");
+			if (parts.length === 3) {
+				expect(parts[0]).toBe("posts");
+				expect(parts[1]).not.toBe("");
+				expect(parts[2]).toMatch(/^comments\.(xml|json|atom\.xml)$/);
+			}
 		}
 	});
 

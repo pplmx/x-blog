@@ -34572,6 +34572,129 @@
         ]
       }
     },
+    "/rss/posts/{slug}/comments.atom.xml": {
+      "get": {
+        "description": "Atom feed of the approved comments on one public post.",
+        "operationId": "get_post_comments_atom_feed_rss_posts__slug__comments_atom_xml_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post Comments Atom Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/posts/{slug}/comments.json": {
+      "get": {
+        "description": "JSON Feed 1.1 feed of the approved comments on one public post.",
+        "operationId": "get_post_comments_json_feed_rss_posts__slug__comments_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post Comments Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/posts/{slug}/comments.xml": {
+      "get": {
+        "description": "RSS 2.0 feed of the approved comments on one public post.",
+        "operationId": "get_post_comments_rss_feed_rss_posts__slug__comments_xml_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post Comments Rss Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/search.json": {
       "get": {
         "description": "JSON Feed 1.1 subscription feed for the current search query and filters.",

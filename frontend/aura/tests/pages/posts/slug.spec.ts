@@ -2561,6 +2561,35 @@ describe("Post Detail Page", () => {
 			);
 			expect(seoHead.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
 		});
+
+		it("advertises per-post comment feeds for feed readers", async () => {
+			const useHeadSpy = vi.fn();
+			await mountPostPage({ post: mockPost, useHeadImpl: useHeadSpy });
+			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const feedHead = heads.find(
+				(head) =>
+					Array.isArray(head?.link) &&
+					head.link.some((link: { href?: string }) =>
+						link.href?.includes("/rss/posts/test-article-post/comments.xml"),
+					),
+			);
+			expect(feedHead).toBeDefined();
+			const feedLinks = feedHead.link
+				.filter((link: { rel?: string }) => link.rel === "alternate")
+				.map((link: { type?: string; href?: string }) => [link.type, link.href]);
+			expect(feedLinks).toContainEqual([
+				"application/rss+xml",
+				"/rss/posts/test-article-post/comments.xml",
+			]);
+			expect(feedLinks).toContainEqual([
+				"application/atom+xml",
+				"/rss/posts/test-article-post/comments.atom.xml",
+			]);
+			expect(feedLinks).toContainEqual([
+				"application/feed+json",
+				"/rss/posts/test-article-post/comments.json",
+			]);
+		});
 	});
 
 	describe("Article listen", () => {

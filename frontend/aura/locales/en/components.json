@@ -66,6 +66,7 @@
 			"searchLabel": "Search comments in this thread",
 			"clearSearch": "Clear search",
 			"title": "Comments",
+			"feed": "Comments RSS",
 			"empty": "No comments yet — be the first to comment!",
 			"emptyPage": "No comments on this page.",
 			"refreshError": "Couldn't refresh comments. Please try again.",

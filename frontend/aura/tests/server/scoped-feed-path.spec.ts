@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { isScopedFeedPath } from "~~/server/utils/scopedFeedPath";
+import { isScopedFeedPath, scopedFeedContentType } from "~~/server/utils/scopedFeedPath";
 
 describe("isScopedFeedPath", () => {
 	it("accepts the three legitimate scoped feed shapes", () => {
@@ -41,5 +41,16 @@ describe("isScopedFeedPath", () => {
 		expect(isScopedFeedPath("category/")).toBe(false);
 		expect(isScopedFeedPath("")).toBe(false);
 		expect(isScopedFeedPath("category/foo.xml/")).toBe(false);
+	});
+
+	it("accepts only safe per-post comment feed shapes and maps media types", () => {
+		expect(scopedFeedContentType("category/技术.json")).toBe("application/feed+json");
+		expect(scopedFeedContentType("series/my-series.xml")).toBe("application/rss+xml");
+		expect(scopedFeedContentType("posts/my-post/comments.xml")).toBe("application/rss+xml");
+		expect(scopedFeedContentType("posts/my-post/comments.atom.xml")).toBe("application/atom+xml");
+		expect(scopedFeedContentType("posts/my-post/comments.json")).toBe("application/feed+json");
+		expect(scopedFeedContentType("posts/../comments.xml")).toBeNull();
+		expect(scopedFeedContentType("posts/my-post/other.xml")).toBeNull();
+		expect(scopedFeedContentType("posts/my-post/comments.txt")).toBeNull();
 	});
 });

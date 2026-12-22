@@ -905,8 +905,9 @@ async def list_public_comment_feed(
     db: AsyncSession,
     page: int = 1,
     limit: int = 20,
+    post_id: int | None = None,
 ) -> tuple[list[models.Comment], int]:
-    """Site-wide discussion feed.
+    """Approved discussion feed, optionally scoped to one post.
 
     Newest approved comments on *publicly-visible* posts — the blog's
     conversation as a browsable stream, not just a search target (comment
@@ -915,6 +916,7 @@ async def list_public_comment_feed(
     publish_at passed (drafts/scheduled posts never leak their discussion);
     pending/rejected comments stay out; email/ip never ride the rows (serialized
     through CommentPublic at the router). Newest first with an id tiebreak.
+    ``post_id`` narrows the same gate to a single article (per-post feeds).
     """
     now = utc_now_naive()
     query = (
@@ -926,6 +928,8 @@ async def list_public_comment_feed(
             or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
         )
     )
+    if post_id is not None:
+        query = query.where(models.Comment.post_id == post_id)
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     items = list(
         (

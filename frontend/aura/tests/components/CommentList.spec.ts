@@ -105,6 +105,7 @@ async function mountCommentList({
 	comments = mockComments,
 	pending = false,
 	postId = 1,
+	postSlug,
 	attachToBody = false,
 	getCommentsImpl,
 	initialError = null,
@@ -112,6 +113,7 @@ async function mountCommentList({
 	comments?: typeof mockComments | null;
 	pending?: boolean;
 	postId?: number;
+	postSlug?: string;
 	attachToBody?: boolean;
 	/** Override the getComments mock (used by sort/pagination/deep-link walk). */
 	getCommentsImpl?: (postId: number, page: number, limit: number, sort?: string) => Promise<any>;
@@ -147,7 +149,7 @@ async function mountCommentList({
 		components: { CommentList },
 		template:
 			"<Suspense>" +
-			`<template #default><CommentList :post-id="${postId}" /></template>` +
+			`<template #default><CommentList :post-id="${postId}"${postSlug ? ` post-slug="${postSlug}"` : ""} /></template>` +
 			"<template #fallback>Loading...</template>" +
 			"</Suspense>",
 	};
@@ -208,6 +210,14 @@ describe("CommentList", () => {
 			// tabindex -1 lets the browser move focus here when the article
 			// header's 评论 link is followed, without adding a tab stop.
 			expect(heading.attributes("tabindex")).toBe("-1");
+		});
+
+		it("offers a per-post comments RSS link when the post slug is provided", async () => {
+			const { wrapper } = await mountCommentList({ postSlug: "my-post" });
+			const link = wrapper.find('a[href="/rss/posts/my-post/comments.xml"]');
+			expect(link.exists()).toBe(true);
+			expect(link.attributes("type")).toBe("application/rss+xml");
+			expect(link.text()).toContain("订阅评论 RSS");
 		});
 	});
 
