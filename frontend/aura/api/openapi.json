@@ -9101,6 +9101,81 @@
         "title": "ProfileCommentItem",
         "type": "object"
       },
+      "PublicHighlightReader": {
+        "description": "Public sharer identity for a shared highlight (never email or notes).",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PublicHighlightReader",
+        "type": "object"
+      },
+      "PublicReaderHighlight": {
+        "description": "Anonymous read-only highlight payload; deliberately excludes ``note``.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "post": {
+            "$ref": "#/components/schemas/ReaderHighlightPost"
+          },
+          "reader": {
+            "$ref": "#/components/schemas/PublicHighlightReader"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "post",
+          "reader"
+        ],
+        "title": "PublicReaderHighlight",
+        "type": "object"
+      },
       "PublicTranslationLink": {
         "description": "A published language variant of the current post or page.",
         "properties": {
@@ -10152,6 +10227,11 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_public": {
+            "default": false,
+            "title": "Is Public",
+            "type": "boolean"
+          },
           "note": {
             "anyOf": [
               {
@@ -10251,6 +10331,17 @@
       },
       "ReaderHighlightUpdate": {
         "properties": {
+          "is_public": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Public"
+          },
           "note": {
             "anyOf": [
               {
@@ -22628,6 +22719,50 @@
         ]
       }
     },
+    "/api/highlights/{highlight_id}": {
+      "get": {
+        "description": "Public read-only view of an explicitly shared highlight (no auth).",
+        "operationId": "public_highlight_api_highlights__highlight_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "highlight_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Highlight Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReaderHighlight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Highlight",
+        "tags": [
+          "highlights"
+        ]
+      }
+    },
     "/api/newsletter/confirm": {
       "post": {
         "description": "Activate an address after its confirmation link is clicked.\n\nIdempotent (a second click with the same token is a 200); an unknown token\nis 404 so comment-id-style enumeration is impossible.",
@@ -26842,8 +26977,8 @@
         ]
       },
       "patch": {
-        "description": "Update a highlight's private note (owner-only; 404 if absent/not owned).",
-        "operationId": "update_highlight_note_api_reader_me_highlights__highlight_id__patch",
+        "description": "Update a highlight's private note and/or public sharing switch (owner-only).",
+        "operationId": "update_highlight_api_reader_me_highlights__highlight_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -26892,7 +27027,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Update Highlight Note",
+        "summary": "Update Highlight",
         "tags": [
           "reader"
         ]

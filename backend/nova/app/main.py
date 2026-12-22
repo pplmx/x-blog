@@ -40,6 +40,7 @@ from app.routers import (
     categories,
     comments,
     content_health,
+    highlights,
     newsletter,
     pages,
     posts,
@@ -345,6 +346,7 @@ app.include_router(analytics.comments_router)
 app.include_router(reader.router)
 app.include_router(reader_passkeys.router)
 app.include_router(readers.router)
+app.include_router(highlights.router)
 app.include_router(export_router)
 app.include_router(rss_router, prefix="/rss")
 app.include_router(seo_router)

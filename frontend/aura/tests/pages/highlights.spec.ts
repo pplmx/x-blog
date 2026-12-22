@@ -12,7 +12,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { computed, ref } from "vue";
 
-import HighlightsPage from "~/pages/highlights.vue";
+import HighlightsPage from "~/pages/highlights/index.vue";
 
 const mockReplace = vi.fn();
 const mockLogout = vi.fn();
@@ -46,18 +46,20 @@ let listPayload: {
 };
 let listReject: unknown = null;
 const mockDeleteHighlight = vi.fn(async () => null);
+const mockSetHighlightPublic = vi.fn();
 vi.mock("../../api/reader/highlights", () => ({
 	getReaderHighlights: async () => {
 		if (listReject) throw listReject;
 		return listPayload;
 	},
 	deleteReaderHighlight: (...args: unknown[]) => mockDeleteHighlight(...args),
+	setReaderHighlightPublic: (...args: unknown[]) => mockSetHighlightPublic(...args),
 	updateReaderHighlightNote: vi.fn(),
 }));
 
 const stubs = {
 	Icon: { template: "<svg class='icon-stub' />" },
-	NuxtLink: { template: "<a class='nuxt-link-stub'><slot/></a>" },
+	NuxtLink: { template: "<a class='nuxt-link-stub' :href='to'><slot/></a>", props: ["to"] },
 };
 
 const sampleHighlight = {
@@ -65,6 +67,7 @@ const sampleHighlight = {
 	post_id: 7,
 	text: "The key passage.",
 	note: null,
+	is_public: false,
 	created_at: "2024-01-15T10:00:00Z",
 	post: { id: 7, slug: "the-post", title: "The Post" },
 };
@@ -76,6 +79,7 @@ beforeEach(() => {
 	listReject = null;
 	mockDeleteHighlight.mockClear();
 	mockDeleteHighlight.mockResolvedValue(null);
+	mockSetHighlightPublic.mockClear();
 	mockReplace.mockClear();
 	mockLogout.mockClear();
 	vi.stubGlobal("useRoute", () => ({ path: "/highlights", query: mockRouteQuery }));
@@ -224,6 +228,62 @@ describe("Highlights page", () => {
 		// than stranding the reader on an empty late page.
 		expect(navigateSpy).toHaveBeenCalledWith({ query: { page: "2" } });
 		expect(mockDeleteHighlight).toHaveBeenCalledWith(sampleHighlight.id);
+	});
+
+	it("toggles a highlight public, exposes its share link, and copies the link", async () => {
+		listPayload = { items: [{ ...sampleHighlight }], total: 1, page: 1, limit: 50, total_pages: 1 };
+		mockSetHighlightPublic.mockResolvedValue({
+			...sampleHighlight,
+			is_public: true,
+		});
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const wrapper = await mountPage();
+
+		expect(wrapper.find('[data-testid="highlight-share-link"]').exists()).toBe(false);
+		const toggle = wrapper.find('[data-testid="highlight-visibility-toggle"]');
+		expect(toggle.text()).toContain("highlights.makePublic");
+		expect(toggle.attributes("aria-pressed")).toBe("false");
+		await toggle.trigger("click");
+		await flushPromises();
+
+		expect(mockSetHighlightPublic).toHaveBeenCalledWith(1, true);
+		expect(wrapper.find('[data-testid="highlight-visibility-toggle"]').text()).toContain(
+			"highlights.makePrivate",
+		);
+		expect(wrapper.find('[data-testid="highlight-share-link"]').attributes("href")).toBe(
+			"/highlights/1",
+		);
+		await wrapper.find('[data-testid="highlight-copy-link"]').trigger("click");
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith(
+			new URL("/highlights/1", window.location.origin).toString(),
+		);
+		expect(wrapper.find('[data-testid="highlight-copy-link"]').text()).toContain(
+			"highlights.linkCopied",
+		);
+	});
+
+	it("hides the share link again when a public highlight is made private", async () => {
+		listPayload = {
+			items: [{ ...sampleHighlight, is_public: true }],
+			total: 1,
+			page: 1,
+			limit: 50,
+			total_pages: 1,
+		};
+		mockSetHighlightPublic.mockResolvedValue({
+			...sampleHighlight,
+			is_public: false,
+		});
+		const wrapper = await mountPage();
+		expect(wrapper.find('[data-testid="highlight-share-link"]').exists()).toBe(true);
+
+		await wrapper.find('[data-testid="highlight-visibility-toggle"]').trigger("click");
+		await flushPromises();
+
+		expect(mockSetHighlightPublic).toHaveBeenCalledWith(1, false);
+		expect(wrapper.find('[data-testid="highlight-share-link"]').exists()).toBe(false);
 	});
 
 	it("does not delete when the confirm dialog is cancelled", async () => {

@@ -589,6 +589,26 @@ describe("Reader profile page", () => {
 		expect(wrapper.text()).not.toContain("a comment on a post");
 	});
 
+	it("copies the public reading-list share link from the saved tab", async () => {
+		mockPayload = sampleSaverPage;
+		mockSavedPayload = sampleSaved;
+		mockQuery = { view: "saved" };
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const wrapper = await mountPage();
+
+		const copy = wrapper.find('[data-testid="saved-copy-link"]');
+		expect(copy.exists()).toBe(true);
+		await copy.trigger("click");
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith(
+			new URL("/readers/5?view=saved", window.location.origin).toString(),
+		);
+		expect(wrapper.find('[data-testid="saved-copy-link"]').text()).toContain(
+			"readerProfile.listLinkCopied",
+		);
+	});
+
 	it("treats ?view=saved on a likes-only reader as the comments tab", async () => {
 		// public_likes true but public_bookmarks false: ?view=saved has no tab
 		// to land on, so it falls back (and the Saved data is never fetched).

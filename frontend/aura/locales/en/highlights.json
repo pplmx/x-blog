@@ -20,6 +20,23 @@
 		"addNote": "Add note",
 		"retry": "Retry",
 		"countLabel": "{count} highlights",
-		"paginationAnnounce": "Page {page}"
+		"paginationAnnounce": "Page {page}",
+		"publicHint": "Anyone with the link can read the quoted passage; your note stays private.",
+		"makePublic": "Make public",
+		"makePrivate": "Make private",
+		"viewSharePage": "View share page",
+		"copyLink": "Copy link",
+		"linkCopied": "Link copied",
+		"linkCopyFailed": "Couldn't copy the link.",
+		"visibilityFailed": "Couldn't update visibility.",
+		"sharedTitle": "Shared highlight",
+		"sharedSource": "From the article",
+		"sharedCta": "Read the original article",
+		"sharedSeoTitle": "Highlight: {post} — X-Blog",
+		"sharedSeoDesc": "{quote} — a public highlight from “{post}”.",
+		"sharedNotFoundTitle": "Highlight not found",
+		"sharedNotFoundDesc": "This highlight doesn't exist, isn't public, or its article is no longer available.",
+		"sharedLoadFailed": "Couldn't load this highlight — check your connection and try again.",
+		"sharedRetry": "Retry"
 	}
 }

@@ -174,6 +174,10 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   新增读者 `follows_seen_at` 游标与 `POST /api/reader/me/follows-feed/seen`，返回并标记上次
   访问以来的新文章与关注读者已审核评论；关注区提供通知偏好入口。无关注与未登录行为保持
   回退/不变。
+- **公开阅读列表与可分享高亮**：高亮新增默认私密的 `is_public` 开关（迁移 + 所有者 PATCH），
+  公开后提供匿名只读分享页 `/highlights/{id}` 与 `GET /api/highlights/{id}`，仅输出摘录原文、
+  来源文章与读者公开身份，不返回私密备注；取消公开/隐藏原文/删除后立即 404，缺失页 SSR 404 且
+  `noindex`。公开阅读列表沿用账号 opt-in 并补充分享链接/复制按钮与 `?view=saved` canonical SEO。
 
 ## 明确暂不做
 

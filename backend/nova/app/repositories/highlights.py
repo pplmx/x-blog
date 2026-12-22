@@ -8,12 +8,12 @@ the list query joins Post in one pass (no per-row lazy load). Writes go through
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models
+from app import auth, models
 
-from ._base import _commit_reader_upsert
+from ._base import _commit_reader_upsert, utc_now_naive
 
 
 async def get_reader_highlight(db: AsyncSession, reader_id: int, highlight_id: int) -> models.ReaderHighlight | None:
@@ -111,18 +111,56 @@ async def list_reader_highlights(
     return [(r[0], r[1]) for r in rows], total
 
 
-async def update_reader_highlight_note(
-    db: AsyncSession, reader_id: int, highlight_id: int, note: str | None
+async def update_reader_highlight(
+    db: AsyncSession,
+    reader_id: int,
+    highlight_id: int,
+    *,
+    note: str | None = None,
+    note_provided: bool = False,
+    is_public: bool | None = None,
+    public_provided: bool = False,
 ) -> models.ReaderHighlight | None:
-    """Update a highlight's note (owner-only). Returns the row or None."""
+    """Update a highlight's note and/or public switch (owner-only)."""
     row = await get_reader_highlight(db, reader_id, highlight_id)
     if row is None:
         return None
-    row.note = note
+    if note_provided:
+        row.note = note
+    if public_provided and is_public is not None:
+        row.is_public = is_public
     if await _commit_reader_upsert(db):
         await db.refresh(row)
         return row
     return None
+
+
+async def get_public_reader_highlight(
+    db: AsyncSession,
+    highlight_id: int,
+) -> tuple[models.ReaderHighlight, models.Post, auth.ReaderAccount] | None:
+    """Resolve an explicitly-public highlight on a publicly-visible post.
+
+    One 404 for private/absent highlights and hidden posts: no existence oracle.
+    Returning the post + reader along with the row avoids follow-up queries.
+    """
+    now = utc_now_naive()
+    row = (
+        await db.execute(
+            select(models.ReaderHighlight, models.Post, auth.ReaderAccount)
+            .join(models.Post, models.Post.id == models.ReaderHighlight.post_id)
+            .join(auth.ReaderAccount, auth.ReaderAccount.id == models.ReaderHighlight.reader_id)
+            .where(
+                models.ReaderHighlight.id == highlight_id,
+                models.ReaderHighlight.is_public.is_(True),
+                models.Post.published.is_(True),
+                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            )
+        )
+    ).first()
+    if row is None:
+        return None
+    return row[0], row[1], row[2]
 
 
 async def delete_reader_highlight(db: AsyncSession, reader_id: int, highlight_id: int) -> bool:

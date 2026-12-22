@@ -63,6 +63,7 @@ import {
 } from "~~/api/reader/subscriptions";
 import AccountFollowSection from "~~/components/AccountFollowSection.vue";
 import { useAccountFollowSection } from "~~/composables/useAccountFollowSection";
+import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { registerReaderPasskey } from "~~/composables/useReaderPasskeys";
@@ -104,6 +105,7 @@ const publicLikes = ref(reader.value?.public_likes ?? false);
 // Opt-in public "Saved posts" tab: saved with the
 // profile; off by default (the curated bookmark list stays private too).
 const publicBookmarks = ref(reader.value?.public_bookmarks ?? false);
+const { copiedKey, copy } = useClipboardCopy();
 const savingProfile = ref(false);
 const profileSaved = ref(false);
 const profileFailed = ref(false);
@@ -122,6 +124,13 @@ const nameError = ref(false);
 watch(displayName, () => {
 	if (displayName.value.trim()) nameError.value = false;
 });
+
+async function copyPublicReadingList() {
+	const id = reader.value?.id;
+	if (!id) return;
+	const url = new URL(`/readers/${id}?view=saved`, window.location.origin).toString();
+	await copy("reading-list", url);
+}
 
 async function saveProfileName() {
 	const name = displayName.value.trim();
@@ -1175,6 +1184,31 @@ function shortEndpoint(endpoint: string): string {
 							<span class="text-xs text-gray-400">{{ t("account.profile.publicBmarksHint") }}</span>
 						</span>
 					</label>
+					<div
+						v-if="reader?.public_bookmarks"
+						data-testid="public-reading-list-link"
+						class="flex flex-wrap items-center gap-2 text-xs"
+					>
+						<NuxtLink
+							:to="`/readers/${reader.id}?view=saved`"
+							class="inline-flex items-center gap-1 font-medium text-fuchsia-600 hover:underline dark:text-fuchsia-400"
+						>
+							<Icon icon="lucide:bookmark" class="w-3.5 h-3.5" />
+							{{ t("account.profile.publicBmarksLink") }}
+						</NuxtLink>
+						<button
+							type="button"
+							class="inline-flex items-center gap-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+							@click="copyPublicReadingList"
+						>
+							<Icon icon="lucide:link" class="w-3.5 h-3.5" />
+							{{
+								copiedKey === "reading-list"
+									? t("account.profile.publicListCopied")
+									: t("account.profile.copyPublicList")
+							}}
+						</button>
+					</div>
 					<span class="text-xs text-gray-400"
 						>{{ t("account.profile.emailNote") }} {{ reader?.email }} —
 						{{ t("account.profile.emailChangeHint") }}</span

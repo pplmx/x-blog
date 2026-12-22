@@ -50,6 +50,15 @@ export function updateReaderHighlightNote(id: number, note: string): Promise<Rea
 	});
 }
 
+/** Toggle a highlight's anonymous share page (owner-only; default private). */
+export function setReaderHighlightPublic(id: number, isPublic: boolean): Promise<ReaderHighlight> {
+	return command<ReaderHighlight>(`/api/reader/me/highlights/${id}`, {
+		method: "PATCH",
+		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		body: { is_public: isPublic },
+	});
+}
+
 /** Delete a highlight (idempotent 204; removes only the caller's own row). */
 export function deleteReaderHighlight(id: number): Promise<null> {
 	return command<null>(`/api/reader/me/highlights/${id}`, {

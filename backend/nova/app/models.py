@@ -795,11 +795,13 @@ class ReaderHighlight(Base):
 
     Passage-level capture over a whole-post bookmark or a like: the exact
     paragraph that matters, optionally with a short private note. Private by
-    design (unlike the public_likes axis). Additive table with no
-    DB-level FK on the columns (SQLite alembic can't add FK-carrying
-    columns), so integrity is enforced at the API layer like ReaderBookmark.
-    The reader/post/text triple is unique, so re-highlighting an identical
-    passage is idempotent (returns the existing row).
+    default (unlike the public_likes axis); ``is_public`` is an explicit
+    per-highlight opt-in for the anonymous share page. The note stays private
+    even when the passage is shared. Additive table with no DB-level FK on the
+    columns (SQLite alembic can't add FK-carrying columns), so integrity is
+    enforced at the API layer like ReaderBookmark. The reader/post/text triple
+    is unique, so re-highlighting an identical passage is idempotent (returns
+    the existing row).
     """
 
     __tablename__ = "reader_highlights"
@@ -812,6 +814,9 @@ class ReaderHighlight(Base):
     # keeps matching sane and avoids index-width surprises on Postgres.
     text: Mapped[str] = mapped_column(String(300), nullable=False)
     note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Default-private sharing switch: false for every existing row via the
+    # migration server default; only public rows resolve on GET /api/highlights/{id}.
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )

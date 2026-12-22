@@ -4,6 +4,7 @@ import {
 	createReaderHighlight,
 	deleteReaderHighlight,
 	getReaderHighlights,
+	setReaderHighlightPublic,
 	updateReaderHighlightNote,
 	useReaderHighlights,
 } from "~~/api/reader/highlights.ts";
@@ -87,6 +88,15 @@ describe("reader highlights commands", () => {
 		expect(commandCalls[0].path).toBe("/api/reader/me/highlights/3");
 		expect(commandCalls[0].options.method).toBe("PATCH");
 		expect(commandCalls[0].options.body).toEqual({ note: "refined note" });
+	});
+
+	it("toggles a highlight's public switch with a PATCH", async () => {
+		await setReaderHighlightPublic(3, true);
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/highlights/3");
+		expect(commandCalls[0].options.method).toBe("PATCH");
+		expect(commandCalls[0].options.body).toEqual({ is_public: true });
+		expect(commandCalls[0].options.headers).toMatchObject({ Authorization: "Bearer reader-jwt" });
 	});
 
 	it("deletes a highlight with a DELETE", async () => {

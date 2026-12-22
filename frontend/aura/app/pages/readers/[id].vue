@@ -8,6 +8,7 @@ import {
 	getReaderPublicLikes,
 } from "~~/api/public/readers";
 import { formatPostDate } from "~~/composables/apiDate";
+import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
@@ -16,13 +17,12 @@ import { onTablistKeydown } from "~~/utils/tablist";
 const { t, locale } = useLang();
 const route = useRoute();
 const readerId = computed(() => Number(route.params.id));
+const { copiedKey, copy } = useClipboardCopy();
 
-useSeo(() => ({
-	title: t("readerProfile.seoTitle"),
-	description: t("readerProfile.seoDesc"),
-	path: `/readers/${readerId.value}`,
-	locale: locale.value,
-}));
+async function copyReadingListLink() {
+	const url = new URL(`/readers/${readerId.value}?view=saved`, window.location.origin).toString();
+	await copy("saved", url);
+}
 
 // Clamp an invalid ?page= to page 1; the profile fetch never carries NaN/0.
 const page = useRoutePage();
@@ -41,6 +41,24 @@ const loading = ref(true);
 const loadFailed = ref(false);
 const notFound = ref(false);
 const data = ref<Awaited<ReturnType<typeof getReaderProfile>> | null>(null);
+
+useSeo(() => {
+	const name = data.value?.profile.display_name || t("readerProfile.anonymousName");
+	if (view.value === "saved") {
+		return {
+			title: t("readerProfile.savedSeoTitle", { name }),
+			description: t("readerProfile.savedSeoDesc", { name }),
+			path: `/readers/${readerId.value}?view=saved`,
+			locale: locale.value,
+		};
+	}
+	return {
+		title: t("readerProfile.seoTitle"),
+		description: t("readerProfile.seoDesc"),
+		path: `/readers/${readerId.value}`,
+		locale: locale.value,
+	};
+});
 
 // Liked-posts tab state: the public likes list is fetched only
 // when the tab is active, so a profile that never opted in makes no request.
@@ -512,9 +530,24 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 				</p>
 
 				<template v-else>
-					<p v-if="savedPagination" class="text-sm text-gray-400 mb-4">
-						{{ t("readerProfile.savedCountLabel", { count: savedPagination.total }) }}
-					</p>
+					<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<p v-if="savedPagination" class="text-sm text-gray-400">
+							{{ t("readerProfile.savedCountLabel", { count: savedPagination.total }) }}
+						</p>
+						<button
+							type="button"
+							data-testid="saved-copy-link"
+							class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-900 transition-colors"
+							@click="copyReadingListLink"
+						>
+							<Icon icon="lucide:link" class="w-3.5 h-3.5" />
+							{{
+								copiedKey === "saved"
+									? t("readerProfile.listLinkCopied")
+									: t("readerProfile.copyListLink")
+							}}
+						</button>
+					</div>
 
 					<div v-if="savedPosts.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						<NuxtLink

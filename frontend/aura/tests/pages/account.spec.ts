@@ -713,6 +713,25 @@ describe("Account settings page", () => {
 		expect(setProfile).toHaveBeenCalledWith(expect.objectContaining({ public_likes: true }));
 	});
 
+	it("shows the public reading-list link only after the saved-posts tab is public", async () => {
+		isAuthenticated.value = true;
+		reader.value = {
+			id: 1,
+			email: "r@example.com",
+			display_name: "Existing",
+			bio: null,
+			avatar_url: null,
+			public_likes: false,
+			public_bookmarks: true,
+			created_at: "2024-01-01T00:00:00Z",
+		} as ReaderProfile;
+		const wrapper = await mountPage();
+		const linkRow = wrapper.find('[data-testid="public-reading-list-link"]');
+		expect(linkRow.exists()).toBe(true);
+		expect(linkRow.find("a").attributes("data-to")).toContain("/readers/1?view=saved");
+		expect(linkRow.text()).toContain("查看公开阅读列表");
+	});
+
 	it("opts the reader into the public saved-posts tab ", async () => {
 		isAuthenticated.value = true;
 		reader.value = {

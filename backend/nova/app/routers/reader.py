@@ -2980,15 +2980,23 @@ async def add_highlight(
 
 @router.patch("/me/highlights/{highlight_id}", response_model=schemas.ReaderHighlightItem)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-async def update_highlight_note(
+async def update_highlight(
     request: Request,  # noqa: ARG001
     highlight_id: int,
     payload: schemas.ReaderHighlightUpdate,
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Update a highlight's private note (owner-only; 404 if absent/not owned)."""
-    hl = await reader_service.update_reader_highlight_note(db, current_reader.id, highlight_id, payload.note)
+    """Update a highlight's private note and/or public sharing switch (owner-only)."""
+    hl = await reader_service.update_reader_highlight(
+        db,
+        current_reader.id,
+        highlight_id,
+        note=payload.note,
+        note_provided="note" in payload.model_fields_set,
+        is_public=payload.is_public,
+        public_provided="is_public" in payload.model_fields_set,
+    )
     if hl is None:
         raise HTTPException(status_code=404, detail="Highlight not found")
     post = await db.get(models.Post, hl.post_id)

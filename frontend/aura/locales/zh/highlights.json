@@ -20,6 +20,23 @@
 		"addNote": "添加备注",
 		"retry": "重试",
 		"countLabel": "共 {count} 条",
-		"paginationAnnounce": "第 {page} 页"
+		"paginationAnnounce": "第 {page} 页",
+		"publicHint": "公开后任何人可通过链接查看摘录原文；备注仍保持私密。",
+		"makePublic": "设为公开",
+		"makePrivate": "设为私密",
+		"viewSharePage": "查看分享页",
+		"copyLink": "复制链接",
+		"linkCopied": "已复制链接",
+		"linkCopyFailed": "复制链接失败。",
+		"visibilityFailed": "更新公开状态失败。",
+		"sharedTitle": "公开摘录",
+		"sharedSource": "来自文章",
+		"sharedCta": "在原文中阅读",
+		"sharedSeoTitle": "摘录：{post} — X-Blog",
+		"sharedSeoDesc": "{quote} — 来自《{post}》的公开摘录。",
+		"sharedNotFoundTitle": "摘录不存在",
+		"sharedNotFoundDesc": "这条摘录不存在、未公开或原文已不可访问。",
+		"sharedLoadFailed": "加载摘录失败，请检查网络后重试。",
+		"sharedRetry": "重试"
 	}
 }

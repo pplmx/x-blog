@@ -82,8 +82,9 @@ from app.repositories.follows import (
 from app.repositories.highlights import (
     add_reader_highlight,
     delete_reader_highlight,
+    get_public_reader_highlight,
     list_reader_highlights,
-    update_reader_highlight_note,
+    update_reader_highlight,
 )
 from app.repositories.notifications import (
     delete_reader_notification,
@@ -657,6 +658,7 @@ __all__ = [
     "follows_reader_updates",
     "get_bookmark_folder",
     "get_category",
+    "get_public_reader_highlight",
     "get_reader_block",
     "get_reader_comments",
     "get_reader_notification_prefs",
@@ -718,7 +720,7 @@ __all__ = [
     "unread_notification_count",
     "update_my_profile",
     "update_reader_comment",
-    "update_reader_highlight_note",
+    "update_reader_highlight",
     "upload_my_avatar",
     "utc_now_naive",
 ]

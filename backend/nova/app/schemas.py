@@ -1633,6 +1633,9 @@ class ReaderHighlightCreate(BaseModel):
 
 class ReaderHighlightUpdate(BaseModel):
     note: Annotated[NonNulStr | None, Field(default=None, max_length=1000)]
+    # None means "not provided" (exclude_unset discipline on PATCH); explicit
+    # true/false toggles the anonymous share page.
+    is_public: bool | None = None
 
 
 class ReaderHighlightPost(BaseModel):
@@ -1646,6 +1649,7 @@ class ReaderHighlightItem(BaseModel):
     post_id: int
     text: str
     note: str | None = None
+    is_public: bool = False
     created_at: datetime | None = None
     post: ReaderHighlightPost | None = None
 
@@ -1662,9 +1666,28 @@ class ReaderHighlightItem(BaseModel):
             post_id=hl.post_id,
             text=hl.text,
             note=hl.note,
+            is_public=hl.is_public,
             created_at=hl.created_at,
             post=ReaderHighlightPost(id=post.id, slug=post.slug, title=post.title) if post else None,
         )
+
+
+class PublicHighlightReader(BaseModel):
+    """Public sharer identity for a shared highlight (never email or notes)."""
+
+    id: int
+    display_name: str | None = None
+    avatar_url: str | None = None
+
+
+class PublicReaderHighlight(BaseModel):
+    """Anonymous read-only highlight payload; deliberately excludes ``note``."""
+
+    id: int
+    text: str
+    created_at: datetime | None = None
+    post: ReaderHighlightPost
+    reader: PublicHighlightReader
 
 
 class ReaderHighlightListResponse(BaseModel):

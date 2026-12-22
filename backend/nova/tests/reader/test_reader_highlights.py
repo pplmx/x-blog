@@ -5,6 +5,7 @@ ownership on update/delete, post visibility guarding, and response shape.
 """
 
 HIGHLIGHTS = "/api/reader/me/highlights"
+PUBLIC_HIGHLIGHT = "/api/highlights/{highlight_id}"
 
 
 async def _register(client, email="highlighter@example.com", password="readerpass123"):
@@ -66,6 +67,7 @@ class TestAddHighlight:
         data = resp.json()
         assert data["text"] == "Some substantive passage."
         assert data["note"] == "key idea"
+        assert data["is_public"] is False
         assert data["post"]["title"] == post.title
         assert data["post"]["slug"] == post.slug
 
@@ -188,6 +190,117 @@ class TestUpdateNote:
         token = await _token(client)
         resp = await client.patch(f"{HIGHLIGHTS}/999999", json={"note": "nope"}, headers=_auth(token))
         assert resp.status_code == 404
+
+    async def test_public_toggle_preserves_note_and_shares_only_quote(self, client, db_session):
+        post = await _create_post(db_session, title="Shared post", slug="shared-highlight-post")
+        owner = await _token(client, email="share-owner@example.com")
+        created = (
+            await client.post(
+                HIGHLIGHTS,
+                json={"post_id": post.id, "text": "Shareable passage", "note": "private annotation"},
+                headers=_auth(owner),
+            )
+        ).json()
+        highlight_id = created["id"]
+        public_url = PUBLIC_HIGHLIGHT.format(highlight_id=highlight_id)
+
+        # Default private: anonymous share endpoint is indistinguishable from absent.
+        assert (await client.get(public_url)).status_code == 404
+
+        shown = await client.patch(
+            f"{HIGHLIGHTS}/{highlight_id}",
+            json={"is_public": True},
+            headers=_auth(owner),
+        )
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["is_public"] is True
+        # Flipping visibility must not touch the private note.
+        assert shown.json()["note"] == "private annotation"
+
+        public = await client.get(public_url)
+        assert public.status_code == 200
+        body = public.json()
+        assert set(body) == {"id", "text", "created_at", "post", "reader"}
+        assert body["id"] == highlight_id
+        assert body["text"] == "Shareable passage"
+        assert body["post"] == {"id": post.id, "slug": post.slug, "title": "Shared post"}
+        assert "private annotation" not in public.text
+        assert "share-owner@example.com" not in public.text
+        assert "note" not in body
+
+        # Editing the note while shared keeps public visibility.
+        noted = await client.patch(
+            f"{HIGHLIGHTS}/{highlight_id}",
+            json={"note": "still private"},
+            headers=_auth(owner),
+        )
+        assert noted.status_code == 200
+        assert noted.json()["is_public"] is True
+        assert (await client.get(public_url)).status_code == 200
+
+        # Turning the switch off invalidates the share page immediately.
+        hidden = await client.patch(
+            f"{HIGHLIGHTS}/{highlight_id}",
+            json={"is_public": False},
+            headers=_auth(owner),
+        )
+        assert hidden.status_code == 200
+        assert hidden.json()["note"] == "still private"
+        assert (await client.get(public_url)).status_code == 404
+
+    async def test_other_reader_cannot_toggle_public_and_unknown_is_404(self, client, db_session):
+        post = await _create_post(db_session)
+        owner = await _token(client, email="toggle-owner@example.com")
+        other = await _token(client, email="toggle-other@example.com")
+        created = (
+            await client.post(
+                HIGHLIGHTS,
+                json={"post_id": post.id, "text": "owner passage"},
+                headers=_auth(owner),
+            )
+        ).json()
+        public_url = PUBLIC_HIGHLIGHT.format(highlight_id=created["id"])
+
+        assert (
+            await client.patch(
+                f"{HIGHLIGHTS}/{created['id']}",
+                json={"is_public": True},
+                headers=_auth(other),
+            )
+        ).status_code == 404
+        assert (await client.get(public_url)).status_code == 404
+        assert (
+            await client.patch(
+                f"{HIGHLIGHTS}/999999",
+                json={"is_public": True},
+                headers=_auth(owner),
+            )
+        ).status_code == 404
+
+    async def test_public_highlight_disappears_when_post_is_unpublished_or_deleted(self, client, db_session):
+        post = await _create_post(db_session)
+        token = await _token(client, email="lifecycle@example.com")
+        created = (
+            await client.post(
+                HIGHLIGHTS,
+                json={"post_id": post.id, "text": "lifecycle passage"},
+                headers=_auth(token),
+            )
+        ).json()
+        highlight_id = created["id"]
+        public_url = PUBLIC_HIGHLIGHT.format(highlight_id=highlight_id)
+        await client.patch(f"{HIGHLIGHTS}/{highlight_id}", json={"is_public": True}, headers=_auth(token))
+        assert (await client.get(public_url)).status_code == 200
+
+        post.published = False
+        await db_session.commit()
+        assert (await client.get(public_url)).status_code == 404
+
+        post.published = True
+        await db_session.commit()
+        assert (await client.get(public_url)).status_code == 200
+        assert (await client.delete(f"{HIGHLIGHTS}/{highlight_id}", headers=_auth(token))).status_code == 204
+        assert (await client.get(public_url)).status_code == 404
 
 
 class TestDeleteHighlight:

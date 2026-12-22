@@ -7,10 +7,12 @@ import { ref } from "vue";
 import {
 	deleteReaderHighlight,
 	getReaderHighlights,
+	setReaderHighlightPublic,
 	updateReaderHighlightNote,
 	type ReaderHighlight,
 } from "~~/api/reader/highlights";
 import { formatShortDate } from "~~/composables/apiDate";
+import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { useReaderPagedList } from "~~/composables/useReaderPagedList";
 import { useSeo } from "~~/composables/useSeo";
 
@@ -58,6 +60,29 @@ const {
 
 const editingId = ref<number | null>(null);
 const editNote = ref("");
+const visibilityBusyId = ref<number | null>(null);
+const { copiedKey, copy } = useClipboardCopy();
+
+async function togglePublic(hl: ReaderHighlight) {
+	if (visibilityBusyId.value === hl.id) return;
+	actionError.value = "";
+	visibilityBusyId.value = hl.id;
+	try {
+		const updated = await setReaderHighlightPublic(hl.id, !hl.is_public);
+		Object.assign(hl, updated);
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
+		actionError.value = "visibilityFailed";
+	} finally {
+		visibilityBusyId.value = null;
+	}
+}
+
+async function copyShareLink(hl: ReaderHighlight) {
+	const url = new URL(`/highlights/${hl.id}`, window.location.origin).toString();
+	const ok = await copy(String(hl.id), url);
+	if (!ok) actionError.value = "linkCopyFailed";
+}
 
 function startEdit(hl: ReaderHighlight) {
 	editingId.value = hl.id;
@@ -205,6 +230,46 @@ async function remove(hl: ReaderHighlight) {
 							{{ hl.note ? t("highlights.editNote") : t("highlights.addNote") }}
 						</button>
 					</div>
+
+					<div class="mt-3 flex flex-wrap items-center gap-2">
+						<button
+							type="button"
+							data-testid="highlight-visibility-toggle"
+							:aria-pressed="Boolean(hl.is_public)"
+							:disabled="visibilityBusyId === hl.id"
+							class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+							@click="togglePublic(hl)"
+						>
+							<Icon :icon="hl.is_public ? 'lucide:lock' : 'lucide:globe'" class="h-3.5 w-3.5" />
+							{{ hl.is_public ? t("highlights.makePrivate") : t("highlights.makePublic") }}
+						</button>
+						<template v-if="hl.is_public">
+							<NuxtLink
+								:to="`/highlights/${hl.id}`"
+								data-testid="highlight-share-link"
+								class="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+							>
+								<Icon icon="lucide:external-link" class="h-3.5 w-3.5" />
+								{{ t("highlights.viewSharePage") }}
+							</NuxtLink>
+							<button
+								type="button"
+								data-testid="highlight-copy-link"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+								@click="copyShareLink(hl)"
+							>
+								<Icon icon="lucide:link" class="h-3.5 w-3.5" />
+								{{
+									copiedKey === String(hl.id)
+										? t("highlights.linkCopied")
+										: t("highlights.copyLink")
+								}}
+							</button>
+						</template>
+					</div>
+					<p v-if="hl.is_public" class="mt-1 text-xs text-gray-400">
+						{{ t("highlights.publicHint") }}
+					</p>
 				</li>
 			</ul>
 

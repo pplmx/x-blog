@@ -2699,6 +2699,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/highlights/{highlight_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Highlight
+         * @description Public read-only view of an explicitly shared highlight (no auth).
+         */
+        get: operations["public_highlight_api_highlights__highlight_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/newsletter/confirm": {
         parameters: {
             query?: never;
@@ -4505,10 +4525,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update Highlight Note
-         * @description Update a highlight's private note (owner-only; 404 if absent/not owned).
+         * Update Highlight
+         * @description Update a highlight's private note and/or public sharing switch (owner-only).
          */
-        patch: operations["update_highlight_note_api_reader_me_highlights__highlight_id__patch"];
+        patch: operations["update_highlight_api_reader_me_highlights__highlight_id__patch"];
         trace?: never;
     };
     "/api/reader/me/history": {
@@ -10266,6 +10286,32 @@ export interface components {
             reader?: components["schemas"]["CommentReaderProfile"] | null;
         };
         /**
+         * PublicHighlightReader
+         * @description Public sharer identity for a shared highlight (never email or notes).
+         */
+        PublicHighlightReader: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Id */
+            id: number;
+        };
+        /**
+         * PublicReaderHighlight
+         * @description Anonymous read-only highlight payload; deliberately excludes ``note``.
+         */
+        PublicReaderHighlight: {
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            post: components["schemas"]["ReaderHighlightPost"];
+            reader: components["schemas"]["PublicHighlightReader"];
+            /** Text */
+            text: string;
+        };
+        /**
          * PublicTranslationLink
          * @description A published language variant of the current post or page.
          */
@@ -10705,6 +10751,11 @@ export interface components {
             created_at?: string | null;
             /** Id */
             id: number;
+            /**
+             * Is Public
+             * @default false
+             */
+            is_public: boolean;
             /** Note */
             note?: string | null;
             post?: components["schemas"]["ReaderHighlightPost"] | null;
@@ -10737,6 +10788,8 @@ export interface components {
         };
         /** ReaderHighlightUpdate */
         ReaderHighlightUpdate: {
+            /** Is Public */
+            is_public?: boolean | null;
             /** Note */
             note?: string | null;
         };
@@ -17388,6 +17441,37 @@ export interface operations {
             };
         };
     };
+    public_highlight_api_highlights__highlight_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                highlight_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReaderHighlight"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     newsletter_confirm_api_newsletter_confirm_post: {
         parameters: {
             query?: never;
@@ -20157,7 +20241,7 @@ export interface operations {
             };
         };
     };
-    update_highlight_note_api_reader_me_highlights__highlight_id__patch: {
+    update_highlight_api_reader_me_highlights__highlight_id__patch: {
         parameters: {
             query?: never;
             header?: never;
