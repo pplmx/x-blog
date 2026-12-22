@@ -500,7 +500,11 @@ async def list_tag_follow_reader_ids(db: AsyncSession, tag_ids: list[int]) -> li
 
 
 async def follows_feed_posts(
-    db: AsyncSession, reader_id: int, limit: int = 12, offset: int = 0
+    db: AsyncSession,
+    reader_id: int,
+    limit: int = 12,
+    offset: int = 0,
+    language: str | None = None,
 ) -> tuple[list[models.Post], int]:
     """Recent public posts from the reader's followed categories + series + tags + authors.
 
@@ -564,6 +568,8 @@ async def follows_feed_posts(
         )
         .options(*POST_EAGER_WITH_AUTHOR)
     )
+    if language is not None:
+        query = query.where(models.Post.language == language)
 
     # Count before pagination (the global feed pattern) so the reader can page
     # through every follow hit, not just the home-section cap.
@@ -584,6 +590,40 @@ async def follows_feed_posts(
     ]
     await _populate_post_metrics(db, result)
     return result, total
+
+
+async def follows_reader_updates(
+    db: AsyncSession,
+    reader_id: int,
+    limit: int = 5,
+    language: str | None = None,
+) -> list[models.Comment]:
+    """Recent approved comments by followed readers on publicly-visible posts.
+
+    Followed-reader updates are tracking-shaped just like the post feed: a
+    follow with notify=false still appears here. Draft/scheduled posts,
+    unapproved comments and readers the caller does not follow stay out;
+    deleted readers have their comments detached (reader_id NULL) already.
+    """
+    now = utc_now_naive()
+    query = (
+        select(models.Comment)
+        .join(models.Post, models.Comment.post_id == models.Post.id)
+        .where(
+            models.Comment.reader_id.in_(
+                select(models.ReaderFollow.followed_id).where(models.ReaderFollow.reader_id == reader_id)
+            ),
+            models.Comment.is_approved.is_(True),
+            models.Post.published.is_(True),
+            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        )
+        .options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
+        .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())
+        .limit(limit)
+    )
+    if language is not None:
+        query = query.where(models.Post.language == language)
+    return list((await db.execute(query)).unique().scalars())
 
 
 async def get_follow_stats(db: AsyncSession, limit: int = 5) -> dict:

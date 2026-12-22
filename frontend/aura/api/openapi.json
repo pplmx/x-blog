@@ -5219,6 +5219,79 @@
         "title": "FollowedReaderListResponse",
         "type": "object"
       },
+      "FollowedReaderUpdate": {
+        "description": "A recent approved comment from a reader the caller follows.",
+        "properties": {
+          "comment_id": {
+            "title": "Comment Id",
+            "type": "integer"
+          },
+          "content_excerpt": {
+            "title": "Content Excerpt",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
+          },
+          "post_id": {
+            "title": "Post Id",
+            "type": "integer"
+          },
+          "post_slug": {
+            "title": "Post Slug",
+            "type": "string"
+          },
+          "post_title": {
+            "title": "Post Title",
+            "type": "string"
+          },
+          "reader_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Id"
+          }
+        },
+        "required": [
+          "comment_id",
+          "post_id",
+          "post_slug",
+          "post_title",
+          "content_excerpt"
+        ],
+        "title": "FollowedReaderUpdate",
+        "type": "object"
+      },
       "FollowedSeriesItem": {
         "description": "A series the reader follows (notify control).",
         "properties": {
@@ -5323,6 +5396,224 @@
           "total"
         ],
         "title": "FollowedTagListResponse",
+        "type": "object"
+      },
+      "FollowsFeedItem": {
+        "description": "A follows-feed post with a since-last-visit marker.",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Category"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comment_count": {
+            "default": 0,
+            "title": "Comment Count",
+            "type": "integer"
+          },
+          "cover_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
+          },
+          "language": {
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "likes": {
+            "default": 0,
+            "title": "Likes",
+            "type": "integer"
+          },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "reading_time": {
+            "default": 1,
+            "title": "Reading Time",
+            "type": "integer"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_order": {
+            "default": 0,
+            "title": "Series Order",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
+          },
+          "tags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "views": {
+            "default": 0,
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "excerpt",
+          "published",
+          "created_at"
+        ],
+        "title": "FollowsFeedItem",
+        "type": "object"
+      },
+      "FollowsFeedResponse": {
+        "description": "Follow aggregation envelope: post feed + followed-reader updates.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FollowsFeedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "new_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Since"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "reader_updates": {
+            "items": {
+              "$ref": "#/components/schemas/FollowedReaderUpdate"
+            },
+            "title": "Reader Updates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "reader_updates"
+        ],
+        "title": "FollowsFeedResponse",
+        "type": "object"
+      },
+      "FollowsFeedSeenResponse": {
+        "description": "New follows-feed cursor after marking the current visit seen.",
+        "properties": {
+          "seen_at": {
+            "format": "date-time",
+            "title": "Seen At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seen_at"
+        ],
+        "title": "FollowsFeedSeenResponse",
         "type": "object"
       },
       "GuestCommentManageBody": {
@@ -26157,7 +26448,7 @@
     },
     "/api/reader/me/follows-feed": {
       "get": {
-        "description": "Recent public posts from the reader's followed categories + series + tags.\n\nPaginated (pagination): the home section\nuses page 1, the dedicated /follows page pages through all of them.",
+        "description": "Recent public updates from every follow axis (posts + reader comments).\n\nPaginated post feed for the home section and /follows page, plus a bounded\nreader-updates strip on page 1. ``is_new`` flags compare each item against\n``new_since`` (the reader's previous visit cursor), which the caller\nadvances via ``POST /me/follows-feed/seen`` after displaying a snapshot.",
         "operationId": "my_follows_feed_api_reader_me_follows_feed_get",
         "parameters": [
           {
@@ -26183,6 +26474,26 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -26190,7 +26501,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PostListResponse"
+                  "$ref": "#/components/schemas/FollowsFeedResponse"
                 }
               }
             },
@@ -26213,6 +26524,33 @@
           }
         ],
         "summary": "My Follows Feed",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/follows-feed/seen": {
+      "post": {
+        "description": "Advance the signed-in reader's follows-feed visited cursor.",
+        "operationId": "mark_my_follows_feed_seen_api_reader_me_follows_feed_seen_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowsFeedSeenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Mark My Follows Feed Seen",
         "tags": [
           "reader"
         ]

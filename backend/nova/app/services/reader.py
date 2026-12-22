@@ -19,6 +19,7 @@ from app.core.exceptions import AppException, ErrorCode
 from app.infra import emailer
 from app.middleware.logging import get_logger
 from app.repositories._base import (
+    effective_publish_ts,
     is_publicly_visible,
     utc_now_naive,
 )
@@ -58,6 +59,7 @@ from app.repositories.follows import (
     add_tag_follow,
     count_reader_followers,
     follows_feed_posts,
+    follows_reader_updates,
     get_reader_block,
     is_following_reader,
     list_reader_author_follows,
@@ -98,6 +100,7 @@ from app.repositories.notifications import (
 from app.repositories.reader import (
     delete_reader_account,
     get_reader_public_profile,
+    mark_follows_feed_seen,
 )
 from app.repositories.reading_history import (
     clear_reader_history,
@@ -647,9 +650,11 @@ __all__ = [
     "delete_reader_highlight",
     "delete_reader_notification",
     "disable_two_factor",
+    "effective_publish_ts",
     "enable_two_factor",
     "export_reader_data",
     "follows_feed_posts",
+    "follows_reader_updates",
     "get_bookmark_folder",
     "get_category",
     "get_reader_block",
@@ -679,6 +684,7 @@ __all__ = [
     "list_reader_series_follows",
     "list_reader_tag_follows",
     "mark_all_reader_notifications_read",
+    "mark_follows_feed_seen",
     "mark_reader_notification_read",
     "maybe_notify_due_scheduled_posts",
     "reader_history_insights",

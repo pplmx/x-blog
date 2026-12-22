@@ -9,12 +9,13 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { computed, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 
 import FollowsPage from "~/pages/follows.vue";
 
 const mockReplace = vi.fn();
 let mockRouteQuery: Record<string, string> = {};
+const routeState = reactive({ path: "/follows", query: {} as Record<string, string> });
 
 // The reader-auth singleton: tests flip authenticated/isStaleSession to drive
 // the guest gate, the stale-session drop, and the sign-out watcher.
@@ -42,16 +43,24 @@ let feedPayload: { items: unknown[]; pagination: unknown } = {
 	pagination: { total: 0, page: 1, limit: 12, total_pages: 1 },
 };
 let feedReject: unknown = null;
+let feedArgs: unknown[] = [];
+let seenCalls = 0;
+const mountedWrappers: Array<{ unmount: () => void }> = [];
 vi.mock("../../api/reader/follows", () => ({
-	getReaderFollowsFeed: async () => {
+	getReaderFollowsFeed: async (...args: unknown[]) => {
+		feedArgs = args;
 		if (feedReject) throw feedReject;
 		return feedPayload;
+	},
+	markReaderFollowsFeedSeen: async () => {
+		seenCalls += 1;
+		return { seen_at: "2026-12-22T00:00:00Z" };
 	},
 }));
 
 const stubs = {
 	Icon: { template: "<svg class='icon-stub' />" },
-	NuxtLink: { template: "<a class='nuxt-link-stub'><slot/></a>" },
+	NuxtLink: { template: "<a class='nuxt-link-stub' :href='to'><slot/></a>", props: ["to"] },
 };
 
 const samplePost = {
@@ -78,18 +87,25 @@ beforeEach(() => {
 		pagination: { total: 0, page: 1, limit: 12, total_pages: 1 },
 	};
 	feedReject = null;
+	feedArgs = [];
+	seenCalls = 0;
+	routeState.path = "/follows";
+	routeState.query = {};
 	mockReplace.mockClear();
-	vi.stubGlobal("useRoute", () => ({ path: "/follows", query: mockRouteQuery }));
+	vi.stubGlobal("useRoute", () => routeState);
 	vi.stubGlobal("navigateTo", vi.fn());
 	vi.stubGlobal("useRouter", () => ({ replace: mockReplace }));
 });
 
 afterEach(() => {
+	while (mountedWrappers.length) mountedWrappers.pop()?.unmount();
 	vi.unstubAllGlobals();
 });
 
 async function mountFollows() {
+	routeState.query = { ...mockRouteQuery };
 	const wrapper = mount(FollowsPage, { global: { stubs } });
+	mountedWrappers.push(wrapper);
 	await flushPromises();
 	return wrapper;
 }
@@ -118,6 +134,47 @@ describe("Follows page", () => {
 		expect(wrapper.text()).toContain("A followed post");
 		expect(wrapper.text()).toContain("follows.countLabel");
 		expect(wrapper.text()).not.toContain("follows.empty");
+	});
+
+	it("passes the active language filter and marks a successful snapshot seen", async () => {
+		mockRouteQuery = { lang: "en" };
+		feedPayload = {
+			items: [{ ...samplePost, is_new: true }],
+			pagination: { total: 1, page: 1, limit: 12, total_pages: 1 },
+		};
+		const wrapper = await mountFollows();
+		expect(feedArgs).toEqual([12, 1, "en"]);
+		expect(seenCalls).toBe(1);
+		expect(wrapper.find('[data-testid="follows-new-badge"]').exists()).toBe(true);
+		expect(wrapper.find('[data-testid="follows-new-count"]').text()).toContain("follows.newCount");
+		expect(wrapper.find('[data-testid="follows-prefs-link"]').attributes("href")).toBe(
+			"/notifications#notification-preferences",
+		);
+	});
+
+	it("refetches when the route language changes", async () => {
+		feedPayload = {
+			items: [samplePost],
+			pagination: { total: 1, page: 1, limit: 12, total_pages: 1 },
+		};
+		await mountFollows();
+		routeState.query = { lang: "zh" };
+		await flushPromises();
+		expect(feedArgs).toEqual([12, 1, "zh"]);
+	});
+
+	it("preserves the language filter while paging", async () => {
+		mockRouteQuery = { lang: "en" };
+		feedPayload = {
+			items: [samplePost],
+			pagination: { total: 25, page: 1, limit: 12, total_pages: 3 },
+		};
+		const wrapper = await mountFollows();
+		const pageTwo = wrapper.findAll("button").find((b) => b.text().trim() === "2");
+		await pageTwo?.trigger("click");
+		expect(vi.mocked(globalThis.navigateTo)).toHaveBeenCalledWith({
+			query: { lang: "en", page: "2" },
+		});
 	});
 
 	it("renders the author byline on authored follow cards ", async () => {
@@ -173,6 +230,7 @@ describe("Follows page", () => {
 		const wrapper = await mountFollows();
 		expect(wrapper.text()).toContain("follows.loadFailed");
 		expect(wrapper.text()).not.toContain("follows.empty");
+		expect(seenCalls).toBe(0);
 
 		// Retry path: flip the payload to success and click Retry — the failure
 		// must not be permanent.

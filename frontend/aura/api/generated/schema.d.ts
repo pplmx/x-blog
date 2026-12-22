@@ -4374,14 +4374,36 @@ export interface paths {
         };
         /**
          * My Follows Feed
-         * @description Recent public posts from the reader's followed categories + series + tags.
+         * @description Recent public updates from every follow axis (posts + reader comments).
          *
-         *     Paginated (pagination): the home section
-         *     uses page 1, the dedicated /follows page pages through all of them.
+         *     Paginated post feed for the home section and /follows page, plus a bounded
+         *     reader-updates strip on page 1. ``is_new`` flags compare each item against
+         *     ``new_since`` (the reader's previous visit cursor), which the caller
+         *     advances via ``POST /me/follows-feed/seen`` after displaying a snapshot.
          */
         get: operations["my_follows_feed_api_reader_me_follows_feed_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/follows-feed/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark My Follows Feed Seen
+         * @description Advance the signed-in reader's follows-feed visited cursor.
+         */
+        post: operations["mark_my_follows_feed_seen_api_reader_me_follows_feed_seen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8590,6 +8612,33 @@ export interface components {
             total: number;
         };
         /**
+         * FollowedReaderUpdate
+         * @description A recent approved comment from a reader the caller follows.
+         */
+        FollowedReaderUpdate: {
+            /** Comment Id */
+            comment_id: number;
+            /** Content Excerpt */
+            content_excerpt: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
+            /** Post Id */
+            post_id: number;
+            /** Post Slug */
+            post_slug: string;
+            /** Post Title */
+            post_title: string;
+            /** Reader Id */
+            reader_id?: number | null;
+        };
+        /**
          * FollowedSeriesItem
          * @description A series the reader follows (notify control).
          */
@@ -8630,6 +8679,105 @@ export interface components {
             items: components["schemas"]["FollowedTagItem"][];
             /** Total */
             total: number;
+        };
+        /**
+         * FollowsFeedItem
+         * @description A follows-feed post with a since-last-visit marker.
+         */
+        FollowsFeedItem: {
+            author?: components["schemas"]["AuthorBrief"] | null;
+            category?: components["schemas"]["Category"] | null;
+            /**
+             * Comment Count
+             * @default 0
+             */
+            comment_count: number;
+            /** Cover Image */
+            cover_image?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Excerpt */
+            excerpt: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language?: "zh" | "en";
+            /**
+             * Likes
+             * @default 0
+             */
+            likes: number;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Published */
+            published: boolean;
+            /**
+             * Reading Time
+             * @default 1
+             */
+            reading_time: number;
+            series?: components["schemas"]["SeriesBrief"] | null;
+            /**
+             * Series Order
+             * @default 0
+             */
+            series_order: number;
+            /** Slug */
+            slug: string;
+            /** Snippet */
+            snippet?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: components["schemas"]["Tag"][];
+            /** Title */
+            title: string;
+            /**
+             * Views
+             * @default 0
+             */
+            views: number;
+        };
+        /**
+         * FollowsFeedResponse
+         * @description Follow aggregation envelope: post feed + followed-reader updates.
+         */
+        FollowsFeedResponse: {
+            /** Items */
+            items: components["schemas"]["FollowsFeedItem"][];
+            /** New Since */
+            new_since?: string | null;
+            pagination: components["schemas"]["PaginationMeta"];
+            /** Reader Updates */
+            reader_updates: components["schemas"]["FollowedReaderUpdate"][];
+        };
+        /**
+         * FollowsFeedSeenResponse
+         * @description New follows-feed cursor after marking the current visit seen.
+         */
+        FollowsFeedSeenResponse: {
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
         };
         /**
          * GuestCommentManageBody
@@ -19785,6 +19933,7 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -19798,7 +19947,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostListResponse"];
+                    "application/json": components["schemas"]["FollowsFeedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -19808,6 +19957,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_my_follows_feed_seen_api_reader_me_follows_feed_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowsFeedSeenResponse"];
                 };
             };
         };

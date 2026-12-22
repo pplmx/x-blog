@@ -26,6 +26,10 @@ export interface ReaderPagedListOptions<TItem> {
 	beforeFirstLoad?: () => Promise<void> | void;
 	/** Clear page-owned transient errors whenever a page load begins. */
 	onLoadStart?: () => void;
+	/** Extra query params to preserve across pagination and page clamping. */
+	queryParams?: () => Record<string, string | undefined>;
+	/** Runs after the latest page response is applied (e.g. mark a feed seen). */
+	onLoaded?: (response: ReaderPagedResponse<TItem> | null | undefined, page: number) => void;
 }
 
 export function useReaderPagedList<TItem>(options: ReaderPagedListOptions<TItem>) {
@@ -40,7 +44,7 @@ export function useReaderPagedList<TItem>(options: ReaderPagedListOptions<TItem>
 	usePageClamp(
 		() => pagination.value,
 		page,
-		(last) => ({ page: String(last) }),
+		(last) => ({ ...options.queryParams?.(), page: String(last) }),
 	);
 
 	const auth = useReaderAuthPage(options.path, {
@@ -82,6 +86,11 @@ export function useReaderPagedList<TItem>(options: ReaderPagedListOptions<TItem>
 				const last = p.total_pages ?? 1;
 				pending.value = requested > last && last >= 1;
 			}
+			try {
+				options.onLoaded?.(res, requested);
+			} catch {
+				// A page-owned post-load hook is best-effort; never break the list.
+			}
 		} catch (cause) {
 			if (auth.handleStaleSession(cause)) return;
 			if (seq !== loadSeq) return;
@@ -97,7 +106,12 @@ export function useReaderPagedList<TItem>(options: ReaderPagedListOptions<TItem>
 	});
 
 	function goToPage(pg: number | string) {
-		void navigateTo({ query: { page: pg === 1 ? undefined : String(pg) } });
+		void navigateTo({
+			query: {
+				...options.queryParams?.(),
+				page: pg === 1 ? undefined : String(pg),
+			},
+		});
 		scrollToPageTop();
 	}
 

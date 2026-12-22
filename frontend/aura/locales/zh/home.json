@@ -37,7 +37,14 @@
 			"yourSeries": "我的系列",
 			"continue": "继续",
 			"latestFollows": "关注内容的最新文章",
-			"viewAllFollows": "查看全部"
+			"viewAllFollows": "查看全部",
+			"newSinceVisit": "自上次访问以来 {count} 篇新内容",
+			"newSinceVisit_one": "自上次访问以来 1 篇新内容",
+			"followedReaderUpdates": "关注读者的新评论",
+			"readerFallback": "一位读者",
+			"commentedOn": "评论了《{title}》",
+			"newBadge": "新",
+			"notificationPrefs": "通知偏好"
 		},
 		"empty": {
 			"posts": "暂无文章"

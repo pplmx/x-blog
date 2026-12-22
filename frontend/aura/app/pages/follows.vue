@@ -4,16 +4,21 @@
  *
  * The home page caps "Latest from your follows" at 12 posts with no way to
  * browse the rest; this page is the full, paginated feed of every new post
- * from the reader's followed categories + series + tags. The shared paged
+ * from the reader's followed categories, series, tags and authors, with the
+ * active content-language filter and since-last-visit badges. The shared paged
  * list owns the auth gate, deep-linkable pagination, stale-response guard
  * and out-of-range clamp.
  */
-import type { PostList } from "~~/api/contracts/shared";
-import { getReaderFollowsFeed } from "~~/api/reader/follows";
+import { computed, watch } from "vue";
+import type { FollowsFeedItem } from "~~/api/reader/follows";
+import { getReaderFollowsFeed, markReaderFollowsFeedSeen } from "~~/api/reader/follows";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useReaderPagedList } from "~~/composables/useReaderPagedList";
 import { useSeo } from "~~/composables/useSeo";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t } = useLang();
+const { language } = useContentLanguageFilter();
 
 useSeo(() => ({
 	title: t("follows.seoTitle"),
@@ -33,9 +38,18 @@ const {
 	pageAnnouncement,
 	retry,
 	goToPage,
-} = useReaderPagedList<PostList>({
+	load,
+} = useReaderPagedList<FollowsFeedItem>({
 	path: "/follows",
-	fetchPage: (pg) => getReaderFollowsFeed(12, pg),
+	queryParams: () => (language.value ? { lang: language.value } : {}),
+	fetchPage: (pg) => getReaderFollowsFeed(12, pg, language.value),
+	onLoaded: () => {
+		void markReaderFollowsFeedSeen().catch(() => {});
+	},
+});
+const newCount = computed(() => items.value.filter((post) => post.is_new).length);
+watch(language, () => {
+	void load();
 });
 </script>
 
@@ -53,6 +67,17 @@ const {
 					{{ t("follows.subtitle") }}
 				</p>
 			</div>
+		</div>
+		<div class="flex flex-wrap items-center gap-3 mb-6">
+			<LanguageFilter />
+			<NuxtLink
+				to="/notifications#notification-preferences"
+				data-testid="follows-prefs-link"
+				class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-emerald-600 dark:text-gray-400 dark:hover:text-emerald-400 transition-colors"
+			>
+				<Icon icon="lucide:bell" class="w-3.5 h-3.5" />
+				{{ t("follows.notificationPrefs") }}
+			</NuxtLink>
 		</div>
 
 		<!-- Load failure: a failed fetch must NOT fall through to the empty
@@ -80,8 +105,15 @@ const {
 
 		<template v-else>
 			<span role="status" aria-live="polite" class="sr-only">{{ pageAnnouncement }}</span>
-			<p v-if="pagination" class="text-sm text-gray-400 mb-4">
+			<p v-if="pagination" class="text-sm text-gray-400 mb-4 flex flex-wrap items-center gap-2">
 				{{ t("follows.countLabel", { count: pagination.total }) }}
+				<span
+					v-if="newCount > 0"
+					data-testid="follows-new-count"
+					class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+				>
+					{{ t("follows.newCount", { count: newCount }) }}
+				</span>
 			</p>
 
 			<div v-if="items.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -91,11 +123,20 @@ const {
 					:to="`/posts/${post.slug}`"
 					class="group p-4 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-md transition-all duration-200"
 				>
-					<h2
-						class="text-sm font-semibold text-gray-900 dark:text-gray-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2"
-					>
-						{{ post.title }}
-					</h2>
+					<div class="flex items-start justify-between gap-2">
+						<h2
+							class="text-sm font-semibold text-gray-900 dark:text-gray-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2"
+						>
+							{{ post.title }}
+						</h2>
+						<span
+							v-if="post.is_new"
+							data-testid="follows-new-badge"
+							class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+						>
+							{{ t("follows.newBadge") }}
+						</span>
+					</div>
 					<div class="mt-2 flex items-center gap-2 text-xs text-gray-400">
 						<span v-if="post.author" class="inline-flex items-center gap-1">
 							<Icon icon="lucide:user" class="w-3 h-3" />

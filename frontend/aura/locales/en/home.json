@@ -37,7 +37,14 @@
 			"yourSeries": "Your series",
 			"continue": "Continue",
 			"latestFollows": "Latest from your follows",
-			"viewAllFollows": "View all"
+			"viewAllFollows": "View all",
+			"newSinceVisit": "{count} new since last visit",
+			"newSinceVisit_one": "1 new since last visit",
+			"followedReaderUpdates": "New comments from readers you follow",
+			"readerFallback": "A reader",
+			"commentedOn": "commented on {title}",
+			"newBadge": "New",
+			"notificationPrefs": "Notification preferences"
 		},
 		"empty": {
 			"posts": "No articles yet"

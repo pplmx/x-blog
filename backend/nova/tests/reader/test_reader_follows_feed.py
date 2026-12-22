@@ -52,7 +52,16 @@ async def _create_series(client, auth_headers, slug="feedseries"):
     return resp.json()
 
 
-async def _create_post(client, auth_headers, slug, published=True, category_id=None, series_id=None, tags=None):
+async def _create_post(
+    client,
+    auth_headers,
+    slug,
+    published=True,
+    category_id=None,
+    series_id=None,
+    tags=None,
+    language=None,
+):
     global _n
     _n += 1
     body = {
@@ -68,6 +77,8 @@ async def _create_post(client, auth_headers, slug, published=True, category_id=N
         body.setdefault("series_order", 0)
     if tags is not None:
         body["tags"] = tags
+    if language is not None:
+        body["language"] = language
     resp = await client.post("/api/posts", json=body, headers=auth_headers)
     assert resp.status_code == 201, resp.text
     return resp.json()
@@ -388,3 +399,129 @@ class TestFollowsFeedAuthorScope:
 
         feed = _items(await client.get(FOLLOWS_FEED, headers=_auth(token)))
         assert feed == []
+
+
+class TestFollowsFeedLanguageAndCursor:
+    async def test_language_filter_scopes_posts_and_rejects_invalid(self, client, auth_headers):
+        token = await _token(client, email="feed-lang@example.com")
+        category = await _create_category(client, auth_headers, name="LangCat")
+        zh = await _create_post(client, auth_headers, "lang-zh", category_id=category["id"], language="zh")
+        en = await _create_post(client, auth_headers, "lang-en", category_id=category["id"], language="en")
+        await client.put(f"/api/reader/me/categories/{category['id']}/follow", headers=_auth(token))
+
+        zh_body = (await client.get(FOLLOWS_FEED + "?language=zh", headers=_auth(token))).json()
+        assert [p["slug"] for p in zh_body["items"]] == [zh["slug"]]
+        assert zh_body["pagination"]["total"] == 1
+        en_body = (await client.get(FOLLOWS_FEED + "?language=en", headers=_auth(token))).json()
+        assert [p["slug"] for p in en_body["items"]] == [en["slug"]]
+        assert (await client.get(FOLLOWS_FEED + "?language=fr", headers=_auth(token))).status_code == 422
+
+    async def test_since_last_visit_marks_newer_posts_and_seen_advances_cursor(self, client, auth_headers, db_session):
+        from datetime import timedelta
+
+        from app import auth as auth_mod
+        from app import models
+        from app.repositories._base import utc_now_naive
+
+        registered = (await _register(client, email="feed-cursor@example.com")).json()
+        token = registered["access_token"]
+        reader_id = registered["reader"]["id"]
+        category = await _create_category(client, auth_headers, name="CursorCat")
+        await client.put(f"/api/reader/me/categories/{category['id']}/follow", headers=_auth(token))
+        old = await _create_post(client, auth_headers, "cursor-old", category_id=category["id"])
+
+        first = (await client.get(FOLLOWS_FEED, headers=_auth(token))).json()
+        assert first["new_since"] is None
+        assert all(item["is_new"] is False for item in first["items"])
+
+        now = utc_now_naive()
+        seen = now - timedelta(hours=2)
+        await db_session.execute(
+            update(models.Post)
+            .where(models.Post.id == old["id"])
+            .values(created_at=now - timedelta(days=1), publish_at=now - timedelta(days=1))
+        )
+        account = await db_session.get(auth_mod.ReaderAccount, reader_id)
+        account.follows_seen_at = seen
+        await db_session.commit()
+
+        new = await _create_post(client, auth_headers, "cursor-new", category_id=category["id"])
+        body = (await client.get(FOLLOWS_FEED, headers=_auth(token))).json()
+        assert body["new_since"] is not None
+        flags = {item["slug"]: item["is_new"] for item in body["items"]}
+        assert flags[old["slug"]] is False
+        assert flags[new["slug"]] is True
+
+        seen_response = await client.post(FOLLOWS_FEED + "/seen", headers=_auth(token))
+        assert seen_response.status_code == 200, seen_response.text
+        advanced = seen_response.json()["seen_at"]
+        after = (await client.get(FOLLOWS_FEED, headers=_auth(token))).json()
+        assert after["new_since"] == advanced
+        assert all(item["is_new"] is False for item in after["items"])
+
+    async def test_seen_requires_auth(self, client):
+        assert (await client.post(FOLLOWS_FEED + "/seen")).status_code == 401
+
+    async def test_reader_updates_include_only_followed_approved_public_comments_with_language(
+        self, client, auth_headers, db_session
+    ):
+        from datetime import timedelta
+
+        from app import auth as auth_mod
+        from app.repositories._base import utc_now_naive
+
+        followed = (await _register(client, email="feed-reader-a@example.com")).json()
+        follower = (await _register(client, email="feed-reader-b@example.com")).json()
+        other = (await _register(client, email="feed-reader-c@example.com")).json()
+        followed_id = followed["reader"]["id"]
+        follower_id = follower["reader"]["id"]
+        await client.put(
+            f"/api/reader/me/follows/readers/{followed_id}",
+            headers=_auth(follower["access_token"]),
+        )
+
+        zh_post = await _create_post(client, auth_headers, "reader-zh", language="zh")
+        en_post = await _create_post(client, auth_headers, "reader-en", language="en")
+
+        async def comment(token, post_id, content):
+            created = await client.post(
+                f"/api/comments/post/{post_id}",
+                json={"content": content, "nickname": "x", "email": "x@example.com"},
+                headers=_auth(token),
+            )
+            assert created.status_code == 201, created.text
+            comment_id = created.json()["id"]
+            approved = await client.patch(
+                f"/api/comments/{comment_id}/approve",
+                json={"approved": True},
+                headers=auth_headers,
+            )
+            assert approved.status_code == 200, approved.text
+            return comment_id
+
+        zh_comment = await comment(followed["access_token"], zh_post["id"], "hello zh from followed")
+        en_comment = await comment(followed["access_token"], en_post["id"], "hello en from followed")
+        await comment(other["access_token"], zh_post["id"], "unrelated reader")
+
+        zh_body = (await client.get(FOLLOWS_FEED + "?language=zh", headers=_auth(follower["access_token"]))).json()
+        updates = zh_body["reader_updates"]
+        assert [update["comment_id"] for update in updates] == [zh_comment]
+        assert updates[0]["post_id"] == zh_post["id"]
+        assert updates[0]["post_slug"] == zh_post["slug"]
+        assert updates[0]["post_title"] == zh_post["title"]
+        assert updates[0]["reader_id"] == followed_id
+        assert updates[0]["content_excerpt"] == "hello zh from followed"
+        assert "feed-reader-a@example.com" not in str(zh_body)
+        assert "other reader" not in str(zh_body)
+
+        en_body = (await client.get(FOLLOWS_FEED + "?language=en", headers=_auth(follower["access_token"]))).json()
+        assert [update["comment_id"] for update in en_body["reader_updates"]] == [en_comment]
+
+        account = await db_session.get(auth_mod.ReaderAccount, follower_id)
+        account.follows_seen_at = utc_now_naive() - timedelta(hours=1)
+        await db_session.commit()
+        marked = (await client.get(FOLLOWS_FEED + "?language=zh", headers=_auth(follower["access_token"]))).json()
+        assert marked["reader_updates"][0]["is_new"] is True
+
+        page_two = (await client.get(FOLLOWS_FEED + "?page=2&limit=1", headers=_auth(follower["access_token"]))).json()
+        assert page_two["reader_updates"] == []

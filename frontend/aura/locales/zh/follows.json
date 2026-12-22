@@ -1,11 +1,15 @@
 {
 	"follows": {
 		"seoTitle": "我的关注 — X-Blog",
-		"seoDesc": "你关注的分类、系列、标签与作者下的所有新文章。",
+		"seoDesc": "你关注的分类、系列、标签、作者与读者带来的新动态。",
 		"title": "我的关注",
-		"subtitle": "你关注的分类、系列、标签与作者下的新文章",
+		"subtitle": "你关注的分类、系列、标签、作者与读者带来的新动态",
 		"countLabel": "共 {count} 篇",
 		"countLabel_one": "共 {count} 篇",
+		"newCount": "其中 {count} 篇新内容",
+		"newCount_one": "其中 1 篇新内容",
+		"newBadge": "新",
+		"notificationPrefs": "通知偏好",
 		"empty": "你还没有关注任何内容。关注分类、系列、标签或作者后，新文章会出现在这里。",
 		"emptyAction": "浏览分类",
 		"loadFailed": "加载关注内容失败，请检查网络后重试。",

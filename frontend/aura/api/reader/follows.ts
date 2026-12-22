@@ -1,7 +1,12 @@
 import { readerAuthHeaders } from "../auth";
-import type { PostListResponse } from "../contracts/shared";
+import type { ContentLanguage } from "../contracts/shared";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
+
+export type FollowsFeedItem = Schema<"FollowsFeedItem">;
+export type FollowsFeedResponse = Schema<"FollowsFeedResponse">;
+export type FollowedReaderUpdate = Schema<"FollowedReaderUpdate">;
+export type FollowsFeedSeenResponse = Schema<"FollowsFeedSeenResponse">;
 
 /** The series the signed-in reader follows for new-part push. */
 export type FollowedSeriesItem = Schema<"FollowedSeriesItem">;
@@ -40,13 +45,12 @@ export interface TagFollowState {
 }
 
 /**
- * Recent public posts from the reader's followed categories + series + tags.
- * Paginated envelope: the home section uses page 1, the
- * dedicated /follows page pages through everything.
+ * Recent public updates from the reader's follows (posts + followed-reader
+ * comments). Paginated; `language` optionally scopes both axes.
  */
-export function useReaderFollowsFeed(limit = 12) {
-	return query<PostListResponse>("/api/reader/me/follows-feed", {
-		query: { limit },
+export function useReaderFollowsFeed(limit = 12, language?: ContentLanguage) {
+	return query<FollowsFeedResponse>("/api/reader/me/follows-feed", {
+		query: { limit, ...(language ? { language } : {}) },
 		headers: readerAuthHeaders(),
 		server: false,
 	});
@@ -57,9 +61,21 @@ export function useReaderFollowsFeed(limit = 12) {
  * page) — the imperative seam; see getReaderSeriesFollows for why
  * lifecycle-hook loaders must never run a useFetch query.
  */
-export function getReaderFollowsFeed(limit = 12, page = 1): Promise<PostListResponse> {
-	return command<PostListResponse>("/api/reader/me/follows-feed", {
-		query: { limit, page },
+export function getReaderFollowsFeed(
+	limit = 12,
+	page = 1,
+	language?: ContentLanguage,
+): Promise<FollowsFeedResponse> {
+	return command<FollowsFeedResponse>("/api/reader/me/follows-feed", {
+		query: { limit, page, ...(language ? { language } : {}) },
+		headers: readerAuthHeaders(),
+	});
+}
+
+/** Advance the signed-in reader's follows-feed visit cursor after displaying a snapshot. */
+export function markReaderFollowsFeedSeen(): Promise<FollowsFeedSeenResponse> {
+	return command<FollowsFeedSeenResponse>("/api/reader/me/follows-feed/seen", {
+		method: "POST",
 		headers: readerAuthHeaders(),
 	});
 }

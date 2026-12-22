@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime
 
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.infra.cache import clear_counter_caches
+from app.repositories._base import utc_now_naive
 
 
 async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.ReaderAccount | None:
@@ -19,6 +21,14 @@ async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.
     Returns None for an unknown reader so the caller can 404.
     """
     return await db.get(auth.ReaderAccount, reader_id)
+
+
+async def mark_follows_feed_seen(db: AsyncSession, reader_id: int) -> datetime:
+    """Advance the reader's follows-feed cursor and return the new timestamp."""
+    now = utc_now_naive()
+    await db.execute(update(auth.ReaderAccount).where(auth.ReaderAccount.id == reader_id).values(follows_seen_at=now))
+    await db.commit()
+    return now
 
 
 async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:

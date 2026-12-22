@@ -7,8 +7,10 @@ import {
 	followReaderTag,
 	getReaderCategoryFollows,
 	getReaderFollows,
+	getReaderFollowsFeed,
 	getReaderSeriesFollows,
 	getReaderTagFollows,
+	markReaderFollowsFeedSeen,
 	setCategoryFollowNotify,
 	setSeriesFollowNotify,
 	setTagFollowNotify,
@@ -59,6 +61,12 @@ describe("reader follow queries", () => {
 		expect(queryCalls[0].options.query).toEqual({ limit: 9 });
 		expect(queryCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
 		expect(queryCalls[0].options.server).toBe(false);
+	});
+
+	it("passes the content language to the follows feed", () => {
+		useReaderFollowsFeed(9, "en");
+
+		expect(queryCalls[0].options.query).toEqual({ limit: 9, language: "en" });
 	});
 
 	it("fetches series follows reactively", () => {
@@ -156,6 +164,22 @@ describe("reader tag follow API ", () => {
 });
 
 describe("reader follow GET commands ($fetch seam for onMounted pattern)", () => {
+	it("fetches the follows feed with page and language", async () => {
+		await getReaderFollowsFeed(12, 2, "zh");
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/follows-feed");
+		expect(commandCalls[0].options.query).toEqual({ limit: 12, page: 2, language: "zh" });
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
+	});
+
+	it("marks the follows feed seen", async () => {
+		await markReaderFollowsFeedSeen();
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/follows-feed/seen");
+		expect(commandCalls[0].options.method).toBe("POST");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
+	});
+
 	it("fetches series follows imperatively", async () => {
 		await getReaderSeriesFollows();
 

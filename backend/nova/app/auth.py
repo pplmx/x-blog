@@ -213,6 +213,10 @@ class ReaderAccount(Base):
     token_version: Mapped[int | None] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Last time the reader marked the follows feed seen (naive UTC). The feed
+    # compares post publish times and followed-reader comment times against
+    # this cursor to mark items "new since last visit"; NULL means first visit.
+    follows_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )

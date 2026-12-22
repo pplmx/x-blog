@@ -343,6 +343,7 @@ describe("Notifications page ", () => {
 
 	it("loads the preferences card: push/inbox on, email kinds off ", async () => {
 		const wrapper = await mountPage();
+		expect(wrapper.find("#notification-preferences").exists()).toBe(true);
 		expect(wrapper.text()).toContain("通知偏好");
 		expect(wrapper.text()).toContain("被提及");
 		const switches = wrapper.findAll('button[role="switch"]');

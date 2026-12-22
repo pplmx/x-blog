@@ -1107,6 +1107,41 @@ class PaginationMeta(BaseModel):
     total_pages: int
 
 
+class FollowsFeedItem(PostList):
+    """A follows-feed post with a since-last-visit marker."""
+
+    is_new: bool = False
+
+
+class FollowedReaderUpdate(BaseModel):
+    """A recent approved comment from a reader the caller follows."""
+
+    comment_id: int
+    post_id: int
+    post_slug: str
+    post_title: str
+    reader_id: int | None = None
+    display_name: str | None = None
+    content_excerpt: str
+    created_at: datetime | None = None
+    is_new: bool = False
+
+
+class FollowsFeedResponse(BaseModel):
+    """Follow aggregation envelope: post feed + followed-reader updates."""
+
+    items: list[FollowsFeedItem]
+    pagination: PaginationMeta
+    new_since: datetime | None = None
+    reader_updates: list[FollowedReaderUpdate]
+
+
+class FollowsFeedSeenResponse(BaseModel):
+    """New follows-feed cursor after marking the current visit seen."""
+
+    seen_at: datetime
+
+
 class AuditLogEntry(BaseModel):
     """One persisted audit event (admin-only surface)."""
 

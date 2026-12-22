@@ -3,8 +3,16 @@ import type { PostList } from "~~/api/contracts/shared";
 import { usePopularPosts, usePosts, useTrendingPosts } from "~~/api/public/posts";
 import { useBlogStats } from "~~/api/public/stats";
 import { useCategories, useTags } from "~~/api/public/taxonomy";
-import type { FollowedSeriesItem } from "~~/api/reader/follows";
-import { getReaderFollowsFeed, getReaderSeriesFollows } from "~~/api/reader/follows";
+import type {
+	FollowedReaderUpdate,
+	FollowedSeriesItem,
+	FollowsFeedItem,
+} from "~~/api/reader/follows";
+import {
+	getReaderFollowsFeed,
+	getReaderSeriesFollows,
+	markReaderFollowsFeedSeen,
+} from "~~/api/reader/follows";
 import type { ReaderHistoryListResponse, SeriesProgress } from "~~/api/reader/history";
 import {
 	getReaderInProgress,
@@ -164,30 +172,55 @@ onMounted(async () => {
 });
 
 // "Latest from your follows" (paginated):
-// newest posts from the reader's followed categories + series, gated to
-// signed-in followers. Page 1 of 12 — the /follows page browses everything.
-const followsFeed = ref<PostList[]>([]);
+// newest updates from the reader's followed categories/series/tags/authors
+// plus approved comments from followed readers. Page 1 of 12 — the /follows
+// page browses the post feed.
+const followsFeed = ref<FollowsFeedItem[]>([]);
+const followsReaderUpdates = ref<FollowedReaderUpdate[]>([]);
 const followsFeedLoading = ref(false);
+const followsNewCount = computed(
+	() =>
+		followsFeed.value.filter((post) => post.is_new).length +
+		followsReaderUpdates.value.filter((update) => update.is_new).length,
+);
 // The loading flag must gate the section too, or the skeleton never renders:
-// during the slow first fetch the array is still empty so the whole section
+// during the slow first fetch the arrays are still empty so the whole section
 // (and its `v-if=followsFeedLoading` skeleton) would be absent, making the
 // section pop in with a layout jump (deep-dive finding).
 const followsFeedVisible = computed(
-	() => recSignedIn.value && (followsFeedLoading.value || followsFeed.value.length > 0),
+	() =>
+		recSignedIn.value &&
+		(followsFeedLoading.value ||
+			followsFeed.value.length > 0 ||
+			followsReaderUpdates.value.length > 0),
 );
+
+let followsFeedSeq = 0;
 
 async function loadFollowsFeed() {
 	if (!recSignedIn.value) return;
+	const seq = ++followsFeedSeq;
 	followsFeedLoading.value = true;
 	try {
-		const res = await getReaderFollowsFeed(12, 1);
+		const res = await getReaderFollowsFeed(12, 1, language.value);
+		if (seq !== followsFeedSeq) return;
 		followsFeed.value = res?.items ?? [];
+		followsReaderUpdates.value = res?.reader_updates ?? [];
+		// Best-effort cursor advance after the snapshot is in hand; a transient
+		// failure keeps the previous cursor so new markers are not lost.
+		void markReaderFollowsFeedSeen().catch(() => {});
 	} catch {
+		if (seq !== followsFeedSeq) return;
 		followsFeed.value = [];
+		followsReaderUpdates.value = [];
 	} finally {
-		followsFeedLoading.value = false;
+		if (seq === followsFeedSeq) followsFeedLoading.value = false;
 	}
 }
+
+watch(language, () => {
+	if (recSignedIn.value) void loadFollowsFeed();
+});
 
 // Personalized "Your series": a signed-in reader who
 // follows series sees each one with reading progress and a
@@ -634,17 +667,36 @@ const sidebarStats = computed(() => [
 
 		<!-- Latest from your follows: signed-in followers only -->
 		<section v-if="followsFeedVisible" class="mb-10">
-			<h2 class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
+			<h2
+				class="text-lg font-bold text-gray-900 dark:text-gray-100 mb-4 flex flex-wrap items-center gap-2"
+			>
 				<Icon icon="lucide:rss" class="w-5 h-5 text-emerald-500" />
 				{{ t("home.sections.latestFollows") }}
-				<NuxtLink
-					v-if="followsFeed.length"
-					to="/follows"
-					class="ml-auto inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+				<span
+					v-if="followsNewCount > 0"
+					data-testid="follows-new-count"
+					class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
 				>
-					{{ t("home.sections.viewAllFollows") }}
-					<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
-				</NuxtLink>
+					{{ t("home.sections.newSinceVisit", { count: followsNewCount }) }}
+				</span>
+				<span class="ml-auto flex items-center gap-3">
+					<NuxtLink
+						to="/notifications#notification-preferences"
+						data-testid="follows-prefs-link"
+						class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-emerald-600 dark:text-gray-400 dark:hover:text-emerald-400 transition-colors"
+					>
+						<Icon icon="lucide:bell" class="w-3.5 h-3.5" />
+						{{ t("home.sections.notificationPrefs") }}
+					</NuxtLink>
+					<NuxtLink
+						v-if="followsFeed.length"
+						to="/follows"
+						class="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+					>
+						{{ t("home.sections.viewAllFollows") }}
+						<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
+					</NuxtLink>
+				</span>
 			</h2>
 
 			<!-- Loading skeleton -->
@@ -656,31 +708,84 @@ const sidebarStats = computed(() => [
 				/>
 			</div>
 
-			<div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				<NuxtLink
-					v-for="post in followsFeed"
-					:key="post.id"
-					:to="`/posts/${post.slug}`"
-					class="group p-4 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-md transition-all duration-200"
+			<template v-else>
+				<div v-if="followsFeed.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<NuxtLink
+						v-for="post in followsFeed"
+						:key="post.id"
+						:to="`/posts/${post.slug}`"
+						class="group p-4 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-md transition-all duration-200"
+					>
+						<div class="flex items-start justify-between gap-2">
+							<h3
+								class="text-sm font-semibold text-gray-900 dark:text-gray-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2"
+							>
+								{{ post.title }}
+							</h3>
+							<span
+								v-if="post.is_new"
+								data-testid="follows-new-badge"
+								class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+							>
+								{{ t("home.sections.newBadge") }}
+							</span>
+						</div>
+						<div class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+							<span v-if="post.author" class="inline-flex items-center gap-1">
+								<Icon icon="lucide:user" class="w-3 h-3" />
+								{{ post.author.display_name }}
+							</span>
+							<span v-if="post.category" class="inline-flex items-center gap-1">
+								<Icon icon="lucide:folder" class="w-3 h-3" />
+								{{ post.category.name }}
+							</span>
+							<span>{{ post.views }} {{ t("home.posts.views") }}</span>
+						</div>
+					</NuxtLink>
+				</div>
+
+				<div
+					v-if="followsReaderUpdates.length"
+					data-testid="follows-reader-updates"
+					class="mt-4 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
 				>
 					<h3
-						class="text-sm font-semibold text-gray-900 dark:text-gray-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2"
+						class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
 					>
-						{{ post.title }}
+						<Icon icon="lucide:message-circle" class="w-3.5 h-3.5 text-emerald-500" />
+						{{ t("home.sections.followedReaderUpdates") }}
 					</h3>
-					<div class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-						<span v-if="post.author" class="inline-flex items-center gap-1">
-							<Icon icon="lucide:user" class="w-3 h-3" />
-							{{ post.author.display_name }}
-						</span>
-						<span v-if="post.category" class="inline-flex items-center gap-1">
-							<Icon icon="lucide:folder" class="w-3 h-3" />
-							{{ post.category.name }}
-						</span>
-						<span>{{ post.views }} {{ t("home.posts.views") }}</span>
-					</div>
-				</NuxtLink>
-			</div>
+					<ul class="mt-2 grid gap-2 sm:grid-cols-2">
+						<li v-for="update in followsReaderUpdates" :key="update.comment_id">
+							<NuxtLink
+								:to="`/posts/${update.post_slug}#comment-${update.comment_id}`"
+								class="block rounded-lg p-3 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors"
+							>
+								<div
+									class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400"
+								>
+									<span
+										v-if="update.is_new"
+										data-testid="follows-reader-new-badge"
+										class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+									>
+										{{ t("home.sections.newBadge") }}
+									</span>
+									<span class="font-medium text-gray-700 dark:text-gray-300">
+										{{ update.display_name || t("home.sections.readerFallback") }}
+									</span>
+									<span class="min-w-0 truncate">
+										{{ t("home.sections.commentedOn", { title: update.post_title }) }}
+									</span>
+								</div>
+								<p class="mt-1 text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
+									{{ update.content_excerpt }}
+								</p>
+							</NuxtLink>
+						</li>
+					</ul>
+				</div>
+			</template>
 		</section>
 
 		<div class="flex flex-col lg:flex-row gap-8">

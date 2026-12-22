@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, schemas
-from app.core.config import settings
+from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
 from app.core.exceptions import AppException
 from app.core.pagination import pagination_dict
@@ -1693,17 +1693,20 @@ async def my_recommendations(
     return [schemas.PostList.model_validate(p) for p in recommended]
 
 
-@router.get("/me/follows-feed", response_model=schemas.PostListResponse)
+@router.get("/me/follows-feed", response_model=schemas.FollowsFeedResponse)
 async def my_follows_feed(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=50)] = 12,
+    language: ContentLanguage | None = None,
 ):
-    """Recent public posts from the reader's followed categories + series + tags.
+    """Recent public updates from every follow axis (posts + reader comments).
 
-    Paginated (pagination): the home section
-    uses page 1, the dedicated /follows page pages through all of them.
+    Paginated post feed for the home section and /follows page, plus a bounded
+    reader-updates strip on page 1. ``is_new`` flags compare each item against
+    ``new_since`` (the reader's previous visit cursor), which the caller
+    advances via ``POST /me/follows-feed/seen`` after displaying a snapshot.
     """
     # Fire the scheduled-post publish-time fan-out: this is
     # the follower's OWN aggregation surface — the most likely place they
@@ -1711,15 +1714,58 @@ async def my_follows_feed(
     # once announce as the other public surfaces. Cheap
     # indexed no-op when nothing crossed; the durable stamp prevents duplicates.
     await reader_service.maybe_notify_due_scheduled_posts(db)
+    new_since = current_reader.follows_seen_at
     posts, total = await reader_service.follows_feed_posts(
-        db, current_reader.id, limit=limit, offset=(page - 1) * limit
+        db,
+        current_reader.id,
+        limit=limit,
+        offset=(page - 1) * limit,
+        language=language,
     )
-    return schemas.PostListResponse.model_validate(
-        {
-            "items": [schemas.PostList.model_validate(p) for p in posts],
-            "pagination": pagination_dict(total, page, limit),
-        }
+    items: list[schemas.FollowsFeedItem] = []
+    for post in posts:
+        item = schemas.FollowsFeedItem.model_validate(post)
+        item.is_new = new_since is not None and reader_service.effective_publish_ts(post) > new_since
+        items.append(item)
+
+    reader_updates: list[schemas.FollowedReaderUpdate] = []
+    if page == 1:
+        comments = await reader_service.follows_reader_updates(db, current_reader.id, limit=5, language=language)
+        for comment in comments:
+            reader = comment.reader
+            reader_updates.append(
+                schemas.FollowedReaderUpdate(
+                    comment_id=comment.id,
+                    post_id=comment.post_id,
+                    post_slug=comment.post.slug if comment.post else "",
+                    post_title=comment.post.title if comment.post else "",
+                    reader_id=comment.reader_id,
+                    display_name=reader.display_name if reader else None,
+                    content_excerpt=(comment.content or "").strip()[:200],
+                    created_at=comment.created_at,
+                    is_new=bool(
+                        new_since is not None and comment.created_at is not None and comment.created_at > new_since
+                    ),
+                )
+            )
+    return schemas.FollowsFeedResponse(
+        items=items,
+        pagination=schemas.PaginationMeta(**pagination_dict(total, page, limit)),
+        new_since=new_since,
+        reader_updates=reader_updates,
     )
+
+
+@router.post("/me/follows-feed/seen", response_model=schemas.FollowsFeedSeenResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def mark_my_follows_feed_seen(
+    request: Request,  # noqa: ARG001
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Advance the signed-in reader's follows-feed visited cursor."""
+    seen_at = await reader_service.mark_follows_feed_seen(db, current_reader.id)
+    return schemas.FollowsFeedSeenResponse(seen_at=seen_at)
 
 
 @router.get("/me/series-follows", response_model=FollowedSeriesListResponse)

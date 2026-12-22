@@ -1,11 +1,15 @@
 {
 	"follows": {
 		"seoTitle": "Your follows — X-Blog",
-		"seoDesc": "Every new post from the categories, series, tags and writers you follow.",
+		"seoDesc": "New posts and comments from the categories, series, tags, writers and readers you follow.",
 		"title": "Your follows",
-		"subtitle": "New posts from the categories, series, tags and writers you follow",
+		"subtitle": "New posts and comments from the categories, series, tags, writers and readers you follow",
 		"countLabel": "{count} posts",
 		"countLabel_one": "{count} post",
+		"newCount": "{count} new",
+		"newCount_one": "1 new",
+		"newBadge": "New",
+		"notificationPrefs": "Notification preferences",
 		"empty": "You're not following anything yet. Follow categories, series, tags or writers to see their new posts here.",
 		"emptyAction": "Browse categories",
 		"loadFailed": "Couldn't load your follows — check your connection and try again.",

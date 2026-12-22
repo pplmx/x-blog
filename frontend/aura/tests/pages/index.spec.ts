@@ -79,7 +79,20 @@ const { mockState } = vi.hoisted(() => ({
 			slug: string;
 			views: number;
 			category: { id: number; name: string } | null;
+			is_new?: boolean;
 		}>,
+		followsReaderUpdates: [] as Array<{
+			comment_id: number;
+			post_id: number;
+			post_slug: string;
+			post_title: string;
+			display_name?: string | null;
+			content_excerpt: string;
+			is_new?: boolean;
+		}>,
+		followsFeedArgs: [] as unknown[],
+		followsFeedError: null as null | Error,
+		followsSeenCalls: 0,
 		// Pending gates for the personalized fetch mocks: when true, the mock
 		// never settles — lets tests observe the loading-skeleton branch (the
 		// resolves-in-one-microtask real default makes it unobservable).
@@ -157,12 +170,20 @@ vi.mock("../../api/reader/history", () => ({
 	}),
 }));
 vi.mock("../../api/reader/follows", () => ({
-	getReaderFollowsFeed: async () => {
+	getReaderFollowsFeed: async (...args: unknown[]) => {
+		mockState.followsFeedArgs = args;
 		if (mockState.followsPending) await pendingGate.promise;
+		if (mockState.followsFeedError) throw mockState.followsFeedError;
 		return {
 			items: mockState.followsFeed,
+			reader_updates: mockState.followsReaderUpdates,
 			pagination: { total: mockState.followsFeed.length, page: 1, limit: 12, total_pages: 1 },
+			new_since: null,
 		};
+	},
+	markReaderFollowsFeedSeen: async () => {
+		mockState.followsSeenCalls += 1;
+		return { seen_at: "2026-12-22T00:00:00Z" };
 	},
 	getReaderSeriesFollows: async () => {
 		if (mockState.seriesPending) await pendingGate.promise;
@@ -335,6 +356,10 @@ function resetMockState() {
 	mockState.followedSeries = [];
 	mockState.seriesProgress = {};
 	mockState.followsFeed = [];
+	mockState.followsReaderUpdates = [];
+	mockState.followsFeedArgs = [];
+	mockState.followsFeedError = null;
+	mockState.followsSeenCalls = 0;
 	mockState.followsPending = false;
 	mockState.seriesPending = false;
 	mockState.inProgress = [];
@@ -1029,6 +1054,69 @@ describe("Index Page", () => {
 			mockState.followsFeed = [];
 			const wrapper = await mountIndexPage();
 			expect(wrapper.text()).not.toContain("关注内容的最新文章");
+		});
+
+		it("shows new badges, reader updates, and notification preferences when signed in", async () => {
+			window.localStorage.setItem("reader_token", "token");
+			mockState.followsFeed = [
+				{
+					id: 9,
+					title: "Followed Post",
+					slug: "followed-post",
+					views: 4,
+					category: { id: 2, name: "AI" },
+					is_new: true,
+				},
+			];
+			mockState.followsReaderUpdates = [
+				{
+					comment_id: 31,
+					post_id: 9,
+					post_slug: "followed-post",
+					post_title: "Followed Post",
+					display_name: "Reader One",
+					content_excerpt: "A thoughtful take",
+					is_new: true,
+				},
+			];
+			const wrapper = await mountIndexPage();
+
+			expect(wrapper.text()).toContain("自上次访问以来 2 篇新内容");
+			expect(wrapper.find('[data-testid="follows-new-badge"]').exists()).toBe(true);
+			const updates = wrapper.find('[data-testid="follows-reader-updates"]');
+			expect(updates.text()).toContain("关注读者的新评论");
+			expect(updates.text()).toContain("Reader One");
+			expect(updates.text()).toContain("A thoughtful take");
+			expect(updates.find("a").attributes("href")).toBe("/posts/followed-post#comment-31");
+			expect(wrapper.find('[data-testid="follows-prefs-link"]').attributes("href")).toBe(
+				"/notifications#notification-preferences",
+			);
+			expect(mockState.followsSeenCalls).toBe(1);
+		});
+
+		it("forwards the active content language filter to the follows feed", async () => {
+			window.localStorage.setItem("reader_token", "token");
+			mockState.followsFeed = [
+				{
+					id: 9,
+					title: "English Followed Post",
+					slug: "english-followed-post",
+					views: 4,
+					category: null,
+				},
+			];
+			await mountIndexPage({ query: { lang: "en" } });
+			expect(mockState.followsFeedArgs[2]).toBe("en");
+		});
+
+		it("falls back to the existing home when the follows feed fails", async () => {
+			window.localStorage.setItem("reader_token", "token");
+			mockState.followsFeedError = new Error("network");
+			mockState.posts = mockPostsData;
+			const wrapper = await mountIndexPage();
+			expect(wrapper.text()).not.toContain("关注内容的最新文章");
+			expect(wrapper.text()).toContain("最新文章");
+			expect(mockState.followsSeenCalls).toBe(0);
 		});
 	});
 
