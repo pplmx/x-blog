@@ -127,7 +127,7 @@ class ReaderRegister(BaseModel):
     def strip_display_name(cls, value: object) -> object:
         # Whitespace-only display_name passed min_length=1 (Pydantic counts raw
         # chars) and then rendered as a blank comment/feed author name
-        # (crud uses display_name as the comment/author nickname).
+        # (the reader profile uses display_name as the comment/author nickname).
         # Strip before length validation so "   " becomes "" and fails the
         # same min_length=1 gate the rest of the name fields enforce.
         return schemas._strip_blank(value) if isinstance(value, str) else value
@@ -687,14 +687,7 @@ async def register(
         raise HTTPException(status_code=400, detail="Email already registered") from exc
     await db.refresh(reader)
 
-    reader.last_login_at = reader_service.utc_now_naive()
-    await db.commit()
-    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "reader": ReaderProfile.model_validate(reader),
-    }
+    return await reader_service.issue_reader_session(db, reader)
 
 
 @router.post("/login", response_model=ReaderLoginResponse)
@@ -733,14 +726,7 @@ async def login(
             "totp_available": totp_available,
             "passkey_available": passkey_available,
         }
-    reader.last_login_at = reader_service.utc_now_naive()
-    await db.commit()
-    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "reader": ReaderProfile.model_validate(reader),
-    }
+    return await reader_service.issue_reader_session(db, reader)
 
 
 @router.post("/login/2fa", response_model=ReaderLoginResponse)
@@ -789,14 +775,7 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    reader.last_login_at = reader_service.utc_now_naive()
-    await db.commit()
-    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "reader": ReaderProfile.model_validate(reader),
-    }
+    return await reader_service.issue_reader_session(db, reader)
 
 
 @router.get("/me", response_model=ReaderProfile)
@@ -1025,11 +1004,7 @@ async def change_my_password(
         raise HTTPException(status_code=e.status_code, detail=e.message) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "reader": ReaderProfile.model_validate(current_reader),
-    }
+    return reader_service.build_reader_login_response(current_reader, access_token)
 
 
 @router.post("/me/2fa/setup", response_model=TwoFactorSetupResponse)
@@ -1167,11 +1142,7 @@ async def confirm_email_change(
         raise HTTPException(status_code=e.status_code, detail=e.message) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "reader": ReaderProfile.model_validate(reader),
-    }
+    return reader_service.build_reader_login_response(reader, access_token)
 
 
 @router.post("/password-reset/request", response_model=MessageResponse, status_code=202)
@@ -1219,12 +1190,11 @@ async def confirm_password_reset(
         raise HTTPException(status_code=e.status_code, detail=e.message) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return {
-        "access_token": access_token,
-        "token_type": "bearer" if access_token else None,
-        "reader": ReaderProfile.model_validate(reader),
-        "two_factor_required": bool(reader.two_factor_enabled),
-    }
+    return reader_service.build_reader_login_response(
+        reader,
+        access_token,
+        two_factor_required=bool(reader.two_factor_enabled),
+    )
 
 
 class ReaderAccountDelete(BaseModel):
@@ -1251,8 +1221,8 @@ async def delete_my_account(
     """
     if not auth.verify_password(payload.password, current_reader.password):
         raise HTTPException(status_code=401, detail="Incorrect current password")
-    # Grab the avatar URL before the row dies (crud commits the DELETE, after
-    # which a lazy refresh of the account object would throw).
+    # Grab the avatar URL before the row dies (the repository commits the
+    # DELETE, after which a lazy refresh of the account object would throw).
     avatar_url = current_reader.avatar_url
     try:
         deleted = await reader_service.delete_reader_account(db, current_reader.id)
@@ -1261,7 +1231,7 @@ async def delete_my_account(
     if not deleted:
         raise HTTPException(status_code=404, detail="Account not found")
     # The account row is gone; its avatar file (a reader-private upload) goes
-    # too — crud only reaps DB rows (was added after the last
+    # too — the service only reaps DB rows (was added after the last
     # deletion deep-dive, so the file would otherwise linger after delete).
     delete_avatar_file(AVATAR_DIR, avatar_url)
     return None

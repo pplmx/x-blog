@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth
+from app import auth, schemas
 from app.core.exceptions import AppException, ErrorCode
 from app.infra import emailer
 from app.middleware.logging import get_logger
@@ -131,6 +131,32 @@ logger = get_logger(__name__)
 EMAIL_CHANGE_TTL_MINUTES = 60
 
 
+def _create_reader_token(reader: auth.ReaderAccount) -> str:
+    return auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
+
+
+def build_reader_login_response(
+    reader: auth.ReaderAccount,
+    access_token: str | None,
+    *,
+    two_factor_required: bool = False,
+) -> dict:
+    """Serialize the reader-session payload shared by login and token flows."""
+    return {
+        "access_token": access_token,
+        "token_type": "bearer" if access_token else None,
+        "reader": schemas.ReaderProfile.model_validate(reader),
+        "two_factor_required": two_factor_required,
+    }
+
+
+async def issue_reader_session(db: AsyncSession, reader: auth.ReaderAccount) -> dict:
+    """Record a successful login, mint a reader JWT, and build its response."""
+    reader.last_login_at = utc_now_naive()
+    await db.commit()
+    return build_reader_login_response(reader, _create_reader_token(reader))
+
+
 # Reader avatar storage lives in a dedicated static/avatars/ namespace, NOT the
 # admin media library's static/uploads/: the admin media
 # listing walks static/uploads/ only, so a reader's profile picture must not
@@ -226,8 +252,7 @@ async def change_my_password(
     await db.commit()
     await db.refresh(current_reader)
 
-    access_token = auth.create_reader_token({"sub": current_reader.id}, token_version=current_reader.token_version or 0)
-    return current_reader, access_token
+    return current_reader, _create_reader_token(current_reader)
 
 
 async def setup_two_factor(
@@ -502,8 +527,7 @@ async def confirm_email_change(
             status_code=409,
         ) from None
     await db.refresh(reader)
-    access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
-    return reader, access_token
+    return reader, _create_reader_token(reader)
 
 
 async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]:
@@ -593,7 +617,7 @@ async def confirm_password_reset(
     if not reader.two_factor_enabled:
         reader.last_login_at = utc_now_naive()
         await db.commit()
-        access_token = auth.create_reader_token({"sub": reader.id}, token_version=reader.token_version or 0)
+        access_token = _create_reader_token(reader)
     return reader, access_token
 
 
@@ -609,6 +633,7 @@ __all__ = [
     "add_tag_follow",
     "approve_comment",
     "boolean_setting",
+    "build_reader_login_response",
     "change_my_password",
     "clear_reader_bookmarks",
     "clear_reader_history",
@@ -636,6 +661,7 @@ __all__ = [
     "import_reader_history",
     "is_following_reader",
     "is_publicly_visible",
+    "issue_reader_session",
     "list_reader_author_follows",
     "list_reader_blocks",
     "list_reader_bookmark_folders",
