@@ -30,7 +30,8 @@ non-exact terms still scan when their candidate count exceeds the threshold.
 
 ## How safety is kept
 
-`post_search_bigrams` stores distinct bigrams per post. The planner treats
+`post_search_bigrams` stores distinct bigrams per post across title, excerpt,
+content, and the audio transcript. The planner treats
 every post with **no sidecar rows** as unindexed and includes it in the
 candidate set. Therefore:
 
@@ -65,11 +66,13 @@ just search-index-backfill
 ```
 
 The migration creates the table empty and installs `pg_trgm` GIN indexes over
-`title`, `excerpt`, and `content` on PostgreSQL. The trigram indexes cover
+`title`, `excerpt`, `content`, and `audio_transcript` on PostgreSQL. The trigram indexes cover
 mixed/long terms (for example `索引-2714`) that the bigram planner deliberately
 leaves on the exact `ILIKE` path. The backfill is a full refresh of every post
 and is safe while the app is serving; unindexed posts remain candidates. New
 and edited posts maintain their rows immediately after the migration.
+Rerun `just search-index-backfill` after upgrading from a release before audio
+transcript indexing so existing audio posts gain their transcript bigrams.
 
 Configuration:
 

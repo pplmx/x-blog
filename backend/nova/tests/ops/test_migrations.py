@@ -525,6 +525,67 @@ async def test_audio_transcript_tsvector_index_downgrade_drops_on_postgres(monke
     assert migration.INDEX_NAME in executed[0]
 
 
+async def test_audio_transcript_trgm_index_created_on_postgres(monkeypatch):
+    from migrations.versions import c1e3f5a7b9d2_add_audio_transcript_trgm_index as migration
+
+    executed = []
+
+    @contextmanager
+    def autocommit_block():
+        yield
+
+    class Context:
+        pass
+
+    Context.autocommit_block = staticmethod(autocommit_block)
+
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=False))
+    monkeypatch.setattr(migration.op, "get_context", lambda: Context())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.upgrade()
+
+    assert any("CREATE EXTENSION IF NOT EXISTS pg_trgm" in stmt for stmt in executed)
+    assert any("USING gin (audio_transcript gin_trgm_ops)" in stmt for stmt in executed)
+    assert any(migration.INDEX_NAME in stmt for stmt in executed)
+
+
+async def test_audio_transcript_trgm_index_is_noop_on_sqlite(monkeypatch):
+    from migrations.versions import c1e3f5a7b9d2_add_audio_transcript_trgm_index as migration
+
+    executed = []
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=False, dialect="sqlite"))
+    monkeypatch.setattr(migration.op, "get_context", lambda: object())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.upgrade()
+    assert executed == []
+
+
+async def test_audio_transcript_trgm_index_downgrade_drops_on_postgres(monkeypatch):
+    from migrations.versions import c1e3f5a7b9d2_add_audio_transcript_trgm_index as migration
+
+    executed = []
+
+    @contextmanager
+    def autocommit_block():
+        yield
+
+    class Context:
+        pass
+
+    Context.autocommit_block = staticmethod(autocommit_block)
+
+    monkeypatch.setattr(migration.op, "get_bind", lambda: _tsvector_bind(index_exists=True))
+    monkeypatch.setattr(migration.op, "get_context", lambda: Context())
+    monkeypatch.setattr(migration.op, "execute", lambda stmt: executed.append(str(stmt)))
+
+    migration.downgrade()
+
+    assert executed and "DROP INDEX CONCURRENTLY IF EXISTS" in executed[0]
+    assert migration.INDEX_NAME in executed[0]
+
+
 @pytest.fixture()
 def stale_bookmark_sqlite_url(tmp_path: Path) -> str:
     """A create_all-era SQLite DB whose reader_bookmarks lacks the done column.
