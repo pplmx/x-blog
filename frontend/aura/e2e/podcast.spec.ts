@@ -26,6 +26,20 @@ test.describe("Podcast page", () => {
 			},
 		});
 		expect(created.status()).toBe(201);
+		const enTitle = `E2E Podcast Episode ${stamp}`;
+		const createdEn = await request.post("/api/posts", {
+			headers,
+			data: {
+				title: enTitle,
+				slug: `podcast-e2e-en-${stamp}`,
+				content: "# English episode notes",
+				excerpt: "English episode for the language filter.",
+				language: "en",
+				published: true,
+				audio_url: `/static/audio/2026/12/podcast-e2e-en-${stamp}.mp3`,
+			},
+		});
+		expect(createdEn.status()).toBe(201);
 
 		await page.goto("/podcast");
 		await expect(page.locator("h1").first()).toBeVisible({ timeout: 10000 });
@@ -42,6 +56,24 @@ test.describe("Podcast page", () => {
 		await expect(page.locator('[data-testid="podcast-subscribe-json"]')).toHaveAttribute(
 			"href",
 			"/rss/podcast.json",
+		);
+
+		const enCard = page.locator('[data-testid="podcast-episode"]').filter({ hasText: enTitle });
+		await expect(enCard).toBeVisible({ timeout: 10000 });
+		await page
+			.getByRole("group", { name: "按内容语言筛选" })
+			.getByRole("button", { name: "English", exact: true })
+			.click();
+		await expect(page).toHaveURL(/lang=en/);
+		await expect(enCard).toBeVisible();
+		await expect(card).toHaveCount(0);
+		await expect(page.locator('[data-testid="podcast-subscribe"]')).toHaveAttribute(
+			"href",
+			"/rss/podcast.xml?lang=en",
+		);
+		await expect(page.locator('[data-testid="podcast-subscribe-json"]')).toHaveAttribute(
+			"href",
+			"/rss/podcast.json?lang=en",
 		);
 	});
 });
