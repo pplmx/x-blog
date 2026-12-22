@@ -82,8 +82,8 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 ### 后续候选
 
 - **发现与订阅**：更细粒度的作者/系列/标签/语言/评论线程订阅入口；把已保存的搜索条件做成 RSS/JSON/邮件订阅；
-  Newsletter 公开归档；WebSub 实时推送；音频版/Podcast RSS（TTS 或上传音频 + transcript，先评估
-  worker CPU 与存储预算）。
+  Newsletter 公开归档；WebSub 实时推送；上传音频 + transcript 与 Podcast RSS 已实现（见进展记录），
+  后续仅评估服务端 TTS 生成及 worker CPU 与存储预算。
 - **互动与留存**：评论引用/精选/作者回复标记、讨论串订阅；读者公开书单；私密阅读统计、连续阅读和
   年度回顾（默认私有、可导出/删除）；周/月阅读摘要与通知偏好中心。
 - **阅读体验与无障碍**：字号/行高/行宽/护眼/高对比/减少动画/专注模式；悬浮目录、章节锚点与脚注
@@ -282,6 +282,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **WebSub 实时推送（默认关闭）**：配置 `WEBSUB_HUB_URL` 后 worker 每分钟向 hub 发布新可见文章（`websub_notified_at` 幂等标记、计划文章到点后触发、hub 失败保留重试、PG advisory lock 隔离）；主 RSS 响应附带 hub/self `Link` 自动发现头，未配置时完全保持原行为。
 - **移动端视口回归扩展**：`mobile-no-horizontal-overflow` e2e 覆盖扩展到标签、作者、开始页、周刊归档、关于页、访客书签与搜索页，320/390px 均无横向溢出。
 - **文章级评论订阅源**：新增 `GET /rss/posts/{slug}/comments.{xml,json}` 与 `comments.atom.xml`，仅输出该公开文章下已审核评论（草稿/计划文章统一 404，旧 slug 301 到新地址），共享评论可见性门槛、条件请求与 feeds 缓存失效；文章页评论标题栏增加 RSS 入口，页头自动发现 RSS/Atom/JSON Feed，Nitro 代理同步支持新路径与媒体类型。
+- **文章音频与 Podcast RSS**：文章可上传 MP3/M4A/OGG/WAV（`/api/upload/audio`，管理员鉴权、50MB 上限、MIME/扩展名/魔数校验，文件存于 `/static/audio/...`），支持可选文字稿与时长；文章页展示 HTML5 音频播放器、可展开文字稿和 Podcast RSS 入口；新增 `/rss/podcast.xml`（仅已发布有音频文章，含 enclosure 类型/大小、`itunes:duration`/author/explicit、ETag/304 与 feeds 缓存失效）及前端代理；备份/恢复、版本历史/恢复与克隆同步音频字段。
 
 ## 明确暂不做
 

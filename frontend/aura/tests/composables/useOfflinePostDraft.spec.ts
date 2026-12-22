@@ -24,6 +24,9 @@ const baseForm = {
 	category_id: 2,
 	tag_ids: [1, 2],
 	series_order: 0,
+	audio_url: null,
+	audio_transcript: null,
+	audio_duration_seconds: null,
 };
 
 afterEach(() => {
@@ -43,6 +46,9 @@ describe("sanitizeOfflineDraftForm", () => {
 				category_id: null,
 				series_order: "not-a-number",
 				tags: ["a", 1, "b"],
+				audio_url: "/static/audio/2026/12/episode.mp3",
+				audio_transcript: "spoken words",
+				audio_duration_seconds: 42,
 				unknown_field: "ignored",
 			},
 			baseForm,
@@ -55,6 +61,9 @@ describe("sanitizeOfflineDraftForm", () => {
 		expect(restored.category_id).toBeNull();
 		expect(restored.series_order).toBe(0);
 		expect(restored.tags).toEqual(["a", "b"]);
+		expect(restored.audio_url).toBe("/static/audio/2026/12/episode.mp3");
+		expect(restored.audio_transcript).toBe("spoken words");
+		expect(restored.audio_duration_seconds).toBe(42);
 		expect(restored).not.toHaveProperty("unknown_field");
 	});
 

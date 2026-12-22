@@ -106,6 +106,11 @@ class Post(Base):
     )
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
     cover_image: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Optional uploaded audio episode metadata; audio_url remains nullable so
+    # ordinary Markdown posts keep the existing public/list/feed contracts.
+    audio_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    audio_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audio_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     views: Mapped[int | None] = mapped_column(Integer, default=0, index=True)
     likes: Mapped[int | None] = mapped_column(Integer, default=0)
 
@@ -198,6 +203,9 @@ class PostRevision(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     cover_image: Mapped[str | None] = mapped_column(String(500))
+    audio_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    audio_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audio_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     category_id: Mapped[int | None] = mapped_column(Integer)
     series_id: Mapped[int | None] = mapped_column(Integer)
     series_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)

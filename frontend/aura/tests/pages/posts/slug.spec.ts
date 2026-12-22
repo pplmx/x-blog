@@ -2592,6 +2592,32 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("Article audio", () => {
+		it("renders the audio player, duration and transcript when the post has audio", async () => {
+			const wrapper = await mountPostPage({
+				post: {
+					...mockPost,
+					audio_url: "/static/audio/2026/12/episode.mp3",
+					audio_transcript: "Spoken transcript",
+					audio_duration_seconds: 65,
+				},
+			});
+			const audio = wrapper.find('[data-testid="post-audio"] audio');
+			expect(audio.exists()).toBe(true);
+			expect(audio.attributes("src")).toBe("/static/audio/2026/12/episode.mp3");
+			expect(wrapper.find('[data-testid="post-audio-duration"]').text()).toBe("1:05");
+			expect(wrapper.find('[data-testid="post-audio-transcript"]').text()).toContain(
+				"Spoken transcript",
+			);
+			expect(wrapper.find('a[href="/rss/podcast.xml"]').exists()).toBe(true);
+		});
+
+		it("does not render the audio section for ordinary posts", async () => {
+			const wrapper = await mountPostPage();
+			expect(wrapper.find('[data-testid="post-audio"]').exists()).toBe(false);
+		});
+	});
+
 	describe("Article listen", () => {
 		it("reads the article Markdown through speech synthesis when available", async () => {
 			class MockUtterance {

@@ -18,6 +18,7 @@ from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
 from app.core.dates import inclusive_end_of_day, parse_bound
 from app.infra import shared_cache
+from app.media.audio_validation import audio_enclosure_metadata
 from app.schemas import IdInt, NonNulStr
 from app.services import reader as reader_service
 from app.services import rss as rss_service
@@ -326,6 +327,64 @@ def generate_json_feed(
     if language:
         feed["language"] = language
     return _xml_text(json.dumps(feed, ensure_ascii=False, indent=2))
+
+
+def _format_itunes_duration(seconds: int | None) -> str:
+    if not seconds or seconds <= 0:
+        return ""
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def generate_podcast_rss_feed(
+    posts: list,
+    site_url: str,
+    title: str,
+    description: str,
+    self_url: str,
+    language: str = "zh-CN",
+) -> str:
+    """Generate a Podcast RSS 2.0 feed for published posts with audio."""
+    items = []
+    for post in posts:
+        if not getattr(post, "audio_url", None):
+            continue
+        pub_date = rss_service.effective_publish_ts(post).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        link = f"{site_url}/posts/{post.slug}"
+        audio_url = post.audio_url
+        if audio_url.startswith(("http://", "https://")):
+            enclosure_url = audio_url
+        else:
+            enclosure_url = f"{site_url}{audio_url if audio_url.startswith('/') else f'/{audio_url}'}"
+        mime_type, size_bytes = audio_enclosure_metadata(audio_url)
+        duration = _format_itunes_duration(getattr(post, "audio_duration_seconds", None))
+        duration_tag = f"\n        <itunes:duration>{escape(duration)}</itunes:duration>" if duration else ""
+        items.append(f"""<item>
+        <title>{_cdata(post.title)}</title>
+        <link>{escape(link)}</link>
+        <guid isPermaLink="true">{escape(link)}</guid>
+        <pubDate>{pub_date}</pubDate>
+        <description>{_cdata(post.excerpt or post.content[:200])}</description>
+        <enclosure url="{escape(enclosure_url)}" length="{size_bytes}" type="{escape(mime_type)}"/>{duration_tag}
+    </item>""")
+    rss = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+    <title>{escape(title)}</title>
+    <link>{escape(site_url)}</link>
+    <description>{escape(description)}</description>
+    <language>{escape(language)}</language>
+    <lastBuildDate>{datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")}</lastBuildDate>
+    <atom:link href="{escape(self_url)}" rel="self" type="application/rss+xml"/>
+    <itunes:author>{escape(title)}</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    {"".join(items)}
+</channel>
+</rss>"""
+    return rss
 
 
 def _comment_permalink(site_url: str, comment: models.Comment) -> str:
@@ -876,6 +935,31 @@ async def get_search_json_feed(
 ) -> Response:
     """JSON Feed 1.1 subscription feed for the current search query and filters."""
     return await _serve_search_feed("json", request, db, params)
+
+
+@rss_router.get("/podcast.xml")
+async def get_podcast_rss_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Podcast RSS 2.0 feed for published posts with uploaded audio."""
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = ("rss-podcast",)
+
+    async def build() -> str:
+        posts = await rss_service.get_podcast_posts(db)
+        site_url, site_title, site_description = _feed_site_meta()
+        self_url = f"{site_url}/rss/podcast.xml"
+        return generate_podcast_rss_feed(
+            posts,
+            site_url,
+            f"{site_title} Podcast",
+            f"{site_description} · podcast episodes with audio",
+            self_url,
+            language=settings.site_language,
+        )
+
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 @rss_router.get("/feed.xml")

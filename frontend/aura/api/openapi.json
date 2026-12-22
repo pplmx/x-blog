@@ -741,6 +741,39 @@
             "title": "Ai Assisted",
             "type": "boolean"
           },
+          "audio_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Seconds"
+          },
+          "audio_transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Transcript"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
           "author_id": {
             "anyOf": [
               {
@@ -3064,6 +3097,21 @@
           "file"
         ],
         "title": "Body_restore_media_archive_api_admin_backup_media_restore_post",
+        "type": "object"
+      },
+      "Body_upload_audio_api_upload_audio_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_audio_api_upload_audio_post",
         "type": "object"
       },
       "Body_upload_image_api_upload_post": {
@@ -7835,6 +7883,43 @@
             "title": "Ai Assisted",
             "type": "boolean"
           },
+          "audio_duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Seconds"
+          },
+          "audio_transcript": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Transcript"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
           "author": {
             "anyOf": [
               {
@@ -8020,6 +8105,43 @@
       },
       "PostCreate": {
         "properties": {
+          "audio_duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Seconds"
+          },
+          "audio_transcript": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Transcript"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
           "author_id": {
             "anyOf": [
               {
@@ -8170,6 +8292,43 @@
             "default": false,
             "title": "Ai Assisted",
             "type": "boolean"
+          },
+          "audio_duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Seconds"
+          },
+          "audio_transcript": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Transcript"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
           },
           "author": {
             "anyOf": [
@@ -9454,6 +9613,43 @@
       },
       "PostUpdate": {
         "properties": {
+          "audio_duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Duration Seconds"
+          },
+          "audio_transcript": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Transcript"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
           "author_id": {
             "anyOf": [
               {
@@ -14586,6 +14782,30 @@
           "otpauth_uri"
         ],
         "title": "TwoFactorSetupResponse",
+        "type": "object"
+      },
+      "UploadAudioResponse": {
+        "description": "Result of uploading one podcast audio episode.",
+        "properties": {
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "mime_type",
+          "size_bytes"
+        ],
+        "title": "UploadAudioResponse",
         "type": "object"
       },
       "UploadBatchDeleteRequest": {
@@ -33087,6 +33307,53 @@
         ]
       }
     },
+    "/api/upload/audio": {
+      "post": {
+        "description": "Upload one podcast audio file under static/audio.\n\nResolve the canonical extension from both the filename and declared MIME\ntype, cap the bytes read before buffering, and verify container magic\nbytes — the same client-input trust boundary as image uploads.",
+        "operationId": "upload_audio_api_upload_audio_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_audio_api_upload_audio_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadAudioResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Upload Audio",
+        "tags": [
+          "upload"
+        ]
+      }
+    },
     "/api/upload/files": {
       "get": {
         "description": "Admin media library: list stored uploads, newest first.\n\nFiles live flat under static/uploads/YYYY/MM/ (see upload_image), so the\nlisting is a bounded filesystem walk; reference status comes from one scan\nof the posts table rather than per-file queries. `q` narrows by filename\nsubstring (case-insensitive) so an author can locate a specific upload\nwithout scrolling a long library.",
@@ -34567,6 +34834,26 @@
           }
         },
         "summary": "Get Reading List Rss Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
+    "/rss/podcast.xml": {
+      "get": {
+        "description": "Podcast RSS 2.0 feed for published posts with uploaded audio.",
+        "operationId": "get_podcast_rss_feed_rss_podcast_xml_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Podcast Rss Feed",
         "tags": [
           "rss"
         ]

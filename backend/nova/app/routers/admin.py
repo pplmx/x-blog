@@ -705,6 +705,9 @@ class AdminPostDetail(BaseModel):
     comments_enabled: bool
     publish_at: str | None = None
     cover_image: str | None = None
+    audio_url: str | None = None
+    audio_transcript: str | None = None
+    audio_duration_seconds: int | None = None
     category_id: int | None = None
     series_id: int | None = None
     series_order: int = 0
@@ -852,6 +855,9 @@ async def admin_get_post(
         "comments_enabled": post.comments_enabled,
         "publish_at": post.publish_at.isoformat() if post.publish_at else None,
         "cover_image": post.cover_image,
+        "audio_url": post.audio_url,
+        "audio_transcript": post.audio_transcript,
+        "audio_duration_seconds": post.audio_duration_seconds,
         "category_id": post.category_id,
         "series_id": post.series_id,
         "series_order": post.series_order,

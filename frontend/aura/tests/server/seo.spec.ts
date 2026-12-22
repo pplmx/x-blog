@@ -29,7 +29,13 @@ async function loadRobotsHandler() {
 }
 
 async function loadProxyHandler(
-	route: "sitemap.xml" | "rss/feed.xml" | "rss/atom.xml" | "rss/feed.json" | "rss/comments.json",
+	route:
+		| "sitemap.xml"
+		| "rss/feed.xml"
+		| "rss/atom.xml"
+		| "rss/feed.json"
+		| "rss/comments.json"
+		| "rss/podcast.xml",
 ) {
 	switch (route) {
 		case "sitemap.xml":
@@ -44,6 +50,10 @@ async function loadProxyHandler(
 			) => unknown;
 		case "rss/comments.json":
 			return (await import("~/../server/routes/rss/comments.json")).default as (
+				event: never,
+			) => unknown;
+		case "rss/podcast.xml":
+			return (await import("~/../server/routes/rss/podcast.xml")).default as (
 				event: never,
 			) => unknown;
 	}
@@ -218,6 +228,12 @@ const PROXY_ROUTES = [
 		route: "rss/comments.json" as const,
 		path: "/rss/comments.json",
 		accept: "application/feed+json",
+	},
+	{
+		name: "rss/podcast.xml",
+		route: "rss/podcast.xml" as const,
+		path: "/rss/podcast.xml",
+		accept: "application/rss+xml",
 	},
 ];
 

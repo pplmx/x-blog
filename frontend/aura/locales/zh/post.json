@@ -104,6 +104,12 @@
 			"thanks": "感谢反馈！",
 			"failed": "反馈提交失败，请重试。"
 		},
+		"audio": {
+			"title": "音频版",
+			"podcast": "订阅 Podcast RSS",
+			"playerLabel": "文章音频播放器",
+			"transcript": "文字稿"
+		},
 		"listen": {
 			"start": "朗读",
 			"pause": "暂停",

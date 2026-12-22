@@ -20,6 +20,11 @@ from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.cache import upload_refs_cache
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
+from app.media.audio_validation import (
+    MAX_AUDIO_SIZE,
+    has_matching_audio_magic_bytes,
+    resolve_audio_format,
+)
 
 # Image validation/optimization shared with the reader avatar uploader
 # — the security surface lives in one place (app/image_validation.py).
@@ -56,6 +61,7 @@ from app.schemas import (
     MediaMetadataUpdate,
     PageInt,
     PaginationMeta,
+    UploadAudioResponse,
     UploadBatchDeleteRequest,
     UploadBatchDeleteResponse,
     UploadCleanupResponse,
@@ -76,6 +82,41 @@ router = APIRouter(prefix="/api/upload", tags=["upload"])
 _FILENAME_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|gif|webp)$")
 _YEAR_RE = re.compile(r"^20\d{2}$")
 _MONTH_RE = re.compile(r"^(0[1-9]|1[0-2])$")
+
+
+@router.post("/audio", response_model=UploadAudioResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def upload_audio(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_WRITE)
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    file: Annotated[UploadFile, File()],
+):
+    """Upload one podcast audio file under static/audio.
+
+    Resolve the canonical extension from both the filename and declared MIME
+    type, cap the bytes read before buffering, and verify container magic
+    bytes — the same client-input trust boundary as image uploads.
+    """
+    resolved = resolve_audio_format(file.content_type, file.filename)
+    if resolved is None:
+        raise HTTPException(400, detail="Unsupported audio file type")
+    extension, mime_type = resolved
+    contents = await file.read(MAX_AUDIO_SIZE + 1)
+    if len(contents) > MAX_AUDIO_SIZE:
+        raise HTTPException(400, detail="File too large (max 50MB)")
+    if not has_matching_audio_magic_bytes(contents, extension):
+        raise HTTPException(400, detail="File content does not match the declared audio type")
+    now = datetime.now(UTC).replace(tzinfo=None)
+    audio_dir = STATIC_DIR / "audio" / str(now.year) / f"{now.month:02d}"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4()}.{extension}"
+    (audio_dir / filename).write_bytes(contents)
+    year, month = str(now.year), f"{now.month:02d}"
+    return UploadAudioResponse(
+        url=f"/static/audio/{year}/{month}/{filename}",
+        mime_type=mime_type,
+        size_bytes=len(contents),
+    )
 
 
 @router.post("", response_model=UploadImageResponse)

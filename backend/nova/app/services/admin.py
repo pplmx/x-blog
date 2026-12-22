@@ -343,6 +343,12 @@ async def update_post(
     if "cover_image" in data:
         # Explicit null clears the cover image (same semantics as category_id).
         post.cover_image = data["cover_image"]
+    if "audio_url" in data:
+        post.audio_url = data["audio_url"]
+    if "audio_transcript" in data:
+        post.audio_transcript = data["audio_transcript"]
+    if "audio_duration_seconds" in data:
+        post.audio_duration_seconds = data["audio_duration_seconds"]
 
     if "category_id" in data:
         category_id = data["category_id"]

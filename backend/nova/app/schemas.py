@@ -171,6 +171,18 @@ def _validate_cover_image_url(value: str | None) -> str | None:
     return value
 
 
+def _validate_audio_url(value: str | None) -> str | None:
+    """Reject dangerous audio URLs; allow http(s) or the upload path."""
+    if value is None:
+        return value
+    if value.startswith("//"):
+        raise ValueError("audio_url must be an absolute http(s) URL or a /static/... path")
+    parsed = urlparse(value)
+    if parsed.scheme and parsed.scheme not in _ALLOWED_COVER_SCHEMES:
+        raise ValueError("audio_url must be an absolute http(s) URL or a /static/... path")
+    return value
+
+
 class SiteInfoResponse(BaseModel):
     """Public site metadata the frontend needs before rendering forms."""
 
@@ -534,6 +546,14 @@ class PostBase(BaseModel):
     # ge=0; create must agree.
     series_order: int = Field(default=0, ge=0)
     cover_image: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
+    audio_url: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
+    audio_transcript: Annotated[NonNulStr | None, Field(default=None, max_length=100_000)]
+    audio_duration_seconds: Annotated[int | None, Field(default=None, ge=1, le=86400)]
+
+    @field_validator("audio_url")
+    @classmethod
+    def check_audio_url_scheme(cls, value: str | None) -> str | None:
+        return _validate_audio_url(value)
 
     @field_validator("title", mode="before")
     @classmethod
@@ -602,6 +622,9 @@ class PostUpdate(BaseModel):
     # a wrong-visible-state edge.
     series_order: int | None = Field(default=None, ge=0)
     cover_image: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
+    audio_url: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
+    audio_transcript: Annotated[NonNulStr | None, Field(default=None, max_length=100_000)]
+    audio_duration_seconds: Annotated[int | None, Field(default=None, ge=1, le=86400)]
     # Cap the replacement list at the same width as PostCreate.tags (deep-dive);
     # unknown ids are still validated in the post update write path.
     tag_ids: list[int] | None = Field(default=None, max_length=50)
@@ -610,6 +633,11 @@ class PostUpdate(BaseModel):
     @classmethod
     def check_cover_image_scheme(cls, value: str | None) -> str | None:
         return _validate_cover_image_url(value)
+
+    @field_validator("audio_url")
+    @classmethod
+    def check_audio_url_scheme(cls, value: str | None) -> str | None:
+        return _validate_audio_url(value)
 
     @field_validator("publish_at")
     @classmethod
@@ -764,6 +792,14 @@ class UploadImageResponse(BaseModel):
     width: int | None = None
     height: int | None = None
     derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
+
+
+class UploadAudioResponse(BaseModel):
+    """Result of uploading one podcast audio episode."""
+
+    url: str
+    mime_type: str
+    size_bytes: int
 
 
 class MediaMetadata(BaseModel):

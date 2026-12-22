@@ -97,6 +97,24 @@ async def get_posts(
     return posts, total
 
 
+async def get_podcast_posts(db: AsyncSession, limit: int = 50) -> list[models.Post]:
+    """Published posts with attached audio, newest first, for Podcast RSS."""
+    now = utc_now_naive()
+    query = (
+        select(models.Post)
+        .where(
+            models.Post.published.is_(True),
+            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            models.Post.audio_url.is_not(None),
+            models.Post.audio_url != "",
+        )
+        .options(*POST_EAGER_WITH_AUTHOR)
+        .order_by(_effective_publish_col().desc(), models.Post.id.desc())
+        .limit(limit)
+    )
+    return list((await db.execute(query)).unique().scalars())
+
+
 async def get_archive(db: AsyncSession, language: str | None = None) -> list[tuple[int, int, int]]:
     """Group publicly-visible posts by (year, month) of their effective
     publish time (scheduled publish_at when set, else created_at).
@@ -299,6 +317,9 @@ async def _snapshot_revision(db: AsyncSession, db_post: models.Post) -> None:
         content=db_post.content,
         excerpt=db_post.excerpt,
         cover_image=db_post.cover_image,
+        audio_url=db_post.audio_url,
+        audio_transcript=db_post.audio_transcript,
+        audio_duration_seconds=db_post.audio_duration_seconds,
         category_id=db_post.category_id,
         series_id=db_post.series_id,
         series_order=db_post.series_order,

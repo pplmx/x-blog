@@ -134,6 +134,9 @@ const formData = ref<PostForm>({
 	category_id: undefined,
 	tag_ids: [],
 	cover_image: undefined,
+	audio_url: null,
+	audio_transcript: null,
+	audio_duration_seconds: null,
 	series_id: undefined,
 	series_order: 0,
 	// Author attribution: undefined until the author
@@ -813,6 +816,9 @@ function serializePayload(): PostUpdate {
 	payload.publish_at = payload.publish_at ? toUtcNaiveIso(payload.publish_at) : null;
 	payload.category_id = payload.category_id ?? null;
 	payload.series_id = payload.series_id ?? null;
+	payload.audio_url = payload.audio_url || null;
+	payload.audio_transcript = payload.audio_transcript || null;
+	payload.audio_duration_seconds = payload.audio_duration_seconds || null;
 	return payload;
 }
 
@@ -954,6 +960,9 @@ watch(
 				category_id: val.category_id || undefined,
 				tag_ids: val.tag_ids || [],
 				cover_image: val.cover_image || undefined,
+				audio_url: val.audio_url ?? null,
+				audio_transcript: val.audio_transcript ?? null,
+				audio_duration_seconds: val.audio_duration_seconds ?? null,
 				series_id: val.series_id || undefined,
 				series_order: val.series_order ?? 0,
 				// Existing post: pre-select its stored author (fall back to the
@@ -1713,6 +1722,7 @@ function toggleTag(tagId: number) {
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const showPreview = ref(false);
 const { uploadImage, isUploading, error: uploadError } = useUpload();
+const { uploadAudio, isUploading: isAudioUploading, error: audioUploadError } = useUpload();
 const showMediaPicker = ref(false);
 const showCoverPicker = ref(false);
 
@@ -1722,6 +1732,51 @@ function insertFromLibrary(url: string) {
 
 function insertCoverFromLibrary(url: string) {
 	formData.value.cover_image = url;
+}
+
+function readAudioDuration(url: string): Promise<number | null> {
+	if (typeof Audio === "undefined") return Promise.resolve(null);
+	return new Promise((resolve) => {
+		const audio = new Audio();
+		let settled = false;
+		const finish = (value: number | null) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			audio.onloadedmetadata = null;
+			audio.onerror = null;
+			resolve(value);
+		};
+		const timer = setTimeout(() => finish(null), 5000);
+		audio.preload = "metadata";
+		audio.onloadedmetadata = () => {
+			const duration = Number(audio.duration);
+			finish(Number.isFinite(duration) && duration > 0 ? Math.round(duration) : null);
+		};
+		audio.onerror = () => finish(null);
+		audio.src = url;
+	});
+}
+
+async function handleAudioUpload(file: File) {
+	const uploaded = await uploadAudio(file);
+	if (!uploaded) return;
+	formData.value.audio_url = uploaded.url;
+	const duration = await readAudioDuration(uploaded.url);
+	if (duration) formData.value.audio_duration_seconds = duration;
+}
+
+function onAudioFileChange(e: Event) {
+	const input = e.target as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (file) void handleAudioUpload(file);
+}
+
+function clearAudio() {
+	formData.value.audio_url = null;
+	formData.value.audio_transcript = null;
+	formData.value.audio_duration_seconds = null;
 }
 
 function insertMarkdown(before: string, after = "") {
@@ -3184,6 +3239,89 @@ function handleFileInput(e: Event) {
 						@close="showCoverPicker = false"
 						@select="insertCoverFromLibrary"
 					/>
+				</div>
+
+				<div
+					data-testid="post-audio-editor"
+					class="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2"
+				>
+					<div class="flex items-center justify-between gap-2">
+						<label for="audio_url" class="text-sm font-medium text-gray-700 dark:text-gray-300">
+							{{ t("admin.postEdit.audio.title") }}
+						</label>
+						<button
+							v-if="formData.audio_url"
+							type="button"
+							data-testid="audio-remove"
+							class="text-xs text-red-600 hover:underline dark:text-red-400"
+							@click="clearAudio"
+						>
+							{{ t("admin.postEdit.audio.remove") }}
+						</button>
+					</div>
+					<p class="text-xs text-gray-500 dark:text-gray-400">
+						{{ t("admin.postEdit.audio.hint") }}
+					</p>
+					<div class="flex flex-wrap items-center gap-2">
+						<input
+							id="audio_url"
+							v-model="formData.audio_url"
+							type="text"
+							:placeholder="t('admin.postEdit.audio.placeholder')"
+							class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+						/>
+						<label
+							class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+						>
+							<Icon icon="lucide:upload" class="w-3.5 h-3.5" />
+							{{
+								isAudioUploading ? t("admin.postEdit.uploading") : t("admin.postEdit.audio.upload")
+							}}
+							<input
+								data-testid="audio-file-input"
+								type="file"
+								accept="audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-m4a,audio/x-wav,.mp3,.m4a,.ogg,.wav"
+								class="sr-only"
+								:disabled="isAudioUploading"
+								@change="onAudioFileChange"
+							/>
+						</label>
+					</div>
+					<p v-if="audioUploadError" role="alert" class="text-xs text-red-600 dark:text-red-400">
+						{{ audioUploadError }}
+					</p>
+					<audio
+						v-if="formData.audio_url"
+						controls
+						preload="metadata"
+						:src="formData.audio_url"
+						class="w-full"
+						:aria-label="t('admin.postEdit.audio.playerLabel')"
+					></audio>
+					<div
+						v-if="formData.audio_url"
+						class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300"
+					>
+						<label for="audio_duration_seconds">
+							{{ t("admin.postEdit.audio.duration") }}
+						</label>
+						<input
+							id="audio_duration_seconds"
+							v-model.number="formData.audio_duration_seconds"
+							type="number"
+							min="1"
+							max="86400"
+							class="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-gray-900 dark:text-gray-100"
+						/>
+					</div>
+					<textarea
+						v-if="formData.audio_url"
+						v-model="formData.audio_transcript"
+						rows="4"
+						:placeholder="t('admin.postEdit.audio.transcriptPlaceholder')"
+						:aria-label="t('admin.postEdit.audio.transcript')"
+						class="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+					></textarea>
 				</div>
 			</div>
 

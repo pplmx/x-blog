@@ -39,6 +39,15 @@ export function sanitizeOfflineDraftForm(raw: unknown, base: PostForm): PostForm
 	if (typeof input.cover_image === "string" || input.cover_image === null) {
 		result.cover_image = input.cover_image;
 	}
+	if (typeof input.audio_url === "string" || input.audio_url === null) {
+		result.audio_url = input.audio_url;
+	}
+	if (typeof input.audio_transcript === "string" || input.audio_transcript === null) {
+		result.audio_transcript = input.audio_transcript;
+	}
+	if (typeof input.audio_duration_seconds === "number" || input.audio_duration_seconds === null) {
+		result.audio_duration_seconds = input.audio_duration_seconds;
+	}
 	if (typeof input.series_id === "number" || input.series_id === null) {
 		result.series_id = input.series_id;
 	}

@@ -1,0 +1,230 @@
+"""Podcast RSS feed tests."""
+
+import xml.etree.ElementTree as ET
+from uuid import uuid4
+
+import pytest
+
+from app.routers import upload as upload_module
+
+pytestmark = pytest.mark.usefixtures("isolated_upload_dir")
+
+ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+ATOM = "http://www.w3.org/2005/Atom"
+
+
+async def _create_post(client, auth_headers, slug, **extra):
+    response = await client.post(
+        "/api/posts",
+        json={"title": f"Podcast {slug}", "slug": slug, "content": "Body", "published": True, **extra},
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_podcast_feed_includes_only_public_posts_with_audio(client, auth_headers):
+    slug = f"podcast-{uuid4().hex[:8]}"
+    filename = f"{uuid4()}.mp3"
+    audio_url = f"/static/audio/2026/12/{filename}"
+    audio_file = upload_module.STATIC_DIR / "audio" / "2026" / "12" / filename
+    audio_file.parent.mkdir(parents=True)
+    audio_file.write_bytes(b"ID3" + b"x" * 99)
+
+    post = await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=audio_url,
+        audio_transcript="## Transcript\n\nSpoken words.",
+        audio_duration_seconds=65,
+    )
+    await _create_post(client, auth_headers, f"{slug}-text", title="No audio")
+    await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-draft",
+        published=False,
+        audio_url=audio_url,
+    )
+    await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-scheduled",
+        publish_at="2999-01-01T00:00:00Z",
+        audio_url=audio_url,
+    )
+
+    response = await client.get("/rss/podcast.xml")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/rss+xml")
+    root = ET.fromstring(response.text)
+    items = root.findall(".//item")
+    assert len(items) == 1
+    item = items[0]
+    assert item.findtext("title") == f"Podcast {slug}"
+    assert item.findtext("link") == f"http://localhost:3000/posts/{slug}"
+    enclosure = item.find("enclosure")
+    assert enclosure is not None
+    assert enclosure.attrib["url"] == f"http://localhost:3000{audio_url}"
+    assert enclosure.attrib["type"] == "audio/mpeg"
+    assert enclosure.attrib["length"] == "102"
+    duration = item.find(f"{{{ITUNES}}}duration")
+    assert duration is not None
+    assert duration.text == "1:05"
+    atom_link = root.find(f".//{{{ATOM}}}link")
+    assert atom_link is not None
+    assert atom_link.attrib["href"].endswith("/rss/podcast.xml")
+    explicit = root.find(f".//{{{ITUNES}}}explicit")
+    assert explicit is not None
+    assert explicit.text == "false"
+    assert post["id"] > 0
+
+
+async def test_podcast_feed_shows_transcript_fields_in_admin_post_api(client, auth_headers):
+    slug = f"podcast-transcript-{uuid4().hex[:8]}"
+    post = await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+        audio_transcript="hello transcript",
+        audio_duration_seconds=12,
+    )
+    public = await client.get(f"/api/posts/{slug}")
+    assert public.status_code == 200
+    assert public.json()["audio_url"] == post["audio_url"]
+    assert public.json()["audio_transcript"] == "hello transcript"
+    assert public.json()["audio_duration_seconds"] == 12
+
+    admin = await client.get(f"/api/admin/posts/{post['id']}", headers=auth_headers)
+    assert admin.status_code == 200
+    assert admin.json()["audio_transcript"] == "hello transcript"
+
+
+async def test_post_audio_clear_and_invalid_values(client, auth_headers):
+    slug = f"podcast-clear-{uuid4().hex[:8]}"
+    post = await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+        audio_transcript="to clear",
+        audio_duration_seconds=30,
+    )
+    cleared = await client.put(
+        f"/api/admin/posts/{post['id']}",
+        json={
+            "audio_url": None,
+            "audio_transcript": None,
+            "audio_duration_seconds": None,
+        },
+        headers=auth_headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    detail = (await client.get(f"/api/posts/{slug}")).json()
+    assert detail["audio_url"] is None
+    assert detail["audio_transcript"] is None
+    assert detail["audio_duration_seconds"] is None
+
+
+async def test_podcast_feed_cache_invalidates_when_audio_is_attached(client, auth_headers):
+    slug = f"podcast-cache-{uuid4().hex[:8]}"
+    post = await _create_post(client, auth_headers, slug)
+    before = await client.get("/rss/podcast.xml")
+    assert before.status_code == 200
+    assert slug not in before.text
+
+    updated = await client.put(
+        f"/api/admin/posts/{post['id']}",
+        json={
+            "audio_url": f"/static/audio/2026/12/{uuid4()}.mp3",
+            "audio_duration_seconds": 30,
+        },
+        headers=auth_headers,
+    )
+    assert updated.status_code == 200, updated.text
+    after = await client.get("/rss/podcast.xml")
+    assert after.status_code == 200
+    assert slug in after.text
+
+
+async def test_post_audio_backup_and_revision_preserve_fields(client, auth_headers):
+    slug = f"podcast-backup-{uuid4().hex[:8]}"
+    audio_url = f"/static/audio/2026/12/{uuid4()}.mp3"
+    post = await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=audio_url,
+        audio_transcript="original transcript",
+        audio_duration_seconds=90,
+    )
+    snapshot = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+    entry = next(p for p in snapshot["posts"] if p["slug"] == slug)
+    assert entry["audio_url"] == audio_url
+    assert entry["audio_transcript"] == "original transcript"
+    assert entry["audio_duration_seconds"] == 90
+
+    updated = await client.put(
+        f"/api/admin/posts/{post['id']}",
+        json={
+            "audio_url": None,
+            "audio_transcript": None,
+            "audio_duration_seconds": None,
+        },
+        headers=auth_headers,
+    )
+    assert updated.status_code == 200
+    restored = await client.post("/api/admin/backup/restore", json=snapshot, headers=auth_headers)
+    assert restored.status_code == 200, restored.text
+    detail = (await client.get(f"/api/posts/{slug}")).json()
+    assert detail["audio_url"] == audio_url
+    assert detail["audio_transcript"] == "original transcript"
+    assert detail["audio_duration_seconds"] == 90
+
+    revisions = (await client.get(f"/api/admin/posts/{post['id']}/revisions", headers=auth_headers)).json()
+    assert revisions
+    original_revision = revisions[-1]
+    await client.put(
+        f"/api/admin/posts/{post['id']}",
+        json={"audio_transcript": "changed transcript"},
+        headers=auth_headers,
+    )
+    restored_revision = await client.post(
+        f"/api/admin/posts/{post['id']}/revisions/{original_revision['id']}/restore",
+        headers=auth_headers,
+    )
+    assert restored_revision.status_code == 200, restored_revision.text
+    detail = (await client.get(f"/api/posts/{slug}")).json()
+    assert detail["audio_transcript"] == "original transcript"
+
+
+async def test_post_audio_rejects_invalid_scheme_and_duration(client, auth_headers):
+    slug = f"podcast-invalid-{uuid4().hex[:8]}"
+    response = await client.post(
+        "/api/posts",
+        json={
+            "title": "Invalid audio",
+            "slug": slug,
+            "content": "Body",
+            "published": True,
+            "audio_url": "javascript:alert(1)",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+
+    response = await client.post(
+        "/api/posts",
+        json={
+            "title": "Invalid duration",
+            "slug": f"{slug}-duration",
+            "content": "Body",
+            "published": True,
+            "audio_url": f"/static/audio/2026/12/{uuid4()}.mp3",
+            "audio_duration_seconds": 0,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422

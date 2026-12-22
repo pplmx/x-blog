@@ -6114,6 +6114,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/upload/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Audio
+         * @description Upload one podcast audio file under static/audio.
+         *
+         *     Resolve the canonical extension from both the filename and declared MIME
+         *     type, cap the bytes read before buffering, and verify container magic
+         *     bytes — the same client-input trust boundary as image uploads.
+         */
+        post: operations["upload_audio_api_upload_audio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/upload/files": {
         parameters: {
             query?: never;
@@ -6719,6 +6743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/podcast.xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Podcast Rss Feed
+         * @description Podcast RSS 2.0 feed for published posts with uploaded audio.
+         */
+        get: operations["get_podcast_rss_feed_rss_podcast_xml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/posts/{slug}/comments.atom.xml": {
         parameters: {
             query?: never;
@@ -7215,6 +7259,12 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
+            /** Audio Duration Seconds */
+            audio_duration_seconds?: number | null;
+            /** Audio Transcript */
+            audio_transcript?: string | null;
+            /** Audio Url */
+            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -8264,6 +8314,14 @@ export interface components {
         };
         /** Body_restore_media_archive_api_admin_backup_media_restore_post */
         Body_restore_media_archive_api_admin_backup_media_restore_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_upload_audio_api_upload_audio_post */
+        Body_upload_audio_api_upload_audio_post: {
             /**
              * File
              * Format: binary
@@ -10453,6 +10511,12 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
+            /** Audio Duration Seconds */
+            audio_duration_seconds?: number | null;
+            /** Audio Transcript */
+            audio_transcript?: string | null;
+            /** Audio Url */
+            audio_url?: string | null;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -10531,6 +10595,12 @@ export interface components {
         };
         /** PostCreate */
         PostCreate: {
+            /** Audio Duration Seconds */
+            audio_duration_seconds?: number | null;
+            /** Audio Transcript */
+            audio_transcript?: string | null;
+            /** Audio Url */
+            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -10589,6 +10659,12 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
+            /** Audio Duration Seconds */
+            audio_duration_seconds?: number | null;
+            /** Audio Transcript */
+            audio_transcript?: string | null;
+            /** Audio Url */
+            audio_url?: string | null;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -11117,6 +11193,12 @@ export interface components {
         };
         /** PostUpdate */
         PostUpdate: {
+            /** Audio Duration Seconds */
+            audio_duration_seconds?: number | null;
+            /** Audio Transcript */
+            audio_transcript?: string | null;
+            /** Audio Url */
+            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -13263,6 +13345,18 @@ export interface components {
             otpauth_uri: string;
             /** Secret */
             secret: string;
+        };
+        /**
+         * UploadAudioResponse
+         * @description Result of uploading one podcast audio episode.
+         */
+        UploadAudioResponse: {
+            /** Mime Type */
+            mime_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Url */
+            url: string;
         };
         /**
          * UploadBatchDeleteRequest
@@ -24142,6 +24236,39 @@ export interface operations {
             };
         };
     };
+    upload_audio_api_upload_audio_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_audio_api_upload_audio_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadAudioResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_uploaded_files_api_upload_files_get: {
         parameters: {
             query?: {
@@ -25010,6 +25137,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_rss_feed_rss_podcast_xml_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

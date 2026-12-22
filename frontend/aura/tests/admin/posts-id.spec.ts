@@ -2002,6 +2002,45 @@ describe("Admin Post Editor Page", () => {
 			expect(wrapper.text()).toContain("封面图 URL");
 		});
 
+		it("renders and clears the audio editor fields", async () => {
+			setupRoute("1");
+			setupMocks();
+			mockFetchAdminPost.mockReturnValue({
+				data: ref({
+					...mockExistingPost,
+					audio_url: "/static/audio/2026/12/episode.mp3",
+					audio_transcript: "Hello transcript",
+					audio_duration_seconds: 65,
+				}),
+				pending: ref(false),
+				error: ref(null),
+				refresh: vi.fn(),
+			});
+			const PostEditor = await loadPage();
+			const wrapper = await mountWithSuspense(PostEditor);
+			await flushPromises();
+
+			expect(wrapper.find('[data-testid="post-audio-editor"]').exists()).toBe(true);
+			expect((wrapper.find("#audio_url").element as HTMLInputElement).value).toBe(
+				"/static/audio/2026/12/episode.mp3",
+			);
+			expect(wrapper.find('[data-testid="post-audio-editor"] audio').attributes("src")).toBe(
+				"/static/audio/2026/12/episode.mp3",
+			);
+			expect((wrapper.find("#audio_duration_seconds").element as HTMLInputElement).value).toBe(
+				"65",
+			);
+			expect(
+				(wrapper.find('[data-testid="post-audio-editor"] textarea').element as HTMLTextAreaElement)
+					.value,
+			).toBe("Hello transcript");
+
+			await wrapper.find('[data-testid="audio-remove"]').trigger("click");
+			await flushPromises();
+			expect((wrapper.find("#audio_url").element as HTMLInputElement).value).toBe("");
+			expect(wrapper.find('[data-testid="audio-remove"]').exists()).toBe(false);
+		});
+
 		it("cover picker button opens the media library modal and fills the cover field", async () => {
 			const PostEditor = await loadPage();
 			// Stub the picker (it mounts an async media fetch we don't want to

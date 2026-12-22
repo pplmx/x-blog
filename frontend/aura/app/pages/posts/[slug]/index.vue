@@ -5,6 +5,7 @@ import CoverArt from "~~/components/CoverArt.vue";
 import ArticleCitation from "~~/components/ArticleCitation.vue";
 import ArticleListen from "~~/components/ArticleListen.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
+import PostAudio from "~~/components/PostAudio.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
 import PostReferences from "~~/components/PostReferences.vue";
 import ShareButtons from "~~/components/ShareButtons.vue";
@@ -1286,6 +1287,13 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<CoverArt :title="post.title" />
 					<div class="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
 				</div>
+
+				<PostAudio
+					v-if="post.audio_url"
+					:audio-url="post.audio_url"
+					:transcript="post.audio_transcript"
+					:duration-seconds="post.audio_duration_seconds"
+				/>
 
 				<!-- Markdown content (density: the em-based body font/leading in
              MarkdownContent scale with the inherited --reader-density var set

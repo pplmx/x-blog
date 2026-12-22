@@ -104,6 +104,12 @@
 			"thanks": "Thanks for the feedback!",
 			"failed": "Couldn't submit feedback. Please try again."
 		},
+		"audio": {
+			"title": "Audio version",
+			"podcast": "Subscribe to Podcast RSS",
+			"playerLabel": "Article audio player",
+			"transcript": "Transcript"
+		},
 		"listen": {
 			"start": "Listen",
 			"pause": "Pause",

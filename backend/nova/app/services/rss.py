@@ -20,6 +20,7 @@ from app.repositories.notifications import (
     maybe_notify_due_scheduled_posts,
 )
 from app.repositories.posts import (
+    get_podcast_posts,
     get_posts,
     resolve_public_post_slug,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "get_categories",
     "get_category",
     "get_category_by_name",
+    "get_podcast_posts",
     "get_posts",
     "get_series_by_slug",
     "get_series_visible_posts",
