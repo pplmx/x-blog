@@ -5,10 +5,9 @@
  */
 import { computed, ref, watch } from "vue";
 import { followReader, unfollowReader } from "~~/api/reader/follows";
-import { useFollowSessionGuard } from "~~/composables/useFollowSessionGuard";
 import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { useTransientError } from "~~/composables/useTransientError";
+import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import FollowErrorBubble from "~~/components/FollowErrorBubble.vue";
 
 defineOptions({ name: "ReaderFollowButton" });
@@ -22,27 +21,45 @@ const props = defineProps<{
 }>();
 
 const { t } = useLang();
-const { sessionExpired, guardFollowFailure } = useFollowSessionGuard();
 const { isAuthenticated: signedIn, reader } = useReaderAuth();
 
 // A reader viewing their OWN profile: the server rejects self-follow anyway,
 // and a "Follow yourself" button is noise — hide it (the count still shows).
 const isSelf = computed(() => signedIn.value && reader.value?.id === props.readerId);
 
-const following = ref(props.initialFollowing);
 const followerCount = ref(props.initialFollowerCount);
-const followBusy = ref(false);
+
+const {
+	following,
+	busy: followBusy,
+	followError,
+	sessionExpired,
+	toggleFollow,
+	reset: resetFollowState,
+} = useReaderEntityFollow(
+	() => props.readerId,
+	{
+		follow: followReader,
+		unfollow: unfollowReader,
+	},
+	{
+		signedIn,
+		initialFollowing: () => props.initialFollowing,
+		onFollowingChange: (following) => {
+			followerCount.value = Math.max(0, followerCount.value + (following ? 1 : -1));
+		},
+	},
+);
 
 watch(
 	() => [props.readerId, props.initialFollowing, props.initialFollowerCount] as const,
-	([id, isFollowing, count]) => {
+	([id, _isFollowing, count]) => {
 		// Reset to the profile's freshest state when the page targets another
-		// reader or the profile reloads (SPA nav regression guard, mirrors
-		// AuthorFollowButton's seq pattern: the watch owns resets).
-		following.value = id === props.readerId ? isFollowing : false;
+		// reader or the profile reloads (SPA nav regression guard).
+		resetFollowState();
 		followerCount.value = id === props.readerId ? count : 0;
-		followBusy.value = false;
 	},
+	{ immediate: true },
 );
 
 const followerCountLabel = computed(() =>
@@ -55,34 +72,6 @@ const followerCountLabel = computed(() =>
 		},
 	),
 );
-
-const { error: followError, trigger: noteFollowError } = useTransientError();
-
-async function toggleFollow() {
-	if (followBusy.value) return;
-	followBusy.value = true;
-	const targetId = props.readerId;
-	try {
-		if (following.value) {
-			await unfollowReader(targetId);
-			if (props.readerId !== targetId) return; // SPA nav mid-toggle — the watch resets the new reader's state
-			following.value = false;
-			followerCount.value = Math.max(0, followerCount.value - 1);
-		} else {
-			await followReader(targetId);
-			if (props.readerId !== targetId) return; // stale resolve must not stamp the new reader's button
-			following.value = true;
-			followerCount.value += 1;
-		}
-	} catch (cause) {
-		if (guardFollowFailure(cause)) return;
-		// best-effort — keep current state on failure, but say so (deep-dive:
-		// a silent no-op was indistinguishable from "in progress").
-		noteFollowError();
-	} finally {
-		followBusy.value = false;
-	}
-}
 </script>
 
 <template>

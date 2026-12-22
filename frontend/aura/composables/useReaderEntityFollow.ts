@@ -14,16 +14,20 @@ interface FollowStateLike {
 }
 
 export interface ReaderFollowApi<Entry extends FollowEntryLike> {
-	getFollows: () => Promise<{ items: Entry[] }>;
+	getFollows?: () => Promise<{ items: Entry[] }>;
 	follow: (id: number) => Promise<FollowStateLike>;
 	unfollow: (id: number) => Promise<unknown>;
 	setNotify?: (id: number, notify: boolean) => Promise<FollowStateLike>;
-	entryId: (entry: Entry) => number;
+	entryId?: (entry: Entry) => number;
 }
 
 export interface ReaderFollowOptions {
 	/** Override the signed-in gate (buttons use the reactive auth singleton). */
 	signedIn?: MaybeRefOrGetter<boolean>;
+	/** Seed following state when a profile payload already carries it. */
+	initialFollowing?: MaybeRefOrGetter<boolean>;
+	/** Runs after a follow/unfollow round-trip commits the new local state. */
+	onFollowingChange?: (following: boolean) => void;
 }
 
 /**
@@ -52,18 +56,21 @@ export function useReaderEntityFollow<Entry extends FollowEntryLike>(
 
 	function reset(): void {
 		followSeq += 1;
-		following.value = false;
+		following.value =
+			options.initialFollowing !== undefined ? Boolean(toValue(options.initialFollowing)) : false;
 		notify.value = true;
+		busy.value = false;
 	}
 
 	async function load(): Promise<void> {
 		const currentId = toValue(id);
-		if (!signedIn.value || !currentId) return;
+		if (!signedIn.value || !currentId || !api.getFollows || !api.entryId) return;
+		const entryId = api.entryId;
 		const seq = ++followSeq;
 		try {
 			const res = await api.getFollows();
 			if (seq !== followSeq) return;
-			const entry = res.items.find((item) => api.entryId(item) === currentId) ?? null;
+			const entry = res.items.find((item) => entryId(item) === currentId) ?? null;
 			following.value = Boolean(entry);
 			notify.value = entry?.notify ?? true;
 		} catch (cause) {
@@ -84,11 +91,13 @@ export function useReaderEntityFollow<Entry extends FollowEntryLike>(
 				await api.unfollow(targetId);
 				if (toValue(id) !== targetId) return;
 				following.value = false;
+				options.onFollowingChange?.(false);
 			} else {
 				const res = await api.follow(targetId);
 				if (toValue(id) !== targetId) return;
 				following.value = true;
 				notify.value = res?.notify ?? true;
+				options.onFollowingChange?.(true);
 			}
 		} catch (cause) {
 			if (toValue(id) !== targetId) return;
