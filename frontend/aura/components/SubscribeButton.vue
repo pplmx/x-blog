@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Reader Web Push opt-in button; hidden when unsupported and re-binds existing subscriptions after sign-in. */
 import { useTransientError } from "~~/composables/useTransientError";
+import { pushStatusIcon } from "~~/utils/pushStatusIcon";
 
 const { t } = useLang();
 const { status, init, subscribe, unsubscribe, syncReaderBinding } = usePushSubscription();
@@ -42,19 +43,7 @@ const label = computed(() => {
 	}
 });
 
-const icon = computed(() => {
-	switch (status.value) {
-		case "subscribed":
-			return "lucide:bell-ring";
-		case "denied":
-			return "lucide:bell-off";
-		case "subscribing":
-		case "unsubscribing":
-			return "lucide:loader-2";
-		default:
-			return "lucide:bell";
-	}
-});
+const icon = computed(() => pushStatusIcon(status.value));
 
 // Tooltip advertises the reply-notification benefit for signed-in readers;
 // anonymous visitors just see the base label. A browser-blocked state has no

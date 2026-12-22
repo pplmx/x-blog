@@ -2,6 +2,7 @@
 /** Admin sidebar toggle for comment-moderation Web Push alerts; disabled with a hint when delivery is unavailable. */
 import { useAdminPushSubscription } from "~~/composables/useAdminPushSubscription";
 import { useTransientError } from "~~/composables/useTransientError";
+import { pushStatusIcon } from "~~/utils/pushStatusIcon";
 
 const { t } = useLang();
 const { status, init, subscribe, unsubscribe } = useAdminPushSubscription();
@@ -36,19 +37,7 @@ const label = computed(() => {
 	}
 });
 
-const icon = computed(() => {
-	switch (status.value) {
-		case "subscribed":
-			return "lucide:bell-ring";
-		case "denied":
-			return "lucide:bell-off";
-		case "subscribing":
-		case "unsubscribing":
-			return "lucide:loader-2";
-		default:
-			return "lucide:bell";
-	}
-});
+const icon = computed(() => pushStatusIcon(status.value));
 
 async function onClick() {
 	if (busy.value) return;
