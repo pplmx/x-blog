@@ -79,6 +79,20 @@
 			</svg>
 		</button>
 
+		<!-- Share image (dynamic cover/OG generator) -->
+		<a
+			v-if="imageUrl"
+			data-testid="share-image"
+			:href="imageUrl"
+			target="_blank"
+			rel="noopener noreferrer"
+			:title="t('components.share.image')"
+			:aria-label="t('components.share.image')"
+			class="min-w-[44px] min-h-[44px] p-2 rounded-full bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition-colors inline-flex items-center justify-center"
+		>
+			<Icon icon="lucide:image" class="w-5 h-5" />
+		</a>
+
 		<!-- Copy article as Markdown -->
 		<button
 			v-if="markdownText"
@@ -140,11 +154,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 
+import { copyToClipboard } from "~~/utils/clipboard";
+
 interface Props {
 	title: string;
 	url?: string;
 	/** Article Markdown body; when present, offer a "Copy as Markdown" action. */
 	markdown?: string;
+	/** Generated cover/share image URL; when present, offer a share-image link. */
+	imageUrl?: string;
 }
 
 const props = defineProps<Props>();
@@ -247,49 +265,13 @@ function shareToLinkedIn() {
 	);
 }
 
-// A rejected navigator.clipboard (insecure http context, denied permission,
-// older Safari) used to permanently fail the Copy button with a red X even
-// though a working fallback exists — copied from MarkdownContent (the comment
-// there claimed "same pattern as ShareButtons", which was false; now it is).
-function fallbackCopy(text: string): boolean {
-	if (typeof document === "undefined") return false;
-	const ta = document.createElement("textarea");
-	try {
-		if (typeof document.execCommand !== "function") return false;
-		ta.value = text;
-		ta.style.position = "fixed";
-		ta.style.opacity = "0";
-		document.body.appendChild(ta);
-		ta.focus();
-		ta.select();
-		return document.execCommand("copy");
-	} catch {
-		return false;
-	} finally {
-		// Never leak the hidden (tabbable!) textarea into the DOM.
-		if (ta.parentNode === document.body) document.body.removeChild(ta);
-	}
-}
-
-async function copyText(text: string): Promise<boolean> {
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		// No clipboard permission (non-secure context / denied): fall back to a
-		// hidden textarea + execCommand; only if THAT fails do we surface the
-		// red-X failure — never fail silently either way.
-		return fallbackCopy(text);
-	}
-}
-
 async function handleCopyLink() {
-	flashCopy(await copyText(currentUrl.value));
+	flashCopy(await copyToClipboard(currentUrl.value));
 }
 
 async function handleCopyMarkdown() {
 	if (!markdownText.value) return;
-	flashMarkdownCopy(await copyText(markdownText.value));
+	flashMarkdownCopy(await copyToClipboard(markdownText.value));
 }
 
 onUnmounted(() => {

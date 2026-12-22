@@ -2647,6 +2647,38 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("Citation and share image", () => {
+		it("renders the citation card and copies the selected format", async () => {
+			const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+			try {
+				const wrapper = await mountPostPage({
+					post: { ...mockPost, author: { id: 1, display_name: "Jane Doe", avatar_url: null } },
+				});
+				expect(wrapper.find('[data-testid="article-citation"]').exists()).toBe(true);
+				expect(wrapper.find('[data-testid="citation-text"]').text()).toContain(
+					"http://localhost:3000/posts/test-article-post",
+				);
+				await wrapper.find('[data-testid="citation-tab-bibtex"]').trigger("click");
+				await wrapper.find('[data-testid="copy-citation"]').trigger("click");
+				await flushPromises();
+				expect(writeText).toHaveBeenCalledWith(expect.stringContaining("@misc{test-article-post,"));
+			} finally {
+				writeText.mockRestore();
+			}
+		});
+
+		it("links the share image to the generated cover when no cover is set", async () => {
+			const wrapper = await mountPostPage();
+			const link = wrapper.find('[data-testid="share-image"]');
+			expect(link.exists()).toBe(true);
+			const href = link.attributes("href") ?? "";
+			expect(href.startsWith("/api/cover?title=")).toBe(true);
+			const params = new URLSearchParams(href.split("?")[1]);
+			expect(params.get("title")).toBe(mockPost.title);
+			expect(link.attributes("target")).toBe("_blank");
+		});
+	});
+
 	describe("Article feedback", () => {
 		it("shows helpfulness counts and records one vote", async () => {
 			localStorage.removeItem("xblog_post_feedback:test-article-post");

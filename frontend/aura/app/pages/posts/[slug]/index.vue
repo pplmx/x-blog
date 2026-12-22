@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
+import ArticleCitation from "~~/components/ArticleCitation.vue";
 import ArticleListen from "~~/components/ArticleListen.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
@@ -26,6 +27,7 @@ import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/his
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { markdownToHtml } from "~~/composables/useMarkdown";
+import { siteConfig, useSiteUrl } from "~~/composables/useSeo";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReadingDensity } from "~~/composables/useReadingDensity";
 import { useReadingPreferences } from "~~/composables/useReadingPreferences";
@@ -130,6 +132,19 @@ const toc = computed(() =>
 	post.value?.content ? extractToc(markdownToHtml(post.value.content)) : [],
 );
 const references = computed(() => extractExternalReferences(post.value?.content ?? ""));
+const siteUrl = useSiteUrl();
+const citationUrl = computed(
+	() => `${siteUrl.replace(/\/+$/, "")}/posts/${post.value?.slug ?? ""}`,
+);
+const shareImageUrl = computed(() => {
+	const current = post.value;
+	if (!current) return "";
+	if (current.cover_image) return current.cover_image;
+	const params = `title=${encodeURIComponent(current.title)}${
+		current.category?.name ? `&category=${encodeURIComponent(current.category.name)}` : ""
+	}`;
+	return `/api/cover?${params}`;
+});
 
 // Readers deciding whether an article is still current read the date as a
 // signal. Show the publish date always, and a separate "updated" stamp only
@@ -1413,7 +1428,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 				<!-- Share -->
 				<div class="mt-6">
-					<ShareButtons :title="post.title" :markdown="post.content" />
+					<ShareButtons :title="post.title" :markdown="post.content" :image-url="shareImageUrl" />
 				</div>
 
 				<!-- Reading controls: A-/A+ body scale (existing), line height,
@@ -1590,6 +1605,16 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				</section>
 
 				<PostReferences v-if="references.length" :references="references" />
+
+				<ArticleCitation
+					v-if="post"
+					:title="post.title"
+					:url="citationUrl"
+					:author="post.author?.display_name"
+					:site-name="siteConfig.name"
+					:published-at="post.publish_at ?? post.created_at"
+					:slug="post.slug"
+				/>
 
 				<PostFeedback
 					:key="post.id"

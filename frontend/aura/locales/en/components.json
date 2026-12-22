@@ -112,6 +112,7 @@
 			"x": "Share to X",
 			"facebook": "Share to Facebook",
 			"linkedin": "Share to LinkedIn",
+			"image": "Share image",
 			"copyLink": "Copy link",
 			"linkCopied": "Link copied",
 			"copyMarkdown": "Copy as Markdown",

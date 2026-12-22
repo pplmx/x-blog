@@ -83,6 +83,17 @@
 		"references": {
 			"title": "References"
 		},
+		"citation": {
+			"title": "Cite this article",
+			"copy": "Copy citation",
+			"copied": "Citation copied",
+			"copyFailed": "Couldn't copy citation",
+			"styles": {
+				"apa": "APA",
+				"mla": "MLA",
+				"bibtex": "BibTeX"
+			}
+		},
 		"feedback": {
 			"prompt": "Was this article helpful?",
 			"helpful": "Helpful",

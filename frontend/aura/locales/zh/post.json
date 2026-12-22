@@ -83,6 +83,17 @@
 		"references": {
 			"title": "参考与引用"
 		},
+		"citation": {
+			"title": "引用本文",
+			"copy": "复制引用",
+			"copied": "引用已复制",
+			"copyFailed": "复制引用失败",
+			"styles": {
+				"apa": "APA",
+				"mla": "MLA",
+				"bibtex": "BibTeX"
+			}
+		},
 		"feedback": {
 			"prompt": "这篇文章对你有帮助吗？",
 			"helpful": "有帮助",

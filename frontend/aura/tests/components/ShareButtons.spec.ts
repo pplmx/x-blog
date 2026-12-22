@@ -16,13 +16,15 @@ function mountShareButtons({
 	title = "Test Post Title",
 	url = "https://example.com/test-post",
 	markdown,
+	imageUrl,
 }: {
 	title?: string;
 	url?: string;
 	markdown?: string;
+	imageUrl?: string;
 } = {}) {
 	return mount(ShareButtons, {
-		props: { title, url, markdown },
+		props: { title, url, markdown, imageUrl },
 		global: {
 			stubs: {
 				Icon: {
@@ -129,6 +131,19 @@ describe("ShareButtons", () => {
 			await weiboButton.trigger("click");
 
 			expect(openSpy).toHaveBeenCalledWith(expect.any(String), "_blank", "width=550,height=450");
+		});
+	});
+
+	describe("Share image", () => {
+		it("is hidden without an image URL and links safely when present", () => {
+			expect(mountShareButtons().find('[data-testid="share-image"]').exists()).toBe(false);
+			const wrapper = mountShareButtons({ imageUrl: "/api/cover?title=Hello" });
+			const link = wrapper.find('[data-testid="share-image"]');
+			expect(link.exists()).toBe(true);
+			expect(link.attributes("href")).toBe("/api/cover?title=Hello");
+			expect(link.attributes("target")).toBe("_blank");
+			expect(link.attributes("rel")).toBe("noopener noreferrer");
+			expect(link.attributes("aria-label")).toBe("分享图");
 		});
 	});
 
