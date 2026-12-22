@@ -26,7 +26,7 @@ from app.media.media_metadata import (
     normalize_media_text,
     parse_media_original_url,
 )
-from app.repositories._base import _from_iso, _iso, utc_now_naive
+from app.repositories._base import POST_EAGER_TAGS, _from_iso, _iso, utc_now_naive
 from app.repositories.settings import canonical_boolean_setting, upsert_site_setting
 from app.services import page_translations, post_lifecycle
 from app.services import publication_manifest as manifest_service
@@ -1232,8 +1232,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             affected_page_group_keys.add(existing_page.translation_group_key)
 
     post_by_slug = {
-        p.slug: p
-        for p in list((await db.execute(select(models.Post).options(joinedload(models.Post.tags)))).unique().scalars())
+        p.slug: p for p in list((await db.execute(select(models.Post).options(*POST_EAGER_TAGS))).unique().scalars())
     }
     existing_post_slugs = set(post_by_slug)
     final_languages = {slug: post.language for slug, post in post_by_slug.items()}

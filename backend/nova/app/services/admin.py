@@ -14,7 +14,6 @@ from typing import Any
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import auth, models, schemas
 from app.auth import ROLE_EDITOR
@@ -36,6 +35,8 @@ from app.infra.cache import (
 from app.repositories import categories as categories_repo
 from app.repositories import tags as tags_repo
 from app.repositories._base import (
+    POST_EAGER_CATEGORY,
+    POST_EAGER_TAGS,
     POST_EAGER_WITH_SERIES,
     ReferencedTaxonomyError,
     escape_like_pattern,
@@ -148,11 +149,7 @@ async def bulk_set_post_status(
     # post.tags; a lazy load inside that async path would raise MissingGreenlet
     # (swallowed as best-effort), silently skipping inbox/push/email fan-out.
     posts = (
-        (
-            await db.execute(
-                select(models.Post).options(joinedload(models.Post.tags)).where(models.Post.id.in_(unique_ids))
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_TAGS).where(models.Post.id.in_(unique_ids))))
         .unique()
         .scalars()
         .all()
@@ -224,11 +221,7 @@ async def bulk_update_post_taxonomy(
         raise ValueError(f"add_tag_ids: Tag id(s) {overlap} cannot be both added and removed")
 
     posts = (
-        (
-            await db.execute(
-                select(models.Post).options(joinedload(models.Post.tags)).where(models.Post.id.in_(unique_ids))
-            )
-        )
+        (await db.execute(select(models.Post).options(*POST_EAGER_TAGS).where(models.Post.id.in_(unique_ids))))
         .unique()
         .scalars()
         .all()
@@ -294,7 +287,7 @@ async def update_post(
     unknown ids / duplicate slugs / a missing post.
     """
     post = (
-        (await db.execute(select(models.Post).options(joinedload(models.Post.tags)).where(models.Post.id == post_id)))
+        (await db.execute(select(models.Post).options(*POST_EAGER_TAGS).where(models.Post.id == post_id)))
         .unique()
         .scalars()
         .first()
@@ -1362,7 +1355,7 @@ async def calendar_posts(db: AsyncSession, month: str) -> dict:
         (
             await db.execute(
                 select(models.Post)
-                .options(joinedload(models.Post.category))
+                .options(*POST_EAGER_CATEGORY)
                 .where(
                     or_(
                         and_(

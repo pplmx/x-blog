@@ -46,7 +46,6 @@ from email.message import EmailMessage
 
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app import models
 from app.auth import ReaderAccount
@@ -58,7 +57,7 @@ from app.infra.emailer import (
     send_messages_flags,
 )
 from app.middleware.logging import get_logger
-from app.repositories._base import effective_publish_ts, utc_now_naive
+from app.repositories._base import POST_EAGER_CATEGORY, effective_publish_ts, utc_now_naive
 from app.repositories.subscriptions import list_confirmed_guest_thread_digest_subs
 
 #: Rolling window: a reader never receives more than the last 7 days of posts,
@@ -129,7 +128,7 @@ async def collect_digest_posts(db: AsyncSession, now_naive: datetime) -> list[mo
             .where(models.Post.published.is_(True), or_(scheduled_in_window, unscheduled_recent))
             # category is lazy-loaded; eager-load so building messages under
             # an AsyncSession never triggers a blocking lazy load.
-            .options(joinedload(models.Post.category))
+            .options(*POST_EAGER_CATEGORY)
         )
     ).all()
     kept = [p for p in rows if _effective_publish_ts(p, now_naive) >= window_start]

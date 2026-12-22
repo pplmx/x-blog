@@ -44,6 +44,8 @@ POST_EAGER_CATEGORY_TAGS = (
     joinedload(models.Post.category),
     joinedload(models.Post.tags),
 )
+POST_EAGER_CATEGORY = (joinedload(models.Post.category),)
+POST_EAGER_TAGS = (joinedload(models.Post.tags),)
 
 
 _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
