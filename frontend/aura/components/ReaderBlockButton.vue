@@ -27,12 +27,14 @@ const isSelf = computed(() => signedIn.value && reader.value?.id === props.reade
 
 const blocked = ref(props.initialBlocked);
 const blockBusy = ref(false);
+let blockSeq = 0;
 
 watch(
 	() => [props.readerId, props.initialBlocked] as const,
 	([id, isBlocked]) => {
 		// Reset to the profile's freshest state on SPA nav to another reader or
 		// a profile reload (mirrors ReaderFollowButton's seq-owned resets).
+		blockSeq += 1;
 		blocked.value = id === props.readerId ? isBlocked : false;
 		blockBusy.value = false;
 	},
@@ -43,21 +45,26 @@ const { error: blockError, trigger: noteBlockError } = useTransientError();
 async function applyBlock(nowBlocked: boolean) {
 	if (blockBusy.value) return;
 	blockBusy.value = true;
+	const targetId = props.readerId;
+	const seq = ++blockSeq;
 	try {
 		if (nowBlocked) {
-			await blockReader(props.readerId);
+			await blockReader(targetId);
+			if (seq !== blockSeq || props.readerId !== targetId) return;
 			blocked.value = true;
 		} else {
-			await unblockReader(props.readerId);
+			await unblockReader(targetId);
+			if (seq !== blockSeq || props.readerId !== targetId) return;
 			blocked.value = false;
 		}
 	} catch (cause) {
+		if (seq !== blockSeq || props.readerId !== targetId) return;
 		if (guardFollowFailure(cause)) return;
 		// best-effort — keep current state on failure, but say so (the same
 		// no-silent-noop rule as the follow button).
 		noteBlockError();
 	} finally {
-		blockBusy.value = false;
+		if (seq === blockSeq) blockBusy.value = false;
 	}
 }
 

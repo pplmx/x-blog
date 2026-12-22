@@ -149,6 +149,25 @@ describe("ReaderFollowButton", () => {
 		expect(btn(w, "readerProfile.follow")?.exists()).toBe(true);
 	});
 
+	it("drops a stale follow response when the same profile reloads mid-follow", async () => {
+		signIn();
+		const { promise: pendingFollow, resolve: resolveFollow } = Promise.withResolvers<unknown>();
+		mockFollow.mockReturnValue(pendingFollow);
+		const w = await mountButton({ readerId: 5, initialFollowing: false, initialFollowerCount: 3 });
+
+		await btn(w, "readerProfile.follow")?.trigger("click");
+		await flushPromises();
+		await w.setProps({ initialFollowing: false, initialFollowerCount: 10 });
+		await flushPromises();
+
+		resolveFollow({ reader_id: 5, following: true, notify: true });
+		await flushPromises();
+
+		expect(btn(w, "readerProfile.follow")).toBeDefined();
+		expect(btn(w, "readerProfile.following")).toBeUndefined();
+		expect(countLabel(w)).toContain("readerProfile.followerCountMany:10");
+	});
+
 	it("keeps the un-followed state and shows the error bubble when the follow fails", async () => {
 		signIn();
 		mockFollow.mockRejectedValue(new Error("network"));

@@ -85,26 +85,26 @@ export function useReaderEntityFollow<Entry extends FollowEntryLike>(
 		const targetId = toValue(id);
 		if (busy.value || !targetId) return;
 		busy.value = true;
-		followSeq += 1;
+		const seq = ++followSeq;
 		try {
 			if (following.value) {
 				await api.unfollow(targetId);
-				if (toValue(id) !== targetId) return;
+				if (seq !== followSeq || toValue(id) !== targetId) return;
 				following.value = false;
 				options.onFollowingChange?.(false);
 			} else {
 				const res = await api.follow(targetId);
-				if (toValue(id) !== targetId) return;
+				if (seq !== followSeq || toValue(id) !== targetId) return;
 				following.value = true;
 				notify.value = res?.notify ?? true;
 				options.onFollowingChange?.(true);
 			}
 		} catch (cause) {
-			if (toValue(id) !== targetId) return;
+			if (seq !== followSeq || toValue(id) !== targetId) return;
 			if (guardFollowFailure(cause)) return;
 			noteFollowError();
 		} finally {
-			busy.value = false;
+			if (seq === followSeq) busy.value = false;
 		}
 	}
 
@@ -112,18 +112,18 @@ export function useReaderEntityFollow<Entry extends FollowEntryLike>(
 		const targetId = toValue(id);
 		if (busy.value || !targetId || !following.value || !api.setNotify) return;
 		busy.value = true;
-		followSeq += 1;
+		const seq = ++followSeq;
 		const next = !notify.value;
 		try {
 			const res = await api.setNotify(targetId, next);
-			if (toValue(id) !== targetId) return;
+			if (seq !== followSeq || toValue(id) !== targetId) return;
 			notify.value = res?.notify ?? next;
 		} catch (cause) {
-			if (toValue(id) !== targetId) return;
+			if (seq !== followSeq || toValue(id) !== targetId) return;
 			if (guardFollowFailure(cause)) return;
 			noteFollowError();
 		} finally {
-			busy.value = false;
+			if (seq === followSeq) busy.value = false;
 		}
 	}
 
