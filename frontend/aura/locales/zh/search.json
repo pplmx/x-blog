@@ -99,6 +99,8 @@
 			"notifyOff": "已关闭新文章通知",
 			"notifyAria": "切换“{name}”的新文章通知",
 			"deleteAria": "删除已保存的搜索“{name}”",
+			"feedRss": "订阅“{name}”的 RSS",
+			"feedJson": "订阅“{name}”的 JSON Feed",
 			"failed": "保存的搜索操作失败，请重试。",
 			"retry": "重试"
 		},

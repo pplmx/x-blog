@@ -107,6 +107,21 @@ describe("SearchSavedSearches", () => {
 		expect(wrapper.find('[data-testid="saved-search-notify"]').attributes("aria-pressed")).toBe(
 			"true",
 		);
+		const rss = new URL(
+			wrapper.find('[data-testid="saved-search-rss"]').attributes("href") ?? "",
+			"https://example.com",
+		);
+		expect(rss.pathname).toBe("/rss/search.xml");
+		expect(rss.searchParams.get("q")).toBe("quantum");
+		expect(rss.searchParams.get("category")).toBe("Physics");
+		expect(rss.searchParams.get("language")).toBe("en");
+		expect(rss.searchParams.get("sort")).toBe("newest");
+		const json = new URL(
+			wrapper.find('[data-testid="saved-search-json"]').attributes("href") ?? "",
+			"https://example.com",
+		);
+		expect(json.pathname).toBe("/rss/search.json");
+		expect(json.searchParams.get("q")).toBe("quantum");
 	});
 
 	it("restores every saved filter when a chip is clicked", async () => {

@@ -44,6 +44,12 @@ useHead(() => {
 			{
 				rel: "alternate",
 				type: "application/rss+xml",
+				title: t("common.feed.podcast"),
+				href: "/rss/podcast.xml",
+			},
+			{
+				rel: "alternate",
+				type: "application/rss+xml",
 				title: t("common.feed.rssLanguage", { language: languageLabel }),
 				href: `/rss/feed.xml?lang=${locale.value}`,
 			},

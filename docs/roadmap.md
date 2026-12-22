@@ -283,6 +283,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **移动端视口回归扩展**：`mobile-no-horizontal-overflow` e2e 覆盖扩展到标签、作者、开始页、周刊归档、关于页、访客书签与搜索页，320/390px 均无横向溢出。
 - **文章级评论订阅源**：新增 `GET /rss/posts/{slug}/comments.{xml,json}` 与 `comments.atom.xml`，仅输出该公开文章下已审核评论（草稿/计划文章统一 404，旧 slug 301 到新地址），共享评论可见性门槛、条件请求与 feeds 缓存失效；文章页评论标题栏增加 RSS 入口，页头自动发现 RSS/Atom/JSON Feed，Nitro 代理同步支持新路径与媒体类型。
 - **文章音频与 Podcast RSS**：文章可上传 MP3/M4A/OGG/WAV（`/api/upload/audio`，管理员鉴权、50MB 上限、MIME/扩展名/魔数校验，文件存于 `/static/audio/...`），支持可选文字稿与时长；文章页展示 HTML5 音频播放器、可展开文字稿和 Podcast RSS 入口；新增 `/rss/podcast.xml`（仅已发布有音频文章，含 enclosure 类型/大小、`itunes:duration`/author/explicit、ETag/304 与 feeds 缓存失效）及前端代理；备份/恢复、版本历史/恢复与克隆同步音频字段。
+- **保存搜索订阅与 Podcast 自动发现**：已保存搜索 chip 直接提供 RSS/JSON Feed 链接（与当前搜索页共用查询串构建工具，保留全部筛选条件），全站 `<head>` 增加 Podcast RSS 自动发现链接。
 
 ## 明确暂不做
 

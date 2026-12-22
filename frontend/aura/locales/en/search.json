@@ -99,6 +99,8 @@
 			"notifyOff": "New-post alerts off",
 			"notifyAria": "Toggle new-post alerts for {name}",
 			"deleteAria": "Delete saved search {name}",
+			"feedRss": "RSS feed for {name}",
+			"feedJson": "JSON Feed for {name}",
 			"failed": "Couldn't update saved searches — please try again.",
 			"retry": "Retry"
 		},

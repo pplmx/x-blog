@@ -18,6 +18,7 @@ import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/us
 import { useRecentSearches } from "~~/composables/useRecentSearches";
 import { useSeo } from "~~/composables/useSeo";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
+import { buildSearchFeedHref } from "~~/utils/searchFeed";
 import { onTablistKeydown } from "~~/utils/tablist";
 import SearchSavedSearches from "~~/components/SearchSavedSearches.vue";
 
@@ -656,18 +657,20 @@ const savedSearchCurrent = computed(() => {
 });
 
 function searchFeedHref(format: "rss" | "json"): string {
-	const params = new URLSearchParams();
-	params.set("q", query.value);
-	if (filterCategory.value) params.set("category", filterCategory.value);
-	if (filterTag.value) params.set("tag", filterTag.value);
-	if (filterSeries.value) params.set("series", filterSeries.value);
-	if (filterAuthorId.value !== undefined) params.set("author_id", String(filterAuthorId.value));
-	if (filterLanguage.value) params.set("language", filterLanguage.value);
-	if (filterSort.value !== "relevance") params.set("sort", filterSort.value);
-	if (filterDateFrom.value) params.set("date_from", filterDateFrom.value);
-	if (filterDateTo.value) params.set("date_to", filterDateTo.value);
-	const extension = format === "rss" ? "xml" : "json";
-	return `/rss/search.${extension}?${params.toString()}`;
+	return buildSearchFeedHref(
+		{
+			q: query.value,
+			category: filterCategory.value,
+			tag: filterTag.value,
+			series: filterSeries.value,
+			author_id: filterAuthorId.value,
+			language: filterLanguage.value,
+			sort: filterSort.value,
+			date_from: filterDateFrom.value,
+			date_to: filterDateTo.value,
+		},
+		format,
+	);
 }
 
 function searchRecentTerm(term: string) {

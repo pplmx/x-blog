@@ -95,6 +95,10 @@ describe("App Root", () => {
 			expect(jsonFeed?.type).toBe("application/feed+json");
 			expect(jsonFeed?.rel).toBe("alternate");
 			expect(jsonFeed?.title).toBe("JSON Feed");
+			const podcast = links.find((l) => l.href === "/rss/podcast.xml");
+			expect(podcast).toBeTruthy();
+			expect(podcast?.type).toBe("application/rss+xml");
+			expect(podcast?.title).toBe("Podcast RSS");
 
 			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=zh");
 			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=zh");

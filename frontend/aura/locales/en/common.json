@@ -41,6 +41,7 @@
 			"rss": "RSS",
 			"atom": "Atom",
 			"json": "JSON Feed",
+			"podcast": "Podcast RSS",
 			"rssLanguage": "RSS ({language})",
 			"atomLanguage": "Atom ({language})",
 			"jsonLanguage": "JSON Feed ({language})",

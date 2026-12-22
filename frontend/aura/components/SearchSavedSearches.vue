@@ -10,6 +10,7 @@ import {
 } from "~~/api/reader/savedSearches";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { buildSearchFeedHref } from "~~/utils/searchFeed";
 
 export interface SavedSearchCurrent {
 	q: string;
@@ -97,6 +98,23 @@ async function saveCurrent(): Promise<void> {
 	}
 }
 
+function savedSearchFeedHref(item: ReaderSavedSearch, format: "rss" | "json"): string {
+	return buildSearchFeedHref(
+		{
+			q: item.q,
+			category: item.category,
+			tag: item.tag,
+			series: item.series,
+			author_id: item.author_id,
+			language: item.language,
+			sort: item.sort,
+			date_from: item.date_from,
+			date_to: item.date_to,
+		},
+		format,
+	);
+}
+
 function applySavedSearch(item: ReaderSavedSearch): void {
 	const query: Record<string, string> = { q: item.q, page: "1" };
 	if (item.category) query.category = item.category;
@@ -165,6 +183,28 @@ async function removeSavedSearch(item: ReaderSavedSearch): Promise<void> {
 			>
 				{{ item.name }}
 			</button>
+			<a
+				:href="savedSearchFeedHref(item, 'rss')"
+				target="_blank"
+				rel="noopener noreferrer"
+				data-testid="saved-search-rss"
+				:title="t('search.saved.feedRss', { name: item.name })"
+				:aria-label="t('search.saved.feedRss', { name: item.name })"
+				class="border-l border-gray-200 dark:border-gray-700 px-2 py-1 text-gray-400 hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-950/40 dark:hover:text-orange-400 transition-colors"
+			>
+				<Icon icon="lucide:rss" class="w-3.5 h-3.5" />
+			</a>
+			<a
+				:href="savedSearchFeedHref(item, 'json')"
+				target="_blank"
+				rel="noopener noreferrer"
+				data-testid="saved-search-json"
+				:title="t('search.saved.feedJson', { name: item.name })"
+				:aria-label="t('search.saved.feedJson', { name: item.name })"
+				class="border-l border-gray-200 dark:border-gray-700 px-2 py-1 text-gray-400 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/40 dark:hover:text-blue-400 transition-colors"
+			>
+				<Icon icon="lucide:braces" class="w-3.5 h-3.5" />
+			</a>
 			<button
 				type="button"
 				data-testid="saved-search-notify"
