@@ -317,7 +317,7 @@ class TestBackupRestore:
         carries no per-day breakdown — the pre-restore post_views_daily rows must
         be dropped so the admin trend chart agrees with the restored counter
         instead of permanently disagreeing."""
-        from app.repositories import utc_now_naive
+        from app.repositories._base import utc_now_naive
 
         await _seed_blog(db_session)
         # Live instance has accumulated daily view rows, and the snapshot was

@@ -135,7 +135,7 @@ class TestSignedInIdentity:
 
 class TestCommentHistory:
     async def test_list_own_approved_comment(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session)
         token = await _token(client)
@@ -165,7 +165,7 @@ class TestCommentHistory:
         assert body["items"][0]["status"] == "pending"
 
     async def test_rejected_comment_shows_rejected_status(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session)
         token = await _token(client)
@@ -178,7 +178,7 @@ class TestCommentHistory:
         assert body["items"][0]["status"] == "rejected"
 
     async def test_isolated_per_reader(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session)
         t1 = await _token(client, email="a1@example.com", display_name="A")
@@ -235,7 +235,7 @@ class TestCommentHistory:
         """
         from app import models
         from app.auth import ReaderAccount
-        from app.repositories import list_reader_comment_subscriptions
+        from app.repositories.subscriptions import list_reader_comment_subscriptions
 
         await _token(client)  # registers the reader
         reader = (
@@ -260,7 +260,7 @@ class TestCommentHistory:
         comment list, plus post context for navigation from the page."""
         import re
 
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session)
         token = await _token(client, display_name="Riki")
@@ -278,7 +278,7 @@ class TestCommentHistory:
 
 class TestDeleteOwnComment:
     async def _own_comment(self, client, db_session, approved=None):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session, slug=f"del-post-{id(self)}")
         token = await _token(client, email=f"del-{id(self)}@example.com", display_name="Del")
@@ -313,7 +313,7 @@ class TestDeleteOwnComment:
 
 class TestEditOwnComment:
     async def _own_approved(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session, slug=f"edit-post-{id(self)}")
         token = await _token(client, email=f"edit-{id(self)}@example.com", display_name="Editor")
@@ -348,10 +348,10 @@ class TestEditOwnComment:
         comment_count falls on the cached posts list) — the write must clear
         the posts-list cache, not leave a stale higher count for the TTL
         ."""
-        from app import repositories as _repos
+        from app.repositories import comments as comments_repo
 
         calls = []
-        monkeypatch.setattr(_repos.comments, "clear_posts_list_cache", lambda: calls.append(1))
+        monkeypatch.setattr(comments_repo, "clear_posts_list_cache", lambda: calls.append(1))
         _post, comment_id, token = await self._own_approved(client, db_session)  # auto-approve OFF
         # The seed's approve_comment clears by contract; reset so we only count
         # clears attributable to THIS edit.
@@ -487,7 +487,7 @@ class TestEditOwnComment:
 
 class TestDeleteReparentsReplies:
     async def test_delete_own_comment_promotes_its_replies_to_top_level(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session, slug=f"del-reply-{id(self)}")
         token = await _token(client, email=f"del-r-{id(self)}@example.com", display_name="Del")
@@ -557,7 +557,7 @@ class TestFilterAndPaginate:
     """My Comments status filter + pagination."""
 
     async def _reader_with_statuses(self, client, db_session, count=3):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await _create_post(db_session, slug=f"filter-{id(self)}")
         token = await _token(client, email=f"filter-{id(self)}@example.com", display_name="Filterer")

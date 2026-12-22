@@ -17,7 +17,7 @@ import os
 
 import pytest
 
-from app.repositories import _has_cjk, search_posts
+from app.repositories.search import _has_cjk, search_posts
 from app.routers.search import _build_snippet, _highlight_sqlite
 from app.schemas import PostCreate
 

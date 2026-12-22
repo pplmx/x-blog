@@ -74,10 +74,10 @@ Directory conventions:
   `content`, `media`, `search`, `comments`, `communications`, `public`, `ops`,
   `platform`, `contracts`) so `pytest` discovers them recursively with the root
   `conftest.py`. Backend and test directories are Python namespace packages:
-  `pytest.toml` sets `pythonpath` and `consider_namespace_packages`, so no empty
-  `__init__.py` markers are needed. The only package marker kept is
-  `app/repositories/__init__.py`, the explicit repository-layer barrel.
-  `scripts/` stays flat because every file is a documented CLI entrypoint.
+  `pytest.toml` sets `pythonpath` and `consider_namespace_packages`, so no
+  `__init__.py` package markers are needed. Imports go through concrete modules
+  instead of package-level re-export barrels. `scripts/` stays flat because
+  every file is a documented CLI entrypoint.
 - **Frontend `app/`** is route-shaped by Nuxt convention; moving a page changes
   its URL. `api/` and `server/` are split by domain/layer, and `tests/` mirrors
   those domains. `components/` and `composables/` stay flat because Nuxt/Vite

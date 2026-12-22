@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app import models
 from app.auth import ReaderAccount
-from app.repositories import approve_comment
+from app.repositories.comments import approve_comment
 from app.schemas import PostCreate
 from app.services.posts import create_post
 

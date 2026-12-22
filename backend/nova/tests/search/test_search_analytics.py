@@ -45,17 +45,17 @@ class TestSearchLogging:
         assert (await client.get(SEARCHES, headers=auth_headers)).json() == []
 
     async def test_crud_logging_exact_counts(self, client, db_session):
-        """crud.log_search_query upserts an exact count: first call creates the
+        """log_search_query upserts an exact count: first call creates the
         row, every follow-up increments by exactly one — the counter update is
         an atomic SQL expression, never a read-modify-write that can drop
         increments under concurrent searches.
         """
         from app import models
-        from app import repositories as crud
+        from app.repositories.search import log_search_query
 
-        await crud.log_search_query(db_session, "async rust")
-        await crud.log_search_query(db_session, "async rust")
-        await crud.log_search_query(db_session, "  ASYNC RUST  ")  # normalized identically
+        await log_search_query(db_session, "async rust")
+        await log_search_query(db_session, "async rust")
+        await log_search_query(db_session, "  ASYNC RUST  ")  # normalized identically
 
         (row,) = (
             (await db_session.execute(select(models.SearchLog).where(models.SearchLog.query == "async rust")))

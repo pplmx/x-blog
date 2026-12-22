@@ -153,10 +153,10 @@ class TestRecommendations:
         candidates even when older same-affinity posts exist."""
         from datetime import datetime, timedelta
 
-        from app import repositories
+        from app.repositories import reading_history
 
-        original = repositories.reading_history.CANDIDATE_SCAN_LIMIT
-        repositories.reading_history.CANDIDATE_SCAN_LIMIT = 2
+        original = reading_history.CANDIDATE_SCAN_LIMIT
+        reading_history.CANDIDATE_SCAN_LIMIT = 2
         try:
             token = await _token(client)
             ai = await _category(db_session, "AI")
@@ -177,7 +177,7 @@ class TestRecommendations:
             # binds rather than scanning the whole table.
             assert [r["slug"] for r in recs] == [posts[4].slug, posts[3].slug]
         finally:
-            repositories.reading_history.CANDIDATE_SCAN_LIMIT = original
+            reading_history.CANDIDATE_SCAN_LIMIT = original
 
     async def test_candidate_scan_does_not_select_post_bodies(self, client, db_session, test_engine):
         from sqlalchemy import event

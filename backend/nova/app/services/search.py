@@ -17,7 +17,8 @@ from app.content.suggest import (
 )
 from app.core.config import ContentLanguage
 from app.core.dates import utc_now_naive
-from app.repositories import _effective_publish_col, get_categories, get_tags
+from app.repositories._base import _effective_publish_col
+from app.repositories.categories import get_categories
 from app.repositories.comments import (
     search_comments,
 )
@@ -33,6 +34,7 @@ from app.repositories.search import (
     search_posts,
     search_series,
 )
+from app.repositories.tags import get_tags
 
 __all__ = [
     "_has_cjk",

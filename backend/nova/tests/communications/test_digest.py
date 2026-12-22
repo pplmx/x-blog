@@ -26,9 +26,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import models
-from app import repositories as crud
 from app.auth import ReaderAccount
 from app.core.database import Base
+from app.repositories._base import utc_now_naive
 from app.services.digest import (
     WEEKLY_WINDOW_DAYS,
     _digest_lock_key,
@@ -94,7 +94,7 @@ class TestWindowMath:
 
 class TestCollectPosts:
     async def test_includes_window_posts_excludes_old_unpublished_and_future(self, db_session):
-        now = crud.utc_now_naive()
+        now = utc_now_naive()
         await _make_post(db_session, "This week", "in-window")  # created_at = now
         await _make_post(
             db_session,
@@ -129,7 +129,7 @@ class TestCollectRecipients:
         await _reader(db_session, "in@example.com", active=False)  # deactivated
         await db_session.commit()
 
-        rid_pair = await collect_digest_recipients(db_session, crud.utc_now_naive())
+        rid_pair = await collect_digest_recipients(db_session, utc_now_naive())
         assert {acct.id for _, acct, _ in rid_pair} == {a}
 
 
@@ -611,7 +611,7 @@ async def test_pg_delivers_in_window_and_advisory_lock_blocks_concurrent_run(smt
             await _conn.run_sync(Base.metadata.create_all)
         db = Session()
         try:
-            now = crud.utc_now_naive()
+            now = utc_now_naive()
             reader = ReaderAccount(email="pg-digest@example.com", password="x", display_name="PG")
             db.add(reader)
             await db.flush()

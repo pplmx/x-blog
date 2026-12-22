@@ -18,7 +18,7 @@ from email.message import EmailMessage
 
 from sqlalchemy import select
 
-from app.repositories import utc_now_naive
+from app.repositories._base import utc_now_naive
 from app.services.digest import build_digest_message
 from tests.support import FakeSMTP, configure_smtp_sink
 
@@ -94,7 +94,7 @@ class TestNotificationCopyMatrix:
     """Direct unit matrix for every kind × locale."""
 
     def test_matrix(self):
-        from app.repositories import notification_copy
+        from app.repositories.notifications import notification_copy
 
         # (kind, post_title, locale, commenter, zh_title, zh_body, en_title, en_body)
         cases = [
@@ -256,7 +256,7 @@ class TestCommentKindCopy:
     async def _parent_comments(self, client, db_session, auth_headers):
         """Two approved reader root comments (one en, one zh default). Returns
         both emails, both tokens, and a {en: id, zh: id} parent-id map."""
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
         from app.schemas import PostCreate
         from app.services.posts import create_post
 

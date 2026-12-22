@@ -178,7 +178,7 @@ class TestExportCompleteness:
 
     async def _populated_reader(self, client, db_session, admin_headers):
         """A reader with one of everything, returned as (token, ids)."""
-        from app.repositories import create_series
+        from app.repositories.series import create_series
 
         token = await _token(client, email="populated@example.com")
         headers = _auth(token)

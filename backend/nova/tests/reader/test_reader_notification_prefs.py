@@ -398,16 +398,16 @@ class TestConcurrentMaterializationRace:
         """GET on an already-materialized row is a pure read returning the
         same row — no second insert attempt."""
         from app import models
-        from app import repositories as crud
+        from app.repositories import notifications as notifications_repo
 
         token = await _token(client)
         reader_id = (await client.get("/api/reader/me", headers=_auth(token))).json()["id"]
 
-        first = await crud.get_reader_notification_prefs(db_session, reader_id)
+        first = await notifications_repo.get_reader_notification_prefs(db_session, reader_id)
         before = (
             await db_session.execute(select(func.count()).select_from(models.ReaderNotificationPref))
         ).scalar_one()
-        second = await crud.get_reader_notification_prefs(db_session, reader_id)
+        second = await notifications_repo.get_reader_notification_prefs(db_session, reader_id)
         after = (await db_session.execute(select(func.count()).select_from(models.ReaderNotificationPref))).scalar_one()
 
         assert first.reader_id == second.reader_id == reader_id
@@ -417,12 +417,12 @@ class TestConcurrentMaterializationRace:
         """A toggle on an already-materialized row updates the single row —
         the concurrent double-insert is exactly the case that would 500."""
         from app import models
-        from app import repositories as crud
+        from app.repositories import notifications as notifications_repo
 
         token = await _token(client)
         reader_id = (await client.get("/api/reader/me", headers=_auth(token))).json()["id"]
 
-        row = await crud.set_reader_notification_kind(db_session, reader_id, "new_post", False)
+        row = await notifications_repo.set_reader_notification_kind(db_session, reader_id, "new_post", False)
         assert row is not None and row.new_post is False
         rows = (
             (

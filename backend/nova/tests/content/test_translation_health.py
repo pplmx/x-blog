@@ -13,7 +13,7 @@ re-runs it with ``TEST_DATABASE_URL``).
 from datetime import timedelta
 
 from app import models
-from app.repositories import utc_now_naive
+from app.repositories._base import utc_now_naive
 from app.services.translations import TRANSLATION_DRIFT_HOURS
 
 HEALTH = "/api/admin/translations/health"

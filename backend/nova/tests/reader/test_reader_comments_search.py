@@ -87,7 +87,7 @@ class TestCommentsSearch:
         assert us["items"][0]["content"] == "use snake_case names"
 
     async def test_q_composes_with_status_filter(self, client, db_session):
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         token = await _token(client)
         post = await _post(db_session)

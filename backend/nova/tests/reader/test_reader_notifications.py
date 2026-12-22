@@ -741,7 +741,7 @@ class TestFanOutPrune:
 
     async def test_batch_prune_keeps_newest_per_reader(self, db_session):
         from app import models
-        from app import repositories as crud
+        from app.repositories.notifications import _prune_notifications_for_readers
 
         # Three readers overflowing the cap, one reader below it (untouched).
         for rid in (1, 2, 3):
@@ -756,7 +756,7 @@ class TestFanOutPrune:
         db_session.add(models.ReaderNotification(reader_id=9, kind="reply", title="t", body="b", url="/x"))
         await db_session.flush()
 
-        await crud._prune_notifications_for_readers(db_session, {1, 2, 3})
+        await _prune_notifications_for_readers(db_session, {1, 2, 3})
         await db_session.commit()
 
         assert (
@@ -799,7 +799,7 @@ class TestFanOutPrune:
 
     async def test_fan_out_lands_new_post_and_stays_capped(self, client, db_session, auth_headers):
         from app import models
-        from app import repositories as crud
+        from app.repositories._base import MAX_NOTIFICATIONS_PER_READER
 
         reg = await _register(client, email="fan@example.com")
         reader_id = reg.json()["reader"]["id"]
@@ -838,7 +838,7 @@ class TestFanOutPrune:
         data = (await client.get(NOTIFS, headers=headers)).json()
         assert data["total"] == 200  # cap enforced after the fan-out
         assert any(i["url"] == "/posts/capped-notif-post" for i in data["items"])
-        assert crud.MAX_NOTIFICATIONS_PER_READER == 200  # keep the constant honest
+        assert MAX_NOTIFICATIONS_PER_READER == 200  # keep the constant honest
 
     async def test_record_thread_comment_notifications_batches_all_readers(self, db_session):
         """The batched thread-comment fan-out persists a row for every
@@ -846,7 +846,7 @@ class TestFanOutPrune:
         counterpart of the per-follower record_reader_notification loop it
         replaced. One pre-existing reader below the cap stays untouched."""
         from app import models
-        from app import repositories as crud
+        from app.repositories.notifications import record_thread_comment_notifications
 
         # Reader 1 is over the cap (205 rows); reader 2 empty; reader 3 empty.
         db_session.add_all(
@@ -857,7 +857,7 @@ class TestFanOutPrune:
         )
         await db_session.commit()
 
-        await crud.record_thread_comment_notifications(
+        await record_thread_comment_notifications(
             db_session,
             [1, 2, 3],
             post_title="T",
@@ -1047,17 +1047,17 @@ class TestMentionNotifications:
 
     async def test_resolve_mention_fast_paths_without_at(self, db_session):
         """A comment with no '@' must skip resolution entirely (no reader scan)."""
-        from app import repositories as crud
+        from app.repositories.notifications import resolve_mention_reader_ids
 
-        assert await crud.resolve_mention_reader_ids(db_session, "plain text, no mentions") == []
-        assert await crud.resolve_mention_reader_ids(db_session, "") == []
+        assert await resolve_mention_reader_ids(db_session, "plain text, no mentions") == []
+        assert await resolve_mention_reader_ids(db_session, "") == []
 
 
 async def test_rescheduled_post_fans_out_when_publish_at_passes(client, db_session, auth_headers):
     from datetime import UTC, datetime, timedelta
 
     from app import models
-    from app.repositories import maybe_notify_due_scheduled_posts
+    from app.repositories.notifications import maybe_notify_due_scheduled_posts
 
     registration = await _register(client, email="resched@example.com")
     assert registration.status_code == 201, registration.text

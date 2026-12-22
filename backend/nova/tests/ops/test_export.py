@@ -101,9 +101,9 @@ class TestExportPostsCsv:
         from datetime import timedelta
 
         from app import models
-        from app import repositories as crud
+        from app.repositories._base import utc_now_naive
 
-        future = crud.utc_now_naive() + timedelta(days=2)
+        future = utc_now_naive() + timedelta(days=2)
         db_session.add_all(
             [
                 models.Post(title="Live", slug="live-export", content="C", published=True),

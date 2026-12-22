@@ -3,8 +3,8 @@
 # each tool owns one config file (pytest.toml, .coveragerc.toml, ty.toml).
 [pytest]
 testpaths = ["tests"]
-# Test directories are Python namespace packages: no empty __init__.py files.
-# Keep the project root importable for `app` and `tests.*` imports, and tell
+# Backend and test directories are Python namespace packages: no __init__.py
+# markers. Keep the project root importable for `app` and `tests.*` imports, and tell
 # pytest to resolve module names through namespace packages (default prepend
 # mode otherwise imports test modules as top-level modules).
 pythonpath = ["."]

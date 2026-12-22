@@ -53,7 +53,7 @@ async def _create_post(db_session, *, title="Readable post", category_id=None, p
 
 
 async def _create_category(db_session, name):
-    from app.repositories import create_category
+    from app.repositories.categories import create_category
     from app.schemas import CategoryCreate
 
     return await create_category(db_session, CategoryCreate(name=name))

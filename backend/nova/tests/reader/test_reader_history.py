@@ -571,7 +571,7 @@ class TestInProgress:
         reader."""
         from app import models
         from app.auth import ReaderAccount
-        from app.repositories import utc_now_naive
+        from app.repositories._base import utc_now_naive
 
         token = await _token(client, email="ip-iso@example.com")
         rid = (
@@ -782,7 +782,8 @@ class TestActivityStreak:
     def test_day_activity_window_ends_at_the_supplied_local_today(self):
         from datetime import date, timedelta
 
-        from app.repositories import ACTIVITY_DAYS, _day_activity
+        from app.repositories._base import ACTIVITY_DAYS
+        from app.repositories.reading_history import _day_activity
 
         out = _day_activity({date(2026, 9, 13): 2}, today=date(2026, 9, 13))
         assert len(out) == ACTIVITY_DAYS
@@ -792,7 +793,7 @@ class TestActivityStreak:
     def test_current_streak_uses_the_supplied_local_today(self):
         from datetime import date
 
-        from app.repositories import _current_streak
+        from app.repositories.reading_history import _current_streak
 
         dates = {date(2026, 9, 12), date(2026, 9, 13)}
         assert _current_streak(dates, today=date(2026, 9, 13)) == 2  # today active

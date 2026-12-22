@@ -947,7 +947,7 @@ async def test_trending_ranks_published_posts_by_in_window_views(client, db_sess
     from datetime import timedelta
 
     from app import models
-    from app import repositories as crud
+    from app.repositories._base import utc_now_naive
 
     ids = {}
     for name, slug in [("Trend A", "trend-a"), ("Trend B", "trend-b"), ("Trend C", "trend-c")]:
@@ -959,7 +959,7 @@ async def test_trending_ranks_published_posts_by_in_window_views(client, db_sess
         assert r.status_code == 201, r.text
         ids[name] = r.json()["id"]
 
-    today = crud.utc_now_naive().date()
+    today = utc_now_naive().date()
     # A: 3 views today; B: 2 views three days ago (both inside the 7d window);
     # C: 5 views 40 days ago (outside — must not rank despite more cumulative).
     db_session.add_all(
@@ -990,7 +990,7 @@ async def test_trending_days_param_widens_the_window(client, db_session, auth_he
     from datetime import timedelta
 
     from app import models
-    from app import repositories as crud
+    from app.repositories._base import utc_now_naive
 
     post = await client.post(
         "/api/posts",
@@ -999,7 +999,7 @@ async def test_trending_days_param_widens_the_window(client, db_session, auth_he
     )
     assert post.status_code == 201, post.text
 
-    today = crud.utc_now_naive().date()
+    today = utc_now_naive().date()
     db_session.add(models.PostViewsDaily(post_id=post.json()["id"], day=today - timedelta(days=21), views=4))
     await db_session.commit()
 
@@ -1019,7 +1019,7 @@ async def test_trending_excludes_drafts_and_future_scheduled_posts(client, db_se
     from datetime import timedelta
 
     from app import models
-    from app import repositories as crud
+    from app.repositories._base import utc_now_naive
 
     control = (
         await client.post(
@@ -1043,13 +1043,13 @@ async def test_trending_excludes_drafts_and_future_scheduled_posts(client, db_se
                 "slug": "trend-scheduled",
                 "content": "C",
                 "published": True,
-                "publish_at": (crud.utc_now_naive() + timedelta(days=2)).isoformat(),
+                "publish_at": (utc_now_naive() + timedelta(days=2)).isoformat(),
             },
             headers=auth_headers,
         )
     ).json()
 
-    today = crud.utc_now_naive().date()
+    today = utc_now_naive().date()
     db_session.add_all(
         [
             models.PostViewsDaily(post_id=control["id"], day=today, views=7),

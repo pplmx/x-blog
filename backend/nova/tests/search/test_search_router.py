@@ -10,8 +10,8 @@ from sqlalchemy.dialects import postgresql
 from app import models
 from app.content.search_index import decide_term_route, is_routeable_term
 from app.repositories import search as search_repository
-from app.repositories import search_posts
 from app.repositories._base import utc_now_naive
+from app.repositories.search import search_posts
 from app.schemas import PostCreate, PostUpdate
 from app.services.posts import create_post, delete_post, update_post
 

@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app import models
 from app.auth import User, create_access_token, create_reader_token, get_password_hash
-from app.repositories import increment_views
+from app.repositories.posts import increment_views
 
 
 async def _create_post(db_session, slug="analytics-post"):

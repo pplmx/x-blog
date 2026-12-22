@@ -57,9 +57,9 @@ async def _make_post(
     publish_at: datetime | None = None,
     created_days_ago: int = 1,
 ) -> int:
-    from app import repositories as crud
+    from app.repositories._base import utc_now_naive
 
-    now = crud.utc_now_naive()
+    now = utc_now_naive()
     row = models.Post(
         title=title,
         slug=slug,
@@ -216,9 +216,9 @@ async def test_window_posts_counts_public_posts_in_window(client, db_session, ad
     """window_posts = collect_digest_posts length: published posts whose
     effective publish time falls in the last WEEKLY_WINDOW_DAYS days."""
     headers = {"Authorization": f"Bearer {admin_token}"}
-    from app import repositories as crud
+    from app.repositories._base import utc_now_naive
 
-    now = crud.utc_now_naive()
+    now = utc_now_naive()
 
     await _make_post(db_session, "In window", "in-window", created_days_ago=1)
     await _make_post(

@@ -252,7 +252,7 @@ class TestThreadFanout:
     async def test_reply_dispatches_single_push_per_parent_reader(self, client, db_session, auth_headers):
         """A replied-to reader who ALSO follows the thread gets exactly one push
         (the targeted reply notification), not a second thread-follow push."""
-        from app.repositories import approve_comment
+        from app.repositories.comments import approve_comment
 
         post = await self._post(client, db_session)
         token_a = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")

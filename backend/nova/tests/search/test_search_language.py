@@ -112,7 +112,7 @@ class TestPostSearchLanguage:
             assert resp.status_code == 422, (path, resp.text)
 
     async def test_cjk_exact_route_total_is_language_scoped(self, db_session):
-        from app.repositories import search_posts
+        from app.repositories.search import search_posts
 
         zh = await _post(db_session, "cjk-zh", title="中文", content="评论系统", language="zh")
         en = await _post(db_session, "cjk-en", title="English", content="评论系统", language="en")
@@ -212,7 +212,7 @@ class TestCombinedSearchLanguage:
         assert zh_body["pagination"]["total"] == 2
 
     async def test_search_pages_repository_filters_by_language(self, db_session):
-        from app.repositories import search_pages
+        from app.repositories.search import search_pages
 
         db_session.add_all(
             [
@@ -435,7 +435,7 @@ class TestSearchLanguagePostgres:
             )
             await db.commit()
 
-            from app.repositories import search_posts
+            from app.repositories.search import search_posts
 
             found, total = await search_posts(db, "postgreslangtoken", language="en")
             assert total == 1

@@ -58,11 +58,8 @@ from app.infra.emailer import (
     send_messages_flags,
 )
 from app.middleware.logging import get_logger
-from app.repositories import (
-    effective_publish_ts,
-    list_confirmed_guest_thread_digest_subs,
-    utc_now_naive,
-)
+from app.repositories._base import effective_publish_ts, utc_now_naive
+from app.repositories.subscriptions import list_confirmed_guest_thread_digest_subs
 
 #: Rolling window: a reader never receives more than the last 7 days of posts,
 #: even if they missed several digests.
