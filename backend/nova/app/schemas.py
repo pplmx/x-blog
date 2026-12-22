@@ -36,6 +36,8 @@ from app.core.config import ContentLanguage, default_content_language
 from app.media.media_metadata import (
     MAX_ALT_TEXT_LENGTH,
     MAX_CAPTION_LENGTH,
+    UploadDerivativeInfo,
+    UploadImageMetadata,
     normalize_media_text,
 )
 
@@ -294,30 +296,6 @@ class PublicTranslationLink(BaseModel):
     language: ContentLanguage
     slug: str
     title: str
-
-
-class UploadDerivativeInfo(BaseModel):
-    """One width-bounded WebP/AVIF derivative stored beside an original upload."""
-
-    url: str
-    format: str
-    width: int
-    height: int | None = None
-    size: int
-
-
-class UploadImageMetadata(BaseModel):
-    """Responsive sources and intrinsic size for one local uploaded image.
-
-    Keyed in read payloads by the original's canonical ``/static/uploads/...``
-    path so the Markdown renderer can emit ``<picture>`` sources without
-    guessing at derivative existence or original dimensions.
-    """
-
-    url: str
-    width: int | None = None
-    height: int | None = None
-    derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
 
 
 class PageLink(BaseModel):

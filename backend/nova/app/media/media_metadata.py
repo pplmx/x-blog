@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+from pydantic import BaseModel, Field
+
 MAX_ALT_TEXT_LENGTH = 500
 MAX_CAPTION_LENGTH = 2000
 
@@ -38,6 +40,30 @@ def parse_media_original_url(url: str) -> tuple[str, str, str] | None:
     if match is None:
         return None
     return match["year"], match["month"], match["filename"]
+
+
+class UploadDerivativeInfo(BaseModel):
+    """One width-bounded WebP/AVIF derivative stored beside an original upload."""
+
+    url: str
+    format: str
+    width: int
+    height: int | None = None
+    size: int
+
+
+class UploadImageMetadata(BaseModel):
+    """Responsive sources and intrinsic size for one local uploaded image.
+
+    Keyed in read payloads by the original's canonical ``/static/uploads/...``
+    path so the Markdown renderer can emit ``<picture>`` sources without
+    guessing at derivative existence or original dimensions.
+    """
+
+    url: str
+    width: int | None = None
+    height: int | None = None
+    derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
 
 
 def normalize_media_text(value: object, *, field: str, max_length: int) -> str:

@@ -16,8 +16,11 @@ from app.media.image_derivatives import (
     list_derivative_files,
     scaled_height,
 )
-from app.media.media_metadata import parse_media_original_path
-from app.schemas import UploadDerivativeInfo, UploadImageMetadata
+from app.media.media_metadata import (
+    UploadDerivativeInfo,
+    UploadImageMetadata,
+    parse_media_original_path,
+)
 
 
 def derivative_infos(
