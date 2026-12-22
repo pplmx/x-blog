@@ -60,6 +60,7 @@ useSeo(() => ({
 // posts — the same autodiscovery pattern series/tags pages use. The
 // backend answers 404 for unknown/never-public authors, mirroring the archive.
 const feedUrl = computed(() => (authorName.value ? `/rss/authors/${authorId.value}.xml` : ""));
+const jsonFeedUrl = computed(() => feedUrl.value.replace(".xml", ".json"));
 
 // An unknown author id must answer 404, not 200 with an in-page notice —
 // soft 404s get indexed. Only SSR can write the status.
@@ -79,6 +80,12 @@ useHead(() => ({
 					type: "application/rss+xml",
 					title: t("authors.subscribeFeed"),
 					href: feedUrl.value,
+				},
+				{
+					rel: "alternate",
+					type: "application/feed+json",
+					title: t("authors.subscribeFeed"),
+					href: jsonFeedUrl.value,
 				},
 			]
 		: [],

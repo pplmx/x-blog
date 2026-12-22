@@ -181,6 +181,7 @@ const feedUrl = computed(() => {
 		: "/rss/feed.xml";
 	return language.value ? `${base}?lang=${language.value}` : base;
 });
+const jsonFeedUrl = computed(() => feedUrl.value.replace(".xml", ".json"));
 useHead(() => ({
 	link: categoryId.value
 		? [
@@ -189,6 +190,12 @@ useHead(() => ({
 					type: "application/rss+xml",
 					title: t("categories.subscribe"),
 					href: feedUrl.value,
+				},
+				{
+					rel: "alternate",
+					type: "application/feed+json",
+					title: t("categories.subscribe"),
+					href: jsonFeedUrl.value,
 				},
 			]
 		: [],

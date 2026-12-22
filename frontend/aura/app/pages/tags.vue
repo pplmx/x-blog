@@ -170,6 +170,7 @@ const feedUrl = computed(() => {
 	const query = params.toString();
 	return query ? `/rss/feed.xml?${query}` : "/rss/feed.xml";
 });
+const jsonFeedUrl = computed(() => feedUrl.value.replace(".xml", ".json"));
 useHead(() => ({
 	link: tagId.value
 		? [
@@ -178,6 +179,12 @@ useHead(() => ({
 					type: "application/rss+xml",
 					title: t("tags.subscribe"),
 					href: feedUrl.value,
+				},
+				{
+					rel: "alternate",
+					type: "application/feed+json",
+					title: t("tags.subscribe"),
+					href: jsonFeedUrl.value,
 				},
 			]
 		: [],

@@ -6,6 +6,8 @@ returns only the publicly-visible posts in that scope, a scoped channel title,
 and 404 for unknown category/series.
 """
 
+import json
+
 from sqlalchemy import select
 
 
@@ -103,6 +105,35 @@ class TestCategoryFeed:
         resp = await client.get("/rss/category/InvalidLang.xml?lang=fr")
         assert resp.status_code == 422
 
+    async def test_json_feed_matches_scope_headers_and_conditional_get(self, client, db_session):
+        ai = await _category(db_session, "JSON AI")
+        dev = await _category(db_session, "JSON DevOps")
+        en = await _post(db_session, "JSON AI EN", category=ai, language="en")
+        zh = await _post(db_session, "JSON AI ZH", category=ai, language="zh")
+        await _post(db_session, "JSON Dev", category=dev, language="en")
+
+        resp = await client.get("/rss/category/JSON%20AI.json?lang=en&full=false")
+        assert resp.status_code == 200, resp.text
+        assert resp.headers["content-type"].startswith("application/feed+json")
+        payload = json.loads(resp.text)
+        assert payload["version"] == "https://jsonfeed.org/version/1.1"
+        assert payload["title"].startswith("JSON AI — ")
+        assert payload["feed_url"] == "http://localhost:3000/rss/category/JSON%20AI.json?lang=en"
+        assert payload["language"] == "en"
+        assert [item["title"] for item in payload["items"]] == [en.title]
+        assert "content_text" in payload["items"][0]
+        assert zh.title not in resp.text
+
+        etag = resp.headers["etag"]
+        cached = await client.get(
+            "/rss/category/JSON%20AI.json?lang=en&full=false",
+            headers={"If-None-Match": etag},
+        )
+        assert cached.status_code == 304
+
+        assert (await client.get("/rss/category/Missing.json")).status_code == 404
+        assert (await client.get("/rss/category/JSON%20AI.json?lang=fr")).status_code == 422
+
 
 class TestSeriesFeed:
     async def test_returns_only_series_posts_and_scoped_title(self, client, db_session):
@@ -152,6 +183,24 @@ class TestSeriesFeed:
         resp = await client.get("/rss/series/invalid-lang-series.xml?lang=fr")
         assert resp.status_code == 422
 
+    async def test_json_feed_preserves_series_order_and_language(self, client, db_session):
+        series = await _series(db_session, "json-series")
+        first = await _post(db_session, "JSON Part One", language="en")
+        skipped = await _post(db_session, "JSON Part ZH", language="zh")
+        second = await _post(db_session, "JSON Part Two", language="en")
+        await _add_to_series(db_session, first, series, 0)
+        await _add_to_series(db_session, skipped, series, 1)
+        await _add_to_series(db_session, second, series, 2)
+
+        resp = await client.get("/rss/series/json-series.json?lang=en")
+        assert resp.status_code == 200, resp.text
+        assert resp.headers["content-type"].startswith("application/feed+json")
+        payload = json.loads(resp.text)
+        assert payload["feed_url"] == "http://localhost:3000/rss/series/json-series.json?lang=en"
+        assert [item["title"] for item in payload["items"]] == [first.title, second.title]
+        assert skipped.title not in resp.text
+        assert (await client.get("/rss/series/missing-series.json")).status_code == 404
+
 
 class TestAuthorFeed:
     async def test_language_filter_declares_metadata_and_self_link(self, client, db_session):
@@ -199,6 +248,46 @@ class TestAuthorFeed:
     async def test_invalid_language_returns_422(self, client):
         resp = await client.get("/rss/authors/1.xml?lang=fr")
         assert resp.status_code == 422
+
+    async def test_json_feed_returns_only_public_author_posts(self, client, db_session):
+        from app import auth, models
+
+        author = auth.User(username="json-feed-author", password="x", role="editor")
+        author.display_name = "JSON Feed Author"
+        db_session.add(author)
+        await db_session.flush()
+        db_session.add_all(
+            [
+                models.Post(
+                    title="JSON Author EN",
+                    slug="json-author-en",
+                    content="body",
+                    excerpt="en",
+                    published=True,
+                    language="en",
+                    author_id=author.id,
+                ),
+                models.Post(
+                    title="JSON Author ZH",
+                    slug="json-author-zh",
+                    content="body",
+                    excerpt="zh",
+                    published=True,
+                    language="zh",
+                    author_id=author.id,
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        resp = await client.get(f"/rss/authors/{author.id}.json?lang=en")
+        assert resp.status_code == 200, resp.text
+        assert resp.headers["content-type"].startswith("application/feed+json")
+        payload = json.loads(resp.text)
+        assert payload["feed_url"] == f"http://localhost:3000/rss/authors/{author.id}.json?lang=en"
+        assert [item["title"] for item in payload["items"]] == ["JSON Author EN"]
+        assert "JSON Author ZH" not in resp.text
+        assert (await client.get("/rss/authors/999999.json")).status_code == 404
 
 
 async def test_category_feed_cache_isolated_and_invalidated_on_language_change(client, auth_headers):

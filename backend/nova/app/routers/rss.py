@@ -168,6 +168,43 @@ def _language_query(url: str, language: str | None) -> str:
     return f"{url}?lang={language}" if language is not None else url
 
 
+def _scoped_feed_media_type(kind: str) -> str:
+    return "application/rss+xml" if kind == "rss" else "application/feed+json"
+
+
+def _render_post_feed(
+    kind: str,
+    posts: list,
+    site_url: str,
+    title: str,
+    description: str,
+    *,
+    full_content: bool,
+    self_url: str,
+    language: str | None,
+) -> str:
+    """Render one scoped post feed in either RSS 2.0 or JSON Feed 1.1 form."""
+    if kind == "json":
+        return generate_json_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full_content,
+            self_url=self_url,
+            language=language,
+        )
+    return generate_rss_feed(
+        posts,
+        site_url,
+        title,
+        description,
+        full_content=full_content,
+        self_url=self_url,
+        language=language,
+    )
+
+
 def _feed_content_html(content: str, site_url: str | None = None) -> str:
     """Render a post's Markdown to sanitized HTML for full-content feeds."""
     return render_content_html(content, site_url)
@@ -919,15 +956,15 @@ async def get_atom_feed(
     return await _serve_cached_feed(key, "application/atom+xml", request, build)
 
 
-@rss_router.get("/category/{name}.xml")
-async def get_category_rss_feed(
+async def _serve_category_post_feed(
+    kind: str,
     name: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    full: bool = True,
-    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+    db: AsyncSession,
+    full: bool,
+    lang: ContentLanguage | None,
 ) -> Response:
-    """RSS 2.0 feed scoped to a category (by its unique name).
+    """RSS/JSON feed scoped to a category (by its unique name).
 
     Category has no slug column — its unique ``name`` is the stable, URL-encoded
     path segment. Unknown name -> 404. Cached under a scoped key.
@@ -939,7 +976,7 @@ async def get_category_rss_feed(
     # a polled surface that surfaces crossed posts — fire the exactly-once
     # sweep like the sitewide feeds. Cheap indexed no-op when nothing crossed.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-category", name, full, lang)
+    key = ("rss-category" if kind == "rss" else "rss-category-json", name, full, lang)
 
     async def build() -> str:
         posts, _ = await rss_service.get_posts(
@@ -954,8 +991,10 @@ async def get_category_rss_feed(
         site_url, site_title, site_description = _feed_site_meta()
         title = f"{category.name} — {site_title}"
         description = f"{site_description} · category: {category.name}"
-        self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.xml", lang)
-        return generate_rss_feed(
+        extension = "xml" if kind == "rss" else "json"
+        self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.{extension}", lang)
+        return _render_post_feed(
+            kind,
             posts,
             site_url,
             title,
@@ -965,7 +1004,70 @@ async def get_category_rss_feed(
             language=lang,
         )
 
-    return await _serve_cached_feed(key, "application/rss+xml", request, build)
+    return await _serve_cached_feed(key, _scoped_feed_media_type(kind), request, build)
+
+
+@rss_router.get("/category/{name}.xml")
+async def get_category_rss_feed(
+    name: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+) -> Response:
+    """RSS 2.0 feed scoped to a category (by its unique name)."""
+    return await _serve_category_post_feed("rss", name, request, db, full, lang)
+
+
+@rss_router.get("/category/{name}.json")
+async def get_category_json_feed(
+    name: str,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+) -> Response:
+    """JSON Feed 1.1 feed scoped to a category (by its unique name)."""
+    return await _serve_category_post_feed("json", name, request, db, full, lang)
+
+
+async def _serve_series_post_feed(
+    kind: str,
+    slug: str,
+    request: Request,
+    db: AsyncSession,
+    full: bool,
+    lang: ContentLanguage | None,
+) -> Response:
+    """RSS/JSON feed scoped to a series (by its slug). Unknown slug -> 404."""
+    series = await rss_service.get_series_by_slug(db, slug)
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+    # Scheduled-post publish-time fan-out: same sweep as the
+    # other polled feed surfaces; a series feed poller is a reliable crossing
+    # trigger. Exactly-once by the durable stamp.
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = ("rss-series" if kind == "rss" else "rss-series-json", slug, full, lang)
+
+    async def build() -> str:
+        posts = (await rss_service.get_series_visible_posts(db, series, language=lang))[:20]
+        site_url, site_title, site_description = _feed_site_meta()
+        title = f"{series.title} — {site_title}"
+        description = f"{site_description} · series: {series.title}"
+        extension = "xml" if kind == "rss" else "json"
+        self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.{extension}", lang)
+        return _render_post_feed(
+            kind,
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
+
+    return await _serve_cached_feed(key, _scoped_feed_media_type(kind), request, build)
 
 
 @rss_router.get("/series/{slug}.xml")
@@ -976,49 +1078,33 @@ async def get_series_rss_feed(
     full: bool = True,
     lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
-    """RSS 2.0 feed scoped to a series (by its slug).
-
-    Unknown slug -> 404. Cached under a scoped key.
-    """
-    series = await rss_service.get_series_by_slug(db, slug)
-    if not series:
-        raise HTTPException(status_code=404, detail="Series not found")
-    # Scheduled-post publish-time fan-out: same sweep as the
-    # other polled feed surfaces; a series feed poller is a reliable crossing
-    # trigger. Exactly-once by the durable stamp.
-    await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-series", slug, full, lang)
-
-    async def build() -> str:
-        posts = (await rss_service.get_series_visible_posts(db, series, language=lang))[:20]
-        site_url, site_title, site_description = _feed_site_meta()
-        title = f"{series.title} — {site_title}"
-        description = f"{site_description} · series: {series.title}"
-        self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.xml", lang)
-        return generate_rss_feed(
-            posts,
-            site_url,
-            title,
-            description,
-            full_content=full,
-            self_url=self_url,
-            language=lang,
-        )
-
-    return await _serve_cached_feed(key, "application/rss+xml", request, build)
+    """RSS 2.0 feed scoped to a series (by its slug)."""
+    return await _serve_series_post_feed("rss", slug, request, db, full, lang)
 
 
-@rss_router.get("/authors/{author_id}.xml")
-async def get_author_rss_feed(
-    author_id: IdInt,
+@rss_router.get("/series/{slug}.json")
+async def get_series_json_feed(
+    slug: str,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     full: bool = True,
     lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
 ) -> Response:
-    """RSS 2.0 feed scoped to one public writer.
+    """JSON Feed 1.1 feed scoped to a series (by its slug)."""
+    return await _serve_series_post_feed("json", slug, request, db, full, lang)
 
-    Subscribing to /rss/authors/{id}.xml delivers exactly that writer's
+
+async def _serve_author_post_feed(
+    kind: str,
+    author_id: int,
+    request: Request,
+    db: AsyncSession,
+    full: bool,
+    lang: ContentLanguage | None,
+) -> Response:
+    """RSS/JSON feed scoped to one public writer.
+
+    Subscribing to /rss/authors/{id}.{xml,json} delivers exactly that writer's
     published posts. Same no-oracle boundary as the archive page: a pen-named
     admin is the author's public identity; an unknown id and a username-only
     admin answer the SAME 404, so the feed cannot enumerate admins or reveal
@@ -1030,7 +1116,7 @@ async def get_author_rss_feed(
     # Scheduled-post publish-time fan-out: a scoped feed is
     # a polled surface — fire the exactly-once sweep like the other feeds.
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-author", author_id, full, lang)
+    key = ("rss-author" if kind == "rss" else "rss-author-json", author_id, full, lang)
 
     async def build() -> str:
         posts, _ = await rss_service.get_posts(
@@ -1045,8 +1131,10 @@ async def get_author_rss_feed(
         site_url, site_title, site_description = _feed_site_meta()
         title = f"{author.display_name} — {site_title}"
         description = f"{site_description} · author: {author.display_name}"
-        self_url = _language_query(f"{site_url}/rss/authors/{author_id}.xml", lang)
-        return generate_rss_feed(
+        extension = "xml" if kind == "rss" else "json"
+        self_url = _language_query(f"{site_url}/rss/authors/{author_id}.{extension}", lang)
+        return _render_post_feed(
+            kind,
             posts,
             site_url,
             title,
@@ -1056,7 +1144,31 @@ async def get_author_rss_feed(
             language=lang,
         )
 
-    return await _serve_cached_feed(key, "application/rss+xml", request, build)
+    return await _serve_cached_feed(key, _scoped_feed_media_type(kind), request, build)
+
+
+@rss_router.get("/authors/{author_id}.xml")
+async def get_author_rss_feed(
+    author_id: IdInt,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+) -> Response:
+    """RSS 2.0 feed scoped to one public writer."""
+    return await _serve_author_post_feed("rss", author_id, request, db, full, lang)
+
+
+@rss_router.get("/authors/{author_id}.json")
+async def get_author_json_feed(
+    author_id: IdInt,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    full: bool = True,
+    lang: Annotated[ContentLanguage | None, Query(description="Filter posts by content language")] = None,
+) -> Response:
+    """JSON Feed 1.1 feed scoped to one public writer."""
+    return await _serve_author_post_feed("json", author_id, request, db, full, lang)
 
 
 # Sitemap endpoints (at root)

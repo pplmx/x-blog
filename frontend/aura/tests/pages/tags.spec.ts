@@ -386,6 +386,14 @@ describe("Tags Page", () => {
 						l.type === "application/rss+xml",
 				),
 			).toBe(true);
+			expect(
+				links.some(
+					(l) =>
+						l.rel === "alternate" &&
+						l.href === "/rss/feed.json?tag_id=1" &&
+						l.type === "application/feed+json",
+				),
+			).toBe(true);
 		});
 
 		it("emits no autodiscovery link on the all-tags view", async () => {

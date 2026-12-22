@@ -118,6 +118,7 @@ const feedUrl = computed(() => {
 	const base = `/rss/series/${series.value.slug}.xml`;
 	return language.value ? `${base}?lang=${language.value}` : base;
 });
+const jsonFeedUrl = computed(() => feedUrl.value.replace(".xml", ".json"));
 // Public read-only exports (Markdown bundle + EPUB 3), proxied through Nuxt
 // with the active language filter and conditional ETag handling.
 const exportQuery = computed(() => (language.value ? `?language=${language.value}` : ""));
@@ -140,6 +141,12 @@ useHead(() => ({
 					type: "application/rss+xml",
 					title: series.value?.title,
 					href: feedUrl.value,
+				},
+				{
+					rel: "alternate",
+					type: "application/feed+json",
+					title: series.value?.title,
+					href: jsonFeedUrl.value,
 				},
 			]
 		: [],

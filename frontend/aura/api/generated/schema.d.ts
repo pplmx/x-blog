@@ -6458,6 +6458,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/authors/{author_id}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Author Json Feed
+         * @description JSON Feed 1.1 feed scoped to one public writer.
+         */
+        get: operations["get_author_json_feed_rss_authors__author_id__json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/authors/{author_id}.xml": {
         parameters: {
             query?: never;
@@ -6468,14 +6488,28 @@ export interface paths {
         /**
          * Get Author Rss Feed
          * @description RSS 2.0 feed scoped to one public writer.
-         *
-         *     Subscribing to /rss/authors/{id}.xml delivers exactly that writer's
-         *     published posts. Same no-oracle boundary as the archive page: a pen-named
-         *     admin is the author's public identity; an unknown id and a username-only
-         *     admin answer the SAME 404, so the feed cannot enumerate admins or reveal
-         *     which usernames exist. Cached under a scoped key.
          */
         get: operations["get_author_rss_feed_rss_authors__author_id__xml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rss/category/{name}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Category Json Feed
+         * @description JSON Feed 1.1 feed scoped to a category (by its unique name).
+         */
+        get: operations["get_category_json_feed_rss_category__name__json_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6494,9 +6528,6 @@ export interface paths {
         /**
          * Get Category Rss Feed
          * @description RSS 2.0 feed scoped to a category (by its unique name).
-         *
-         *     Category has no slug column — its unique ``name`` is the stable, URL-encoded
-         *     path segment. Unknown name -> 404. Cached under a scoped key.
          */
         get: operations["get_category_rss_feed_rss_category__name__xml_get"];
         put?: never;
@@ -6708,6 +6739,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/series/{slug}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Series Json Feed
+         * @description JSON Feed 1.1 feed scoped to a series (by its slug).
+         */
+        get: operations["get_series_json_feed_rss_series__slug__json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/series/{slug}.xml": {
         parameters: {
             query?: never;
@@ -6718,8 +6769,6 @@ export interface paths {
         /**
          * Get Series Rss Feed
          * @description RSS 2.0 feed scoped to a series (by its slug).
-         *
-         *     Unknown slug -> 404. Cached under a scoped key.
          */
         get: operations["get_series_rss_feed_rss_series__slug__xml_get"];
         put?: never;
@@ -24436,6 +24485,41 @@ export interface operations {
             };
         };
     };
+    get_author_json_feed_rss_authors__author_id__json_get: {
+        parameters: {
+            query?: {
+                full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path: {
+                author_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_author_rss_feed_rss_authors__author_id__xml_get: {
         parameters: {
             query?: {
@@ -24446,6 +24530,41 @@ export interface operations {
             header?: never;
             path: {
                 author_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_category_json_feed_rss_category__name__json_get: {
+        parameters: {
+            query?: {
+                full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path: {
+                name: string;
             };
             cookie?: never;
         };
@@ -24776,6 +24895,41 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_series_json_feed_rss_series__slug__json_get: {
+        parameters: {
+            query?: {
+                full?: boolean;
+                /** @description Filter posts by content language */
+                lang?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

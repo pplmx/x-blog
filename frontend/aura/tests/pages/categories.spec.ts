@@ -413,6 +413,14 @@ describe("Categories Page", () => {
 						l.type === "application/rss+xml",
 				),
 			).toBe(true);
+			expect(
+				links.some(
+					(l) =>
+						l.rel === "alternate" &&
+						l.href === "/rss/category/Tech.json" &&
+						l.type === "application/feed+json",
+				),
+			).toBe(true);
 		});
 
 		it("emits no autodiscovery link on the all-categories view", async () => {

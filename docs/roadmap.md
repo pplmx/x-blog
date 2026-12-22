@@ -272,6 +272,9 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **通知中心筛选与清理**：`GET /api/reader/me/notifications` 新增 `kind` 类型筛选（与 `unread` 组合），
   通知页支持“只看未读”、按通知类型筛选、筛选空态与清除筛选；新增 `DELETE /api/reader/me/notifications/read`
   仅删除当前读者已读通知（二次确认、失败重试），不影响未读与未读数，并补足 API/页面回归测试。
+- **分类/系列/作者 JSON Feed 补齐**：新增 `/rss/category/{name}.json`、`/rss/series/{slug}.json` 与
+  `/rss/authors/{id}.json`，与现有 XML Feed 共享语言/全文参数、缓存失效、ETag/304 与 404/422 边界；
+  分类、标签、系列、作者页补发 `application/feed+json` 自动发现链接，底层抽取共享 scoped feed 渲染辅助函数。
 
 ## 明确暂不做
 

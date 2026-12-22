@@ -33719,9 +33719,84 @@
         ]
       }
     },
+    "/rss/authors/{author_id}.json": {
+      "get": {
+        "description": "JSON Feed 1.1 feed scoped to one public writer.",
+        "operationId": "get_author_json_feed_rss_authors__author_id__json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "author_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Author Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Author Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/authors/{author_id}.xml": {
       "get": {
-        "description": "RSS 2.0 feed scoped to one public writer.\n\nSubscribing to /rss/authors/{id}.xml delivers exactly that writer's\npublished posts. Same no-oracle boundary as the archive page: a pen-named\nadmin is the author's public identity; an unknown id and a username-only\nadmin answer the SAME 404, so the feed cannot enumerate admins or reveal\nwhich usernames exist. Cached under a scoped key.",
+        "description": "RSS 2.0 feed scoped to one public writer.",
         "operationId": "get_author_rss_feed_rss_authors__author_id__xml_get",
         "parameters": [
           {
@@ -33794,9 +33869,82 @@
         ]
       }
     },
+    "/rss/category/{name}.json": {
+      "get": {
+        "description": "JSON Feed 1.1 feed scoped to a category (by its unique name).",
+        "operationId": "get_category_json_feed_rss_category__name__json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Category Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/category/{name}.xml": {
       "get": {
-        "description": "RSS 2.0 feed scoped to a category (by its unique name).\n\nCategory has no slug column — its unique ``name`` is the stable, URL-encoded\npath segment. Unknown name -> 404. Cached under a scoped key.",
+        "description": "RSS 2.0 feed scoped to a category (by its unique name).",
         "operationId": "get_category_rss_feed_rss_category__name__xml_get",
         "parameters": [
           {
@@ -34633,9 +34781,82 @@
         ]
       }
     },
+    "/rss/series/{slug}.json": {
+      "get": {
+        "description": "JSON Feed 1.1 feed scoped to a series (by its slug).",
+        "operationId": "get_series_json_feed_rss_series__slug__json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter posts by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter posts by content language",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Series Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/series/{slug}.xml": {
       "get": {
-        "description": "RSS 2.0 feed scoped to a series (by its slug).\n\nUnknown slug -> 404. Cached under a scoped key.",
+        "description": "RSS 2.0 feed scoped to a series (by its slug).",
         "operationId": "get_series_rss_feed_rss_series__slug__xml_get",
         "parameters": [
           {
