@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import delete, func, or_, select, update
@@ -145,6 +146,7 @@ async def create_comment(
         nickname=comment_nickname,
         email=comment_email,
         content=comment.content,
+        quote=comment.quote,
         ip_address=ip_address,
         reader_id=reader_id,
         reply_notify_email=reply_notify_email,
@@ -720,6 +722,97 @@ async def get_reader_comments(
         ).scalars()
     )
     return items, total
+
+
+async def list_reader_participated_discussions(
+    db: AsyncSession,
+    reader_id: int,
+    page: int = 1,
+    limit: int = 20,
+) -> tuple[list[tuple[models.Post, int, int, datetime | None, bool]], int]:
+    """Publicly-visible threads where the reader has commented, newest participation first.
+
+    Each tuple is ``(post, my_comment_count, approved_comment_count,
+    last_activity_at, subscribed)``. Draft/scheduled posts drop out (no stale
+    or private-thread leak); the reader's own pending/rejected comments still
+    count as participation, while the thread's activity/count reflects only
+    approved public comments. Thread subscription state comes from the
+    existing CommentSubscription row so the UI can point at management.
+    """
+    now = utc_now_naive()
+    my_agg = (
+        select(
+            models.Comment.post_id.label("post_id"),
+            func.count(models.Comment.id).label("my_count"),
+            func.max(models.Comment.created_at).label("my_latest"),
+        )
+        .where(models.Comment.reader_id == reader_id)
+        .group_by(models.Comment.post_id)
+        .subquery()
+    )
+    base = (
+        select(models.Post, my_agg.c.my_count, my_agg.c.my_latest)
+        .join(my_agg, my_agg.c.post_id == models.Post.id)
+        .where(
+            models.Post.published.is_(True),
+            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        )
+    )
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
+    rows = (
+        await db.execute(
+            base.order_by(
+                func.coalesce(my_agg.c.my_latest, models.Post.created_at).desc(),
+                models.Post.id.desc(),
+            )
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return [], int(total)
+
+    post_ids = [post.id for post, _my_count, _my_latest in rows]
+    stats = {
+        post_id: (int(count or 0), latest)
+        for post_id, count, latest in (
+            await db.execute(
+                select(
+                    models.Comment.post_id,
+                    func.count(models.Comment.id),
+                    func.max(models.Comment.created_at),
+                )
+                .where(
+                    models.Comment.post_id.in_(post_ids),
+                    models.Comment.is_approved == True,  # noqa: E712
+                )
+                .group_by(models.Comment.post_id)
+            )
+        ).all()
+    }
+    subscribed_ids = set(
+        (
+            await db.execute(
+                select(models.CommentSubscription.post_id).where(
+                    models.CommentSubscription.reader_id == reader_id,
+                    models.CommentSubscription.post_id.in_(post_ids),
+                )
+            )
+        ).scalars()
+    )
+    results: list[tuple[models.Post, int, int, datetime | None, bool]] = []
+    for post, my_count, my_latest in rows:
+        approved_count, approved_latest = stats.get(post.id, (0, None))
+        results.append(
+            (
+                post,
+                int(my_count or 0),
+                approved_count,
+                approved_latest or my_latest or post.created_at,
+                post.id in subscribed_ids,
+            )
+        )
+    return results, int(total)
 
 
 async def list_reader_public_comments(

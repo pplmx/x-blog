@@ -27,9 +27,11 @@ import CommentForm from "~~/components/CommentForm.vue";
 async function mountCommentForm({
 	postId = 1,
 	submitResult = "success",
+	quote = undefined,
 }: {
 	postId?: number;
 	submitResult?: "success" | "error";
+	quote?: string | null;
 } = {}) {
 	mockCreateComment.mockReset();
 	if (submitResult === "success") {
@@ -39,7 +41,7 @@ async function mountCommentForm({
 	}
 
 	const wrapper = mount(CommentForm, {
-		props: { postId },
+		props: { postId, quote },
 		global: {
 			stubs: {
 				Icon: {
@@ -126,6 +128,59 @@ describe("CommentForm", () => {
 		it("renders the Markdown hint under the content box ", async () => {
 			const wrapper = await mountCommentForm();
 			expect(wrapper.text()).toContain("支持 Markdown");
+		});
+	});
+
+	describe("Quoted excerpts", () => {
+		it("renders quoted text escaped and submits quote only when present", async () => {
+			const wrapper = await mountCommentForm({ quote: "<b>quoted</b>   passage" });
+			const preview = wrapper.find('[data-testid="comment-quote-preview"]');
+			expect(preview.exists()).toBe(true);
+			expect(preview.text()).toContain("<b>quoted</b> passage");
+			expect(preview.find("b").exists()).toBe(false);
+
+			await wrapper.find<HTMLInputElement>('input[autocomplete="nickname"]').setValue("Alice");
+			await wrapper.find<HTMLInputElement>('input[type="email"]').setValue("alice@test.com");
+			await wrapper.find<HTMLTextAreaElement>("textarea").setValue("reply");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+			expect(mockCreateComment).toHaveBeenCalledWith(
+				1,
+				expect.objectContaining({ quote: "<b>quoted</b> passage" }),
+			);
+		});
+
+		it("removes the quote preview and omits the field from the payload", async () => {
+			const wrapper = await mountCommentForm({ quote: "remove me" });
+			await wrapper.find('[data-testid="comment-quote-remove"]').trigger("click");
+			expect(wrapper.find('[data-testid="comment-quote-preview"]').exists()).toBe(false);
+			await wrapper.find<HTMLInputElement>('input[autocomplete="nickname"]').setValue("Alice");
+			await wrapper.find<HTMLInputElement>('input[type="email"]').setValue("alice@test.com");
+			await wrapper.find<HTMLTextAreaElement>("textarea").setValue("no quote");
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+			const payload = mockCreateComment.mock.calls[0]?.[1] as Record<string, unknown>;
+			expect(payload).not.toHaveProperty("quote");
+		});
+
+		it("quotes the current text selection and explains when nothing is selected", async () => {
+			const wrapper = await mountCommentForm();
+			const selectionSpy = vi.spyOn(window, "getSelection").mockReturnValue({
+				toString: () => "selected passage",
+			} as Selection);
+			await wrapper.find('[data-testid="quote-selection"]').trigger("click");
+			expect(wrapper.find('[data-testid="comment-quote-preview"]').text()).toContain(
+				"selected passage",
+			);
+			selectionSpy.mockRestore();
+
+			const emptySpy = vi.spyOn(window, "getSelection").mockReturnValue({
+				toString: () => "   ",
+			} as Selection);
+			await wrapper.find('[data-testid="comment-quote-remove"]').trigger("click");
+			await wrapper.find('[data-testid="quote-selection"]').trigger("click");
+			expect(wrapper.text()).toContain("请先在文章中选中要引用的文字。");
+			emptySpy.mockRestore();
 		});
 	});
 

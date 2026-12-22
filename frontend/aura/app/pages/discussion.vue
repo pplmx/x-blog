@@ -193,6 +193,13 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 				>
 					{{ item.content }}
 				</NuxtLink>
+				<blockquote
+					v-if="item.quote"
+					data-testid="discussion-quote"
+					class="mt-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3 text-sm text-gray-500 dark:text-gray-400 line-clamp-2"
+				>
+					{{ item.quote }}
+				</blockquote>
 				<div
 					class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-sm text-gray-500 dark:text-gray-400"
 				>

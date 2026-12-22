@@ -7,6 +7,22 @@
 			"rejected": "未通过"
 		},
 		"title": "我的评论",
+		"tabs": {
+			"comments": "我的评论",
+			"participated": "我参与的讨论"
+		},
+		"manageSubscriptions": "管理讨论订阅",
+		"discussions": {
+			"countLabel": "参与了 {count} 个讨论",
+			"countLabel_one": "参与了 1 个讨论",
+			"empty": "还没有参与过公开讨论",
+			"myComments": "我评论 {count} 条",
+			"myComments_one": "我评论 1 条",
+			"approvedComments": "公开评论 {count} 条",
+			"approvedComments_one": "公开评论 1 条",
+			"subscribed": "已订阅讨论",
+			"openThread": "进入讨论"
+		},
 		"countLabel": "共 {count} 条评论",
 		"countLabel_one": "共 {count} 条评论",
 		"empty": "还没有发表过评论",

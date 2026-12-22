@@ -426,6 +426,8 @@ def _validate_comment_entries(comments: list, post_index: int) -> None:
             _checked_snapshot_text(comment.get("email"), f"{context}.email", max_len=100)
         if comment.get("content") is not None:
             _checked_snapshot_text(comment.get("content"), f"{context}.content")
+        if comment.get("quote") is not None:
+            _checked_snapshot_text(comment.get("quote"), f"{context}.quote", max_len=300)
         if comment.get("ip_address") is not None:
             _checked_snapshot_text(comment.get("ip_address"), f"{context}.ip_address", max_len=50)
         if comment.get("import_key") is not None:
@@ -1011,6 +1013,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                         "nickname": c.nickname,
                         "email": c.email,
                         "content": c.content,
+                        "quote": c.quote,
                         "ip_address": c.ip_address,
                         "is_approved": bool(c.is_approved),
                         "reviewed_at": _iso(c.reviewed_at),
@@ -1940,6 +1943,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                     nickname=(cmeta.get("nickname") or "")[:50],
                     email=cmeta.get("email"),
                     content=cmeta.get("content") or "",
+                    quote=(cmeta.get("quote") or None),
                     ip_address=cmeta.get("ip_address"),
                     is_approved=bool(cmeta.get("is_approved", True)),
                     reviewed_at=_from_iso(cmeta.get("reviewed_at")),

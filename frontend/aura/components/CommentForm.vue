@@ -4,6 +4,34 @@
 			{{ submitLabel || t("components.commentForm.title") }}
 		</h2>
 
+		<!-- Quoted excerpt preview (from the post body selection or the
+         replied-to comment). Rendered as escaped text, never as Markdown HTML. -->
+		<div
+			v-if="quote"
+			data-testid="comment-quote-preview"
+			class="mb-4 rounded-lg border-l-4 border-amber-400 bg-amber-50 dark:bg-amber-950/30 px-3 py-2"
+		>
+			<div class="flex items-start justify-between gap-2">
+				<div class="min-w-0">
+					<p class="mb-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+						{{ t("components.commentForm.quoteLabel") }}
+					</p>
+					<p class="whitespace-pre-wrap break-words text-sm text-gray-600 dark:text-gray-300">
+						{{ quote }}
+					</p>
+				</div>
+				<button
+					type="button"
+					data-testid="comment-quote-remove"
+					:aria-label="t('components.commentForm.removeQuote')"
+					class="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+					@click="quote = null"
+				>
+					<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+				</button>
+			</div>
+		</div>
+
 		<!-- Reply context (keydown.esc bubbles from the panel below to cancel
          without reaching for the Cancel button) -->
 		<div
@@ -235,11 +263,21 @@
 					<div v-else v-html="previewHtml"></div>
 				</div>
 
-				<!-- Markdown hint: comments render as sanitized Markdown. -->
-				<p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
-					<Icon icon="lucide:braces" class="w-3 h-3 inline mr-0.5" />
-					{{ t("components.commentForm.markdownHint") }}
-				</p>
+				<div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+					<!-- Markdown hint: comments render as sanitized Markdown. -->
+					<p class="text-xs text-gray-600 dark:text-gray-300">
+						<Icon icon="lucide:braces" class="w-3 h-3 inline mr-0.5" />
+						{{ t("components.commentForm.markdownHint") }}
+					</p>
+					<button
+						type="button"
+						data-testid="quote-selection"
+						class="text-xs text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 transition-colors"
+						@click="quoteSelection"
+					>
+						{{ t("components.commentForm.quoteSelection") }}
+					</button>
+				</div>
 			</div>
 
 			<button
@@ -285,6 +323,7 @@ interface Props {
 	postId: number;
 	parentId?: number | null;
 	replyingTo?: string | null;
+	quote?: string | null;
 	submitLabel?: string | null;
 	/** Focus the textarea on mount (reply/edit call sites). */
 	autofocus?: boolean;
@@ -297,6 +336,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
 	parentId: undefined,
 	replyingTo: undefined,
+	quote: undefined,
 	submitLabel: undefined,
 	autofocus: false,
 	disabled: false,
@@ -382,6 +422,35 @@ const form = ref({
 const submitting = ref(false);
 const error = ref("");
 const success = ref("");
+
+function normalizeQuote(value: string | null | undefined, max = 300): string | null {
+	if (!value) return null;
+	const collapsed = value.replace(/\s+/g, " ").trim();
+	if (!collapsed) return null;
+	const chars = Array.from(collapsed);
+	return chars.length > max ? chars.slice(0, max).join("") : collapsed;
+}
+
+// Initial quote prop seeds the preview (replies quote their parent comment);
+// users can replace it from a selection or remove it before submitting.
+const quote = ref<string | null>(normalizeQuote(props.quote));
+watch(
+	() => props.quote,
+	(value) => {
+		quote.value = normalizeQuote(value);
+	},
+);
+
+function quoteSelection(): void {
+	const selected = typeof window !== "undefined" ? (window.getSelection()?.toString() ?? "") : "";
+	const normalized = normalizeQuote(selected);
+	if (!normalized) {
+		error.value = t("components.commentForm.quoteEmpty");
+		return;
+	}
+	quote.value = normalized;
+	error.value = "";
+}
 
 // --- Markdown live preview ---
 // The Write/Preview toggle owns a `previewing` flag; the preview pane reuses
@@ -589,6 +658,7 @@ async function handleSubmit() {
 			content: form.value.content,
 			parent_id: props.parentId ?? null,
 			website: form.value.website,
+			...(!quote.value ? {} : { quote: quote.value }),
 			// Consent is only meaningful for anonymous commenters; the backend
 			// discards it for signed-in readers (their reply email comes from
 			// the account-level preference).
@@ -596,6 +666,7 @@ async function handleSubmit() {
 		});
 		success.value = t("components.commentForm.submitSuccess");
 		form.value = { nickname: "", email: "", content: "", website: "", replyNotifyEmail: false };
+		quote.value = null;
 		// Back to a clean Write tab: the emptied draft renders an empty-state
 		// hint in preview, but a cleared editor is the clearer next action.
 		previewing.value = false;

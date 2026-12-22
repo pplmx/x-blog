@@ -441,6 +441,10 @@ class Comment(Base):
     nickname: Mapped[str] = mapped_column(String(50), nullable=False)
     email: Mapped[str | None] = mapped_column(String(100))
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Bounded plain-text excerpt quoted from the post body or parent comment.
+    # Rendered escaped (never through the Markdown HTML pipeline) so it cannot
+    # smuggle markup/XSS into the thread; optional and does not affect replies.
+    quote: Mapped[str | None] = mapped_column(String(300), nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(50))
     is_approved: Mapped[bool | None] = mapped_column(Boolean, default=True, index=True)
     # Admin reply: immediately approved and badged as "author" in the thread.

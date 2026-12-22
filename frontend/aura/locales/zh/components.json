@@ -38,7 +38,11 @@
 			"previewError": "无法渲染预览。",
 			"contentRequired": "请先输入评论内容再提交。",
 			"identityRequired": "请填写昵称和邮箱后再提交。",
-			"tablistAria": "评论 Markdown 预览"
+			"tablistAria": "评论 Markdown 预览",
+			"quoteLabel": "引用",
+			"removeQuote": "移除引用",
+			"quoteSelection": "引用选中文字",
+			"quoteEmpty": "请先在文章中选中要引用的文字。"
 		},
 		"commentList": {
 			"loadError": "评论加载失败，请稍后重试。",
@@ -83,6 +87,8 @@
 			"editSuccess": "评论已更新。",
 			"editPendingReview": "已编辑，等待审核中。",
 			"readerNoName": "读者",
+			"quoted": "引用内容",
+			"viewOriginal": "查看原评论",
 			"guestFollow": {
 				"label": "用邮箱订阅本讨论",
 				"placeholder": "you@example.com",

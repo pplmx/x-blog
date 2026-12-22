@@ -7,6 +7,22 @@
 			"rejected": "Rejected"
 		},
 		"title": "My comments",
+		"tabs": {
+			"comments": "My comments",
+			"participated": "Discussions I joined"
+		},
+		"manageSubscriptions": "Manage discussion subscriptions",
+		"discussions": {
+			"countLabel": "{count} discussions joined",
+			"countLabel_one": "1 discussion joined",
+			"empty": "You haven't joined any public discussions yet",
+			"myComments": "{count} comments by you",
+			"myComments_one": "1 comment by you",
+			"approvedComments": "{count} public comments",
+			"approvedComments_one": "1 public comment",
+			"subscribed": "Following",
+			"openThread": "Open discussion"
+		},
 		"countLabel": "{count} comments",
 		"countLabel_one": "{count} comment",
 		"empty": "You haven't commented yet",

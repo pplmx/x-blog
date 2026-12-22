@@ -640,6 +640,7 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
                 "post_id": c.post_id,
                 "post_slug": post.slug if post else None,
                 "content": c.content,
+                "quote": c.quote,
                 "status": status,
                 "created_at": c.created_at.isoformat() if c.created_at else None,
                 "edited_at": c.edited_at.isoformat() if c.edited_at else None,

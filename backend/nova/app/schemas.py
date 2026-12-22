@@ -1395,6 +1395,10 @@ class CommentBase(BaseModel):
 
 class CommentCreate(CommentBase):
     parent_id: int | None = None
+    # Optional quoted excerpt from the post body or the replied-to comment.
+    # Plain text, length-bounded to match the VARCHAR column; whitespace-only
+    # values are normalized to None instead of a blank quote block.
+    quote: Annotated[NonNulStr | None, Field(default=None, max_length=300)] = None
     # Anonymous submissions must identify themselves; signed-in readers send an
     # empty placeholder (their identity is stamped from the JWT and this value
     # is ignored). Column width 100 matches the VARCHAR (no DataError on
@@ -1420,6 +1424,14 @@ class CommentCreate(CommentBase):
             raise ValueError("Unexpected field")
         return value
 
+    @field_validator("quote", mode="before")
+    @classmethod
+    def strip_quote(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
     @field_validator("email")
     @classmethod
     def check_email_shape_when_present(cls, value: str) -> str:
@@ -1435,6 +1447,7 @@ class Comment(CommentBase):
     id: int
     post_id: int
     parent_id: int | None = None
+    quote: str | None = None
     ip_address: str
     is_approved: bool = True
     # Author reply from the moderation queue: True when the
@@ -1576,6 +1589,8 @@ class CommentPublic(CommentBase):
     id: int
     post_id: int
     parent_id: int | None = None
+    # Optional plain-text quoted excerpt (post body or parent comment).
+    quote: str | None = None
     is_approved: bool = True
     # Author reply from the moderation queue — drives the
     # reader-facing "author" badge. Not PII, safe on the public list.

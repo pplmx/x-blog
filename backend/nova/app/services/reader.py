@@ -47,6 +47,7 @@ from app.repositories.comments import (
     approve_comment,
     delete_reader_comment,
     get_reader_comments,
+    list_reader_participated_discussions,
     list_reader_public_comments,
     update_reader_comment,
 )
@@ -680,6 +681,7 @@ __all__ = [
     "list_reader_history",
     "list_reader_in_progress",
     "list_reader_notifications",
+    "list_reader_participated_discussions",
     "list_reader_post_likes",
     "list_reader_public_bookmarks",
     "list_reader_public_comments",

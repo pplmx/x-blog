@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
-import { deleteMyComment, getMyComments, updateMyComment } from "~~/api/reader/comments.ts";
+import {
+	deleteMyComment,
+	getMyComments,
+	getMyDiscussions,
+	updateMyComment,
+} from "~~/api/reader/comments.ts";
 
 let commandCalls: Array<{ path: string; options: Record<string, unknown> }>;
 
@@ -28,6 +33,14 @@ describe("reader my-comment commands", () => {
 
 		expect(commandCalls[0].path).toBe("/api/reader/me/comments");
 		expect(commandCalls[0].options.query).toEqual({ status: "pending", page: 2, limit: 10 });
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
+	});
+
+	it("lists participated discussions with pagination", async () => {
+		await getMyDiscussions(2, 10);
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/discussions");
+		expect(commandCalls[0].options.query).toEqual({ page: 2, limit: 10 });
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
 	});
 

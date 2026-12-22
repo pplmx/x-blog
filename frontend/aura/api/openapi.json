@@ -3656,6 +3656,17 @@
             "title": "Post Id",
             "type": "integer"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
           "reader": {
             "anyOf": [
               {
@@ -3894,6 +3905,18 @@
             ],
             "title": "Parent Id"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
           "reply_notify_email": {
             "default": false,
             "title": "Reply Notify Email",
@@ -4102,6 +4125,17 @@
             "title": "Post Id",
             "type": "integer"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
           "reader": {
             "anyOf": [
               {
@@ -4234,6 +4268,17 @@
           "post_id": {
             "title": "Post Id",
             "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
           },
           "reader": {
             "anyOf": [
@@ -4932,6 +4977,17 @@
           "post_id": {
             "title": "Post Id",
             "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
           },
           "reader": {
             "anyOf": [
@@ -6990,6 +7046,82 @@
           "total_pages"
         ],
         "title": "PaginationMeta",
+        "type": "object"
+      },
+      "ParticipatedDiscussionItem": {
+        "description": "A publicly-visible thread the reader has participated in.",
+        "properties": {
+          "approved_comment_count": {
+            "title": "Approved Comment Count",
+            "type": "integer"
+          },
+          "last_activity_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Activity At"
+          },
+          "my_comment_count": {
+            "title": "My Comment Count",
+            "type": "integer"
+          },
+          "post": {
+            "$ref": "#/components/schemas/CommentPostBrief"
+          },
+          "subscribed": {
+            "default": false,
+            "title": "Subscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "post",
+          "my_comment_count",
+          "approved_comment_count"
+        ],
+        "title": "ParticipatedDiscussionItem",
+        "type": "object"
+      },
+      "ParticipatedDiscussionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipatedDiscussionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "default": 1,
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ParticipatedDiscussionListResponse",
         "type": "object"
       },
       "PasskeyChallengeResponse": {
@@ -9080,6 +9212,17 @@
             "title": "Post Id",
             "type": "integer"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
           "reader": {
             "anyOf": [
               {
@@ -10036,6 +10179,17 @@
           "post_id": {
             "title": "Post Id",
             "type": "integer"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
           },
           "reader": {
             "anyOf": [
@@ -26460,6 +26614,69 @@
           }
         ],
         "summary": "Edit My Comment",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/discussions": {
+      "get": {
+        "description": "Threads this reader participated in (publicly-visible posts only).",
+        "operationId": "list_my_discussions_api_reader_me_discussions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipatedDiscussionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List My Discussions",
         "tags": [
           "reader"
         ]

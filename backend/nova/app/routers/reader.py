@@ -2518,6 +2518,24 @@ class ReaderCommentListResponse(BaseModel):
     total_pages: int = 1
 
 
+class ParticipatedDiscussionItem(BaseModel):
+    """A publicly-visible thread the reader has participated in."""
+
+    post: schemas.CommentPostBrief
+    my_comment_count: int
+    approved_comment_count: int
+    last_activity_at: datetime | None = None
+    subscribed: bool = False
+
+
+class ParticipatedDiscussionListResponse(BaseModel):
+    items: list[ParticipatedDiscussionItem]
+    total: int
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+
+
 def _comment_status(c: models.Comment) -> Literal["pending", "approved", "rejected"]:
     if c.is_approved:
         return "approved"
@@ -2581,6 +2599,32 @@ async def list_my_comments(
             )
         )
     return ReaderCommentListResponse(items=items, **pagination_dict(total, page, limit))
+
+
+@router.get("/me/discussions", response_model=ParticipatedDiscussionListResponse)
+async def list_my_discussions(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    page: PageInt = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    """Threads this reader participated in (publicly-visible posts only)."""
+    rows, total = await reader_service.list_reader_participated_discussions(
+        db, current_reader.id, page=page, limit=limit
+    )
+    return ParticipatedDiscussionListResponse(
+        items=[
+            ParticipatedDiscussionItem(
+                post=schemas.CommentPostBrief(id=post.id, title=post.title, slug=post.slug),
+                my_comment_count=my_count,
+                approved_comment_count=approved_count,
+                last_activity_at=last_activity,
+                subscribed=subscribed,
+            )
+            for post, my_count, approved_count, last_activity, subscribed in rows
+        ],
+        **pagination_dict(total, page, limit),
+    )
 
 
 @router.delete("/me/comments/{comment_id}", status_code=204)

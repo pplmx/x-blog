@@ -201,6 +201,26 @@
 								>{{ formatShortDate(comment.created_at, locale, "") }}</a
 							>
 						</div>
+						<!-- Quoted excerpt: plain escaped text only (never v-html),
+                 with a safe #comment- anchor for replied-to context. -->
+						<blockquote
+							v-if="comment.quote"
+							data-testid="comment-quote"
+							class="mb-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3 text-sm text-gray-600 dark:text-gray-300"
+						>
+							<div class="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
+								<Icon icon="lucide:quote" class="w-3 h-3" />
+								<span>{{ t("components.commentList.quoted") }}</span>
+								<a
+									v-if="comment.parent_id"
+									:href="`#comment-${comment.parent_id}`"
+									class="hover:text-blue-600 dark:hover:text-blue-400"
+								>
+									{{ t("components.commentList.viewOriginal") }}
+								</a>
+							</div>
+							<p class="whitespace-pre-wrap break-words">{{ comment.quote }}</p>
+						</blockquote>
 						<!-- Comment markdown rendering: sanitized via the same
                  pipeline as post content, with line breaks preserved. -->
 						<div
@@ -303,6 +323,7 @@
 								:post-id="props.postId"
 								:parent-id="comment.id"
 								:replying-to="comment.nickname"
+								:quote="comment.content"
 								:submit-label="t('components.commentList.reply')"
 								autofocus
 								@submitted="handleReplied"
@@ -422,6 +443,24 @@
 								>{{ formatShortDate(reply.created_at, locale, "") }}</a
 							>
 						</div>
+						<blockquote
+							v-if="reply.quote"
+							data-testid="comment-quote"
+							class="mb-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3 text-sm text-gray-600 dark:text-gray-300"
+						>
+							<div class="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
+								<Icon icon="lucide:quote" class="w-3 h-3" />
+								<span>{{ t("components.commentList.quoted") }}</span>
+								<a
+									v-if="reply.parent_id"
+									:href="`#comment-${reply.parent_id}`"
+									class="hover:text-blue-600 dark:hover:text-blue-400"
+								>
+									{{ t("components.commentList.viewOriginal") }}
+								</a>
+							</div>
+							<p class="whitespace-pre-wrap break-words">{{ reply.quote }}</p>
+						</blockquote>
 						<div
 							class="comment-body text-sm text-gray-700 dark:text-gray-300"
 							v-html="commentBodyHtml(reply.content)"
@@ -515,6 +554,7 @@
 								:post-id="props.postId"
 								:parent-id="reply.id"
 								:replying-to="reply.nickname"
+								:quote="reply.content"
 								:submit-label="t('components.commentList.reply')"
 								autofocus
 								@submitted="handleReplied"

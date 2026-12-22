@@ -10,7 +10,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
-import type { MyComment, MyCommentListResponse } from "~~/api/reader/comments";
+import type {
+	MyComment,
+	MyCommentListResponse,
+	ParticipatedDiscussionListResponse,
+} from "~~/api/reader/comments";
 
 // Fixtures referenced by the deferred (test-time) page import, so the mock
 // factories below can close over module-level state without a TDZ error. The
@@ -18,8 +22,11 @@ import type { MyComment, MyCommentListResponse } from "~~/api/reader/comments";
 // usePushSubscription.spec.ts) to dodge vi.mock/Vite hoisting.
 const isAuthenticated = ref(false);
 const mockData = ref<MyCommentListResponse | null>(null);
+const mockDiscussionsData = ref<ParticipatedDiscussionListResponse | null>(null);
 const mockDeleteMyComment = vi.fn();
 const mockFetchMyComments = vi.fn();
+const mockFetchMyDiscussions = vi.fn();
+let mockRouteQuery: Record<string, string> = {};
 
 // Faithful copy of useReaderAuth.isStaleSession (this page has no
 // business-level wrong-password 401, so a bare 401 is always a dead session).
@@ -44,6 +51,7 @@ vi.mock("../../composables/useSeo", () => ({
 
 vi.mock("~~/api/reader/comments", () => ({
 	getMyComments: mockFetchMyComments,
+	getMyDiscussions: mockFetchMyDiscussions,
 	deleteMyComment: mockDeleteMyComment,
 }));
 
@@ -51,6 +59,9 @@ vi.mock("~~/api/reader/comments", () => ({
 // only after the page module is dynamically imported (no hoisting TDZ).
 mockFetchMyComments.mockImplementation(() =>
 	Promise.resolve(mockData.value as MyCommentListResponse),
+);
+mockFetchMyDiscussions.mockImplementation(() =>
+	Promise.resolve(mockDiscussionsData.value as ParticipatedDiscussionListResponse),
 );
 
 const stubs = {
@@ -72,6 +83,7 @@ async function importPage() {
 
 async function mountPage() {
 	MyComments = MyComments ?? (await importPage());
+	vi.stubGlobal("useRoute", () => ({ query: mockRouteQuery }));
 	const wrapper = mount(MyComments, {
 		global: { stubs },
 	});
@@ -101,9 +113,74 @@ afterEach(() => {
 	vi.clearAllMocks();
 	isAuthenticated.value = false;
 	mockData.value = null;
+	mockDiscussionsData.value = null;
+	mockRouteQuery = {};
+	vi.unstubAllGlobals();
 });
 
 describe("My comments page", () => {
+	it("switches to participated discussions and shows subscription management", async () => {
+		isAuthenticated.value = true;
+		mockData.value = { items: [], total: 0 };
+		mockDiscussionsData.value = {
+			items: [
+				{
+					post: { id: 3, title: "Joined Post", slug: "joined-post" },
+					my_comment_count: 1,
+					approved_comment_count: 2,
+					last_activity_at: "2026-12-20T08:00:00Z",
+					subscribed: true,
+				},
+			],
+			total: 1,
+			page: 1,
+			limit: 20,
+			total_pages: 1,
+		};
+		const wrapper = await mountPage();
+		await wrapper.find('[data-testid="tab-discussions"]').trigger("click");
+		await flushPromises();
+
+		expect(mockFetchMyDiscussions).toHaveBeenCalledWith(1, 20);
+		expect(wrapper.text()).toContain("Joined Post");
+		expect(wrapper.text()).toContain("我评论 1 条");
+		expect(wrapper.text()).toContain("公开评论 2 条");
+		expect(wrapper.find('[data-testid="discussion-subscribed"]').exists()).toBe(true);
+		expect(
+			wrapper.findAll("a").some((a) => a.attributes("href") === "/posts/joined-post#comments"),
+		).toBe(true);
+		expect(wrapper.find('[data-testid="manage-subscriptions"]').attributes("href")).toBe(
+			"/account#followed-discussions",
+		);
+	});
+
+	it("opens participated discussions directly from ?tab=participated", async () => {
+		isAuthenticated.value = true;
+		mockRouteQuery = { tab: "participated" };
+		mockDiscussionsData.value = { items: [], total: 0, page: 1, limit: 20, total_pages: 0 };
+		const wrapper = await mountPage();
+
+		expect(mockFetchMyDiscussions).toHaveBeenCalledWith(1, 20);
+		expect(mockFetchMyComments).not.toHaveBeenCalled();
+		expect(wrapper.text()).toContain("还没有参与过公开讨论");
+	});
+
+	it("surfaces a discussions load failure with a retry", async () => {
+		isAuthenticated.value = true;
+		mockData.value = { items: [], total: 0 };
+		mockFetchMyDiscussions.mockRejectedValueOnce(new Error("network"));
+		const wrapper = await mountPage();
+		await wrapper.find('[data-testid="tab-discussions"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("网络错误，请稍后重试");
+
+		mockDiscussionsData.value = { items: [], total: 0, page: 1, limit: 20, total_pages: 0 };
+		const retry = wrapper.findAll("button").find((b) => b.text().includes("重试"));
+		await retry?.trigger("click");
+		await flushPromises();
+		expect(wrapper.find('[data-testid="discussions-empty"]').exists()).toBe(true);
+	});
+
 	it("renders the page title", async () => {
 		isAuthenticated.value = true;
 		mockData.value = { items: [], total: 0 };

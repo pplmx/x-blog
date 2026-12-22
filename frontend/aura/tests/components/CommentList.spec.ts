@@ -305,6 +305,43 @@ describe("CommentList", () => {
 			expect(wrapper.text()).toContain("2024");
 		});
 
+		it("renders quoted excerpts as escaped text with a parent-comment anchor", async () => {
+			const quoted = {
+				items: [
+					{
+						...mockComments.items[0],
+						quote: "<script>window.__quote_xss=1</script> quoted text",
+					},
+					{
+						...mockComments.items[1],
+						parent_id: 1,
+						quote: "quoted reply context",
+					},
+				],
+				total: 2,
+				total_pages: 1,
+				page: 1,
+				limit: 20,
+			};
+			const { wrapper } = await mountCommentList({ comments: quoted });
+			const quotes = wrapper.findAll('[data-testid="comment-quote"]');
+			expect(quotes.length).toBe(2);
+			expect(quotes[0].text()).toContain("<script>window.__quote_xss=1</script> quoted text");
+			expect((wrapper.element as HTMLElement).querySelector("script")).toBeNull();
+			expect(quotes[1].find('a[href="#comment-1"]').exists()).toBe(true);
+		});
+
+		it("prefills the reply quote preview with the parent comment", async () => {
+			const { wrapper } = await mountCommentList();
+			const replyBtn = wrapper.findAll("button").find((b) => b.text() === "回复");
+			if (!replyBtn) throw new Error("expected a reply button");
+			await replyBtn.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="comment-quote-preview"]').text()).toContain(
+				"This is a great post!",
+			);
+		});
+
 		it("links each timestamp to its own comment so a reply can be shared", async () => {
 			const { wrapper } = await mountCommentList();
 			const link = wrapper.find('li[id="comment-1"] a[href="#comment-1"]');

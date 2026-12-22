@@ -38,7 +38,11 @@
 			"previewError": "Couldn't render a preview.",
 			"contentRequired": "Write something before submitting.",
 			"identityRequired": "Add your nickname and email before submitting.",
-			"tablistAria": "Comment markdown preview"
+			"tablistAria": "Comment markdown preview",
+			"quoteLabel": "Quoted",
+			"removeQuote": "Remove quote",
+			"quoteSelection": "Quote selected text",
+			"quoteEmpty": "Select some text in the article first to quote it."
 		},
 		"commentList": {
 			"loadError": "Couldn't load comments. Please try again.",
@@ -83,6 +87,8 @@
 			"editSuccess": "Comment edited.",
 			"editPendingReview": "Edited — awaiting review.",
 			"readerNoName": "Reader",
+			"quoted": "Quoted excerpt",
+			"viewOriginal": "View original comment",
 			"guestFollow": {
 				"label": "Follow this discussion by email",
 				"placeholder": "your@email.com",

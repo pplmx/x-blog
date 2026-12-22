@@ -1825,41 +1825,43 @@ function shortEndpoint(endpoint: string): string {
 			</section>
 
 			<!-- Followed discussions -->
-			<AccountFollowSection
-				:title="t('account.threads.title')"
-				:note="t('account.threads.note')"
-				:loaded="threadsLoaded"
-				:load-failed="threadsLoadFailed"
-				:error="threadsError"
-				:error-text="t('account.threads.failed')"
-				:empty="threads.length === 0"
-				:empty-text="t('account.threads.empty')"
-				@retry="loadThreads"
-			>
-				<li
-					v-for="thread in threads"
-					:key="thread.id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
+			<div id="followed-discussions" class="scroll-mt-24">
+				<AccountFollowSection
+					:title="t('account.threads.title')"
+					:note="t('account.threads.note')"
+					:loaded="threadsLoaded"
+					:load-failed="threadsLoadFailed"
+					:error="threadsError"
+					:error-text="t('account.threads.failed')"
+					:empty="threads.length === 0"
+					:empty-text="t('account.threads.empty')"
+					@retry="loadThreads"
 				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<NuxtLink
-							:to="`/posts/${thread.slug}`"
-							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-						>
-							{{ thread.title }}
-						</NuxtLink>
-						<button
-							type="button"
-							:disabled="unsubscribingIds.has(thread.id)"
-							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-							@click="unfollowThread(thread)"
-						>
-							<Icon icon="lucide:bell-off" class="w-3.5 h-3.5" />
-							{{ t("account.threads.unfollow") }}
-						</button>
-					</div>
-				</li>
-			</AccountFollowSection>
+					<li
+						v-for="thread in threads"
+						:key="thread.id"
+						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
+					>
+						<div class="flex items-center justify-between gap-3 text-sm">
+							<NuxtLink
+								:to="`/posts/${thread.slug}`"
+								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+							>
+								{{ thread.title }}
+							</NuxtLink>
+							<button
+								type="button"
+								:disabled="unsubscribingIds.has(thread.id)"
+								class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+								@click="unfollowThread(thread)"
+							>
+								<Icon icon="lucide:bell-off" class="w-3.5 h-3.5" />
+								{{ t("account.threads.unfollow") }}
+							</button>
+						</div>
+					</li>
+				</AccountFollowSection>
+			</div>
 
 			<!-- Followed series for new-part push -->
 			<AccountFollowSection

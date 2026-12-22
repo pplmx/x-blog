@@ -12,6 +12,10 @@ export type MyComment = Schema<"ReaderCommentItem">;
 
 export type MyCommentListResponse = Schema<"ReaderCommentListResponse">;
 
+export type ParticipatedDiscussion = Schema<"ParticipatedDiscussionItem">;
+
+export type ParticipatedDiscussionListResponse = Schema<"ParticipatedDiscussionListResponse">;
+
 /** Valid status filters for a reader's own comment history. */
 export type MyCommentStatusFilter = "all" | MyCommentStatus;
 
@@ -31,6 +35,17 @@ export function getMyComments(
 ): Promise<MyCommentListResponse> {
 	return command<MyCommentListResponse>("/api/reader/me/comments", {
 		query: { status, page, limit, q: q?.trim() || undefined },
+		headers: readerAuthHeaders(),
+	});
+}
+
+/** Publicly-visible threads the reader has participated in (401 when no token). */
+export function getMyDiscussions(
+	page = 1,
+	limit = 20,
+): Promise<ParticipatedDiscussionListResponse> {
+	return command<ParticipatedDiscussionListResponse>("/api/reader/me/discussions", {
+		query: { page, limit },
 		headers: readerAuthHeaders(),
 	});
 }

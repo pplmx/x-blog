@@ -4293,6 +4293,26 @@ export interface paths {
         patch: operations["edit_my_comment_api_reader_me_comments__comment_id__patch"];
         trace?: never;
     };
+    "/api/reader/me/discussions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Discussions
+         * @description Threads this reader participated in (publicly-visible posts only).
+         */
+        get: operations["list_my_discussions_api_reader_me_discussions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/me/email/confirm": {
         parameters: {
             query?: never;
@@ -7925,6 +7945,8 @@ export interface components {
             parent_id?: number | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
         };
         /** CommentActivityDay */
@@ -8016,6 +8038,8 @@ export interface components {
             nickname: string;
             /** Parent Id */
             parent_id?: number | null;
+            /** Quote */
+            quote?: string | null;
             /**
              * Reply Notify Email
              * @default false
@@ -8127,6 +8151,8 @@ export interface components {
             parent_id?: number | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
         };
         /**
@@ -8184,6 +8210,8 @@ export interface components {
             post?: components["schemas"]["CommentPostBrief"] | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
             /** Snippet */
             snippet?: string | null;
@@ -8522,6 +8550,8 @@ export interface components {
             post?: components["schemas"]["CommentPostBrief"] | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
         };
         /** DiscussionFeedPagination */
@@ -9473,6 +9503,46 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
+        /**
+         * ParticipatedDiscussionItem
+         * @description A publicly-visible thread the reader has participated in.
+         */
+        ParticipatedDiscussionItem: {
+            /** Approved Comment Count */
+            approved_comment_count: number;
+            /** Last Activity At */
+            last_activity_at?: string | null;
+            /** My Comment Count */
+            my_comment_count: number;
+            post: components["schemas"]["CommentPostBrief"];
+            /**
+             * Subscribed
+             * @default false
+             */
+            subscribed: boolean;
+        };
+        /** ParticipatedDiscussionListResponse */
+        ParticipatedDiscussionListResponse: {
+            /** Items */
+            items: components["schemas"]["ParticipatedDiscussionItem"][];
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Total */
+            total: number;
+            /**
+             * Total Pages
+             * @default 1
+             */
+            total_pages: number;
+        };
         /** PasskeyChallengeResponse */
         PasskeyChallengeResponse: {
             /** Challenge Id */
@@ -10283,6 +10353,8 @@ export interface components {
             post?: components["schemas"]["CommentPostBrief"] | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
         };
         /**
@@ -10677,6 +10749,8 @@ export interface components {
             post?: components["schemas"]["CommentPostBrief"] | null;
             /** Post Id */
             post_id: number;
+            /** Quote */
+            quote?: string | null;
             reader?: components["schemas"]["CommentReaderProfile"] | null;
             /**
              * Status
@@ -19913,6 +19987,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_discussions_api_reader_me_discussions_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipatedDiscussionListResponse"];
                 };
             };
             /** @description Validation Error */
