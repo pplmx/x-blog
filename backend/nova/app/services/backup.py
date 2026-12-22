@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
 import json
 from dataclasses import dataclass
@@ -20,6 +18,7 @@ from app import models, schemas
 from app.content.comment_blocklist import normalize_block_rule_value
 from app.content.search_index import replace_post_search_bigrams
 from app.core.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
+from app.core.encoding import b64url_decode, b64url_encode
 from app.infra.cache import clear_counter_caches
 from app.media.media_metadata import (
     MAX_ALT_TEXT_LENGTH,
@@ -616,10 +615,10 @@ def _b64url_bytes(value: object, field: str, *, byte_length: int) -> tuple[bytes
     ):
         raise ValueError(f"{field} must be an unpadded base64url string")
     try:
-        raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
-    except (binascii.Error, ValueError) as exc:
+        raw = b64url_decode(value)
+    except ValueError as exc:
         raise ValueError(f"{field} must be an unpadded base64url string") from exc
-    if len(raw) != byte_length or base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii") != value:
+    if len(raw) != byte_length or b64url_encode(raw) != value:
         raise ValueError(f"{field} must encode exactly {byte_length} bytes")
     return raw, value
 
