@@ -19,6 +19,7 @@ const ROUTES = [
 	"/series",
 	"/authors",
 	"/comments",
+	"/podcast",
 	"/start",
 	"/newsletter/archive",
 	"/about",

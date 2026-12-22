@@ -288,6 +288,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **主订阅源音频附件**：主 RSS/JSON/Atom Feed 在有音频的文章条目中同步输出 `enclosure`、JSON Feed `attachments`（含大小、MIME 与时长）和 Atom `link rel=enclosure`，普通文章输出保持不变。
 - **Podcast JSON Feed**：新增 `/rss/podcast.json`（仅音频文章、JSON Feed attachments、ETag/304 与 feeds 缓存）、Nuxt 代理、播客页与全站 head 自动发现，补齐播客订阅格式一致性。
 - **保存搜索 OPML 导出**：已保存搜索栏新增 OPML 2.0 下载按钮，把全部已保存搜索的绝对 RSS 地址导出为可导入阅读器的订阅文件（XML 转义与筛选查询串共用现有 Feed URL 构建逻辑）。
+- **播客页浏览器回归**：`/podcast` 纳入 320/390px 移动端无横向溢出、公共页 axe 明暗主题扫描，并新增带音频节目的 Playwright 播放器/文字稿/订阅入口测试与音频文章明暗主题 axe 回归。
 
 ## 明确暂不做
 

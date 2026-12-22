@@ -21,6 +21,7 @@ const ROUTES = [
 	"/search",
 	"/tags",
 	"/categories",
+	"/podcast",
 	"/admin/login",
 	"/admin",
 	"/admin/posts",

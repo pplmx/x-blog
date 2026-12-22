@@ -9,7 +9,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { freshEmail, loginReaderViaUi, registerReader } from "./helpers";
+import { adminHeaders, freshEmail, loginReaderViaUi, registerReader } from "./helpers";
 
 type Theme = "light" | "dark";
 type PageSpec = { name: string; path: string };
@@ -25,6 +25,7 @@ const PUBLIC_PAGES: readonly PageSpec[] = [
 	{ name: "about", path: "/about" },
 	{ name: "guest bookmarks", path: "/bookmarks" },
 	{ name: "my comments", path: "/comments" },
+	{ name: "podcast", path: "/podcast" },
 	{ name: "account settings", path: "/account" },
 	{ name: "admin login", path: "/admin/login" },
 ];
@@ -153,6 +154,32 @@ test("notification inbox has no serious/critical axe violations", async ({ page,
 	for (const theme of ["light", "dark"] as const) {
 		await scan(page, { name: "notification inbox", path: "/notifications" }, theme);
 	}
+});
+
+test("podcast episode page and audio article have no serious/critical axe violations", async ({
+	page,
+	request,
+}) => {
+	const headers = await adminHeaders(request);
+	const slug = `a11y-podcast-${Date.now()}`;
+	const created = await request.post("/api/posts", {
+		headers,
+		data: {
+			title: "A11y Podcast Episode",
+			slug,
+			content: "# Episode notes",
+			excerpt: "Listen to this episode.",
+			published: true,
+			audio_url: "/static/audio/2026/12/a11y-episode.mp3",
+			audio_transcript: "Spoken transcript for accessibility.",
+			audio_duration_seconds: 65,
+		},
+	});
+	expect(created.status()).toBe(201);
+	await scan(page, { name: "podcast episode", path: "/podcast" }, "light");
+	await scan(page, { name: "podcast episode", path: "/podcast" }, "dark");
+	await scan(page, { name: "audio article", path: `/posts/${slug}` }, "light");
+	await scan(page, { name: "audio article", path: `/posts/${slug}` }, "dark");
 });
 
 test("monthly reading review has no serious/critical axe violations", async ({ page, request }) => {
