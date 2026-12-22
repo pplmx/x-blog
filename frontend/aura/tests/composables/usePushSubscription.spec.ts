@@ -9,6 +9,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { base64urlToBytes } from "~~/utils/base64url";
+
 // A structurally valid base64url VAPID public key: 87 chars (65-byte
 // uncompressed EC point, first byte 0x04) decode cleanly with one "=" pad.
 const PUBLIC_KEY = `B${"A".repeat(86)}`;
@@ -342,10 +344,9 @@ describe("usePushSubscription", () => {
 		expect(calls).toHaveLength(0);
 	});
 
-	it("urlBase64ToUint8Array decodes a base64url string to the right bytes", async () => {
-		const { urlBase64ToUint8Array } = await import("~/composables/usePushSubscription");
-		// "ARs..." decodes to 0x01, bytes 0x1B, 0xAD
-		const bytes = urlBase64ToUint8Array("ARut");
+	it("base64urlToBytes decodes a base64url string to the right bytes", () => {
+		// "ARut" decodes to 0x01, 0x1B, 0xAD
+		const bytes = base64urlToBytes("ARut");
 		expect([...bytes]).toEqual([0x01, 0x1b, 0xad]);
 	});
 

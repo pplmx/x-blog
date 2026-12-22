@@ -1,6 +1,7 @@
 /** Reader Web Push opt-in: fetch VAPID key, register `/sw.js`, persist subscription, expose SSR-safe status. */
 
 import { ref } from "vue";
+import { base64urlToBytes, bytesToBase64url } from "~~/utils/base64url";
 import { readStoredValue } from "~~/utils/safeStorage";
 
 export type PushStatus =
@@ -23,19 +24,6 @@ interface NewPostPrefs {
 
 const newPostPrefs = ref<NewPostPrefs>({ want: false, categoryId: null });
 
-/** Decode the base64url VAPID public key into the bytes pushManager expects. */
-export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-	const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-	const normalized = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
-	const raw = window.atob(normalized);
-	// new Uint8Array(new ArrayBuffer(n)) — TS 6 generic-typed arrays: a bare
-	// `new Uint8Array(n)` is Uint8Array<ArrayBufferLike>, which PushManager's
-	// applicationServerKey (BufferSource = ArrayBufferView<ArrayBuffer>) rejects.
-	const bytes = new Uint8Array(new ArrayBuffer(raw.length));
-	for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-	return bytes;
-}
-
 export function isSupported(): boolean {
 	return (
 		typeof window !== "undefined" &&
@@ -49,16 +37,6 @@ export function apiBase(): string {
 	return useRuntimeConfig().public.apiUrl || "";
 }
 
-/** Encode raw subscription key bytes as unpadded base64url. */
-export function bufferToBase64Url(buffer: ArrayBuffer | null): string {
-	const bytes = new Uint8Array(buffer ?? new ArrayBuffer(0));
-	let binary = "";
-	bytes.forEach((byte) => {
-		binary += String.fromCharCode(byte);
-	});
-	return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 export interface PushSubscriptionBody {
 	endpoint: string;
 	keys: { p256dh: string; auth: string };
@@ -69,8 +47,8 @@ export function serializePushSubscription(sub: PushSubscription): PushSubscripti
 	return {
 		endpoint: sub.endpoint,
 		keys: {
-			p256dh: bufferToBase64Url(sub.getKey("p256dh")),
-			auth: bufferToBase64Url(sub.getKey("auth")),
+			p256dh: bytesToBase64url(sub.getKey("p256dh")),
+			auth: bytesToBase64url(sub.getKey("auth")),
 		},
 	};
 }
@@ -97,7 +75,7 @@ export async function ensurePushSubscription(publicKey: string): Promise<PushSub
 	if (!sub) {
 		sub = await registration.pushManager.subscribe({
 			userVisibleOnly: true,
-			applicationServerKey: urlBase64ToUint8Array(publicKey),
+			applicationServerKey: base64urlToBytes(publicKey),
 		});
 	}
 	return sub;

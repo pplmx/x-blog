@@ -19,10 +19,8 @@ vi.mock("~~/api/admin/passkeys", () => ({
 }));
 
 import {
-	base64urlToBytes,
 	buildCreationOptions,
 	buildRequestOptions,
-	bytesToBase64url,
 	getPasskeyAssertion,
 	isConditionalPasskeySupported,
 	isPasskeyCancellation,
@@ -32,6 +30,7 @@ import {
 	serializeAssertionCredential,
 	serializeAttestationCredential,
 } from "~~/composables/usePasskeys";
+import { base64urlToBytes, bytesToBase64url } from "~~/utils/base64url";
 
 function bytes(...values: number[]): ArrayBuffer {
 	return new Uint8Array(values).buffer;
@@ -64,6 +63,7 @@ describe("passkey helpers", () => {
 		const encoded = bytesToBase64url(bytes(0, 251, 255, 254, 1));
 		expect(encoded).toBe("APv__gE");
 		expect(encoded).not.toContain("=");
+		expect(bytesToBase64url(new Uint8Array([0, 251, 255, 254, 1]))).toBe("APv__gE");
 		expect([...base64urlToBytes(encoded)]).toEqual([0, 251, 255, 254, 1]);
 		expect([...base64urlToBytes("-_8")]).toEqual([251, 255]);
 	});

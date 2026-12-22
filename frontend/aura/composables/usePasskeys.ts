@@ -6,6 +6,7 @@ import {
 	verifyAdminPasskeyLogin,
 	verifyAdminPasskeyRegistration,
 } from "~~/api/admin/passkeys";
+import { base64urlToBytes, bytesToBase64url } from "~~/utils/base64url";
 
 interface RawDescriptor {
 	id: string;
@@ -32,30 +33,6 @@ interface RawRequestOptions {
 	allowCredentials?: RawDescriptor[];
 	userVerification?: UserVerificationRequirement;
 	extensions?: AuthenticationExtensionsClientInputs;
-}
-
-export function bytesToBase64url(value: ArrayBuffer | ArrayBufferView): string {
-	const bytes =
-		value instanceof ArrayBuffer
-			? new Uint8Array(value)
-			: new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-	let binary = "";
-	const chunkSize = 0x8000;
-	for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-		binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-	}
-	return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-export function base64urlToBytes(value: string): Uint8Array<ArrayBuffer> {
-	const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-	const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-	const binary = atob(padded);
-	const bytes = new Uint8Array(new ArrayBuffer(binary.length));
-	for (let index = 0; index < binary.length; index += 1) {
-		bytes[index] = binary.charCodeAt(index);
-	}
-	return bytes;
 }
 
 export function buildCreationOptions(
