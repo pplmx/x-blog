@@ -26,7 +26,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
@@ -35,7 +34,13 @@ from app.core.database import get_db
 from app.infra.cache import clear_upload_refs_cache
 from app.infra.limiter import RATE_LIMIT_EXPORT, limiter
 from app.media import media_paths
-from app.schemas import BackupRestoreCounts, BackupRestorePreviewResponse, MediaArchiveRestoreResponse
+from app.schemas import (
+    BackupRestoreCounts,
+    BackupRestorePreviewResponse,
+    BackupRestoreRequest,
+    BackupSnapshot,
+    MediaArchiveRestoreResponse,
+)
 from app.services import audit as audit_service
 from app.services import backup as backup_service
 from app.services import media_archive
@@ -65,29 +70,7 @@ MAX_RESTORE_LEDGER_ENTRIES = 20_000
 MEDIA_ARCHIVE_BODY_LIMIT = media_archive.MAX_MEDIA_ARCHIVE_BYTES + 1024 * 1024
 
 
-class BackupRestoreRequest(BaseModel):
-    """The ``x-blog-backup`` v2 snapshot (extra keys tolerated)."""
-
-    format: str
-    version: int
-    exported_at: str | None = None
-    categories: list[dict] = Field(default_factory=list)
-    tags: list[dict] = Field(default_factory=list)
-    series: list[dict] = Field(default_factory=list)
-    pages: list[dict] = Field(default_factory=list)
-    slug_redirects: list[dict] = Field(default_factory=list)
-    site_settings: list[dict] = Field(default_factory=list)
-    media_metadata: list[dict] = Field(default_factory=list)
-    comment_block_rules: list[dict] = Field(default_factory=list)
-    post_templates: list[dict] = Field(default_factory=list)
-    webmentions: list[dict] = Field(default_factory=list)
-    webmention_outbox: list[dict] = Field(default_factory=list)
-    post_manifests: list[dict] = Field(default_factory=list)
-    publication_ledger: list[dict] = Field(default_factory=list)
-    posts: list[dict] = Field(default_factory=list)
-
-
-@router.get("")
+@router.get("", response_model=BackupSnapshot)
 @limiter.limit(f"{RATE_LIMIT_EXPORT}/minute")
 async def get_backup(
     request: Request,  # noqa: ARG001

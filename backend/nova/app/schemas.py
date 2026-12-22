@@ -980,6 +980,32 @@ class BackupRestorePreviewResponse(BackupRestoreCounts):
     warnings: list[str]
 
 
+class BackupSnapshot(BaseModel):
+    """The portable ``x-blog-backup`` v2 JSON snapshot payload."""
+
+    format: str
+    version: int
+    exported_at: str | None = None
+    categories: list[dict] = Field(default_factory=list)
+    tags: list[dict] = Field(default_factory=list)
+    series: list[dict] = Field(default_factory=list)
+    pages: list[dict] = Field(default_factory=list)
+    slug_redirects: list[dict] = Field(default_factory=list)
+    site_settings: list[dict] = Field(default_factory=list)
+    media_metadata: list[dict] = Field(default_factory=list)
+    comment_block_rules: list[dict] = Field(default_factory=list)
+    post_templates: list[dict] = Field(default_factory=list)
+    webmentions: list[dict] = Field(default_factory=list)
+    webmention_outbox: list[dict] = Field(default_factory=list)
+    post_manifests: list[dict] = Field(default_factory=list)
+    publication_ledger: list[dict] = Field(default_factory=list)
+    posts: list[dict] = Field(default_factory=list)
+
+
+class BackupRestoreRequest(BackupSnapshot):
+    """The ``x-blog-backup`` v2 snapshot (extra keys tolerated)."""
+
+
 class AuthorBrief(BaseModel):
     """A post's author as shown publicly.
 

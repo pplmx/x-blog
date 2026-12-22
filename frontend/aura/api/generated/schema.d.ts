@@ -7396,6 +7396,74 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * BackupSnapshot
+         * @description The portable ``x-blog-backup`` v2 JSON snapshot payload.
+         */
+        BackupSnapshot: {
+            /** Categories */
+            categories?: {
+                [key: string]: unknown;
+            }[];
+            /** Comment Block Rules */
+            comment_block_rules?: {
+                [key: string]: unknown;
+            }[];
+            /** Exported At */
+            exported_at?: string | null;
+            /** Format */
+            format: string;
+            /** Media Metadata */
+            media_metadata?: {
+                [key: string]: unknown;
+            }[];
+            /** Pages */
+            pages?: {
+                [key: string]: unknown;
+            }[];
+            /** Post Manifests */
+            post_manifests?: {
+                [key: string]: unknown;
+            }[];
+            /** Post Templates */
+            post_templates?: {
+                [key: string]: unknown;
+            }[];
+            /** Posts */
+            posts?: {
+                [key: string]: unknown;
+            }[];
+            /** Publication Ledger */
+            publication_ledger?: {
+                [key: string]: unknown;
+            }[];
+            /** Series */
+            series?: {
+                [key: string]: unknown;
+            }[];
+            /** Site Settings */
+            site_settings?: {
+                [key: string]: unknown;
+            }[];
+            /** Slug Redirects */
+            slug_redirects?: {
+                [key: string]: unknown;
+            }[];
+            /** Tags */
+            tags?: {
+                [key: string]: unknown;
+            }[];
+            /** Version */
+            version: number;
+            /** Webmention Outbox */
+            webmention_outbox?: {
+                [key: string]: unknown;
+            }[];
+            /** Webmentions */
+            webmentions?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** BatchApproveRequest */
         BatchApproveRequest: {
             /**
@@ -12294,7 +12362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["BackupSnapshot"];
                 };
             };
         };

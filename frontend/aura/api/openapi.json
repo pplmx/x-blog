@@ -2571,6 +2571,148 @@
         "title": "BackupRestoreRequest",
         "type": "object"
       },
+      "BackupSnapshot": {
+        "description": "The portable ``x-blog-backup`` v2 JSON snapshot payload.",
+        "properties": {
+          "categories": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "comment_block_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comment Block Rules",
+            "type": "array"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "media_metadata": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Media Metadata",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "post_manifests": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Post Manifests",
+            "type": "array"
+          },
+          "post_templates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Post Templates",
+            "type": "array"
+          },
+          "posts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Posts",
+            "type": "array"
+          },
+          "publication_ledger": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Publication Ledger",
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "site_settings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Site Settings",
+            "type": "array"
+          },
+          "slug_redirects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Slug Redirects",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "webmention_outbox": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Webmention Outbox",
+            "type": "array"
+          },
+          "webmentions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Webmentions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "version"
+        ],
+        "title": "BackupSnapshot",
+        "type": "object"
+      },
       "BatchApproveRequest": {
         "properties": {
           "approved": {
@@ -14012,7 +14154,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSnapshot"
+                }
               }
             },
             "description": "Successful Response"

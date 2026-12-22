@@ -3,7 +3,7 @@ import type { Schema } from "../generated";
 import { command } from "../transport";
 
 /** The portable `x-blog-backup` v2 snapshot (v1 restore is supported). */
-export type AdminBackupSnapshot = Schema<"BackupRestoreRequest">;
+export type AdminBackupSnapshot = Schema<"BackupSnapshot">;
 
 /** Per-entity created/updated/skipped counts returned by restore. */
 export type AdminBackupRestoreCounts = Schema<"BackupRestoreCounts">;
@@ -15,8 +15,8 @@ export type AdminBackupRestorePreview = Schema<"BackupRestorePreviewResponse">;
 export type AdminMediaArchiveRestoreCounts = Schema<"MediaArchiveRestoreResponse">;
 
 /** Download the whole blog as a portable JSON snapshot (superuser only). */
-export function getAdminBackup(): Promise<Record<string, unknown>> {
-	return command<Record<string, unknown>>("/api/admin/backup", {
+export function getAdminBackup(): Promise<AdminBackupSnapshot> {
+	return command<AdminBackupSnapshot>("/api/admin/backup", {
 		headers: adminAuthHeaders(),
 	});
 }
