@@ -1,5 +1,6 @@
 import { type MaybeRefOrGetter, toValue } from "vue";
 
+import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
 import { command, query } from "../transport";
 
@@ -18,6 +19,8 @@ import { command, query } from "../transport";
 export type NewsletterSubscribeResult = Schema<"NewsletterSubscribeResponse">;
 
 export type NewsletterDigestResult = Schema<"NewsletterDigestResponse">;
+
+export type NewsletterDigestLanguageResult = Schema<"NewsletterDigestLanguageResponse">;
 
 export type NewsletterConfirmResult = Schema<"NewsletterConfirmResponse">;
 
@@ -51,10 +54,17 @@ export function useNewsletterArchive(
 export function subscribeNewsletter(
 	email: string,
 	digestWeekly = false,
+	digestLanguage?: ContentLanguage | null,
 ): Promise<NewsletterSubscribeResult> {
+	const body: {
+		email: string;
+		digest_weekly: boolean;
+		digest_language?: ContentLanguage | null;
+	} = { email, digest_weekly: digestWeekly };
+	if (digestLanguage !== undefined) body.digest_language = digestLanguage;
 	return command<NewsletterSubscribeResult>("/api/newsletter/subscribe", {
 		method: "POST",
-		body: { email, digest_weekly: digestWeekly },
+		body,
 	});
 }
 
@@ -69,6 +79,18 @@ export function setNewsletterDigest(
 	return command<NewsletterDigestResult>("/api/newsletter/digest", {
 		method: "POST",
 		body: { token, enabled },
+	});
+}
+
+/** POST /api/newsletter/digest-language — set/clear the token's digest
+ *  content-language filter (null = all languages). */
+export function setNewsletterDigestLanguage(
+	token: string,
+	language: ContentLanguage | null,
+): Promise<NewsletterDigestLanguageResult> {
+	return command<NewsletterDigestLanguageResult>("/api/newsletter/digest-language", {
+		method: "POST",
+		body: { token, language },
 	});
 }
 

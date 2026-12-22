@@ -2928,6 +2928,8 @@ class NotificationPrefs(BaseModel):
     # Recurring digest opt-in: one aggregated weekly email,
     # independent of the per-event toggles above.
     email_weekly_digest: bool
+    # Optional content-language filter for the weekly digest (None = all).
+    digest_language: Literal["zh", "en"] | None = None
 
 
 class NotificationPrefUpdate(BaseModel):
@@ -2935,6 +2937,42 @@ class NotificationPrefUpdate(BaseModel):
 
     kind: str
     enabled: bool
+
+
+def _notification_prefs_payload(prefs: models.ReaderNotificationPref) -> NotificationPrefs:
+    digest_language: Literal["zh", "en"] | None = None
+    if prefs.digest_language in ("zh", "en"):
+        digest_language = prefs.digest_language
+    return NotificationPrefs(
+        new_post=prefs.new_post,
+        reply=prefs.reply,
+        thread_comment=prefs.thread_comment,
+        mention=prefs.mention,
+        reader_comment=prefs.reader_comment,
+        email_new_post=prefs.email_new_post,
+        email_reply=prefs.email_reply,
+        email_thread_comment=prefs.email_thread_comment,
+        email_mention=prefs.email_mention,
+        email_weekly_digest=prefs.email_weekly_digest,
+        digest_language=digest_language,
+    )
+
+
+class NotificationDigestLanguageUpdate(BaseModel):
+    language: Literal["zh", "en"] | None = None
+
+
+@router.put("/me/notification-preferences/digest-language", response_model=NotificationPrefs)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def set_my_notification_digest_language(
+    request: Request,  # noqa: ARG001
+    payload: NotificationDigestLanguageUpdate,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set or clear the reader's weekly-digest content-language filter."""
+    prefs = await reader_service.set_reader_digest_language(db, current_reader.id, payload.language)
+    return _notification_prefs_payload(prefs)
 
 
 @router.get("/me/notification-preferences", response_model=NotificationPrefs)
@@ -2949,18 +2987,7 @@ async def get_my_notification_prefs(
     is always the full object.
     """
     prefs = await reader_service.get_reader_notification_prefs(db, current_reader.id)
-    return NotificationPrefs(
-        new_post=prefs.new_post,
-        reply=prefs.reply,
-        thread_comment=prefs.thread_comment,
-        mention=prefs.mention,
-        reader_comment=prefs.reader_comment,
-        email_new_post=prefs.email_new_post,
-        email_reply=prefs.email_reply,
-        email_thread_comment=prefs.email_thread_comment,
-        email_mention=prefs.email_mention,
-        email_weekly_digest=prefs.email_weekly_digest,
-    )
+    return _notification_prefs_payload(prefs)
 
 
 @router.patch("/me/notification-preferences", response_model=NotificationPrefs)
@@ -2980,18 +3007,7 @@ async def set_my_notification_pref(
     prefs = await reader_service.set_reader_notification_kind(db, current_reader.id, payload.kind, payload.enabled)
     if prefs is None:
         raise HTTPException(status_code=422, detail=f"Unknown notification kind: {payload.kind}")
-    return NotificationPrefs(
-        new_post=prefs.new_post,
-        reply=prefs.reply,
-        thread_comment=prefs.thread_comment,
-        mention=prefs.mention,
-        reader_comment=prefs.reader_comment,
-        email_new_post=prefs.email_new_post,
-        email_reply=prefs.email_reply,
-        email_thread_comment=prefs.email_thread_comment,
-        email_mention=prefs.email_mention,
-        email_weekly_digest=prefs.email_weekly_digest,
-    )
+    return _notification_prefs_payload(prefs)
 
 
 class ReaderLocaleUpdate(BaseModel):

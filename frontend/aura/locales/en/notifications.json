@@ -25,6 +25,13 @@
 			"subtitle": "Choose which activity types notify you (off silences that type).",
 			"loading": "Loading preferences…",
 			"saving": "Saving…",
+			"digestLanguage": {
+				"label": "Weekly digest language",
+				"desc": "Include only public posts in the selected language in the weekly digest; All languages disables filtering.",
+				"all": "All languages",
+				"zh": "中文",
+				"en": "English"
+			},
 			"kind": {
 				"new_post": {
 					"label": "New posts",

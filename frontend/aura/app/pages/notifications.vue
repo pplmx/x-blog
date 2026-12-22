@@ -17,6 +17,8 @@ import {
 	markReaderNotificationRead,
 	type ReaderNotification,
 	type ReaderNotificationPrefs,
+	type ReaderNotificationToggleKey,
+	updateReaderDigestLanguage,
 	updateReaderNotificationPref,
 } from "~~/api/reader/notifications";
 import { formatDateTime } from "~~/composables/apiDate";
@@ -78,7 +80,9 @@ const prefsError = ref(false);
 // Pref rows render only after prefs resolves; gate them behind a small loading
 // hint so the card isn't a blank box while it loads (deep-dive finding).
 const prefsLoading = ref(false);
-const prefsSaving = ref<keyof ReaderNotificationPrefs | null>(null);
+const prefsSaving = ref<ReaderNotificationToggleKey | null>(null);
+const digestLanguageSaving = ref(false);
+const digestLanguageError = ref(false);
 
 // Guests and stale sessions land on /login with the return path back to this
 // page (the shared reader auth gate owns the redirect); signing out clears the
@@ -175,7 +179,7 @@ async function loadPrefs() {
 	}
 }
 
-async function savePref(kind: keyof ReaderNotificationPrefs, enabled: boolean) {
+async function savePref(kind: ReaderNotificationToggleKey, enabled: boolean) {
 	prefsSaving.value = kind;
 	try {
 		prefs.value = await updateReaderNotificationPref(kind, enabled);
@@ -190,13 +194,32 @@ async function savePref(kind: keyof ReaderNotificationPrefs, enabled: boolean) {
 	}
 }
 
-function togglePref(kind: keyof ReaderNotificationPrefs) {
-	if (!prefs.value || prefsSaving.value !== null) return;
+function togglePref(kind: ReaderNotificationToggleKey) {
+	if (!prefs.value || prefsSaving.value !== null || digestLanguageSaving.value) return;
 	prefs.value[kind] = !prefs.value[kind];
 	void savePref(kind, prefs.value[kind]);
 }
 
-type PrefKind = keyof ReaderNotificationPrefs;
+async function saveDigestLanguage(event: Event) {
+	const raw = (event.target as HTMLSelectElement | null)?.value ?? "all";
+	const language = raw === "all" ? null : (raw as "zh" | "en");
+	if (!prefs.value || prefsSaving.value !== null || digestLanguageSaving.value) return;
+	const previous = prefs.value.digest_language ?? null;
+	prefs.value.digest_language = language;
+	digestLanguageSaving.value = true;
+	digestLanguageError.value = false;
+	try {
+		prefs.value = await updateReaderDigestLanguage(language);
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
+		if (prefs.value) prefs.value.digest_language = previous;
+		digestLanguageError.value = true;
+	} finally {
+		digestLanguageSaving.value = false;
+	}
+}
+
+type PrefKind = ReaderNotificationToggleKey;
 
 const prefRows = computed(() => {
 	if (!prefs.value) return [];
@@ -532,7 +555,7 @@ function kindIcon(kind: string): string {
 							role="switch"
 							:aria-checked="row.on ? 'true' : 'false'"
 							:aria-label="row.label"
-							:disabled="prefsSaving !== null"
+							:disabled="prefsSaving !== null || digestLanguageSaving"
 							class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60"
 							:class="row.on ? 'bg-amber-500' : 'bg-gray-200 dark:bg-gray-700'"
 							@click="togglePref(row.key)"
@@ -545,6 +568,36 @@ function kindIcon(kind: string): string {
 					</div>
 				</li>
 			</ul>
+			<div v-if="prefs" class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
+				<label class="flex flex-wrap items-center justify-between gap-3 text-sm">
+					<span>
+						<span class="block font-medium text-gray-900 dark:text-gray-100">
+							{{ t("notifications.prefs.digestLanguage.label") }}
+						</span>
+						<span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+							{{ t("notifications.prefs.digestLanguage.desc") }}
+						</span>
+					</span>
+					<select
+						data-testid="notification-digest-language"
+						class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+						:value="prefs.digest_language ?? 'all'"
+						:disabled="prefsSaving !== null || digestLanguageSaving"
+						@change="saveDigestLanguage"
+					>
+						<option value="all">{{ t("notifications.prefs.digestLanguage.all") }}</option>
+						<option value="zh">{{ t("notifications.prefs.digestLanguage.zh") }}</option>
+						<option value="en">{{ t("notifications.prefs.digestLanguage.en") }}</option>
+					</select>
+				</label>
+				<p
+					v-if="digestLanguageError"
+					role="alert"
+					class="mt-2 text-xs text-red-600 dark:text-red-400"
+				>
+					{{ t("common.errors.network") }}
+				</p>
+			</div>
 			<p
 				v-if="prefsError"
 				class="mt-3 flex flex-wrap items-center gap-2 text-xs text-red-600 dark:text-red-400"

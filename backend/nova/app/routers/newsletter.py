@@ -57,6 +57,8 @@ class NewsletterSubscribeBody(BaseModel):
     # per-post mail, stored on the new row. Default stays per-post; a resubscribed
     # existing address keeps whatever cadence it already had (never re-flipped).
     digest_weekly: bool = False
+    # Optional weekly-digest content-language filter (None = all languages).
+    digest_language: ContentLanguage | None = None
 
     @field_validator("email", mode="before")
     @classmethod
@@ -84,10 +86,11 @@ class NewsletterSubscribeResponse(BaseModel):
 
 
 class NewsletterConfirmResponse(BaseModel):
-    """Confirmation result with the address's real cadence."""
+    """Confirmation result with the address's real cadence and language."""
 
     confirmed: bool
     digest_weekly: bool
+    digest_language: ContentLanguage | None = None
 
 
 class NewsletterUnsubscribeResponse(BaseModel):
@@ -100,6 +103,15 @@ class NewsletterDigestResponse(BaseModel):
     """The cadence now stored for the token's address."""
 
     digest_weekly: bool
+
+
+class NewsletterDigestLanguageBody(BaseModel):
+    token: Annotated[NonNulStr, Field(max_length=64)]
+    language: ContentLanguage | None = None
+
+
+class NewsletterDigestLanguageResponse(BaseModel):
+    digest_language: ContentLanguage | None = None
 
 
 class NewsletterArchivePost(BaseModel):
@@ -172,7 +184,12 @@ async def newsletter_subscribe(
     needs a FRESH double-opt-in, never a replay of the cancelled address's old
     confirmation link.
     """
-    await newsletter_service.subscribe(db, body.email, body.digest_weekly)
+    await newsletter_service.subscribe(
+        db,
+        body.email,
+        body.digest_weekly,
+        body.digest_language,
+    )
     return {"subscribed": True, "message": newsletter_service.SUBSCRIBE_MESSAGE}
 
 
@@ -196,7 +213,11 @@ async def newsletter_confirm(
     # state (a digest_weekly opt-in at subscribe time shows as such, not as an
     # unchecked per-post default) — not an oracle: only the token holder sees
     # it.
-    return {"confirmed": True, "digest_weekly": row.digest_weekly}
+    return {
+        "confirmed": True,
+        "digest_weekly": row.digest_weekly,
+        "digest_language": row.digest_language,
+    }
 
 
 @router.post("/unsubscribe", response_model=NewsletterUnsubscribeResponse, status_code=200)
@@ -217,6 +238,21 @@ async def newsletter_unsubscribe(
     except newsletter_service.NewsletterError as exc:
         raise _newsletter_http_error(exc) from exc
     return {"unsubscribed": True}
+
+
+@router.post("/digest-language", response_model=NewsletterDigestLanguageResponse, status_code=200)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def newsletter_digest_language(
+    request: Request,  # noqa: ARG001
+    body: NewsletterDigestLanguageBody,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set one token's weekly-digest content-language preference."""
+    try:
+        await newsletter_service.set_digest_language(db, body.token, body.language)
+    except newsletter_service.NewsletterError as exc:
+        raise _newsletter_http_error(exc) from exc
+    return {"digest_language": body.language}
 
 
 @router.post("/digest", response_model=NewsletterDigestResponse, status_code=200)

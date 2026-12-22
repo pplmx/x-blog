@@ -52,9 +52,11 @@ export function getReaderNotificationPrefs(): Promise<ReaderNotificationPrefs> {
 	});
 }
 
-/** Toggle one notification kind; returns the reader's full updated prefs. */
+/** Toggle one boolean notification kind; returns the reader's full updated prefs. */
+export type ReaderNotificationToggleKey = Exclude<keyof ReaderNotificationPrefs, "digest_language">;
+
 export function updateReaderNotificationPref(
-	kind: keyof ReaderNotificationPrefs,
+	kind: ReaderNotificationToggleKey,
 	enabled: boolean,
 ): Promise<ReaderNotificationPrefs> {
 	return command<ReaderNotificationPrefs>("/api/reader/me/notification-preferences", {
@@ -62,6 +64,20 @@ export function updateReaderNotificationPref(
 		headers: readerAuthHeaders(),
 		body: { kind, enabled },
 	});
+}
+
+/** Set/clear the weekly-digest content-language filter (null = all languages). */
+export function updateReaderDigestLanguage(
+	language: "zh" | "en" | null,
+): Promise<ReaderNotificationPrefs> {
+	return command<ReaderNotificationPrefs>(
+		"/api/reader/me/notification-preferences/digest-language",
+		{
+			method: "PUT",
+			headers: readerAuthHeaders(),
+			body: { language },
+		},
+	);
 }
 
 /** One push subscription bound to the reader account (device-management view;

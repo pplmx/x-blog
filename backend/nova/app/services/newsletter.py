@@ -35,6 +35,7 @@ __all__ = [
     "digest_overview",
     "list_admin_subscribers",
     "set_digest",
+    "set_digest_language",
     "subscribe",
     "unsubscribe",
 ]
@@ -70,6 +71,7 @@ async def subscribe(
     db: AsyncSession,
     email: str,
     digest_weekly: bool = False,
+    digest_language: str | None = None,
 ) -> None:
     """Record the email and send a double opt-in confirmation link.
 
@@ -91,6 +93,7 @@ async def subscribe(
             token=token_urlsafe(32),
             is_confirmed=False,
             digest_weekly=digest_weekly,
+            digest_language=digest_language,
         )
         db.add(row)
         try:
@@ -115,6 +118,7 @@ async def subscribe(
         row.confirmed_at = None
         row.unsubscribed_at = None
         row.digest_weekly = digest_weekly
+        row.digest_language = digest_language
         row.token = token_urlsafe(32)
         await db.commit()
         await db.refresh(row)
@@ -151,6 +155,15 @@ async def unsubscribe(db: AsyncSession, token: str) -> None:
     # confirm link cannot re-activate the address.
     row.unsubscribed_at = utc_now_naive()
     await db.commit()
+
+
+async def set_digest_language(db: AsyncSession, token: str, language: str | None) -> None:
+    row = await newsletter_repo.get_newsletter_subscriber_by_token(db, token)
+    if row is None:
+        raise NewsletterError("Invalid token", status_code=404)
+    if row.digest_language != language:
+        row.digest_language = language
+        await db.commit()
 
 
 async def set_digest(db: AsyncSession, token: str, enabled: bool) -> None:

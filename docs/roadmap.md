@@ -243,6 +243,11 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   `WEEKLY_DIGEST_TIMEZONE`（默认 Asia/Shanghai）的周一到周日分组公开可见文章，只含文章摘要
   信息、不含任何订阅者或投递数据，空周省略并使用统一分页信封；新增 `/newsletter/archive`
   页面（周报列表、语言筛选、空态/失败重试、分页、站内入口链接），不新增数据库表。
+- **周刊内容语言偏好**：`newsletter_subscribers` 与 `reader_notification_prefs` 新增可空
+  `digest_language`（迁移），发送周报时按收件人语言过滤公开文章（无匹配则跳过不发送/不盖章）；
+  访客订阅表单/确认页支持选择摘要语言并由 token 更新（`POST /api/newsletter/digest-language`），
+  读者通知偏好页支持设置/清除 `PUT /api/reader/me/notification-preferences/digest-language`，
+  confirm 响应与读者数据导出同步字段。
 
 ## 明确暂不做
 

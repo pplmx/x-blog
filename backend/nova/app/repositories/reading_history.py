@@ -881,6 +881,7 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
             "email_thread_comment": pref.email_thread_comment,
             "email_mention": pref.email_mention,
             "email_weekly_digest": pref.email_weekly_digest,
+            "digest_language": pref.digest_language,
         }
         if pref is not None
         else None

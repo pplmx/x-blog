@@ -23,6 +23,10 @@
 			"digestWeekly": "Instead, email me one weekly summary, not one per post",
 			"digestSaving": "Saving…",
 			"digestError": "Couldn't switch — please try again.",
+			"digestLanguage": "Digest language",
+			"digestLanguageAll": "All languages",
+			"digestLanguageZh": "中文",
+			"digestLanguageEn": "English",
 			"invalid": "This confirmation link is invalid or has already been used.",
 			"errors": {
 				"network": "Couldn't reach the server right now. Please try clicking the link again."

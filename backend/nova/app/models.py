@@ -1008,6 +1008,9 @@ class ReaderNotificationPref(Base):
     # per-event email_* toggles (a reader may want event mail off but the weekly
     # digest on, or both silently off by default).
     email_weekly_digest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Optional content-language filter for the weekly digest: NULL sends every
+    # public language, "zh"/"en" narrows the digest to that post language.
+    digest_language: Mapped[str | None] = mapped_column(String(2), nullable=True, default=None)
     # Last weekly-digest send for this reader (naive UTC, utc_now_naive in
     # digest) — the idempotency/window marker the job uses so a reader is not
     # re-mailed for a window that already went out.
@@ -1700,6 +1703,8 @@ class NewsletterSubscriber(Base):
     # bounded to the rolling 7 days, and it is stamped ONLY after SMTP accepts
     # that subscriber's message, so a failed send leaves the window open.
     digest_weekly: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Optional content-language filter for the weekly digest (NULL = all).
+    digest_language: Mapped[str | None] = mapped_column(String(2), nullable=True, default=None)
     digest_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime,

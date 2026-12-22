@@ -170,7 +170,11 @@ async def test_confirm_activates_subscriber(client, db_session, smtp_sink):
     assert r.status_code == 200
     # The response reports the real cadence so the confirm page can show it
     # (per-post default here; a subscribe-time digest opt-in shows as such).
-    assert r.json() == {"confirmed": True, "digest_weekly": False}
+    assert r.json() == {
+        "confirmed": True,
+        "digest_weekly": False,
+        "digest_language": None,
+    }
     sub = (
         (
             await db_session.execute(

@@ -2851,6 +2851,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/newsletter/digest-language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Newsletter Digest Language
+         * @description Set one token's weekly-digest content-language preference.
+         */
+        post: operations["newsletter_digest_language_api_newsletter_digest_language_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/newsletter/subscribe": {
         parameters: {
             query?: never;
@@ -4958,6 +4978,26 @@ export interface paths {
          *     updated preferences.
          */
         patch: operations["set_my_notification_pref_api_reader_me_notification_preferences_patch"];
+        trace?: never;
+    };
+    "/api/reader/me/notification-preferences/digest-language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set My Notification Digest Language
+         * @description Set or clear the reader's weekly-digest content-language filter.
+         */
+        put: operations["set_my_notification_digest_language_api_reader_me_notification_preferences_digest_language_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/reader/me/notifications": {
@@ -9436,11 +9476,13 @@ export interface components {
         };
         /**
          * NewsletterConfirmResponse
-         * @description Confirmation result with the address's real cadence.
+         * @description Confirmation result with the address's real cadence and language.
          */
         NewsletterConfirmResponse: {
             /** Confirmed */
             confirmed: boolean;
+            /** Digest Language */
+            digest_language?: ("zh" | "en") | null;
             /** Digest Weekly */
             digest_weekly: boolean;
         };
@@ -9450,6 +9492,18 @@ export interface components {
             enabled: boolean;
             /** Token */
             token: string;
+        };
+        /** NewsletterDigestLanguageBody */
+        NewsletterDigestLanguageBody: {
+            /** Language */
+            language?: ("zh" | "en") | null;
+            /** Token */
+            token: string;
+        };
+        /** NewsletterDigestLanguageResponse */
+        NewsletterDigestLanguageResponse: {
+            /** Digest Language */
+            digest_language?: ("zh" | "en") | null;
         };
         /**
          * NewsletterDigestResponse
@@ -9461,6 +9515,8 @@ export interface components {
         };
         /** NewsletterSubscribeBody */
         NewsletterSubscribeBody: {
+            /** Digest Language */
+            digest_language?: ("zh" | "en") | null;
             /**
              * Digest Weekly
              * @default false
@@ -9491,6 +9547,11 @@ export interface components {
         NewsletterUnsubscribeResponse: {
             /** Unsubscribed */
             unsubscribed: boolean;
+        };
+        /** NotificationDigestLanguageUpdate */
+        NotificationDigestLanguageUpdate: {
+            /** Language */
+            language?: ("zh" | "en") | null;
         };
         /**
          * NotificationItem
@@ -9561,6 +9622,8 @@ export interface components {
          *     false — a missing row reads as no email at all.
          */
         NotificationPrefs: {
+            /** Digest Language */
+            digest_language?: ("zh" | "en") | null;
             /** Email Mention */
             email_mention: boolean;
             /** Email New Post */
@@ -18338,6 +18401,39 @@ export interface operations {
             };
         };
     };
+    newsletter_digest_language_api_newsletter_digest_language_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterDigestLanguageBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterDigestLanguageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     newsletter_subscribe_api_newsletter_subscribe_post: {
         parameters: {
             query?: never;
@@ -21565,6 +21661,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotificationPrefUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPrefs"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_my_notification_digest_language_api_reader_me_notification_preferences_digest_language_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationDigestLanguageUpdate"];
             };
         };
         responses: {

@@ -159,7 +159,11 @@
 			"submitting": "Subscribing…",
 			"done": "Check your inbox to confirm your subscription.",
 			"error": "Couldn't subscribe right now. Please try again.",
-			"digestWeekly": "Send me one weekly summary instead of an email per post"
+			"digestWeekly": "Send me one weekly summary instead of an email per post",
+			"digestLanguage": "Digest language",
+			"digestLanguageAll": "All languages",
+			"digestLanguageZh": "中文",
+			"digestLanguageEn": "English"
 		},
 		"offlineSave": {
 			"save": "Save offline",

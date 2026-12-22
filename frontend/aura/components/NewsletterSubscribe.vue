@@ -16,6 +16,7 @@ const email = ref("");
 // Weekly-digest cadence: chose once at subscribe time; it
 // is stored on the row and honored only after the double opt-in completes.
 const digest = ref(false);
+const digestLanguage = ref<"all" | "zh" | "en">("all");
 const state = ref<"idle" | "submitting" | "done" | "error">("idle");
 const submitting = ref(false);
 let submitSeq = 0;
@@ -38,7 +39,11 @@ async function submit() {
 	const seq = ++submitSeq;
 	try {
 		const { subscribeNewsletter } = await import("~~/api/public/newsletter");
-		await subscribeNewsletter(value, digest.value);
+		if (digest.value && digestLanguage.value !== "all") {
+			await subscribeNewsletter(value, true, digestLanguage.value);
+		} else {
+			await subscribeNewsletter(value, digest.value);
+		}
 		if (seq !== submitSeq) return; // a newer submission superseded us
 		email.value = "";
 		state.value = "done";
@@ -80,6 +85,19 @@ async function submit() {
 		<label class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 cursor-pointer">
 			<input v-model="digest" type="checkbox" class="accent-blue-600" :disabled="submitting" />
 			{{ t("components.newsletter.digestWeekly") }}
+		</label>
+		<label v-if="digest" class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+			<span>{{ t("components.newsletter.digestLanguage") }}</span>
+			<select
+				v-model="digestLanguage"
+				data-testid="newsletter-digest-language"
+				:disabled="submitting"
+				class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs text-gray-700 dark:text-gray-200"
+			>
+				<option value="all">{{ t("components.newsletter.digestLanguageAll") }}</option>
+				<option value="zh">{{ t("components.newsletter.digestLanguageZh") }}</option>
+				<option value="en">{{ t("components.newsletter.digestLanguageEn") }}</option>
+			</select>
 		</label>
 	</form>
 	<p v-if="state === 'done'" role="status" class="text-sm text-green-600 dark:text-green-400">

@@ -69,6 +69,18 @@ describe("NewsletterSubscribe", () => {
 		expect(subscribeNewsletter).toHaveBeenCalledTimes(1);
 	});
 
+	it("passes the selected digest language when a language is chosen", async () => {
+		subscribeNewsletter.mockResolvedValue({ subscribed: true, message: "..." });
+		const wrapper = await mountForm("lang@example.com");
+		expect(wrapper.find('[data-testid="newsletter-digest-language"]').exists()).toBe(false);
+		await wrapper.find('input[type="checkbox"]').setValue(true);
+		await wrapper.find('[data-testid="newsletter-digest-language"]').setValue("en");
+		await wrapper.find("form").trigger("submit");
+		await flushPromises();
+
+		expect(subscribeNewsletter).toHaveBeenCalledWith("lang@example.com", true, "en");
+	});
+
 	it("disables the cadence checkbox while a submit is in flight", async () => {
 		let resolveFn: ((v: unknown) => void) | undefined;
 		subscribeNewsletter.mockImplementation(() => new Promise((resolve) => (resolveFn = resolve)));

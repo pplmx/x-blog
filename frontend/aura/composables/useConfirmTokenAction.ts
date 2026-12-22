@@ -3,9 +3,15 @@ import { useTokenAction } from "./useTokenAction";
 
 export type ConfirmTokenState = "pending" | "done" | "invalid" | "unsubscribed" | "error";
 
+type DigestLanguage = "zh" | "en";
+
 export interface ConfirmTokenApi {
-	confirm: (token: string) => Promise<{ digest_weekly: boolean }>;
+	confirm: (token: string) => Promise<{
+		digest_weekly: boolean;
+		digest_language?: DigestLanguage | null;
+	}>;
 	setDigest: (token: string, enabled: boolean) => Promise<unknown>;
+	setDigestLanguage?: (token: string, language: DigestLanguage | null) => Promise<unknown>;
 }
 
 /**
@@ -24,11 +30,16 @@ export function useConfirmTokenAction(api: ConfirmTokenApi) {
 	// Re-key the checkbox after each toggle so an error snaps the DOM back to
 	// the server-known :checked value instead of staying where the user clicked.
 	const digestRenderKey = ref(0);
+	const digestLanguage = ref<DigestLanguage | null>(null);
+	const digestLanguageSaving = ref(false);
+	const digestLanguageError = ref(false);
+	const digestLanguageRenderKey = ref(0);
 
 	const { token, state } = useTokenAction<ConfirmTokenState>(
 		async (value) => {
-			const { digest_weekly } = await api.confirm(value);
+			const { digest_weekly, digest_language } = await api.confirm(value);
 			digestOn.value = digest_weekly;
+			digestLanguage.value = digest_language ?? null;
 		},
 		{
 			mapError: (status) =>
@@ -51,5 +62,33 @@ export function useConfirmTokenAction(api: ConfirmTokenApi) {
 		}
 	}
 
-	return { token, state, digestOn, digestToggling, digestToggleError, digestRenderKey, setDigest };
+	async function setDigestLanguage(language: DigestLanguage | null) {
+		if (!token.value || digestLanguageSaving.value || !api.setDigestLanguage) return;
+		digestLanguageSaving.value = true;
+		digestLanguageError.value = false;
+		try {
+			await api.setDigestLanguage(token.value, language);
+			digestLanguage.value = language;
+		} catch {
+			digestLanguageError.value = true;
+		} finally {
+			digestLanguageSaving.value = false;
+			digestLanguageRenderKey.value += 1;
+		}
+	}
+
+	return {
+		token,
+		state,
+		digestOn,
+		digestToggling,
+		digestToggleError,
+		digestRenderKey,
+		setDigest,
+		digestLanguage,
+		digestLanguageSaving,
+		digestLanguageError,
+		digestLanguageRenderKey,
+		setDigestLanguage,
+	};
 }

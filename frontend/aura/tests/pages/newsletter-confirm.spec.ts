@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 // The page dynamic-imports the API helpers; mock them to observe the calls.
 const confirmNewsletter = vi.fn();
 const setNewsletterDigest = vi.fn();
-vi.mock("~~/api/public/newsletter", () => ({ confirmNewsletter, setNewsletterDigest }));
+const setNewsletterDigestLanguage = vi.fn();
+vi.mock("~~/api/public/newsletter", () => ({
+	confirmNewsletter,
+	setNewsletterDigest,
+	setNewsletterDigestLanguage,
+}));
 
 vi.mock("~~/composables/useSeo", () => ({ useSeo: vi.fn() }));
 
@@ -28,6 +33,7 @@ describe("newsletter confirm page", () => {
 	beforeEach(() => {
 		confirmNewsletter.mockReset();
 		setNewsletterDigest.mockReset();
+		setNewsletterDigestLanguage.mockReset();
 	});
 
 	it("shows the invalid-link message when no token is present", async () => {
@@ -128,6 +134,34 @@ describe("newsletter confirm page", () => {
 		expect(wrapper.text()).toContain("暂时无法连接服务器");
 		// Crucially NOT the "invalid/used" claim — the token may still be live.
 		expect(wrapper.text()).not.toContain("这个确认链接无效，或已经被使用过。");
+	});
+
+	it("seeds and updates the digest language for a weekly subscriber", async () => {
+		confirmNewsletter.mockResolvedValue({
+			confirmed: true,
+			digest_weekly: true,
+			digest_language: "en",
+		});
+		setNewsletterDigestLanguage.mockResolvedValue({ digest_language: "zh" });
+		const wrapper = mountPage({ token: "tok-lang" });
+		await flushPromises();
+
+		const select = wrapper.find('[data-testid="newsletter-confirm-language"]');
+		expect((select.element as HTMLSelectElement).value).toBe("en");
+		await select.setValue("zh");
+		await flushPromises();
+		expect(setNewsletterDigestLanguage).toHaveBeenCalledWith("tok-lang", "zh");
+
+		await wrapper.find('[data-testid="newsletter-confirm-language"]').setValue("all");
+		await flushPromises();
+		expect(setNewsletterDigestLanguage).toHaveBeenLastCalledWith("tok-lang", null);
+	});
+
+	it("hides the digest language select while the digest is off", async () => {
+		confirmNewsletter.mockResolvedValue({ confirmed: true, digest_weekly: false });
+		const wrapper = mountPage({ token: "tok-lang-off" });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="newsletter-confirm-language"]').exists()).toBe(false);
 	});
 
 	it("toggles the weekly-digest cadence with the same token once confirmed", async () => {

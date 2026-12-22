@@ -595,6 +595,8 @@ async def send_weekly_digest(
                 skipped += 1
                 continue
             eligible = [p for p in posts if _effective_publish_ts(p, now) >= window_start]
+            if pref.digest_language:
+                eligible = [p for p in eligible if p.language == pref.digest_language]
             if not eligible:
                 skipped += 1
                 continue
@@ -603,6 +605,8 @@ async def send_weekly_digest(
         # advisory lock, one SMTP session, the same window stamping).
         for sub, window_start in await collect_newsletter_digest_recipients(db, now):
             eligible = [p for p in posts if _effective_publish_ts(p, now) >= window_start]
+            if sub.digest_language:
+                eligible = [p for p in eligible if p.language == sub.digest_language]
             if not eligible:
                 skipped += 1
                 continue

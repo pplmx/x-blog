@@ -115,6 +115,7 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "digest_language": None,
         }
 
     async def test_toggle_off_persists_and_back_on(self, client):
@@ -137,6 +138,7 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "digest_language": None,
         }
         # back on
         on = await client.patch(PREFS, json={"kind": "reply", "enabled": True}, headers=headers)
@@ -164,6 +166,7 @@ class TestPrefsContract:
             "email_thread_comment": False,
             "email_mention": False,
             "email_weekly_digest": False,
+            "digest_language": None,
         }
 
 

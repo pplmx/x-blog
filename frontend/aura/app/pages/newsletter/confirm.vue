@@ -25,17 +25,32 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const { state, digestOn, digestToggling, digestToggleError, digestRenderKey, setDigest } =
-	useConfirmTokenAction({
-		confirm: async (token) => {
-			const { confirmNewsletter } = await import("~~/api/public/newsletter");
-			return confirmNewsletter(token);
-		},
-		setDigest: async (token, enabled) => {
-			const { setNewsletterDigest } = await import("~~/api/public/newsletter");
-			await setNewsletterDigest(token, enabled);
-		},
-	});
+const {
+	state,
+	digestOn,
+	digestToggling,
+	digestToggleError,
+	digestRenderKey,
+	setDigest,
+	digestLanguage,
+	digestLanguageSaving,
+	digestLanguageError,
+	digestLanguageRenderKey,
+	setDigestLanguage,
+} = useConfirmTokenAction({
+	confirm: async (token) => {
+		const { confirmNewsletter } = await import("~~/api/public/newsletter");
+		return confirmNewsletter(token);
+	},
+	setDigest: async (token, enabled) => {
+		const { setNewsletterDigest } = await import("~~/api/public/newsletter");
+		await setNewsletterDigest(token, enabled);
+	},
+	setDigestLanguage: async (token, language) => {
+		const { setNewsletterDigestLanguage } = await import("~~/api/public/newsletter");
+		await setNewsletterDigestLanguage(token, language);
+	},
+});
 </script>
 
 <template>
@@ -73,6 +88,43 @@ const { state, digestOn, digestToggling, digestToggleError, digestRenderKey, set
 				{{ t("newsletter.confirm.digestSaving") }}
 			</p>
 			<p v-if="digestToggleError" role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">
+				{{ t("newsletter.confirm.digestError") }}
+			</p>
+			<label
+				v-if="digestOn"
+				class="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300"
+			>
+				<span>{{ t("newsletter.confirm.digestLanguage") }}</span>
+				<select
+					data-testid="newsletter-confirm-language"
+					:key="digestLanguageRenderKey"
+					:value="digestLanguage ?? 'all'"
+					:disabled="digestLanguageSaving"
+					class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-xs text-gray-700 dark:text-gray-200"
+					@change="
+						(e: Event) => {
+							const value = (e.target as HTMLSelectElement).value;
+							void setDigestLanguage(value === 'all' ? null : (value as 'zh' | 'en'));
+						}
+					"
+				>
+					<option value="all">{{ t("newsletter.confirm.digestLanguageAll") }}</option>
+					<option value="zh">{{ t("newsletter.confirm.digestLanguageZh") }}</option>
+					<option value="en">{{ t("newsletter.confirm.digestLanguageEn") }}</option>
+				</select>
+			</label>
+			<p
+				v-if="digestLanguageSaving"
+				role="status"
+				class="text-xs text-gray-500 dark:text-gray-400 mt-1"
+			>
+				{{ t("newsletter.confirm.digestSaving") }}
+			</p>
+			<p
+				v-if="digestLanguageError"
+				role="alert"
+				class="text-xs text-red-600 dark:text-red-400 mt-1"
+			>
 				{{ t("newsletter.confirm.digestError") }}
 			</p>
 		</div>

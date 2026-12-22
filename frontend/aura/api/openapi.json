@@ -6403,11 +6403,26 @@
         "type": "object"
       },
       "NewsletterConfirmResponse": {
-        "description": "Confirmation result with the address's real cadence.",
+        "description": "Confirmation result with the address's real cadence and language.",
         "properties": {
           "confirmed": {
             "title": "Confirmed",
             "type": "boolean"
+          },
+          "digest_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Language"
           },
           "digest_weekly": {
             "title": "Digest Weekly",
@@ -6440,6 +6455,56 @@
         "title": "NewsletterDigestBody",
         "type": "object"
       },
+      "NewsletterDigestLanguageBody": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "token": {
+            "maxLength": 64,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "NewsletterDigestLanguageBody",
+        "type": "object"
+      },
+      "NewsletterDigestLanguageResponse": {
+        "properties": {
+          "digest_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Language"
+          }
+        },
+        "title": "NewsletterDigestLanguageResponse",
+        "type": "object"
+      },
       "NewsletterDigestResponse": {
         "description": "The cadence now stored for the token's address.",
         "properties": {
@@ -6456,6 +6521,21 @@
       },
       "NewsletterSubscribeBody": {
         "properties": {
+          "digest_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Language"
+          },
           "digest_weekly": {
             "default": false,
             "title": "Digest Weekly",
@@ -6519,6 +6599,27 @@
           "unsubscribed"
         ],
         "title": "NewsletterUnsubscribeResponse",
+        "type": "object"
+      },
+      "NotificationDigestLanguageUpdate": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "title": "NotificationDigestLanguageUpdate",
         "type": "object"
       },
       "NotificationItem": {
@@ -6647,6 +6748,21 @@
       "NotificationPrefs": {
         "description": "A reader's per-kind notification state; every field true = all on.\n\nMirrors the ReaderNotificationPref row. Missing rows read as all-on for the\npush/inbox kinds, so a reader who never opened the preferences surface is\nunaffected. The email_* fields are the opt-in email channel: they default\nfalse — a missing row reads as no email at all.",
         "properties": {
+          "digest_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zh",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Language"
+          },
           "email_mention": {
             "title": "Email Mention",
             "type": "boolean"
@@ -23937,6 +24053,48 @@
         ]
       }
     },
+    "/api/newsletter/digest-language": {
+      "post": {
+        "description": "Set one token's weekly-digest content-language preference.",
+        "operationId": "newsletter_digest_language_api_newsletter_digest_language_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewsletterDigestLanguageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsletterDigestLanguageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Newsletter Digest Language",
+        "tags": [
+          "newsletter"
+        ]
+      }
+    },
     "/api/newsletter/subscribe": {
       "post": {
         "description": "Record the email and send a double opt-in confirmation link.\n\nOne generic message regardless of outcome (no existence oracle). The\nconfirmation email carries a fresh per-subscriber token; a resubscribed or\nalready-existing address keeps its row (unique constraint) — no duplicate\nrows can ever be created.\n\nAnti-abuse (security review): the confirmation email fires ONLY when a NEW\nrow is created or an explicitly UNSUBSCRIBED one re-subscribes. A pending or\nconfirmed address is never re-emailed, so a single attacker cannot turn\neach of N subscribe calls into N outbound mails to a victim address — the\nunauthenticated entry is also on a dedicated tight per-IP bucket\n(``RATE_LIMIT_NEWSLETTER``), not the looser write bucket. The unsubscribed\nre-subscribe branch is required consent semantics: reactivation\nneeds a FRESH double-opt-in, never a replay of the cancelled address's old\nconfirmation link.",
@@ -28967,6 +29125,53 @@
           }
         ],
         "summary": "Set My Notification Pref",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/notification-preferences/digest-language": {
+      "put": {
+        "description": "Set or clear the reader's weekly-digest content-language filter.",
+        "operationId": "set_my_notification_digest_language_api_reader_me_notification_preferences_digest_language_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationDigestLanguageUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPrefs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set My Notification Digest Language",
         "tags": [
           "reader"
         ]

@@ -687,6 +687,35 @@ EMAIL_KINDS: tuple[str, ...] = (
 PREF_KINDS: tuple[str, ...] = NOTIFICATION_KINDS + EMAIL_KINDS
 
 
+async def set_reader_digest_language(
+    db: AsyncSession, reader_id: int, language: str | None
+) -> models.ReaderNotificationPref:
+    """Set/clear one reader's weekly-digest content-language filter.
+
+    Materializes the prefs row on first write with the same unique-key race
+    retry as ``set_reader_notification_kind``. Callers validate the value
+    against the content-language literals at the API boundary.
+    """
+    row = await db.get(models.ReaderNotificationPref, reader_id)
+    if row is None:
+        row = models.ReaderNotificationPref(reader_id=reader_id)
+        db.add(row)
+    row.digest_language = language
+    row.updated_at = utc_now_naive()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        row = await db.get(models.ReaderNotificationPref, reader_id)
+        if row is None:
+            raise
+        row.digest_language = language
+        row.updated_at = utc_now_naive()
+        await db.commit()
+    await db.refresh(row)
+    return row
+
+
 async def get_reader_notification_prefs(db: AsyncSession, reader_id: int) -> models.ReaderNotificationPref:
     """The reader's per-kind notification prefs, materializing an all-on row
     the first time it is read (GET). Dispatch gating must NOT call this — it

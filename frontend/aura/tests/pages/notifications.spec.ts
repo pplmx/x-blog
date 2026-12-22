@@ -54,6 +54,20 @@ const mockFetchPrefs = vi.fn(async (): Promise<ReaderNotificationPrefs> => ({
 	email_thread_comment: false,
 	email_mention: false,
 	email_weekly_digest: false,
+	digest_language: null,
+}));
+const mockUpdateDigestLanguage = vi.fn(async (language: "zh" | "en" | null) => ({
+	new_post: true,
+	reply: true,
+	thread_comment: true,
+	mention: true,
+	reader_comment: true,
+	email_new_post: false,
+	email_reply: false,
+	email_thread_comment: false,
+	email_mention: false,
+	email_weekly_digest: true,
+	digest_language: language,
 }));
 const mockUpdatePref = vi.fn(
 	async (
@@ -70,6 +84,7 @@ const mockUpdatePref = vi.fn(
 		email_thread_comment: kind === "email_thread_comment" ? enabled : false,
 		email_mention: kind === "email_mention" ? enabled : false,
 		email_weekly_digest: kind === "email_weekly_digest" ? enabled : false,
+		digest_language: null,
 	}),
 );
 
@@ -80,6 +95,7 @@ vi.mock("~~/api/reader/notifications", () => ({
 	deleteReaderNotification: mockDeleteRow,
 	getReaderNotificationPrefs: mockFetchPrefs,
 	updateReaderNotificationPref: mockUpdatePref,
+	updateReaderDigestLanguage: mockUpdateDigestLanguage,
 }));
 
 const stubs = {
@@ -368,6 +384,17 @@ describe("Notifications page ", () => {
 		expect(mockUpdatePref).toHaveBeenCalledWith("email_new_post", true);
 		expect(switches[5].attributes("aria-checked")).toBe("true");
 		expect(switches[6].attributes("aria-checked")).toBe("false");
+	});
+
+	it("updates the weekly-digest content-language preference", async () => {
+		const wrapper = await mountPage();
+		const select = wrapper.find('[data-testid="notification-digest-language"]');
+		expect(select.exists()).toBe(true);
+		expect((select.element as HTMLSelectElement).value).toBe("all");
+		await select.setValue("en");
+		await flushPromises();
+		expect(mockUpdateDigestLanguage).toHaveBeenCalledWith("en");
+		expect((select.element as HTMLSelectElement).value).toBe("en");
 	});
 
 	it("toggles the weekly digest on via updateReaderNotificationPref ", async () => {

@@ -159,7 +159,11 @@
 			"submitting": "订阅中…",
 			"done": "请查收邮件，点击链接完成订阅。",
 			"error": "订阅失败，请稍后重试。",
-			"digestWeekly": "每周收到一次汇总邮件，而不是每篇都发"
+			"digestWeekly": "每周收到一次汇总邮件，而不是每篇都发",
+			"digestLanguage": "摘要内容语言",
+			"digestLanguageAll": "全部语言",
+			"digestLanguageZh": "中文",
+			"digestLanguageEn": "English"
 		},
 		"offlineSave": {
 			"save": "离线保存",

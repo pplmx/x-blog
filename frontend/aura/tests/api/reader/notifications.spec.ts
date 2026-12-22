@@ -8,6 +8,7 @@ import {
 	markReaderNotificationRead,
 	revokeMyPushSubscription,
 	updateMyPushSubscriptionPrefs,
+	updateReaderDigestLanguage,
 	updateReaderNotificationPref,
 } from "~~/api/reader/notifications.ts";
 
@@ -72,6 +73,15 @@ describe("reader notification commands", () => {
 		expect(commandCalls[0].path).toBe("/api/reader/me/notification-preferences");
 		expect(commandCalls[0].options.method).toBe("PATCH");
 		expect(commandCalls[0].options.body).toEqual({ kind: "reply", enabled: false });
+	});
+
+	it("updates the digest content-language preference with PUT", async () => {
+		await updateReaderDigestLanguage("en");
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/notification-preferences/digest-language");
+		expect(commandCalls[0].options.method).toBe("PUT");
+		expect(commandCalls[0].options.body).toEqual({ language: "en" });
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer reader-jwt" });
 	});
 
 	it("lists the reader push subscriptions", async () => {
