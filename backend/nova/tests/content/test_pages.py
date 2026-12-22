@@ -667,10 +667,14 @@ async def test_create_page_translation_draft_and_public_filtering(client, auth_h
     assert published.status_code == 200
 
     public_source = (await client.get("/api/pages/translate-zh")).json()
-    assert public_source["translations"] == [{"language": "en", "slug": "translate-zh-en", "title": "Terms"}]
+    assert public_source["translations"] == [
+        {"language": "en", "slug": "translate-zh-en", "title": "Terms", "ai_assisted": False}
+    ]
     public_en = (await client.get("/api/pages/translate-zh-en")).json()
     assert public_en["language"] == "en"
-    assert public_en["translations"] == [{"language": "zh", "slug": "translate-zh", "title": "Terms"}]
+    assert public_en["translations"] == [
+        {"language": "zh", "slug": "translate-zh", "title": "Terms", "ai_assisted": False}
+    ]
 
     await client.patch(f"/api/admin/pages/{draft_id}", json={"published": False}, headers=auth_headers)
     assert (await client.get("/api/pages/translate-zh")).json()["translations"] == []

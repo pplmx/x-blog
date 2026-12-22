@@ -613,7 +613,14 @@ async def test_translation_changes_invalidate_caches_and_refresh_sitemap_alterna
     assert 'hreflang="zh"' in after_link
     assert 'hreflang="en"' in after_link
     zh_public = (await client.get("/api/posts/trans-zh-life")).json()
-    assert zh_public["translations"] == [{"language": "en", "slug": "trans-en-life", "title": "Title trans-en-life"}]
+    assert zh_public["translations"] == [
+        {
+            "language": "en",
+            "slug": "trans-en-life",
+            "title": "Title trans-en-life",
+            "ai_assisted": False,
+        }
+    ]
 
     # Warm again, then unlink: caches clear and the sitemap drops alternates.
     await _warm_public_caches(client, query="unique-trans")
