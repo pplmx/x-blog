@@ -76,6 +76,21 @@ export function renameReaderBookmarkFolder(
 	});
 }
 
+/** Publish or unpublish a bookmark folder as a read-only public reading list. */
+export function setReaderBookmarkFolderVisibility(
+	folderId: number,
+	isPublic: boolean,
+): Promise<Schema<"BookmarkFolderResponse">> {
+	return command<Schema<"BookmarkFolderResponse">>(
+		`/api/reader/me/bookmarks/folders/${folderId}/visibility`,
+		{
+			method: "PATCH",
+			headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+			body: { is_public: isPublic },
+		},
+	);
+}
+
 /** Delete a bookmark folder (requires reader token); bookmarks become uncategorized. */
 export function deleteReaderBookmarkFolder(folderId: number): Promise<null> {
 	return command<null>(`/api/reader/me/bookmarks/folders/${folderId}`, {

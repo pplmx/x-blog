@@ -29,6 +29,8 @@ let mockLikesPayload: unknown = null;
 let mockLikesReject: unknown = null;
 let mockSavedPayload: unknown = null;
 let mockSavedReject: unknown = null;
+let mockListsPayload: unknown = { items: [], total: 0 };
+let mockListsReject: unknown = null;
 // Round-422: manual-release handle for getReaderPublicLikes so a test can hold
 // one tab response open while a newer page lands, then release the stale one
 // (the tab-fetcher twin of the profile mock's `defer`).
@@ -73,6 +75,13 @@ vi.mock("~~/api/public/readers", () => ({
 	getReaderPublicBookmarks: async () => {
 		if (mockSavedReject) throw mockSavedReject;
 		return mockSavedPayload;
+	},
+}));
+
+vi.mock("~~/api/public/readingLists", () => ({
+	getReaderPublicLists: async () => {
+		if (mockListsReject) throw mockListsReject;
+		return mockListsPayload;
 	},
 }));
 
@@ -194,6 +203,8 @@ beforeEach(() => {
 	mockLikesDefer = null;
 	mockSavedPayload = null;
 	mockSavedReject = null;
+	mockListsPayload = { items: [], total: 0 };
+	mockListsReject = null;
 	mockReaderId = "5";
 	mockQuery = {};
 	mockProfilePages = [];
@@ -607,6 +618,24 @@ describe("Reader profile page", () => {
 		expect(wrapper.find('[data-testid="saved-copy-link"]').text()).toContain(
 			"readerProfile.listLinkCopied",
 		);
+	});
+
+	it("renders links to the reader's published reading lists", async () => {
+		mockPayload = samplePage;
+		mockListsPayload = {
+			items: [
+				{ id: 9, name: "Systems", count: 4 },
+				{ id: 10, name: "Frontend", count: 2 },
+			],
+			total: 2,
+		};
+		const wrapper = await mountPage();
+		const section = wrapper.find('[data-testid="reader-public-lists"]');
+		expect(section.exists()).toBe(true);
+		expect(section.text()).toContain("Systems");
+		const links = section.findAll(".nuxt-link-stub");
+		expect(links[0]?.attributes("href")).toBe("/lists/9");
+		expect(links[0]?.text()).toContain("4");
 	});
 
 	it("treats ?view=saved on a likes-only reader as the comments tab", async () => {

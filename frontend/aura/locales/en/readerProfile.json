@@ -6,6 +6,8 @@
 		"joined": "Joined {date}",
 		"commentsTitle": "Comments",
 		"tablistAria": "Blog profile sections",
+		"publicListsTitle": "Public reading lists",
+		"publicListsLink": "View reading list: {name}",
 		"countLabel": "( {count} )",
 		"empty": "This reader hasn't commented publicly yet.",
 		"postLink": "Post",

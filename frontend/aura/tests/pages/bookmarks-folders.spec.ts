@@ -31,6 +31,7 @@ const mockCreateFolder = vi.fn();
 const mockRenameFolder = vi.fn();
 const mockRemoveFolder = vi.fn();
 const mockAssignFolder = vi.fn(() => Promise.resolve(true));
+const mockSetVisibility = vi.fn(() => Promise.resolve(true));
 
 vi.mock("~~/composables/useBookmarks", () => ({
 	useBookmarks: () => ({
@@ -62,6 +63,7 @@ vi.mock("~~/composables/useBookmarkFolders", () => ({
 		rename: mockRenameFolder,
 		remove: mockRemoveFolder,
 		assign: mockAssignFolder,
+		setVisibility: mockSetVisibility,
 	}),
 }));
 
@@ -78,7 +80,12 @@ function mountPage() {
 	return mount(BookmarksPage, { global: { stubs } });
 }
 
-const folder = (id: number, name: string): BookmarkFolder => ({ id, name, count: 0 });
+const folder = (id: number, name: string, isPublic = false): BookmarkFolder => ({
+	id,
+	name,
+	count: 0,
+	is_public: isPublic,
+});
 const bm = (id: number, title: string, folderId?: number | null): Bookmark => ({
 	id,
 	title,
@@ -102,6 +109,7 @@ describe("Bookmark folders page ", () => {
 		// test) cannot leak into the next and make it time out (deep-dive finding).
 		vi.resetAllMocks();
 		mockAssignFolder.mockImplementation(() => Promise.resolve(true));
+		mockSetVisibility.mockImplementation(() => Promise.resolve(true));
 		mockSyncing.value = false;
 		mockSyncIssue.value = null;
 		// happy-dom has no prompt/confirm; provide them for the page's dialogs.
@@ -293,6 +301,51 @@ describe("Bookmark folders page ", () => {
 		expect(mockBookmarks.value[0].folder_id).toBeNull();
 		expect(mockBookmarks.value[0].folder_name).toBeNull();
 		expect(wrapper.text()).not.toContain("Folder1");
+	});
+
+	it("toggles a folder between private and public", async () => {
+		mockFolders.value = [folder(1, "Go")];
+		mockBookmarks.value = [bm(1, "A", 1)];
+		const wrapper = mountPage();
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text().includes("管理文件夹"))
+			?.trigger("click");
+		const toggle = wrapper.find('[data-testid="folder-visibility-1"]');
+		expect(toggle.text()).toContain("私密");
+		await toggle.trigger("click");
+		expect(mockSetVisibility).toHaveBeenCalledWith(1, true);
+	});
+
+	it("shows the share link and copy control for a public folder", async () => {
+		mockFolders.value = [folder(1, "Go", true)];
+		mockBookmarks.value = [bm(1, "A", 1)];
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const wrapper = mountPage();
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text().includes("管理文件夹"))
+			?.trigger("click");
+		expect(wrapper.find('[data-testid="folder-list-link-1"]').attributes("href")).toBe("/lists/1");
+		await wrapper.find('[data-testid="folder-copy-link-1"]').trigger("click");
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith(new URL("/lists/1", window.location.origin).toString());
+		expect(wrapper.find('[data-testid="folder-copy-link-1"]').text()).toContain("已复制");
+	});
+
+	it("shows a folder error when publishing fails", async () => {
+		mockFolders.value = [folder(1, "Go")];
+		mockBookmarks.value = [bm(1, "A", 1)];
+		mockSetVisibility.mockResolvedValueOnce(false);
+		const wrapper = mountPage();
+		await wrapper
+			.findAll("button")
+			.find((b) => b.text().includes("管理文件夹"))
+			?.trigger("click");
+		await wrapper.find('[data-testid="folder-visibility-1"]').trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("文件夹操作失败，请检查网络后重试。");
 	});
 
 	it("keeps the folder filter and shows an error when the delete fails (deep-dive)", async () => {

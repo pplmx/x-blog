@@ -99,7 +99,7 @@ vi.mock("~~/composables/useReaderAuth", () => ({
 // Folder API: create/rename failures return false and must surface an alert;
 // assign is hoisted so the undo-restores-folder regression can assert
 // the re-created cloud row is re-filed. Mirrors bookmarks-folders.spec.ts.
-const mockFolders = ref<{ id: number; name: string; count: number }[]>([]);
+const mockFolders = ref<{ id: number; name: string; count: number; is_public: boolean }[]>([]);
 const mockCreateFolder = vi.fn(async () => false);
 const mockAssignFolder = vi.fn(async () => true);
 const mockLoadFolders = vi.fn(async () => {});
@@ -112,6 +112,7 @@ vi.mock("~~/composables/useBookmarkFolders", () => ({
 		rename: vi.fn(async () => true),
 		remove: vi.fn(async () => true),
 		assign: mockAssignFolder,
+		setVisibility: vi.fn(async () => true),
 	}),
 }));
 
@@ -560,7 +561,7 @@ describe("Bookmarks page", () => {
 
 		it("resets the active folder filter on sign-out so the list is not trapped behind a hidden bar", async () => {
 			mockBookmarks.value = [folderBookmark, looseBookmark];
-			mockFolders.value = [{ id: 1, name: "AI", count: 1 }];
+			mockFolders.value = [{ id: 1, name: "AI", count: 1, is_public: false }];
 			const wrapper = mountBookmarks();
 			// Select the AI folder chip → only the filed bookmark shows.
 			await wrapper

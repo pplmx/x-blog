@@ -1,0 +1,19 @@
+{
+	"readingLists": {
+		"seoTitle": "{name} — public reading list — X-Blog",
+		"seoDesc": "A public reading list shared by {owner}: {name}.",
+		"eyebrow": "Public reading list",
+		"ownerFallback": "Reader",
+		"byOwner": "Curated by {name}",
+		"countLabel": "{count} articles",
+		"countLabel_one": "{count} article",
+		"empty": "This list has no public posts yet.",
+		"loadFailed": "Couldn't load this reading list — check your connection and try again.",
+		"notFoundTitle": "Reading list not found",
+		"notFoundDesc": "This public reading list doesn't exist or has been made private.",
+		"copyLink": "Copy list link",
+		"linkCopied": "Link copied",
+		"loading": "Loading reading list…",
+		"backHome": "Back to home"
+	}
+}

@@ -10,6 +10,7 @@ import {
 	removeReaderBookmark,
 	renameReaderBookmarkFolder,
 	setBookmarkDone,
+	setReaderBookmarkFolderVisibility,
 	useReaderBookmarkFolders,
 	useReaderBookmarks,
 } from "~~/api/reader/bookmarks.ts";
@@ -123,6 +124,23 @@ describe("reader bookmark commands", () => {
 		expect(commandCalls[0].path).toBe("/api/reader/me/bookmarks/folders/4");
 		expect(commandCalls[0].options.method).toBe("PATCH");
 		expect(commandCalls[0].options.body).toEqual({ name: "Later" });
+	});
+
+	it("publishes a bookmark folder with a PATCH visibility body", async () => {
+		await setReaderBookmarkFolderVisibility(4, true);
+
+		expect(commandCalls[0]).toEqual({
+			path: "/api/reader/me/bookmarks/folders/4/visibility",
+			options: {
+				baseURL: "https://api.example.test",
+				method: "PATCH",
+				headers: {
+					Authorization: "Bearer reader-jwt",
+					"Content-Type": "application/json",
+				},
+				body: { is_public: true },
+			},
+		});
 	});
 
 	it("deletes a bookmark folder with DELETE", async () => {

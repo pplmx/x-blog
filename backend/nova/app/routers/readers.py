@@ -110,6 +110,19 @@ class ReaderMentionSuggestion(BaseModel):
     avatar_url: str | None = None
 
 
+class PublicReadingListSummary(BaseModel):
+    """A reader's published reading list (folder) and its public post count."""
+
+    id: int
+    name: str
+    count: int = 0
+
+
+class PublicReadingListsResponse(BaseModel):
+    items: list[PublicReadingListSummary]
+    total: int
+
+
 @router.get("/suggest", response_model=list[ReaderMentionSuggestion])
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def suggest_mention_readers(
@@ -238,4 +251,28 @@ async def reader_public_bookmarks(
             "items": [schemas.PostList.model_validate(p) for p in posts],
             "pagination": pagination_dict(total, page, limit),
         }
+    )
+
+
+@router.get("/{reader_id}/lists", response_model=PublicReadingListsResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def reader_public_lists(
+    reader_id: Annotated[int, Path(ge=1)],
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """A reader's explicitly published reading-list folders.
+
+    Each folder has its own default-off public flag; only public folders are
+    listed, and ``count`` excludes drafts/scheduled posts. Unknown readers 404
+    like their profile; a known reader with no public folders returns an empty
+    list.
+    """
+    reader = await reader_service.get_reader_public_profile(db, reader_id)
+    if reader is None:
+        raise HTTPException(status_code=404, detail="Reader not found")
+    folders = await reader_service.list_public_bookmark_folders(db, reader_id)
+    return PublicReadingListsResponse(
+        items=[PublicReadingListSummary(id=folder.id, name=folder.name, count=count) for folder, count in folders],
+        total=len(folders),
     )

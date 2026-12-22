@@ -682,6 +682,9 @@ class BookmarkFolder(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     reader_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(50), nullable=False)
+    # Per-folder opt-in for the anonymous reading-list share page: default OFF
+    # so existing folders stay private until the owner explicitly publishes one.
+    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )

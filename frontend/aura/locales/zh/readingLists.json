@@ -1,0 +1,19 @@
+{
+	"readingLists": {
+		"seoTitle": "{name} 的公开书单 — X-Blog",
+		"seoDesc": "{owner} 公开分享的文章书单「{name}」。",
+		"eyebrow": "公开书单",
+		"ownerFallback": "读者",
+		"byOwner": "由 {name} 整理",
+		"countLabel": "共 {count} 篇文章",
+		"countLabel_one": "共 {count} 篇文章",
+		"empty": "这个书单暂时没有公开文章。",
+		"loadFailed": "加载书单失败，请检查网络后重试。",
+		"notFoundTitle": "书单不存在",
+		"notFoundDesc": "该公开书单不存在，或已被整理者设为私密。",
+		"copyLink": "复制书单链接",
+		"linkCopied": "已复制链接",
+		"loading": "正在加载书单…",
+		"backHome": "返回首页"
+	}
+}

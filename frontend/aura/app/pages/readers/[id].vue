@@ -7,6 +7,7 @@ import {
 	getReaderPublicBookmarks,
 	getReaderPublicLikes,
 } from "~~/api/public/readers";
+import { getReaderPublicLists, type PublicReadingListSummary } from "~~/api/public/readingLists";
 import { formatPostDate } from "~~/composables/apiDate";
 import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
@@ -41,6 +42,7 @@ const loading = ref(true);
 const loadFailed = ref(false);
 const notFound = ref(false);
 const data = ref<Awaited<ReturnType<typeof getReaderProfile>> | null>(null);
+const publicLists = ref<PublicReadingListSummary[]>([]);
 
 useSeo(() => {
 	const name = data.value?.profile.display_name || t("readerProfile.anonymousName");
@@ -158,9 +160,19 @@ async function load() {
 		return;
 	}
 	try {
-		const res = await getReaderProfile(readerId.value, page.value);
+		const profilePromise = getReaderProfile(readerId.value, page.value);
+		// Lists are discoverability metadata: a failed side request must never
+		// fail the profile, and starting it alongside the profile avoids a
+		// second SSR round trip.
+		const listsPromise = getReaderPublicLists(readerId.value)
+			.then((lists) => lists.items ?? [])
+			.catch(() => []);
+		const res = await profilePromise;
 		if (seq !== loadSeq) return; // stale response — a newer load is in flight
+		const lists = await listsPromise;
+		if (seq !== loadSeq) return;
 		data.value = res;
+		publicLists.value = lists;
 		// Refresh the active discovery tab when it is active (its paging rides
 		// the same ?page= parameter the comments tab pages).
 		if (view.value === "likes") await loadLikes();
@@ -172,6 +184,7 @@ async function load() {
 		const status = (cause as { response?: { status?: number } } | undefined)?.response?.status;
 		if (status === 404) {
 			notFound.value = true;
+			publicLists.value = [];
 		} else {
 			loadFailed.value = true;
 		}
@@ -360,6 +373,31 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 						:reader-id="data.profile.id"
 						:initial-blocked="data.profile.is_blocked"
 					/>
+				</div>
+			</div>
+
+			<!-- Published reading lists (folders the reader explicitly opted in):
+				 links go to the anonymous /lists/{id} share pages. -->
+			<div
+				v-if="publicLists.length"
+				data-testid="reader-public-lists"
+				class="mb-6 rounded-2xl border border-gray-100 dark:border-gray-800 p-4"
+			>
+				<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+					{{ t("readerProfile.publicListsTitle") }}
+				</h2>
+				<div class="mt-3 flex flex-wrap gap-2">
+					<NuxtLink
+						v-for="list in publicLists"
+						:key="list.id"
+						:to="`/lists/${list.id}`"
+						:aria-label="t('readerProfile.publicListsLink', { name: list.name })"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-violet-100 dark:border-violet-900/60 bg-violet-50/60 dark:bg-violet-950/30 px-2.5 py-1.5 text-xs font-medium text-violet-700 dark:text-violet-300 hover:border-violet-300 dark:hover:border-violet-700 transition-colors"
+					>
+						<Icon icon="lucide:list" class="w-3.5 h-3.5" />
+						{{ list.name }}
+						<span class="text-violet-500/80 dark:text-violet-400/80">({{ list.count }})</span>
+					</NuxtLink>
 				</div>
 			</div>
 

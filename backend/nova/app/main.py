@@ -50,6 +50,7 @@ from app.routers import (
     reader,
     reader_passkeys,
     readers,
+    reading_lists,
     redirects,
     search,
     series,
@@ -347,6 +348,7 @@ app.include_router(analytics.comments_router)
 app.include_router(reader.router)
 app.include_router(reader_passkeys.router)
 app.include_router(readers.router)
+app.include_router(reading_lists.router)
 app.include_router(highlights.router)
 app.include_router(export_router)
 app.include_router(rss_router, prefix="/rss")

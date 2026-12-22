@@ -16,6 +16,7 @@ export const routeLocaleBundles: ReadonlyArray<readonly [string, readonly string
 	["/highlights", ["highlights"]],
 	["/follows", ["follows"]],
 	["/comments", ["myComments"]],
+	["/lists", ["readingLists"]],
 ];
 
 export function localeBundlesForPath(path: string): string[] {

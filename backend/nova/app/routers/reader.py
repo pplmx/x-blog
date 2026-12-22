@@ -200,11 +200,12 @@ class BookmarkListResponse(BaseModel):
 
 
 class BookmarkFolderItem(BaseModel):
-    """A reader's bookmark folder with its saved-post count."""
+    """A reader's bookmark folder with its saved-post count and visibility."""
 
     id: int
     name: str
     count: int = 0
+    is_public: bool
 
 
 class BookmarkFolderListResponse(BaseModel):
@@ -239,9 +240,14 @@ class AssignFolder(BaseModel):
     folder_id: int | None = None
 
 
+class FolderVisibility(BaseModel):
+    is_public: bool
+
+
 class BookmarkFolderResponse(BaseModel):
     id: int
     name: str
+    is_public: bool
 
 
 class AssignFolderResponse(BaseModel):
@@ -1585,7 +1591,7 @@ async def list_bookmark_folders(
     """List the reader's bookmark folders with their saved-post counts."""
     folders = await reader_service.list_reader_bookmark_folders(db, current_reader.id)
     return BookmarkFolderListResponse(
-        items=[BookmarkFolderItem(id=f.id, name=f.name, count=c) for f, c in folders],
+        items=[BookmarkFolderItem(id=f.id, name=f.name, count=c, is_public=f.is_public) for f, c in folders],
         total=len(folders),
     )
 
@@ -1603,7 +1609,7 @@ async def create_bookmark_folder(
     existing returns 200 with created=False semantics (no error)."""
     folder, created = await reader_service.create_bookmark_folder(db, current_reader.id, body.name)
     response.status_code = 201 if created else 200
-    return BookmarkFolderResponse(id=folder.id, name=folder.name)
+    return BookmarkFolderResponse(id=folder.id, name=folder.name, is_public=folder.is_public)
 
 
 @router.patch("/me/bookmarks/folders/{folder_id}", response_model=BookmarkFolderResponse)
@@ -1624,7 +1630,23 @@ async def rename_bookmark_folder(
         if not existing:
             raise HTTPException(status_code=404, detail="Folder not found")
         raise HTTPException(status_code=409, detail="Folder name already exists")
-    return BookmarkFolderResponse(id=folder.id, name=folder.name)
+    return BookmarkFolderResponse(id=folder.id, name=folder.name, is_public=folder.is_public)
+
+
+@router.patch("/me/bookmarks/folders/{folder_id}/visibility", response_model=BookmarkFolderResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def set_bookmark_folder_visibility(
+    request: Request,  # noqa: ARG001
+    folder_id: IdInt,
+    body: FolderVisibility,
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Publish or unpublish a folder as a read-only public reading list."""
+    folder = await reader_service.set_bookmark_folder_visibility(db, current_reader.id, folder_id, body.is_public)
+    if not folder:
+        raise HTTPException(status_code=404, detail="Folder not found")
+    return BookmarkFolderResponse(id=folder.id, name=folder.name, is_public=folder.is_public)
 
 
 @router.delete("/me/bookmarks/folders/{folder_id}", status_code=204)

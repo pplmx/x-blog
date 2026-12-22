@@ -15,6 +15,7 @@ import {
 	deleteReaderBookmarkFolder,
 	getReaderBookmarkFolders,
 	renameReaderBookmarkFolder,
+	setReaderBookmarkFolderVisibility,
 } from "~~/api/reader/bookmarks";
 
 export function useBookmarkFolders() {
@@ -66,6 +67,17 @@ export function useBookmarkFolders() {
 		}
 	}
 
+	/** Publish or unpublish a folder as a public reading list. */
+	async function setVisibility(folderId: number, isPublic: boolean): Promise<boolean> {
+		try {
+			await setReaderBookmarkFolderVisibility(folderId, isPublic);
+			await load();
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	/**
 	 * Assign a bookmarked post to a folder (folderId null clears it); reload
 	 * counts. Returns false on failure so the caller can roll back an optimistic
@@ -82,5 +94,5 @@ export function useBookmarkFolders() {
 		}
 	}
 
-	return { folders, loading, load, create, rename, remove, assign };
+	return { folders, loading, load, create, rename, remove, assign, setVisibility };
 }

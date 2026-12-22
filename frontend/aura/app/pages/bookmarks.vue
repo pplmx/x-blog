@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatPostDate } from "~~/composables/apiDate";
 import { useBookmarkFolders } from "~~/composables/useBookmarkFolders";
+import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { useBookmarkSync } from "~~/composables/useBookmarkSync";
 import { type Bookmark, useBookmarks } from "~~/composables/useBookmarks";
 import { useOfflineBookmarks } from "~~/composables/useOfflineBookmarks";
@@ -20,7 +21,9 @@ const {
 	rename: renameFolder,
 	remove: removeFolder,
 	assign: assignFolder,
+	setVisibility: setFolderVisibility,
 } = useBookmarkFolders();
+const { copiedKey, copy } = useClipboardCopy();
 
 // Offline reading (PWA slice): allows a signed-in reader to read their saved
 // posts with no connection. `refreshOfflineStatus` keeps `isAvailable` in
@@ -228,6 +231,7 @@ const activeFolderId = ref<"all" | number>("all");
 // around — the reader marks it Done from the row's toggle.
 const queueFilter = ref<"all" | "todo" | "done">("all");
 const showManage = ref(false);
+const visibilityBusyId = ref<number | null>(null);
 // Folder create/rename/reassign failures surface here (deep-dive finding).
 const folderActionFailed = ref(false);
 let folderActionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -298,6 +302,25 @@ async function handleRename(folder: { id: number; name: string }) {
 	}
 }
 
+async function handleToggleVisibility(folder: { id: number; name: string; is_public: boolean }) {
+	if (visibilityBusyId.value === folder.id) return;
+	visibilityBusyId.value = folder.id;
+	try {
+		if (!(await setFolderVisibility(folder.id, !folder.is_public))) {
+			noteFolderActionFailure();
+		}
+	} finally {
+		visibilityBusyId.value = null;
+	}
+}
+
+async function copyListLink(folder: { id: number }) {
+	const url = new URL(`/lists/${folder.id}`, window.location.origin).toString();
+	if (!(await copy(`list-${folder.id}`, url))) {
+		noteFolderActionFailure();
+	}
+}
+
 async function handleDelete(folder: { id: number; name: string }) {
 	if (!confirm(t("bookmarks.deleteFolderConfirm", { name: folder.name }))) return;
 	const ok = await removeFolder(folder.id);
@@ -353,6 +376,7 @@ watch(signedIn, (authed) => {
 	assignFailed.value = false;
 	clearFailed.value = false;
 	assigningIds.value.clear();
+	visibilityBusyId.value = null;
 });
 
 async function handleAssign(bookmark: Bookmark, raw: string) {
@@ -610,9 +634,57 @@ function handleToggleDone(bookmark: Bookmark) {
 				class="mt-4 p-4 rounded-2xl border border-gray-100 dark:border-gray-800"
 			>
 				<ul class="space-y-2">
-					<li v-for="f in folders" :key="f.id" class="flex items-center justify-between gap-4">
+					<li
+						v-for="f in folders"
+						:key="f.id"
+						class="flex flex-wrap items-center justify-between gap-3"
+					>
 						<span class="text-sm text-gray-700 dark:text-gray-200">{{ f.name }}</span>
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								:data-testid="`folder-visibility-${f.id}`"
+								:aria-pressed="f.is_public"
+								:aria-label="
+									t(f.is_public ? 'bookmarks.makePrivate' : 'bookmarks.makePublic', {
+										name: f.name,
+									})
+								"
+								:disabled="visibilityBusyId === f.id"
+								class="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+								@click="handleToggleVisibility(f)"
+							>
+								<Icon :icon="f.is_public ? 'lucide:globe' : 'lucide:lock'" class="w-3.5 h-3.5" />
+								{{ t(f.is_public ? "bookmarks.publicFolder" : "bookmarks.privateFolder") }}
+							</button>
+							<template v-if="f.is_public">
+								<a
+									:href="`/lists/${f.id}`"
+									target="_blank"
+									rel="noopener"
+									:data-testid="`folder-list-link-${f.id}`"
+									class="inline-flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 hover:underline"
+								>
+									<Icon icon="lucide:external-link" class="w-3.5 h-3.5" />
+									{{ t("bookmarks.openList") }}
+								</a>
+								<button
+									type="button"
+									:data-testid="`folder-copy-link-${f.id}`"
+									class="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-violet-600 transition-colors"
+									@click="copyListLink(f)"
+								>
+									<Icon
+										:icon="copiedKey === `list-${f.id}` ? 'lucide:check' : 'lucide:link'"
+										class="w-3.5 h-3.5"
+									/>
+									{{
+										copiedKey === `list-${f.id}`
+											? t("bookmarks.listLinkCopied")
+											: t("bookmarks.copyListLink")
+									}}
+								</button>
+							</template>
 							<button
 								type="button"
 								class="text-xs text-gray-500 hover:text-blue-600 transition-colors"

@@ -3144,7 +3144,7 @@
         "type": "object"
       },
       "BookmarkFolderItem": {
-        "description": "A reader's bookmark folder with its saved-post count.",
+        "description": "A reader's bookmark folder with its saved-post count and visibility.",
         "properties": {
           "count": {
             "default": 0,
@@ -3155,6 +3155,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3162,7 +3166,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "is_public"
         ],
         "title": "BookmarkFolderItem",
         "type": "object"
@@ -3194,6 +3199,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3201,7 +3210,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "is_public"
         ],
         "title": "BookmarkFolderResponse",
         "type": "object"
@@ -5278,6 +5288,19 @@
           "name"
         ],
         "title": "FolderRename",
+        "type": "object"
+      },
+      "FolderVisibility": {
+        "properties": {
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_public"
+        ],
+        "title": "FolderVisibility",
         "type": "object"
       },
       "FollowStatsResponse": {
@@ -9808,6 +9831,133 @@
         "title": "PublicReaderHighlight",
         "type": "object"
       },
+      "PublicReadingListInfo": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PublicReadingListInfo",
+        "type": "object"
+      },
+      "PublicReadingListOwner": {
+        "description": "Public owner identity shown on the shared list page (never email).",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "PublicReadingListOwner",
+        "type": "object"
+      },
+      "PublicReadingListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostList"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "list": {
+            "$ref": "#/components/schemas/PublicReadingListInfo"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PublicReadingListOwner"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/ReadingListPagination"
+          }
+        },
+        "required": [
+          "owner",
+          "list",
+          "items",
+          "pagination"
+        ],
+        "title": "PublicReadingListPage",
+        "type": "object"
+      },
+      "PublicReadingListSummary": {
+        "description": "A reader's published reading list (folder) and its public post count.",
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PublicReadingListSummary",
+        "type": "object"
+      },
+      "PublicReadingListsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicReadingListSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PublicReadingListsResponse",
+        "type": "object"
+      },
       "PublicTranslationLink": {
         "description": "A published language variant of the current post or page.",
         "properties": {
@@ -12015,6 +12165,34 @@
           }
         },
         "title": "ReadingInsightsResponse",
+        "type": "object"
+      },
+      "ReadingListPagination": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "total_pages"
+        ],
+        "title": "ReadingListPagination",
         "type": "object"
       },
       "ReadingPositionResponse": {
@@ -27227,6 +27405,66 @@
         ]
       }
     },
+    "/api/reader/me/bookmarks/folders/{folder_id}/visibility": {
+      "patch": {
+        "description": "Publish or unpublish a folder as a read-only public reading list.",
+        "operationId": "set_bookmark_folder_visibility_api_reader_me_bookmarks_folders__folder_id__visibility_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderVisibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkFolderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set Bookmark Folder Visibility",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
     "/api/reader/me/bookmarks/{post_id}": {
       "delete": {
         "description": "Remove a bookmark. Idempotent: deleting a non-existent bookmark is a\n204 no-op (merge-friendly).",
@@ -30699,6 +30937,119 @@
         "summary": "Reader Public Likes",
         "tags": [
           "readers"
+        ]
+      }
+    },
+    "/api/readers/{reader_id}/lists": {
+      "get": {
+        "description": "A reader's explicitly published reading-list folders.\n\nEach folder has its own default-off public flag; only public folders are\nlisted, and ``count`` excludes drafts/scheduled posts. Unknown readers 404\nlike their profile; a known reader with no public folders returns an empty\nlist.",
+        "operationId": "reader_public_lists_api_readers__reader_id__lists_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reader_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Reader Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReadingListsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reader Public Lists",
+        "tags": [
+          "readers"
+        ]
+      }
+    },
+    "/api/reading-lists/{folder_id}": {
+      "get": {
+        "description": "One public reading list with its publicly-visible posts, paginated.",
+        "operationId": "public_reading_list_api_reading_lists__folder_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Folder Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReadingListPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Reading List",
+        "tags": [
+          "reading-lists"
         ]
       }
     },

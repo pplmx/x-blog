@@ -242,6 +242,7 @@ async def list_reader_public_bookmarks(
     reader_id: int,
     page: int = 1,
     limit: int | None = 100,
+    folder_id: int | None = None,
 ) -> tuple[list[models.Post], int]:
     """Return the reader's bookmarked posts, publicly-visible only, for their
     public "Saved posts" tab.
@@ -261,6 +262,8 @@ async def list_reader_public_bookmarks(
             or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
         )
     )
+    if folder_id is not None:
+        query = query.where(models.ReaderBookmark.folder_id == folder_id)
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     query = query.options(*POST_EAGER_WITH_AUTHOR).order_by(
         models.ReaderBookmark.created_at.desc(), models.Post.id.desc()
@@ -336,6 +339,46 @@ async def get_bookmark_folder(db: AsyncSession, reader_id: int, folder_id: int) 
         .scalars()
         .first()
     )
+
+
+async def get_bookmark_folder_by_id(db: AsyncSession, folder_id: int) -> models.BookmarkFolder | None:
+    """Return a folder by id without an ownership filter (public read paths
+    must still check ``is_public`` and the owner before exposing anything)."""
+    return await db.get(models.BookmarkFolder, folder_id)
+
+
+async def list_public_bookmark_folders(db: AsyncSession, reader_id: int) -> list[tuple[models.BookmarkFolder, int]]:
+    """Return (folder, publicly-visible bookmark count) for public folders,
+    name asc. Draft/scheduled posts are excluded from the count using the same
+    visibility predicate as the public list page."""
+    now = utc_now_naive()
+    rows = (
+        await db.execute(
+            select(models.BookmarkFolder, func.count(models.Post.id))
+            .outerjoin(
+                models.ReaderBookmark,
+                and_(
+                    models.ReaderBookmark.folder_id == models.BookmarkFolder.id,
+                    models.ReaderBookmark.reader_id == reader_id,
+                ),
+            )
+            .outerjoin(
+                models.Post,
+                and_(
+                    models.Post.id == models.ReaderBookmark.post_id,
+                    models.Post.published.is_(True),
+                    or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                ),
+            )
+            .where(
+                models.BookmarkFolder.reader_id == reader_id,
+                models.BookmarkFolder.is_public.is_(True),
+            )
+            .group_by(models.BookmarkFolder.id)
+            .order_by(models.BookmarkFolder.name.asc(), models.BookmarkFolder.id.asc())
+        )
+    ).all()
+    return [(folder, count) for folder, count in rows]
 
 
 async def list_reader_bookmark_folders(db: AsyncSession, reader_id: int) -> list[tuple[models.BookmarkFolder, int]]:
@@ -422,6 +465,20 @@ async def rename_bookmark_folder(
         if dup:
             return None
     folder.name = name
+    db.add(folder)
+    await db.commit()
+    await db.refresh(folder)
+    return folder
+
+
+async def set_bookmark_folder_visibility(
+    db: AsyncSession, reader_id: int, folder_id: int, is_public: bool
+) -> models.BookmarkFolder | None:
+    """Set a folder's public-share opt-in, ownership-scoped."""
+    folder = await get_bookmark_folder(db, reader_id, folder_id)
+    if not folder:
+        return None
+    folder.is_public = bool(is_public)
     db.add(folder)
     await db.commit()
     await db.refresh(folder)

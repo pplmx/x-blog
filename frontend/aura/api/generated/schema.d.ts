@@ -4236,6 +4236,26 @@ export interface paths {
         patch: operations["rename_bookmark_folder_api_reader_me_bookmarks_folders__folder_id__patch"];
         trace?: never;
     };
+    "/api/reader/me/bookmarks/folders/{folder_id}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Bookmark Folder Visibility
+         * @description Publish or unpublish a folder as a read-only public reading list.
+         */
+        patch: operations["set_bookmark_folder_visibility_api_reader_me_bookmarks_folders__folder_id__visibility_patch"];
+        trace?: never;
+    };
     "/api/reader/me/bookmarks/{post_id}": {
         parameters: {
             query?: never;
@@ -5606,6 +5626,51 @@ export interface paths {
          *     like" (same non-leak stance as the profile's missing-reader 404).
          */
         get: operations["reader_public_likes_api_readers__reader_id__likes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/readers/{reader_id}/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reader Public Lists
+         * @description A reader's explicitly published reading-list folders.
+         *
+         *     Each folder has its own default-off public flag; only public folders are
+         *     listed, and ``count`` excludes drafts/scheduled posts. Unknown readers 404
+         *     like their profile; a known reader with no public folders returns an empty
+         *     list.
+         */
+        get: operations["reader_public_lists_api_readers__reader_id__lists_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-lists/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Reading List
+         * @description One public reading list with its publicly-visible posts, paginated.
+         */
+        get: operations["public_reading_list_api_reading_lists__folder_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8008,7 +8073,7 @@ export interface components {
         };
         /**
          * BookmarkFolderItem
-         * @description A reader's bookmark folder with its saved-post count.
+         * @description A reader's bookmark folder with its saved-post count and visibility.
          */
         BookmarkFolderItem: {
             /**
@@ -8018,6 +8083,8 @@ export interface components {
             count: number;
             /** Id */
             id: number;
+            /** Is Public */
+            is_public: boolean;
             /** Name */
             name: string;
         };
@@ -8032,6 +8099,8 @@ export interface components {
         BookmarkFolderResponse: {
             /** Id */
             id: number;
+            /** Is Public */
+            is_public: boolean;
             /** Name */
             name: string;
         };
@@ -8944,6 +9013,11 @@ export interface components {
         FolderRename: {
             /** Name */
             name: string;
+        };
+        /** FolderVisibility */
+        FolderVisibility: {
+            /** Is Public */
+            is_public: boolean;
         };
         /**
          * FollowStatsResponse
@@ -10878,6 +10952,55 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** PublicReadingListInfo */
+        PublicReadingListInfo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PublicReadingListOwner
+         * @description Public owner identity shown on the shared list page (never email).
+         */
+        PublicReadingListOwner: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Id */
+            id: number;
+        };
+        /** PublicReadingListPage */
+        PublicReadingListPage: {
+            /** Items */
+            items: components["schemas"]["PostList"][];
+            list: components["schemas"]["PublicReadingListInfo"];
+            owner: components["schemas"]["PublicReadingListOwner"];
+            pagination: components["schemas"]["ReadingListPagination"];
+        };
+        /**
+         * PublicReadingListSummary
+         * @description A reader's published reading list (folder) and its public post count.
+         */
+        PublicReadingListSummary: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** PublicReadingListsResponse */
+        PublicReadingListsResponse: {
+            /** Items */
+            items: components["schemas"]["PublicReadingListSummary"][];
+            /** Total */
+            total: number;
+        };
         /**
          * PublicTranslationLink
          * @description A published language variant of the current post or page.
@@ -11833,6 +11956,17 @@ export interface components {
              * @default []
              */
             top_categories: components["schemas"]["CategoryReadCount"][];
+        };
+        /** ReadingListPagination */
+        ReadingListPagination: {
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
         };
         /**
          * ReadingPositionResponse
@@ -20543,6 +20677,41 @@ export interface operations {
             };
         };
     };
+    set_bookmark_folder_visibility_api_reader_me_bookmarks_folders__folder_id__visibility_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderVisibility"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookmarkFolderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_bookmark_api_reader_me_bookmarks__post_id__put: {
         parameters: {
             query?: never;
@@ -22644,6 +22813,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_public_lists_api_readers__reader_id__lists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reader_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReadingListsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_reading_list_api_reading_lists__folder_id__get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                folder_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReadingListPage"];
                 };
             };
             /** @description Validation Error */
