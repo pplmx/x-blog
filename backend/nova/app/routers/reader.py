@@ -9,7 +9,7 @@ endpoints (enforced in auth.get_current_user / get_current_reader).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -615,6 +615,43 @@ class ReadingInsightsResponse(BaseModel):
     grand_total: int = 0
     last_30_days: int = 0
     top_categories: list[CategoryReadCount] = []
+
+
+class YearReviewNamedCount(BaseModel):
+    name: str
+    count: int
+
+
+class YearReviewLanguageCount(BaseModel):
+    language: str
+    count: int
+
+
+class YearReviewResponse(BaseModel):
+    """A private calendar-year reading review for one signed-in reader."""
+
+    year: int
+    available_years: list[int] = []
+    total_posts: int = 0
+    total_reading_minutes: int = 0
+    active_days: int = 0
+    longest_streak: int = 0
+    monthly_counts: list[int] = []
+    top_categories: list[YearReviewNamedCount] = []
+    top_tags: list[YearReviewNamedCount] = []
+    top_languages: list[YearReviewLanguageCount] = []
+    highlights_count: int = 0
+    bookmarks_count: int = 0
+    comments_count: int = 0
+
+
+def _parse_timezone(tz: str | None) -> tzinfo | None:
+    if not tz:
+        return None
+    try:
+        return ZoneInfo(tz)
+    except ZoneInfoNotFoundError as exc:
+        raise HTTPException(status_code=422, detail="Unknown timezone") from exc
 
 
 # A valid bcrypt hash of a random throwaway password, at the same cost as a
@@ -2332,12 +2369,7 @@ async def reading_history_stats(
     The streak and heatmap use the reader's local calendar day when ``tz`` is
     sent; omitted defaults to UTC. Unknown timezones return 422.
     """
-    tz_info = None
-    if tz:
-        try:
-            tz_info = ZoneInfo(tz)
-        except ZoneInfoNotFoundError as exc:
-            raise HTTPException(status_code=422, detail="Unknown timezone") from exc
+    tz_info = _parse_timezone(tz)
     stats = await reader_service.reader_history_stats(db, current_reader.id, recent_limit=6, tz=tz_info)
     return ReadingStatsResponse(
         total_posts=stats["total_posts"],
@@ -2364,6 +2396,27 @@ async def reading_history_insights(
     scheduled posts neither leak nor count.
     """
     return ReadingInsightsResponse(**await reader_service.reader_history_insights(db, current_reader.id))
+
+
+@router.get("/me/year-review", response_model=YearReviewResponse)
+async def reader_year_review(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    year: Annotated[
+        int | None,
+        Query(ge=2000, le=2100, description="Calendar year to review; defaults to today in tz"),
+    ] = None,
+    tz: Annotated[
+        NonNulStr | None,
+        Query(
+            max_length=64,
+            description="IANA timezone id so year boundaries align to the reader's local calendar",
+        ),
+    ] = None,
+):
+    """Private year-in-review aggregation for the calling reader."""
+    tz_info = _parse_timezone(tz)
+    return YearReviewResponse(**(await reader_service.reader_year_review(db, current_reader.id, year=year, tz=tz_info)))
 
 
 class HistoryImportItem(BaseModel):

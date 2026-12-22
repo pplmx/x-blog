@@ -266,6 +266,13 @@ function heatMapSummary(): string {
 					{{ t("history.seoDesc") }}
 				</p>
 			</div>
+			<NuxtLink
+				to="/year-review"
+				class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+			>
+				<Icon icon="lucide:sparkles" class="w-4 h-4" />
+				{{ t("history.yearReview") }}
+			</NuxtLink>
 			<button
 				v-if="history.length || loading"
 				type="button"

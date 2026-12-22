@@ -14548,6 +14548,131 @@
         ],
         "title": "WebmentionSendRequest",
         "type": "object"
+      },
+      "YearReviewLanguageCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "count"
+        ],
+        "title": "YearReviewLanguageCount",
+        "type": "object"
+      },
+      "YearReviewNamedCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "YearReviewNamedCount",
+        "type": "object"
+      },
+      "YearReviewResponse": {
+        "description": "A private calendar-year reading review for one signed-in reader.",
+        "properties": {
+          "active_days": {
+            "default": 0,
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "available_years": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Available Years",
+            "type": "array"
+          },
+          "bookmarks_count": {
+            "default": 0,
+            "title": "Bookmarks Count",
+            "type": "integer"
+          },
+          "comments_count": {
+            "default": 0,
+            "title": "Comments Count",
+            "type": "integer"
+          },
+          "highlights_count": {
+            "default": 0,
+            "title": "Highlights Count",
+            "type": "integer"
+          },
+          "longest_streak": {
+            "default": 0,
+            "title": "Longest Streak",
+            "type": "integer"
+          },
+          "monthly_counts": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Monthly Counts",
+            "type": "array"
+          },
+          "top_categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewNamedCount"
+            },
+            "title": "Top Categories",
+            "type": "array"
+          },
+          "top_languages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewLanguageCount"
+            },
+            "title": "Top Languages",
+            "type": "array"
+          },
+          "top_tags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewNamedCount"
+            },
+            "title": "Top Tags",
+            "type": "array"
+          },
+          "total_posts": {
+            "default": 0,
+            "title": "Total Posts",
+            "type": "integer"
+          },
+          "total_reading_minutes": {
+            "default": 0,
+            "title": "Total Reading Minutes",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "YearReviewResponse",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -29360,6 +29485,84 @@
           }
         ],
         "summary": "Follow Tag",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/year-review": {
+      "get": {
+        "description": "Private year-in-review aggregation for the calling reader.",
+        "operationId": "reader_year_review_api_reader_me_year_review_get",
+        "parameters": [
+          {
+            "description": "Calendar year to review; defaults to today in tz",
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year to review; defaults to today in tz",
+              "title": "Year"
+            }
+          },
+          {
+            "description": "IANA timezone id so year boundaries align to the reader's local calendar",
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "IANA timezone id so year boundaries align to the reader's local calendar",
+              "title": "Tz"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reader Year Review",
         "tags": [
           "reader"
         ]

@@ -114,6 +114,7 @@ from app.repositories.reading_history import (
     reader_history_insights,
     reader_history_stats,
     reader_series_progress,
+    reader_year_review,
     recommend_posts,
     record_reading_history,
 )
@@ -694,6 +695,7 @@ __all__ = [
     "reader_history_insights",
     "reader_history_stats",
     "reader_series_progress",
+    "reader_year_review",
     "recommend_posts",
     "record_reading_history",
     "regenerate_recovery_codes",

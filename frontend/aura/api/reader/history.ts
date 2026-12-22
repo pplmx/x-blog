@@ -89,6 +89,19 @@ export function getReaderHistoryStats(tz?: string): Promise<ReaderHistoryStats> 
 
 export type ReaderHistoryInsights = Schema<"ReadingInsightsResponse">;
 
+export type ReaderYearReview = Schema<"YearReviewResponse">;
+
+/**
+ * Private calendar-year reading review. Sends the browser timezone so year
+ * boundaries align to the reader's local calendar; omitted → UTC.
+ */
+export function getReaderYearReview(year?: number, tz?: string): Promise<ReaderYearReview> {
+	return command<ReaderYearReview>("/api/reader/me/year-review", {
+		query: { year, tz: tz?.trim() || undefined },
+		headers: readerAuthHeaders(),
+	});
+}
+
 /** Aggregated reading insights — what and how much the reader has read
  * distinct publicly-visible posts all-time and in the
  *  trailing 30 days, plus the most-read categories. Complements the
