@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.infra.emailer import send_newsletter_confirm_email
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories import newsletter as newsletter_repo
 from app.repositories._base import utc_now_naive
 

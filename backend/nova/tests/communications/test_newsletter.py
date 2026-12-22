@@ -42,7 +42,7 @@ from tests.support import FakeSMTP, configure_smtp_sink
 async def _create_post(db_session, slug="newsletter-post"):
     from app import models
     from app.infra.emailer import dispatch_newsletter_new_post
-    from app.middleware import get_logger
+    from app.middleware.logging import get_logger
 
     # NOTE: not via repositories.create_post — under the async test harness's
     # connection-bound session, create_post's internal
@@ -471,7 +471,7 @@ async def test_newline_in_title_does_not_break_publish(client, db_session, smtp_
     await db_session.refresh(post)
 
     from app.infra.emailer import dispatch_newsletter_new_post
-    from app.middleware import get_logger
+    from app.middleware.logging import get_logger
 
     # The fan-out replica of the publish path; must not raise on a CRLF title.
     assert await dispatch_newsletter_new_post(db_session, post, logger=get_logger("test")) >= 0

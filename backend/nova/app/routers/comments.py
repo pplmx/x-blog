@@ -16,7 +16,7 @@ from app.infra.limiter import RATE_LIMIT_COMMENT, RATE_LIMIT_READ, client_rate_k
 from app.infra.webpush import (
     dispatch_moderation_pending,
 )
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import comment_blocklist
 from app.services import comments as comments_service

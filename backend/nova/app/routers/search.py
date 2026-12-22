@@ -16,7 +16,7 @@ from app.core.config import ContentLanguage, settings
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.pagination import pagination_dict
 from app.infra import shared_cache
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.services import posts as posts_service
 from app.services import search as search_service
 from app.services.search import (

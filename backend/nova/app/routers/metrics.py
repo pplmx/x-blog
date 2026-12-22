@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db, is_sqlite
 from app.infra import metrics, observability
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter()

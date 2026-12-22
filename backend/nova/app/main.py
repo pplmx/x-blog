@@ -24,8 +24,8 @@ from app.infra.observability import MetricsMiddleware, mark_process_dead
 from app.infra.rate_limit import enforce_shared_rate_limit
 from app.infra.sentry import setup_sentry
 from app.infra.valkey import close_valkey, init_valkey, start_invalidation_listener
-from app.middleware import RequestLoggingMiddleware, get_logger, setup_logging
 from app.middleware.cache import add_cache_policy
+from app.middleware.logging import RequestLoggingMiddleware, get_logger, setup_logging
 from app.middleware.security import add_security_headers
 from app.routers import (
     admin,

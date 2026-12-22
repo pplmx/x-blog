@@ -34,7 +34,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models
 from app.core.config import settings
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories._base import is_publicly_visible, utc_now_naive
 
 logger = get_logger(__name__)

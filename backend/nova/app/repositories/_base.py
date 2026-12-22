@@ -14,7 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models, schemas
 from app.core.dates import utc_now_naive
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 
 logger = get_logger(__name__)
 

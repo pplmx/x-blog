@@ -23,7 +23,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from app import models
 from app.core.config import SUPPORTED_CONTENT_LANGUAGES, settings
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.services import ai_quota
 
 logger = get_logger(__name__)

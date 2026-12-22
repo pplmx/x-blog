@@ -22,7 +22,7 @@ from app.infra.emailer import (
     email_channel_enabled,
     is_email_configured,
 )
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from tests.support import FakeSMTP, configure_smtp_sink
 
 logger = get_logger("test_emailer")

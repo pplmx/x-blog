@@ -13,8 +13,7 @@ import psycopg
 from app.core.config import settings
 from app.core.database import is_sqlite
 from app.core.migrations import run_migrations
-from app.middleware import setup_logging
-from app.middleware.logging import get_logger
+from app.middleware.logging import get_logger, setup_logging
 from app.ops.tasks import app, conninfo
 
 # Periodic ticks succeed constantly (one per minute plus the weekly digest);

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth
 from app.core.exceptions import AppException, ErrorCode
 from app.infra import emailer
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories._base import (
     is_publicly_visible,
     utc_now_naive,

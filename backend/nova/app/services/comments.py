@@ -26,7 +26,7 @@ from app.infra.webpush import (
     dispatch_to_subscriptions,
     vapid_configured,
 )
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories._base import (
     is_publicly_visible,
     utc_now_naive,

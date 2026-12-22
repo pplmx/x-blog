@@ -17,7 +17,7 @@ from app.infra import shared_cache
 from app.infra.emailer import send_guest_thread_confirm_email
 from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.media.image_metadata import image_metadata_for_content
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
 from app.services import posts as posts_service
 from app.services import translations as translations_service

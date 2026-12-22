@@ -21,7 +21,7 @@ from app.infra.webpush import (
     dispatch_to_subscriptions,
     vapid_configured,
 )
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories import push as push_repo
 from app.services import admin as admin_service
 

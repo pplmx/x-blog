@@ -57,7 +57,7 @@ from app.infra.emailer import (
     is_email_configured,
     send_messages_flags,
 )
-from app.middleware import get_logger
+from app.middleware.logging import get_logger
 from app.repositories import (
     effective_publish_ts,
     list_confirmed_guest_thread_digest_subs,
