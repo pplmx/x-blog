@@ -101,6 +101,7 @@
 			"deleteAria": "Delete saved search {name}",
 			"feedRss": "RSS feed for {name}",
 			"feedJson": "JSON Feed for {name}",
+			"exportOpml": "Export OPML",
 			"failed": "Couldn't update saved searches — please try again.",
 			"retry": "Retry"
 		},

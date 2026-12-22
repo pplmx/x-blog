@@ -11,6 +11,7 @@ import {
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { buildSearchFeedHref } from "~~/utils/searchFeed";
+import { buildSavedSearchesOpml } from "~~/utils/searchOpml";
 
 export interface SavedSearchCurrent {
 	q: string;
@@ -143,6 +144,29 @@ async function toggleNotify(item: ReaderSavedSearch): Promise<void> {
 	}
 }
 
+function exportSavedSearchesOpml(): void {
+	if (!items.value.length || typeof window === "undefined" || typeof document === "undefined") {
+		return;
+	}
+	if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+	const opml = buildSavedSearchesOpml(items.value, window.location.origin);
+	const blob = new Blob([opml], { type: "text/x-opml;charset=utf-8" });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = "x-blog-saved-searches.opml";
+	link.style.display = "none";
+	document.body.appendChild(link);
+	try {
+		link.click();
+	} finally {
+		link.remove();
+		if (typeof URL.revokeObjectURL === "function") {
+			window.setTimeout(() => URL.revokeObjectURL(url), 0);
+		}
+	}
+}
+
 async function removeSavedSearch(item: ReaderSavedSearch): Promise<void> {
 	if (busyId.value != null) return;
 	if (!confirm(t("search.saved.deleteConfirm", { name: item.name }))) return;
@@ -244,6 +268,16 @@ async function removeSavedSearch(item: ReaderSavedSearch): Promise<void> {
 		>
 			<Icon icon="lucide:bookmark-plus" class="w-3.5 h-3.5" />
 			{{ t(saving ? "search.saved.saving" : "search.saved.save") }}
+		</button>
+		<button
+			v-if="items.length"
+			type="button"
+			data-testid="saved-search-export-opml"
+			class="inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+			@click="exportSavedSearchesOpml"
+		>
+			<Icon icon="lucide:download" class="w-3.5 h-3.5" />
+			{{ t("search.saved.exportOpml") }}
 		</button>
 
 		<span v-if="loading && !items.length" role="status" class="text-gray-400">

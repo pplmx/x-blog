@@ -101,6 +101,7 @@
 			"deleteAria": "删除已保存的搜索“{name}”",
 			"feedRss": "订阅“{name}”的 RSS",
 			"feedJson": "订阅“{name}”的 JSON Feed",
+			"exportOpml": "导出 OPML",
 			"failed": "保存的搜索操作失败，请重试。",
 			"retry": "重试"
 		},

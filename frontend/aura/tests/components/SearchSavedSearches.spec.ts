@@ -209,4 +209,12 @@ describe("SearchSavedSearches", () => {
 		await flushPromises();
 		expect(wrapper.find('[data-testid="saved-search-save"]').exists()).toBe(false);
 	});
+
+	it("offers OPML export for saved searches", async () => {
+		const wrapper = mountBar();
+		await flushPromises();
+		const button = wrapper.find('[data-testid="saved-search-export-opml"]');
+		expect(button.exists()).toBe(true);
+		expect(button.text()).toContain("search.saved.exportOpml");
+	});
 });
