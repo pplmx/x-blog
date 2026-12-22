@@ -174,6 +174,21 @@ describe("Admin Layout", () => {
 		wrapper.unmount();
 	});
 
+	it("renders a skip link to a focusable admin main landmark", () => {
+		const wrapper = mountWithBody({
+			slots: { default: "<div>Main Content</div>" },
+			global: { stubs },
+		});
+		const skip = wrapper.find('[data-testid="admin-skip-to-content"]');
+		expect(skip.exists()).toBe(true);
+		expect(skip.attributes("href")).toBe("#admin-main");
+		expect(skip.text()).toBe("跳到正文");
+		const main = wrapper.find("main#admin-main");
+		expect(main.exists()).toBe(true);
+		expect(main.attributes("tabindex")).toBe("-1");
+		expect(main.text()).toContain("Main Content");
+	});
+
 	it("renders main content area when authenticated", () => {
 		const wrapper = mountWithBody({
 			global: { stubs, slots: { default: "<div>Main Content</div>" } },

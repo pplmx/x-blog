@@ -192,7 +192,7 @@ async function copyShareLink() {
 							data-testid="public-reading-list-rss"
 							:title="t('readingLists.feedTitle')"
 							:aria-label="t('readingLists.feedRssAria', { name: data.list.name })"
-							class="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-orange-600 dark:text-orange-400 hover:bg-white dark:hover:bg-gray-900 transition-colors"
+							class="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium text-orange-700 dark:text-orange-300 hover:bg-white dark:hover:bg-gray-900 transition-colors"
 						>
 							<Icon icon="lucide:rss" class="w-3.5 h-3.5" />
 							RSS

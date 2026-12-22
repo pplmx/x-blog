@@ -166,7 +166,7 @@ useSeo(() => ({
 					</NuxtLink>
 					<NuxtLink
 						to="/archive"
-						class="inline-flex items-center gap-2 px-5 py-2.5 bg-white/15 text-white rounded-xl font-medium hover:bg-white/25 transition-colors"
+						class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-700 text-white rounded-xl font-medium hover:bg-indigo-800 transition-colors"
 					>
 						<Icon icon="lucide:archive" class="w-4 h-4" />
 						{{ t("start.hero.archiveAction") }}
@@ -289,7 +289,7 @@ useSeo(() => ({
 							>
 								{{ series.description }}
 							</p>
-							<p class="text-xs text-gray-400 dark:text-gray-500 mt-3">
+							<p class="text-xs text-gray-600 dark:text-gray-400 mt-3">
 								{{ t("series.postsCount", { count: series.post_count }) }}
 							</p>
 						</div>
@@ -321,7 +321,7 @@ useSeo(() => ({
 							>
 								<Icon icon="lucide:folder" class="w-3.5 h-3.5 text-blue-500" />
 								{{ category.name }}
-								<span class="text-xs text-gray-400 dark:text-gray-500">
+								<span class="text-xs text-gray-600 dark:text-gray-400">
 									{{ t("categories.postCount", { count: category.post_count }) }}
 								</span>
 							</NuxtLink>
@@ -339,7 +339,7 @@ useSeo(() => ({
 								class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 px-3 py-1.5 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-950/70 transition-colors"
 							>
 								#{{ tag.name }}
-								<span class="text-xs text-blue-400 dark:text-blue-400/70">
+								<span class="text-xs text-blue-700 dark:text-blue-300">
 									{{ t("tags.postsCount", { count: tag.post_count }) }}
 								</span>
 							</NuxtLink>

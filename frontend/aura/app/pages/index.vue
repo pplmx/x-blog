@@ -486,7 +486,7 @@ const sidebarStats = computed(() => [
 					</NuxtLink>
 					<NuxtLink
 						to="/start"
-						class="inline-flex items-center gap-2 px-6 py-3 bg-white/15 text-white border border-white/25 rounded-xl font-medium hover:bg-white/25 transition-all backdrop-blur-sm"
+						class="inline-flex items-center gap-2 px-6 py-3 bg-indigo-700 text-white border border-indigo-500 rounded-xl font-medium hover:bg-indigo-800 transition-all backdrop-blur-sm"
 					>
 						<Icon icon="lucide:compass" class="w-4 h-4" />
 						{{ t("home.hero.startAction") }}

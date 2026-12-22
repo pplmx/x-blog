@@ -25,7 +25,7 @@ const { t } = useLang();
 				:key="reference.href"
 				class="flex flex-wrap items-baseline gap-x-2 gap-y-1"
 			>
-				<span class="text-gray-400 tabular-nums text-xs">{{ index + 1 }}.</span>
+				<span class="text-gray-500 dark:text-gray-400 tabular-nums text-xs">{{ index + 1 }}.</span>
 				<a
 					data-testid="post-reference-link"
 					:href="reference.href"

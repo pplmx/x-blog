@@ -707,7 +707,7 @@ function lineNumbers(code: string): number[] {
 						:class="
 							copyFailedKeys.has(seg.key)
 								? 'text-red-400 hover:bg-gray-700 hover:text-red-300'
-								: 'text-gray-400 hover:bg-gray-700 hover:text-white'
+								: 'text-gray-300 hover:bg-gray-700 hover:text-white'
 						"
 					>
 						<span v-if="copyFailedKeys.has(seg.key)" role="alert" class="sr-only">{{

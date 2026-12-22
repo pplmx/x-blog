@@ -360,6 +360,13 @@ onBeforeUnmount(() => {
 
 		<!-- Authenticated layout — with sidebar -->
 		<div v-else-if="isAuthenticated" class="flex min-h-screen">
+			<a
+				href="#admin-main"
+				data-testid="admin-skip-to-content"
+				class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-blue-600 focus:shadow-lg focus:ring-2 focus:ring-blue-500 dark:focus:bg-gray-800 dark:focus:text-blue-400"
+			>
+				{{ t("common.skipToContent") }}
+			</a>
 			<!-- Mobile overlay (Escape / focus handling lives in onSidebarKeydown). -->
 			<div
 				v-if="sidebarOpen"
@@ -488,7 +495,11 @@ onBeforeUnmount(() => {
 					</button>
 				</header>
 
-				<main class="flex-1 p-6 lg:p-8 overflow-x-auto">
+				<main
+					id="admin-main"
+					tabindex="-1"
+					class="flex-1 p-6 lg:p-8 overflow-x-auto focus:outline-none"
+				>
 					<slot />
 				</main>
 			</div>

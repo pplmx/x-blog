@@ -103,7 +103,7 @@ onUnmounted(() => {
 					:class="
 						activeStyle === style
 							? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 shadow-sm'
-							: 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+							: 'text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
 					"
 					@click="activeStyle = style"
 					@keydown="onTabKeydown($event, index)"

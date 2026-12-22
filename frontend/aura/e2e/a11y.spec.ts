@@ -9,6 +9,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { freshEmail, registerReader } from "./helpers";
+
 type Theme = "light" | "dark";
 type PageSpec = { name: string; path: string };
 
@@ -18,6 +20,9 @@ const PUBLIC_PAGES: readonly PageSpec[] = [
 	{ name: "home", path: "/" },
 	{ name: "post detail", path: "/posts/welcome-to-x-blog" },
 	{ name: "search results", path: "/search?q=评论" },
+	{ name: "start here", path: "/start" },
+	{ name: "newsletter archive", path: "/newsletter/archive" },
+	{ name: "about", path: "/about" },
 	{ name: "guest bookmarks", path: "/bookmarks" },
 	{ name: "my comments", path: "/comments" },
 	{ name: "account settings", path: "/account" },
@@ -41,6 +46,20 @@ async function setTheme(page: Page, theme: Theme) {
 	await page.evaluate((value) => localStorage.setItem("theme", value), theme);
 }
 
+async function expectAxeClean(page: Page, label: string) {
+	const results = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
+	const blocking = results.violations.filter(
+		(violation) => violation.impact === "critical" || violation.impact === "serious",
+	);
+	const summary = blocking
+		.map((violation) => {
+			const targets = violation.nodes.flatMap((node) => node.target).join(", ");
+			return `${violation.id} (${violation.impact}): ${violation.help} [${targets}]`;
+		})
+		.join("\n");
+	expect(summary, `${label}: serious/critical axe violations`).toBe("");
+}
+
 async function scan(page: Page, spec: PageSpec, theme: Theme, viewport = DESKTOP_VIEWPORT) {
 	await page.setViewportSize(viewport);
 	await page.emulateMedia({ reducedMotion: "reduce" });
@@ -54,18 +73,46 @@ async function scan(page: Page, spec: PageSpec, theme: Theme, viewport = DESKTOP
 		(expected) => document.documentElement.classList.contains("dark") === (expected === "dark"),
 		theme,
 	);
+	await expectAxeClean(page, spec.name);
+}
 
-	const results = await new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze();
-	const blocking = results.violations.filter(
-		(violation) => violation.impact === "critical" || violation.impact === "serious",
+async function scanWithReadingPalette(
+	page: Page,
+	spec: PageSpec,
+	theme: Theme,
+	palette: "warm" | "contrast",
+) {
+	await page.setViewportSize(DESKTOP_VIEWPORT);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/");
+	await page.evaluate(
+		({ themeValue, paletteValue }) => {
+			localStorage.setItem("theme", themeValue);
+			localStorage.setItem(
+				"xblog_reading_preferences_v1",
+				JSON.stringify({
+					leading: "standard",
+					width: "standard",
+					palette: paletteValue,
+					reduceMotion: false,
+					focusMode: false,
+				}),
+			);
+		},
+		{ themeValue: theme, paletteValue: palette },
 	);
-	const summary = blocking
-		.map((violation) => {
-			const targets = violation.nodes.flatMap((node) => node.target).join(", ");
-			return `${violation.id} (${violation.impact}): ${violation.help} [${targets}]`;
-		})
-		.join("\n");
-	expect(summary, `${spec.name}: serious/critical axe violations`).toBe("");
+	await page.goto(spec.path, { waitUntil: "domcontentloaded" });
+	await page.locator("h1").first().waitFor({ state: "visible", timeout: 10_000 });
+	await page.waitForTimeout(750);
+	await page.waitForFunction(
+		(expected) => document.documentElement.classList.contains("dark") === (expected === "dark"),
+		theme,
+	);
+	await page.waitForFunction(
+		(expected) => document.documentElement.dataset.readerPalette === expected,
+		palette,
+	);
+	await expectAxeClean(page, `${spec.name} (${palette} palette, ${theme})`);
 }
 
 async function loginAdmin(page: Page) {
@@ -84,6 +131,60 @@ for (const pageSpec of PUBLIC_PAGES) {
 		});
 	}
 }
+
+for (const theme of ["light", "dark"] as const) {
+	for (const palette of ["warm", "contrast"] as const) {
+		test(`post detail reading palette ${palette} has no serious/critical axe violations (${theme})`, async ({
+			page,
+		}) => {
+			await scanWithReadingPalette(
+				page,
+				{ name: "post detail", path: "/posts/welcome-to-x-blog" },
+				theme,
+				palette,
+			);
+		});
+	}
+}
+
+test("public reading list share page has no serious/critical axe violations", async ({
+	page,
+	request,
+}) => {
+	const reader = await registerReader(request, freshEmail("a11y-list"), {
+		displayName: "A11y List Reader",
+	});
+	const headers = { Authorization: `Bearer ${reader.access_token}` };
+	const postResp = await request.get("/api/posts/welcome-to-x-blog");
+	expect(postResp.ok()).toBe(true);
+	const post = (await postResp.json()) as { id: number };
+	const folderResp = await request.post("/api/reader/me/bookmarks/folders", {
+		headers,
+		data: { name: "A11y public list" },
+	});
+	expect(folderResp.status()).toBe(201);
+	const folder = (await folderResp.json()) as { id: number };
+	expect((await request.put(`/api/reader/me/bookmarks/${post.id}`, { headers })).ok()).toBe(true);
+	expect(
+		(
+			await request.patch(`/api/reader/me/bookmarks/${post.id}/folder`, {
+				headers,
+				data: { folder_id: folder.id },
+			})
+		).ok(),
+	).toBe(true);
+	expect(
+		(
+			await request.patch(`/api/reader/me/bookmarks/folders/${folder.id}/visibility`, {
+				headers,
+				data: { is_public: true },
+			})
+		).ok(),
+	).toBe(true);
+	const spec = { name: "public reading list", path: `/lists/${folder.id}` };
+	await scan(page, spec, "light");
+	await scan(page, spec, "dark");
+});
 
 for (const pageSpec of MOBILE_PAGES) {
 	for (const theme of ["light", "dark"] as const) {

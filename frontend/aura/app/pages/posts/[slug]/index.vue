@@ -1410,7 +1410,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				>
 					{{ t("post.highlight.saved") }}
 				</p>
-				<p v-if="highlight.error" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
+				<p v-if="highlight.error" role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400">
 					{{ t("post.highlight.saveFailed") }}
 				</p>
 
@@ -1484,7 +1484,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						{{ likedThisPost ? t("post.liked") : t("post.likes") }} ·
 						{{ t("post.likesCount", { count: post.likes ?? 0 }) }}
 					</span>
-					<span v-if="likeError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+					<span v-if="likeError" role="alert" class="text-sm text-red-700 dark:text-red-400">{{
 						likeError
 					}}</span>
 				</div>

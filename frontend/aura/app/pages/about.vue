@@ -55,7 +55,7 @@ const features = [
 	<div class="max-w-4xl mx-auto">
 		<NuxtLink
 			to="/"
-			class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-blue-600 transition-colors mb-8"
+			class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400 transition-colors mb-8"
 		>
 			<Icon icon="lucide:arrow-left" class="w-4 h-4" />
 			{{ t("common.action.backHome") }}

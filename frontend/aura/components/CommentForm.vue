@@ -272,7 +272,7 @@
 					<button
 						type="button"
 						data-testid="quote-selection"
-						class="text-xs text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 transition-colors"
+						class="text-xs text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 transition-colors"
 						@click="quoteSelection"
 					>
 						{{ t("components.commentForm.quoteSelection") }}
