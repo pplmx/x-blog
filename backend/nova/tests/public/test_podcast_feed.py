@@ -1,5 +1,6 @@
 """Podcast RSS feed tests."""
 
+import json
 import xml.etree.ElementTree as ET
 from uuid import uuid4
 
@@ -126,6 +127,66 @@ async def test_post_audio_clear_and_invalid_values(client, auth_headers):
     assert detail["audio_url"] is None
     assert detail["audio_transcript"] is None
     assert detail["audio_duration_seconds"] is None
+
+
+async def test_main_feeds_expose_audio_enclosures_and_attachments(client, auth_headers):
+    slug = f"podcast-main-{uuid4().hex[:8]}"
+    filename = f"{uuid4()}.mp3"
+    audio_url = f"/static/audio/2026/12/{filename}"
+    audio_file = upload_module.STATIC_DIR / "audio" / "2026" / "12" / filename
+    audio_file.parent.mkdir(parents=True, exist_ok=True)
+    audio_file.write_bytes(b"ID3" + b"y" * 59)
+    await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=audio_url,
+        audio_duration_seconds=95,
+    )
+    await _create_post(client, auth_headers, f"{slug}-plain")
+
+    rss = await client.get("/rss/feed.xml?full=true")
+    assert rss.status_code == 200
+    rss_root = ET.fromstring(rss.text)
+    item = next(i for i in rss_root.findall(".//item") if (i.findtext("link") or "").endswith(f"/posts/{slug}"))
+    enclosure = item.find("enclosure")
+    assert enclosure is not None
+    assert enclosure.attrib == {
+        "url": f"http://localhost:3000{audio_url}",
+        "length": "62",
+        "type": "audio/mpeg",
+    }
+    # A post without audio still serializes without an enclosure.
+    plain = next(i for i in rss_root.findall(".//item") if (i.findtext("link") or "").endswith(f"/posts/{slug}-plain"))
+    assert plain.find("enclosure") is None
+
+    json_feed = await client.get("/rss/feed.json")
+    assert json_feed.status_code == 200
+    document = json.loads(json_feed.text)
+    json_item = next(i for i in document["items"] if i["url"].endswith(f"/posts/{slug}"))
+    assert json_item["attachments"] == [
+        {
+            "url": f"http://localhost:3000{audio_url}",
+            "mime_type": "audio/mpeg",
+            "size_in_bytes": 62,
+            "duration_in_seconds": 95,
+        }
+    ]
+    assert "attachments" not in next(i for i in document["items"] if i["url"].endswith(f"/posts/{slug}-plain"))
+
+    atom = await client.get("/rss/atom.xml")
+    assert atom.status_code == 200
+    atom_root = ET.fromstring(atom.text)
+    atom_entry = next(
+        e
+        for e in atom_root.findall(".//{http://www.w3.org/2005/Atom}entry")
+        if (e.findtext("{http://www.w3.org/2005/Atom}id") or "").endswith(f"/posts/{slug}")
+    )
+    audio_link = atom_entry.find("{http://www.w3.org/2005/Atom}link[@rel='enclosure']")
+    assert audio_link is not None
+    assert audio_link.attrib["href"] == f"http://localhost:3000{audio_url}"
+    assert audio_link.attrib["type"] == "audio/mpeg"
+    assert audio_link.attrib["length"] == "62"
 
 
 async def test_podcast_api_paginates_and_returns_episode_metadata(client, auth_headers):

@@ -212,6 +212,19 @@ def _feed_content_html(content: str, site_url: str | None = None) -> str:
     return render_content_html(content, site_url)
 
 
+def _post_audio_enclosure(post: object, site_url: str) -> tuple[str, str, int] | None:
+    """Resolve (absolute URL, MIME type, byte length) for a post audio attachment."""
+    audio_url = getattr(post, "audio_url", None)
+    if not audio_url:
+        return None
+    if audio_url.startswith(("http://", "https://")):
+        absolute = audio_url
+    else:
+        absolute = f"{site_url}{audio_url if audio_url.startswith('/') else f'/{audio_url}'}"
+    mime_type, size_bytes = audio_enclosure_metadata(audio_url)
+    return absolute, mime_type, size_bytes
+
+
 def generate_rss_feed(
     posts: list,
     site_url: str,
@@ -242,6 +255,12 @@ def generate_rss_feed(
         # entry down readers' "new" ordering and mis-date it.
         pub_date = rss_service.effective_publish_ts(post).strftime("%a, %d %b %Y %H:%M:%S GMT")
         link = f"{site_url}/posts/{post.slug}"
+        audio = _post_audio_enclosure(post, site_url)
+        audio_tag = (
+            f'\n        <enclosure url="{escape(audio[0])}" length="{audio[2]}" type="{escape(audio[1])}"/>'
+            if audio
+            else ""
+        )
 
         if full_content:
             # Full content RSS — render markdown to sanitized HTML so feed
@@ -253,7 +272,7 @@ def generate_rss_feed(
         <guid isPermaLink="true">{escape(link)}</guid>
         <pubDate>{pub_date}</pubDate>
         <description>{_cdata(post.excerpt or "")}</description>
-        {content}
+        {content}{audio_tag}
     </item>""")
         else:
             # Excerpt RSS (default)
@@ -262,7 +281,7 @@ def generate_rss_feed(
         <link>{escape(link)}</link>
         <guid isPermaLink="true">{escape(link)}</guid>
         <pubDate>{pub_date}</pubDate>
-        <description>{_cdata(post.excerpt or post.content[:200])}</description>
+        <description>{_cdata(post.excerpt or post.content[:200])}</description>{audio_tag}
     </item>""")
 
     rss_self = self_url or f"{site_url}/rss/feed.xml"
@@ -315,6 +334,17 @@ def generate_json_feed(
             item["content_html"] = _xml_text(_feed_content_html(post.content, site_url))
         else:
             item["content_text"] = excerpt
+        audio = _post_audio_enclosure(post, site_url)
+        if audio:
+            attachment: dict[str, object] = {
+                "url": audio[0],
+                "mime_type": audio[1],
+                "size_in_bytes": audio[2],
+            }
+            duration = getattr(post, "audio_duration_seconds", None)
+            if duration:
+                attachment["duration_in_seconds"] = duration
+            item["attachments"] = [attachment]
         items.append(item)
     feed: dict[str, object] = {
         "version": "https://jsonfeed.org/version/1.1",
@@ -354,12 +384,10 @@ def generate_podcast_rss_feed(
             continue
         pub_date = rss_service.effective_publish_ts(post).strftime("%a, %d %b %Y %H:%M:%S GMT")
         link = f"{site_url}/posts/{post.slug}"
-        audio_url = post.audio_url
-        if audio_url.startswith(("http://", "https://")):
-            enclosure_url = audio_url
-        else:
-            enclosure_url = f"{site_url}{audio_url if audio_url.startswith('/') else f'/{audio_url}'}"
-        mime_type, size_bytes = audio_enclosure_metadata(audio_url)
+        audio = _post_audio_enclosure(post, site_url)
+        if audio is None:
+            continue
+        enclosure_url, mime_type, size_bytes = audio
         duration = _format_itunes_duration(getattr(post, "audio_duration_seconds", None))
         duration_tag = f"\n        <itunes:duration>{escape(duration)}</itunes:duration>" if duration else ""
         items.append(f"""<item>
@@ -1107,6 +1135,13 @@ async def get_atom_feed(
             published = rss_service.effective_publish_ts(post).strftime("%Y-%m-%dT%H:%M:%SZ")
             content = _feed_content_html(post.content, site_url)
             link = f"{site_url}/posts/{post.slug}"
+            audio = _post_audio_enclosure(post, site_url)
+            audio_link = ""
+            if audio:
+                audio_link = (
+                    f'\n        <link rel="enclosure" href="{escape(audio[0])}" '
+                    f'type="{escape(audio[1])}" length="{audio[2]}"/>'
+                )
             items.append(f"""<entry>
         <title>{escape(post.title)}</title>
         <link href="{escape(link)}"/>
@@ -1114,7 +1149,7 @@ async def get_atom_feed(
         <updated>{updated}</updated>
         <published>{published}</published>
         <summary>{escape(post.excerpt or post.content[:200])}</summary>
-        <content type="html">{_cdata(content)}</content>
+        <content type="html">{_cdata(content)}</content>{audio_link}
     </entry>""")
         lang_attr = f' xml:lang="{escape(lang)}"' if lang else ""
         return f"""<?xml version="1.0" encoding="UTF-8"?>
