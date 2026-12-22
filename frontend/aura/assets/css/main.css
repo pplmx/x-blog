@@ -230,3 +230,30 @@
 		transition-delay: 0ms !important;
 	}
 }
+
+/* Explicit reader preference (article controls), same motion-collapse contract
+ * as the OS preference so Vue leave hooks still fire; applies across SPA nav
+ * once chosen, and the client boot plugin re-applies it on reload. */
+html[data-reader-motion="reduce"] {
+	scroll-behavior: auto;
+}
+
+html[data-reader-motion="reduce"] *,
+html[data-reader-motion="reduce"] *::before,
+html[data-reader-motion="reduce"] *::after {
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	transition-delay: 0ms !important;
+}
+
+/* Focus mode hides article-page chrome and centres the reading column. Only
+ * elements explicitly marked data-reading-chrome are affected so the header,
+ * article body, and controls stay available. */
+html[data-reader-focus="true"] [data-reading-chrome] {
+	display: none !important;
+}
+
+html[data-reader-focus="true"] .post-article {
+	margin-inline: auto;
+}

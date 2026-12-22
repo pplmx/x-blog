@@ -22,6 +22,7 @@ import { localeTag } from "~~/composables/i18n";
 import { markdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReadingDensity } from "~~/composables/useReadingDensity";
+import { useReadingPreferences } from "~~/composables/useReadingPreferences";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useResumeReading } from "~~/composables/useResumeReading";
@@ -75,6 +76,35 @@ const {
 	isMin: densityMin,
 	isMax: densityMax,
 } = useReadingDensity();
+
+// Long-form comfort preferences (line height, measure width, reduced motion,
+// focus mode). Module-scoped + persisted; applied on <html> so every page
+// shares the choice and SSR stays at defaults until client hydration.
+const {
+	prefs: readingPrefs,
+	setLeading,
+	setWidth,
+	toggleFocusMode,
+	toggleReduceMotion,
+} = useReadingPreferences();
+const leadingOptions = [
+	{ value: "compact", labelKey: "post.readingPrefs.leadingCompact" },
+	{ value: "standard", labelKey: "post.readingPrefs.leadingStandard" },
+	{ value: "relaxed", labelKey: "post.readingPrefs.leadingRelaxed" },
+] as const;
+const widthOptions = [
+	{ value: "standard", labelKey: "post.readingPrefs.widthStandard" },
+	{ value: "wide", labelKey: "post.readingPrefs.widthWide" },
+] as const;
+function prefButtonClass(active: boolean): string {
+	return active
+		? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
+		: "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800";
+}
+function onToggleFocusMode(): void {
+	toggleFocusMode();
+	if (readingPrefs.value.focusMode) tocOpen.value = false;
+}
 watch(
 	() => (post.value ? { slug: post.value.slug, title: post.value.title } : null),
 	(p) => {
@@ -753,6 +783,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 			v-if="toc.length > 1 && tocFabVisible"
 			ref="tocFabEl"
 			type="button"
+			data-reading-chrome="toc"
 			class="xl:hidden fixed bottom-20 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
 			:aria-expanded="tocOpen ? 'true' : 'false'"
 			aria-controls="mobile-toc-sheet"
@@ -771,6 +802,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				class="xl:hidden fixed inset-0 z-50"
 				role="dialog"
 				aria-modal="true"
+				data-reading-chrome="toc"
 				:aria-label="t('post.tableOfContents')"
 				data-testid="mobile-toc-sheet"
 			>
@@ -907,6 +939,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 			<nav
 				v-if="toc.length > 1"
 				:aria-label="t('post.tableOfContents')"
+				data-reading-chrome="toc"
 				class="hidden xl:block w-64 shrink-0"
 			>
 				<div class="sticky top-24">
@@ -932,7 +965,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 			</nav>
 
 			<!-- Main content -->
-			<article class="flex-1 min-w-0 max-w-4xl">
+			<article class="post-article flex-1 min-w-0" style="max-width: var(--reader-measure, 56rem)">
 				<!-- Header -->
 				<header class="mb-10">
 					<NuxtLink
@@ -1220,38 +1253,124 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<ShareButtons :title="post.title" />
 				</div>
 
-				<!-- Reading density: A-/A+ body-text scale for
-             long-form comfort, remembered per device. The buttons apply a CSS
-             var to the prose wrapper; heading sizes intentionally stay so the
-             hierarchy survives the scale. -->
-				<div class="mt-8 flex items-center gap-3">
-					<span class="text-sm text-gray-600 dark:text-gray-300">{{
-						t("post.density.label")
-					}}</span>
-					<span
-						class="inline-flex items-center gap-1 border border-gray-200 dark:border-gray-700 rounded-full px-1 py-0.5"
-						role="group"
-						:aria-label="t('post.density.label')"
-					>
+				<!-- Reading controls: A-/A+ body scale (existing), line height,
+             measure width, focus mode and reduced motion. All are device-local,
+             persisted, and never affect SSR/default output until toggled. -->
+				<div
+					class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3"
+					data-testid="reading-preferences"
+					:aria-label="t('post.readingPrefs.label')"
+				>
+					<div class="flex items-center gap-2">
+						<span class="text-sm text-gray-600 dark:text-gray-300">{{
+							t("post.density.label")
+						}}</span>
+						<span
+							class="inline-flex items-center gap-1 border border-gray-200 dark:border-gray-700 rounded-full px-1 py-0.5"
+							role="group"
+							:aria-label="t('post.density.label')"
+						>
+							<button
+								type="button"
+								:disabled="densityMin"
+								:aria-label="`A− ${t('post.density.decrease')}`"
+								class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								@click="densityDecrease"
+							>
+								A−
+							</button>
+							<button
+								type="button"
+								:disabled="densityMax"
+								:aria-label="`A+ ${t('post.density.increase')}`"
+								class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-base text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								@click="densityIncrease"
+							>
+								A+
+							</button>
+						</span>
+					</div>
+
+					<div class="flex items-center gap-2">
+						<span class="text-sm text-gray-600 dark:text-gray-300">{{
+							t("post.readingPrefs.leading")
+						}}</span>
+						<span
+							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
+							role="group"
+							:aria-label="t('post.readingPrefs.leading')"
+						>
+							<button
+								v-for="option in leadingOptions"
+								:key="option.value"
+								type="button"
+								:data-testid="`reader-leading-${option.value}`"
+								:aria-pressed="readingPrefs.leading === option.value"
+								:class="[
+									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
+									prefButtonClass(readingPrefs.leading === option.value),
+								]"
+								@click="setLeading(option.value)"
+							>
+								{{ t(option.labelKey) }}
+							</button>
+						</span>
+					</div>
+
+					<div class="flex items-center gap-2">
+						<span class="text-sm text-gray-600 dark:text-gray-300">{{
+							t("post.readingPrefs.width")
+						}}</span>
+						<span
+							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
+							role="group"
+							:aria-label="t('post.readingPrefs.width')"
+						>
+							<button
+								v-for="option in widthOptions"
+								:key="option.value"
+								type="button"
+								:data-testid="`reader-width-${option.value}`"
+								:aria-pressed="readingPrefs.width === option.value"
+								:class="[
+									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
+									prefButtonClass(readingPrefs.width === option.value),
+								]"
+								@click="setWidth(option.value)"
+							>
+								{{ t(option.labelKey) }}
+							</button>
+						</span>
+					</div>
+
+					<div class="flex flex-wrap items-center gap-2">
 						<button
 							type="button"
-							:disabled="densityMin"
-							:aria-label="`A− ${t('post.density.decrease')}`"
-							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-							@click="densityDecrease"
+							data-testid="reader-focus-toggle"
+							:aria-pressed="readingPrefs.focusMode"
+							:class="[
+								'inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium transition-colors',
+								prefButtonClass(readingPrefs.focusMode),
+							]"
+							@click="onToggleFocusMode"
 						>
-							A−
+							<Icon icon="lucide:focus" class="w-3.5 h-3.5" />
+							{{ t("post.readingPrefs.focusMode") }}
 						</button>
 						<button
 							type="button"
-							:disabled="densityMax"
-							:aria-label="`A+ ${t('post.density.increase')}`"
-							class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-base text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-							@click="densityIncrease"
+							data-testid="reader-motion-toggle"
+							:aria-pressed="readingPrefs.reduceMotion"
+							:class="[
+								'inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium transition-colors',
+								prefButtonClass(readingPrefs.reduceMotion),
+							]"
+							@click="toggleReduceMotion"
 						>
-							A+
+							<Icon icon="lucide:sparkles" class="w-3.5 h-3.5" />
+							{{ t("post.readingPrefs.reduceMotion") }}
 						</button>
-					</span>
+					</div>
 				</div>
 
 				<!-- Public update history (default-off experiment): summarizes what
@@ -1311,7 +1430,11 @@ function handleCommentSubmitted(created: Comment | undefined) {
              TOC) between posts remounts the thread — useComments builds its path
              once at setup, so a reused instance would keep showing the previous
              article's comments (deep-dive finding). -->
-				<section v-if="post.id" class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800">
+				<section
+					v-if="post.id"
+					data-reading-chrome="comments"
+					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
+				>
 					<CommentList :key="post.id" ref="commentListRef" :post-id="post.id" />
 					<!-- Closed posts keep existing comments but hide the comment form. -->
 					<div
@@ -1340,6 +1463,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
              the new post and would otherwise keep showing the old post's set) -->
 				<section
 					v-if="!relatedPending && relatedPosts?.length"
+					data-reading-chrome="related"
 					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
 				>
 					<h2

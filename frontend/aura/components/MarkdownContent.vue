@@ -686,7 +686,7 @@ function lineNumbers(code: string): number[] {
      (print, preview, search snippets). Headings stay rem-based so hierarchy
      survives scaling. */
 	font-size: calc(1.0625rem * var(--reader-density, 1));
-	line-height: calc(1.75 * var(--reader-density, 1));
+	line-height: calc(1.75 * var(--reader-density, 1) * var(--reader-leading, 1));
 }
 
 .markdown-content :deep(p) {

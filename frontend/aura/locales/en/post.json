@@ -73,6 +73,18 @@
 			"label": "Text size",
 			"increase": "Increase text size",
 			"decrease": "Decrease text size"
+		},
+		"readingPrefs": {
+			"label": "Reading settings",
+			"leading": "Line height",
+			"leadingCompact": "Compact",
+			"leadingStandard": "Standard",
+			"leadingRelaxed": "Relaxed",
+			"width": "Measure",
+			"widthStandard": "Standard",
+			"widthWide": "Wide",
+			"focusMode": "Focus mode",
+			"reduceMotion": "Reduce motion"
 		}
 	}
 }

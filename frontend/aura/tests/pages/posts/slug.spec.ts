@@ -2681,6 +2681,59 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("Reading preferences", () => {
+		afterEach(() => {
+			try {
+				localStorage.removeItem("xblog_reading_preferences_v1");
+			} catch {
+				// happy-dom storage cleanup best-effort
+			}
+			const root = document.documentElement;
+			delete root.dataset.readerFocus;
+			delete root.dataset.readerMotion;
+			root.style.removeProperty("--reader-leading");
+			root.style.removeProperty("--reader-measure");
+		});
+
+		it("updates line height, width, focus mode, and reduced motion with persistence", async () => {
+			const wrapper = await mountPostPage();
+			expect(wrapper.find('[data-testid="reading-preferences"]').exists()).toBe(true);
+			expect(
+				wrapper.find('[data-testid="reader-leading-standard"]').attributes("aria-pressed"),
+			).toBe("true");
+
+			await wrapper.find('[data-testid="reader-leading-relaxed"]').trigger("click");
+			expect(document.documentElement.style.getPropertyValue("--reader-leading")).toBe("1.12");
+			await wrapper.find('[data-testid="reader-width-wide"]').trigger("click");
+			expect(document.documentElement.style.getPropertyValue("--reader-measure")).toBe("72rem");
+
+			const focus = wrapper.find('[data-testid="reader-focus-toggle"]');
+			await focus.trigger("click");
+			expect(focus.attributes("aria-pressed")).toBe("true");
+			expect(document.documentElement.dataset.readerFocus).toBe("true");
+
+			await wrapper.find('[data-testid="reader-motion-toggle"]').trigger("click");
+			expect(document.documentElement.dataset.readerMotion).toBe("reduce");
+			expect(
+				JSON.parse(localStorage.getItem("xblog_reading_preferences_v1") ?? "{}"),
+			).toMatchObject({
+				leading: "relaxed",
+				width: "wide",
+				focusMode: true,
+				reduceMotion: true,
+			});
+		});
+
+		it("marks focus-mode chrome and applies the configurable measure to the article", async () => {
+			const wrapper = await mountPostPage();
+			const article = wrapper.find("article.post-article");
+			expect(article.exists()).toBe(true);
+			expect(article.attributes("style")).toContain("var(--reader-measure");
+			expect(wrapper.find('[data-reading-chrome="comments"]').exists()).toBe(true);
+			expect(wrapper.find('[data-reading-chrome="related"]').exists()).toBe(true);
+		});
+	});
+
 	describe("Webmention mentions", () => {
 		it("renders approved external mentions as safe outbound links when enabled", async () => {
 			const wrapper = await mountPostPage({

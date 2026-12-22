@@ -73,6 +73,18 @@
 			"label": "字号调节",
 			"increase": "增大字号",
 			"decrease": "减小字号"
+		},
+		"readingPrefs": {
+			"label": "阅读设置",
+			"leading": "行高",
+			"leadingCompact": "紧凑",
+			"leadingStandard": "标准",
+			"leadingRelaxed": "宽松",
+			"width": "版心",
+			"widthStandard": "标准",
+			"widthWide": "宽屏",
+			"focusMode": "专注模式",
+			"reduceMotion": "减少动效"
 		}
 	}
 }

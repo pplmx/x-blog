@@ -183,6 +183,10 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   规则不变。`/comments` 增加“我参与的讨论”标签与 `GET /api/reader/me/discussions`（公开帖子、
   我的评论数、公开评论数、最近活动与订阅状态），并链接到账户页 `#followed-discussions` 线程订阅
   管理入口；备份与读者数据导出同步保留引用字段。
+- **阅读舒适度偏好**：在既有字号 A−/A+ 基础上增加行高 3 档、版心标准/宽屏、减少动效与专注模式
+  （隐藏目录/相关文章/评论区并居中正文），偏好保存到 localStorage 并由 client boot plugin 在所有
+  页面恢复；`--reader-leading` 接入 Markdown 行高，`html[data-reader-motion="reduce"]` 复用系统
+  reduced-motion 的动画折叠语义。纯客户端切片，不改后端/OpenAPI，SSR 默认输出与既有排版不变。
 
 ## 明确暂不做
 
