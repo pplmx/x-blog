@@ -81,6 +81,7 @@ __all__ = [
     "KNOWN_BOOLEAN_SETTINGS",
     "batch_approve_comments",
     "boolean_setting",
+    "build_admin_login_response",
     "bulk_delete_comments",
     "bulk_set_post_status",
     "bulk_update_post_taxonomy",
@@ -120,6 +121,12 @@ __all__ = [
     "upsert_site_setting",
     "utc_now_naive",
 ]
+
+
+def build_admin_login_response(user: auth.User) -> dict:
+    """Mint an admin access token and build the shared login response."""
+    access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
+    return {"access_token": access_token, "token_type": "bearer"}
 
 
 async def bulk_set_post_status(

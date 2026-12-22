@@ -13,6 +13,7 @@ from app import auth, models
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_AUTH, RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt, NonNulStr
+from app.services import admin as admin_service
 from app.services import audit as audit_service
 from app.services import passkeys as passkey_service
 from app.services.passkeys import PasskeyError
@@ -170,5 +171,4 @@ async def login_verify(
             detail="Invalid or expired passkey login",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
-    access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
-    return {"access_token": access_token, "token_type": "bearer"}
+    return admin_service.build_admin_login_response(user)

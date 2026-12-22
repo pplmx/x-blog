@@ -213,8 +213,7 @@ async def login(
             "two_factor_required": True,
             "mfa_token": auth.create_admin_2fa_token(user.id, token_version=user.token_version or 0),
         }
-    access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
-    return {"access_token": access_token, "token_type": "bearer"}
+    return admin_service.build_admin_login_response(user)
 
 
 @router.post("/login/2fa", response_model=LoginResponse)
@@ -247,8 +246,7 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    access_token = auth.create_access_token(data={"sub": user.id}, token_version=user.token_version or 0)
-    return {"access_token": access_token, "token_type": "bearer"}
+    return admin_service.build_admin_login_response(user)
 
 
 @router.get("/me", response_model=UserResponse)
