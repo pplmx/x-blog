@@ -174,6 +174,8 @@ let trendOverride: unknown = null;
 let failTrendOverride = false;
 let followsOverride: unknown = null;
 let searchesOverride: unknown = null;
+let feedbackOverride: unknown = null;
+let failFeedbackOverride = false;
 let commentStatsOverride: unknown = null;
 // Per-axis failure levers (: the follow/search/comment-activity cards
 // each keep their own inline "failed — retry" block like the trend card).
@@ -194,7 +196,14 @@ const mockFollowsResult = {
 	top_categories: [],
 };
 
-const mockSearchesResult: Array<{ query: string; count: number }> = [];
+const mockSearchesResult = { top_terms: [], zero_result_terms: [] };
+
+const mockFeedbackResult = {
+	helpful_count: 0,
+	unhelpful_count: 0,
+	total_votes: 0,
+	low_rated: [],
+};
 
 const mockCommentsResult = {
 	days: 30,
@@ -257,6 +266,10 @@ vi.stubGlobal(
 		if (u.includes("/api/admin/stats/searches")) {
 			if (failSearchesOverride) throw new Error("searches analytics 500");
 			return searchesOverride ?? mockSearchesResult;
+		}
+		if (u.includes("/api/admin/stats/feedback")) {
+			if (failFeedbackOverride) throw new Error("feedback analytics 500");
+			return feedbackOverride ?? mockFeedbackResult;
 		}
 		// Comment activity.
 		if (u.includes("/api/admin/stats/comments")) {
@@ -330,6 +343,7 @@ describe("Admin Dashboard Page", () => {
 		commentsOverride = null;
 		failFollowsOverride = false;
 		failSearchesOverride = false;
+		failFeedbackOverride = false;
 		failCommentsOverride = false;
 		meRoleOverride = null;
 		exportFailOverride = false;
@@ -684,16 +698,51 @@ describe("Admin Dashboard Page", () => {
 			searchesOverride = null;
 		});
 
-		it("shows top search terms with counts", async () => {
-			searchesOverride = [
-				{ query: "async rust", count: 9 },
-				{ query: "database", count: 3 },
-			];
+		it("shows top search terms and zero-result gaps", async () => {
+			searchesOverride = {
+				top_terms: [
+					{ query: "async rust", count: 9, zero_count: 0 },
+					{ query: "database", count: 3, zero_count: 0 },
+				],
+				zero_result_terms: [{ query: "lost topic", count: 4, zero_count: 4 }],
+			};
 			const DashboardPage = await loadPage();
 			const wrapper = await mountWithSuspense(DashboardPage);
-			expect(wrapper.text()).toContain("热门搜索");
+			expect(wrapper.text()).toContain("搜索与零结果词");
 			expect(wrapper.text()).toContain("async rust");
 			expect(wrapper.text()).toContain("database");
+			expect(wrapper.text()).toContain("零结果搜索词");
+			expect(wrapper.text()).toContain("lost topic");
+			expect(wrapper.text()).toContain("4 次零结果");
+		});
+	});
+
+	describe("Reader feedback analytics", () => {
+		afterEach(() => {
+			feedbackOverride = null;
+		});
+
+		it("shows helpfulness totals and low-rated posts", async () => {
+			feedbackOverride = {
+				helpful_count: 2,
+				unhelpful_count: 1,
+				total_votes: 3,
+				low_rated: [
+					{
+						id: 7,
+						title: "Needs work",
+						slug: "needs-work",
+						helpful_count: 1,
+						unhelpful_count: 2,
+					},
+				],
+			};
+			const DashboardPage = await loadPage();
+			const wrapper = await mountWithSuspense(DashboardPage);
+			expect(wrapper.text()).toContain("读者反馈");
+			expect(wrapper.text()).toContain("有帮助率 67%");
+			expect(wrapper.text()).toContain("Needs work");
+			expect(wrapper.text()).toContain("有帮助 1 · 没帮助 2");
 		});
 	});
 
@@ -734,7 +783,7 @@ describe("Admin Dashboard Page", () => {
 				// The failed axis is visible as an inline failure, not a gap…
 				expect(wrapper.text()).toContain("此数据块加载失败，可点重试重新获取。");
 				// …and its healthy siblings still render.
-				expect(wrapper.text()).toContain("热门搜索");
+				expect(wrapper.text()).toContain("搜索与零结果词");
 
 				// The inline retry re-runs just that fetch and the card returns.
 				failTrendOverride = false;

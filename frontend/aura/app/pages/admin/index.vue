@@ -26,14 +26,16 @@ import type { AdminPost } from "~~/api/admin/posts";
 import { getAdminPosts } from "~~/api/admin/posts";
 import {
 	getAdminCommentActivity,
+	getAdminFeedbackStats,
 	getAdminFollowStats,
-	getAdminSearchTerms,
+	getAdminSearchStats,
 	getAdminViewsTrend,
 } from "~~/api/admin/stats";
 import type {
 	AdminCommentActivity,
+	AdminFeedbackStats,
 	AdminFollowStats,
-	AdminSearchTerm,
+	AdminSearchStats,
 	AdminViewsTrend,
 } from "~~/api/admin/stats";
 import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
@@ -88,12 +90,20 @@ const followMax = computed(() =>
 function followPct(count: number): number {
 	return Math.round((count / followMax.value) * 100);
 }
-// Search-term analytics: top public search counts.
-const topSearches = ref<AdminSearchTerm[] | null>(null);
-const searchMax = computed(() => Math.max(1, ...(topSearches.value?.map((s) => s.count) ?? [])));
+// Search analytics: top terms plus zero-result content gaps.
+const searchStats = ref<AdminSearchStats | null>(null);
+const topSearches = computed(() => searchStats.value?.top_terms ?? []);
+const zeroResultSearches = computed(() => searchStats.value?.zero_result_terms ?? []);
+const searchMax = computed(() => Math.max(1, ...topSearches.value.map((s) => s.count)));
 function searchPct(count: number): number {
 	return Math.round((count / searchMax.value) * 100);
 }
+// Helpfulness feedback: aggregate totals and posts needing attention.
+const feedbackStats = ref<AdminFeedbackStats | null>(null);
+const feedbackHelpfulRate = computed(() => {
+	const total = feedbackStats.value?.total_votes ?? 0;
+	return total > 0 ? Math.round(((feedbackStats.value?.helpful_count ?? 0) / total) * 100) : 0;
+});
 // Comment activity analytics: engagement axis.
 // pending_count is the authoritative moderation-queue depth: it
 // moved from the public /api/stats (a moderation-state oracle any visitor
@@ -113,7 +123,7 @@ function commentPct(count: number): number {
 // endpoint 500 silently orphaned that card. Each axis now records its own
 // failure and the card renders an inline "failed — retry" affordance that
 // re-runs just that fetch.
-type AnalyticsKey = "views" | "follows" | "searches" | "comments";
+type AnalyticsKey = "views" | "follows" | "searches" | "feedback" | "comments";
 const analyticsFailed = ref<Set<AnalyticsKey>>(new Set());
 function setAnalyticsFailed(key: AnalyticsKey, failed: boolean): void {
 	const next = new Set(analyticsFailed.value);
@@ -143,13 +153,22 @@ async function loadFollowStats(): Promise<void> {
 		setAnalyticsFailed("follows", true);
 	}
 }
-async function loadTopSearches(): Promise<void> {
+async function loadSearchStats(): Promise<void> {
 	try {
-		topSearches.value = await getAdminSearchTerms();
+		searchStats.value = await getAdminSearchStats();
 		setAnalyticsFailed("searches", false);
 	} catch {
-		topSearches.value = null;
+		searchStats.value = null;
 		setAnalyticsFailed("searches", true);
+	}
+}
+async function loadFeedbackStats(): Promise<void> {
+	try {
+		feedbackStats.value = await getAdminFeedbackStats();
+		setAnalyticsFailed("feedback", false);
+	} catch {
+		feedbackStats.value = null;
+		setAnalyticsFailed("feedback", true);
 	}
 }
 async function loadCommentActivity(): Promise<void> {
@@ -164,7 +183,8 @@ async function loadCommentActivity(): Promise<void> {
 const analyticsLoaders: Record<AnalyticsKey, () => Promise<void>> = {
 	views: loadViewsTrend,
 	follows: loadFollowStats,
-	searches: loadTopSearches,
+	searches: loadSearchStats,
+	feedback: loadFeedbackStats,
 	comments: loadCommentActivity,
 };
 function retryAnalyticsCard(key: AnalyticsKey): void {
@@ -222,7 +242,8 @@ async function loadDashboard(): Promise<void> {
 			// blocking the whole dashboard.
 			loadViewsTrend(),
 			loadFollowStats(),
-			loadTopSearches(),
+			loadSearchStats(),
+			loadFeedbackStats(),
 			loadCommentActivity(),
 		]);
 		posts.value = postsPage;
@@ -966,9 +987,9 @@ const stats = computed(() => [
 			</button>
 		</div>
 
-		<!-- Search-term analytics: what readers look for -->
+		<!-- Search-term analytics: what readers look for (breaking object shape) -->
 		<div
-			v-if="topSearches"
+			v-if="searchStats"
 			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
 		>
 			<h3
@@ -998,6 +1019,32 @@ const stats = computed(() => [
 			<p v-else class="text-sm text-gray-600 dark:text-gray-300">
 				{{ t("admin.dashboard.searches.empty") }}
 			</p>
+
+			<div class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
+				<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">
+					{{ t("admin.dashboard.searches.zeroTitle") }}
+				</h4>
+				<p class="text-xs text-gray-600 dark:text-gray-300 mb-3">
+					{{ t("admin.dashboard.searches.zeroNote") }}
+				</p>
+				<ul v-if="zeroResultSearches.length" class="space-y-2">
+					<li
+						v-for="s in zeroResultSearches"
+						:key="s.query"
+						class="flex items-center justify-between gap-3 text-sm"
+					>
+						<span class="text-gray-800 dark:text-gray-200 truncate" :title="s.query">
+							{{ s.query }}
+						</span>
+						<span class="text-gray-600 dark:text-gray-300 shrink-0">
+							{{ t("admin.dashboard.searches.zeroCount", { n: s.zero_count }) }}
+						</span>
+					</li>
+				</ul>
+				<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.searches.zeroEmpty") }}
+				</p>
+			</div>
 		</div>
 		<div
 			v-else-if="isAnalyticsFailed('searches')"
@@ -1015,6 +1062,86 @@ const stats = computed(() => [
 				type="button"
 				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
 				@click="retryAnalyticsCard('searches')"
+			>
+				{{ t("common.action.retry") }}
+			</button>
+		</div>
+
+		<!-- Reader feedback: anonymous helpfulness totals and low-rated posts -->
+		<div
+			v-if="feedbackStats"
+			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
+		>
+			<h3
+				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
+			>
+				<Icon icon="lucide:thumbs-up" class="w-5 h-5 text-indigo-500" />
+				{{ t("admin.dashboard.feedback.title") }}
+			</h3>
+			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
+				{{ t("admin.dashboard.feedback.note") }}
+			</p>
+			<div
+				v-if="feedbackStats.total_votes > 0"
+				class="flex flex-wrap items-center gap-4 mb-4 text-sm text-gray-700 dark:text-gray-300"
+			>
+				<span class="font-semibold text-gray-900 dark:text-gray-100">
+					{{ t("admin.dashboard.feedback.rate", { n: feedbackHelpfulRate }) }}
+				</span>
+				<span>
+					{{
+						t("admin.dashboard.feedback.counts", {
+							helpful: feedbackStats.helpful_count,
+							unhelpful: feedbackStats.unhelpful_count,
+						})
+					}}
+				</span>
+			</div>
+			<div v-if="feedbackStats.low_rated.length" class="space-y-3">
+				<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200">
+					{{ t("admin.dashboard.feedback.lowRated") }}
+				</h4>
+				<div
+					v-for="item in feedbackStats.low_rated"
+					:key="item.id"
+					class="flex items-center justify-between gap-3"
+				>
+					<NuxtLink
+						:to="`/admin/posts/${item.id}`"
+						class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
+					>
+						{{ item.title }}
+					</NuxtLink>
+					<span class="text-xs text-gray-600 dark:text-gray-300 shrink-0">
+						{{
+							t("admin.dashboard.feedback.voteCounts", {
+								helpful: item.helpful_count,
+								unhelpful: item.unhelpful_count,
+							})
+						}}
+					</span>
+				</div>
+			</div>
+			<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+				{{ t("admin.dashboard.feedback.empty") }}
+			</p>
+		</div>
+		<div
+			v-else-if="isAnalyticsFailed('feedback')"
+			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
+		>
+			<div>
+				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
+					{{ t("admin.dashboard.feedback.title") }}
+				</h3>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
+			</div>
+			<button
+				type="button"
+				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+				@click="retryAnalyticsCard('feedback')"
 			>
 				{{ t("common.action.retry") }}
 			</button>

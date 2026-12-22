@@ -29,6 +29,8 @@ follows_router = APIRouter(prefix="/api/admin/stats/follows", tags=["stats"])
 
 searches_router = APIRouter(prefix="/api/admin/stats/searches", tags=["stats"])
 
+feedback_router = APIRouter(prefix="/api/admin/stats/feedback", tags=["stats"])
+
 comments_router = APIRouter(prefix="/api/admin/stats/comments", tags=["stats"])
 
 
@@ -109,6 +111,31 @@ class FollowStatsResponse(BaseModel):
 class SearchTermItem(BaseModel):
     query: str
     count: int
+    zero_count: int
+
+
+class SearchStatsResponse(BaseModel):
+    """Breaking structured search analytics: top terms plus zero-result gaps."""
+
+    top_terms: list[SearchTermItem]
+    zero_result_terms: list[SearchTermItem]
+
+
+class FeedbackPostItem(BaseModel):
+    id: int
+    title: str
+    slug: str
+    helpful_count: int
+    unhelpful_count: int
+
+
+class FeedbackStatsResponse(BaseModel):
+    """Aggregate helpfulness counts and the lowest-rated posts."""
+
+    helpful_count: int
+    unhelpful_count: int
+    total_votes: int
+    low_rated: list[FeedbackPostItem]
 
 
 @router.get("", response_model=ViewsTrendResponse)
@@ -155,16 +182,28 @@ async def follows_stats(
     return await analytics_service.get_follow_stats(db, limit=limit)
 
 
-@searches_router.get("", response_model=list[SearchTermItem])
+@searches_router.get("", response_model=SearchStatsResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
-async def top_searches(
+async def search_stats(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_admin)],
-    limit: Annotated[int, Query(ge=1, le=50, description="top-N search terms")] = 10,
+    limit: Annotated[int, Query(ge=1, le=50, description="top-N per section")] = 10,
 ):
-    """Top public search terms by aggregate count."""
-    return await analytics_service.get_top_searches(db, limit=limit)
+    """Top public search terms plus zero-result content gaps."""
+    return await analytics_service.get_search_stats(db, limit=limit)
+
+
+@feedback_router.get("", response_model=FeedbackStatsResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def feedback_stats(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    limit: Annotated[int, Query(ge=1, le=50, description="bottom-N posts")] = 5,
+):
+    """Anonymous helpfulness totals and lowest-rated posts."""
+    return await analytics_service.get_feedback_stats(db, limit=limit)
 
 
 @comments_router.get("", response_model=CommentActivityResponse)

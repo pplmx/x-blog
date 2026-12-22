@@ -47,6 +47,8 @@ const mockPost = {
 	updated_at: "2024-01-15T10:30:00Z",
 	views: 1234,
 	likes: 56,
+	helpful_count: 4,
+	unhelpful_count: 1,
 	cover_image: null,
 	category: { id: 1, name: "Tech" },
 	tags: [
@@ -268,6 +270,12 @@ async function mountPostPage({
 					if (translationPairError) return Promise.reject(translationPairError);
 					if (!translationPair) return Promise.reject(new Error("translation unavailable"));
 					return Promise.resolve(translationPair);
+				}
+				if (String(url).includes("/feedback")) {
+					return Promise.resolve({
+						helpful_count: (post?.helpful_count ?? mockPost.helpful_count) + 1,
+						unhelpful_count: post?.unhelpful_count ?? mockPost.unhelpful_count,
+					});
 				}
 				return Promise.resolve(mockPost);
 			}),
@@ -2552,6 +2560,27 @@ describe("Post Detail Page", () => {
 					head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
 			);
 			expect(seoHead.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
+		});
+	});
+
+	describe("Article feedback", () => {
+		it("shows helpfulness counts and records one vote", async () => {
+			localStorage.removeItem("xblog_post_feedback:test-article-post");
+			const wrapper = await mountPostPage();
+			const section = wrapper.find('[data-testid="post-feedback"]');
+			expect(section.exists()).toBe(true);
+			const helpful = wrapper.find('[data-testid="post-feedback-helpful"]');
+			expect(helpful.text()).toContain("4");
+			expect(wrapper.find('[data-testid="post-feedback-unhelpful"]').text()).toContain("1");
+
+			await helpful.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="post-feedback-helpful"]').text()).toContain("5");
+			expect(wrapper.find('[data-testid="post-feedback-helpful"]').attributes("aria-pressed")).toBe(
+				"true",
+			);
+			expect(wrapper.find('[data-testid="post-feedback-thanks"]').exists()).toBe(true);
+			expect(localStorage.getItem("xblog_post_feedback:test-article-post")).toBe("helpful");
 		});
 	});
 

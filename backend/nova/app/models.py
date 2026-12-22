@@ -375,10 +375,11 @@ class TagFollow(Base):
 class SearchLog(Base):
     """Aggregated public search-term analytics.
 
-    One row per normalized (lowercased, trimmed) query with a counter and the
-    last-searched time. Aggregate-only and never linked to a reader, so it is
-    privacy-safe while giving the operator visibility into what visitors look
-    for. Additive table; no DB-level FK needed.
+    One row per normalized (lowercased, trimmed) query with a counter, a
+    zero-result counter, and the last-searched time. Aggregate-only and never
+    linked to a reader, so it is privacy-safe while giving the operator
+    visibility into what visitors look for and what finds nothing. Additive
+    table; no DB-level FK needed.
     """
 
     __tablename__ = "search_logs"
@@ -386,6 +387,7 @@ class SearchLog(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     query: Mapped[str] = mapped_column(String(200), unique=True, index=True)
     count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    zero_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     last_searched_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
@@ -1213,6 +1215,21 @@ class AdminPushSubscription(Base):
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
+
+
+class PostFeedback(Base):
+    """Anonymous aggregate helpfulness votes for one public post.
+
+    Stores counts only — never reader identities or IP addresses. Additive
+    table without a DB-level FK (SQLite migration convention); deleting a post
+    purges the row through ``_POST_CHILD_TABLES``.
+    """
+
+    __tablename__ = "post_feedback"
+
+    post_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    helpful_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    unhelpful_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class PostViewsDaily(Base):

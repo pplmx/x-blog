@@ -21,6 +21,8 @@ export type PostDetail = Schema<"PostDetail">;
 
 export type PostTranslationPair = Schema<"PostTranslationPair">;
 
+export type PostFeedbackCounts = Schema<"PostFeedbackCounts">;
+
 export type AdjacentPosts = Schema<"AdjacentPosts">;
 
 export type { ContentLanguage } from "../contracts/shared";
@@ -133,6 +135,14 @@ export function usePostArchive(
 /** Publicly-visible paired translation for side-by-side bilingual reading. */
 export function getPostTranslation(slug: string): Promise<PostTranslationPair> {
 	return command<PostTranslationPair>(`/api/posts/${encodeURIComponent(slug)}/translation`);
+}
+
+export function submitPostFeedback(slug: string, helpful: boolean): Promise<PostFeedbackCounts> {
+	return command<PostFeedbackCounts>(`/api/posts/${encodeURIComponent(slug)}/feedback`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: { helpful },
+	});
 }
 
 export function recordPostView(postId: number): Promise<Post> {

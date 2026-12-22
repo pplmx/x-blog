@@ -8,6 +8,10 @@ export type AdminFollowStats = Schema<"FollowStatsResponse">;
 
 export type AdminSearchTerm = Schema<"SearchTermItem">;
 
+export type AdminSearchStats = Schema<"SearchStatsResponse">;
+
+export type AdminFeedbackStats = Schema<"FeedbackStatsResponse">;
+
 export type AdminCommentActivity = Schema<"CommentActivityResponse">;
 
 /** Per-day reading trend plus the period's top posts (auth required). */
@@ -24,9 +28,16 @@ export function getAdminFollowStats(): Promise<AdminFollowStats> {
 	});
 }
 
-/** Top public search terms with counts (auth required). */
-export function getAdminSearchTerms(): Promise<AdminSearchTerm[]> {
-	return command<AdminSearchTerm[]>("/api/admin/stats/searches", {
+/** Top public search terms plus zero-result gaps (auth required). */
+export function getAdminSearchStats(): Promise<AdminSearchStats> {
+	return command<AdminSearchStats>("/api/admin/stats/searches", {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Anonymous post helpfulness totals and lowest-rated posts (auth required). */
+export function getAdminFeedbackStats(): Promise<AdminFeedbackStats> {
+	return command<AdminFeedbackStats>("/api/admin/stats/feedback", {
 		headers: adminAuthHeaders(),
 	});
 }

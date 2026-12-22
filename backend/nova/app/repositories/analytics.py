@@ -134,6 +134,53 @@ async def get_post_views_trend(db: AsyncSession, post_id: int, days: int = 30) -
     }
 
 
+async def get_feedback_stats(db: AsyncSession, limit: int = 5) -> dict:
+    """Aggregate anonymous helpfulness totals and lowest-rated posts."""
+    total_row = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(models.PostFeedback.helpful_count), 0),
+                func.coalesce(func.sum(models.PostFeedback.unhelpful_count), 0),
+            )
+        )
+    ).one()
+    helpful = int(total_row[0])
+    unhelpful = int(total_row[1])
+    total_votes = helpful + unhelpful
+    votes = models.PostFeedback.helpful_count + models.PostFeedback.unhelpful_count
+    ratio = models.PostFeedback.helpful_count * 1.0 / votes
+    rows = (
+        await db.execute(
+            select(
+                models.Post.id,
+                models.Post.title,
+                models.Post.slug,
+                models.PostFeedback.helpful_count,
+                models.PostFeedback.unhelpful_count,
+            )
+            .join(models.PostFeedback, models.PostFeedback.post_id == models.Post.id)
+            .where(votes > 0)
+            .order_by(ratio.asc(), votes.desc(), models.Post.id.desc())
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "helpful_count": helpful,
+        "unhelpful_count": unhelpful,
+        "total_votes": total_votes,
+        "low_rated": [
+            {
+                "id": row[0],
+                "title": row[1],
+                "slug": row[2],
+                "helpful_count": int(row[3]),
+                "unhelpful_count": int(row[4]),
+            }
+            for row in rows
+        ],
+    }
+
+
 async def get_comment_activity_stats(db: AsyncSession, days: int = 30) -> dict:
     """Comment-activity series + in-period top posts for the admin dashboard.
 

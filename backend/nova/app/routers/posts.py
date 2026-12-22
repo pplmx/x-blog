@@ -19,6 +19,7 @@ from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT
 from app.media.image_metadata import image_metadata_for_content
 from app.middleware.logging import get_logger
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
+from app.services import post_feedback as post_feedback_service
 from app.services import post_updates as post_updates_service
 from app.services import posts as posts_service
 from app.services import translations as translations_service
@@ -145,6 +146,28 @@ async def get_post_translation(
     return schemas.PostTranslationPair(post=pair)
 
 
+@router.post("/{slug}/feedback", response_model=schemas.PostFeedbackCounts)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def submit_post_feedback(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_WRITE)
+    slug: str,
+    vote: schemas.PostFeedbackVote,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Record one anonymous aggregate helpfulness vote for a public post."""
+    post, redirect_target = await posts_service.resolve_public_post_slug(db, slug)
+    if post is None:
+        if redirect_target:
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found",
+                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+            )
+        raise HTTPException(status_code=404, detail="Post not found")
+    helpful, unhelpful = await post_feedback_service.record_vote(db, post.id, helpful=vote.helpful)
+    return schemas.PostFeedbackCounts(helpful_count=helpful, unhelpful_count=unhelpful)
+
+
 @router.get("/{slug}", response_model=schemas.PostDetail)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_post(
@@ -171,6 +194,7 @@ async def get_post(
         schemas.PublicTranslationLink.model_validate(translation)
         for translation in await translations_service.public_translations(db, post)
     ]
+    detail.helpful_count, detail.unhelpful_count = await post_feedback_service.get_counts(db, post.id)
     return detail
 
 

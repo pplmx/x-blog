@@ -14,6 +14,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
     ValidationInfo,
     field_validator,
@@ -678,6 +679,21 @@ class PostDetail(Post):
     """Public article detail: the post plus its published translations."""
 
     translations: list[PublicTranslationLink] = []
+    helpful_count: int = 0
+    unhelpful_count: int = 0
+
+
+class PostFeedbackVote(BaseModel):
+    """One anonymous helpfulness vote on a public post."""
+
+    helpful: StrictBool
+
+
+class PostFeedbackCounts(BaseModel):
+    """Aggregate helpfulness counters returned to the reader."""
+
+    helpful_count: int = 0
+    unhelpful_count: int = 0
 
 
 class TranslationPairPost(BaseModel):

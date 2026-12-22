@@ -80,6 +80,13 @@
 			"increase": "增大字号",
 			"decrease": "减小字号"
 		},
+		"feedback": {
+			"prompt": "这篇文章对你有帮助吗？",
+			"helpful": "有帮助",
+			"unhelpful": "没帮助",
+			"thanks": "感谢反馈！",
+			"failed": "反馈提交失败，请重试。"
+		},
 		"readingPrefs": {
 			"label": "阅读设置",
 			"leading": "行高",

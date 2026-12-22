@@ -11,21 +11,23 @@ from app.repositories.analytics import (
     get_blog_stats,
     get_comment_activity_stats,
     get_daily_views_stats,
+    get_feedback_stats,
     get_post_views_trend,
 )
 from app.repositories.follows import (
     get_follow_stats,
 )
 from app.repositories.search import (
-    get_top_searches,
+    get_search_stats,
 )
 
 __all__ = [
     "get_blog_stats",
     "get_comment_activity_stats",
     "get_daily_views_stats",
+    "get_feedback_stats",
     "get_follow_stats",
     "get_post_views_trend",
-    "get_top_searches",
+    "get_search_stats",
     "utc_now_naive",
 ]

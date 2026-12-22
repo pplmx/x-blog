@@ -116,9 +116,22 @@
 			"emptyCategories": "No category follows yet"
 		},
 		"searches": {
-			"title": "Top searches",
+			"title": "Searches & zero-result terms",
 			"note": "The most-searched public terms (aggregate counts, no reader data).",
-			"empty": "No searches logged yet"
+			"empty": "No searches logged yet",
+			"zeroTitle": "Zero-result search terms",
+			"zeroNote": "Public terms that matched no article — useful for content gaps or title tuning.",
+			"zeroEmpty": "No zero-result searches logged",
+			"zeroCount": "{n} zero-result searches"
+		},
+		"feedback": {
+			"title": "Reader feedback",
+			"note": "Anonymous article-end helpfulness totals (counts only, no reader identity).",
+			"rate": "{n}% helpful",
+			"counts": "{helpful} helpful · {unhelpful} not helpful",
+			"lowRated": "Posts needing attention",
+			"voteCounts": "{helpful} helpful · {unhelpful} not helpful",
+			"empty": "No reader feedback yet"
 		},
 		"comments": {
 			"title": "Comment activity",

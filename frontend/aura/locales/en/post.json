@@ -80,6 +80,13 @@
 			"increase": "Increase text size",
 			"decrease": "Decrease text size"
 		},
+		"feedback": {
+			"prompt": "Was this article helpful?",
+			"helpful": "Helpful",
+			"unhelpful": "Not helpful",
+			"thanks": "Thanks for the feedback!",
+			"failed": "Couldn't submit feedback. Please try again."
+		},
 		"readingPrefs": {
 			"label": "Reading settings",
 			"leading": "Line height",

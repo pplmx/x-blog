@@ -5058,6 +5058,71 @@
         "title": "DiscussionFeedResponse",
         "type": "object"
       },
+      "FeedbackPostItem": {
+        "properties": {
+          "helpful_count": {
+            "title": "Helpful Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unhelpful_count": {
+            "title": "Unhelpful Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "helpful_count",
+          "unhelpful_count"
+        ],
+        "title": "FeedbackPostItem",
+        "type": "object"
+      },
+      "FeedbackStatsResponse": {
+        "description": "Aggregate helpfulness counts and the lowest-rated posts.",
+        "properties": {
+          "helpful_count": {
+            "title": "Helpful Count",
+            "type": "integer"
+          },
+          "low_rated": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackPostItem"
+            },
+            "title": "Low Rated",
+            "type": "array"
+          },
+          "total_votes": {
+            "title": "Total Votes",
+            "type": "integer"
+          },
+          "unhelpful_count": {
+            "title": "Unhelpful Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "helpful_count",
+          "unhelpful_count",
+          "total_votes",
+          "low_rated"
+        ],
+        "title": "FeedbackStatsResponse",
+        "type": "object"
+      },
       "FolderCreate": {
         "properties": {
           "name": {
@@ -7676,6 +7741,11 @@
             ],
             "title": "Excerpt"
           },
+          "helpful_count": {
+            "default": 0,
+            "title": "Helpful Count",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -7776,6 +7846,11 @@
             "title": "Translations",
             "type": "array"
           },
+          "unhelpful_count": {
+            "default": 0,
+            "title": "Unhelpful Count",
+            "type": "integer"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -7796,6 +7871,37 @@
           "updated_at"
         ],
         "title": "PostDetail",
+        "type": "object"
+      },
+      "PostFeedbackCounts": {
+        "description": "Aggregate helpfulness counters returned to the reader.",
+        "properties": {
+          "helpful_count": {
+            "default": 0,
+            "title": "Helpful Count",
+            "type": "integer"
+          },
+          "unhelpful_count": {
+            "default": 0,
+            "title": "Unhelpful Count",
+            "type": "integer"
+          }
+        },
+        "title": "PostFeedbackCounts",
+        "type": "object"
+      },
+      "PostFeedbackVote": {
+        "description": "One anonymous helpfulness vote on a public post.",
+        "properties": {
+          "helpful": {
+            "title": "Helpful",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "helpful"
+        ],
+        "title": "PostFeedbackVote",
         "type": "object"
       },
       "PostImportPreview": {
@@ -11982,6 +12088,31 @@
         "title": "SearchPostResponse",
         "type": "object"
       },
+      "SearchStatsResponse": {
+        "description": "Breaking structured search analytics: top terms plus zero-result gaps.",
+        "properties": {
+          "top_terms": {
+            "items": {
+              "$ref": "#/components/schemas/SearchTermItem"
+            },
+            "title": "Top Terms",
+            "type": "array"
+          },
+          "zero_result_terms": {
+            "items": {
+              "$ref": "#/components/schemas/SearchTermItem"
+            },
+            "title": "Zero Result Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "top_terms",
+          "zero_result_terms"
+        ],
+        "title": "SearchStatsResponse",
+        "type": "object"
+      },
       "SearchSuggestResponse": {
         "description": "Zero-hit recovery suggestions for a query.",
         "properties": {
@@ -12043,11 +12174,16 @@
           "query": {
             "title": "Query",
             "type": "string"
+          },
+          "zero_count": {
+            "title": "Zero Count",
+            "type": "integer"
           }
         },
         "required": [
           "query",
-          "count"
+          "count",
+          "zero_count"
         ],
         "title": "SearchTermItem",
         "type": "object"
@@ -20370,6 +20506,59 @@
         ]
       }
     },
+    "/api/admin/stats/feedback": {
+      "get": {
+        "description": "Anonymous helpfulness totals and lowest-rated posts.",
+        "operationId": "feedback_stats_api_admin_stats_feedback_get",
+        "parameters": [
+          {
+            "description": "bottom-N posts",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "description": "bottom-N posts",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackStatsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Feedback Stats",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
     "/api/admin/stats/follows": {
       "get": {
         "description": "Per-series + per-category reader follow counts and totals.",
@@ -20425,17 +20614,17 @@
     },
     "/api/admin/stats/searches": {
       "get": {
-        "description": "Top public search terms by aggregate count.",
-        "operationId": "top_searches_api_admin_stats_searches_get",
+        "description": "Top public search terms plus zero-result content gaps.",
+        "operationId": "search_stats_api_admin_stats_searches_get",
         "parameters": [
           {
-            "description": "top-N search terms",
+            "description": "top-N per section",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
               "default": 10,
-              "description": "top-N search terms",
+              "description": "top-N per section",
               "maximum": 50,
               "minimum": 1,
               "title": "Limit",
@@ -20448,11 +20637,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/SearchTermItem"
-                  },
-                  "title": "Response Top Searches Api Admin Stats Searches Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/SearchStatsResponse"
                 }
               }
             },
@@ -20474,7 +20659,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Top Searches",
+        "summary": "Search Stats",
         "tags": [
           "stats"
         ]
@@ -24325,6 +24510,59 @@
           }
         },
         "summary": "Get Post",
+        "tags": [
+          "posts"
+        ]
+      }
+    },
+    "/api/posts/{slug}/feedback": {
+      "post": {
+        "description": "Record one anonymous aggregate helpfulness vote for a public post.",
+        "operationId": "submit_post_feedback_api_posts__slug__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostFeedbackVote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostFeedbackCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Post Feedback",
         "tags": [
           "posts"
         ]

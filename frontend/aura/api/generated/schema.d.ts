@@ -1903,6 +1903,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/stats/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Feedback Stats
+         * @description Anonymous helpfulness totals and lowest-rated posts.
+         */
+        get: operations["feedback_stats_api_admin_stats_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/stats/follows": {
         parameters: {
             query?: never;
@@ -1931,10 +1951,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Top Searches
-         * @description Top public search terms by aggregate count.
+         * Search Stats
+         * @description Top public search terms plus zero-result content gaps.
          */
-        get: operations["top_searches_api_admin_stats_searches_get"];
+        get: operations["search_stats_api_admin_stats_searches_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3224,6 +3244,26 @@ export interface paths {
         get: operations["get_post_api_posts__slug__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posts/{slug}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Post Feedback
+         * @description Record one anonymous aggregate helpfulness vote for a public post.
+         */
+        post: operations["submit_post_feedback_api_posts__slug__feedback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8631,6 +8671,33 @@ export interface components {
             items: components["schemas"]["DiscussionFeedItem"][];
             pagination: components["schemas"]["DiscussionFeedPagination"];
         };
+        /** FeedbackPostItem */
+        FeedbackPostItem: {
+            /** Helpful Count */
+            helpful_count: number;
+            /** Id */
+            id: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Unhelpful Count */
+            unhelpful_count: number;
+        };
+        /**
+         * FeedbackStatsResponse
+         * @description Aggregate helpfulness counts and the lowest-rated posts.
+         */
+        FeedbackStatsResponse: {
+            /** Helpful Count */
+            helpful_count: number;
+            /** Low Rated */
+            low_rated: components["schemas"]["FeedbackPostItem"][];
+            /** Total Votes */
+            total_votes: number;
+            /** Unhelpful Count */
+            unhelpful_count: number;
+        };
         /** FolderCreate */
         FolderCreate: {
             /** Name */
@@ -9824,6 +9891,11 @@ export interface components {
             created_at: string;
             /** Excerpt */
             excerpt?: string | null;
+            /**
+             * Helpful Count
+             * @default 0
+             */
+            helpful_count: number;
             /** Id */
             id: number;
             /** Image Metadata */
@@ -9875,6 +9947,11 @@ export interface components {
              */
             translations: components["schemas"]["PublicTranslationLink"][];
             /**
+             * Unhelpful Count
+             * @default 0
+             */
+            unhelpful_count: number;
+            /**
              * Updated At
              * Format: date-time
              */
@@ -9884,6 +9961,30 @@ export interface components {
              * @default 0
              */
             views: number;
+        };
+        /**
+         * PostFeedbackCounts
+         * @description Aggregate helpfulness counters returned to the reader.
+         */
+        PostFeedbackCounts: {
+            /**
+             * Helpful Count
+             * @default 0
+             */
+            helpful_count: number;
+            /**
+             * Unhelpful Count
+             * @default 0
+             */
+            unhelpful_count: number;
+        };
+        /**
+         * PostFeedbackVote
+         * @description One anonymous helpfulness vote on a public post.
+         */
+        PostFeedbackVote: {
+            /** Helpful */
+            helpful: boolean;
         };
         /**
          * PostImportPreview
@@ -11616,6 +11717,16 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
         };
         /**
+         * SearchStatsResponse
+         * @description Breaking structured search analytics: top terms plus zero-result gaps.
+         */
+        SearchStatsResponse: {
+            /** Top Terms */
+            top_terms: components["schemas"]["SearchTermItem"][];
+            /** Zero Result Terms */
+            zero_result_terms: components["schemas"]["SearchTermItem"][];
+        };
+        /**
          * SearchSuggestResponse
          * @description Zero-hit recovery suggestions for a query.
          */
@@ -11646,6 +11757,8 @@ export interface components {
             count: number;
             /** Query */
             query: string;
+            /** Zero Count */
+            zero_count: number;
         };
         /**
          * SeriesBrief
@@ -16139,6 +16252,38 @@ export interface operations {
             };
         };
     };
+    feedback_stats_api_admin_stats_feedback_get: {
+        parameters: {
+            query?: {
+                /** @description bottom-N posts */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     follows_stats_api_admin_stats_follows_get: {
         parameters: {
             query?: {
@@ -16171,10 +16316,10 @@ export interface operations {
             };
         };
     };
-    top_searches_api_admin_stats_searches_get: {
+    search_stats_api_admin_stats_searches_get: {
         parameters: {
             query?: {
-                /** @description top-N search terms */
+                /** @description top-N per section */
                 limit?: number;
             };
             header?: never;
@@ -16189,7 +16334,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SearchTermItem"][];
+                    "application/json": components["schemas"]["SearchStatsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -18463,6 +18608,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_post_feedback_api_posts__slug__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostFeedbackVote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostFeedbackCounts"];
                 };
             };
             /** @description Validation Error */

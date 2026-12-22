@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
+import PostFeedback from "~~/components/PostFeedback.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
@@ -1581,6 +1582,14 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						</li>
 					</ol>
 				</section>
+
+				<PostFeedback
+					:key="post.id"
+					:slug="post.slug"
+					:initial-helpful="post.helpful_count ?? 0"
+					:initial-unhelpful="post.unhelpful_count ?? 0"
+					:disabled="pending"
+				/>
 
 				<!-- Comments: keyed by post id so SPA navigation (prev/next, related,
              TOC) between posts remounts the thread — useComments builds its path

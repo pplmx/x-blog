@@ -116,9 +116,22 @@
 			"emptyCategories": "暂无分类关注"
 		},
 		"searches": {
-			"title": "热门搜索",
+			"title": "搜索与零结果词",
 			"note": "被搜索最多的公开关键词（聚合计数，不含读者数据）。",
-			"empty": "暂无搜索记录"
+			"empty": "暂无搜索记录",
+			"zeroTitle": "零结果搜索词",
+			"zeroNote": "搜了但没有命中任何文章的公开关键词，可用于补充内容或改进标题。",
+			"zeroEmpty": "暂无零结果搜索词",
+			"zeroCount": "{n} 次零结果"
+		},
+		"feedback": {
+			"title": "读者反馈",
+			"note": "文章末尾的匿名“有帮助”汇总（仅计数，不含读者身份）。",
+			"rate": "有帮助率 {n}%",
+			"counts": "有帮助 {helpful} · 没帮助 {unhelpful}",
+			"lowRated": "需要关注的文章",
+			"voteCounts": "有帮助 {helpful} · 没帮助 {unhelpful}",
+			"empty": "暂无读者反馈"
 		},
 		"comments": {
 			"title": "评论活跃度",

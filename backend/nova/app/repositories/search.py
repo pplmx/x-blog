@@ -468,12 +468,14 @@ async def search_authors(
     return items, total
 
 
-async def log_search_query(db: AsyncSession, query: str | None) -> None:
+async def log_search_query(db: AsyncSession, query: str | None, *, zero_result: bool = False) -> None:
     """Best-effort aggregate of a public search term.
 
     Normalizes to lowercased, trimmed (≤200 chars) and upserts a counter on the
-    matching row. Never tied to a reader. A logging failure is swallowed — it
-    must never break search.
+    matching row. ``zero_result`` also bumps the separate zero-hit counter so
+    the admin can spot content gaps without affecting the total search count.
+    Never tied to a reader. A logging failure is swallowed — it must never
+    break search.
 
     The counter increment is an atomic UPDATE expression (``count = count + 1``),
     never a read-modify-write: two concurrent searches for the same term each
@@ -486,38 +488,55 @@ async def log_search_query(db: AsyncSession, query: str | None) -> None:
     if not q:
         return
     now = datetime.now(UTC).replace(tzinfo=None)
+    values: dict[str, Any] = {"count": models.SearchLog.count + 1, "last_searched_at": now}
+    if zero_result:
+        values["zero_count"] = models.SearchLog.zero_count + 1
     bumped = cast(
         CursorResult[Any],
-        await db.execute(
-            update(models.SearchLog)
-            .where(models.SearchLog.query == q)
-            .values(count=models.SearchLog.count + 1, last_searched_at=now),
-        ),
+        await db.execute(update(models.SearchLog).where(models.SearchLog.query == q).values(**values)),
     )
     try:
         if bumped.rowcount == 0:
-            db.add(models.SearchLog(query=q, count=1, last_searched_at=now))
+            db.add(
+                models.SearchLog(
+                    query=q,
+                    count=1,
+                    zero_count=1 if zero_result else 0,
+                    last_searched_at=now,
+                )
+            )
         await db.commit()
     except IntegrityError:
         # Two first-time searches for the same term raced: the other request
         # inserted the row between our UPDATE-miss and INSERT. Roll back and
         # re-apply the atomic increment so the count is never stuck at 0.
         await db.rollback()
-        await db.execute(
-            update(models.SearchLog)
-            .where(models.SearchLog.query == q)
-            .values(count=models.SearchLog.count + 1, last_searched_at=now),
-        )
+        await db.execute(update(models.SearchLog).where(models.SearchLog.query == q).values(**values))
         await db.commit()
 
 
-async def get_top_searches(db: AsyncSession, limit: int = 10) -> list[dict]:
-    """Top public search terms by aggregate count, newest-searched tiebreak."""
-    rows = (
+async def get_search_stats(db: AsyncSession, limit: int = 10) -> dict:
+    """Top public search terms plus the biggest zero-result content gaps."""
+    top_rows = (
         await db.execute(
-            select(models.SearchLog.query, models.SearchLog.count)
+            select(models.SearchLog.query, models.SearchLog.count, models.SearchLog.zero_count)
             .order_by(models.SearchLog.count.desc(), models.SearchLog.last_searched_at.desc())
             .limit(limit)
         )
     ).all()
-    return [{"query": q, "count": c} for q, c in rows]
+    zero_rows = (
+        await db.execute(
+            select(models.SearchLog.query, models.SearchLog.count, models.SearchLog.zero_count)
+            .where(models.SearchLog.zero_count > 0)
+            .order_by(
+                models.SearchLog.zero_count.desc(),
+                models.SearchLog.count.desc(),
+                models.SearchLog.last_searched_at.desc(),
+            )
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "top_terms": [{"query": q, "count": int(c), "zero_count": int(z)} for q, c, z in top_rows],
+        "zero_result_terms": [{"query": q, "count": int(c), "zero_count": int(z)} for q, c, z in zero_rows],
+    }

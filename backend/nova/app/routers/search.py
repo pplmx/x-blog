@@ -340,7 +340,7 @@ async def search(
     payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
     if payload is not None and phase in {"fresh", "stale"}:
         with suppress(Exception):
-            await log_search_query(db, q)
+            await log_search_query(db, q, zero_result=_search_payload_is_zero_result(payload))
         if phase == "stale":
             schedule_refresh()
         return payload
@@ -355,7 +355,7 @@ async def search(
             payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
             if payload is not None and phase in {"fresh", "stale"}:
                 with suppress(Exception):
-                    await log_search_query(db, q)
+                    await log_search_query(db, q, zero_result=_search_payload_is_zero_result(payload))
                 if phase == "stale":
                     schedule_refresh()
                 return payload
@@ -365,7 +365,7 @@ async def search(
             payload, phase = _search_cache_phase(await shared_cache.get("search", cache_key))
             if payload is not None and phase in {"fresh", "stale"}:
                 with suppress(Exception):
-                    await log_search_query(db, q)
+                    await log_search_query(db, q, zero_result=_search_payload_is_zero_result(payload))
                 if phase == "stale":
                     schedule_refresh()
                 return payload
@@ -392,7 +392,7 @@ async def search(
             except TimeoutError as exc:
                 raise HTTPException(status_code=503, detail="Search timed out; retry") from exc
             with suppress(Exception):
-                await log_search_query(db, q)
+                await log_search_query(db, q, zero_result=_search_payload_is_zero_result(response))
             await shared_cache.set_value(
                 "search",
                 cache_key,
@@ -644,6 +644,17 @@ async def search_suggest(
     if not q.strip():
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     return {"query": q, "suggestions": await suggest_terms(db, query=q, limit=limit, language=language)}
+
+
+def _search_payload_is_zero_result(payload: object) -> bool:
+    """Whether a search payload had zero total hits (not merely an empty page)."""
+    if not isinstance(payload, dict):
+        return False
+    pagination = payload.get("pagination")
+    if isinstance(pagination, dict):
+        return int(pagination.get("total") or 0) == 0
+    items = payload.get("items")
+    return isinstance(items, list) and len(items) == 0
 
 
 def _search_cache_phase(entry: object) -> tuple[dict | None, str]:

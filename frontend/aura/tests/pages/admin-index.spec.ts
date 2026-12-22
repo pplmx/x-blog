@@ -63,7 +63,12 @@ async function apiStub(url: string, options: { query?: Record<string, unknown> }
 			top_categories: [],
 		};
 	}
-	if (url.includes("/api/admin/stats/searches")) return [];
+	if (url.includes("/api/admin/stats/searches")) {
+		return { top_terms: [], zero_result_terms: [] };
+	}
+	if (url.includes("/api/admin/stats/feedback")) {
+		return { helpful_count: 0, unhelpful_count: 0, total_votes: 0, low_rated: [] };
+	}
 	if (url.includes("/api/admin/stats/comments")) {
 		return { days: 30, total: 0, series: [], top_posts: [], pending_count: 1 };
 	}

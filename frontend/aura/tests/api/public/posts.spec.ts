@@ -5,6 +5,7 @@ import {
 	getPostTranslation,
 	likePost,
 	recordPostView,
+	submitPostFeedback,
 	useAdjacentPosts,
 	usePopularPosts,
 	usePost,
@@ -167,6 +168,20 @@ describe("public posts commands", () => {
 			// fire-and-forget: keepalive survives a quick back/forward so the
 			// count isn't lost mid-navigation (e2e flake)
 			options: { baseURL: "https://api.example.test", method: "POST", keepalive: true },
+		});
+	});
+
+	it("submits anonymous helpfulness feedback with a JSON body", async () => {
+		await submitPostFeedback("hello world", true);
+
+		expect(commandCalls[0]).toEqual({
+			path: "/api/posts/hello%20world/feedback",
+			options: {
+				baseURL: "https://api.example.test",
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: { helpful: true },
+			},
 		});
 	});
 

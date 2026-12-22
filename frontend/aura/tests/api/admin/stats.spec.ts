@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 import {
 	getAdminCommentActivity,
+	getAdminFeedbackStats,
 	getAdminFollowStats,
-	getAdminSearchTerms,
+	getAdminSearchStats,
 	getAdminViewsTrend,
 } from "~~/api/admin/stats";
 
@@ -42,10 +43,17 @@ describe("admin stats", () => {
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
-	it("fetches top search terms with admin headers", async () => {
-		await getAdminSearchTerms();
+	it("fetches structured search stats with admin headers", async () => {
+		await getAdminSearchStats();
 
 		expect(commandCalls[0].path).toBe("/api/admin/stats/searches");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("fetches feedback stats with admin headers", async () => {
+		await getAdminFeedbackStats();
+
+		expect(commandCalls[0].path).toBe("/api/admin/stats/feedback");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 
