@@ -12,6 +12,7 @@
   failure is clearly NOT a spent link (mirrors newsletter/confirm.vue).
 -->
 <script setup lang="ts">
+import AuthCard from "~~/components/AuthCard.vue";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useTokenAction } from "~~/composables/useTokenAction";
 
@@ -42,79 +43,66 @@ const { state } = useTokenAction<"pending" | "done" | "taken" | "invalid" | "err
 </script>
 
 <template>
-	<div class="max-w-md mx-auto px-4 py-12">
-		<div
-			class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-8"
-		>
-			<div class="text-center mb-6">
-				<div
-					class="w-16 h-16 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 flex items-center justify-center mx-auto mb-4"
-				>
-					<Icon icon="lucide:mail-check" class="w-8 h-8 text-white" />
-				</div>
-				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-					{{ t("reader.emailChange.title") }}
-				</h1>
-				<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-					{{ t("reader.emailChange.subtitle") }}
-				</p>
-			</div>
-
-			<div v-if="state === 'pending'" role="status" class="text-center">
-				<Icon icon="lucide:loader-2" class="w-6 h-6 animate-spin text-blue-500 mx-auto" />
-				<p class="text-sm text-gray-500 dark:text-gray-400 mt-3">
-					{{ t("reader.emailChange.processing") }}
-				</p>
-			</div>
-
-			<div
-				v-else-if="state === 'done'"
-				role="status"
-				class="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg text-center"
-			>
-				<p class="text-sm text-green-700 dark:text-green-300">
-					{{ t("reader.emailChange.success") }}
-				</p>
-			</div>
-
-			<div
-				v-else-if="state === 'taken'"
-				role="status"
-				class="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg"
-			>
-				<p class="text-sm text-amber-700 dark:text-amber-300">
-					{{ t("reader.emailChange.taken") }}
-				</p>
-			</div>
-
-			<div
-				v-else-if="state === 'error'"
-				role="status"
-				class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
-			>
-				<p class="text-sm text-red-600 dark:text-red-400">
-					{{ t("reader.emailChange.errors.network") }}
-				</p>
-			</div>
-
-			<div
-				v-else
-				role="status"
-				class="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg"
-			>
-				<p class="text-sm text-amber-700 dark:text-amber-300">
-					{{ t("reader.emailChange.invalid") }}
-				</p>
-			</div>
-
-			<div
-				v-if="state === 'taken' || state === 'invalid'"
-				class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 text-center"
-			>
-				<NuxtLink to="/account" class="text-sm text-gray-500 hover:text-blue-600 transition-colors">
-					← {{ t("reader.emailChange.backToAccount") }}
-				</NuxtLink>
-			</div>
+	<AuthCard
+		icon="lucide:mail-check"
+		:title="t('reader.emailChange.title')"
+		:subtitle="t('reader.emailChange.subtitle')"
+		header-margin="mb-6"
+	>
+		<div v-if="state === 'pending'" role="status" class="text-center">
+			<Icon icon="lucide:loader-2" class="w-6 h-6 animate-spin text-blue-500 mx-auto" />
+			<p class="text-sm text-gray-500 dark:text-gray-400 mt-3">
+				{{ t("reader.emailChange.processing") }}
+			</p>
 		</div>
-	</div>
+
+		<div
+			v-else-if="state === 'done'"
+			role="status"
+			class="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg text-center"
+		>
+			<p class="text-sm text-green-700 dark:text-green-300">
+				{{ t("reader.emailChange.success") }}
+			</p>
+		</div>
+
+		<div
+			v-else-if="state === 'taken'"
+			role="status"
+			class="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg"
+		>
+			<p class="text-sm text-amber-700 dark:text-amber-300">
+				{{ t("reader.emailChange.taken") }}
+			</p>
+		</div>
+
+		<div
+			v-else-if="state === 'error'"
+			role="status"
+			class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
+		>
+			<p class="text-sm text-red-600 dark:text-red-400">
+				{{ t("reader.emailChange.errors.network") }}
+			</p>
+		</div>
+
+		<div
+			v-else
+			role="status"
+			class="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg"
+		>
+			<p class="text-sm text-amber-700 dark:text-amber-300">
+				{{ t("reader.emailChange.invalid") }}
+			</p>
+		</div>
+
+		<div
+			v-if="state === 'taken' || state === 'invalid'"
+			class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700 text-center"
+		>
+			<NuxtLink to="/account" class="text-sm text-gray-500 hover:text-blue-600 transition-colors">
+				← {{ t("reader.emailChange.backToAccount") }}
+			</NuxtLink>
+		</div>
+	</AuthCard>
 </template>
