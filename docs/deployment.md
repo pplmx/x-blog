@@ -102,7 +102,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
   `NUXT_PUBLIC_AI_REVIEW_ENABLED=true` 开启，只显示建议不自动改稿。详见
   [translations.md](./translations.md)。
 - **邮件**：设置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`。未配置时邮件 fail-closed。`worker` 服务运行 Procrastinate（PostgreSQL only），每分钟 sweep 定时文章，并在周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选，以及每月 1 日 09:00（同一时区）向开启 `email_monthly_recap` 的读者发送上月阅读回顾；可用 `SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` / `MONTHLY_READING_RECAP_CRON` 覆盖。升级已有数据库时，迁移 `f1c59affd4eb` 与 worker 启动会自动把已到期历史文章标记为已通知，避免补发。
-- **手动触发/预览**：`just worker`；`uv run python -m app.digest_cli send-weekly [--dry-run]`；或管理员 `POST /api/admin/digests/send-weekly?dry_run=true`。没有 worker 时公开读路径仍有 fire-on-read 定时文章 sweep（每次最多 `SCHEDULED_POST_READ_FANOUT_LIMIT` 篇）。
+- **手动触发/预览**：`just worker`；`uv run python -m app.digest_cli send-weekly [--dry-run]` / `send-monthly-recap [--dry-run]`；或管理员 `POST /api/admin/digests/send-weekly?dry_run=true`。没有 worker 时公开读路径仍有 fire-on-read 定时文章 sweep（每次最多 `SCHEDULED_POST_READ_FANOUT_LIMIT` 篇）。
 - **本地 Valkey 集成测试**：`just valkey` + `just test-valkey`。
 
 ## 本地分离部署
