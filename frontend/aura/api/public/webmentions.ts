@@ -1,8 +1,6 @@
 import type { Schema } from "../generated";
 import { type ApiQueryPath, query } from "../transport";
 
-export type PublicWebmention = Schema<"PublicWebmentionItem">;
-
 export type PublicWebmentionListResponse = Schema<"PublicWebmentionListResponse">;
 
 type Getter<T> = () => T;

@@ -25,12 +25,6 @@ export function listAdminPostTemplates(): Promise<AdminPostTemplate[]> {
 	});
 }
 
-export function getAdminPostTemplate(id: number): Promise<AdminPostTemplate> {
-	return command<AdminPostTemplate>(`/api/admin/post-templates/${id}`, {
-		headers: adminAuthHeaders(),
-	});
-}
-
 export function createAdminPostTemplate(data: AdminPostTemplateInput): Promise<AdminPostTemplate> {
 	return command<AdminPostTemplate>("/api/admin/post-templates", {
 		method: "POST",
