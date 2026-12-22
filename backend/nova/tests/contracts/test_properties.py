@@ -71,7 +71,7 @@ async def _make_post(db, content: str, *, published: bool, publish_at=None) -> m
 
 
 def _text(post: models.Post) -> str:
-    return " ".join((post.title or "", post.excerpt or "", post.content or ""))
+    return " ".join((post.title or "", post.excerpt or "", post.content or "", post.audio_transcript or ""))
 
 
 async def _drop(db, posts: list[models.Post]) -> None:
@@ -95,7 +95,7 @@ async def _ready(db) -> None:
     term=st.text(alphabet=CJK, min_size=2, max_size=2),
 )
 async def test_exact_two_character_cjk_search_equals_substring(db_session, docs, term):
-    """The ready bigram sidecar must equal ``term in title/excerpt/content``.
+    """The ready bigram sidecar must equal ``term in title/excerpt/content/transcript``.
 
     This is the exactness premise the router relies on; a bug in bigram
     extraction or the public predicate would surface as a false positive or a

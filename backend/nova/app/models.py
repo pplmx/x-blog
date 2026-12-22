@@ -1049,9 +1049,9 @@ class ReaderSavedSearch(Base):
     Signed-in readers can persist the search page's current filters and revisit
     them from /search. ``notify`` opts the saved search into the existing
     new_post fan-out (durable inbox, optional email/push), matching the post's
-    title/excerpt/content, category, tag, series, author and language. Additive
-    table, no DB-level FK (SQLite alembic cannot add FK-carrying columns); rows
-    are account-private and removed on account deletion.
+    title/excerpt/content/audio-transcript, category, tag, series, author and
+    language. Additive table, no DB-level FK (SQLite alembic cannot add
+    FK-carrying columns); rows are account-private and removed on account deletion.
     """
 
     __tablename__ = "reader_saved_searches"

@@ -30,13 +30,15 @@ def saved_search_matches_post(search: models.ReaderSavedSearch, post: models.Pos
     """Whether a published post matches one saved search's filters.
 
     Used by the new-post fan-out. The query check is a case-insensitive
-    all-terms-in-title/excerpt/content match (the same public fields the
-    search page indexes), while taxonomy/author/language/date filters match
-    exactly against the post's eager-loaded relationships.
+    all-terms-in-title/excerpt/content/audio-transcript match (the same public
+    fields the search page indexes), while taxonomy/author/language/date
+    filters match exactly against the post's eager-loaded relationships.
     """
     terms = [term.casefold() for term in (search.q or "").split() if term]
     if terms:
-        haystack = "\n".join([post.title or "", post.excerpt or "", post.content or ""]).casefold()
+        haystack = "\n".join(
+            [post.title or "", post.excerpt or "", post.content or "", post.audio_transcript or ""]
+        ).casefold()
         if not all(term in haystack for term in terms):
             return False
     if search.category:
