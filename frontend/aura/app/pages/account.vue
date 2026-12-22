@@ -61,6 +61,7 @@ import {
 	type SubscribedThreadItem,
 	unsubscribeFromPostThread,
 } from "~~/api/reader/subscriptions";
+import AccountFollowSection from "~~/components/AccountFollowSection.vue";
 import { useAccountFollowSection } from "~~/composables/useAccountFollowSection";
 import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
@@ -1883,509 +1884,312 @@ function shortEndpoint(endpoint: string): string {
 			</section>
 
 			<!-- Followed series for new-part push -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.series.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.series.note") }}</p>
-
-				<p
-					v-if="!seriesFollowsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.series.title')"
+				:note="t('account.series.note')"
+				:loaded="seriesFollowsLoaded"
+				:load-failed="seriesFollowsLoadFailed"
+				:error="seriesFollowsError"
+				:error-text="t('account.series.failed')"
+				:empty="seriesFollows.length === 0"
+				:empty-text="t('account.series.empty')"
+				@retry="loadSeriesFollows"
+			>
+				<li
+					v-for="sf in seriesFollows"
+					:key="sf.id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="seriesFollowsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadSeriesFollows"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="seriesFollows.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.series.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="sf in seriesFollows"
-						:key="sf.id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<NuxtLink
-								:to="`/series/${sf.slug}`"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<NuxtLink
+							:to="`/series/${sf.slug}`"
+							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						>
+							{{ sf.title }}
+						</NuxtLink>
+						<div class="shrink-0 flex items-center gap-3">
+							<button
+								type="button"
+								:disabled="seriesNotifyId !== null"
+								:aria-pressed="sf.notify ? 'true' : 'false'"
+								:title="t('account.series.notifyTitle')"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-indigo-600 transition-colors disabled:opacity-50"
+								@click="toggleSeriesNotify(sf)"
 							>
-								{{ sf.title }}
-							</NuxtLink>
-							<div class="shrink-0 flex items-center gap-3">
-								<button
-									type="button"
-									:disabled="seriesNotifyId !== null"
-									:aria-pressed="sf.notify ? 'true' : 'false'"
-									:title="t('account.series.notifyTitle')"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-indigo-600 transition-colors disabled:opacity-50"
-									@click="toggleSeriesNotify(sf)"
-								>
-									<Icon :icon="sf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-									{{ t(sf.notify ? "account.series.notifyOn" : "account.series.notifyOff") }}
-								</button>
-								<button
-									type="button"
-									:disabled="seriesUnfollowIds.has(sf.id)"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-									@click="unfollowFollowedSeries(sf)"
-								>
-									<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-									{{ t("account.series.unfollow") }}
-								</button>
-							</div>
+								<Icon :icon="sf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
+								{{ t(sf.notify ? "account.series.notifyOn" : "account.series.notifyOff") }}
+							</button>
+							<button
+								type="button"
+								:disabled="seriesUnfollowIds.has(sf.id)"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+								@click="unfollowFollowedSeries(sf)"
+							>
+								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+								{{ t("account.series.unfollow") }}
+							</button>
 						</div>
-					</li>
-				</ul>
-				<p
-					v-if="seriesFollowsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.series.failed") }}
-				</p>
-			</section>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Followed categories for new-post push -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.categories.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.categories.note") }}</p>
-
-				<p
-					v-if="!categoryFollowsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.categories.title')"
+				:note="t('account.categories.note')"
+				:loaded="categoryFollowsLoaded"
+				:load-failed="categoryFollowsLoadFailed"
+				:error="categoryFollowsError"
+				:error-text="t('account.categories.failed')"
+				:empty="categoryFollows.length === 0"
+				:empty-text="t('account.categories.empty')"
+				@retry="loadCategoryFollows"
+			>
+				<li
+					v-for="cf in categoryFollows"
+					:key="cf.id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="categoryFollowsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadCategoryFollows"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p
-					v-else-if="categoryFollows.length === 0"
-					class="text-sm text-gray-500 dark:text-gray-400"
-				>
-					{{ t("account.categories.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="cf in categoryFollows"
-						:key="cf.id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<NuxtLink
-								:to="{ path: '/', query: { category_id: String(cf.id) } }"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<NuxtLink
+							:to="{ path: '/', query: { category_id: String(cf.id) } }"
+							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						>
+							{{ cf.name }}
+						</NuxtLink>
+						<div class="shrink-0 flex items-center gap-3">
+							<button
+								type="button"
+								:disabled="categoryNotifyId !== null"
+								:aria-pressed="cf.notify ? 'true' : 'false'"
+								:title="t('account.categories.notifyTitle')"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
+								@click="toggleCategoryNotify(cf)"
 							>
-								{{ cf.name }}
-							</NuxtLink>
-							<div class="shrink-0 flex items-center gap-3">
-								<button
-									type="button"
-									:disabled="categoryNotifyId !== null"
-									:aria-pressed="cf.notify ? 'true' : 'false'"
-									:title="t('account.categories.notifyTitle')"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-									@click="toggleCategoryNotify(cf)"
-								>
-									<Icon :icon="cf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-									{{
-										t(cf.notify ? "account.categories.notifyOn" : "account.categories.notifyOff")
-									}}
-								</button>
-								<button
-									type="button"
-									:disabled="categoryUnfollowIds.has(cf.id)"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-									@click="unfollowFollowedCategory(cf)"
-								>
-									<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-									{{ t("account.categories.unfollow") }}
-								</button>
-							</div>
+								<Icon :icon="cf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
+								{{ t(cf.notify ? "account.categories.notifyOn" : "account.categories.notifyOff") }}
+							</button>
+							<button
+								type="button"
+								:disabled="categoryUnfollowIds.has(cf.id)"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+								@click="unfollowFollowedCategory(cf)"
+							>
+								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+								{{ t("account.categories.unfollow") }}
+							</button>
 						</div>
-					</li>
-				</ul>
-				<p
-					v-if="categoryFollowsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.categories.failed") }}
-				</p>
-			</section>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Followed writers: subscribe to a specific author's
            new posts — the person-shaped cousin of the topic-shaped
            category/series/tag follows. -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.authors.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.authors.note") }}</p>
-
-				<p
-					v-if="!authorFollowsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.authors.title')"
+				:note="t('account.authors.note')"
+				:loaded="authorFollowsLoaded"
+				:load-failed="authorFollowsLoadFailed"
+				:error="authorFollowsError"
+				:error-text="t('account.authors.failed')"
+				:empty="authorFollows.length === 0"
+				:empty-text="t('account.authors.empty')"
+				@retry="loadAuthorFollows"
+			>
+				<li
+					v-for="af in authorFollows"
+					:key="af.author_id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="authorFollowsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadAuthorFollows"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="authorFollows.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.authors.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="af in authorFollows"
-						:key="af.author_id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<NuxtLink
-								:to="`/authors/${af.author_id}`"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<NuxtLink
+							:to="`/authors/${af.author_id}`"
+							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						>
+							{{ af.display_name }}
+						</NuxtLink>
+						<div class="shrink-0 flex items-center gap-3">
+							<button
+								type="button"
+								:disabled="authorNotifyId !== null"
+								:aria-pressed="af.notify ? 'true' : 'false'"
+								:title="t('account.authors.notifyTitle')"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
+								@click="toggleAuthorNotify(af)"
 							>
-								{{ af.display_name }}
-							</NuxtLink>
-							<div class="shrink-0 flex items-center gap-3">
-								<button
-									type="button"
-									:disabled="authorNotifyId !== null"
-									:aria-pressed="af.notify ? 'true' : 'false'"
-									:title="t('account.authors.notifyTitle')"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-									@click="toggleAuthorNotify(af)"
-								>
-									<Icon :icon="af.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-									{{ t(af.notify ? "account.authors.notifyOn" : "account.authors.notifyOff") }}
-								</button>
-								<button
-									type="button"
-									:disabled="authorUnfollowIds.has(af.author_id)"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-									@click="unfollowFollowedAuthor(af)"
-								>
-									<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-									{{ t("account.authors.unfollow") }}
-								</button>
-							</div>
+								<Icon :icon="af.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
+								{{ t(af.notify ? "account.authors.notifyOn" : "account.authors.notifyOff") }}
+							</button>
+							<button
+								type="button"
+								:disabled="authorUnfollowIds.has(af.author_id)"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+								@click="unfollowFollowedAuthor(af)"
+							>
+								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+								{{ t("account.authors.unfollow") }}
+							</button>
 						</div>
-					</li>
-				</ul>
-				<p
-					v-if="authorFollowsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.authors.failed") }}
-				</p>
-			</section>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Followed readers: subscribe to another
            commenter's approved comments — the person-to-person cousin of the
            followed-writers section. -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.readers.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.readers.note") }}</p>
-
-				<p
-					v-if="!readerFollowsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.readers.title')"
+				:note="t('account.readers.note')"
+				:loaded="readerFollowsLoaded"
+				:load-failed="readerFollowsLoadFailed"
+				:error="readerFollowsError"
+				:error-text="t('account.readers.failed')"
+				:empty="readerFollows.length === 0"
+				:empty-text="t('account.readers.empty')"
+				@retry="loadReaderFollows"
+			>
+				<li
+					v-for="rf in readerFollows"
+					:key="rf.reader_id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="readerFollowsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadReaderFollows"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="readerFollows.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.readers.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="rf in readerFollows"
-						:key="rf.reader_id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<div class="flex min-w-0 items-center gap-3">
-								<img
-									v-if="rf.avatar_url"
-									:src="rf.avatar_url"
-									alt=""
-									class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
-								/>
-								<span
-									v-else
-									class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm font-bold"
-								>
-									{{ (rf.display_name || "R").charAt(0).toUpperCase() }}
-								</span>
-								<NuxtLink
-									:to="`/readers/${rf.reader_id}`"
-									class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-								>
-									{{ rf.display_name || t("readerProfile.anonymousName") }}
-								</NuxtLink>
-							</div>
-							<button
-								type="button"
-								:disabled="readerUnfollowIds.has(rf.reader_id)"
-								class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowFollowedReader(rf)"
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<div class="flex min-w-0 items-center gap-3">
+							<img
+								v-if="rf.avatar_url"
+								:src="rf.avatar_url"
+								alt=""
+								class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
+							/>
+							<span
+								v-else
+								class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm font-bold"
 							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("account.readers.unfollow") }}
-							</button>
+								{{ (rf.display_name || "R").charAt(0).toUpperCase() }}
+							</span>
+							<NuxtLink
+								:to="`/readers/${rf.reader_id}`"
+								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+							>
+								{{ rf.display_name || t("readerProfile.anonymousName") }}
+							</NuxtLink>
 						</div>
-					</li>
-				</ul>
-				<p
-					v-if="readerFollowsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.readers.failed") }}
-				</p>
-			</section>
+						<button
+							type="button"
+							:disabled="readerUnfollowIds.has(rf.reader_id)"
+							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+							@click="unfollowFollowedReader(rf)"
+						>
+							<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+							{{ t("account.readers.unfollow") }}
+						</button>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Blocked readers: the harassment-control list —
            who this reader blocked, when, and one-click unblock. Blocking never
            tells the other side, so this list is only the blocker's own. -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.blocks.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.blocks.note") }}</p>
-
-				<p
-					v-if="!readerBlocksLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.blocks.title')"
+				:note="t('account.blocks.note')"
+				:loaded="readerBlocksLoaded"
+				:load-failed="readerBlocksLoadFailed"
+				:error="readerBlocksError"
+				:error-text="t('account.blocks.failed')"
+				:empty="readerBlocks.length === 0"
+				:empty-text="t('account.blocks.empty')"
+				@retry="loadReaderBlocks"
+			>
+				<li
+					v-for="rb in readerBlocks"
+					:key="rb.reader_id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="readerBlocksLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadReaderBlocks"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="readerBlocks.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.blocks.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="rb in readerBlocks"
-						:key="rb.reader_id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<div class="flex min-w-0 items-center gap-3">
-								<img
-									v-if="rb.avatar_url"
-									:src="rb.avatar_url"
-									alt=""
-									class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
-								/>
-								<span
-									v-else
-									class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-red-600 text-white text-sm font-bold"
-								>
-									{{ (rb.display_name || "R").charAt(0).toUpperCase() }}
-								</span>
-								<NuxtLink
-									:to="`/readers/${rb.reader_id}`"
-									class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-								>
-									{{ rb.display_name || t("readerProfile.anonymousName") }}
-								</NuxtLink>
-							</div>
-							<button
-								type="button"
-								:disabled="readerUnblockIds.has(rb.reader_id)"
-								class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-500 transition-colors disabled:opacity-50"
-								@click="unblockBlockedReader(rb)"
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<div class="flex min-w-0 items-center gap-3">
+							<img
+								v-if="rb.avatar_url"
+								:src="rb.avatar_url"
+								alt=""
+								class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
+							/>
+							<span
+								v-else
+								class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-red-600 text-white text-sm font-bold"
 							>
-								<Icon icon="lucide:user-check" class="w-3.5 h-3.5" />
-								{{ t("account.blocks.unblock") }}
-							</button>
-						</div>
-					</li>
-				</ul>
-				<p
-					v-if="readerBlocksError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.blocks.failed") }}
-				</p>
-			</section>
-
-			<!-- Followed tags for new-post push -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.tags.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.tags.note") }}</p>
-
-				<p
-					v-if="!tagFollowsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
-				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="tagFollowsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadTagFollows"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="tagFollows.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.tags.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="tf in tagFollows"
-						:key="tf.id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
+								{{ (rb.display_name || "R").charAt(0).toUpperCase() }}
+							</span>
 							<NuxtLink
-								:to="{ path: '/tags', query: { tag_id: String(tf.id) } }"
+								:to="`/readers/${rb.reader_id}`"
 								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
 							>
-								#{{ tf.name }}
+								{{ rb.display_name || t("readerProfile.anonymousName") }}
 							</NuxtLink>
-							<div class="shrink-0 flex items-center gap-3">
-								<button
-									type="button"
-									:disabled="tagNotifyId !== null"
-									:aria-pressed="tf.notify ? 'true' : 'false'"
-									:title="t('account.tags.notifyTitle')"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-									@click="toggleTagNotify(tf)"
-								>
-									<Icon :icon="tf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-									{{ t(tf.notify ? "account.tags.notifyOn" : "account.tags.notifyOff") }}
-								</button>
-								<button
-									type="button"
-									:disabled="tagUnfollowIds.has(tf.id)"
-									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-									@click="unfollowFollowedTag(tf)"
-								>
-									<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-									{{ t("account.tags.unfollow") }}
-								</button>
-							</div>
 						</div>
-					</li>
-				</ul>
-				<p
-					v-if="tagFollowsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
+						<button
+							type="button"
+							:disabled="readerUnblockIds.has(rb.reader_id)"
+							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-500 transition-colors disabled:opacity-50"
+							@click="unblockBlockedReader(rb)"
+						>
+							<Icon icon="lucide:user-check" class="w-3.5 h-3.5" />
+							{{ t("account.blocks.unblock") }}
+						</button>
+					</div>
+				</li>
+			</AccountFollowSection>
+
+			<!-- Followed tags for new-post push -->
+			<AccountFollowSection
+				:title="t('account.tags.title')"
+				:note="t('account.tags.note')"
+				:loaded="tagFollowsLoaded"
+				:load-failed="tagFollowsLoadFailed"
+				:error="tagFollowsError"
+				:error-text="t('account.tags.failed')"
+				:empty="tagFollows.length === 0"
+				:empty-text="t('account.tags.empty')"
+				@retry="loadTagFollows"
+			>
+				<li
+					v-for="tf in tagFollows"
+					:key="tf.id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					{{ t("account.tags.failed") }}
-				</p>
-			</section>
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<NuxtLink
+							:to="{ path: '/tags', query: { tag_id: String(tf.id) } }"
+							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						>
+							#{{ tf.name }}
+						</NuxtLink>
+						<div class="shrink-0 flex items-center gap-3">
+							<button
+								type="button"
+								:disabled="tagNotifyId !== null"
+								:aria-pressed="tf.notify ? 'true' : 'false'"
+								:title="t('account.tags.notifyTitle')"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
+								@click="toggleTagNotify(tf)"
+							>
+								<Icon :icon="tf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
+								{{ t(tf.notify ? "account.tags.notifyOn" : "account.tags.notifyOff") }}
+							</button>
+							<button
+								type="button"
+								:disabled="tagUnfollowIds.has(tf.id)"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+								@click="unfollowFollowedTag(tf)"
+							>
+								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
+								{{ t("account.tags.unfollow") }}
+							</button>
+						</div>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Data export: portable copy of the reader's data -->
 			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
