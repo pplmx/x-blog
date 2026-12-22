@@ -227,6 +227,10 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   `q/category/tag/series/author_id/language/sort/date_from/date_to` 查询参数与校验规则，输出
   最多 20 条的 RSS 2.0 / JSON Feed 1.1（支持 `full`、条件 GET/feed 缓存及镜像全部筛选的
   `rel=self` URL）；搜索页在文章模式且查询合法时提供当前筛选条件的 RSS/JSON 订阅链接。
+- **周刊公开归档**：新增公开 `GET /api/newsletter/archive`（`page/limit/language`），按
+  `WEEKLY_DIGEST_TIMEZONE`（默认 Asia/Shanghai）的周一到周日分组公开可见文章，只含文章摘要
+  信息、不含任何订阅者或投递数据，空周省略并使用统一分页信封；新增 `/newsletter/archive`
+  页面（周报列表、语言筛选、空态/失败重试、分页、站内入口链接），不新增数据库表。
 
 ## 明确暂不做
 

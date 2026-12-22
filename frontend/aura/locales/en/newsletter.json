@@ -1,5 +1,19 @@
 {
 	"newsletter": {
+		"archive": {
+			"seoTitle": "Weekly archive — X-Blog",
+			"seoSubtitle": "Browse posts by week and catch up on any weekly digest you missed.",
+			"title": "Weekly archive",
+			"subtitle": "Look back at each week's published posts, grouped the same way as the weekly digest email.",
+			"loading": "Loading the weekly archive…",
+			"loadFailed": "Couldn't load the weekly archive. Please try again.",
+			"empty": "No published weekly issues yet",
+			"issueTitle": "Week {week}",
+			"postCount": "{count} articles",
+			"prevPage": "Previous",
+			"nextPage": "Next",
+			"pageInfo": "Page {page} of {total}"
+		},
 		"confirm": {
 			"seoTitle": "Confirm newsletter — X-Blog",
 			"seoDesc": "Confirm your email newsletter subscription.",

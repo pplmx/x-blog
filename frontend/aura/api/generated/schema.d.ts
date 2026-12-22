@@ -2759,6 +2759,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/newsletter/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Newsletter Archive
+         * @description Public weekly newsletter archive grouped from published posts.
+         *
+         *     Contains no subscriber or delivery data; empty weeks are omitted and the
+         *     page envelope follows the shared pagination contract.
+         */
+        get: operations["newsletter_archive_api_newsletter_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/newsletter/confirm": {
         parameters: {
             query?: never;
@@ -9302,6 +9325,53 @@ export interface components {
         NameRequest: {
             /** Name */
             name: string;
+        };
+        /**
+         * NewsletterArchiveIssue
+         * @description One Monday-Sunday issue grouped in the site's digest timezone.
+         */
+        NewsletterArchiveIssue: {
+            /** Posts */
+            posts: components["schemas"]["NewsletterArchivePost"][];
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /** Week Number */
+            week_number: number;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /**
+         * NewsletterArchivePost
+         * @description One public post inside a weekly archive issue.
+         */
+        NewsletterArchivePost: {
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Id */
+            id: number;
+            /** Language */
+            language: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /** NewsletterArchiveResponse */
+        NewsletterArchiveResponse: {
+            /** Issues */
+            issues: components["schemas"]["NewsletterArchiveIssue"][];
+            pagination: components["schemas"]["PaginationMeta"];
         };
         /**
          * NewsletterConfirmResponse
@@ -18012,6 +18082,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicReaderHighlight"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    newsletter_archive_api_newsletter_archive_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description issues per page */
+                limit?: number;
+                /** @description filter archive posts by language */
+                language?: ("zh" | "en") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterArchiveResponse"];
                 };
             };
             /** @description Validation Error */

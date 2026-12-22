@@ -23,7 +23,7 @@ Security posture (mirroring existing no-oracle patterns):
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -31,11 +31,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, schemas
+from app.core.config import ContentLanguage
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.schemas import NonNulStr
+from app.schemas import NonNulStr, PageInt
 from app.services import newsletter as newsletter_service
+from app.services import newsletter_archive as newsletter_archive_service
 
 router = APIRouter(prefix="/api/newsletter", tags=["newsletter"])
 
@@ -98,6 +100,52 @@ class NewsletterDigestResponse(BaseModel):
     """The cadence now stored for the token's address."""
 
     digest_weekly: bool
+
+
+class NewsletterArchivePost(BaseModel):
+    """One public post inside a weekly archive issue."""
+
+    id: int
+    title: str
+    slug: str
+    excerpt: str | None = None
+    language: str
+    published_at: datetime
+
+
+class NewsletterArchiveIssue(BaseModel):
+    """One Monday-Sunday issue grouped in the site's digest timezone."""
+
+    week_number: int
+    week_start: date
+    week_end: date
+    posts: list[NewsletterArchivePost]
+
+
+class NewsletterArchiveResponse(BaseModel):
+    issues: list[NewsletterArchiveIssue]
+    pagination: schemas.PaginationMeta
+
+
+@router.get("/archive", response_model=NewsletterArchiveResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def newsletter_archive(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    page: PageInt = 1,
+    limit: Annotated[int, Query(ge=1, le=50, description="issues per page")] = 10,
+    language: Annotated[ContentLanguage | None, Query(description="filter archive posts by language")] = None,
+):
+    """Public weekly newsletter archive grouped from published posts.
+
+    Contains no subscriber or delivery data; empty weeks are omitted and the
+    page envelope follows the shared pagination contract.
+    """
+    issues, total = await newsletter_archive_service.list_archive_issues(db, page=page, limit=limit, language=language)
+    return {
+        "issues": issues,
+        "pagination": pagination_dict(total, page, limit),
+    }
 
 
 @router.post("/subscribe", response_model=NewsletterSubscribeResponse, status_code=202)

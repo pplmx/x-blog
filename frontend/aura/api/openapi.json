@@ -6214,6 +6214,106 @@
         "title": "NameRequest",
         "type": "object"
       },
+      "NewsletterArchiveIssue": {
+        "description": "One Monday-Sunday issue grouped in the site's digest timezone.",
+        "properties": {
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/NewsletterArchivePost"
+            },
+            "title": "Posts",
+            "type": "array"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_number": {
+            "title": "Week Number",
+            "type": "integer"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_number",
+          "week_start",
+          "week_end",
+          "posts"
+        ],
+        "title": "NewsletterArchiveIssue",
+        "type": "object"
+      },
+      "NewsletterArchivePost": {
+        "description": "One public post inside a weekly archive issue.",
+        "properties": {
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "language",
+          "published_at"
+        ],
+        "title": "NewsletterArchivePost",
+        "type": "object"
+      },
+      "NewsletterArchiveResponse": {
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/NewsletterArchiveIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          }
+        },
+        "required": [
+          "issues",
+          "pagination"
+        ],
+        "title": "NewsletterArchiveResponse",
+        "type": "object"
+      },
       "NewsletterConfirmResponse": {
         "description": "Confirmation result with the address's real cadence.",
         "properties": {
@@ -23414,6 +23514,88 @@
         "summary": "Public Highlight",
         "tags": [
           "highlights"
+        ]
+      }
+    },
+    "/api/newsletter/archive": {
+      "get": {
+        "description": "Public weekly newsletter archive grouped from published posts.\n\nContains no subscriber or delivery data; empty weeks are omitted and the\npage envelope follows the shared pagination contract.",
+        "operationId": "newsletter_archive_api_newsletter_archive_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "issues per page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "issues per page",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "filter archive posts by language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filter archive posts by language",
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsletterArchiveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Newsletter Archive",
+        "tags": [
+          "newsletter"
         ]
       }
     },

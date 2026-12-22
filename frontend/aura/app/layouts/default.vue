@@ -419,9 +419,9 @@ onMounted(initTheme);
 				<!-- Static pages: the published /pages/{slug} links so an
              admin-curated privacy policy / terms / contact is discoverable. -->
 				<PagesFooterLinks />
-				<!-- Site-wide discussion feed: the conversation's
-             public entry point, beside the content links. -->
-				<nav class="mb-6" :aria-label="t('common.footer.discussion')">
+				<!-- Site-wide community entry points: public discussion feed and
+             public weekly newsletter archive, beside the content links. -->
+				<div class="mb-6 flex flex-wrap items-center gap-4">
 					<NuxtLink
 						to="/discussion"
 						class="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
@@ -429,7 +429,14 @@ onMounted(initTheme);
 						<Icon icon="lucide:messages-square" class="w-3.5 h-3.5" />
 						{{ t("common.footer.discussion") }}
 					</NuxtLink>
-				</nav>
+					<NuxtLink
+						to="/newsletter/archive"
+						class="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+					>
+						<Icon icon="lucide:archive" class="w-3.5 h-3.5" />
+						{{ t("common.footer.newsletterArchive") }}
+					</NuxtLink>
+				</div>
 				<div class="flex flex-col sm:flex-row items-center justify-between gap-4">
 					<div class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
 						<!-- The year is dynamic so the footer never goes stale; the same

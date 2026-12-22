@@ -1,5 +1,7 @@
+import { type MaybeRefOrGetter, toValue } from "vue";
+
 import type { Schema } from "../generated";
-import { command } from "../transport";
+import { command, query } from "../transport";
 
 /**
  * Guest email newsletter.
@@ -20,6 +22,27 @@ export type NewsletterDigestResult = Schema<"NewsletterDigestResponse">;
 export type NewsletterConfirmResult = Schema<"NewsletterConfirmResponse">;
 
 export type NewsletterUnsubscribeResult = Schema<"NewsletterUnsubscribeResponse">;
+
+export type NewsletterArchiveResponse = Schema<"NewsletterArchiveResponse">;
+
+export type NewsletterArchiveIssue = Schema<"NewsletterArchiveIssue">;
+
+/** Public weekly newsletter archive, paged by Monday-Sunday issue. */
+export function useNewsletterArchive(
+	page: MaybeRefOrGetter<number> = 1,
+	language?: MaybeRefOrGetter<string | undefined>,
+) {
+	const path = () => {
+		const params = new URLSearchParams({
+			page: String(toValue(page)),
+			limit: "10",
+		});
+		const lang = toValue(language);
+		if (lang) params.set("language", lang);
+		return `/api/newsletter/archive?${params.toString()}`;
+	};
+	return query<NewsletterArchiveResponse>(path);
+}
 
 /** POST /api/newsletter/subscribe — record the address and (best effort) mail
  *  its double opt-in link. 202 regardless of prior state (no oracle).

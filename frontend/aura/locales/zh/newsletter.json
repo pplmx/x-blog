@@ -1,5 +1,19 @@
 {
 	"newsletter": {
+		"archive": {
+			"seoTitle": "周刊归档 — X-Blog",
+			"seoSubtitle": "按周回看每周发布的新文章，补上错过的每周摘要。",
+			"title": "周刊归档",
+			"subtitle": "按周回看每周发布的新文章；与每周摘要邮件使用同一周分组。",
+			"loading": "正在加载周刊归档…",
+			"loadFailed": "周刊归档加载失败，请稍后重试。",
+			"empty": "还没有已发布的周刊归档",
+			"issueTitle": "第 {week} 周",
+			"postCount": "{count} 篇文章",
+			"prevPage": "上一页",
+			"nextPage": "下一页",
+			"pageInfo": "第 {page} / {total} 页"
+		},
 		"confirm": {
 			"seoTitle": "确认订阅 — X-Blog",
 			"seoDesc": "确认邮件订阅。",
