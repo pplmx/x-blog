@@ -1339,7 +1339,7 @@ class TestBackupPreview:
     async def test_preview_has_no_db_cache_notification_or_preview_link_side_effects(
         self, client, db_session, auth_headers, monkeypatch
     ):
-        from app.repositories import backup as backup_repository
+        from app.services import backup as backup_service
         from app.services import post_lifecycle
 
         await _seed_blog(db_session)
@@ -1381,7 +1381,7 @@ class TestBackupPreview:
         monkeypatch.setattr(post_lifecycle, "invalidate_post_caches", fail_sync)
         monkeypatch.setattr(post_lifecycle, "announce_published_posts", fail_async)
         monkeypatch.setattr(post_lifecycle, "revoke_stale_preview_links", fail_async)
-        monkeypatch.setattr(backup_repository, "clear_counter_caches", fail_sync)
+        monkeypatch.setattr(backup_service, "clear_counter_caches", fail_sync)
 
         sentinels = {
             "posts_list_cache": (("preview",), {"items": []}),

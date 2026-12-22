@@ -54,11 +54,6 @@ from .analytics import (
     get_daily_views_stats,
     get_post_views_trend,
 )
-from .backup import (
-    build_backup_snapshot,
-    preview_backup,
-    restore_backup,
-)
 from .bookmarks import (
     add_reader_bookmark,
     add_reader_post_like,
@@ -355,7 +350,6 @@ __all__ = [
     "add_tag_follow",
     "approve_comment",
     "boolean_setting",
-    "build_backup_snapshot",
     "bulk_delete_comments",
     "capture_post_revision",
     "categories_cache",
@@ -508,7 +502,6 @@ __all__ = [
     "notification_copy",
     "notification_kind_enabled",
     "post_exists",
-    "preview_backup",
     "reader_history_insights",
     "reader_history_stats",
     "reader_locale_map",
@@ -536,7 +529,6 @@ __all__ = [
     "reorder_series_episodes",
     "resolve_mention_reader_ids",
     "resolve_slug_redirect",
-    "restore_backup",
     "restore_post_revision",
     "search_authors",
     "search_comments",
