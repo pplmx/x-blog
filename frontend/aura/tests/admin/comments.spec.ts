@@ -23,6 +23,7 @@ const {
 	mockBatchApproveAdminComments,
 	mockBatchDeleteAdminComments,
 	mockDismissAdminCommentFlags,
+	mockFeatureAdminComment,
 	mockReplyAdminComment,
 } = vi.hoisted(() => ({
 	mockFetchAdminComments: vi.fn(),
@@ -31,6 +32,7 @@ const {
 	mockBatchApproveAdminComments: vi.fn(),
 	mockBatchDeleteAdminComments: vi.fn(),
 	mockDismissAdminCommentFlags: vi.fn(),
+	mockFeatureAdminComment: vi.fn(),
 	mockReplyAdminComment: vi.fn(),
 }));
 
@@ -41,6 +43,7 @@ vi.mock("~~/api/admin/comments", () => ({
 	batchApproveAdminComments: mockBatchApproveAdminComments,
 	batchDeleteAdminComments: mockBatchDeleteAdminComments,
 	dismissAdminCommentFlags: mockDismissAdminCommentFlags,
+	featureAdminComment: mockFeatureAdminComment,
 	replyAdminComment: mockReplyAdminComment,
 }));
 
@@ -1023,6 +1026,35 @@ describe("Admin Comments Page", () => {
 			await dismissBtn?.trigger("click");
 			await flushPromises();
 			expect(mockDismissAdminCommentFlags).toHaveBeenCalledWith(1);
+		});
+
+		it("features and unfeatures an approved comment", async () => {
+			mockFetchAdminComments.mockResolvedValue({
+				items: [{ ...mockComments[0], is_featured: true }],
+				pagination: { total: 1, page: 1, limit: 20, total_pages: 1 },
+			});
+			mockFeatureAdminComment.mockResolvedValue({});
+			const CommentsPage = await loadPage();
+			const wrapper = await mountWithSuspense(CommentsPage);
+
+			expect(wrapper.text()).toContain("精选");
+			const unfeatureBtn = wrapper.findAll("button").find((b) => b.text().trim() === "取消精选");
+			expect(unfeatureBtn).toBeDefined();
+			await unfeatureBtn?.trigger("click");
+			await flushPromises();
+			expect(mockFeatureAdminComment).toHaveBeenCalledWith(1, false);
+			expect(wrapper.text()).toContain("已取消精选");
+		});
+
+		it("features a non-featured approved comment", async () => {
+			mockFeatureAdminComment.mockResolvedValue({});
+			const CommentsPage = await loadPage();
+			const wrapper = await mountWithSuspense(CommentsPage);
+			const featureBtn = wrapper.findAll("button").find((b) => b.text().trim() === "设为精选");
+			expect(featureBtn).toBeDefined();
+			await featureBtn?.trigger("click");
+			await flushPromises();
+			expect(mockFeatureAdminComment).toHaveBeenCalledWith(1, true);
 		});
 
 		it("renders the author-reply badge for a moderator-authored comment", async () => {

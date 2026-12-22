@@ -88,6 +88,15 @@ export function deleteAdminComment(commentId: number): Promise<void> {
 	});
 }
 
+/** Feature or unfeature an approved comment on the public thread (auth required). */
+export function featureAdminComment(commentId: number, featured: boolean): Promise<Comment> {
+	return command<Comment>(`/api/admin/comments/${commentId}/feature`, {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		body: { featured },
+	});
+}
+
 /** Approve or reject a comment (auth required). */
 export function approveAdminComment(commentId: number, approved: boolean): Promise<Comment> {
 	return command<Comment>(`/api/comments/${commentId}/approve`, {

@@ -523,6 +523,7 @@ async def list_comments(
                 "ip_address": c.ip_address,
                 "is_approved": c.is_approved,
                 "is_author_reply": bool(c.is_author_reply),
+                "is_featured": bool(c.is_featured),
                 "created_at": c.created_at.isoformat() if c.created_at else None,
                 "flag_count": flag_counts.get(c.id, 0),
             }

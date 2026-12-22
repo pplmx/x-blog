@@ -1490,6 +1490,8 @@ class Comment(CommentBase):
     # blog owner answered a commenter. Mirrored on CommentPublic so readers see
     # the author badge.
     is_author_reply: bool = False
+    # Moderator-selected featured comment; mirrored on CommentPublic.
+    is_featured: bool = False
     # Comment upvote count; mirrored on CommentPublic.
     likes: int = 0
     created_at: datetime
@@ -1631,6 +1633,9 @@ class CommentPublic(CommentBase):
     # Author reply from the moderation queue — drives the
     # reader-facing "author" badge. Not PII, safe on the public list.
     is_author_reply: bool = False
+    # Moderator-selected featured comment: drives the public badge and
+    # featured-first ordering. Not PII.
+    is_featured: bool = False
     # Comment upvote count: harmless on the public list,
     # unlike the PII fields dropped from this schema.
     likes: int = 0

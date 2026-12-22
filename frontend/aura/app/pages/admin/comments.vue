@@ -6,6 +6,7 @@ import {
 	batchDeleteAdminComments,
 	deleteAdminComment,
 	dismissAdminCommentFlags,
+	featureAdminComment,
 	getAdminComments,
 	replyAdminComment,
 } from "~~/api/admin/comments";
@@ -296,6 +297,23 @@ async function handleDismissFlags(id: number) {
 	try {
 		await dismissAdminCommentFlags(id);
 		deselect(id);
+		await loadComments(listFilters(), currentPage.value);
+	} catch (e) {
+		actionError.value = getErrorMessage(e);
+	} finally {
+		isProcessing.value = false;
+	}
+}
+
+async function handleFeature(id: number, featured: boolean) {
+	if (isProcessing.value) return; // single-flight
+	isProcessing.value = true;
+	resetFeedback();
+	try {
+		await featureAdminComment(id, featured);
+		actionSuccess.value = featured
+			? t("admin.comments.featuredFeedback")
+			: t("admin.comments.unfeaturedFeedback");
 		await loadComments(listFilters(), currentPage.value);
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
@@ -679,6 +697,13 @@ async function submitReply(id: number) {
 								{{ t("admin.comments.authorReply") }}
 							</span>
 							<span
+								v-if="comment.is_featured"
+								class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300"
+							>
+								<Icon icon="lucide:star" class="w-3 h-3" />
+								{{ t("admin.comments.featured") }}
+							</span>
+							<span
 								class="text-sm text-gray-500 dark:text-gray-400"
 								:title="comment.reader_email ? t('admin.comments.readerEmailTitle') : undefined"
 							>
@@ -748,6 +773,17 @@ async function submitReply(id: number) {
 					</div>
 
 					<div class="flex flex-col gap-1.5 shrink-0">
+						<button
+							v-if="comment.is_approved"
+							type="button"
+							:disabled="isProcessing"
+							class="px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded-lg transition-colors"
+							@click="handleFeature(comment.id, !comment.is_featured)"
+						>
+							{{
+								comment.is_featured ? t("admin.comments.unfeature") : t("admin.comments.feature")
+							}}
+						</button>
 						<button
 							v-if="comment.is_approved"
 							type="button"

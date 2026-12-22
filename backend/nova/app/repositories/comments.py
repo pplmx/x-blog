@@ -63,13 +63,21 @@ async def get_comments_paginated(
     # otherwise repeat/skip rows when two comments share a created_at (e.g. a
     # bulk-restore stamps verbatim timestamps), resolving ties by query plan
     # instead of a stable key.
+    # Moderator-featured comments lead every sort; the chosen sort breaks ties
+    # among the remaining rows deterministically.
+    featured_first = models.Comment.is_featured.desc()
     if sort == "oldest":
-        order = [models.Comment.created_at.asc(), models.Comment.id.asc()]
+        order = [featured_first, models.Comment.created_at.asc(), models.Comment.id.asc()]
     elif sort == "likes":
         # Most helpful first; newest wins ties among equal like counts, then id.
-        order = [models.Comment.likes.desc(), models.Comment.created_at.desc(), models.Comment.id.desc()]
+        order = [
+            featured_first,
+            models.Comment.likes.desc(),
+            models.Comment.created_at.desc(),
+            models.Comment.id.desc(),
+        ]
     else:
-        order = [models.Comment.created_at.desc(), models.Comment.id.desc()]
+        order = [featured_first, models.Comment.created_at.desc(), models.Comment.id.desc()]
     # Eager-load the author reader on the page query so serializing
     # CommentPublic (which touches c.reader) doesn't fire one lazy query per
     # reader-attributed comment.
@@ -222,6 +230,7 @@ async def update_guest_comment(db: AsyncSession, token: str, content: str) -> tu
     comment.content = content
     comment.edited_at = utc_now_naive()
     comment.is_approved = False
+    comment.is_featured = False
     comment.reviewed_at = None
     await db.commit()
     await db.refresh(comment)
@@ -305,6 +314,8 @@ async def approve_comment(db: AsyncSession, comment_id: int, approved: bool = Tr
     if comment.is_approved == approved and comment.reviewed_at is not None:
         return comment
     comment.is_approved = approved
+    if not approved:
+        comment.is_featured = False
     # Reviewed_at distinguishes "still pending" from "reviewed and rejected" for
     # the author's comment history. Set on both outcomes.
     # Naive UTC: reviewed_at is a naive-UTC DateTime column; an aware
@@ -327,6 +338,42 @@ async def approve_comment(db: AsyncSession, comment_id: int, approved: bool = Tr
     # surfaced on the cached public posts list.
     clear_posts_list_cache()
     return comment
+
+
+async def set_comment_featured(db: AsyncSession, comment_id: int, featured: bool) -> models.Comment | None:
+    """Toggle a moderator-featured comment. Only approved comments can be featured.
+
+    Idempotent: applying the current state is a no-op that still returns the
+    eagerly-loaded row. Returns None when the comment does not exist; raises
+    ValueError when attempting to feature an unapproved comment.
+    """
+    comment = (
+        (
+            await db.execute(
+                select(models.Comment).options(joinedload(models.Comment.reader)).where(models.Comment.id == comment_id)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if not comment:
+        return None
+    if featured and not comment.is_approved:
+        raise ValueError("Only approved comments can be featured")
+    if bool(comment.is_featured) == featured:
+        return comment
+    comment.is_featured = featured
+    await db.commit()
+    # Async: db.refresh() would expire the joinedloaded reader; reload eagerly.
+    return (
+        (
+            await db.execute(
+                select(models.Comment).options(joinedload(models.Comment.reader)).where(models.Comment.id == comment.id)
+            )
+        )
+        .scalars()
+        .first()
+    )
 
 
 async def delete_reader_comment(db: AsyncSession, comment_id: int, reader_id: int) -> bool:
@@ -410,6 +457,7 @@ async def update_reader_comment(
     # Naive UTC, like reviewed_at.
     comment.edited_at = utc_now_naive()
     comment.is_approved = False
+    comment.is_featured = False
     comment.reviewed_at = None
     await db.commit()
     await db.refresh(comment)

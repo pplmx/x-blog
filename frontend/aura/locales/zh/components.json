@@ -76,6 +76,7 @@
 			"cancelReply": "取消回复",
 			"replyingTo": "正在回复 {name}",
 			"authorReply": "作者",
+			"featured": "精选",
 			"verifiedReader": "已认证读者",
 			"like": "点赞",
 			"liked": "已点赞",

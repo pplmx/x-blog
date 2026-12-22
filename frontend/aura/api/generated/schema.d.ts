@@ -416,6 +416,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/comments/{comment_id}/feature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Admin Feature Comment
+         * @description Feature or unfeature an approved comment on the public thread.
+         */
+        patch: operations["admin_feature_comment_api_admin_comments__comment_id__feature_patch"];
+        trace?: never;
+    };
     "/api/admin/comments/{comment_id}/flags": {
         parameters: {
             query?: never;
@@ -6566,6 +6586,11 @@ export interface components {
              * @default false
              */
             is_author_reply: boolean;
+            /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
             /** Nickname */
             nickname: string;
             /** Post Id */
@@ -8055,6 +8080,11 @@ export interface components {
              */
             is_author_reply: boolean;
             /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
+            /**
              * Likes
              * @default 0
              */
@@ -8172,6 +8202,14 @@ export interface components {
             website: string;
         };
         /**
+         * CommentFeatureRequest
+         * @description Body for PATCH /api/admin/comments/{id}/feature.
+         */
+        CommentFeatureRequest: {
+            /** Featured */
+            featured: boolean;
+        };
+        /**
          * CommentFlagBody
          * @description Optional reason when a reader flags a comment for moderation.
          */
@@ -8261,6 +8299,11 @@ export interface components {
              */
             is_author_reply: boolean;
             /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
+            /**
              * Likes
              * @default 0
              */
@@ -8318,6 +8361,11 @@ export interface components {
              * @default false
              */
             is_author_reply: boolean;
+            /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
             /**
              * Likes
              * @default 0
@@ -8658,6 +8706,11 @@ export interface components {
              * @default false
              */
             is_author_reply: boolean;
+            /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
             /**
              * Likes
              * @default 0
@@ -10530,6 +10583,11 @@ export interface components {
              */
             is_author_reply: boolean;
             /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
+            /**
              * Likes
              * @default 0
              */
@@ -10925,6 +10983,11 @@ export interface components {
              * @default false
              */
             is_author_reply: boolean;
+            /**
+             * Is Featured
+             * @default false
+             */
+            is_featured: boolean;
             /**
              * Likes
              * @default 0
@@ -13554,6 +13617,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_feature_comment_api_admin_comments__comment_id__feature_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentFeatureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
             };
             /** @description Validation Error */
             422: {

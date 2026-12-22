@@ -318,6 +318,11 @@
             "title": "Is Author Reply",
             "type": "boolean"
           },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
+            "type": "boolean"
+          },
           "nickname": {
             "title": "Nickname",
             "type": "string"
@@ -3630,6 +3635,11 @@
             "title": "Is Author Reply",
             "type": "boolean"
           },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
+            "type": "boolean"
+          },
           "likes": {
             "default": 0,
             "title": "Likes",
@@ -3936,6 +3946,20 @@
         "title": "CommentCreate",
         "type": "object"
       },
+      "CommentFeatureRequest": {
+        "description": "Body for PATCH /api/admin/comments/{id}/feature.",
+        "properties": {
+          "featured": {
+            "title": "Featured",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "featured"
+        ],
+        "title": "CommentFeatureRequest",
+        "type": "object"
+      },
       "CommentFlagBody": {
         "description": "Optional reason when a reader flags a comment for moderation.",
         "properties": {
@@ -4099,6 +4123,11 @@
             "title": "Is Author Reply",
             "type": "boolean"
           },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
+            "type": "boolean"
+          },
           "likes": {
             "default": 0,
             "title": "Likes",
@@ -4231,6 +4260,11 @@
           "is_author_reply": {
             "default": false,
             "title": "Is Author Reply",
+            "type": "boolean"
+          },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
             "type": "boolean"
           },
           "likes": {
@@ -4940,6 +4974,11 @@
           "is_author_reply": {
             "default": false,
             "title": "Is Author Reply",
+            "type": "boolean"
+          },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
             "type": "boolean"
           },
           "likes": {
@@ -9295,6 +9334,11 @@
             "title": "Is Author Reply",
             "type": "boolean"
           },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
+            "type": "boolean"
+          },
           "likes": {
             "default": 0,
             "title": "Likes",
@@ -10261,6 +10305,11 @@
           "is_author_reply": {
             "default": false,
             "title": "Is Author Reply",
+            "type": "boolean"
+          },
+          "is_featured": {
+            "default": false,
+            "title": "Is Featured",
             "type": "boolean"
           },
           "likes": {
@@ -16053,6 +16102,66 @@
           }
         ],
         "summary": "Admin Delete Comment",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/comments/{comment_id}/feature": {
+      "patch": {
+        "description": "Feature or unfeature an approved comment on the public thread.",
+        "operationId": "admin_feature_comment_api_admin_comments__comment_id__feature_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentFeatureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Feature Comment",
         "tags": [
           "admin"
         ]

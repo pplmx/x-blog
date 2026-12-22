@@ -278,6 +278,24 @@ describe("CommentList", () => {
 			expect(wrapper.text()).toContain("Bob");
 		});
 
+		it("badges featured comments on top-level and reply rows", async () => {
+			const featuredTop = { ...mockComments.items[0], is_featured: true };
+			const featuredReply = {
+				...mockComments.items[1],
+				parent_id: featuredTop.id,
+				is_featured: true,
+			};
+			const { wrapper } = await mountCommentList({
+				comments: {
+					...mockComments,
+					items: [featuredTop, featuredReply],
+				},
+			});
+			const badges = wrapper.findAll('[data-testid="comment-featured-badge"]');
+			expect(badges).toHaveLength(2);
+			expect(badges[0].text()).toContain("精选");
+		});
+
 		it("badges an author reply from the queue ", async () => {
 			const authorReply = {
 				...mockComments.items[0],

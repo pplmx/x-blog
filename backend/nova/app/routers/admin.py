@@ -56,6 +56,7 @@ from app.services import admin as admin_service
 from app.services import ai_translation as ai_translation_service
 from app.services import audit as audit_service
 from app.services import comment_blocklist as comment_blocklist_service
+from app.services import comments as comments_service
 from app.services import markdown_export, markdown_import
 from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
@@ -749,6 +750,7 @@ class AdminCommentItem(BaseModel):
     ip_address: str | None = None
     is_approved: bool
     is_author_reply: bool = False
+    is_featured: bool = False
     created_at: str | None = None
     flag_count: int = 0
 
@@ -1959,6 +1961,31 @@ async def admin_delete_comment(
         raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+class CommentFeatureRequest(BaseModel):
+    """Body for PATCH /api/admin/comments/{id}/feature."""
+
+    featured: bool
+
+
+@router.patch("/comments/{comment_id}/feature", response_model=Comment)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def admin_feature_comment(
+    request: Request,  # noqa: ARG001
+    comment_id: IdInt,
+    body: CommentFeatureRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[auth.User, Depends(get_current_admin)],
+):
+    """Feature or unfeature an approved comment on the public thread."""
+    try:
+        comment = await comments_service.set_comment_featured(db, comment_id, body.featured)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if comment is None:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    return comment
 
 
 class AdminReplyRequest(BaseModel):

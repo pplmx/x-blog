@@ -451,6 +451,9 @@ class Comment(Base):
     is_approved: Mapped[bool | None] = mapped_column(Boolean, default=True, index=True)
     # Admin reply: immediately approved and badged as "author" in the thread.
     is_author_reply: Mapped[bool | None] = mapped_column(Boolean, default=False)
+    # Moderator-selected featured comment: shown with a badge and ordered first
+    # on the public thread; cleared whenever the comment leaves approval.
+    is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     # Comment upvotes (atomic increment only).
     likes: Mapped[int] = mapped_column(Integer, default=0, nullable=False, server_default="0")
     # Last moderation review time (approve or reject); NULL means pending.

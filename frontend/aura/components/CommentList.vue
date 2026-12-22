@@ -175,6 +175,15 @@
 								}}</template>
 								<template v-else>{{ comment.nickname }}</template>
 							</span>
+							<span
+								v-if="comment.is_featured"
+								data-testid="comment-featured-badge"
+								class="inline-flex items-center gap-0.5 text-[11px] text-amber-600 dark:text-amber-400"
+								:title="t('components.commentList.featured')"
+							>
+								<Icon icon="lucide:star" class="w-3.5 h-3.5" />
+								<span>{{ t("components.commentList.featured") }}</span>
+							</span>
 							<!-- Author reply: an official answer from the blog owner,
                    distinguished from a commenter so readers trust the source. -->
 							<span
@@ -418,6 +427,15 @@
 									t("components.commentList.readerNoName")
 								}}</template>
 								<template v-else>{{ reply.nickname }}</template>
+							</span>
+							<span
+								v-if="reply.is_featured"
+								data-testid="comment-featured-badge"
+								class="text-[11px] text-amber-600 dark:text-amber-400"
+								:title="t('components.commentList.featured')"
+							>
+								<Icon icon="lucide:star" class="w-3.5 h-3.5 inline" />
+								{{ t("components.commentList.featured") }}
 							</span>
 							<span
 								v-if="reply.is_author_reply"

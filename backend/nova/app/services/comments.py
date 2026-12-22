@@ -42,6 +42,7 @@ from app.repositories.comments import (
     get_guest_comment_by_token,
     like_comment,
     list_public_comment_feed,
+    set_comment_featured,
     update_guest_comment,
 )
 from app.repositories.follows import (
@@ -106,6 +107,7 @@ __all__ = [
     "record_reader_notification",
     "record_thread_comment_notifications",
     "resolve_mention_reader_ids",
+    "set_comment_featured",
     "update_guest_comment",
     "utc_now_naive",
 ]

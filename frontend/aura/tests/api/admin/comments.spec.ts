@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 import {
 	approveAdminComment,
+	featureAdminComment,
 	batchApproveAdminComments,
 	batchDeleteAdminComments,
 	deleteAdminComment,
@@ -53,6 +54,18 @@ describe("admin comment queries", () => {
 });
 
 describe("admin comment commands", () => {
+	it("features a comment with featured flag", async () => {
+		await featureAdminComment(25, true);
+
+		expect(commandCalls[0].path).toBe("/api/admin/comments/25/feature");
+		expect(commandCalls[0].options.method).toBe("PATCH");
+		expect(commandCalls[0].options.body).toEqual({ featured: true });
+		expect(commandCalls[0].options.headers).toEqual({
+			"Content-Type": "application/json",
+			Authorization: "Bearer admin-jwt",
+		});
+	});
+
 	it("approves a comment with PATCH", async () => {
 		await approveAdminComment(25, true);
 
