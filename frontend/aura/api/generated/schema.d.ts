@@ -2003,6 +2003,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/stats/views/decay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Content Decay Report
+         * @description Published posts losing readership and posts long overdue for an update.
+         */
+        get: operations["content_decay_report_api_admin_stats_views_decay_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/stats/views/posts/{post_id}": {
         parameters: {
             query?: never;
@@ -8467,6 +8487,22 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
         };
         /**
+         * ContentDecayResponse
+         * @description Admin content-decay report: declining readership + stale posts.
+         */
+        ContentDecayResponse: {
+            /** Days */
+            days: number;
+            /** Declining */
+            declining: components["schemas"]["DecayingPostItem"][];
+            /** Min Previous Views */
+            min_previous_views: number;
+            /** Stale */
+            stale: components["schemas"]["StalePostItem"][];
+            /** Stale Days */
+            stale_days: number;
+        };
+        /**
          * ContentHealthBrokenLink
          * @description A same-origin post/page/series link whose target is missing or hidden.
          */
@@ -8748,6 +8784,21 @@ export interface components {
             count: number;
             /** Date */
             date: string;
+        };
+        /** DecayingPostItem */
+        DecayingPostItem: {
+            /** Change Pct */
+            change_pct: number;
+            /** Id */
+            id: number;
+            /** Previous Views */
+            previous_views: number;
+            /** Recent Views */
+            recent_views: number;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
         };
         /**
          * DiscussionFeedItem
@@ -12226,6 +12277,24 @@ export interface components {
             new_slug?: string | null;
             /** Old Slug */
             old_slug?: string | null;
+        };
+        /** StalePostItem */
+        StalePostItem: {
+            /** Days Since Update */
+            days_since_update: number;
+            /** Id */
+            id: number;
+            /**
+             * Last Updated At
+             * Format: date-time
+             */
+            last_updated_at: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Views */
+            views: number;
         };
         /**
          * SubscribedThreadItem
@@ -16712,6 +16781,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewsTrendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    content_decay_report_api_admin_stats_views_decay_get: {
+        parameters: {
+            query?: {
+                /** @description comparison window in days */
+                days?: number;
+                /** @description days without update to flag stale */
+                stale_days?: number;
+                /** @description minimum previous-window views to report a decline */
+                min_previous_views?: number;
+                /** @description max items per section */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentDecayResponse"];
                 };
             };
             /** @description Validation Error */

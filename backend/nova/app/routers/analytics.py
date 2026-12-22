@@ -10,6 +10,7 @@ The series advances on the write-on-read ``post_views_daily`` table from
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -46,6 +47,34 @@ class PostViewsTrendResponse(BaseModel):
     days: int
     total: int
     series: list[PostViewDay]
+
+
+class DecayingPostItem(BaseModel):
+    id: int
+    title: str
+    slug: str
+    recent_views: int
+    previous_views: int
+    change_pct: float
+
+
+class StalePostItem(BaseModel):
+    id: int
+    title: str
+    slug: str
+    views: int
+    last_updated_at: datetime
+    days_since_update: int
+
+
+class ContentDecayResponse(BaseModel):
+    """Admin content-decay report: declining readership + stale posts."""
+
+    days: int
+    stale_days: int
+    min_previous_views: int
+    declining: list[DecayingPostItem]
+    stale: list[StalePostItem]
 
 
 class TopPostViews(BaseModel):
@@ -148,6 +177,29 @@ async def views_trend(
 ):
     """Last ``days`` days of total views + top posts by in-period views."""
     return await analytics_service.get_daily_views_stats(db, days=days)
+
+
+@router.get("/decay", response_model=ContentDecayResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def content_decay_report(
+    request: Request,  # noqa: ARG001
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    days: Annotated[int, Query(ge=1, le=90, description="comparison window in days")] = 30,
+    stale_days: Annotated[int, Query(ge=7, le=730, description="days without update to flag stale")] = 180,
+    min_previous_views: Annotated[
+        int, Query(ge=0, le=1000, description="minimum previous-window views to report a decline")
+    ] = 5,
+    limit: Annotated[int, Query(ge=1, le=50, description="max items per section")] = 10,
+):
+    """Published posts losing readership and posts long overdue for an update."""
+    return await analytics_service.get_content_decay_report(
+        db,
+        days=days,
+        stale_days=stale_days,
+        min_previous_views=min_previous_views,
+        limit=limit,
+    )
 
 
 @router.get("/posts/{post_id}", response_model=PostViewsTrendResponse)

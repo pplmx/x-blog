@@ -12,6 +12,8 @@ export type AdminSearchStats = Schema<"SearchStatsResponse">;
 
 export type AdminFeedbackStats = Schema<"FeedbackStatsResponse">;
 
+export type AdminDecayStats = Schema<"ContentDecayResponse">;
+
 export type AdminCommentActivity = Schema<"CommentActivityResponse">;
 
 /** Per-day reading trend plus the period's top posts (auth required). */
@@ -38,6 +40,13 @@ export function getAdminSearchStats(): Promise<AdminSearchStats> {
 /** Anonymous post helpfulness totals and lowest-rated posts (auth required). */
 export function getAdminFeedbackStats(): Promise<AdminFeedbackStats> {
 	return command<AdminFeedbackStats>("/api/admin/stats/feedback", {
+		headers: adminAuthHeaders(),
+	});
+}
+
+/** Content-decay report: declining posts and stale published posts (auth required). */
+export function getAdminDecayStats(): Promise<AdminDecayStats> {
+	return command<AdminDecayStats>("/api/admin/stats/views/decay", {
 		headers: adminAuthHeaders(),
 	});
 }

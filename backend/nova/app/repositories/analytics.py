@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,6 +97,149 @@ async def get_daily_views_stats(db: AsyncSession, days: int = 30) -> dict:
         "total": sum(by_day.values()),
         "series": series,
         "top_posts": [{"id": row[0], "title": row[1], "slug": row[2], "views": int(row[3])} for row in top],
+    }
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is not None:
+        return value.astimezone(tz=UTC).replace(tzinfo=None)
+    return value
+
+
+def _is_public_post(
+    published: bool | None,
+    publish_at: datetime | None,
+    created_at: datetime | None,
+    now: datetime,
+) -> bool:
+    if not published:
+        return False
+    scheduled = _naive_utc(publish_at) or _naive_utc(created_at)
+    return scheduled is None or scheduled <= now
+
+
+async def get_content_decay_report(
+    db: AsyncSession,
+    *,
+    days: int = 30,
+    stale_days: int = 180,
+    min_previous_views: int = 5,
+    limit: int = 10,
+) -> dict:
+    """Compare recent vs previous windows and list stale published posts.
+
+    ``declining`` includes only publicly-visible posts with at least
+    ``min_previous_views`` in the previous window whose recent views fell;
+    ``stale`` lists public posts whose latest update is at least ``stale_days``
+    old, ordered by total views. Both are bounded by ``limit``.
+    """
+    now = utc_now_naive()
+    today = now.date()
+    recent_start = today - timedelta(days=days - 1)
+    previous_start = recent_start - timedelta(days=days)
+    previous_end = recent_start - timedelta(days=1)
+
+    daily_rows = (
+        await db.execute(
+            select(
+                models.PostViewsDaily.post_id,
+                models.PostViewsDaily.day,
+                models.PostViewsDaily.views,
+            ).where(
+                models.PostViewsDaily.day >= previous_start,
+                models.PostViewsDaily.day <= today,
+            )
+        )
+    ).all()
+    previous: dict[int, int] = {}
+    recent: dict[int, int] = {}
+    for post_id, day, views in daily_rows:
+        if day >= recent_start:
+            recent[post_id] = recent.get(post_id, 0) + int(views)
+        elif previous_start <= day <= previous_end:
+            previous[post_id] = previous.get(post_id, 0) + int(views)
+
+    candidate_ids = [
+        post_id for post_id, prev in previous.items() if prev >= min_previous_views and recent.get(post_id, 0) < prev
+    ]
+    declining: list[dict[str, Any]] = []
+    if candidate_ids:
+        post_rows = (
+            await db.execute(
+                select(
+                    models.Post.id,
+                    models.Post.title,
+                    models.Post.slug,
+                    models.Post.published,
+                    models.Post.publish_at,
+                    models.Post.created_at,
+                ).where(models.Post.id.in_(candidate_ids))
+            )
+        ).all()
+        by_id = {row[0]: row for row in post_rows}
+        for post_id in candidate_ids:
+            row = by_id.get(post_id)
+            if row is None or not _is_public_post(row[3], row[4], row[5], now):
+                continue
+            prev = previous[post_id]
+            current = recent.get(post_id, 0)
+            declining.append(
+                {
+                    "id": row[0],
+                    "title": row[1],
+                    "slug": row[2],
+                    "recent_views": current,
+                    "previous_views": prev,
+                    "change_pct": round((current - prev) / prev * 100, 1),
+                }
+            )
+    declining.sort(key=lambda item: (item["change_pct"], -(item["previous_views"] - item["recent_views"]), item["id"]))
+    declining = declining[:limit]
+
+    post_rows = (
+        await db.execute(
+            select(
+                models.Post.id,
+                models.Post.title,
+                models.Post.slug,
+                models.Post.views,
+                models.Post.published,
+                models.Post.publish_at,
+                models.Post.created_at,
+                models.Post.updated_at,
+            ).where(models.Post.published.is_(True))
+        )
+    ).all()
+    stale: list[dict[str, Any]] = []
+    for post_id, title, slug, views, published, publish_at, created_at, updated_at in post_rows:
+        if not _is_public_post(published, publish_at, created_at, now):
+            continue
+        last_updated = _naive_utc(updated_at) or _naive_utc(created_at)
+        if last_updated is None:
+            continue
+        age_days = (now - last_updated).days
+        if age_days < stale_days:
+            continue
+        stale.append(
+            {
+                "id": post_id,
+                "title": title,
+                "slug": slug,
+                "views": int(views or 0),
+                "last_updated_at": last_updated,
+                "days_since_update": age_days,
+            }
+        )
+    stale.sort(key=lambda item: (-item["views"], -item["days_since_update"], item["id"]))
+    stale = stale[:limit]
+    return {
+        "days": days,
+        "stale_days": stale_days,
+        "min_previous_views": min_previous_views,
+        "declining": declining,
+        "stale": stale,
     }
 
 

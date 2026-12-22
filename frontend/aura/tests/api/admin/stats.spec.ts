@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 import {
 	getAdminCommentActivity,
+	getAdminDecayStats,
 	getAdminFeedbackStats,
 	getAdminFollowStats,
 	getAdminSearchStats,
@@ -54,6 +55,13 @@ describe("admin stats", () => {
 		await getAdminFeedbackStats();
 
 		expect(commandCalls[0].path).toBe("/api/admin/stats/feedback");
+		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
+	});
+
+	it("fetches content decay stats with admin headers", async () => {
+		await getAdminDecayStats();
+
+		expect(commandCalls[0].path).toBe("/api/admin/stats/views/decay");
 		expect(commandCalls[0].options.headers).toEqual({ Authorization: "Bearer admin-jwt" });
 	});
 

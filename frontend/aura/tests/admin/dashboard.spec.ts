@@ -175,7 +175,9 @@ let failTrendOverride = false;
 let followsOverride: unknown = null;
 let searchesOverride: unknown = null;
 let feedbackOverride: unknown = null;
+let decayOverride: unknown = null;
 let failFeedbackOverride = false;
+let failDecayOverride = false;
 let commentStatsOverride: unknown = null;
 // Per-axis failure levers (: the follow/search/comment-activity cards
 // each keep their own inline "failed — retry" block like the trend card).
@@ -203,6 +205,14 @@ const mockFeedbackResult = {
 	unhelpful_count: 0,
 	total_votes: 0,
 	low_rated: [],
+};
+
+const mockDecayResult = {
+	days: 30,
+	stale_days: 180,
+	min_previous_views: 5,
+	declining: [],
+	stale: [],
 };
 
 const mockCommentsResult = {
@@ -251,6 +261,10 @@ vi.stubGlobal(
 		if (u.includes("/api/admin/tags")) return mockTags;
 		if (u.includes("/api/admin/comments")) return commentsOverride ?? mockCommentList;
 		if (u.includes("/api/stats")) return { ...statsOverride };
+		if (u.includes("/api/admin/stats/views/decay")) {
+			if (failDecayOverride) throw new Error("decay analytics 500");
+			return decayOverride ?? mockDecayResult;
+		}
 		// Reading-trend analytics: zero-filled 30-day series so the
 		// trend card renders (and stays deterministic) without real data.
 		if (u.includes("/api/admin/stats/views")) {
@@ -344,6 +358,7 @@ describe("Admin Dashboard Page", () => {
 		failFollowsOverride = false;
 		failSearchesOverride = false;
 		failFeedbackOverride = false;
+		failDecayOverride = false;
 		failCommentsOverride = false;
 		meRoleOverride = null;
 		exportFailOverride = false;
@@ -714,6 +729,61 @@ describe("Admin Dashboard Page", () => {
 			expect(wrapper.text()).toContain("零结果搜索词");
 			expect(wrapper.text()).toContain("lost topic");
 			expect(wrapper.text()).toContain("4 次零结果");
+		});
+	});
+
+	describe("Content decay report", () => {
+		afterEach(() => {
+			decayOverride = null;
+		});
+
+		it("shows declining readership and stale posts", async () => {
+			decayOverride = {
+				days: 30,
+				stale_days: 180,
+				min_previous_views: 5,
+				declining: [
+					{
+						id: 7,
+						title: "Fading Post",
+						slug: "fading-post",
+						recent_views: 40,
+						previous_views: 100,
+						change_pct: -60,
+					},
+				],
+				stale: [
+					{
+						id: 8,
+						title: "Old Guide",
+						slug: "old-guide",
+						views: 42,
+						last_updated_at: "2026-01-01T00:00:00",
+						days_since_update: 200,
+					},
+				],
+			};
+			const DashboardPage = await loadPage();
+			const wrapper = await mountWithSuspense(DashboardPage);
+			expect(wrapper.find('[data-testid="decay-card"]').exists()).toBe(true);
+			expect(wrapper.text()).toContain("内容衰减报告");
+			expect(wrapper.text()).toContain("Fading Post");
+			expect(wrapper.text()).toContain("下滑 -60%");
+			expect(wrapper.text()).toContain("40 次（上期 100 次）");
+			expect(wrapper.text()).toContain("Old Guide");
+			expect(wrapper.text()).toContain("200 天未更新 · 累计 42 次阅读");
+		});
+
+		it("shows inline retry when the decay report fails", async () => {
+			failDecayOverride = true;
+			const DashboardPage = await loadPage();
+			const wrapper = await mountWithSuspense(DashboardPage);
+			expect(wrapper.find('[data-testid="decay-retry"]').exists()).toBe(true);
+			failDecayOverride = false;
+			decayOverride = mockDecayResult;
+			await wrapper.find('[data-testid="decay-retry"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="decay-card"]').exists()).toBe(true);
 		});
 	});
 

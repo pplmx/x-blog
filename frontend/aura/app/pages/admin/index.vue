@@ -26,6 +26,7 @@ import type { AdminPost } from "~~/api/admin/posts";
 import { getAdminPosts } from "~~/api/admin/posts";
 import {
 	getAdminCommentActivity,
+	getAdminDecayStats,
 	getAdminFeedbackStats,
 	getAdminFollowStats,
 	getAdminSearchStats,
@@ -33,6 +34,7 @@ import {
 } from "~~/api/admin/stats";
 import type {
 	AdminCommentActivity,
+	AdminDecayStats,
 	AdminFeedbackStats,
 	AdminFollowStats,
 	AdminSearchStats,
@@ -98,6 +100,8 @@ const searchMax = computed(() => Math.max(1, ...topSearches.value.map((s) => s.c
 function searchPct(count: number): number {
 	return Math.round((count / searchMax.value) * 100);
 }
+// Content decay: declining readership + stale published posts.
+const decayStats = ref<AdminDecayStats | null>(null);
 // Helpfulness feedback: aggregate totals and posts needing attention.
 const feedbackStats = ref<AdminFeedbackStats | null>(null);
 const feedbackHelpfulRate = computed(() => {
@@ -123,7 +127,7 @@ function commentPct(count: number): number {
 // endpoint 500 silently orphaned that card. Each axis now records its own
 // failure and the card renders an inline "failed — retry" affordance that
 // re-runs just that fetch.
-type AnalyticsKey = "views" | "follows" | "searches" | "feedback" | "comments";
+type AnalyticsKey = "views" | "follows" | "searches" | "feedback" | "decay" | "comments";
 const analyticsFailed = ref<Set<AnalyticsKey>>(new Set());
 function setAnalyticsFailed(key: AnalyticsKey, failed: boolean): void {
 	const next = new Set(analyticsFailed.value);
@@ -171,6 +175,15 @@ async function loadFeedbackStats(): Promise<void> {
 		setAnalyticsFailed("feedback", true);
 	}
 }
+async function loadDecayStats(): Promise<void> {
+	try {
+		decayStats.value = await getAdminDecayStats();
+		setAnalyticsFailed("decay", false);
+	} catch {
+		decayStats.value = null;
+		setAnalyticsFailed("decay", true);
+	}
+}
 async function loadCommentActivity(): Promise<void> {
 	try {
 		commentActivity.value = await getAdminCommentActivity();
@@ -185,6 +198,7 @@ const analyticsLoaders: Record<AnalyticsKey, () => Promise<void>> = {
 	follows: loadFollowStats,
 	searches: loadSearchStats,
 	feedback: loadFeedbackStats,
+	decay: loadDecayStats,
 	comments: loadCommentActivity,
 };
 function retryAnalyticsCard(key: AnalyticsKey): void {
@@ -244,6 +258,7 @@ async function loadDashboard(): Promise<void> {
 			loadFollowStats(),
 			loadSearchStats(),
 			loadFeedbackStats(),
+			loadDecayStats(),
 			loadCommentActivity(),
 		]);
 		posts.value = postsPage;
@@ -1142,6 +1157,107 @@ const stats = computed(() => [
 				type="button"
 				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
 				@click="retryAnalyticsCard('feedback')"
+			>
+				{{ t("common.action.retry") }}
+			</button>
+		</div>
+
+		<!-- Content decay: articles losing readership or overdue for an update -->
+		<div
+			v-if="decayStats"
+			data-testid="decay-card"
+			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
+		>
+			<h3
+				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
+			>
+				<Icon icon="lucide:trending-down" class="w-5 h-5 text-rose-500" />
+				{{ t("admin.dashboard.decay.title") }}
+			</h3>
+			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
+				{{ t("admin.dashboard.decay.note") }}
+			</p>
+			<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+				<div>
+					<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
+						{{ t("admin.dashboard.decay.decliningTitle") }}
+					</h4>
+					<div v-if="decayStats.declining.length" class="space-y-2">
+						<div
+							v-for="item in decayStats.declining"
+							:key="item.id"
+							class="flex items-center justify-between gap-3"
+						>
+							<NuxtLink
+								:to="`/admin/posts/${item.id}`"
+								class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
+							>
+								{{ item.title }}
+							</NuxtLink>
+							<span class="text-xs text-rose-600 dark:text-rose-400 shrink-0">
+								{{ t("admin.dashboard.decay.changePct", { n: item.change_pct }) }} ·
+								{{
+									t("admin.dashboard.decay.viewsTransition", {
+										recent: item.recent_views,
+										previous: item.previous_views,
+									})
+								}}
+							</span>
+						</div>
+					</div>
+					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+						{{ t("admin.dashboard.decay.empty") }}
+					</p>
+				</div>
+				<div>
+					<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
+						{{ t("admin.dashboard.decay.staleTitle") }}
+					</h4>
+					<div v-if="decayStats.stale.length" class="space-y-2">
+						<div
+							v-for="item in decayStats.stale"
+							:key="item.id"
+							class="flex items-center justify-between gap-3"
+						>
+							<NuxtLink
+								:to="`/admin/posts/${item.id}`"
+								class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
+							>
+								{{ item.title }}
+							</NuxtLink>
+							<span class="text-xs text-gray-600 dark:text-gray-300 shrink-0">
+								{{
+									t("admin.dashboard.decay.staleMeta", {
+										days: item.days_since_update,
+										views: item.views,
+									})
+								}}
+							</span>
+						</div>
+					</div>
+					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
+						{{ t("admin.dashboard.decay.empty") }}
+					</p>
+				</div>
+			</div>
+		</div>
+		<div
+			v-else-if="isAnalyticsFailed('decay')"
+			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
+		>
+			<div>
+				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
+					{{ t("admin.dashboard.decay.title") }}
+				</h3>
+				<p class="text-xs text-gray-600 dark:text-gray-300">
+					{{ t("admin.dashboard.analyticsFailed") }}
+				</p>
+			</div>
+			<button
+				type="button"
+				data-testid="decay-retry"
+				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+				@click="retryAnalyticsCard('decay')"
 			>
 				{{ t("common.action.retry") }}
 			</button>

@@ -4377,6 +4377,46 @@
         "title": "CommentSearchResponse",
         "type": "object"
       },
+      "ContentDecayResponse": {
+        "description": "Admin content-decay report: declining readership + stale posts.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "declining": {
+            "items": {
+              "$ref": "#/components/schemas/DecayingPostItem"
+            },
+            "title": "Declining",
+            "type": "array"
+          },
+          "min_previous_views": {
+            "title": "Min Previous Views",
+            "type": "integer"
+          },
+          "stale": {
+            "items": {
+              "$ref": "#/components/schemas/StalePostItem"
+            },
+            "title": "Stale",
+            "type": "array"
+          },
+          "stale_days": {
+            "title": "Stale Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "stale_days",
+          "min_previous_views",
+          "declining",
+          "stale"
+        ],
+        "title": "ContentDecayResponse",
+        "type": "object"
+      },
       "ContentHealthBrokenLink": {
         "description": "A same-origin post/page/series link whose target is missing or hidden.",
         "properties": {
@@ -4944,6 +4984,44 @@
           "count"
         ],
         "title": "DayActivity",
+        "type": "object"
+      },
+      "DecayingPostItem": {
+        "properties": {
+          "change_pct": {
+            "title": "Change Pct",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "previous_views": {
+            "title": "Previous Views",
+            "type": "integer"
+          },
+          "recent_views": {
+            "title": "Recent Views",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "recent_views",
+          "previous_views",
+          "change_pct"
+        ],
+        "title": "DecayingPostItem",
         "type": "object"
       },
       "DiscussionFeedItem": {
@@ -12954,6 +13032,45 @@
           }
         },
         "title": "SlugRedirectUpdate",
+        "type": "object"
+      },
+      "StalePostItem": {
+        "properties": {
+          "days_since_update": {
+            "title": "Days Since Update",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_updated_at": {
+            "format": "date-time",
+            "title": "Last Updated At",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "views",
+          "last_updated_at",
+          "days_since_update"
+        ],
+        "title": "StalePostItem",
         "type": "object"
       },
       "SubscribedThreadItem": {
@@ -21089,6 +21206,101 @@
           }
         ],
         "summary": "Views Trend",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
+    "/api/admin/stats/views/decay": {
+      "get": {
+        "description": "Published posts losing readership and posts long overdue for an update.",
+        "operationId": "content_decay_report_api_admin_stats_views_decay_get",
+        "parameters": [
+          {
+            "description": "comparison window in days",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "comparison window in days",
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "days without update to flag stale",
+            "in": "query",
+            "name": "stale_days",
+            "required": false,
+            "schema": {
+              "default": 180,
+              "description": "days without update to flag stale",
+              "maximum": 730,
+              "minimum": 7,
+              "title": "Stale Days",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "minimum previous-window views to report a decline",
+            "in": "query",
+            "name": "min_previous_views",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "description": "minimum previous-window views to report a decline",
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Min Previous Views",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "max items per section",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "max items per section",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentDecayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Content Decay Report",
         "tags": [
           "stats"
         ]

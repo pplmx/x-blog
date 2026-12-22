@@ -133,6 +133,16 @@
 			"voteCounts": "{helpful} helpful · {unhelpful} not helpful",
 			"empty": "No reader feedback yet"
 		},
+		"decay": {
+			"title": "Content decay report",
+			"note": "Compares the last 30 days with the previous 30 and flags published posts untouched for 180+ days.",
+			"decliningTitle": "Declining readership",
+			"staleTitle": "Long overdue for updates",
+			"empty": "Nothing needs attention right now",
+			"changePct": "Down {n}%",
+			"viewsTransition": "{recent} views (previous {previous})",
+			"staleMeta": "{days} days since update · {views} total views"
+		},
 		"comments": {
 			"title": "Comment activity",
 			"total": "{n} comments in the last 30 days",

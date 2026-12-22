@@ -52,6 +52,15 @@ async function apiStub(url: string, options: { query?: Record<string, unknown> }
 	if (url.endsWith("/api/stats")) {
 		return { total_posts: 0, published_posts: 0, drafts: 0, pending_comments: 0 };
 	}
+	if (url.includes("/api/admin/stats/views/decay")) {
+		return {
+			days: 30,
+			stale_days: 180,
+			min_previous_views: 5,
+			declining: [],
+			stale: [],
+		};
+	}
 	if (url.includes("/api/admin/stats/views")) {
 		return { days: 30, total: 0, series: [], top_posts: [] };
 	}

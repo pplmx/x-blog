@@ -133,6 +133,16 @@
 			"voteCounts": "有帮助 {helpful} · 没帮助 {unhelpful}",
 			"empty": "暂无读者反馈"
 		},
+		"decay": {
+			"title": "内容衰减报告",
+			"note": "对比最近 30 天与前 30 天阅读量，并标记超过 180 天未更新的已发布文章。",
+			"decliningTitle": "阅读量下滑",
+			"staleTitle": "长期未更新",
+			"empty": "暂无需要关注的内容",
+			"changePct": "下滑 {n}%",
+			"viewsTransition": "{recent} 次（上期 {previous} 次）",
+			"staleMeta": "{days} 天未更新 · 累计 {views} 次阅读"
+		},
 		"comments": {
 			"title": "评论活跃度",
 			"total": "近30天共 {n} 条评论",
