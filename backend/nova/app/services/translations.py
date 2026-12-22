@@ -56,6 +56,7 @@ __all__ = [
     "link_translation_by_reference",
     "new_translation_group_key",
     "prepare_translation_for_new_post",
+    "public_translation_peer",
     "public_translations",
     "resolve_group_for_new_member",
     "translation_health",
@@ -216,6 +217,27 @@ async def cleanup_group_after_delete(
 async def has_group_peer(db: AsyncSession, post: models.Post) -> bool:
     """True when another post shares this post's translation group."""
     return await groups.has_group_peer(db, models.Post, post)
+
+
+async def public_translation_peer(db: AsyncSession, post: models.Post) -> models.Post | None:
+    """Return one publicly-visible translation peer for side-by-side reading."""
+    if not post.translation_group_key:
+        return None
+    rows = (
+        (
+            await db.execute(
+                select(models.Post)
+                .where(
+                    models.Post.translation_group_key == post.translation_group_key,
+                    models.Post.id != post.id,
+                )
+                .order_by(models.Post.language, models.Post.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return next((row for row in rows if is_publicly_visible(row)), None)
 
 
 async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[str, str]]:

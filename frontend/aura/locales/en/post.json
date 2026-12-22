@@ -24,6 +24,12 @@
 		"languageLabel": "Language",
 		"languageZh": "中文",
 		"languageEn": "English",
+		"bilingual": {
+			"toggle": "Side by side",
+			"openTranslation": "Open translation",
+			"loadFailed": "Couldn't load the paired translation; you can keep reading this version.",
+			"retry": "Retry"
+		},
 		"updated": "Updated {date}",
 		"updates": {
 			"title": "Update history",

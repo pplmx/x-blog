@@ -19,6 +19,8 @@ export type Post = Schema<"Post">;
 
 export type PostDetail = Schema<"PostDetail">;
 
+export type PostTranslationPair = Schema<"PostTranslationPair">;
+
 export type AdjacentPosts = Schema<"AdjacentPosts">;
 
 export type { ContentLanguage } from "../contracts/shared";
@@ -126,6 +128,11 @@ export function usePostArchive(
 		queryPath("/api/posts/archive", filters as MaybeGetter<QueryParams>),
 		options,
 	);
+}
+
+/** Publicly-visible paired translation for side-by-side bilingual reading. */
+export function getPostTranslation(slug: string): Promise<PostTranslationPair> {
+	return command<PostTranslationPair>(`/api/posts/${encodeURIComponent(slug)}/translation`);
 }
 
 export function recordPostView(postId: number): Promise<Post> {

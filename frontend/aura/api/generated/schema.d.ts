@@ -3310,6 +3310,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{slug}/translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post Translation
+         * @description Publicly-visible paired translation for side-by-side bilingual reading.
+         */
+        get: operations["get_post_translation_api_posts__slug__translation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{slug}/updates": {
         parameters: {
             query?: never;
@@ -10264,6 +10284,13 @@ export interface components {
             /** Target Slug */
             target_slug?: string | null;
         };
+        /**
+         * PostTranslationPair
+         * @description A paired public translation for the current post (no private fields).
+         */
+        PostTranslationPair: {
+            post: components["schemas"]["TranslationPairPost"];
+        };
         /** PostUpdate */
         PostUpdate: {
             /** Author Id */
@@ -12076,6 +12103,33 @@ export interface components {
              * @default []
              */
             findings: components["schemas"]["TranslationHealthGroup"][];
+        };
+        /**
+         * TranslationPairPost
+         * @description Publicly-visible peer translation returned for side-by-side reading.
+         */
+        TranslationPairPost: {
+            /** Content */
+            content: string;
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Id */
+            id: number;
+            /** Image Metadata */
+            image_metadata?: {
+                [key: string]: components["schemas"]["UploadImageMetadata"];
+            };
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "zh" | "en";
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /**
          * TrendingPost
@@ -18534,6 +18588,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_post_translation_api_posts__slug__translation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostTranslationPair"];
                 };
             };
             /** @description Validation Error */

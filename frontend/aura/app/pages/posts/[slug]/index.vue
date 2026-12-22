@@ -6,11 +6,13 @@ import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
+	getPostTranslation,
 	likePost,
 	recordPostView,
 	useAdjacentPosts,
 	usePost,
 	useRelatedPosts,
+	type PostTranslationPair,
 } from "~~/api/public/posts";
 import { usePostWebmentions } from "~~/api/public/webmentions";
 import { useLatestPostManifest } from "~~/api/public/manifests";
@@ -243,6 +245,73 @@ const translations = computed(() => post.value?.translations ?? []);
 function translationLanguageLabel(language: string | undefined): string {
 	return language === "zh" ? t("post.languageZh") : t("post.languageEn");
 }
+
+// Side-by-side bilingual reading: the pair endpoint returns only a public
+// translation peer (never draft/scheduled content). The query param makes the
+// mode shareable/SSR-rendered; failures fall back to the current article.
+const bilingual = ref(route.query?.bilingual === "1" && translations.value.length > 0);
+const bilingualEnabled = computed(() => bilingual.value && translations.value.length > 0);
+const translationPair = ref<PostTranslationPair | null>(null);
+const translationPairLoading = ref(false);
+const translationPairError = ref(false);
+const bilingualPeer = computed(() => translationPair.value?.post ?? null);
+let translationPairSeq = 0;
+
+async function loadTranslationPair() {
+	if (!bilingualEnabled.value || !post.value?.slug) return;
+	const seq = ++translationPairSeq;
+	translationPairLoading.value = true;
+	translationPairError.value = false;
+	try {
+		const pair = await getPostTranslation(post.value.slug);
+		if (seq !== translationPairSeq) return;
+		translationPair.value = pair;
+	} catch {
+		if (seq !== translationPairSeq) return;
+		translationPair.value = null;
+		translationPairError.value = true;
+	} finally {
+		if (seq === translationPairSeq) translationPairLoading.value = false;
+	}
+}
+
+if (bilingualEnabled.value) {
+	await loadTranslationPair();
+}
+
+function toggleBilingual() {
+	if (!translations.value.length) return;
+	bilingual.value = !bilingual.value;
+	if (bilingualEnabled.value) void loadTranslationPair();
+	else translationPair.value = null;
+	void navigateTo({
+		query: {
+			...route.query,
+			bilingual: bilingual.value ? "1" : undefined,
+		},
+		replace: true,
+	});
+}
+
+watch(
+	() => route.query?.bilingual,
+	(value) => {
+		const next = translations.value.length > 0 && value === "1";
+		if (next === bilingual.value) return;
+		bilingual.value = next;
+		if (bilingualEnabled.value) void loadTranslationPair();
+		else translationPair.value = null;
+	},
+);
+
+watch(
+	() => post.value?.slug,
+	() => {
+		bilingual.value = translations.value.length > 0 && route.query?.bilingual === "1";
+		translationPair.value = null;
+		if (bilingualEnabled.value) void loadTranslationPair();
+	},
+);
 
 const seriesNav = computed(() => {
 	if (!post.value?.series || !seriesDetail.value?.posts) return null;
@@ -1007,6 +1076,22 @@ function handleCommentSubmitted(created: Comment | undefined) {
 								{{ translationLanguageLabel(translation.language) }}
 							</NuxtLink>
 						</div>
+						<button
+							v-if="translations.length > 0"
+							type="button"
+							data-testid="bilingual-toggle"
+							:aria-pressed="bilingual"
+							class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+							:class="
+								bilingual
+									? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
+									: 'border-gray-200 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+							"
+							@click="toggleBilingual"
+						>
+							<Icon icon="lucide:columns-2" class="w-3 h-3" />
+							{{ t("post.bilingual.toggle") }}
+						</button>
 						<NuxtLink
 							v-if="post.series"
 							:to="`/series/${post.series.slug}`"
@@ -1111,15 +1196,86 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 				<!-- Markdown content (density: the em-based body font/leading in
              MarkdownContent scale with the inherited --reader-density var set
-             on <html> by useReadingDensity) -->
+             on <html> by useReadingDensity). Bilingual mode puts the current
+             post and its public paired translation side by side (stacked on
+             narrow screens) without changing the primary canonical URL. -->
 				<div
-					v-if="post.content"
+					v-if="post.content && !bilingualEnabled"
 					ref="proseEl"
 					:lang="post.language"
 					class="prose-config"
 					@mouseup="highlight.onMouseUp"
 				>
 					<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
+				</div>
+				<div
+					v-else-if="post.content && bilingualEnabled"
+					data-testid="bilingual-view"
+					class="grid gap-8 lg:grid-cols-2"
+				>
+					<section class="min-w-0" :lang="post.language">
+						<div class="mb-3">
+							<span
+								class="inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+							>
+								{{ translationLanguageLabel(post.language) }}
+							</span>
+						</div>
+						<div ref="proseEl" class="prose-config" @mouseup="highlight.onMouseUp">
+							<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
+						</div>
+					</section>
+					<section
+						v-if="bilingualPeer"
+						data-testid="bilingual-peer"
+						class="min-w-0 border-t border-gray-100 pt-8 dark:border-gray-800 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
+						:lang="bilingualPeer.language"
+					>
+						<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+							<span
+								class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+							>
+								{{ translationLanguageLabel(bilingualPeer.language) }}
+							</span>
+							<NuxtLink
+								:to="`/posts/${bilingualPeer.slug}`"
+								class="text-xs text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"
+							>
+								{{ t("post.bilingual.openTranslation") }}
+							</NuxtLink>
+						</div>
+						<div class="prose-config">
+							<MarkdownContent
+								:content="bilingualPeer.content"
+								:image-metadata="bilingualPeer.image_metadata"
+							/>
+						</div>
+					</section>
+					<div
+						v-else-if="translationPairLoading"
+						data-testid="bilingual-loading"
+						class="space-y-3"
+						role="status"
+						aria-busy="true"
+					>
+						<div class="h-4 w-2/3 rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
+						<div class="h-4 w-full rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
+						<div class="h-4 w-5/6 rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
+					</div>
+					<div
+						v-else-if="translationPairError"
+						data-testid="bilingual-error"
+						class="rounded-xl border border-dashed border-gray-200 p-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
+					>
+						<p>{{ t("post.bilingual.loadFailed") }}</p>
+						<button
+							type="button"
+							class="mt-2 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+							@click="void loadTranslationPair()"
+						>
+							{{ t("post.bilingual.retry") }}
+						</button>
+					</div>
 				</div>
 
 				<!-- Select-to-highlight toolbar: appears at the

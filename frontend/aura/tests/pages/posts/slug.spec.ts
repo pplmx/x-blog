@@ -127,6 +127,9 @@ async function mountPostPage({
 	publicationManifest = null,
 	postUpdatesEnabled = false,
 	postUpdates = null,
+	query = {},
+	translationPair = null,
+	translationPairError = null,
 	$fetchImpl,
 	attachToDoc = false,
 	useHeadImpl = vi.fn(),
@@ -148,6 +151,9 @@ async function mountPostPage({
 	publicationManifest?: Record<string, unknown> | null;
 	postUpdatesEnabled?: boolean;
 	postUpdates?: Record<string, unknown> | null;
+	query?: Record<string, string>;
+	translationPair?: Record<string, unknown> | null;
+	translationPairError?: unknown;
 	/** Override the global $fetch mock (e.g. to serve a saved resume position). */
 	$fetchImpl?: (url: string, opts?: Record<string, unknown>) => Promise<unknown>;
 	/** Attach to document.body so document.getElementById resolves rendered nodes
@@ -169,7 +175,7 @@ async function mountPostPage({
 
 	vi.stubGlobal("useRoute", () => ({
 		params: { slug },
-		query: {},
+		query,
 	}));
 
 	vi.stubGlobal("navigateTo", vi.fn());
@@ -254,7 +260,18 @@ async function mountPostPage({
 
 	// Fire-and-forget POSTs (usePostView/usePostLike) use `$fetch`; default to
 	// resolving so onMounted's view-counter call never throws in the test env.
-	vi.stubGlobal("$fetch", $fetchImpl ?? vi.fn(() => Promise.resolve(mockPost)));
+	vi.stubGlobal(
+		"$fetch",
+		$fetchImpl ??
+			vi.fn((url: string) => {
+				if (String(url).includes("/translation")) {
+					if (translationPairError) return Promise.reject(translationPairError);
+					if (!translationPair) return Promise.reject(new Error("translation unavailable"));
+					return Promise.resolve(translationPair);
+				}
+				return Promise.resolve(mockPost);
+			}),
+	);
 
 	const { default: PostPage } = await import("@/pages/posts/[slug]/index.vue");
 
@@ -2535,6 +2552,91 @@ describe("Post Detail Page", () => {
 					head.meta.some((meta: { property?: string }) => meta.property === "og:title"),
 			);
 			expect(seoHead.link.some((l: { rel?: string }) => l.rel === "alternate")).toBe(false);
+		});
+	});
+
+	describe("Bilingual reading", () => {
+		const pairedZh = {
+			...mockPost,
+			language: "zh",
+			translations: [
+				{ language: "en", slug: "test-article-post-en", title: "Test Article Post EN" },
+			],
+		};
+		const pairPayload = {
+			post: {
+				id: 2,
+				title: "Test Article Post EN",
+				slug: "test-article-post-en",
+				language: "en",
+				content: "# English body\n\nEnglish paired text.",
+				excerpt: null,
+				image_metadata: {},
+				updated_at: null,
+			},
+		};
+
+		it("renders both language columns when opened with ?bilingual=1", async () => {
+			const wrapper = await mountPostPage({
+				post: pairedZh,
+				query: { bilingual: "1" },
+				translationPair: pairPayload,
+			});
+			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-view"]').text()).toContain(
+				"This is the post content.",
+			);
+			const peer = wrapper.find('[data-testid="bilingual-peer"]');
+			expect(peer.exists()).toBe(true);
+			expect(peer.text()).toContain("English paired text.");
+			expect(
+				wrapper.findAll("a").some((a) => a.attributes("href") === "/posts/test-article-post-en"),
+			).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-toggle"]').attributes("aria-pressed")).toBe(
+				"true",
+			);
+		});
+
+		it("toggles bilingual mode on and off and restores the single article", async () => {
+			const wrapper = await mountPostPage({
+				post: pairedZh,
+				translationPair: pairPayload,
+			});
+			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(false);
+			const toggle = wrapper.find('[data-testid="bilingual-toggle"]');
+			expect(toggle.attributes("aria-pressed")).toBe("false");
+
+			await toggle.trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-peer"]').text()).toContain(
+				"English paired text.",
+			);
+			expect(wrapper.find('[data-testid="bilingual-toggle"]').attributes("aria-pressed")).toBe(
+				"true",
+			);
+
+			await wrapper.find('[data-testid="bilingual-toggle"]').trigger("click");
+			await flushPromises();
+			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(false);
+			expect(wrapper.text()).toContain("This is the post content.");
+		});
+
+		it("keeps the current article readable when the paired fetch fails", async () => {
+			const wrapper = await mountPostPage({
+				post: pairedZh,
+				query: { bilingual: "1" },
+				translationPairError: new Error("network"),
+			});
+			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-error"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-error"]').text()).toContain("无法加载对照译文");
+			expect(wrapper.text()).toContain("This is the post content.");
+		});
+
+		it("hides the bilingual toggle for an unpaired post", async () => {
+			const wrapper = await mountPostPage({ post: mockPost });
+			expect(wrapper.find('[data-testid="bilingual-toggle"]').exists()).toBe(false);
 		});
 	});
 

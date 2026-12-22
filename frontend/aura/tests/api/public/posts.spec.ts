@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import { ref } from "vue";
 
 import {
+	getPostTranslation,
 	likePost,
 	recordPostView,
 	useAdjacentPosts,
@@ -167,6 +168,12 @@ describe("public posts commands", () => {
 			// count isn't lost mid-navigation (e2e flake)
 			options: { baseURL: "https://api.example.test", method: "POST", keepalive: true },
 		});
+	});
+
+	it("fetches a paired translation for bilingual reading", async () => {
+		await getPostTranslation("hello world");
+
+		expect(commandCalls[0].path).toBe("/api/posts/hello%20world/translation");
 	});
 
 	it("likes a post through an imperative POST command", async () => {

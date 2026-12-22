@@ -120,6 +120,31 @@ async def get_post_updates(
     return schemas.PostUpdateHistory(slug=post.slug, updated_at=post.updated_at, entries=entries)
 
 
+@router.get("/{slug}/translation", response_model=schemas.PostTranslationPair)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_post_translation(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Publicly-visible paired translation for side-by-side bilingual reading."""
+    post, redirect_target = await posts_service.resolve_public_post_slug(db, slug)
+    if post is None:
+        if redirect_target:
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found",
+                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+            )
+        raise HTTPException(status_code=404, detail="Post not found")
+    peer = await translations_service.public_translation_peer(db, post)
+    if peer is None:
+        raise HTTPException(status_code=404, detail="Translation not available")
+    pair = schemas.TranslationPairPost.model_validate(peer)
+    pair.image_metadata = image_metadata_for_content(peer.content)
+    return schemas.PostTranslationPair(post=pair)
+
+
 @router.get("/{slug}", response_model=schemas.PostDetail)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def get_post(

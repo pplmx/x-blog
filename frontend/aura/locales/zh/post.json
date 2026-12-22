@@ -24,6 +24,12 @@
 		"languageLabel": "语言",
 		"languageZh": "中文",
 		"languageEn": "English",
+		"bilingual": {
+			"toggle": "双语对照",
+			"openTranslation": "单独打开译文",
+			"loadFailed": "无法加载对照译文，当前仍可继续阅读原文。",
+			"retry": "重试"
+		},
 		"updated": "更新于 {date}",
 		"updates": {
 			"title": "更新记录",

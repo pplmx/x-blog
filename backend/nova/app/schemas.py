@@ -680,6 +680,26 @@ class PostDetail(Post):
     translations: list[PublicTranslationLink] = []
 
 
+class TranslationPairPost(BaseModel):
+    """Publicly-visible peer translation returned for side-by-side reading."""
+
+    id: int
+    title: str
+    slug: str
+    language: ContentLanguage
+    content: str
+    excerpt: str | None = None
+    image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
+    updated_at: datetime | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PostTranslationPair(BaseModel):
+    """A paired public translation for the current post (no private fields)."""
+
+    post: TranslationPairPost
+
+
 # CJK ranges (Han unified ideographs + extension A + compatibility) count as one
 # "word" each — they carry a syllable per character and text has no spaces, so
 # a whitespace split would otherwise collapse an entire Chinese post to ~1 word.
