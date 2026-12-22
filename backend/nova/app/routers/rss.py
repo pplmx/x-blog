@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Annotated
@@ -73,6 +74,31 @@ def _feed_response(body: str, media_type: str, request: Request) -> Response:
     and the 304 revalidates the stored copy's freshness window.
     """
     return conditional_response(body, media_type, request, PUBLIC_CACHE_CONTROL)
+
+
+def _feed_site_meta() -> tuple[str, str, str]:
+    """Return configured (site_url, site_title, site_description) with defaults."""
+    return (
+        getattr(settings, "site_url", "http://localhost:3000"),
+        getattr(settings, "site_title", "X-Blog"),
+        getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt"),
+    )
+
+
+async def _serve_cached_feed(
+    cache_key: tuple[object, ...],
+    media_type: str,
+    request: Request,
+    build: Callable[[], Awaitable[str]],
+) -> Response:
+    """Serve a rendered feed from the shared feeds cache, building on miss."""
+    cached = await shared_cache.get("feeds", cache_key)
+    if cached is not None:
+        return _feed_response(cached, media_type, request)
+    cache_version = await shared_cache.version("feeds")
+    body = await build()
+    await shared_cache.set_value("feeds", cache_key, body, expected_version=cache_version)
+    return _feed_response(body, media_type, request)
 
 
 async def _resolve_feed_scope(
@@ -556,26 +582,21 @@ async def get_comments_json_feed(
 ) -> Response:
     """JSON Feed 1.1 variant of the site-wide approved discussion stream."""
     key = ("json-comments",)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/feed+json", request)
 
-    cache_version = await shared_cache.version("feeds")
-    comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    self_url = f"{site_url}/rss/comments.json"
-    body = generate_comments_json_feed(
-        comments,
-        site_url,
-        f"{site_title} · Discussion",
-        f"{site_description} · latest approved comments",
-        self_url,
-        language=settings.site_language,
-    )
-    await shared_cache.set_value("feeds", key, body, expected_version=cache_version)
-    return _feed_response(body, "application/feed+json", request)
+    async def build() -> str:
+        comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
+        site_url, site_title, site_description = _feed_site_meta()
+        self_url = f"{site_url}/rss/comments.json"
+        return generate_comments_json_feed(
+            comments,
+            site_url,
+            f"{site_title} · Discussion",
+            f"{site_description} · latest approved comments",
+            self_url,
+            language=settings.site_language,
+        )
+
+    return await _serve_cached_feed(key, "application/feed+json", request, build)
 
 
 @rss_router.get("/comments.xml")
@@ -593,26 +614,21 @@ async def get_comments_rss_feed(
     Cached under a scoped key like the post feeds.
     """
     key = ("rss-comments",)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/rss+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    self_url = f"{site_url}/rss/comments.xml"
-    rss = generate_comments_rss_feed(
-        comments,
-        site_url,
-        f"{site_title} · Discussion",
-        f"{site_description} · latest approved comments",
-        self_url,
-        language=settings.site_language,
-    )
-    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
-    return _feed_response(rss, "application/rss+xml", request)
+    async def build() -> str:
+        comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
+        site_url, site_title, site_description = _feed_site_meta()
+        self_url = f"{site_url}/rss/comments.xml"
+        return generate_comments_rss_feed(
+            comments,
+            site_url,
+            f"{site_title} · Discussion",
+            f"{site_description} · latest approved comments",
+            self_url,
+            language=settings.site_language,
+        )
+
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 @rss_router.get("/comments.atom.xml")
@@ -622,26 +638,21 @@ async def get_comments_atom_feed(
 ) -> Response:
     """Atom feed variant of the discussion feed."""
     key = ("atom-comments",)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/atom+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    self_url = f"{site_url}/rss/comments.atom.xml"
-    atom = generate_comments_atom_feed(
-        comments,
-        site_url,
-        f"{site_title} · Discussion",
-        f"{site_description} · latest approved comments",
-        self_url,
-        language=settings.site_language,
-    )
-    await shared_cache.set_value("feeds", key, atom, expected_version=cache_version)
-    return _feed_response(atom, "application/atom+xml", request)
+    async def build() -> str:
+        comments, _ = await rss_service.list_public_comment_feed(db, page=1, limit=20)
+        site_url, site_title, site_description = _feed_site_meta()
+        self_url = f"{site_url}/rss/comments.atom.xml"
+        return generate_comments_atom_feed(
+            comments,
+            site_url,
+            f"{site_title} · Discussion",
+            f"{site_description} · latest approved comments",
+            self_url,
+            language=settings.site_language,
+        )
+
+    return await _serve_cached_feed(key, "application/atom+xml", request, build)
 
 
 @rss_router.get("/feed.xml")
@@ -677,40 +688,32 @@ async def get_rss_feed(
     # crossed; exactly-once per post by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("feed", full, category_id, tag_id, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/rss+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts, _ = await rss_service.get_posts(
-        db,
-        skip=0,
-        limit=20,
-        published=True,
-        category_id=category_id,
-        tag_id=tag_id,
-        language=lang,
-        pinned_first=False,
-    )
+    async def build() -> str:
+        posts, _ = await rss_service.get_posts(
+            db,
+            skip=0,
+            limit=20,
+            published=True,
+            category_id=category_id,
+            tag_id=tag_id,
+            language=lang,
+            pinned_first=False,
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        title, description = _scoped_feed_meta(site_title, site_description, category, tag)
+        self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang)
+        return generate_rss_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-    self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang)
-
-    rss_content = generate_rss_feed(
-        posts,
-        site_url,
-        title,
-        description,
-        full_content=full,
-        self_url=self_url,
-        language=lang,
-    )
-    await shared_cache.set_value("feeds", key, rss_content, expected_version=cache_version)
-
-    return _feed_response(rss_content, "application/rss+xml", request)
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 @rss_router.get("/feed.json")
@@ -726,39 +729,32 @@ async def get_json_feed(
     category, tag = await _resolve_feed_scope(db, category_id, tag_id)
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("json", full, category_id, tag_id, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/feed+json", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts, _ = await rss_service.get_posts(
-        db,
-        skip=0,
-        limit=20,
-        published=True,
-        category_id=category_id,
-        tag_id=tag_id,
-        language=lang,
-        pinned_first=False,
-    )
+    async def build() -> str:
+        posts, _ = await rss_service.get_posts(
+            db,
+            skip=0,
+            limit=20,
+            published=True,
+            category_id=category_id,
+            tag_id=tag_id,
+            language=lang,
+            pinned_first=False,
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        title, description = _scoped_feed_meta(site_title, site_description, category, tag)
+        self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang)
+        return generate_json_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-    self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang)
-
-    body = generate_json_feed(
-        posts,
-        site_url,
-        title,
-        description,
-        full_content=full,
-        self_url=self_url,
-        language=lang,
-    )
-    await shared_cache.set_value("feeds", key, body, expected_version=cache_version)
-    return _feed_response(body, "application/feed+json", request)
+    return await _serve_cached_feed(key, "application/feed+json", request, build)
 
 
 @rss_router.get("/atom.xml")
@@ -777,37 +773,30 @@ async def get_atom_feed(
     # is one of the surfaces that notice it. Exactly-once by durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("atom", category_id, tag_id, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/atom+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts, _ = await rss_service.get_posts(
-        db,
-        skip=0,
-        limit=20,
-        published=True,
-        category_id=category_id,
-        tag_id=tag_id,
-        language=lang,
-        pinned_first=False,
-    )
-
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-    self_url = _feed_self_url(site_url, "atom", category_id, tag_id, lang)
-
-    items = []
-    for post in posts:
-        updated = (post.updated_at or rss_service.utc_now_naive()).strftime("%Y-%m-%dT%H:%M:%SZ")
-        # Same policy as the RSS pubDate: a scheduled post's <published> is its
-        # publish_at, never the draft's created_at.
-        published = rss_service.effective_publish_ts(post).strftime("%Y-%m-%dT%H:%M:%SZ")
-        content = _feed_content_html(post.content, site_url)
-        link = f"{site_url}/posts/{post.slug}"
-        items.append(f"""<entry>
+    async def build() -> str:
+        posts, _ = await rss_service.get_posts(
+            db,
+            skip=0,
+            limit=20,
+            published=True,
+            category_id=category_id,
+            tag_id=tag_id,
+            language=lang,
+            pinned_first=False,
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        title, description = _scoped_feed_meta(site_title, site_description, category, tag)
+        self_url = _feed_self_url(site_url, "atom", category_id, tag_id, lang)
+        items = []
+        for post in posts:
+            updated = (post.updated_at or rss_service.utc_now_naive()).strftime("%Y-%m-%dT%H:%M:%SZ")
+            # Same policy as the RSS pubDate: a scheduled post's <published> is its
+            # publish_at, never the draft's created_at.
+            published = rss_service.effective_publish_ts(post).strftime("%Y-%m-%dT%H:%M:%SZ")
+            content = _feed_content_html(post.content, site_url)
+            link = f"{site_url}/posts/{post.slug}"
+            items.append(f"""<entry>
         <title>{escape(post.title)}</title>
         <link href="{escape(link)}"/>
         <id>{escape(link)}</id>
@@ -816,9 +805,8 @@ async def get_atom_feed(
         <summary>{escape(post.excerpt or post.content[:200])}</summary>
         <content type="html">{_cdata(content)}</content>
     </entry>""")
-
-    lang_attr = f' xml:lang="{escape(lang)}"' if lang else ""
-    atom = f"""<?xml version="1.0" encoding="UTF-8"?>
+        lang_attr = f' xml:lang="{escape(lang)}"' if lang else ""
+        return f"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"{lang_attr}>
     <title>{escape(title)}</title>
     <link href="{escape(site_url)}"/>
@@ -829,8 +817,7 @@ async def get_atom_feed(
     {"".join(items)}
 </feed>"""
 
-    await shared_cache.set_value("feeds", key, atom, expected_version=cache_version)
-    return _feed_response(atom, "application/atom+xml", request)
+    return await _serve_cached_feed(key, "application/atom+xml", request, build)
 
 
 @rss_router.get("/category/{name}.xml")
@@ -854,39 +841,32 @@ async def get_category_rss_feed(
     # sweep like the sitewide feeds. Cheap indexed no-op when nothing crossed.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-category", name, full, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/rss+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts, _ = await rss_service.get_posts(
-        db,
-        skip=0,
-        limit=20,
-        published=True,
-        category_id=category.id,
-        language=lang,
-        pinned_first=False,
-    )
+    async def build() -> str:
+        posts, _ = await rss_service.get_posts(
+            db,
+            skip=0,
+            limit=20,
+            published=True,
+            category_id=category.id,
+            language=lang,
+            pinned_first=False,
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        title = f"{category.name} — {site_title}"
+        description = f"{site_description} · category: {category.name}"
+        self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.xml", lang)
+        return generate_rss_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title = f"{category.name} — {site_title}"
-    description = f"{site_description} · category: {category.name}"
-    self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.xml", lang)
-
-    rss = generate_rss_feed(
-        posts,
-        site_url,
-        title,
-        description,
-        full_content=full,
-        self_url=self_url,
-        language=lang,
-    )
-    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
-    return _feed_response(rss, "application/rss+xml", request)
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 @rss_router.get("/series/{slug}.xml")
@@ -909,31 +889,24 @@ async def get_series_rss_feed(
     # trigger. Exactly-once by the durable stamp.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-series", slug, full, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/rss+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts = (await rss_service.get_series_visible_posts(db, series, language=lang))[:20]
+    async def build() -> str:
+        posts = (await rss_service.get_series_visible_posts(db, series, language=lang))[:20]
+        site_url, site_title, site_description = _feed_site_meta()
+        title = f"{series.title} — {site_title}"
+        description = f"{site_description} · series: {series.title}"
+        self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.xml", lang)
+        return generate_rss_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title = f"{series.title} — {site_title}"
-    description = f"{site_description} · series: {series.title}"
-    self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.xml", lang)
-
-    rss = generate_rss_feed(
-        posts,
-        site_url,
-        title,
-        description,
-        full_content=full,
-        self_url=self_url,
-        language=lang,
-    )
-    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
-    return _feed_response(rss, "application/rss+xml", request)
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 @rss_router.get("/authors/{author_id}.xml")
@@ -959,39 +932,32 @@ async def get_author_rss_feed(
     # a polled surface — fire the exactly-once sweep like the other feeds.
     await rss_service.maybe_notify_due_scheduled_posts(db)
     key = ("rss-author", author_id, full, lang)
-    cached = await shared_cache.get("feeds", key)
-    if cached is not None:
-        return _feed_response(cached, "application/rss+xml", request)
 
-    cache_version = await shared_cache.version("feeds")
-    posts, _ = await rss_service.get_posts(
-        db,
-        skip=0,
-        limit=20,
-        published=True,
-        author_id=author_id,
-        language=lang,
-        pinned_first=False,
-    )
+    async def build() -> str:
+        posts, _ = await rss_service.get_posts(
+            db,
+            skip=0,
+            limit=20,
+            published=True,
+            author_id=author_id,
+            language=lang,
+            pinned_first=False,
+        )
+        site_url, site_title, site_description = _feed_site_meta()
+        title = f"{author.display_name} — {site_title}"
+        description = f"{site_description} · author: {author.display_name}"
+        self_url = _language_query(f"{site_url}/rss/authors/{author_id}.xml", lang)
+        return generate_rss_feed(
+            posts,
+            site_url,
+            title,
+            description,
+            full_content=full,
+            self_url=self_url,
+            language=lang,
+        )
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
-    site_title = getattr(settings, "site_title", "X-Blog")
-    site_description = getattr(settings, "site_description", "A modern blog built with FastAPI and Nuxt")
-    title = f"{author.display_name} — {site_title}"
-    description = f"{site_description} · author: {author.display_name}"
-    self_url = _language_query(f"{site_url}/rss/authors/{author_id}.xml", lang)
-
-    rss = generate_rss_feed(
-        posts,
-        site_url,
-        title,
-        description,
-        full_content=full,
-        self_url=self_url,
-        language=lang,
-    )
-    await shared_cache.set_value("feeds", key, rss, expected_version=cache_version)
-    return _feed_response(rss, "application/rss+xml", request)
+    return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
 # Sitemap endpoints (at root)
@@ -1029,7 +995,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     tags = await rss_service.get_tags(db)
     series_list = await rss_service.list_series(db)
 
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
+    site_url, _, _ = _feed_site_meta()
 
     urls = []
 
@@ -1247,7 +1213,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
 @seo_router.get("/robots.txt")
 def get_robots_txt():
     """Get robots.txt file."""
-    site_url = getattr(settings, "site_url", "http://localhost:3000")
+    site_url, _, _ = _feed_site_meta()
 
     # Private / auth surfaces must not just be un-indexed, they must not be
     # FETCHED: robots.txt Disallow rules mirror the page-level noindex meta
