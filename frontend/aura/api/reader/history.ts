@@ -102,6 +102,23 @@ export function getReaderYearReview(year?: number, tz?: string): Promise<ReaderY
 	});
 }
 
+export type ReaderMonthReview = Schema<"MonthReviewResponse">;
+
+/**
+ * Private calendar-month reading review. Sends the browser timezone so month
+ * boundaries align to the reader's local calendar; omitted → UTC.
+ */
+export function getReaderMonthReview(
+	year?: number,
+	month?: number,
+	tz?: string,
+): Promise<ReaderMonthReview> {
+	return command<ReaderMonthReview>("/api/reader/me/month-review", {
+		query: { year, month, tz: tz?.trim() || undefined },
+		headers: readerAuthHeaders(),
+	});
+}
+
 /** Aggregated reading insights — what and how much the reader has read
  * distinct publicly-visible posts all-time and in the
  *  trailing 30 days, plus the most-read categories. Complements the

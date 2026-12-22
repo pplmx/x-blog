@@ -722,6 +722,26 @@ class YearReviewResponse(BaseModel):
     comments_count: int = 0
 
 
+class MonthReviewResponse(BaseModel):
+    """A private calendar-month reading review for one signed-in reader."""
+
+    year: int
+    month: int
+    available_months: list[str] = []
+    total_posts: int = 0
+    total_reading_minutes: int = 0
+    active_days: int = 0
+    longest_streak: int = 0
+    top_categories: list[YearReviewNamedCount] = []
+    top_tags: list[YearReviewNamedCount] = []
+    top_languages: list[YearReviewLanguageCount] = []
+    highlights_count: int = 0
+    bookmarks_count: int = 0
+    comments_count: int = 0
+    previous_total_posts: int = 0
+    previous_total_reading_minutes: int = 0
+
+
 def _parse_timezone(tz: str | None) -> tzinfo | None:
     if not tz:
         return None
@@ -2545,6 +2565,33 @@ async def reading_history_insights(
     scheduled posts neither leak nor count.
     """
     return ReadingInsightsResponse(**await reader_service.reader_history_insights(db, current_reader.id))
+
+
+@router.get("/me/month-review", response_model=MonthReviewResponse)
+async def reader_month_review(
+    current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    year: Annotated[
+        int | None,
+        Query(ge=2000, le=2100, description="Calendar year to review; defaults to today in tz"),
+    ] = None,
+    month: Annotated[
+        int | None,
+        Query(ge=1, le=12, description="Calendar month to review; defaults to today in tz"),
+    ] = None,
+    tz: Annotated[
+        NonNulStr | None,
+        Query(
+            max_length=64,
+            description="IANA timezone id so month boundaries align to the reader's local calendar",
+        ),
+    ] = None,
+):
+    """Private month-in-review aggregation for the calling reader."""
+    tz_info = _parse_timezone(tz)
+    return MonthReviewResponse(
+        **(await reader_service.reader_month_review(db, current_reader.id, year=year, month=month, tz=tz_info))
+    )
 
 
 @router.get("/me/year-review", response_model=YearReviewResponse)

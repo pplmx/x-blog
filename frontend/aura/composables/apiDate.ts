@@ -1,5 +1,15 @@
 import { localeTag } from "./i18n";
 
+/** The browser's IANA timezone id when available (for local calendar buckets). */
+export function browserTimezone(): string | undefined {
+	try {
+		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		return tz && tz !== "systemdefault" ? tz : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** Parse API timestamps; zone-less values are UTC (append `Z` before `Date`). */
 export function parseApiDate(value: string | number | Date | null | undefined): Date | null {
 	if (value === null || value === undefined || value === "") return null;

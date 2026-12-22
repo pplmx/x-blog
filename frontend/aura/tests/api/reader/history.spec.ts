@@ -5,6 +5,7 @@ import {
 	getReaderHistory,
 	getReaderHistoryStats,
 	getReaderInProgress,
+	getReaderMonthReview,
 	getReaderReadingPosition,
 	getReaderYearReview,
 	importReaderHistory,
@@ -117,6 +118,27 @@ describe("reader history commands", () => {
 		await getReaderYearReview();
 
 		expect(commandCalls[0].options.query).toEqual({ year: undefined, tz: undefined });
+	});
+
+	it("fetches a month review with optional year, month and timezone", async () => {
+		await getReaderMonthReview(2025, 2, "  Asia/Shanghai ");
+
+		expect(commandCalls[0].path).toBe("/api/reader/me/month-review");
+		expect(commandCalls[0].options).toEqual({
+			baseURL: "https://api.example.test",
+			query: { year: 2025, month: 2, tz: "Asia/Shanghai" },
+			headers: { Authorization: "Bearer reader-jwt" },
+		});
+	});
+
+	it("omits month review filters when not supplied", async () => {
+		await getReaderMonthReview();
+
+		expect(commandCalls[0].options.query).toEqual({
+			year: undefined,
+			month: undefined,
+			tz: undefined,
+		});
 	});
 
 	it("fetches the in-progress continue-reading trail with a bounded limit", async () => {

@@ -4968,6 +4968,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/me/month-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reader Month Review
+         * @description Private month-in-review aggregation for the calling reader.
+         */
+        get: operations["reader_month_review_api_reader_me_month_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -9657,6 +9677,81 @@ export interface components {
         MessageResponse: {
             /** Message */
             message: string;
+        };
+        /**
+         * MonthReviewResponse
+         * @description A private calendar-month reading review for one signed-in reader.
+         */
+        MonthReviewResponse: {
+            /**
+             * Active Days
+             * @default 0
+             */
+            active_days: number;
+            /**
+             * Available Months
+             * @default []
+             */
+            available_months: string[];
+            /**
+             * Bookmarks Count
+             * @default 0
+             */
+            bookmarks_count: number;
+            /**
+             * Comments Count
+             * @default 0
+             */
+            comments_count: number;
+            /**
+             * Highlights Count
+             * @default 0
+             */
+            highlights_count: number;
+            /**
+             * Longest Streak
+             * @default 0
+             */
+            longest_streak: number;
+            /** Month */
+            month: number;
+            /**
+             * Previous Total Posts
+             * @default 0
+             */
+            previous_total_posts: number;
+            /**
+             * Previous Total Reading Minutes
+             * @default 0
+             */
+            previous_total_reading_minutes: number;
+            /**
+             * Top Categories
+             * @default []
+             */
+            top_categories: components["schemas"]["YearReviewNamedCount"][];
+            /**
+             * Top Languages
+             * @default []
+             */
+            top_languages: components["schemas"]["YearReviewLanguageCount"][];
+            /**
+             * Top Tags
+             * @default []
+             */
+            top_tags: components["schemas"]["YearReviewNamedCount"][];
+            /**
+             * Total Posts
+             * @default 0
+             */
+            total_posts: number;
+            /**
+             * Total Reading Minutes
+             * @default 0
+             */
+            total_reading_minutes: number;
+            /** Year */
+            year: number;
         };
         /**
          * NameRequest
@@ -22036,6 +22131,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReaderLocaleUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_month_review_api_reader_me_month_review_get: {
+        parameters: {
+            query?: {
+                /** @description Calendar year to review; defaults to today in tz */
+                year?: number | null;
+                /** @description Calendar month to review; defaults to today in tz */
+                month?: number | null;
+                /** @description IANA timezone id so month boundaries align to the reader's local calendar */
+                tz?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthReviewResponse"];
                 };
             };
             /** @description Validation Error */

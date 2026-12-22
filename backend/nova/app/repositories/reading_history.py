@@ -326,6 +326,19 @@ def _year_instant_bounds(year: int, tz: tzinfo | None) -> tuple[datetime, dateti
     return start, end
 
 
+def _month_instant_bounds(year: int, month: int, tz: tzinfo | None) -> tuple[datetime, datetime]:
+    """Naive-UTC [start, end) bounds of a calendar month in the reader's zone."""
+    zone = tz or UTC
+    start = datetime(year, month, 1, tzinfo=zone)
+    end_year = year + 1 if month == 12 else year
+    end_month = 1 if month == 12 else month + 1
+    end = datetime(end_year, end_month, 1, tzinfo=zone)
+    return (
+        start.astimezone(UTC).replace(tzinfo=None),
+        end.astimezone(UTC).replace(tzinfo=None),
+    )
+
+
 def _local_today(tz: tzinfo | None) -> date:
     """Today's calendar date in the reader's zone (UTC when ``tz`` is absent).
 
@@ -539,6 +552,180 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
     }
 
 
+async def _period_rows(
+    db: AsyncSession,
+    reader_id: int,
+    start: datetime,
+    end: datetime,
+    visibility: list[Any],
+):
+    return (
+        await db.execute(
+            select(
+                models.ReadingHistory.viewed_at,
+                models.ReadingHistory.reading_minutes,
+                models.Post.language,
+            )
+            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                *visibility,
+                models.ReadingHistory.viewed_at >= start,
+                models.ReadingHistory.viewed_at < end,
+            )
+        )
+    ).all()
+
+
+def _summarize_period_rows(rows: list[Any], tz: tzinfo | None) -> tuple[set[date], int, dict[str, int]]:
+    active_dates: set[date] = set()
+    total_minutes = 0
+    language_counts: dict[str, int] = {}
+    for viewed_at, minutes, language in rows:
+        active_dates.add(_read_local_date(viewed_at, tz))
+        total_minutes += int(minutes or 0)
+        if language:
+            language_counts[language] = language_counts.get(language, 0) + 1
+    return active_dates, total_minutes, language_counts
+
+
+async def _period_taxonomy(
+    db: AsyncSession,
+    reader_id: int,
+    start: datetime,
+    end: datetime,
+    visibility: list[Any],
+    top_limit: int,
+):
+    category_rows = (
+        await db.execute(
+            select(models.Category.name, func.count(models.Post.id))
+            .select_from(models.ReadingHistory)
+            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
+            .join(models.Category, models.Category.id == models.Post.category_id)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                *visibility,
+                models.ReadingHistory.viewed_at >= start,
+                models.ReadingHistory.viewed_at < end,
+            )
+            .group_by(models.Category.id, models.Category.name)
+            .order_by(func.count(models.Post.id).desc(), models.Category.name.asc())
+            .limit(top_limit)
+        )
+    ).all()
+    tag_rows = (
+        await db.execute(
+            select(models.Tag.name, func.count(models.Post.id))
+            .select_from(models.ReadingHistory)
+            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
+            .join(models.post_tags, models.post_tags.c.post_id == models.Post.id)
+            .join(models.Tag, models.Tag.id == models.post_tags.c.tag_id)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                *visibility,
+                models.ReadingHistory.viewed_at >= start,
+                models.ReadingHistory.viewed_at < end,
+            )
+            .group_by(models.Tag.id, models.Tag.name)
+            .order_by(func.count(models.Post.id).desc(), models.Tag.name.asc())
+            .limit(top_limit)
+        )
+    ).all()
+    return category_rows, tag_rows
+
+
+async def _period_footprints(db: AsyncSession, reader_id: int, start: datetime, end: datetime) -> tuple[int, int, int]:
+    async def count_owned(model: Any, *conditions: Any) -> int:
+        value = (
+            await db.execute(select(func.count()).select_from(model).where(model.reader_id == reader_id, *conditions))
+        ).scalar_one()
+        return int(value or 0)
+
+    highlights_count = await count_owned(
+        models.ReaderHighlight,
+        models.ReaderHighlight.created_at >= start,
+        models.ReaderHighlight.created_at < end,
+    )
+    bookmarks_count = await count_owned(
+        models.ReaderBookmark,
+        models.ReaderBookmark.created_at >= start,
+        models.ReaderBookmark.created_at < end,
+    )
+    comments_count = await count_owned(
+        models.Comment,
+        models.Comment.created_at >= start,
+        models.Comment.created_at < end,
+    )
+    return highlights_count, bookmarks_count, comments_count
+
+
+async def reader_month_review(
+    db: AsyncSession,
+    reader_id: int,
+    *,
+    year: int | None = None,
+    month: int | None = None,
+    tz: tzinfo | None = None,
+    top_limit: int = 5,
+) -> dict:
+    """Aggregate one private calendar month of a reader's reading activity.
+
+    Mirrors ``reader_year_review`` at month granularity, adds the immediately
+    preceding month's totals for a light trend comparison, and stays strictly
+    scoped to publicly-visible posts and the authenticated reader.
+    """
+    now = utc_now_naive()
+    visibility = [
+        models.Post.published.is_(True),
+        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+    ]
+    today = _local_today(tz)
+    selected_year = year if year is not None else today.year
+    selected_month = month if month is not None else today.month
+
+    all_timestamps = (
+        await db.execute(
+            select(models.ReadingHistory.viewed_at)
+            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
+            .where(models.ReadingHistory.reader_id == reader_id, *visibility)
+        )
+    ).all()
+    available_months = {f"{today.year:04d}-{today.month:02d}"}
+    for (viewed_at,) in all_timestamps:
+        local_date = _read_local_date(viewed_at, tz)
+        available_months.add(f"{local_date.year:04d}-{local_date.month:02d}")
+
+    start, end = _month_instant_bounds(selected_year, selected_month, tz)
+    rows = await _period_rows(db, reader_id, start, end, visibility)
+    active_dates, total_minutes, language_counts = _summarize_period_rows(rows, tz)
+    previous_year, previous_month = (
+        (selected_year - 1, 12) if selected_month == 1 else (selected_year, selected_month - 1)
+    )
+    previous_start, previous_end = _month_instant_bounds(previous_year, previous_month, tz)
+    previous_rows = await _period_rows(db, reader_id, previous_start, previous_end, visibility)
+    category_rows, tag_rows = await _period_taxonomy(db, reader_id, start, end, visibility, top_limit)
+    highlights_count, bookmarks_count, comments_count = await _period_footprints(db, reader_id, start, end)
+    top_languages = sorted(language_counts.items(), key=lambda item: (-item[1], item[0]))[:top_limit]
+    return {
+        "year": selected_year,
+        "month": selected_month,
+        "available_months": sorted(available_months, reverse=True),
+        "total_posts": len(rows),
+        "total_reading_minutes": total_minutes,
+        "active_days": len(active_dates),
+        "longest_streak": _longest_streak(active_dates),
+        "top_categories": [{"name": name, "count": int(count)} for name, count in category_rows],
+        "top_tags": [{"name": name, "count": int(count)} for name, count in tag_rows],
+        "top_languages": [{"language": language, "count": int(count)} for language, count in top_languages],
+        "highlights_count": highlights_count,
+        "bookmarks_count": bookmarks_count,
+        "comments_count": comments_count,
+        "previous_total_posts": len(previous_rows),
+        "previous_total_reading_minutes": sum(int(minutes or 0) for _, minutes, _ in previous_rows),
+    }
+
+
 async def reader_year_review(
     db: AsyncSession,
     reader_id: int,
@@ -577,98 +764,20 @@ async def reader_year_review(
         available_years.add(_read_local_date(viewed_at, tz).year)
 
     start, end = _year_instant_bounds(selected_year, tz)
-    year_rows = (
-        await db.execute(
-            select(
-                models.ReadingHistory.viewed_at,
-                models.ReadingHistory.reading_minutes,
-                models.Post.language,
-            )
-            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
-            .where(
-                models.ReadingHistory.reader_id == reader_id,
-                *visibility,
-                models.ReadingHistory.viewed_at >= start,
-                models.ReadingHistory.viewed_at < end,
-            )
-        )
-    ).all()
-
-    active_dates: set[date] = set()
+    period_rows = await _period_rows(db, reader_id, start, end, visibility)
+    active_dates, total_minutes, language_counts = _summarize_period_rows(period_rows, tz)
     monthly_counts = [0] * 12
-    language_counts: dict[str, int] = {}
-    total_minutes = 0
-    for viewed_at, minutes, language in year_rows:
-        local_date = _read_local_date(viewed_at, tz)
-        active_dates.add(local_date)
-        monthly_counts[local_date.month - 1] += 1
-        total_minutes += int(minutes or 0)
-        if language:
-            language_counts[language] = language_counts.get(language, 0) + 1
+    for viewed_at, _minutes, _language in period_rows:
+        monthly_counts[_read_local_date(viewed_at, tz).month - 1] += 1
 
-    category_rows = (
-        await db.execute(
-            select(models.Category.name, func.count(models.Post.id))
-            .select_from(models.ReadingHistory)
-            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
-            .join(models.Category, models.Category.id == models.Post.category_id)
-            .where(
-                models.ReadingHistory.reader_id == reader_id,
-                *visibility,
-                models.ReadingHistory.viewed_at >= start,
-                models.ReadingHistory.viewed_at < end,
-            )
-            .group_by(models.Category.id, models.Category.name)
-            .order_by(func.count(models.Post.id).desc(), models.Category.name.asc())
-            .limit(top_limit)
-        )
-    ).all()
-    tag_rows = (
-        await db.execute(
-            select(models.Tag.name, func.count(models.Post.id))
-            .select_from(models.ReadingHistory)
-            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
-            .join(models.post_tags, models.post_tags.c.post_id == models.Post.id)
-            .join(models.Tag, models.Tag.id == models.post_tags.c.tag_id)
-            .where(
-                models.ReadingHistory.reader_id == reader_id,
-                *visibility,
-                models.ReadingHistory.viewed_at >= start,
-                models.ReadingHistory.viewed_at < end,
-            )
-            .group_by(models.Tag.id, models.Tag.name)
-            .order_by(func.count(models.Post.id).desc(), models.Tag.name.asc())
-            .limit(top_limit)
-        )
-    ).all()
-
-    async def count_owned(model: Any, *conditions: Any) -> int:
-        value = (
-            await db.execute(select(func.count()).select_from(model).where(model.reader_id == reader_id, *conditions))
-        ).scalar_one()
-        return int(value or 0)
-
-    highlights_count = await count_owned(
-        models.ReaderHighlight,
-        models.ReaderHighlight.created_at >= start,
-        models.ReaderHighlight.created_at < end,
-    )
-    bookmarks_count = await count_owned(
-        models.ReaderBookmark,
-        models.ReaderBookmark.created_at >= start,
-        models.ReaderBookmark.created_at < end,
-    )
-    comments_count = await count_owned(
-        models.Comment,
-        models.Comment.created_at >= start,
-        models.Comment.created_at < end,
-    )
+    category_rows, tag_rows = await _period_taxonomy(db, reader_id, start, end, visibility, top_limit)
+    highlights_count, bookmarks_count, comments_count = await _period_footprints(db, reader_id, start, end)
 
     top_languages = sorted(language_counts.items(), key=lambda item: (-item[1], item[0]))[:top_limit]
     return {
         "year": selected_year,
         "available_years": sorted(available_years, reverse=True),
-        "total_posts": len(year_rows),
+        "total_posts": len(period_rows),
         "total_reading_minutes": total_minutes,
         "active_days": len(active_dates),
         "longest_streak": _longest_streak(active_dates),

@@ -6319,6 +6319,102 @@
         "title": "MessageResponse",
         "type": "object"
       },
+      "MonthReviewResponse": {
+        "description": "A private calendar-month reading review for one signed-in reader.",
+        "properties": {
+          "active_days": {
+            "default": 0,
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "available_months": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Available Months",
+            "type": "array"
+          },
+          "bookmarks_count": {
+            "default": 0,
+            "title": "Bookmarks Count",
+            "type": "integer"
+          },
+          "comments_count": {
+            "default": 0,
+            "title": "Comments Count",
+            "type": "integer"
+          },
+          "highlights_count": {
+            "default": 0,
+            "title": "Highlights Count",
+            "type": "integer"
+          },
+          "longest_streak": {
+            "default": 0,
+            "title": "Longest Streak",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "previous_total_posts": {
+            "default": 0,
+            "title": "Previous Total Posts",
+            "type": "integer"
+          },
+          "previous_total_reading_minutes": {
+            "default": 0,
+            "title": "Previous Total Reading Minutes",
+            "type": "integer"
+          },
+          "top_categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewNamedCount"
+            },
+            "title": "Top Categories",
+            "type": "array"
+          },
+          "top_languages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewLanguageCount"
+            },
+            "title": "Top Languages",
+            "type": "array"
+          },
+          "top_tags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/YearReviewNamedCount"
+            },
+            "title": "Top Tags",
+            "type": "array"
+          },
+          "total_posts": {
+            "default": 0,
+            "title": "Total Posts",
+            "type": "integer"
+          },
+          "total_reading_minutes": {
+            "default": 0,
+            "title": "Total Reading Minutes",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "month"
+        ],
+        "title": "MonthReviewResponse",
+        "type": "object"
+      },
       "NameRequest": {
         "description": "JSON body for category/tag create and rename (the admin UI sends a body).",
         "properties": {
@@ -29595,6 +29691,104 @@
           }
         ],
         "summary": "Set My Reader Locale",
+        "tags": [
+          "reader"
+        ]
+      }
+    },
+    "/api/reader/me/month-review": {
+      "get": {
+        "description": "Private month-in-review aggregation for the calling reader.",
+        "operationId": "reader_month_review_api_reader_me_month_review_get",
+        "parameters": [
+          {
+            "description": "Calendar year to review; defaults to today in tz",
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year to review; defaults to today in tz",
+              "title": "Year"
+            }
+          },
+          {
+            "description": "Calendar month to review; defaults to today in tz",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar month to review; defaults to today in tz",
+              "title": "Month"
+            }
+          },
+          {
+            "description": "IANA timezone id so month boundaries align to the reader's local calendar",
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "IANA timezone id so month boundaries align to the reader's local calendar",
+              "title": "Tz"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reader Month Review",
         "tags": [
           "reader"
         ]

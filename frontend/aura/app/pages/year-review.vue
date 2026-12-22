@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import type { ReaderYearReview } from "~~/api/reader/history";
 import { getReaderYearReview } from "~~/api/reader/history";
+import { browserTimezone } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useSeo } from "~~/composables/useSeo";
@@ -30,15 +31,6 @@ function parseYearQuery(value: unknown): number | undefined {
 	if (typeof value !== "string") return undefined;
 	const year = Number(value);
 	return Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : undefined;
-}
-
-function browserTimezone(): string | undefined {
-	try {
-		const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		return tz && tz !== "systemdefault" ? tz : undefined;
-	} catch {
-		return undefined;
-	}
 }
 
 async function loadYear(year?: number): Promise<void> {
