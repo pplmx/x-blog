@@ -479,7 +479,7 @@ def _validate_post_entries(raw_posts: object) -> None:
             _checked_snapshot_text(item.get("excerpt"), f"posts[{index}].excerpt", max_len=500)
         if item.get("cover_image") is not None:
             _checked_snapshot_text(item.get("cover_image"), f"posts[{index}].cover_image", max_len=500)
-        for bool_field in ("published", "pinned"):
+        for bool_field in ("published", "pinned", "ai_assisted"):
             if bool_field in item and not isinstance(item[bool_field], bool):
                 raise ValueError(f"posts[{index}].{bool_field} must be a boolean")
         for int_field in ("views", "likes", "series_order"):
@@ -999,6 +999,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "excerpt": post.excerpt,
                 "published": bool(post.published),
                 "pinned": bool(post.pinned),
+                "ai_assisted": bool(post.ai_assisted),
                 "publish_at": _iso(post.publish_at),
                 "created_at": _iso(post.created_at),
                 "updated_at": _iso(post.updated_at),
@@ -1735,6 +1736,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             post.content = item.get("content") or ""
             post.excerpt = item.get("excerpt")
             post.pinned = bool(item.get("pinned", False))
+            post.ai_assisted = bool(item.get("ai_assisted", False))
             target_published = bool(item.get("published", True))
             # A restored snapshot of an already-published post is not a
             # draft->published transition (preserve its stored publish_at/None

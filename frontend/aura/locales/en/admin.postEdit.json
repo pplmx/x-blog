@@ -54,6 +54,8 @@
 		"languageEn": "English",
 		"languageHint": "The language this post is written in, independent of the interface language.",
 		"translationsTitle": "Translations",
+		"aiAssistedBadge": "AI-assisted translation",
+		"aiAssistedHint": "This post or translation was drafted with AI assistance and reviewed by a human before publishing.",
 		"translationsHint": "A translation group holds one post per language; drafts and scheduled posts never appear in the public language switcher.",
 		"translationsEmpty": "No translation linked yet",
 		"translationSlugPlaceholder": "Enter the slug of the post to link",

@@ -466,7 +466,12 @@ class TestEndpoint:
         assert draft.published is False
         assert draft.publish_at is None
         assert draft.translation_group_key == refreshed_source.translation_group_key
+        assert draft.ai_assisted is True
         assert draft.slug
+
+        admin_detail = await client.get(f"/api/admin/posts/{result['id']}", headers=editor_headers)
+        assert admin_detail.status_code == 200
+        assert admin_detail.json()["ai_assisted"] is True
 
         assert len(calls) == 1
         call = calls[0]

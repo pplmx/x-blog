@@ -190,10 +190,14 @@ async def get_post(
     response.headers["X-API-Version"] = "1"
     detail = schemas.PostDetail.model_validate(post)
     detail.image_metadata = image_metadata_for_content(post.content)
+    detail.ai_assisted = bool(post.ai_assisted or False)
+    public_translations = await translations_service.public_translations(db, post)
     detail.translations = [
-        schemas.PublicTranslationLink.model_validate(translation)
-        for translation in await translations_service.public_translations(db, post)
+        schemas.PublicTranslationLink.model_validate(translation) for translation in public_translations
     ]
+    detail.missing_translation_languages = translations_service.missing_public_translation_languages(
+        post, public_translations
+    )
     detail.helpful_count, detail.unhelpful_count = await post_feedback_service.get_counts(db, post.id)
     return detail
 

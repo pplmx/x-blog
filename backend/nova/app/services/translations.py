@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.core.config import SUPPORTED_CONTENT_LANGUAGES
+from app.core.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage
 from app.repositories._base import is_publicly_visible, post_status
 from app.services import post_lifecycle
 from app.services import translation_groups as groups
@@ -54,6 +54,7 @@ __all__ = [
     "is_valid_translation_group_key",
     "link_existing_translation",
     "link_translation_by_reference",
+    "missing_public_translation_languages",
     "new_translation_group_key",
     "prepare_translation_for_new_post",
     "public_translation_peer",
@@ -240,7 +241,7 @@ async def public_translation_peer(db: AsyncSession, post: models.Post) -> models
     return next((row for row in rows if is_publicly_visible(row)), None)
 
 
-async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[str, str]]:
+async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[str, object]]:
     """Published language variants of ``post`` (never draft/scheduled/preview)."""
     if not post.translation_group_key:
         return []
@@ -259,8 +260,31 @@ async def public_translations(db: AsyncSession, post: models.Post) -> list[dict[
         .all()
     )
     return [
-        {"language": row.language, "slug": row.slug, "title": row.title} for row in rows if is_publicly_visible(row)
+        {
+            "language": row.language,
+            "slug": row.slug,
+            "title": row.title,
+            "ai_assisted": bool(row.ai_assisted),
+        }
+        for row in rows
+        if is_publicly_visible(row)
     ]
+
+
+def missing_public_translation_languages(
+    post: models.Post, published_translations: list[dict[str, object]]
+) -> list[ContentLanguage]:
+    """Supported languages missing from a grouped post's published set.
+
+    Standalone posts (no translation group) return [] so the archive/listing
+    chrome is not nagged on every untranslated article; a grouped post whose
+    peer is still a draft/scheduled post exposes the missing language so the
+    public page can explain the clear fallback to the available version.
+    """
+    if not post.translation_group_key:
+        return []
+    present = {post.language} | {str(item["language"]) for item in published_translations}
+    return [language for language in SUPPORTED_CONTENT_LANGUAGES if language not in present]
 
 
 async def admin_translations(
@@ -290,6 +314,7 @@ async def admin_translations(
             "slug": row.slug,
             "language": row.language,
             "status": post_status(row),
+            "ai_assisted": bool(row.ai_assisted),
         }
         for row in rows
         if include_self or row.id != post.id

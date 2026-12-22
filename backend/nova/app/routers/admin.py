@@ -621,6 +621,7 @@ class AdminPostTranslationItem(BaseModel):
     slug: str
     language: ContentLanguage
     status: Literal["draft", "scheduled", "published"]
+    ai_assisted: bool = False
 
 
 class AdminPostTranslationsResponse(BaseModel):
@@ -715,6 +716,7 @@ class AdminPostDetail(BaseModel):
     updated_at: str | None = None
     translation_group_key: str | None = None
     translations: list[AdminPostTranslationItem] = []
+    ai_assisted: bool = False
     image_metadata: dict[str, UploadImageMetadata] = {}
 
 
@@ -839,6 +841,7 @@ async def admin_get_post(
         "title": post.title,
         "slug": post.slug,
         "language": post.language,
+        "ai_assisted": bool(post.ai_assisted or False),
         "content": post.content,
         "excerpt": post.excerpt,
         "published": post.published,
@@ -1378,7 +1381,9 @@ async def admin_create_ai_translation_draft(
         translation_of_id=source.id,
     )
     try:
-        post = await admin_service.create_post(db, payload, author_id=source.author_id or current_user.id)
+        post = await admin_service.create_post(
+            db, payload, author_id=source.author_id or current_user.id, ai_assisted=True
+        )
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:

@@ -93,6 +93,7 @@ async def create_post(
     author_id: int | None = None,
     *,
     translation_group_key: str | None = None,
+    ai_assisted: bool = False,
 ) -> models.Post:
     category = None
     if post.category_id:
@@ -143,6 +144,7 @@ async def create_post(
         slug=post.slug,
         language=post.language,
         translation_group_key=group_key,
+        ai_assisted=ai_assisted,
         content=post.content,
         excerpt=post.excerpt,
         published=post.published,
@@ -226,6 +228,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         title=source.title,
         slug=slug,
         language=source.language,
+        ai_assisted=bool(source.ai_assisted),
         content=source.content,
         excerpt=source.excerpt,
         published=False,

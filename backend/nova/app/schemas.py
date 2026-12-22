@@ -297,6 +297,7 @@ class PublicTranslationLink(BaseModel):
     language: ContentLanguage
     slug: str
     title: str
+    ai_assisted: bool = False
 
 
 class PageLink(BaseModel):
@@ -665,6 +666,7 @@ class Post(PostBase):
     series: SeriesBrief | None = None
     author: AuthorBrief | None = None
     image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
+    ai_assisted: bool = False
     model_config = ConfigDict(from_attributes=True)
 
     @field_validator("author", mode="before")
@@ -679,6 +681,9 @@ class PostDetail(Post):
     """Public article detail: the post plus its published translations."""
 
     translations: list[PublicTranslationLink] = []
+    # Supported content languages absent from a grouped post's published set.
+    # Empty for standalone posts (no translation group) or complete groups.
+    missing_translation_languages: list[ContentLanguage] = []
     helpful_count: int = 0
     unhelpful_count: int = 0
 
@@ -707,6 +712,7 @@ class TranslationPairPost(BaseModel):
     excerpt: str | None = None
     image_metadata: dict[str, UploadImageMetadata] = Field(default_factory=dict)
     updated_at: datetime | None = None
+    ai_assisted: bool = False
     model_config = ConfigDict(from_attributes=True)
 
 

@@ -57,6 +57,7 @@ async def test_link_existing_translations_by_slug_and_unlink(client, auth_header
             "slug": "translation-en",
             "language": "en",
             "status": "draft",
+            "ai_assisted": False,
         }
     ]
 
@@ -201,10 +202,14 @@ async def test_public_detail_exposes_only_published_translations(client, auth_he
         headers={**auth_headers, "Content-Type": "application/json"},
     )
     public_zh = await client.get("/api/posts/public-zh")
-    assert public_zh.json()["translations"] == [{"language": "en", "slug": "public-en", "title": "Title public-en"}]
+    assert public_zh.json()["translations"] == [
+        {"language": "en", "slug": "public-en", "title": "Title public-en", "ai_assisted": False}
+    ]
     public_en = await client.get("/api/posts/public-en")
     assert public_en.status_code == 200
-    assert public_en.json()["translations"] == [{"language": "zh", "slug": "public-zh", "title": "Title public-zh"}]
+    assert public_en.json()["translations"] == [
+        {"language": "zh", "slug": "public-zh", "title": "Title public-zh", "ai_assisted": False}
+    ]
 
     # Scheduled translation in the future is still invisible.
     future = "2099-01-01T00:00:00"
@@ -341,6 +346,7 @@ async def test_revision_restore_language_conflict_is_422_without_mutation(client
             "slug": peer_before["slug"],
             "language": "zh",
             "status": "draft",
+            "ai_assisted": False,
         }
     ]
     assert (

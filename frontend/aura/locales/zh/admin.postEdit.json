@@ -54,6 +54,8 @@
 		"languageEn": "English",
 		"languageHint": "这篇文章使用的内容语言，独立于界面语言。",
 		"translationsTitle": "翻译",
+		"aiAssistedBadge": "AI 辅助翻译",
+		"aiAssistedHint": "该文章或译文由 AI 辅助生成草稿，并由人工审核后发布。",
 		"translationsHint": "同一翻译组每种语言只能有一篇文章；草稿和定时文章不会出现在公开语言切换中。",
 		"translationsEmpty": "还没有关联的翻译文章",
 		"translationSlugPlaceholder": "输入要关联的文章 slug",

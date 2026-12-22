@@ -1819,9 +1819,20 @@ function handleFileInput(e: Event) {
 <template>
 	<div class="max-w-4xl">
 		<div class="flex items-center justify-between mb-6">
-			<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-				{{ effIsNew ? t("admin.postEdit.titleNew") : t("admin.postEdit.titleEdit") }}
-			</h1>
+			<div class="flex flex-wrap items-center gap-2">
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
+					{{ effIsNew ? t("admin.postEdit.titleNew") : t("admin.postEdit.titleEdit") }}
+				</h1>
+				<span
+					v-if="existingPost?.ai_assisted"
+					data-testid="admin-ai-assisted"
+					class="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-900/30 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300"
+					:title="t('admin.postEdit.aiAssistedHint')"
+				>
+					<Icon icon="lucide:sparkles" class="w-3 h-3" />
+					{{ t("admin.postEdit.aiAssistedBadge") }}
+				</span>
+			</div>
 			<NuxtLink
 				to="/admin/posts"
 				class="inline-flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
@@ -3414,6 +3425,12 @@ function handleFileInput(e: Event) {
 						</span>
 						<span class="text-xs text-gray-500 dark:text-gray-400">
 							{{ translationStatusLabel(translation.status) }}
+						</span>
+						<span
+							v-if="translation.ai_assisted"
+							class="text-xs px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300"
+						>
+							{{ t("admin.postEdit.aiAssistedBadge") }}
 						</span>
 					</div>
 					<button

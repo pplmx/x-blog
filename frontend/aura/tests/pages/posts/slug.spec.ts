@@ -2679,6 +2679,67 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("Translation transparency", () => {
+		it("shows the current language and AI-assisted badge for a standalone post", async () => {
+			const wrapper = await mountPostPage({
+				post: { ...mockPost, language: "en", ai_assisted: true },
+			});
+			expect(wrapper.find('[data-testid="post-language"]').text()).toContain("English");
+			expect(wrapper.find('[data-testid="post-ai-assisted"]').text()).toContain("AI 辅助翻译");
+			expect(wrapper.find('[data-testid="translation-ai-marker"]').exists()).toBe(false);
+			expect(wrapper.find('[data-testid="translation-incomplete-note"]').exists()).toBe(false);
+		});
+
+		it("explains the fallback when a translation peer is not published yet", async () => {
+			const wrapper = await mountPostPage({
+				post: {
+					...mockPost,
+					language: "zh",
+					translations: [],
+					missing_translation_languages: ["en"],
+				},
+			});
+			const note = wrapper.find('[data-testid="translation-incomplete-note"]');
+			expect(note.exists()).toBe(true);
+			expect(note.text()).toContain("English");
+			expect(note.text()).toContain("中文");
+		});
+
+		it("marks AI-assisted translation links and bilingual peer columns", async () => {
+			const paired = {
+				...mockPost,
+				language: "zh",
+				translations: [
+					{
+						language: "en",
+						slug: "test-article-post-en",
+						title: "Test Article Post EN",
+						ai_assisted: true,
+					},
+				],
+			};
+			const wrapper = await mountPostPage({
+				post: paired,
+				query: { bilingual: "1" },
+				translationPair: {
+					post: {
+						id: 2,
+						title: "Test Article Post EN",
+						slug: "test-article-post-en",
+						language: "en",
+						content: "# English body",
+						excerpt: null,
+						image_metadata: {},
+						updated_at: null,
+						ai_assisted: true,
+					},
+				},
+			});
+			expect(wrapper.find('[data-testid="translation-ai-marker"]').exists()).toBe(true);
+			expect(wrapper.find('[data-testid="bilingual-peer-ai"]').text()).toContain("AI 辅助翻译");
+		});
+	});
+
 	describe("Article feedback", () => {
 		it("shows helpfulness counts and records one vote", async () => {
 			localStorage.removeItem("xblog_post_feedback:test-article-post");

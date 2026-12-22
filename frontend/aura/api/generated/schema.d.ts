@@ -6847,6 +6847,11 @@ export interface components {
          * @description The editor's full post payload.
          */
         AdminPostDetail: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -6994,6 +6999,11 @@ export interface components {
         };
         /** AdminPostTranslationItem */
         AdminPostTranslationItem: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             /** Id */
             id: number;
             /**
@@ -9923,6 +9933,11 @@ export interface components {
         };
         /** Post */
         Post: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -10054,6 +10069,11 @@ export interface components {
          * @description Public article detail: the post plus its published translations.
          */
         PostDetail: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -10095,6 +10115,11 @@ export interface components {
              * @default 0
              */
             likes: number;
+            /**
+             * Missing Translation Languages
+             * @default []
+             */
+            missing_translation_languages: ("zh" | "en")[];
             /**
              * Pinned
              * @default false
@@ -10744,6 +10769,11 @@ export interface components {
          * @description A published language variant of the current post or page.
          */
         PublicTranslationLink: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             /**
              * Language
              * @enum {string}
@@ -12415,6 +12445,11 @@ export interface components {
          * @description Publicly-visible peer translation returned for side-by-side reading.
          */
         TranslationPairPost: {
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             /** Content */
             content: string;
             /** Excerpt */

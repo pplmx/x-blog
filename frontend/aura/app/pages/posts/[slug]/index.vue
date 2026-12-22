@@ -262,7 +262,12 @@ const { data: seriesDetail, pending: seriesPending } = await useSeriesBySlug(
 	() => post.value?.series?.slug ?? null,
 );
 const translations = computed(() => post.value?.translations ?? []);
-
+const missingTranslationLanguages = computed(() => post.value?.missing_translation_languages ?? []);
+const missingTranslationLabel = computed(() =>
+	missingTranslationLanguages.value
+		.map((language) => translationLanguageLabel(language))
+		.join(" / "),
+);
 function translationLanguageLabel(language: string | undefined): string {
 	return language === "zh" ? t("post.languageZh") : t("post.languageEn");
 }
@@ -1077,7 +1082,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							{{ post.category.name }}
 						</NuxtLink>
 						<div
-							v-if="translations.length > 0"
+							data-testid="post-language"
 							class="inline-flex items-center gap-0.5 rounded-full bg-gray-100 dark:bg-gray-800 p-0.5 text-xs"
 							:aria-label="t('post.languageLabel')"
 						>
@@ -1092,11 +1097,29 @@ function handleCommentSubmitted(created: Comment | undefined) {
 								:key="translation.slug"
 								:to="`/posts/${translation.slug}`"
 								:hreflang="translation.language"
-								class="px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+								class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
 							>
 								{{ translationLanguageLabel(translation.language) }}
+								<span
+									v-if="translation.ai_assisted"
+									data-testid="translation-ai-marker"
+									class="inline-flex items-center"
+									:title="t('post.aiAssistedHint')"
+								>
+									<Icon icon="lucide:sparkles" class="w-3 h-3 text-violet-500" />
+									<span class="sr-only">{{ t("post.aiAssisted") }}</span>
+								</span>
 							</NuxtLink>
 						</div>
+						<span
+							v-if="post.ai_assisted"
+							data-testid="post-ai-assisted"
+							class="inline-flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 px-3 py-1 text-xs font-medium"
+							:title="t('post.aiAssistedHint')"
+						>
+							<Icon icon="lucide:sparkles" class="w-3 h-3" />
+							{{ t("post.aiAssisted") }}
+						</span>
 						<button
 							v-if="translations.length > 0"
 							type="button"
@@ -1155,6 +1178,22 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							{{ t("components.commentList.title") }}
 						</a>
 					</div>
+
+					<p
+						v-if="missingTranslationLanguages.length"
+						data-testid="translation-incomplete-note"
+						class="mt-3 mb-4 inline-flex items-start gap-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+					>
+						<Icon icon="lucide:info" class="w-4 h-4 shrink-0 mt-0.5" />
+						<span>
+							{{
+								t("post.translationIncomplete", {
+									missing: missingTranslationLabel,
+									current: translationLanguageLabel(post.language),
+								})
+							}}
+						</span>
+					</p>
 
 					<h1
 						ref="postTitleEl"
@@ -1236,11 +1275,19 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					class="grid gap-8 lg:grid-cols-2"
 				>
 					<section class="min-w-0" :lang="post.language">
-						<div class="mb-3">
+						<div class="mb-3 flex flex-wrap items-center gap-2">
 							<span
 								class="inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
 							>
 								{{ translationLanguageLabel(post.language) }}
+							</span>
+							<span
+								v-if="post.ai_assisted"
+								data-testid="bilingual-current-ai"
+								class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+							>
+								<Icon icon="lucide:sparkles" class="w-3 h-3" />
+								{{ t("post.aiAssisted") }}
 							</span>
 						</div>
 						<div ref="proseEl" class="prose-config" @mouseup="highlight.onMouseUp">
@@ -1254,10 +1301,20 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						:lang="bilingualPeer.language"
 					>
 						<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-							<span
-								class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-							>
-								{{ translationLanguageLabel(bilingualPeer.language) }}
+							<span class="inline-flex flex-wrap items-center gap-2">
+								<span
+									class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+								>
+									{{ translationLanguageLabel(bilingualPeer.language) }}
+								</span>
+								<span
+									v-if="bilingualPeer.ai_assisted"
+									data-testid="bilingual-peer-ai"
+									class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+								>
+									<Icon icon="lucide:sparkles" class="w-3 h-3" />
+									{{ t("post.aiAssisted") }}
+								</span>
 							</span>
 							<NuxtLink
 								:to="`/posts/${bilingualPeer.slug}`"

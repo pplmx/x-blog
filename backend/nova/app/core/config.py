@@ -9,7 +9,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ContentLanguage = Literal["zh", "en"]
-SUPPORTED_CONTENT_LANGUAGES: tuple[str, ...] = ("zh", "en")
+SUPPORTED_CONTENT_LANGUAGES: tuple[ContentLanguage, ...] = ("zh", "en")
 
 # Export .env values into os.environ too so direct os.getenv readers agree
 # with pydantic-settings (override=False keeps real process env/tests intact).

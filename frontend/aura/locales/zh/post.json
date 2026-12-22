@@ -22,6 +22,9 @@
 		"views_one": "{count} 次阅读",
 		"readingTime": "{count} 分钟",
 		"languageLabel": "语言",
+		"aiAssisted": "AI 辅助翻译",
+		"aiAssistedHint": "本文经过 AI 辅助翻译，并由人工审核后发布。",
+		"translationIncomplete": "还有译文尚未发布（缺少 {missing}），当前展示已有的 {current} 版本。",
 		"languageZh": "中文",
 		"languageEn": "English",
 		"bilingual": {

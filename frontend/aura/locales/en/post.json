@@ -22,6 +22,9 @@
 		"views_one": "{count} view",
 		"readingTime": "{count} min read",
 		"languageLabel": "Language",
+		"aiAssisted": "AI-assisted translation",
+		"aiAssistedHint": "This translation was drafted with AI assistance and reviewed by a human before publishing.",
+		"translationIncomplete": "Some translations aren't published yet (missing {missing}); showing the available {current} version.",
 		"languageZh": "中文",
 		"languageEn": "English",
 		"bilingual": {

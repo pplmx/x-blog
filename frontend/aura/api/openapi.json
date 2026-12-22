@@ -736,6 +736,11 @@
       "AdminPostDetail": {
         "description": "The editor's full post payload.",
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "author_id": {
             "anyOf": [
               {
@@ -1166,6 +1171,11 @@
       },
       "AdminPostTranslationItem": {
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -7480,6 +7490,11 @@
       },
       "Post": {
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "author": {
             "anyOf": [
               {
@@ -7811,6 +7826,11 @@
       "PostDetail": {
         "description": "Public article detail: the post plus its published translations.",
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "author": {
             "anyOf": [
               {
@@ -7908,6 +7928,18 @@
             "default": 0,
             "title": "Likes",
             "type": "integer"
+          },
+          "missing_translation_languages": {
+            "default": [],
+            "items": {
+              "enum": [
+                "zh",
+                "en"
+              ],
+              "type": "string"
+            },
+            "title": "Missing Translation Languages",
+            "type": "array"
           },
           "pinned": {
             "default": false,
@@ -9585,6 +9617,11 @@
       "PublicTranslationLink": {
         "description": "A published language variant of the current post or page.",
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "language": {
             "enum": [
               "zh",
@@ -13438,6 +13475,11 @@
       "TranslationPairPost": {
         "description": "Publicly-visible peer translation returned for side-by-side reading.",
         "properties": {
+          "ai_assisted": {
+            "default": false,
+            "title": "Ai Assisted",
+            "type": "boolean"
+          },
           "content": {
             "title": "Content",
             "type": "string"

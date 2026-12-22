@@ -70,6 +70,9 @@ class Post(Base):
     # enforces at most one post per language per group (NULL groups repeat
     # freely under SQLite and PostgreSQL unique semantics).
     translation_group_key: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Public transparency flag: true for language variants drafted with the
+    # default-off AI translation endpoint; humans still review before publish.
+    ai_assisted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     content: Mapped[str] = mapped_column(Text, nullable=False)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     published: Mapped[bool | None] = mapped_column(Boolean, default=False, index=True)

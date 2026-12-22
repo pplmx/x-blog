@@ -196,6 +196,11 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
   对应语言文章内容（草稿/定时稿 404）；文章页在存在已发布译文时提供“双语对照”开关，支持
   `?bilingual=1` SSR/可分享状态、宽屏双栏窄屏堆叠、译文单独打开链接，以及加载/失败回退不阻塞
   当前语言正文；当前语言正文仍承担主 canonical SEO 与摘录高亮。
+- **双语透明度与回退提示（breaking API 字段扩展）**：`posts` 新增 `ai_assisted` 字段（迁移、
+  备份/克隆/AI 翻译草稿生成路径同步，人工审核发布后才公开）；公开 `PostDetail`、
+  译文链接和并排译文对象暴露 `ai_assisted`，文章页始终展示当前语言与 AI 辅助徽标（含双语
+  两栏），管理端文章/翻译列表展示同一标记；分组文章缺少已发布语言时公开
+  `missing_translation_languages`，页面明确提示缺失语言并说明当前展示的回退版本。
 - **读者反馈闭环（breaking API 调整）**：文章页新增匿名“有帮助/没帮助”反馈，后端仅保存每篇
   聚合计数并通过 `POST /api/posts/{slug}/feedback` 原子累加、在 `PostDetail` 返回计数；搜索日志
   增加零结果计数，`GET /api/admin/stats/searches` 直接改为 `{ top_terms, zero_result_terms }`

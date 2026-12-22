@@ -837,8 +837,12 @@ class TestBackupV2:
         public_en = (await client.get("/api/pages/page-pair-en")).json()
         assert public_zh["language"] == "zh"
         assert public_en["language"] == "en"
-        assert public_zh["translations"] == [{"language": "en", "slug": "page-pair-en", "title": "Page Pair EN"}]
-        assert public_en["translations"] == [{"language": "zh", "slug": "page-pair-zh", "title": "Page Pair"}]
+        assert public_zh["translations"] == [
+            {"language": "en", "slug": "page-pair-en", "title": "Page Pair EN", "ai_assisted": False}
+        ]
+        assert public_en["translations"] == [
+            {"language": "zh", "slug": "page-pair-zh", "title": "Page Pair", "ai_assisted": False}
+        ]
         db_session.expire_all()
         rows = {row.slug: row for row in (await db_session.execute(select(models.Page))).scalars().all()}
         assert rows["page-pair-zh"].language == "zh"
