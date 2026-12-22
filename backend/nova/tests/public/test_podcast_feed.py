@@ -128,6 +128,63 @@ async def test_post_audio_clear_and_invalid_values(client, auth_headers):
     assert detail["audio_duration_seconds"] is None
 
 
+async def test_podcast_api_paginates_and_returns_episode_metadata(client, auth_headers):
+    slug = f"podcast-api-{uuid4().hex[:8]}"
+    first = await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-one",
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+        audio_transcript="transcript one",
+        audio_duration_seconds=75,
+    )
+    second = await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-two",
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+        audio_duration_seconds=40,
+    )
+    await _create_post(client, auth_headers, f"{slug}-text")
+    await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-draft",
+        published=False,
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+    )
+
+    page1 = await client.get("/api/podcast?page=1&limit=1")
+    assert page1.status_code == 200, page1.text
+    data = page1.json()
+    assert data["pagination"] == {"total": 2, "page": 1, "limit": 1, "total_pages": 2}
+    assert len(data["items"]) == 1
+    assert data["items"][0]["slug"] in {f"{slug}-one", f"{slug}-two"}
+    assert data["items"][0]["audio_url"].startswith("/static/audio/")
+
+    page2 = await client.get("/api/podcast?page=2&limit=1")
+    assert page2.status_code == 200
+    second_page = page2.json()
+    assert second_page["pagination"] == {"total": 2, "page": 2, "limit": 1, "total_pages": 2}
+    by_id = {item["id"]: item for item in [*data["items"], *second_page["items"]]}
+    assert by_id[first["id"]]["has_transcript"] is True
+    assert by_id[first["id"]]["audio_duration_seconds"] == 75
+    assert by_id[second["id"]]["has_transcript"] is False
+    assert by_id[second["id"]]["audio_duration_seconds"] == 40
+
+    etag = page1.headers["etag"]
+    cached = await client.get("/api/podcast?page=1&limit=1", headers={"If-None-Match": etag})
+    assert cached.status_code == 304
+
+
+async def test_podcast_api_empty_returns_zero_total_pages(client):
+    response = await client.get("/api/podcast")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["items"] == []
+    assert data["pagination"] == {"total": 0, "page": 1, "limit": 12, "total_pages": 0}
+
+
 async def test_podcast_feed_cache_invalidates_when_audio_is_attached(client, auth_headers):
     slug = f"podcast-cache-{uuid4().hex[:8]}"
     post = await _create_post(client, auth_headers, slug)

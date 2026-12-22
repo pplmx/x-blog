@@ -1185,6 +1185,28 @@ class PaginationMeta(BaseModel):
     total_pages: int
 
 
+class PodcastEpisode(BaseModel):
+    """One public audio episode in the podcast landing index."""
+
+    id: int
+    title: str
+    slug: str
+    language: ContentLanguage = Field(default_factory=default_content_language)
+    excerpt: str | None = None
+    publish_at: datetime | None = None
+    created_at: datetime | None = None
+    audio_url: str
+    audio_duration_seconds: int | None = None
+    cover_image: str | None = None
+    has_transcript: bool = False
+    category: Category | None = None
+
+
+class PodcastListResponse(BaseModel):
+    items: list[PodcastEpisode]
+    pagination: PaginationMeta
+
+
 class FollowsFeedItem(PostList):
     """A follows-feed post with a since-last-visit marker."""
 

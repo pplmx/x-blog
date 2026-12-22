@@ -428,6 +428,7 @@ async def test_sitemap_includes_static_pages(client):
     # Community feeds are public, canonical, and not noindex.
     assert "http://localhost:3000/discussion</loc>" in content
     assert "http://localhost:3000/comments</loc>" in content
+    assert "http://localhost:3000/podcast</loc>" in content
 
 
 async def test_sitemap_includes_image_namespace(client):

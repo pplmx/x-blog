@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { formatAudioDuration } from "~~/utils/duration";
 
 const props = defineProps<{
 	audioUrl: string;
@@ -9,16 +10,7 @@ const props = defineProps<{
 
 const { t } = useLang();
 
-const durationLabel = computed(() => {
-	const total = props.durationSeconds;
-	if (!total || total <= 0) return "";
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const seconds = Math.floor(total % 60);
-	return hours > 0
-		? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-		: `${minutes}:${String(seconds).padStart(2, "0")}`;
-});
+const durationLabel = computed(() => formatAudioDuration(props.durationSeconds));
 </script>
 
 <template>

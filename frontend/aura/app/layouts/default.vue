@@ -430,6 +430,13 @@ onMounted(initTheme);
 						{{ t("common.footer.discussion") }}
 					</NuxtLink>
 					<NuxtLink
+						to="/podcast"
+						class="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+					>
+						<Icon icon="lucide:headphones" class="w-3.5 h-3.5" />
+						{{ t("common.footer.podcast") }}
+					</NuxtLink>
+					<NuxtLink
 						to="/newsletter/archive"
 						class="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
 					>

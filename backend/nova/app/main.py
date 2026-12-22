@@ -43,6 +43,7 @@ from app.routers import (
     highlights,
     newsletter,
     pages,
+    podcast,
     posts,
     preview,
     publication_manifest,
@@ -351,6 +352,7 @@ app.include_router(readers.router)
 app.include_router(reading_lists.router)
 app.include_router(highlights.router)
 app.include_router(export_router)
+app.include_router(podcast.router)
 app.include_router(rss_router, prefix="/rss")
 app.include_router(seo_router)
 

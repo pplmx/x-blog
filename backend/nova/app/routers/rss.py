@@ -947,7 +947,7 @@ async def get_podcast_rss_feed(
     key = ("rss-podcast",)
 
     async def build() -> str:
-        posts = await rss_service.get_podcast_posts(db)
+        posts, _ = await rss_service.get_podcast_posts(db)
         site_url, site_title, site_description = _feed_site_meta()
         self_url = f"{site_url}/rss/podcast.xml"
         return generate_podcast_rss_feed(
@@ -1446,6 +1446,12 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <loc>{site_url}/comments</loc>
     <changefreq>daily</changefreq>
     <priority>0.3</priority>
+</url>""")
+
+    urls.append(f"""<url>
+    <loc>{site_url}/podcast</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.4</priority>
 </url>""")
 
     # Published translation groups: every published member gets the same

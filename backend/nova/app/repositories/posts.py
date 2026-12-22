@@ -97,22 +97,33 @@ async def get_posts(
     return posts, total
 
 
-async def get_podcast_posts(db: AsyncSession, limit: int = 50) -> list[models.Post]:
-    """Published posts with attached audio, newest first, for Podcast RSS."""
+async def get_podcast_posts(
+    db: AsyncSession,
+    skip: int = 0,
+    limit: int = 50,
+) -> tuple[list[models.Post], int]:
+    """Paginated published posts with attached audio, newest first."""
     now = utc_now_naive()
-    query = (
-        select(models.Post)
-        .where(
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
-            models.Post.audio_url.is_not(None),
-            models.Post.audio_url != "",
-        )
-        .options(*POST_EAGER_WITH_AUTHOR)
-        .order_by(_effective_publish_col().desc(), models.Post.id.desc())
-        .limit(limit)
+    query = select(models.Post).where(
+        models.Post.published.is_(True),
+        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        models.Post.audio_url.is_not(None),
+        models.Post.audio_url != "",
     )
-    return list((await db.execute(query)).unique().scalars())
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    posts = list(
+        (
+            await db.execute(
+                query.options(*POST_EAGER_WITH_AUTHOR)
+                .order_by(_effective_publish_col().desc(), models.Post.id.desc())
+                .offset(skip)
+                .limit(limit)
+            )
+        )
+        .unique()
+        .scalars()
+    )
+    return posts, total
 
 
 async def get_archive(db: AsyncSession, language: str | None = None) -> list[tuple[int, int, int]]:
