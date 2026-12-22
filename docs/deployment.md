@@ -89,6 +89,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 - **Valkey**：compose 默认启动 `valkey` 服务，提供跨 worker 限流桶、L2 缓存与缓存失效广播。设置 `VALKEY_URL` 启用；不可用时回退到进程内状态（多 worker 下各自持有副本）。`VALKEY_RECONNECT_SECONDS` 控制重连间隔。
 - **Web Push**：生成 VAPID 密钥对（P-256 ES256）填入 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`。未配置时 `/api/push/*` 返回 503，前端隐藏订阅按钮。生成命令见 `backend/nova/.env.example` 相关说明。
 - **Webmention（可选，默认关闭）**：接收设 `WEBMENTION_ENABLED=true` 并配对前端 `NUXT_PUBLIC_WEBMENTION_ENABLED=true`；出站发送另设 `WEBMENTION_OUTBOX_ENABLED=true` 与 `NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true`；边界见 [webmentions.md](./webmentions.md)。
+- **文章更新摘要（可选，默认关闭）**：后端 `POST_UPDATES_ENABLED=true` 暴露 `GET /api/posts/{slug}/updates`，前端配对 `NUXT_PUBLIC_POST_UPDATES_ENABLED=true` 在文章页展示公开版本间的非敏感变化摘要（字段名与正文行数差，不返回历史正文）；见 [experiments.md](./experiments.md)。
 - **AI 翻译草稿（可选，默认关闭）**：使用远程模型 API（不自托管模型），设置
   `AI_TRANSLATION_ENABLED=true`、`AI_TRANSLATION_API_URL=https://.../v1`（或完整端点）、
   `AI_TRANSLATION_API_FORMAT=chat-completions|responses|anthropic-messages`（默认

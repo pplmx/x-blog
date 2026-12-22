@@ -1286,6 +1286,36 @@ class PostRevisionDiff(BaseModel):
     lines: list[PostRevisionDiffLine]
 
 
+PostUpdateField = Literal[
+    "title",
+    "content",
+    "excerpt",
+    "cover_image",
+    "category",
+    "series",
+    "slug",
+    "language",
+    "pinned",
+]
+
+
+class PostUpdateEntry(BaseModel):
+    """One publicly visible post update, reduced to non-sensitive signals."""
+
+    updated_at: datetime
+    changed_fields: list[PostUpdateField]
+    content_added_lines: int = 0
+    content_removed_lines: int = 0
+
+
+class PostUpdateHistory(BaseModel):
+    """Bounded public update history for a published post (newest first)."""
+
+    slug: str
+    updated_at: datetime | None = None
+    entries: list[PostUpdateEntry]
+
+
 class ArchiveEntry(BaseModel):
     """A single (year, month) bucket with its post count, for the archive index."""
 

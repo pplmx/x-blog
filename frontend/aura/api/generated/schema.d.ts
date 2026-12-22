@@ -3290,6 +3290,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{slug}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Post Updates
+         * @description Public, non-sensitive update summary for a published post (default off).
+         */
+        get: operations["get_post_updates_api_posts__slug__updates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preview/pages/{token}": {
         parameters: {
             query?: never;
@@ -9998,6 +10018,41 @@ export interface components {
             tag_ids?: number[] | null;
             /** Title */
             title?: string | null;
+        };
+        /**
+         * PostUpdateEntry
+         * @description One publicly visible post update, reduced to non-sensitive signals.
+         */
+        PostUpdateEntry: {
+            /** Changed Fields */
+            changed_fields: ("title" | "content" | "excerpt" | "cover_image" | "category" | "series" | "slug" | "language" | "pinned")[];
+            /**
+             * Content Added Lines
+             * @default 0
+             */
+            content_added_lines: number;
+            /**
+             * Content Removed Lines
+             * @default 0
+             */
+            content_removed_lines: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PostUpdateHistory
+         * @description Bounded public update history for a published post (newest first).
+         */
+        PostUpdateHistory: {
+            /** Entries */
+            entries: components["schemas"]["PostUpdateEntry"][];
+            /** Slug */
+            slug: string;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** PostViewDay */
         PostViewDay: {
@@ -18133,6 +18188,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_post_updates_api_posts__slug__updates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostUpdateHistory"];
                 };
             };
             /** @description Validation Error */

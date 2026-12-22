@@ -25,6 +25,22 @@
 		"languageZh": "中文",
 		"languageEn": "English",
 		"updated": "Updated {date}",
+		"updates": {
+			"title": "Update history",
+			"hint": "Summarizes changes between public versions only.",
+			"contentDelta": "+{added} −{removed} lines",
+			"fields": {
+				"title": "Title",
+				"content": "Body",
+				"excerpt": "Excerpt",
+				"cover_image": "Cover image",
+				"category": "Category",
+				"series": "Series",
+				"slug": "Link",
+				"language": "Language",
+				"pinned": "Pinned"
+			}
+		},
 		"readingProgress": "Reading progress",
 		"likes": "Like",
 		"likesCount": "{count} likes",

@@ -25,6 +25,22 @@
 		"languageZh": "中文",
 		"languageEn": "English",
 		"updated": "更新于 {date}",
+		"updates": {
+			"title": "更新记录",
+			"hint": "仅列出公开版本之间的变化摘要。",
+			"contentDelta": "+{added} −{removed} 行",
+			"fields": {
+				"title": "标题",
+				"content": "正文",
+				"excerpt": "摘要",
+				"cover_image": "封面",
+				"category": "分类",
+				"series": "系列",
+				"slug": "链接",
+				"language": "语言",
+				"pinned": "置顶"
+			}
+		},
 		"readingProgress": "阅读进度",
 		"likes": "喜欢",
 		"likesCount": "{count} 个赞",

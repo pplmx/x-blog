@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     ai_review_enabled: bool = False
     # Optional global UTC-day cap shared across all AI endpoints; 0 disables.
     ai_daily_request_limit: int = 0
+    # Default-off public post update summaries (GET /api/posts/{slug}/updates).
+    # Disabled leaves every existing public response unchanged.
+    post_updates_enabled: bool = False
     # Default-off experiment: walletless Ed25519-signed publication manifests.
     publication_manifest_enabled: bool = False
     # Base64url (no padding) raw 32-byte Ed25519 private key. Server-side only.

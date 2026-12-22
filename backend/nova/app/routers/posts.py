@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, models, schemas
 from app.auth import User, get_current_admin
 from app.core.conditional import conditional_json
-from app.core.config import ContentLanguage
+from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra import shared_cache
@@ -19,6 +19,7 @@ from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT
 from app.media.image_metadata import image_metadata_for_content
 from app.middleware.logging import get_logger
 from app.schemas import EMAIL_PATTERN, IdInt, NonNulStr, PageInt
+from app.services import post_updates as post_updates_service
 from app.services import posts as posts_service
 from app.services import translations as translations_service
 
@@ -94,6 +95,29 @@ async def list_posts(
     serialized = response.model_dump(mode="json")
     await shared_cache.set_value("posts", cache_key, serialized, expected_version=cache_version)
     return conditional_json(serialized, request)
+
+
+@router.get("/{slug}/updates", response_model=schemas.PostUpdateHistory)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def get_post_updates(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
+    slug: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Public, non-sensitive update summary for a published post (default off)."""
+    if not settings.post_updates_enabled:
+        raise HTTPException(status_code=404, detail="Post updates are disabled")
+    post, redirect_target = await posts_service.resolve_public_post_slug(db, slug)
+    if post is None:
+        if redirect_target:
+            raise HTTPException(
+                status_code=404,
+                detail="Post not found",
+                headers={"X-Redirect-To": f"/posts/{redirect_target}"},
+            )
+        raise HTTPException(status_code=404, detail="Post not found")
+    entries = await post_updates_service.list_public_updates(db, post)
+    return schemas.PostUpdateHistory(slug=post.slug, updated_at=post.updated_at, entries=entries)
 
 
 @router.get("/{slug}", response_model=schemas.PostDetail)

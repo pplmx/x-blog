@@ -125,6 +125,8 @@ async function mountPostPage({
 	webmentions = [],
 	publicationManifestEnabled = false,
 	publicationManifest = null,
+	postUpdatesEnabled = false,
+	postUpdates = null,
 	$fetchImpl,
 	attachToDoc = false,
 	useHeadImpl = vi.fn(),
@@ -144,6 +146,8 @@ async function mountPostPage({
 	webmentions?: Array<Record<string, unknown>>;
 	publicationManifestEnabled?: boolean;
 	publicationManifest?: Record<string, unknown> | null;
+	postUpdatesEnabled?: boolean;
+	postUpdates?: Record<string, unknown> | null;
 	/** Override the global $fetch mock (e.g. to serve a saved resume position). */
 	$fetchImpl?: (url: string, opts?: Record<string, unknown>) => Promise<unknown>;
 	/** Attach to document.body so document.getElementById resolves rendered nodes
@@ -157,6 +161,7 @@ async function mountPostPage({
 			apiUrl: "http://localhost:18888",
 			webmentionEnabled: webmentionEnabled ? "1" : "",
 			publicationManifestEnabled: publicationManifestEnabled ? "1" : "",
+			postUpdatesEnabled: postUpdatesEnabled ? "1" : "",
 		},
 	}));
 
@@ -219,6 +224,14 @@ async function mountPostPage({
 					data: ref(publicationManifest),
 					pending: ref(false),
 					error: ref(publicationManifest ? null : { statusCode: 404 }),
+					refresh: vi.fn(),
+				};
+			}
+			if (typeof url === "string" && url.includes("/updates")) {
+				return {
+					data: ref(postUpdates),
+					pending: ref(false),
+					error: ref(postUpdates ? null : { statusCode: 404 }),
 					refresh: vi.fn(),
 				};
 			}
@@ -2604,6 +2617,67 @@ describe("Post Detail Page", () => {
 				publicationManifest: null,
 			});
 			expect(unsigned.find('[data-testid="post-publication-manifest"]').exists()).toBe(false);
+		});
+	});
+
+	describe("Post update history", () => {
+		const updateHistory = {
+			slug: "test-article-post",
+			updated_at: "2026-12-20T08:00:00Z",
+			entries: [
+				{
+					updated_at: "2026-12-20T08:00:00Z",
+					changed_fields: ["title", "content"],
+					content_added_lines: 3,
+					content_removed_lines: 1,
+				},
+				{
+					updated_at: "2026-12-19T09:00:00Z",
+					changed_fields: ["excerpt"],
+					content_added_lines: 0,
+					content_removed_lines: 0,
+				},
+			],
+		};
+
+		it("renders non-sensitive update summaries when enabled", async () => {
+			const wrapper = await mountPostPage({
+				postUpdatesEnabled: true,
+				postUpdates: updateHistory,
+			});
+			const section = wrapper.find('[data-testid="post-update-history"]');
+			expect(section.exists()).toBe(true);
+			expect(section.text()).toContain("更新记录");
+			expect(section.text()).toContain("仅列出公开版本之间的变化摘要");
+			expect(section.text()).toContain("2026年12月20日");
+			expect(section.text()).toContain("标题");
+			expect(section.text()).toContain("正文");
+			expect(section.text()).toContain("+3 −1 行");
+			expect(section.text()).toContain("摘要");
+			expect(section.text()).toContain("2026年12月19日");
+		});
+
+		it("hides the section when disabled, empty, failed, or for another post", async () => {
+			const disabled = await mountPostPage({
+				postUpdatesEnabled: false,
+				postUpdates: updateHistory,
+			});
+			expect(disabled.find('[data-testid="post-update-history"]').exists()).toBe(false);
+
+			const empty = await mountPostPage({
+				postUpdatesEnabled: true,
+				postUpdates: { ...updateHistory, entries: [] },
+			});
+			expect(empty.find('[data-testid="post-update-history"]').exists()).toBe(false);
+
+			const failed = await mountPostPage({ postUpdatesEnabled: true, postUpdates: null });
+			expect(failed.find('[data-testid="post-update-history"]').exists()).toBe(false);
+
+			const stale = await mountPostPage({
+				postUpdatesEnabled: true,
+				postUpdates: { ...updateHistory, slug: "another-post" },
+			});
+			expect(stale.find('[data-testid="post-update-history"]').exists()).toBe(false);
 		});
 	});
 

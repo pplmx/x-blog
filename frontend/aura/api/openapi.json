@@ -8585,6 +8585,84 @@
         "title": "PostUpdate",
         "type": "object"
       },
+      "PostUpdateEntry": {
+        "description": "One publicly visible post update, reduced to non-sensitive signals.",
+        "properties": {
+          "changed_fields": {
+            "items": {
+              "enum": [
+                "title",
+                "content",
+                "excerpt",
+                "cover_image",
+                "category",
+                "series",
+                "slug",
+                "language",
+                "pinned"
+              ],
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "content_added_lines": {
+            "default": 0,
+            "title": "Content Added Lines",
+            "type": "integer"
+          },
+          "content_removed_lines": {
+            "default": 0,
+            "title": "Content Removed Lines",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updated_at",
+          "changed_fields"
+        ],
+        "title": "PostUpdateEntry",
+        "type": "object"
+      },
+      "PostUpdateHistory": {
+        "description": "Bounded public update history for a published post (newest first).",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PostUpdateEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "slug",
+          "entries"
+        ],
+        "title": "PostUpdateHistory",
+        "type": "object"
+      },
       "PostViewDay": {
         "properties": {
           "day": {
@@ -23769,6 +23847,49 @@
         "summary": "Get Post Markdown",
         "tags": [
           "agent"
+        ]
+      }
+    },
+    "/api/posts/{slug}/updates": {
+      "get": {
+        "description": "Public, non-sensitive update summary for a published post (default off).",
+        "operationId": "get_post_updates_api_posts__slug__updates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostUpdateHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Post Updates",
+        "tags": [
+          "posts"
         ]
       }
     },

@@ -14,6 +14,7 @@ import {
 } from "~~/api/public/posts";
 import { usePostWebmentions } from "~~/api/public/webmentions";
 import { useLatestPostManifest } from "~~/api/public/manifests";
+import { usePostUpdates } from "~~/api/public/postUpdates";
 import { useSeriesBySlug } from "~~/api/public/series";
 import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
@@ -134,6 +135,26 @@ const publicationManifestState = publicationManifestEnabled
 	? await useLatestPostManifest(() => post.value?.slug ?? null)
 	: null;
 const publicationManifestPending = computed(() => publicationManifestState?.pending.value ?? false);
+
+// Public update summaries (default-off experiment): field names and content
+// line deltas only. The backend already excludes draft/pre-publication
+// revisions; hidden failed/empty states keep the article reading path intact.
+const postUpdatesEnabled = experimentEnabled(
+	(useRuntimeConfig().public as Record<string, unknown>).postUpdatesEnabled,
+);
+const postUpdatesState = postUpdatesEnabled
+	? await usePostUpdates(() => post.value?.slug ?? null)
+	: null;
+const postUpdateEntries = computed(() => {
+	const state = postUpdatesState;
+	if (!state || state.pending.value || state.error.value) return [];
+	const data = state.data.value;
+	if (!data || data.slug !== post.value?.slug) return [];
+	return data.entries.filter((entry) => entry.changed_fields.length > 0);
+});
+function postUpdateFieldLabel(field: string): string {
+	return t(`post.updates.fields.${field}`);
+}
 const publicationManifestView = computed(() => {
 	const state = publicationManifestState;
 	if (!state || publicationManifestPending.value || state.error.value) return null;
@@ -1232,6 +1253,59 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						</button>
 					</span>
 				</div>
+
+				<!-- Public update history (default-off experiment): summarizes what
+             changed between published versions without exposing old content. -->
+				<section
+					v-if="postUpdatesEnabled && postUpdateEntries.length"
+					data-testid="post-update-history"
+					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
+				>
+					<h2 class="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+						<Icon icon="lucide:history" class="w-5 h-5 text-amber-500" />
+						{{ t("post.updates.title") }}
+					</h2>
+					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+						{{ t("post.updates.hint") }}
+					</p>
+					<ol class="mt-4 space-y-3">
+						<li
+							v-for="entry in postUpdateEntries"
+							:key="`${entry.updated_at}-${entry.changed_fields.join(',')}`"
+							class="flex flex-wrap items-start gap-x-3 gap-y-1.5 text-sm"
+						>
+							<time
+								:datetime="entry.updated_at"
+								class="text-gray-500 dark:text-gray-400 tabular-nums shrink-0"
+							>
+								{{ formatPostDate(entry.updated_at, locale) }}
+							</time>
+							<ul class="flex flex-wrap items-center gap-1.5">
+								<li
+									v-for="field in entry.changed_fields"
+									:key="field"
+									class="inline-flex items-center rounded-full border border-gray-200 dark:border-gray-700 px-2 py-0.5 text-xs text-gray-600 dark:text-gray-300"
+								>
+									{{ postUpdateFieldLabel(field) }}
+									<span
+										v-if="
+											field === 'content' &&
+											(entry.content_added_lines || entry.content_removed_lines)
+										"
+										class="ml-1 font-mono text-[11px] text-gray-500 dark:text-gray-400"
+									>
+										{{
+											t("post.updates.contentDelta", {
+												added: entry.content_added_lines,
+												removed: entry.content_removed_lines,
+											})
+										}}
+									</span>
+								</li>
+							</ul>
+						</li>
+					</ol>
+				</section>
 
 				<!-- Comments: keyed by post id so SPA navigation (prev/next, related,
              TOC) between posts remounts the thread — useComments builds its path

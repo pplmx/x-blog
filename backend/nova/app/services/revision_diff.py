@@ -61,6 +61,21 @@ def _trim_line(text: str) -> tuple[str, bool]:
     return text[:MAX_DIFF_LINE_CHARS], True
 
 
+def diff_counts(old_content: str, new_content: str) -> tuple[int, int]:
+    """Return ``(added, removed)`` line counts without materializing lines."""
+    old_lines = _split_lines(old_content)
+    new_lines = _split_lines(new_content)
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    added = 0
+    removed = 0
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag in ("insert", "replace"):
+            added += j2 - j1
+        if tag in ("delete", "replace"):
+            removed += i2 - i1
+    return added, removed
+
+
 def diff_content(old_content: str, new_content: str) -> ContentDiff:
     """Compare ``old_content`` -> ``new_content`` as bounded structured lines.
 

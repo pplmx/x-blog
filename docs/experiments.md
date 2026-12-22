@@ -187,6 +187,27 @@ X-Blog 的前沿探索默认通过可回滚的功能开关推进；没有开关�
   不需要跨版本全局历史或离线核验，或同事务写入带来的并发 409 成本高于收益。**清理日期**：
   2027-03-31。详细契约见 [`publication-manifests.md`](publication-manifests.md)。
 
+## 实验记录：公开文章更新摘要（2026-12-22，默认关闭）
+
+- **假设（要改善的用户结果/指标）**：读者能在文章页看到“这篇文章最近改了什么”的非敏感摘要，
+  减少把修订版误当旧版分享；主要指标为文章页更新记录曝光、更新文章回访与摘要接口延迟，
+  基线为无更新记录时的文章页。**护栏指标（零回归/安全/SEO/PWA）**：开关关闭时
+  `GET /api/posts/{slug}/updates` 返回 404 且现有文章详情/feed/SEO 输出不变；只从
+  公开可见的版本快照生成字段名与正文行数差，不返回历史标题/正文/草稿编辑；
+  feed 的 Atom `<updated>`、JSON Feed `date_modified` 仍跟随 `updated_at`，
+  RSS `<pubDate>` 仍保持发布时间。
+- **开关**：后端 `POST_UPDATES_ENABLED=false`；前端 `NUXT_PUBLIC_POST_UPDATES_ENABLED`
+  默认关闭（空/off）。关闭即恢复原有文章页与公开 API。
+- **验证路径**：`backend/nova/tests/content/test_post_updates.py` 覆盖默认关闭、草稿/定时
+  前置编辑隔离、字段与正文行数差摘要、旧 slug 重定向、恢复后的差异摘要、5 条上限与
+  RSS/Atom/JSON feed 日期契约；前端 `tests/pages/posts/slug.spec.ts` 覆盖更新记录渲染与
+  关闭/空/失败/切换文章隐藏；OpenAPI 与生成类型随 `just api-check` 校验；`just test-backend`、
+  `just test-nuxt`、`just ci`。
+- **指标观察窗口**：2027-01-19 至 2027-03-19；记录接口缓存/查询耗时、更新记录展示率与
+  是否有误报噪音。**回滚步骤**：关闭前后端开关即恢复默认路径，不需要迁移回滚。
+  **放弃条件**：更新记录噪音高、泄露担忧无法通过摘要字段收敛，或文章修订使用率过低。
+  **清理日期**：2027-03-31（若保留则转为正式功能并移除实验命名）。
+
 ## 预览验证路径
 
 当前部署只有单机 Oracle ARM64，不额外引入预览集群。实验验收采用：

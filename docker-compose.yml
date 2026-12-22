@@ -73,6 +73,8 @@ services:
       AI_SUMMARY_ENABLED: ${AI_SUMMARY_ENABLED:-false}
       AI_REVIEW_ENABLED: ${AI_REVIEW_ENABLED:-false}
       AI_DAILY_REQUEST_LIMIT: ${AI_DAILY_REQUEST_LIMIT:-0}
+      # Default-off public post update summaries experiment.
+      POST_UPDATES_ENABLED: ${POST_UPDATES_ENABLED:-false}
       # Default-off walletless signed publication manifests experiment.
       PUBLICATION_MANIFEST_ENABLED: ${PUBLICATION_MANIFEST_ENABLED:-false}
       PUBLICATION_MANIFEST_PRIVATE_KEY: ${PUBLICATION_MANIFEST_PRIVATE_KEY:-}
@@ -226,6 +228,8 @@ services:
       NUXT_PUBLIC_AI_REVIEW_ENABLED: ${NUXT_PUBLIC_AI_REVIEW_ENABLED:-}
       # Pair with backend PUBLICATION_MANIFEST_ENABLED; shows the editor manifest panel.
       NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED: ${NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED:-}
+      # Pair with backend POST_UPDATES_ENABLED; shows the public post update history.
+      NUXT_PUBLIC_POST_UPDATES_ENABLED: ${NUXT_PUBLIC_POST_UPDATES_ENABLED:-}
       # Loopback publishing makes the host Caddy the only external client, so
       # trust its forwarded client IP by default. CIDR entries are supported.
       # If FRONTEND_BIND is widened, replace "*" with the proxy CIDR/IPs.

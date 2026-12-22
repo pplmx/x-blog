@@ -353,6 +353,36 @@ async def get_post_revisions(
     )
 
 
+async def get_public_post_revisions(
+    db: AsyncSession,
+    post_id: int,
+    limit: int = 6,
+) -> list[models.PostRevision]:
+    """Newest-first snapshots that were publicly visible when captured.
+
+    Draft revisions are excluded, and so are snapshots taken for a scheduled
+    post before its ``publish_at`` — otherwise pre-publication edits could leak
+    through the public update summary.
+    """
+    return list(
+        (
+            await db.execute(
+                select(models.PostRevision)
+                .where(
+                    models.PostRevision.post_id == post_id,
+                    models.PostRevision.published.is_(True),
+                    or_(
+                        models.PostRevision.publish_at.is_(None),
+                        models.PostRevision.publish_at <= models.PostRevision.created_at,
+                    ),
+                )
+                .order_by(models.PostRevision.id.desc())
+                .limit(limit)
+            )
+        ).scalars()
+    )
+
+
 async def get_post_revision(
     db: AsyncSession,
     post_id: int,

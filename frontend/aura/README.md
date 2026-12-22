@@ -60,6 +60,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > .env
 | `NUXT_PUBLIC_AI_SUMMARY_ENABLED`           | 空（关闭）               | 为真时文章摘要旁出现“AI 生成摘要”按钮；需与后端 `AI_SUMMARY_ENABLED` 配对                        |
 | `NUXT_PUBLIC_AI_REVIEW_ENABLED`            | 空（关闭）               | 为真时文章编辑器出现“AI 审阅”按钮；需与后端 `AI_REVIEW_ENABLED` 配对                             |
 | `NUXT_PUBLIC_PUBLICATION_MANIFEST_ENABLED` | 空（关闭）               | 为真时文章编辑器出现“签发版本 Manifest”面板；需与后端 `PUBLICATION_MANIFEST_ENABLED` 配对        |
+| `NUXT_PUBLIC_POST_UPDATES_ENABLED`         | 空（关闭）               | 为真时文章页显示公开版本更新记录摘要（字段与正文行数差）；需与后端 `POST_UPDATES_ENABLED` 配对   |
 
 ## Build
 
