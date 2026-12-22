@@ -9,13 +9,13 @@ Covers:
 - Unconfigured VAPID makes every push endpoint fail closed with 503.
 """
 
-import base64
 from unittest.mock import patch
 
 import pytest
 from sqlalchemy import func, select
 
 from app import models
+from app.core.encoding import b64url_decode, b64url_encode
 from app.infra import webpush
 
 # A syntactically-valid push endpoint (any https URL the push service style uses).
@@ -23,14 +23,10 @@ ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAA
 NEW_ENDPOINT = "https://fcm.googleapis.com/fcm/send/BBBBBBBBBBBBBBBBBBBBBBBB"
 
 
-def _b64url(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
 def _valid_keys(prefix: int = 4, auth_byte: int = 1) -> dict:
     """A 65-byte EC point (0x04 || x32 || y32) and 16-byte auth, base64url."""
     point = b"\x04" + bytes([prefix] * 32) + bytes([prefix + 1] * 32)
-    return {"p256dh": _b64url(point), "auth": _b64url(bytes([auth_byte]) * 16)}
+    return {"p256dh": b64url_encode(point), "auth": b64url_encode(bytes([auth_byte]) * 16)}
 
 
 def _subscribe_body(endpoint: str = ENDPOINT, prefix: int = 4) -> dict:
@@ -42,7 +38,7 @@ class TestVapidPublicKey:
         response = await client.get("/api/push/vapid-public-key")
         assert response.status_code == 200
         key = response.json()["public_key"]
-        raw = base64.urlsafe_b64decode(key + "=" * ((4 - len(key) % 4) % 4))
+        raw = b64url_decode(key)
         assert len(raw) == 65
         assert raw[0] == 4  # uncompressed EC point marker
 
@@ -194,9 +190,9 @@ class TestSubscribe:
     @pytest.mark.parametrize(
         "mutator",
         [
-            lambda k: {**k, "p256dh": _b64url(b"\x04" + b"\x00" * 32)},  # 33-byte point
+            lambda k: {**k, "p256dh": b64url_encode(b"\x04" + b"\x00" * 32)},  # 33-byte point
             lambda k: {**k, "p256dh": "not-base64!!"},  # invalid alphabet
-            lambda k: {**k, "auth": _b64url(b"\x00" * 8)},  # 8 bytes, not 16
+            lambda k: {**k, "auth": b64url_encode(b"\x00" * 8)},  # 8 bytes, not 16
         ],
     )
     async def test_rejects_invalid_keys(self, client, mutator):

@@ -8,8 +8,9 @@ and the dispatch integration (category followers are fanned out and deduped
 against the per-device new-post push).
 """
 
-import base64
 from unittest.mock import patch
+
+from app.core.encoding import b64url_encode
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
 
@@ -17,13 +18,9 @@ FOLLOWS = "/api/reader/me/category-follows"
 _n = 0
 
 
-def _b64url(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-
 def _subscribe_body(endpoint: str = ENDPOINT, prefix: int = 4, **extra) -> dict:
     point = b"\x04" + bytes([prefix] * 32) + bytes([prefix + 1] * 32)
-    keys = {"p256dh": _b64url(point), "auth": _b64url(bytes([prefix]) * 16)}
+    keys = {"p256dh": b64url_encode(point), "auth": b64url_encode(bytes([prefix]) * 16)}
     return {"endpoint": endpoint, "keys": keys, **extra}
 
 

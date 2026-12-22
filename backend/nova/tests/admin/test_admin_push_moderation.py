@@ -20,21 +20,17 @@ comment is created (pending). Key properties:
 - Dead (404/410) admin endpoints are retired on dispatch.
 """
 
-import base64
 from unittest.mock import patch
 
 from sqlalchemy import select
 
 from app import models
 from app.auth import ROLE_SUPERUSER, User, create_access_token, get_password_hash
+from app.core.encoding import b64url_encode
 from app.schemas import PostCreate
 
 SUPER_ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/admin-aaaaaaaaaa"
 EDITOR_ENDPOINT = "https://fcm.googleapis.com/fcm/send/admin-bbbbbbbbbbbb"
-
-
-def _b64url(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
 def _valid_p256dh() -> str:
@@ -43,11 +39,11 @@ def _valid_p256dh() -> str:
 
     k = ec.generate_private_key(ec.SECP256R1())
     p = k.public_key().public_numbers()
-    return _b64url(b"\x04" + p.x.to_bytes(32, "big") + p.y.to_bytes(32, "big"))
+    return b64url_encode(b"\x04" + p.x.to_bytes(32, "big") + p.y.to_bytes(32, "big"))
 
 
 def _valid_auth() -> str:
-    return _b64url(b"\x00" * 16)
+    return b64url_encode(b"\x00" * 16)
 
 
 def _body(endpoint: str, p256dh=None, auth_=None) -> dict:
@@ -153,7 +149,7 @@ class TestAdminSubscribeValidation:
     async def test_rejects_invalid_p256dh(self, client, auth_headers):
         response = await client.post(
             "/api/admin/push/subscribe",
-            json=_body(SUPER_ENDPOINT, p256dh=_b64url(b"\x00" * 8)),
+            json=_body(SUPER_ENDPOINT, p256dh=b64url_encode(b"\x00" * 8)),
             headers=auth_headers,
         )
         assert response.status_code == 422
@@ -161,7 +157,7 @@ class TestAdminSubscribeValidation:
     async def test_rejects_invalid_auth_len(self, client, auth_headers):
         response = await client.post(
             "/api/admin/push/subscribe",
-            json=_body(SUPER_ENDPOINT, auth_=_b64url(b"\x00" * 4)),
+            json=_body(SUPER_ENDPOINT, auth_=b64url_encode(b"\x00" * 4)),
             headers=auth_headers,
         )
         assert response.status_code == 422
