@@ -90,6 +90,15 @@
 			"thanks": "感谢反馈！",
 			"failed": "反馈提交失败，请重试。"
 		},
+		"listen": {
+			"start": "朗读",
+			"pause": "暂停",
+			"resume": "继续",
+			"stop": "停止朗读",
+			"reading": "正在朗读文章",
+			"paused": "朗读已暂停",
+			"failed": "朗读不可用，请检查浏览器的语音设置。"
+		},
 		"readingPrefs": {
 			"label": "阅读设置",
 			"leading": "行高",

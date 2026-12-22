@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
+import ArticleListen from "~~/components/ArticleListen.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
 import PostReferences from "~~/components/PostReferences.vue";
@@ -1117,6 +1118,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							{{ t("post.views", { count: post.views }) }}
 						</span>
 
+						<ArticleListen :key="post.id" :markdown="post.content" :language="post.language" />
 						<!-- Print / PDF view: SEO-consistent link to the
                  print-friendly route; the print button itself calls window.print(). -->
 						<NuxtLink

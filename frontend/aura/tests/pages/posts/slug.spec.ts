@@ -2563,6 +2563,58 @@ describe("Post Detail Page", () => {
 		});
 	});
 
+	describe("Article listen", () => {
+		it("reads the article Markdown through speech synthesis when available", async () => {
+			class MockUtterance {
+				text: string;
+				lang = "";
+				voice: SpeechSynthesisVoice | null = null;
+				onend: (() => void) | null = null;
+				onerror: ((event: { error: string }) => void) | null = null;
+				constructor(text: string) {
+					this.text = text;
+				}
+			}
+			const speak = vi.fn();
+			const previousSynth = Object.getOwnPropertyDescriptor(globalThis, "speechSynthesis");
+			const previousUtterance = Object.getOwnPropertyDescriptor(
+				globalThis,
+				"SpeechSynthesisUtterance",
+			);
+			vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+			vi.stubGlobal("speechSynthesis", {
+				speak,
+				cancel: vi.fn(),
+				pause: vi.fn(),
+				resume: vi.fn(),
+				getVoices: vi.fn(() => []),
+			});
+			try {
+				const wrapper = await mountPostPage({ post: { ...mockPost, language: "en" } });
+				await flushPromises();
+				const toggle = wrapper.find('[data-testid="listen-toggle"]');
+				expect(toggle.exists()).toBe(true);
+				await toggle.trigger("click");
+				expect(speak).toHaveBeenCalledTimes(1);
+				const utterance = speak.mock.calls[0]?.[0] as { text: string; lang: string };
+				expect(utterance.text).toContain("Introduction");
+				expect(utterance.text).toContain("This is the post content.");
+				expect(utterance.lang).toBe("en-US");
+			} finally {
+				if (previousSynth) {
+					Object.defineProperty(globalThis, "speechSynthesis", previousSynth);
+				} else {
+					delete (globalThis as unknown as Record<string, unknown>).speechSynthesis;
+				}
+				if (previousUtterance) {
+					Object.defineProperty(globalThis, "SpeechSynthesisUtterance", previousUtterance);
+				} else {
+					delete (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance;
+				}
+			}
+		});
+	});
+
 	describe("References and Markdown sharing", () => {
 		it("renders deduplicated external references and skips internal links", async () => {
 			const wrapper = await mountPostPage({
