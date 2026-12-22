@@ -11,6 +11,7 @@ from app.middleware.logging import get_logger
 from app.services.digest import send_weekly_digest as _send_weekly_digest
 from app.services.posts import maybe_notify_due_scheduled_posts
 from app.services.reading_recap import send_monthly_reading_recap as _send_monthly_reading_recap
+from app.services.websub import publish_websub as _publish_websub
 
 logger = get_logger(__name__)
 
@@ -38,4 +39,13 @@ async def send_monthly_reading_recap() -> dict[str, object]:
     async with AsyncSessionLocal() as db:
         summary = await _send_monthly_reading_recap(db)
     logger.info("monthly_reading_recap_ran", extra={"summary": summary})
+    return summary
+
+
+async def publish_websub_pending() -> dict[str, object]:
+    """Publish newly-visible posts to the default-off WebSub hub when configured."""
+    async with AsyncSessionLocal() as db:
+        summary = await _publish_websub(db)
+    if not summary.get("skipped"):
+        logger.info("websub_publish_ran", extra={"summary": summary})
     return summary

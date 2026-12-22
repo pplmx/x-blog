@@ -13,7 +13,12 @@ import procrastinate
 
 from app.core.config import settings
 from app.middleware.logging import get_logger
-from app.ops.periodic import notify_due_scheduled_posts, send_monthly_reading_recap, send_weekly_digest
+from app.ops.periodic import (
+    notify_due_scheduled_posts,
+    publish_websub_pending,
+    send_monthly_reading_recap,
+    send_weekly_digest,
+)
 
 logger = get_logger(__name__)
 
@@ -70,3 +75,14 @@ async def monthly_reading_recap(timestamp: int) -> dict[str, object]:
     """Monthly personal reading recap; advisory lock makes overlap safe."""
     del timestamp  # Procrastinate's periodic protocol injects the tick time.
     return await send_monthly_reading_recap()
+
+
+@app.periodic(
+    cron=os.getenv("WEBSUB_PUBLISH_CRON", "* * * * *"),
+    periodic_id="websub-publish",
+)
+@app.task(name="xblog.websub_publish")
+async def websub_publish(timestamp: int) -> dict[str, object]:
+    """Announce newly-visible posts to the configured WebSub hub."""
+    del timestamp  # Procrastinate's periodic protocol injects the tick time.
+    return await publish_websub_pending()

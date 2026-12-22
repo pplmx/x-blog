@@ -129,12 +129,14 @@ def _isolate_pg_advisory_lock_per_worker(worker_id: str):
     if TEST_DATABASE_URL and "postgresql" in TEST_DATABASE_URL:
         from app.services.digest import _DIGEST_LOCK_KEY, _DIGEST_LOCK_KEY_ENV
         from app.services.reading_recap import _RECAP_LOCK_KEY, _RECAP_LOCK_KEY_ENV
+        from app.services.websub import _WEBSUB_LOCK_KEY, _WEBSUB_LOCK_KEY_ENV
 
         # Worker-stable salt: 'gw0' -> distinguishable from 'gw1', 'master'
         # untouched. Deterministic across restart, unlike id()/random.
         salt = sum(ord(c) for c in worker_id)
         os.environ[_DIGEST_LOCK_KEY_ENV] = str(_DIGEST_LOCK_KEY + salt)
         os.environ[_RECAP_LOCK_KEY_ENV] = str(_RECAP_LOCK_KEY + salt)
+        os.environ[_WEBSUB_LOCK_KEY_ENV] = str(_WEBSUB_LOCK_KEY + salt)
     yield
 
 

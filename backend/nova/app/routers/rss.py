@@ -22,6 +22,7 @@ from app.schemas import IdInt, NonNulStr
 from app.services import reader as reader_service
 from app.services import rss as rss_service
 from app.services import search as search_service
+from app.services import websub as websub_service
 from app.services.content_html import render_content_html
 
 # RSS router with /rss prefix
@@ -849,7 +850,11 @@ async def get_rss_feed(
             language=lang,
         )
 
-    return await _serve_cached_feed(key, "application/rss+xml", request, build)
+    response = await _serve_cached_feed(key, "application/rss+xml", request, build)
+    link = websub_service.feed_link_header()
+    if link:
+        response.headers["Link"] = link
+    return response
 
 
 @rss_router.get("/feed.json")

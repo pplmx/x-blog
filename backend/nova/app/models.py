@@ -90,6 +90,10 @@ class Post(Base):
     # a non-NULL value means followers were already notified, so the sweep and
     # the write-time fan-out never double-fire.
     new_post_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Durable stamp for the default-off WebSub publisher: set after the hub
+    # accepts a publish notification covering this newly-visible post, so the
+    # periodic worker never announces the same post twice.
+    websub_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime,
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
