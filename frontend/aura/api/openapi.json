@@ -25283,6 +25283,28 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "filter episodes by content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filter episodes by content language",
+              "title": "Language"
+            }
           }
         ],
         "responses": {
@@ -35030,6 +35052,30 @@
       "get": {
         "description": "JSON Feed 1.1 variant of the podcast episode feed.",
         "operationId": "get_podcast_json_feed_rss_podcast_json_get",
+        "parameters": [
+          {
+            "description": "Filter episodes by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter episodes by content language",
+              "title": "Lang"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -35038,6 +35084,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Podcast Json Feed",
@@ -35050,6 +35106,30 @@
       "get": {
         "description": "Podcast RSS 2.0 feed for published posts with uploaded audio.",
         "operationId": "get_podcast_rss_feed_rss_podcast_xml_get",
+        "parameters": [
+          {
+            "description": "Filter episodes by content language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter episodes by content language",
+              "title": "Lang"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -35058,6 +35138,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Podcast Rss Feed",

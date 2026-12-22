@@ -19314,6 +19314,8 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                /** @description filter episodes by content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path?: never;
@@ -25256,7 +25258,10 @@ export interface operations {
     };
     get_podcast_json_feed_rss_podcast_json_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter episodes by content language */
+                lang?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25272,11 +25277,23 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_podcast_rss_feed_rss_podcast_xml_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter episodes by content language */
+                lang?: ("zh" | "en") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25290,6 +25307,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

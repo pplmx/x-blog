@@ -280,6 +280,52 @@ async def test_podcast_api_empty_returns_zero_total_pages(client):
     assert data["pagination"] == {"total": 0, "page": 1, "limit": 12, "total_pages": 0}
 
 
+async def test_podcast_language_filters_api_and_feeds(client, auth_headers):
+    slug = f"podcast-lang-{uuid4().hex[:8]}"
+    en = await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-en",
+        language="en",
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+    )
+    zh = await _create_post(
+        client,
+        auth_headers,
+        f"{slug}-zh",
+        language="zh",
+        audio_url=f"/static/audio/2026/12/{uuid4()}.mp3",
+    )
+
+    en_page = await client.get("/api/podcast?language=en")
+    assert en_page.status_code == 200, en_page.text
+    assert [item["id"] for item in en_page.json()["items"]] == [en["id"]]
+
+    zh_page = await client.get("/api/podcast?language=zh")
+    assert zh_page.status_code == 200, zh_page.text
+    assert [item["id"] for item in zh_page.json()["items"]] == [zh["id"]]
+
+    invalid = await client.get("/api/podcast?language=fr")
+    assert invalid.status_code == 422
+
+    rss_en = await client.get("/rss/podcast.xml?lang=en")
+    assert rss_en.status_code == 200, rss_en.text
+    root = ET.fromstring(rss_en.text)
+    assert [i.findtext("link") for i in root.findall(".//item")] == [f"http://localhost:3000/posts/{slug}-en"]
+    atom_link = root.find(f".//{{{ATOM}}}link")
+    assert atom_link is not None
+    assert atom_link.attrib["href"].endswith("/rss/podcast.xml?lang=en")
+
+    json_zh = await client.get("/rss/podcast.json?lang=zh")
+    assert json_zh.status_code == 200, json_zh.text
+    document = json.loads(json_zh.text)
+    assert [item["url"] for item in document["items"]] == [f"http://localhost:3000/posts/{slug}-zh"]
+    assert document["feed_url"].endswith("/rss/podcast.json?lang=zh")
+
+    invalid_feed = await client.get("/rss/podcast.xml?lang=fr")
+    assert invalid_feed.status_code == 422
+
+
 async def test_podcast_feed_cache_invalidates_when_audio_is_attached(client, auth_headers):
     slug = f"podcast-cache-{uuid4().hex[:8]}"
     post = await _create_post(client, auth_headers, slug)

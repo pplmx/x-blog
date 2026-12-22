@@ -10,41 +10,59 @@ import { computed } from "vue";
 import { usePodcastEpisodes } from "~~/api/public/podcast";
 import { formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 import { formatAudioDuration } from "~~/utils/duration";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 
 const { t, locale } = useLang();
+const { language } = useContentLanguageFilter();
 
-useHead({
+const feedXmlHref = computed(() =>
+	language.value ? `/rss/podcast.xml?lang=${language.value}` : "/rss/podcast.xml",
+);
+const feedJsonHref = computed(() =>
+	language.value ? `/rss/podcast.json?lang=${language.value}` : "/rss/podcast.json",
+);
+
+useHead(() => ({
 	link: [
 		{
 			rel: "alternate",
 			type: "application/rss+xml",
 			title: "Podcast RSS",
-			href: "/rss/podcast.xml",
+			href: feedXmlHref.value,
 		},
 		{
 			rel: "alternate",
 			type: "application/feed+json",
 			title: "Podcast JSON Feed",
-			href: "/rss/podcast.json",
+			href: feedJsonHref.value,
 		},
 	],
-});
+}));
 
 const page = useRoutePage();
-const { data: feed, pending, error, refresh } = await usePodcastEpisodes(page, 12);
+const { data: feed, pending, error, refresh } = await usePodcastEpisodes(page, 12, language);
+
+function podcastPath(pg: number): string {
+	const params = new URLSearchParams();
+	if (pg > 1) params.set("page", String(pg));
+	if (language.value) params.set("lang", language.value);
+	const query = params.toString();
+	return query ? `/podcast?${query}` : "/podcast";
+}
 
 useSeo(() => ({
 	title: t("podcast.seo.title"),
 	description: t("podcast.seo.description"),
-	path: page.value > 1 ? `/podcast?page=${page.value}` : "/podcast",
+	path: podcastPath(page.value),
 	locale: locale.value,
 	pagination: {
 		page: page.value || 1,
 		totalPages: feed.value?.pagination?.total_pages ?? 1,
-		pagePath: (pg) => (pg > 1 ? `/podcast?page=${pg}` : "/podcast"),
+		pagePath: (pg) => podcastPath(pg),
 	},
 }));
 
@@ -53,7 +71,12 @@ const episodes = computed(() => feed.value?.items ?? []);
 usePageClamp(
 	() => feed.value?.pagination,
 	page,
-	(last): Record<string, string> => (last >= 1 ? { page: String(last) } : {}),
+	(last): Record<string, string> => {
+		const query: Record<string, string> = {};
+		if (last >= 1) query.page = String(last);
+		if (language.value) query.lang = language.value;
+		return query;
+	},
 	{ clampEmpty: true },
 );
 
@@ -62,7 +85,10 @@ function retry() {
 }
 
 function goToPage(pg: number | string) {
-	void navigateTo({ query: pg === 1 ? {} : { page: String(pg) } });
+	const query: Record<string, string> = {};
+	if (pg !== 1) query.page = String(pg);
+	if (language.value) query.lang = language.value;
+	void navigateTo({ query });
 	scrollToPageTop();
 }
 
@@ -78,37 +104,40 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 
 <template>
 	<div class="max-w-4xl mx-auto px-4 py-8 sm:py-12">
-		<div class="mb-8">
-			<h1
-				class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
-			>
-				{{ t("podcast.header") }}
-			</h1>
-			<p class="text-gray-500 dark:text-gray-400 mt-2">
-				{{ t("podcast.subtitle") }}
-			</p>
-			<div class="mt-3 flex flex-wrap items-center gap-4">
-				<a
-					data-testid="podcast-subscribe"
-					href="/rss/podcast.xml"
-					type="application/rss+xml"
-					class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-					:title="t('podcast.subscribe')"
+		<div class="flex flex-wrap items-start justify-between gap-4 mb-8">
+			<div>
+				<h1
+					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent"
 				>
-					<Icon icon="lucide:rss" class="w-4 h-4" />
-					{{ t("podcast.subscribe") }}
-				</a>
-				<a
-					data-testid="podcast-subscribe-json"
-					href="/rss/podcast.json"
-					type="application/feed+json"
-					class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-					:title="t('podcast.subscribeJson')"
-				>
-					<Icon icon="lucide:braces" class="w-4 h-4" />
-					{{ t("podcast.subscribeJson") }}
-				</a>
+					{{ t("podcast.header") }}
+				</h1>
+				<p class="text-gray-500 dark:text-gray-400 mt-2">
+					{{ t("podcast.subtitle") }}
+				</p>
+				<div class="mt-3 flex flex-wrap items-center gap-4">
+					<a
+						data-testid="podcast-subscribe"
+						:href="feedXmlHref"
+						type="application/rss+xml"
+						class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						:title="t('podcast.subscribe')"
+					>
+						<Icon icon="lucide:rss" class="w-4 h-4" />
+						{{ t("podcast.subscribe") }}
+					</a>
+					<a
+						data-testid="podcast-subscribe-json"
+						:href="feedJsonHref"
+						type="application/feed+json"
+						class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						:title="t('podcast.subscribeJson')"
+					>
+						<Icon icon="lucide:braces" class="w-4 h-4" />
+						{{ t("podcast.subscribeJson") }}
+					</a>
+				</div>
 			</div>
+			<LanguageFilter />
 		</div>
 
 		<div v-if="pending" class="space-y-4" role="status" aria-busy="true">
@@ -139,7 +168,9 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 			class="flex flex-col items-center justify-center py-16 rounded-2xl border border-gray-100 dark:border-gray-800"
 		>
 			<Icon icon="lucide:headphones" class="w-10 h-10 text-gray-300 dark:text-gray-600 mb-4" />
-			<p class="text-gray-700 dark:text-gray-300 font-medium">{{ t("podcast.empty") }}</p>
+			<p class="text-gray-700 dark:text-gray-300 font-medium">
+				{{ language ? t(`languageFilter.empty.${language}`) : t("podcast.empty") }}
+			</p>
 			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ t("podcast.emptyHint") }}</p>
 		</div>
 

@@ -101,6 +101,7 @@ async def get_podcast_posts(
     db: AsyncSession,
     skip: int = 0,
     limit: int = 50,
+    language: str | None = None,
 ) -> tuple[list[models.Post], int]:
     """Paginated published posts with attached audio, newest first."""
     now = utc_now_naive()
@@ -110,6 +111,8 @@ async def get_podcast_posts(
         models.Post.audio_url.is_not(None),
         models.Post.audio_url != "",
     )
+    if language:
+        query = query.where(models.Post.language == language)
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
     posts = list(
         (

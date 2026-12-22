@@ -173,4 +173,21 @@ describe("Podcast page", () => {
 			.find((u) => String(u).includes("/api/podcast"));
 		expect(String(url)).toContain("page=1");
 	});
+
+	it("reads the language filter from the URL and scopes requests and feed links", async () => {
+		const wrapper = await mountPodcastPage({ routeQuery: { lang: "en" } });
+		const useFetch = (globalThis as unknown as { useFetch: ReturnType<typeof vi.fn> }).useFetch;
+		const url = useFetch.mock.calls
+			.map(([arg]) => (typeof arg === "function" ? (arg as () => string)() : String(arg)))
+			.find((u) => String(u).includes("/api/podcast"));
+		expect(String(url)).toContain("language=en");
+		expect(wrapper.find('[data-testid="podcast-subscribe"]').attributes("href")).toBe(
+			"/rss/podcast.xml?lang=en",
+		);
+		expect(wrapper.find('[data-testid="podcast-subscribe-json"]').attributes("href")).toBe(
+			"/rss/podcast.json?lang=en",
+		);
+		const enButton = wrapper.findAll("button").find((b) => b.text().trim() === "English");
+		expect(enButton?.attributes("aria-pressed")).toBe("true");
+	});
 });

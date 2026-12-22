@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.core.conditional import conditional_json
+from app.core.config import ContentLanguage
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra import shared_cache
@@ -26,10 +27,11 @@ async def list_podcast_episodes(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=50)] = 12,
+    language: Annotated[ContentLanguage | None, Query(description="filter episodes by content language")] = None,
 ):
     """Paginated published posts with audio for the public /podcast page."""
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    cache_key = ("podcast", page, limit)
+    cache_key = ("podcast", page, limit, language)
     cached = await shared_cache.get("posts", cache_key)
     if cached is not None:
         return conditional_json(cached, request)
@@ -38,6 +40,7 @@ async def list_podcast_episodes(
         db,
         skip=(page - 1) * limit,
         limit=limit,
+        language=language,
     )
     items = [
         schemas.PodcastEpisode(

@@ -969,22 +969,23 @@ async def get_search_json_feed(
 async def get_podcast_rss_feed(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    lang: Annotated[ContentLanguage | None, Query(description="Filter episodes by content language")] = None,
 ) -> Response:
     """Podcast RSS 2.0 feed for published posts with uploaded audio."""
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("rss-podcast",)
+    key = ("rss-podcast", lang)
 
     async def build() -> str:
-        posts, _ = await rss_service.get_podcast_posts(db)
+        posts, _ = await rss_service.get_podcast_posts(db, language=lang)
         site_url, site_title, site_description = _feed_site_meta()
-        self_url = f"{site_url}/rss/podcast.xml"
+        self_url = _language_query(f"{site_url}/rss/podcast.xml", lang)
         return generate_podcast_rss_feed(
             posts,
             site_url,
             f"{site_title} Podcast",
             f"{site_description} · podcast episodes with audio",
             self_url,
-            language=settings.site_language,
+            language=lang or settings.site_language,
         )
 
     return await _serve_cached_feed(key, "application/rss+xml", request, build)
@@ -994,15 +995,16 @@ async def get_podcast_rss_feed(
 async def get_podcast_json_feed(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    lang: Annotated[ContentLanguage | None, Query(description="Filter episodes by content language")] = None,
 ) -> Response:
     """JSON Feed 1.1 variant of the podcast episode feed."""
     await rss_service.maybe_notify_due_scheduled_posts(db)
-    key = ("json-podcast",)
+    key = ("json-podcast", lang)
 
     async def build() -> str:
-        posts, _ = await rss_service.get_podcast_posts(db)
+        posts, _ = await rss_service.get_podcast_posts(db, language=lang)
         site_url, site_title, site_description = _feed_site_meta()
-        self_url = f"{site_url}/rss/podcast.json"
+        self_url = _language_query(f"{site_url}/rss/podcast.json", lang)
         return generate_json_feed(
             posts,
             site_url,
@@ -1010,7 +1012,7 @@ async def get_podcast_json_feed(
             f"{site_description} · podcast episodes with audio",
             full_content=False,
             self_url=self_url,
-            language=settings.site_language,
+            language=lang or settings.site_language,
         )
 
     return await _serve_cached_feed(key, "application/feed+json", request, build)
