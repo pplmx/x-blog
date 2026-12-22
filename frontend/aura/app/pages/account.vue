@@ -61,6 +61,7 @@ import {
 	type SubscribedThreadItem,
 	unsubscribeFromPostThread,
 } from "~~/api/reader/subscriptions";
+import { useAccountFollowSection } from "~~/composables/useAccountFollowSection";
 import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { registerReaderPasskey } from "~~/composables/useReaderPasskeys";
@@ -810,240 +811,90 @@ async function unfollowThread(thread: SubscribedThreadItem) {
 }
 
 /* Followed series for new-part push -------------------- */
-const seriesFollows = ref<FollowedSeriesItem[]>([]);
-const seriesFollowsLoaded = ref(false);
-const seriesFollowsLoadFailed = ref(false);
-// Per-row in-flight markers (deep-dive): single slots clobbered
-// across rows — convert to Sets like the devices/threads sections above.
-const seriesUnfollowIds = ref(new Set<number>());
-const seriesNotifyId = ref<number | null>(null);
-const seriesFollowsError = ref(false);
-
-async function loadSeriesFollows() {
-	if (!isAuthenticated.value) return;
-	seriesFollowsLoadFailed.value = false;
-	try {
-		seriesFollows.value = (await getReaderSeriesFollows()).items ?? [];
-	} catch (err) {
-		seriesFollows.value = [];
-		handleLoadFailure(err, () => {
-			seriesFollowsLoadFailed.value = true;
-		});
-	}
-	seriesFollowsLoaded.value = true;
-}
-
-async function unfollowFollowedSeries(item: FollowedSeriesItem) {
-	if (seriesUnfollowIds.value.has(item.id)) return; // single-flight per row
-	if (!confirm(t("account.series.unfollowConfirm"))) return;
-	seriesUnfollowIds.value.add(item.id);
-	seriesFollowsError.value = false;
-	try {
-		await unfollowReaderSeries(item.id);
-		await loadSeriesFollows();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			seriesFollowsError.value = true;
-		});
-	} finally {
-		seriesUnfollowIds.value.delete(item.id);
-	}
-}
-
-/** Toggle new-part push on/off for a followed series. */
-async function toggleSeriesNotify(item: FollowedSeriesItem) {
-	if (seriesNotifyId.value != null) return;
-	seriesNotifyId.value = item.id;
-	seriesFollowsError.value = false;
-	const next = !item.notify;
-	try {
-		const res = await setSeriesFollowNotify(item.id, next);
-		item.notify = res?.notify ?? next;
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			seriesFollowsError.value = true;
-		});
-	} finally {
-		seriesNotifyId.value = null;
-	}
-}
+const {
+	items: seriesFollows,
+	loaded: seriesFollowsLoaded,
+	loadFailed: seriesFollowsLoadFailed,
+	actionError: seriesFollowsError,
+	removeIds: seriesUnfollowIds,
+	notifyId: seriesNotifyId,
+	load: loadSeriesFollows,
+	remove: unfollowFollowedSeries,
+	toggleNotify: toggleSeriesNotify,
+} = useAccountFollowSection<FollowedSeriesItem>({
+	isAuthenticated,
+	load: getReaderSeriesFollows,
+	itemKey: (item) => item.id,
+	handleFailure: handleLoadFailure,
+	remove: unfollowReaderSeries,
+	confirmRemove: () => t("account.series.unfollowConfirm"),
+	setNotify: setSeriesFollowNotify,
+});
 
 /* Followed categories for new-post push --------------- */
-const categoryFollows = ref<FollowedCategoryItem[]>([]);
-const categoryFollowsLoaded = ref(false);
-const categoryFollowsLoadFailed = ref(false);
-// Per-row in-flight marker (deep-dive); see seriesUnfollowIds.
-const categoryUnfollowIds = ref(new Set<number>());
-const categoryNotifyId = ref<number | null>(null);
-const categoryFollowsError = ref(false);
-
-async function loadCategoryFollows() {
-	if (!isAuthenticated.value) return;
-	categoryFollowsLoadFailed.value = false;
-	try {
-		categoryFollows.value = (await getReaderCategoryFollows()).items ?? [];
-	} catch (err) {
-		categoryFollows.value = [];
-		handleLoadFailure(err, () => {
-			categoryFollowsLoadFailed.value = true;
-		});
-	}
-	categoryFollowsLoaded.value = true;
-}
-
-async function unfollowFollowedCategory(item: FollowedCategoryItem) {
-	if (categoryUnfollowIds.value.has(item.id)) return; // single-flight per row
-	if (!confirm(t("account.categories.unfollowConfirm"))) return;
-	categoryUnfollowIds.value.add(item.id);
-	categoryFollowsError.value = false;
-	try {
-		await unfollowReaderCategory(item.id);
-		await loadCategoryFollows();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			categoryFollowsError.value = true;
-		});
-	} finally {
-		categoryUnfollowIds.value.delete(item.id);
-	}
-}
-
-async function toggleCategoryNotify(item: FollowedCategoryItem) {
-	if (categoryNotifyId.value != null) return;
-	categoryNotifyId.value = item.id;
-	categoryFollowsError.value = false;
-	const next = !item.notify;
-	try {
-		const res = await setCategoryFollowNotify(item.id, next);
-		item.notify = res?.notify ?? next;
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			categoryFollowsError.value = true;
-		});
-	} finally {
-		categoryNotifyId.value = null;
-	}
-}
+const {
+	items: categoryFollows,
+	loaded: categoryFollowsLoaded,
+	loadFailed: categoryFollowsLoadFailed,
+	actionError: categoryFollowsError,
+	removeIds: categoryUnfollowIds,
+	notifyId: categoryNotifyId,
+	load: loadCategoryFollows,
+	remove: unfollowFollowedCategory,
+	toggleNotify: toggleCategoryNotify,
+} = useAccountFollowSection<FollowedCategoryItem>({
+	isAuthenticated,
+	load: getReaderCategoryFollows,
+	itemKey: (item) => item.id,
+	handleFailure: handleLoadFailure,
+	remove: unfollowReaderCategory,
+	confirmRemove: () => t("account.categories.unfollowConfirm"),
+	setNotify: setCategoryFollowNotify,
+});
 
 /* Followed tags for new-post push ---------------------- */
-const tagFollows = ref<FollowedTagItem[]>([]);
-const tagFollowsLoaded = ref(false);
-const tagFollowsLoadFailed = ref(false);
-// Per-row in-flight marker (deep-dive); see seriesUnfollowIds.
-const tagUnfollowIds = ref(new Set<number>());
-const tagNotifyId = ref<number | null>(null);
-const tagFollowsError = ref(false);
-
-async function loadTagFollows() {
-	if (!isAuthenticated.value) return;
-	tagFollowsLoadFailed.value = false;
-	try {
-		tagFollows.value = (await getReaderTagFollows()).items ?? [];
-	} catch (err) {
-		tagFollows.value = [];
-		handleLoadFailure(err, () => {
-			tagFollowsLoadFailed.value = true;
-		});
-	}
-	tagFollowsLoaded.value = true;
-}
-
-async function unfollowFollowedTag(item: FollowedTagItem) {
-	if (tagUnfollowIds.value.has(item.id)) return; // single-flight per row
-	if (!confirm(t("account.tags.unfollowConfirm"))) return;
-	tagUnfollowIds.value.add(item.id);
-	tagFollowsError.value = false;
-	try {
-		await unfollowReaderTag(item.id);
-		await loadTagFollows();
-		// The shared TagFollowButton store caches follow state per token; without
-		// an explicit invalidate the tag chips on /tags and post pages keep
-		// rendering this tag as followed for the whole session (deep-dive).
-		useTagFollowStore().invalidate();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			tagFollowsError.value = true;
-		});
-	} finally {
-		tagUnfollowIds.value.delete(item.id);
-	}
-}
-
-async function toggleTagNotify(item: FollowedTagItem) {
-	if (tagNotifyId.value != null) return;
-	tagNotifyId.value = item.id;
-	tagFollowsError.value = false;
-	const next = !item.notify;
-	try {
-		const res = await setTagFollowNotify(item.id, next);
-		item.notify = res?.notify ?? next;
-		// Invalidate the shared tag-follow cache so chips elsewhere follow the
-		// new notify state (see unfollowFollowedTag).
-		useTagFollowStore().invalidate();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			tagFollowsError.value = true;
-		});
-	} finally {
-		tagNotifyId.value = null;
-	}
-}
+const {
+	items: tagFollows,
+	loaded: tagFollowsLoaded,
+	loadFailed: tagFollowsLoadFailed,
+	actionError: tagFollowsError,
+	removeIds: tagUnfollowIds,
+	notifyId: tagNotifyId,
+	load: loadTagFollows,
+	remove: unfollowFollowedTag,
+	toggleNotify: toggleTagNotify,
+} = useAccountFollowSection<FollowedTagItem>({
+	isAuthenticated,
+	load: getReaderTagFollows,
+	itemKey: (item) => item.id,
+	handleFailure: handleLoadFailure,
+	remove: unfollowReaderTag,
+	confirmRemove: () => t("account.tags.unfollowConfirm"),
+	setNotify: setTagFollowNotify,
+	// TagFollowButton chips cache follow state per reader session.
+	onChanged: () => useTagFollowStore().invalidate(),
+});
 
 /* Followed authors for new-post notification ---------------- */
-const authorFollows = ref<FollowedAuthorItem[]>([]);
-const authorFollowsLoaded = ref(false);
-const authorFollowsLoadFailed = ref(false);
-const authorUnfollowIds = ref(new Set<number>());
-const authorNotifyId = ref<number | null>(null);
-const authorFollowsError = ref(false);
-
-async function loadAuthorFollows() {
-	if (!isAuthenticated.value) return;
-	authorFollowsLoadFailed.value = false;
-	try {
-		authorFollows.value = (await getReaderAuthorFollows()).items ?? [];
-	} catch (err) {
-		authorFollows.value = [];
-		handleLoadFailure(err, () => {
-			authorFollowsLoadFailed.value = true;
-		});
-	}
-	authorFollowsLoaded.value = true;
-}
-
-async function unfollowFollowedAuthor(item: FollowedAuthorItem) {
-	if (authorUnfollowIds.value.has(item.author_id)) return; // single-flight per row
-	if (!confirm(t("account.authors.unfollowConfirm"))) return;
-	authorUnfollowIds.value.add(item.author_id);
-	authorFollowsError.value = false;
-	try {
-		await unfollowReaderAuthor(item.author_id);
-		await loadAuthorFollows();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			authorFollowsError.value = true;
-		});
-	} finally {
-		authorUnfollowIds.value.delete(item.author_id);
-	}
-}
-
-async function toggleAuthorNotify(item: FollowedAuthorItem) {
-	if (authorNotifyId.value != null) return;
-	authorNotifyId.value = item.author_id;
-	authorFollowsError.value = false;
-	const next = !item.notify;
-	try {
-		const res = await setAuthorFollowNotify(item.author_id, next);
-		item.notify = res?.notify ?? next;
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			authorFollowsError.value = true;
-		});
-	} finally {
-		authorNotifyId.value = null;
-	}
-}
+const {
+	items: authorFollows,
+	loaded: authorFollowsLoaded,
+	loadFailed: authorFollowsLoadFailed,
+	actionError: authorFollowsError,
+	removeIds: authorUnfollowIds,
+	notifyId: authorNotifyId,
+	load: loadAuthorFollows,
+	remove: unfollowFollowedAuthor,
+	toggleNotify: toggleAuthorNotify,
+} = useAccountFollowSection<FollowedAuthorItem>({
+	isAuthenticated,
+	load: getReaderAuthorFollows,
+	itemKey: (item) => item.author_id,
+	handleFailure: handleLoadFailure,
+	remove: unfollowReaderAuthor,
+	confirmRemove: () => t("account.authors.unfollowConfirm"),
+	setNotify: setAuthorFollowNotify,
+});
 
 /* Delete account ---------------------------------- */
 // Data export: download the reader's portable JSON bundle.
@@ -1126,82 +977,42 @@ function statusOf(err: unknown): number | undefined {
    approved comments — the person-to-person cousin of the followed-writers
    section below. No per-follow notify toggle yet: the fan-out is on as long
    as the follow exists, so each row is just identity + unfollow. */
-const readerFollows = ref<FollowedReaderItem[]>([]);
-const readerFollowsLoaded = ref(false);
-const readerFollowsLoadFailed = ref(false);
-const readerUnfollowIds = ref(new Set<number>());
-const readerFollowsError = ref(false);
-
-async function loadReaderFollows() {
-	if (!isAuthenticated.value) return;
-	readerFollowsLoadFailed.value = false;
-	try {
-		readerFollows.value = (await getReaderFollows()).items ?? [];
-	} catch (err) {
-		readerFollows.value = [];
-		handleLoadFailure(err, () => {
-			readerFollowsLoadFailed.value = true;
-		});
-	}
-	readerFollowsLoaded.value = true;
-}
-
-async function unfollowFollowedReader(item: FollowedReaderItem) {
-	if (readerUnfollowIds.value.has(item.reader_id)) return; // single-flight per row
-	if (!confirm(t("account.readers.unfollowConfirm"))) return;
-	readerUnfollowIds.value.add(item.reader_id);
-	readerFollowsError.value = false;
-	try {
-		await unfollowReader(item.reader_id);
-		await loadReaderFollows();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			readerFollowsError.value = true;
-		});
-	} finally {
-		readerUnfollowIds.value.delete(item.reader_id);
-	}
-}
+const {
+	items: readerFollows,
+	loaded: readerFollowsLoaded,
+	loadFailed: readerFollowsLoadFailed,
+	actionError: readerFollowsError,
+	removeIds: readerUnfollowIds,
+	load: loadReaderFollows,
+	remove: unfollowFollowedReader,
+} = useAccountFollowSection<FollowedReaderItem>({
+	isAuthenticated,
+	load: getReaderFollows,
+	itemKey: (item) => item.reader_id,
+	handleFailure: handleLoadFailure,
+	remove: unfollowReader,
+	confirmRemove: () => t("account.readers.unfollowConfirm"),
+});
 
 /* Blocked readers: the harassment-control list opposite
    the follows above. Each row is public identity + when the block was placed,
    and the only action is unblock — unblocking is one click, so a reader can
    take a block back the moment they change their mind. */
-const readerBlocks = ref<BlockedReaderItem[]>([]);
-const readerBlocksLoaded = ref(false);
-const readerBlocksLoadFailed = ref(false);
-const readerUnblockIds = ref(new Set<number>());
-const readerBlocksError = ref(false);
-
-async function loadReaderBlocks() {
-	if (!isAuthenticated.value) return;
-	readerBlocksLoadFailed.value = false;
-	try {
-		readerBlocks.value = (await getBlockedReaders()).items ?? [];
-	} catch (err) {
-		readerBlocks.value = [];
-		handleLoadFailure(err, () => {
-			readerBlocksLoadFailed.value = true;
-		});
-	}
-	readerBlocksLoaded.value = true;
-}
-
-async function unblockBlockedReader(item: BlockedReaderItem) {
-	if (readerUnblockIds.value.has(item.reader_id)) return; // single-flight per row
-	readerUnblockIds.value.add(item.reader_id);
-	readerBlocksError.value = false;
-	try {
-		await unblockReader(item.reader_id);
-		await loadReaderBlocks();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			readerBlocksError.value = true;
-		});
-	} finally {
-		readerUnblockIds.value.delete(item.reader_id);
-	}
-}
+const {
+	items: readerBlocks,
+	loaded: readerBlocksLoaded,
+	loadFailed: readerBlocksLoadFailed,
+	actionError: readerBlocksError,
+	removeIds: readerUnblockIds,
+	load: loadReaderBlocks,
+	remove: unblockBlockedReader,
+} = useAccountFollowSection<BlockedReaderItem>({
+	isAuthenticated,
+	load: getBlockedReaders,
+	itemKey: (item) => item.reader_id,
+	handleFailure: handleLoadFailure,
+	remove: unblockReader,
+});
 
 onMounted(() => {
 	loadDevices();
