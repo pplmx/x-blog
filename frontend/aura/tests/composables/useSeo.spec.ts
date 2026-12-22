@@ -244,6 +244,25 @@ describe("buildArticleJsonLd", () => {
 		const jsonLd = buildArticleJsonLd(mockPostNoCover, options);
 		expect(jsonLd.keywords).toBe("");
 	});
+
+	it("emits an AudioObject for posts with audio and omits it otherwise", () => {
+		const audioJsonLd = buildArticleJsonLd(
+			{
+				...mockPost,
+				audio_url: "/static/audio/2026/12/episode.mp3",
+				audio_duration_seconds: 65,
+			},
+			options,
+		);
+		expect(audioJsonLd.audio).toEqual({
+			"@type": "AudioObject",
+			name: "Test Article Post",
+			contentUrl: "http://localhost:3000/static/audio/2026/12/episode.mp3",
+			encodingFormat: "audio/mpeg",
+			duration: "PT1M5S",
+		});
+		expect(buildArticleJsonLd(mockPost, options)).not.toHaveProperty("audio");
+	});
 });
 
 describe("buildBreadcrumbJsonLd", () => {
@@ -920,6 +939,27 @@ describe("usePostSeo composable", () => {
 		const jsonLd = JSON.parse(ldScripts[0].textContent);
 		expect(jsonLd.articleSection).toBe("Blog");
 		expect(jsonLd.keywords).toBe("");
+	});
+
+	it("emits OpenGraph audio metadata and AudioObject JSON-LD for audio posts", () => {
+		usePostSeo({
+			...mockPost,
+			audio_url: "/static/audio/2026/12/episode.mp3",
+			audio_duration_seconds: 65,
+		});
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		expect(
+			callArg.meta.find((m: { property?: string }) => m.property === "og:audio")?.content,
+		).toBe("https://my-blog.com/static/audio/2026/12/episode.mp3");
+		expect(
+			callArg.meta.find((m: { property?: string }) => m.property === "og:audio:type")?.content,
+		).toBe("audio/mpeg");
+		const jsonLd = JSON.parse(
+			callArg.script.find((s: { type: string }) => s.type === "application/ld+json").textContent,
+		);
+		expect(jsonLd.audio["@type"]).toBe("AudioObject");
+		expect(jsonLd.audio.duration).toBe("PT1M5S");
 	});
 
 	it("uses publish_at as datePublished for a scheduled post ", () => {

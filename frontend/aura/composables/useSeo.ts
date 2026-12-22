@@ -32,6 +32,8 @@ export interface SeoPostData {
 	 *  the draft's created_at. */
 	publish_at?: string | null;
 	cover_image?: string | null;
+	audio_url?: string | null;
+	audio_duration_seconds?: number | null;
 	category?: { id: number; name: string } | null;
 	tags: { id: number; name: string }[];
 }
@@ -74,6 +76,11 @@ interface BreadcrumbCrumb {
 	path: string;
 }
 
+export interface AudioSeoMetadata {
+	url: string;
+	durationSeconds?: number | null;
+}
+
 /** Options for useSeo(). */
 export interface SeoOptions {
 	/** Page title (used for <title> and og:title). */
@@ -86,6 +93,8 @@ export interface SeoOptions {
 	path?: string;
 	/** Social share image URL (absolute or relative). */
 	image?: string;
+	/** Optional podcast/audio attachment metadata for OpenGraph and JSON-LD. */
+	audio?: AudioSeoMetadata;
 	/** Article metadata — when provided, og:type becomes "article" and JSON-LD is emitted. */
 	article?: ArticleMetadata;
 	/** Tags for keywords meta and JSON-LD. */
@@ -205,6 +214,7 @@ export function buildArticleJsonLd(
 	post: SeoPostData,
 	options: { url: string; siteName: string; locale?: string },
 ): Record<string, unknown> {
+	const audio = post.audio_url ? buildAudioObject(post) : undefined;
 	return {
 		"@context": "https://schema.org",
 		"@type": "BlogPosting",
@@ -235,7 +245,40 @@ export function buildArticleJsonLd(
 		},
 		articleSection: post.category?.name || "Blog",
 		keywords: post.tags.map((t) => t.name).join(", "),
+		...(audio ? { audio } : {}),
 	};
+}
+
+function audioMimeType(url: string): string | undefined {
+	const extension = url.split(/[?#]/)[0]?.split(".").pop()?.toLowerCase();
+	return { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav" }[
+		extension ?? ""
+	];
+}
+
+function buildAudioObject(post: SeoPostData): Record<string, unknown> {
+	const mime = audioMimeType(post.audio_url ?? "");
+	const duration = toIso8601Duration(post.audio_duration_seconds);
+	return {
+		"@type": "AudioObject",
+		name: post.title,
+		contentUrl: buildAbsoluteImageUrl(post.audio_url ?? ""),
+		...(mime ? { encodingFormat: mime } : {}),
+		...(duration ? { duration } : {}),
+	};
+}
+
+function toIso8601Duration(seconds: number | null | undefined): string | undefined {
+	if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return undefined;
+	const total = Math.floor(seconds);
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const secs = total % 60;
+	let out = "PT";
+	if (hours) out += `${hours}H`;
+	if (minutes) out += `${minutes}M`;
+	if (secs || (!hours && !minutes)) out += `${secs}S`;
+	return out;
 }
 
 /**
@@ -338,6 +381,14 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	// article:published_time / article:modified_time / article:tag properties,
 	// which social platforms and rich previews consume for better rendering.
 	if (options.article) {
+		if (options.audio?.url) {
+			meta.push({
+				property: "og:audio",
+				content: buildAbsoluteImageUrl(options.audio.url, siteUrl),
+			});
+			const audioType = audioMimeType(options.audio.url);
+			if (audioType) meta.push({ property: "og:audio:type", content: audioType });
+		}
 		if (options.article.datePublished) {
 			meta.push({
 				property: "article:published_time",
@@ -403,6 +454,8 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 							created_at: options.article.datePublished,
 							updated_at: options.article.dateModified,
 							cover_image: options.image || null,
+							audio_url: options.audio?.url ?? null,
+							audio_duration_seconds: options.audio?.durationSeconds ?? null,
 							category: options.article.section ? { id: 0, name: options.article.section } : null,
 							tags: options.article.tags
 								? options.article.tags.map((name) => ({ id: 0, name }))
@@ -573,6 +626,9 @@ export function usePostSeo(
 		locale: languageSeo.ogLocale,
 		ogLocaleAlternates,
 		alternates,
+		audio: post.audio_url
+			? { url: post.audio_url, durationSeconds: post.audio_duration_seconds ?? null }
+			: undefined,
 		article: {
 			datePublished: effectivePublishAt(post),
 			dateModified: post.updated_at,
