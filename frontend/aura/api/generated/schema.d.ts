@@ -6763,6 +6763,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rss/podcast.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Podcast Json Feed
+         * @description JSON Feed 1.1 variant of the podcast episode feed.
+         */
+        get: operations["get_podcast_json_feed_rss_podcast_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rss/podcast.xml": {
         parameters: {
             query?: never;
@@ -25230,6 +25250,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_json_feed_rss_podcast_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

@@ -286,6 +286,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **保存搜索订阅与 Podcast 自动发现**：已保存搜索 chip 直接提供 RSS/JSON Feed 链接（与当前搜索页共用查询串构建工具，保留全部筛选条件），全站 `<head>` 增加 Podcast RSS 自动发现链接。
 - **公开播客索引页**：新增公开 `GET /api/podcast`（分页、`has_transcript`/时长/分类元数据、posts 缓存命名空间与 ETag/304），新增 `/podcast` 页展示可播放节目列表、订阅入口、空态/失败重试与分页；页脚与 `sitemap.xml` 增加播客入口，文章音频组件复用共享时长格式化工具。
 - **主订阅源音频附件**：主 RSS/JSON/Atom Feed 在有音频的文章条目中同步输出 `enclosure`、JSON Feed `attachments`（含大小、MIME 与时长）和 Atom `link rel=enclosure`，普通文章输出保持不变。
+- **Podcast JSON Feed**：新增 `/rss/podcast.json`（仅音频文章、JSON Feed attachments、ETag/304 与 feeds 缓存）、Nuxt 代理、播客页与全站 head 自动发现，补齐播客订阅格式一致性。
 
 ## 明确暂不做
 

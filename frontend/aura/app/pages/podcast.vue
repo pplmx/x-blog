@@ -24,6 +24,12 @@ useHead({
 			title: "Podcast RSS",
 			href: "/rss/podcast.xml",
 		},
+		{
+			rel: "alternate",
+			type: "application/feed+json",
+			title: "Podcast JSON Feed",
+			href: "/rss/podcast.json",
+		},
 	],
 });
 
@@ -91,6 +97,16 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 				>
 					<Icon icon="lucide:rss" class="w-4 h-4" />
 					{{ t("podcast.subscribe") }}
+				</a>
+				<a
+					data-testid="podcast-subscribe-json"
+					href="/rss/podcast.json"
+					type="application/feed+json"
+					class="inline-flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+					:title="t('podcast.subscribeJson')"
+				>
+					<Icon icon="lucide:braces" class="w-4 h-4" />
+					{{ t("podcast.subscribeJson") }}
 				</a>
 			</div>
 		</div>

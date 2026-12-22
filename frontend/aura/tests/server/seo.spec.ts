@@ -35,7 +35,8 @@ async function loadProxyHandler(
 		| "rss/atom.xml"
 		| "rss/feed.json"
 		| "rss/comments.json"
-		| "rss/podcast.xml",
+		| "rss/podcast.xml"
+		| "rss/podcast.json",
 ) {
 	switch (route) {
 		case "sitemap.xml":
@@ -54,6 +55,10 @@ async function loadProxyHandler(
 			) => unknown;
 		case "rss/podcast.xml":
 			return (await import("~/../server/routes/rss/podcast.xml")).default as (
+				event: never,
+			) => unknown;
+		case "rss/podcast.json":
+			return (await import("~/../server/routes/rss/podcast.json")).default as (
 				event: never,
 			) => unknown;
 	}
@@ -234,6 +239,12 @@ const PROXY_ROUTES = [
 		route: "rss/podcast.xml" as const,
 		path: "/rss/podcast.xml",
 		accept: "application/rss+xml",
+	},
+	{
+		name: "rss/podcast.json",
+		route: "rss/podcast.json" as const,
+		path: "/rss/podcast.json",
+		accept: "application/feed+json",
 	},
 ];
 

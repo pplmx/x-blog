@@ -990,6 +990,32 @@ async def get_podcast_rss_feed(
     return await _serve_cached_feed(key, "application/rss+xml", request, build)
 
 
+@rss_router.get("/podcast.json")
+async def get_podcast_json_feed(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """JSON Feed 1.1 variant of the podcast episode feed."""
+    await rss_service.maybe_notify_due_scheduled_posts(db)
+    key = ("json-podcast",)
+
+    async def build() -> str:
+        posts, _ = await rss_service.get_podcast_posts(db)
+        site_url, site_title, site_description = _feed_site_meta()
+        self_url = f"{site_url}/rss/podcast.json"
+        return generate_json_feed(
+            posts,
+            site_url,
+            f"{site_title} Podcast",
+            f"{site_description} · podcast episodes with audio",
+            full_content=False,
+            self_url=self_url,
+            language=settings.site_language,
+        )
+
+    return await _serve_cached_feed(key, "application/feed+json", request, build)
+
+
 @rss_router.get("/feed.xml")
 async def get_rss_feed(
     request: Request,

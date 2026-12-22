@@ -7,6 +7,7 @@
 		"header": "Podcast",
 		"subtitle": "Listen to audio editions with transcripts and Podcast RSS",
 		"subscribe": "Subscribe to Podcast RSS",
+		"subscribeJson": "Subscribe to Podcast JSON Feed",
 		"empty": "No audio episodes yet",
 		"emptyHint": "Publish a post with audio and it will appear here",
 		"loadFailed": "Couldn't load the podcast. Please try again.",

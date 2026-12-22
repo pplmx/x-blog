@@ -7,6 +7,7 @@
 		"header": "播客",
 		"subtitle": "收听文章音频版，支持文字稿与 Podcast 订阅",
 		"subscribe": "订阅 Podcast RSS",
+		"subscribeJson": "订阅 Podcast JSON Feed",
 		"empty": "还没有音频节目",
 		"emptyHint": "文章上传音频后会出现在这里",
 		"loadFailed": "播客加载失败，请稍后重试",

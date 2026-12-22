@@ -129,6 +129,40 @@ async def test_post_audio_clear_and_invalid_values(client, auth_headers):
     assert detail["audio_duration_seconds"] is None
 
 
+async def test_podcast_json_feed_only_includes_audio_posts_with_attachments(client, auth_headers):
+    slug = f"podcast-json-{uuid4().hex[:8]}"
+    audio_url = f"/static/audio/2026/12/{uuid4()}.mp3"
+    await _create_post(
+        client,
+        auth_headers,
+        slug,
+        audio_url=audio_url,
+        audio_duration_seconds=33,
+    )
+    await _create_post(client, auth_headers, f"{slug}-plain")
+
+    response = await client.get("/rss/podcast.json")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/feed+json")
+    document = json.loads(response.text)
+    assert document["feed_url"].endswith("/rss/podcast.json")
+    assert len(document["items"]) == 1
+    item = document["items"][0]
+    assert item["url"].endswith(f"/posts/{slug}")
+    assert item["attachments"] == [
+        {
+            "url": f"http://localhost:3000{audio_url}",
+            "mime_type": "audio/mpeg",
+            "size_in_bytes": 0,
+            "duration_in_seconds": 33,
+        }
+    ]
+
+    etag = response.headers["etag"]
+    cached = await client.get("/rss/podcast.json", headers={"If-None-Match": etag})
+    assert cached.status_code == 304
+
+
 async def test_main_feeds_expose_audio_enclosures_and_attachments(client, auth_headers):
     slug = f"podcast-main-{uuid4().hex[:8]}"
     filename = f"{uuid4()}.mp3"

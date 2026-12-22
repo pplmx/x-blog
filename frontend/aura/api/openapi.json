@@ -35026,6 +35026,26 @@
         ]
       }
     },
+    "/rss/podcast.json": {
+      "get": {
+        "description": "JSON Feed 1.1 variant of the podcast episode feed.",
+        "operationId": "get_podcast_json_feed_rss_podcast_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Podcast Json Feed",
+        "tags": [
+          "rss"
+        ]
+      }
+    },
     "/rss/podcast.xml": {
       "get": {
         "description": "Podcast RSS 2.0 feed for published posts with uploaded audio.",

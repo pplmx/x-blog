@@ -115,6 +115,10 @@ describe("Podcast page", () => {
 		expect(subscribe.exists()).toBe(true);
 		expect(subscribe.attributes("href")).toBe("/rss/podcast.xml");
 		expect(subscribe.attributes("type")).toBe("application/rss+xml");
+		const jsonSubscribe = wrapper.find('[data-testid="podcast-subscribe-json"]');
+		expect(jsonSubscribe.exists()).toBe(true);
+		expect(jsonSubscribe.attributes("href")).toBe("/rss/podcast.json");
+		expect(jsonSubscribe.attributes("type")).toBe("application/feed+json");
 	});
 
 	it("renders episodes with playable audio, duration, date and transcript link", async () => {
