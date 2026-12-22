@@ -122,6 +122,10 @@
 			"width": "Measure",
 			"widthStandard": "Standard",
 			"widthWide": "Wide",
+			"palette": "Palette",
+			"paletteDefault": "Default",
+			"paletteWarm": "Warm",
+			"paletteContrast": "High contrast",
 			"focusMode": "Focus mode",
 			"reduceMotion": "Reduce motion"
 		}

@@ -2999,6 +2999,7 @@ describe("Post Detail Page", () => {
 			const root = document.documentElement;
 			delete root.dataset.readerFocus;
 			delete root.dataset.readerMotion;
+			delete root.dataset.readerPalette;
 			root.style.removeProperty("--reader-leading");
 			root.style.removeProperty("--reader-measure");
 		});
@@ -3014,6 +3015,11 @@ describe("Post Detail Page", () => {
 			expect(document.documentElement.style.getPropertyValue("--reader-leading")).toBe("1.12");
 			await wrapper.find('[data-testid="reader-width-wide"]').trigger("click");
 			expect(document.documentElement.style.getPropertyValue("--reader-measure")).toBe("72rem");
+			await wrapper.find('[data-testid="reader-palette-warm"]').trigger("click");
+			expect(document.documentElement.dataset.readerPalette).toBe("warm");
+			expect(wrapper.find('[data-testid="reader-palette-warm"]').attributes("aria-pressed")).toBe(
+				"true",
+			);
 
 			const focus = wrapper.find('[data-testid="reader-focus-toggle"]');
 			await focus.trigger("click");
@@ -3027,6 +3033,7 @@ describe("Post Detail Page", () => {
 			).toMatchObject({
 				leading: "relaxed",
 				width: "wide",
+				palette: "warm",
 				focusMode: true,
 				reduceMotion: true,
 			});

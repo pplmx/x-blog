@@ -14,6 +14,7 @@ function resetRoot(): void {
 	root.style.removeProperty("--reader-measure");
 	delete root.dataset.readerMotion;
 	delete root.dataset.readerFocus;
+	delete root.dataset.readerPalette;
 }
 
 describe("useReadingPreferences", () => {
@@ -33,6 +34,7 @@ describe("useReadingPreferences", () => {
 		expect(prefs.value).toEqual({
 			leading: "standard",
 			width: "standard",
+			palette: "default",
 			reduceMotion: false,
 			focusMode: false,
 		});
@@ -44,12 +46,14 @@ describe("useReadingPreferences", () => {
 		);
 		expect(document.documentElement.dataset.readerMotion).toBeUndefined();
 		expect(document.documentElement.dataset.readerFocus).toBeUndefined();
+		expect(document.documentElement.dataset.readerPalette).toBeUndefined();
 	});
 
-	it("persists and restores line height, width, motion, and focus preferences", () => {
+	it("persists and restores line height, width, palette, motion, and focus preferences", () => {
 		const first = useReadingPreferences();
 		first.setLeading("relaxed");
 		first.setWidth("wide");
+		first.setPalette("warm");
 		first.toggleReduceMotion();
 		first.toggleFocusMode();
 
@@ -61,6 +65,7 @@ describe("useReadingPreferences", () => {
 		);
 		expect(document.documentElement.dataset.readerMotion).toBe("reduce");
 		expect(document.documentElement.dataset.readerFocus).toBe("true");
+		expect(document.documentElement.dataset.readerPalette).toBe("warm");
 		expect(localStorage.getItem("xblog_reading_preferences_v1")).toContain('"leading":"relaxed"');
 
 		resetRoot();
@@ -68,16 +73,22 @@ describe("useReadingPreferences", () => {
 		expect(fresh.prefs.value).toEqual({
 			leading: "relaxed",
 			width: "wide",
+			palette: "warm",
 			reduceMotion: true,
 			focusMode: true,
 		});
 		expect(document.documentElement.dataset.readerMotion).toBe("reduce");
 		expect(document.documentElement.dataset.readerFocus).toBe("true");
+		expect(document.documentElement.dataset.readerPalette).toBe("warm");
 
 		fresh.toggleReduceMotion();
 		fresh.toggleFocusMode();
+		fresh.setPalette("contrast");
 		expect(document.documentElement.dataset.readerMotion).toBeUndefined();
 		expect(document.documentElement.dataset.readerFocus).toBeUndefined();
+		expect(document.documentElement.dataset.readerPalette).toBe("contrast");
+		fresh.setPalette("default");
+		expect(document.documentElement.dataset.readerPalette).toBeUndefined();
 	});
 
 	it("falls back to defaults for corrupt or invalid stored values", () => {
@@ -86,11 +97,18 @@ describe("useReadingPreferences", () => {
 
 		localStorage.setItem(
 			"xblog_reading_preferences_v1",
-			JSON.stringify({ leading: "huge", width: "ultrawide", reduceMotion: "yes", focusMode: 1 }),
+			JSON.stringify({
+				leading: "huge",
+				width: "ultrawide",
+				palette: "neon",
+				reduceMotion: "yes",
+				focusMode: 1,
+			}),
 		);
 		expect(useReadingPreferences().prefs.value).toEqual({
 			leading: "standard",
 			width: "standard",
+			palette: "default",
 			reduceMotion: false,
 			focusMode: false,
 		});

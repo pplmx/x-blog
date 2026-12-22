@@ -122,6 +122,10 @@
 			"width": "版心",
 			"widthStandard": "标准",
 			"widthWide": "宽屏",
+			"palette": "配色",
+			"paletteDefault": "默认",
+			"paletteWarm": "护眼",
+			"paletteContrast": "高对比",
 			"focusMode": "专注模式",
 			"reduceMotion": "减少动效"
 		}

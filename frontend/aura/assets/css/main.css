@@ -247,6 +247,41 @@ html[data-reader-motion="reduce"] *::after {
 	transition-delay: 0ms !important;
 }
 
+/* Reader palette overrides. Tailwind v4 utilities consume the neutral
+ * --color-white / --color-gray-* tokens, so redefining them under <html>
+ * retheme every surface, border and text tone coherently in both light and
+ * dark modes while accent colors (links, badges, status) stay recognizable.
+ * Default removes the attribute and keeps the stock Tailwind scale. */
+html[data-reader-palette="warm"] {
+	--color-white: #f8f2e4;
+	--color-gray-50: #f5eedd;
+	--color-gray-100: #ede4d1;
+	--color-gray-200: #d8cbb4;
+	--color-gray-300: #b9a98c;
+	--color-gray-400: #8d7b61;
+	--color-gray-500: #6b5b45;
+	--color-gray-600: #524433;
+	--color-gray-700: #3b3024;
+	--color-gray-800: #2a2118;
+	--color-gray-900: #1c1510;
+	--color-gray-950: #120e0a;
+}
+
+html[data-reader-palette="contrast"] {
+	--color-white: #ffffff;
+	--color-gray-50: #f7f7f7;
+	--color-gray-100: #ededed;
+	--color-gray-200: #d4d4d4;
+	--color-gray-300: #b3b3b3;
+	--color-gray-400: #767676;
+	--color-gray-500: #767676;
+	--color-gray-600: #595959;
+	--color-gray-700: #595959;
+	--color-gray-800: #333333;
+	--color-gray-900: #000000;
+	--color-gray-950: #000000;
+}
+
 /* Focus mode hides article-page chrome and centres the reading column. Only
  * elements explicitly marked data-reading-chrome are affected so the header,
  * article body, and controls stay available. */

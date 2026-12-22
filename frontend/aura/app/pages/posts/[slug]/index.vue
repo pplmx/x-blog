@@ -86,13 +86,14 @@ const {
 	isMax: densityMax,
 } = useReadingDensity();
 
-// Long-form comfort preferences (line height, measure width, reduced motion,
-// focus mode). Module-scoped + persisted; applied on <html> so every page
-// shares the choice and SSR stays at defaults until client hydration.
+// Long-form comfort preferences (line height, measure width, palette, reduced
+// motion, focus mode). Module-scoped + persisted; applied on <html> so every
+// page shares the choice and SSR stays at defaults until client hydration.
 const {
 	prefs: readingPrefs,
 	setLeading,
 	setWidth,
+	setPalette,
 	toggleFocusMode,
 	toggleReduceMotion,
 } = useReadingPreferences();
@@ -104,6 +105,11 @@ const leadingOptions = [
 const widthOptions = [
 	{ value: "standard", labelKey: "post.readingPrefs.widthStandard" },
 	{ value: "wide", labelKey: "post.readingPrefs.widthWide" },
+] as const;
+const paletteOptions = [
+	{ value: "default", labelKey: "post.readingPrefs.paletteDefault" },
+	{ value: "warm", labelKey: "post.readingPrefs.paletteWarm" },
+	{ value: "contrast", labelKey: "post.readingPrefs.paletteContrast" },
 ] as const;
 function prefButtonClass(active: boolean): string {
 	return active
@@ -1572,6 +1578,32 @@ function handleCommentSubmitted(created: Comment | undefined) {
 									prefButtonClass(readingPrefs.width === option.value),
 								]"
 								@click="setWidth(option.value)"
+							>
+								{{ t(option.labelKey) }}
+							</button>
+						</span>
+					</div>
+
+					<div class="flex items-center gap-2">
+						<span class="text-sm text-gray-600 dark:text-gray-300">{{
+							t("post.readingPrefs.palette")
+						}}</span>
+						<span
+							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
+							role="group"
+							:aria-label="t('post.readingPrefs.palette')"
+						>
+							<button
+								v-for="option in paletteOptions"
+								:key="option.value"
+								type="button"
+								:data-testid="`reader-palette-${option.value}`"
+								:aria-pressed="readingPrefs.palette === option.value"
+								:class="[
+									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
+									prefButtonClass(readingPrefs.palette === option.value),
+								]"
+								@click="setPalette(option.value)"
 							>
 								{{ t(option.labelKey) }}
 							</button>

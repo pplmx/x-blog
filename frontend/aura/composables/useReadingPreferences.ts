@@ -1,7 +1,7 @@
 /**
  * Device-local long-form reading preferences (line height, measure width,
- * reduced motion, focus mode), persisted to localStorage and applied to
- * <html> CSS vars/data attributes so every page shares the choice and SSR
+ * palette, reduced motion, focus mode), persisted to localStorage and applied
+ * to <html> CSS vars/data attributes so every page shares the choice and SSR
  * output stays at the defaults until client hydration applies storage.
  */
 
@@ -24,9 +24,13 @@ export const READING_WIDTH_VALUES: Record<ReadingWidth, string> = {
 	wide: "72rem",
 };
 
+export const READING_PALETTE_STEPS = ["default", "warm", "contrast"] as const;
+export type ReadingPalette = (typeof READING_PALETTE_STEPS)[number];
+
 export interface ReadingPreferences {
 	leading: ReadingLeading;
 	width: ReadingWidth;
+	palette: ReadingPalette;
 	reduceMotion: boolean;
 	focusMode: boolean;
 }
@@ -35,6 +39,7 @@ const STORAGE_KEY = "xblog_reading_preferences_v1";
 const DEFAULTS: ReadingPreferences = {
 	leading: "standard",
 	width: "standard",
+	palette: "default",
 	reduceMotion: false,
 	focusMode: false,
 };
@@ -51,6 +56,9 @@ function loadPreferences(): ReadingPreferences {
 			width: (READING_WIDTH_STEPS as readonly unknown[]).includes(parsed.width)
 				? (parsed.width as ReadingWidth)
 				: DEFAULTS.width,
+			palette: (READING_PALETTE_STEPS as readonly unknown[]).includes(parsed.palette)
+				? (parsed.palette as ReadingPalette)
+				: DEFAULTS.palette,
 			reduceMotion:
 				typeof parsed.reduceMotion === "boolean" ? parsed.reduceMotion : DEFAULTS.reduceMotion,
 			focusMode: typeof parsed.focusMode === "boolean" ? parsed.focusMode : DEFAULTS.focusMode,
@@ -68,6 +76,8 @@ function applyToRoot(prefs: ReadingPreferences): void {
 	const root = document.documentElement;
 	root.style.setProperty("--reader-leading", String(READING_LEADING_FACTORS[prefs.leading]));
 	root.style.setProperty("--reader-measure", READING_WIDTH_VALUES[prefs.width]);
+	if (prefs.palette === "default") delete root.dataset.readerPalette;
+	else root.dataset.readerPalette = prefs.palette;
 	if (prefs.reduceMotion) root.dataset.readerMotion = "reduce";
 	else delete root.dataset.readerMotion;
 	if (prefs.focusMode) root.dataset.readerFocus = "true";
@@ -89,6 +99,7 @@ export function useReadingPreferences() {
 		prefs: preferences,
 		setLeading: (leading: ReadingLeading) => save({ ...preferences.value, leading }),
 		setWidth: (width: ReadingWidth) => save({ ...preferences.value, width }),
+		setPalette: (palette: ReadingPalette) => save({ ...preferences.value, palette }),
 		toggleReduceMotion: () =>
 			save({ ...preferences.value, reduceMotion: !preferences.value.reduceMotion }),
 		toggleFocusMode: () => save({ ...preferences.value, focusMode: !preferences.value.focusMode }),

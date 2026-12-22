@@ -78,12 +78,12 @@ onUnmounted(() => {
 <template>
 	<section
 		data-testid="article-citation"
-		class="mt-8 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gradient-to-br from-slate-50/80 to-transparent dark:from-slate-900/30 p-5"
+		class="mt-8 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gradient-to-br from-gray-50/80 to-transparent dark:from-gray-900/30 p-5"
 		:aria-label="t('post.citation.title')"
 	>
 		<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
 			<h2 class="text-sm font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-				<Icon icon="lucide:quote" class="w-4 h-4 text-slate-500" />
+				<Icon icon="lucide:quote" class="w-4 h-4 text-gray-500" />
 				{{ t("post.citation.title") }}
 			</h2>
 			<div
