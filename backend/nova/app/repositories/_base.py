@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app import models, schemas
+from app.core.dates import utc_now_naive
 from app.middleware import get_logger
 
 logger = get_logger(__name__)
@@ -57,17 +58,6 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
     (models.WebmentionOutbox, models.WebmentionOutbox.post_id),
     (models.PostManifest, models.PostManifest.post_id),
 ]
-
-
-def utc_now_naive() -> datetime:
-    """Current UTC time as a naive datetime.
-
-    `publish_at`/`created_at` are stored as naive UTC in the DateTime columns
-    (clients send naive ISO strings; the ORM default uses datetime.now(UTC)).
-    Comparing against naive-UTC keeps all publish_at guards consistent across
-    hosts, regardless of server local timezone.
-    """
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 # Device clocks drift; how far ahead of the server a history-import read time

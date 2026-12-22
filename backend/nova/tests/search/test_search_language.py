@@ -396,8 +396,8 @@ class TestSearchLanguagePostgres:
         from sqlalchemy.ext.asyncio import AsyncSession
         from sqlalchemy.orm import sessionmaker
 
-        from app.content.suggest import suggest_terms
         from app.core.database import Base
+        from app.services.search import suggest_terms
 
         engine = pg_scratch_engine
         async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)

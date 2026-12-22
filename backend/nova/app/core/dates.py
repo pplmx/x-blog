@@ -18,6 +18,17 @@ from fastapi import HTTPException
 _DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def utc_now_naive() -> datetime:
+    """Current UTC time as a naive datetime.
+
+    `publish_at`/`created_at` are stored as naive UTC in the DateTime columns
+    (clients send naive ISO strings; the ORM default uses datetime.now(UTC)).
+    Comparing against naive-UTC keeps all publish_at guards consistent across
+    hosts, regardless of server local timezone.
+    """
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 def inclusive_end_of_day(value: str) -> str:
     """Return an ISO string widened to 23:59:59.999999 if ``value`` is a bare date.
 

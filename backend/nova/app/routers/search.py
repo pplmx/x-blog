@@ -19,10 +19,16 @@ from app.infra import shared_cache
 from app.middleware import get_logger
 from app.services import posts as posts_service
 from app.services import search as search_service
-from app.services.search import _has_cjk, _has_searchable_token, log_search_query, search_posts
+from app.services.search import (
+    _has_cjk,
+    _has_searchable_token,
+    log_search_query,
+    search_posts,
+    suggest_terms,
+)
 
 from .. import models
-from ..content.suggest import SUGGEST_LIMIT, suggest_terms
+from ..content.suggest import SUGGEST_LIMIT
 from ..core.dates import inclusive_end_of_day, parse_bound
 from ..infra.limiter import RATE_LIMIT_SEARCH, limiter
 from ..models import Post
