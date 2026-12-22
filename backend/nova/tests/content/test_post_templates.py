@@ -11,8 +11,8 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from app import auth, models
-from app.repositories import create_post
 from app.schemas import PostCreate
+from app.services.posts import create_post
 
 URL = "/api/admin/post-templates"
 BACKUP_URL = "/api/admin/backup"

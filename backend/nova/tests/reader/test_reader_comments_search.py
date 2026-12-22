@@ -9,8 +9,8 @@ escaped so % and _ match literally.
 
 
 async def _post(db_session, slug="search-comment-post"):
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

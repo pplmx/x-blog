@@ -28,9 +28,9 @@ from sqlalchemy.orm import joinedload
 from app import models
 from app.infra import cache as cache_module
 from app.infra import shared_cache
-from app.repositories import create_post
 from app.schemas import PostCreate
 from app.services import translations as translations_service
+from app.services.posts import create_post
 
 
 async def _create_post(db_session, slug, *, category=None, tags=None, series=None, published=True):

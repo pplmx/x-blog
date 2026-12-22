@@ -13,7 +13,7 @@ import os
 import pytest
 
 from app import models, schemas
-from app.repositories import create_post
+from app.services.posts import create_post
 
 SEARCH = "/api/search"
 ALL = "/api/search/all"

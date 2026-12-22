@@ -23,7 +23,7 @@ from app.content.suggest import (
     score_candidate,
     should_suggest,
 )
-from app.repositories import create_post
+from app.services.posts import create_post
 from app.services.search import build_search_vocabulary
 
 BASE = "/api/search/suggest"

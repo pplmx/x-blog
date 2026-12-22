@@ -29,8 +29,6 @@ from app.repositories import (
     add_reader_post_like,
     approve_comment,
     create_comment,
-    create_post,
-    delete_post,
     flag_comment,
     get_posts,
     import_reader_history,
@@ -49,6 +47,7 @@ from app.routers.rss import (
     generate_rss_feed,
 )
 from app.schemas import CommentCreate, PostCreate
+from app.services.posts import create_post, delete_post
 
 CJK = "评论缓存系统设计索引数据库并发性能"
 PROP = settings(

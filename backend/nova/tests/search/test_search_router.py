@@ -9,10 +9,11 @@ from sqlalchemy.dialects import postgresql
 
 from app import models
 from app.content.search_index import decide_term_route, is_routeable_term
-from app.repositories import create_post, delete_post, search_posts, update_post
 from app.repositories import search as search_repository
+from app.repositories import search_posts
 from app.repositories._base import utc_now_naive
 from app.schemas import PostCreate, PostUpdate
+from app.services.posts import create_post, delete_post, update_post
 
 
 async def _create(db_session, slug: str, content: str, title: str = "标题") -> models.Post:

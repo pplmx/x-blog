@@ -34,8 +34,8 @@ _slug_counter = 0
 
 async def _create_post(db_session, *, title="Readable post", category_id=None, published=True, **overrides):
     """Create a post directly via crud (bypasses the admin API for brevity)."""
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1
@@ -139,8 +139,8 @@ class TestInsightsContent:
         assert data["top_categories"][0]["name"] == "Rust"
 
     async def test_unpublished_posts_neither_leak_nor_count(self, client, db_session):
-        from app.repositories import update_post
         from app.schemas import PostUpdate
+        from app.services.posts import update_post
 
         token = await _token(client)
         cat = await _create_category(db_session, "Public")

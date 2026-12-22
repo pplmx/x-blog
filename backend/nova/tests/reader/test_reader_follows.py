@@ -47,8 +47,8 @@ def _auth(token):
 
 async def _create_post(db_session, **overrides):
     """Create a published post directly via crud (bypasses the admin API)."""
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

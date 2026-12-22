@@ -32,8 +32,8 @@ _slug_counter = 0
 
 async def _create_post(db_session, *, published=True, draft=False, **overrides):
     """Create a post directly via crud (bypasses the admin API for brevity)."""
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1
@@ -197,8 +197,8 @@ class TestListHistory:
             assert "posts.publish_at" in statement
 
     async def test_unpublished_post_disappears_from_list(self, client, db_session):
-        from app.repositories import update_post
         from app.schemas import PostUpdate
+        from app.services.posts import update_post
 
         token = await _token(client)
         post = await _create_post(db_session, slug="goes-dark-read")
@@ -281,8 +281,8 @@ class TestReadingStats:
         assert len(body["recent"]) == 6  # top-N most recent
 
     async def test_stats_excludes_unpublished(self, client, db_session):
-        from app.repositories import update_post
         from app.schemas import PostUpdate
+        from app.services.posts import update_post
 
         token = await _token(client)
         post = await _create_post(db_session)
@@ -305,8 +305,8 @@ class TestReadingStats:
         the last read), NOT a live scan of post content — so editing a post
         after it was read leaves the reader's aggregate unchanged, and the
         stats page never materializes content."""
-        from app.repositories import update_post
         from app.schemas import PostUpdate, reading_minutes
+        from app.services.posts import update_post
 
         token = await _token(client, email="minutes@example.com")
         long_content = " ".join(f"word{i}" for i in range(460))  # round(460/200) -> 2 min

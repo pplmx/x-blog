@@ -40,8 +40,8 @@ async def _tag_id(client, name):
 
 
 async def _create_post(db_session, **overrides):
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

@@ -26,7 +26,7 @@ from app.schemas import PostCreate
 
 
 async def _create_post(db_session, slug="thread-sub-post", published=True):
-    from app.repositories import create_post
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,
@@ -148,7 +148,7 @@ class TestSubscribeToggleStatus:
         assert listed.json()["items"][0]["slug"] == "thread-visible"
 
         # The post becomes a draft -> the read path must not leak it.
-        from app import repositories as crud
+        from app.services import posts as crud
 
         await crud.update_post(db_session, post.id, PostUpdate(published=False))
         relisted = await client.get("/api/reader/me/post-subscriptions", headers=_auth(token))

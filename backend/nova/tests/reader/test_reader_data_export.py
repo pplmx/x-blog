@@ -35,8 +35,8 @@ _slug_counter = 0
 
 
 async def _create_post(db_session, *, published=True, draft=False, **overrides):
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1
@@ -156,8 +156,8 @@ class TestExport:
         assert body2["account"]["email"] == "iso2@example.com"
 
     async def test_non_visible_posts_excluded(self, client, db_session):
-        from app.repositories import update_post
         from app.schemas import PostUpdate
+        from app.services.posts import update_post
 
         token = await _token(client)
         post = await _create_post(db_session)

@@ -187,8 +187,8 @@ class TestCommentKindCopy:
         zh_token = await _register(client, "thr-zh@example.com")
         assert (await _set_locale(client, en_token, "en")).status_code == 200
 
-        from app.repositories import create_post
         from app.schemas import PostCreate
+        from app.services.posts import create_post
 
         post = await create_post(
             db_session, PostCreate(title="Locale thread", slug="locale-thread", content="c", published=True)
@@ -223,8 +223,8 @@ class TestCommentKindCopy:
         zh_token = await _register(client, "men-zh@example.com", display_name="张伟")
         assert (await _set_locale(client, en_token, "en")).status_code == 200
 
-        from app.repositories import create_post
         from app.schemas import PostCreate
+        from app.services.posts import create_post
 
         post = await create_post(
             db_session, PostCreate(title="Locale mention", slug="locale-mention", content="c", published=True)
@@ -256,8 +256,9 @@ class TestCommentKindCopy:
     async def _parent_comments(self, client, db_session, auth_headers):
         """Two approved reader root comments (one en, one zh default). Returns
         both emails, both tokens, and a {en: id, zh: id} parent-id map."""
-        from app.repositories import approve_comment, create_post
+        from app.repositories import approve_comment
         from app.schemas import PostCreate
+        from app.services.posts import create_post
 
         post = await create_post(
             db_session, PostCreate(title="notif-locale-post", slug="notif-locale-post", content="c", published=True)

@@ -30,8 +30,8 @@ _slug_counter = 0
 
 async def _create_post(db_session, *, title="Likeable post", excerpt=None, content="# Hello\n\nWorld"):
     """Create a published post directly via crud (bypasses the admin API)."""
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1
@@ -143,8 +143,8 @@ class TestLikesSearch:
     async def test_search_does_not_leak_unpublished_post(self, client, db_session):
         """Visibility gate holds under q: a liked post that turned draft must not
         match — the filter must compose with the public-visibility WHERE."""
-        from app.repositories import update_post
         from app.schemas import PostUpdate
+        from app.services.posts import update_post
 
         token = await _token(client)
         p = await _create_post(db_session, title="secret draft keyword")

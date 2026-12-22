@@ -26,7 +26,7 @@ from app.schemas import PostCreate
 
 
 async def _create_post(db_session, slug="reply-notif-post"):
-    from app.repositories import create_post
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

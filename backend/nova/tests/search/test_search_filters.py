@@ -17,7 +17,7 @@ views) to /api/search. Key properties:
 from datetime import UTC, datetime, timedelta
 
 from app import auth, models, schemas
-from app.repositories import create_post
+from app.services.posts import create_post
 
 BASE = "/api/search"
 

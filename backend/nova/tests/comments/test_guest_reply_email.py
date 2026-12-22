@@ -38,7 +38,7 @@ from tests.support import FakeSMTP, configure_smtp_sink
 
 
 async def _create_post(db_session, slug="guest-reply-post"):
-    from app.repositories import create_post
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

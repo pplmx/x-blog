@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import select
 
 from app import auth, models
-from app.repositories import create_post
 from app.schemas import PostCreate
+from app.services.posts import create_post
 
 RULES_URL = "/api/admin/comment-block-rules"
 SETTING_URL = "/api/admin/settings/auto_approve_reader_comments"

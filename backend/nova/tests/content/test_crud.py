@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app import auth, models, schemas
 from app import repositories as crud
 from app.infra import cache
+from app.services import posts as posts_service
 
 
 class TestEffectivePublishTs:
@@ -356,7 +357,7 @@ class TestCreatePost:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert post.id is not None
         assert post.title == "New Post"
@@ -378,7 +379,7 @@ class TestCreatePost:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert post.category_id == category.id
 
@@ -395,7 +396,7 @@ class TestCreatePost:
             pytest.raises(ValueError) as exc_info,
             patch("app.repositories.clear_tags_cache"),
         ):
-            await crud.create_post(db_session, post_data)
+            await posts_service.create_post(db_session, post_data)
         assert "Category" in str(exc_info.value)
         assert "99999" in str(exc_info.value)
 
@@ -409,7 +410,7 @@ class TestCreatePost:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert len(post.tags) == 2
         tag_names = [t.name for t in post.tags]
@@ -430,7 +431,7 @@ class TestCreatePost:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert len(post.tags) == 1
         assert post.tags[0].id == existing_tag.id
@@ -454,7 +455,7 @@ class TestCreatePost:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert post.published is True
         assert post.pinned is True
@@ -469,7 +470,7 @@ class TestUpdatePost:
     async def test_update_post_not_found(self, db_session):
         """Test update_post returns None for non-existent post."""
         update_data = schemas.PostUpdate(title="Updated Title")
-        result = await crud.update_post(db_session, 99999, update_data)
+        result = await posts_service.update_post(db_session, 99999, update_data)
         assert result is None
 
     async def test_update_post_partial_title(self, db_session):
@@ -484,7 +485,7 @@ class TestUpdatePost:
 
         update_data = schemas.PostUpdate(title="New Title")
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert result.title == "New Title"
@@ -507,7 +508,7 @@ class TestUpdatePost:
             published=True,
         )
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result.title == "Updated Title"
         assert result.content == "Updated content"
@@ -531,7 +532,7 @@ class TestUpdatePost:
 
         update_data = schemas.PostUpdate(tag_ids=[tag1.id, tag2.id])
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert len(result.tags) == 2
@@ -554,7 +555,7 @@ class TestUpdatePost:
 
         update_data = schemas.PostUpdate(category_id=category2.id)
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result.category_id == category2.id
 
@@ -564,7 +565,7 @@ class TestDeletePost:
 
     async def test_delete_post_not_found(self, db_session):
         """Test delete_post returns False for non-existent post."""
-        result = await crud.delete_post(db_session, 99999)
+        result = await posts_service.delete_post(db_session, 99999)
         assert result is False
 
     async def test_delete_post_success(self, db_session):
@@ -578,7 +579,7 @@ class TestDeletePost:
         await db_session.commit()
         post_id = post.id
 
-        result = await crud.delete_post(db_session, post_id)
+        result = await posts_service.delete_post(db_session, post_id)
 
         assert result is True
         assert await crud.get_post(db_session, post_id) is None
@@ -837,7 +838,7 @@ class TestComments:
         db_session.add(models.CommentFlag(comment_id=cid, ip_key="127.0.0.5"))
         await db_session.commit()
 
-        assert await crud.delete_post(db_session, post.id) is True
+        assert await posts_service.delete_post(db_session, post.id) is True
         assert (
             await db_session.execute(
                 select(func.count()).select_from(models.CommentLike).where(models.CommentLike.comment_id == cid)
@@ -869,7 +870,7 @@ class TestComments:
         db_session.add(models.ReaderPostLike(reader_id=reader.id, post_id=post.id))
         await db_session.commit()
 
-        assert await crud.delete_post(db_session, post.id) is True
+        assert await posts_service.delete_post(db_session, post.id) is True
         remaining = (
             await db_session.execute(
                 select(func.count()).select_from(models.ReaderPostLike).where(models.ReaderPostLike.post_id == post.id)
@@ -900,7 +901,7 @@ class TestComments:
         )
         await db_session.commit()
 
-        assert await crud.delete_post(db_session, post.id) is True
+        assert await posts_service.delete_post(db_session, post.id) is True
         remaining = (
             await db_session.execute(
                 select(func.count())
@@ -1306,7 +1307,7 @@ class TestCacheInteraction:
             patch.object(db_session, "commit", new_callable=AsyncMock),
             patch.object(db_session, "refresh", new_callable=AsyncMock),
         ):
-            await crud.create_post(db_session, post_data)
+            await posts_service.create_post(db_session, post_data)
 
         mock_clear_tags.assert_called_once()
 
@@ -1575,7 +1576,7 @@ class TestDeletePostForeignKey:
         await db_session.commit()
         post_id = post.id
 
-        result = await crud.delete_post(db_session, post_id)
+        result = await posts_service.delete_post(db_session, post_id)
 
         assert result is True
         # Comments should be cascade-deleted
@@ -1599,7 +1600,7 @@ class TestDeletePostForeignKey:
         await db_session.commit()
         post_id = post.id
 
-        result = await crud.delete_post(db_session, post_id)
+        result = await posts_service.delete_post(db_session, post_id)
 
         assert result is True
         assert (
@@ -1724,7 +1725,7 @@ class TestUpdatePostTagIds:
 
         update_data = schemas.PostUpdate(tag_ids=[tag1.id, tag2.id])
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert len(result.tags) == 2
@@ -1752,7 +1753,7 @@ class TestUpdatePostTagIds:
 
         update_data = schemas.PostUpdate(tag_ids=[new_tag.id])
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert len(result.tags) == 1
@@ -1777,7 +1778,7 @@ class TestUpdatePostTagIds:
 
         update_data = schemas.PostUpdate(tag_ids=[])
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert len(result.tags) == 0
@@ -1801,7 +1802,7 @@ class TestUpdatePostValidation:
 
         update_data = schemas.PostUpdate(author_id=99999)
         with pytest.raises(ValueError, match="99999"):
-            await crud.update_post(db_session, post.id, update_data)
+            await posts_service.update_post(db_session, post.id, update_data)
 
     async def test_update_post_accepts_known_author_id(self, db_session):
         """A valid author_id reassignment still saves cleanly."""
@@ -1815,7 +1816,7 @@ class TestUpdatePostValidation:
 
         update_data = schemas.PostUpdate(author_id=user.id)
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
         assert result is not None
         assert result.author_id == user.id
 
@@ -1832,7 +1833,7 @@ class TestUpdatePostValidation:
 
         update_data = schemas.PostUpdate(tag_ids=[tag.id, 99999])
         with pytest.raises(ValueError, match="99999"):
-            await crud.update_post(db_session, post.id, update_data)
+            await posts_service.update_post(db_session, post.id, update_data)
 
     async def test_update_post_clear_tag_ids_still_works(self, db_session):
         """An EMPTY tag_ids list (clearing all tags) is not an unknown-id error."""
@@ -1848,7 +1849,7 @@ class TestUpdatePostValidation:
 
         update_data = schemas.PostUpdate(tag_ids=[])
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
         assert result is not None
         assert len(result.tags) == 0
 
@@ -1921,7 +1922,7 @@ class TestIntegrityErrorHandling:
             patch("app.repositories.clear_tags_cache"),
             pytest.raises(ValueError, match="already exists"),
         ):
-            await crud.create_post(db_session, post_data)
+            await posts_service.create_post(db_session, post_data)
 
     async def test_update_post_duplicate_slug_integrity_error(self, db_session):
         """Test update_post raises ValueError on duplicate slug (IntegrityError)."""
@@ -1936,7 +1937,7 @@ class TestIntegrityErrorHandling:
             patch("app.repositories.clear_tags_cache"),
             pytest.raises(ValueError, match="already exists"),
         ):
-            await crud.update_post(db_session, post2.id, update_data)
+            await posts_service.update_post(db_session, post2.id, update_data)
 
 
 class TestCreatePostCoverImage:
@@ -1952,7 +1953,7 @@ class TestCreatePostCoverImage:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert post.cover_image == "https://example.com/cover.jpg"
 
@@ -1965,7 +1966,7 @@ class TestCreatePostCoverImage:
         )
 
         with patch("app.repositories.clear_tags_cache"):
-            post = await crud.create_post(db_session, post_data)
+            post = await posts_service.create_post(db_session, post_data)
 
         assert post.cover_image is None
 
@@ -1985,7 +1986,7 @@ class TestUpdatePostCoverImage:
 
         update_data = schemas.PostUpdate(cover_image="https://example.com/updated.jpg")
         with patch("app.repositories.clear_tags_cache"):
-            result = await crud.update_post(db_session, post.id, update_data)
+            result = await posts_service.update_post(db_session, post.id, update_data)
 
         assert result is not None
         assert result.cover_image == "https://example.com/updated.jpg"

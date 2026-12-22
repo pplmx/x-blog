@@ -9,8 +9,9 @@ from sqlalchemy import func, select
 
 from app import models
 from app.auth import ReaderAccount
-from app.repositories import approve_comment, create_post
+from app.repositories import approve_comment
 from app.schemas import PostCreate
+from app.services.posts import create_post
 
 PASSWORD = "readerpass123"
 

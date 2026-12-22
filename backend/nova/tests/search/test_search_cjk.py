@@ -25,7 +25,7 @@ CJK_CONTENT = "# 标题\n评论系统支持楼中楼回复，回复通知走 Web
 
 
 async def _create_post(db_session, title, slug, content="body", excerpt="excerpt"):
-    from app.repositories import create_post
+    from app.services.posts import create_post
 
     return await create_post(
         db_session,

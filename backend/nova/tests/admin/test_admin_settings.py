@@ -6,8 +6,8 @@ a persisted value overrides the env fallback the comment-create path reads, so
 an admin can flip it at runtime without a redeploy.
 """
 
-from app.repositories import create_post
 from app.schemas import PostCreate
+from app.services.posts import create_post
 
 SETTINGS_URL = "/api/admin/settings/auto_approve_reader_comments"
 

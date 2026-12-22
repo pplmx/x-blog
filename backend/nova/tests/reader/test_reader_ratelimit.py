@@ -55,8 +55,8 @@ async def _create_post(db_session, slug=None):
     The bookmark route only requires the post to be publicly visible, so the
     post-hoc flip satisfies it without touching the app.
     """
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1

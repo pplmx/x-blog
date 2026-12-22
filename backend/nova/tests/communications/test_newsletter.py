@@ -536,7 +536,7 @@ async def test_scheduled_post_crossing_emails_newsletter(client, db_session, smt
 
     # Create with a FUTURE publish_at (scheduled): the immediate write fan-out
     # must NOT email anything yet.
-    from app.repositories import create_post
+    from app.services.posts import create_post
 
     future = datetime.now(UTC) + timedelta(hours=1)
     post = await create_post(

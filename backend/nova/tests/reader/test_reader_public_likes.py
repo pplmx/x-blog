@@ -48,8 +48,8 @@ _slug_counter = 0
 
 async def _create_post(db_session, *, published=True, draft=False, **overrides):
     """Create a post directly via crud (bypasses the admin API for brevity)."""
-    from app.repositories import create_post
     from app.schemas import PostCreate
+    from app.services.posts import create_post
 
     global _slug_counter
     _slug_counter += 1

@@ -5,8 +5,9 @@ enforced (idempotent, no click spam), and the admin list can filter to flagged
 comments, show their distinct-flag count, and dismiss the flags.
 """
 
-from app.repositories import create_post, flag_comment
+from app.repositories import flag_comment
 from app.schemas import PostCreate
+from app.services.posts import create_post
 
 
 async def _post(db_session, slug="flag-post"):

@@ -53,12 +53,8 @@ from app.repositories.comments import (
 )
 from app.repositories.posts import (
     capture_post_revision,
-    clone_post,
-    create_post,
-    delete_post,
     get_post_revision,
     get_post_revisions,
-    restore_post_revision,
 )
 from app.repositories.settings import (
     KNOWN_BOOLEAN_SETTINGS,
@@ -70,6 +66,12 @@ from app.services import avatar_storage, post_lifecycle, two_factor
 from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
+)
+from app.services.posts import (
+    clone_post,
+    create_post,
+    delete_post,
+    restore_post_revision,
 )
 
 logger = logging.getLogger(__name__)
