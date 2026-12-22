@@ -770,46 +770,22 @@ function onDeviceCategoryChange(device: ReaderPushSubscription, event: Event) {
 }
 
 /* Followed discussions -------------------------------- */
-const threads = ref<SubscribedThreadItem[]>([]);
-const threadsLoaded = ref(false);
-const threadsLoadFailed = ref(false);
-// Per-row in-flight marker (deep-dive): see revokingIds — a single
-// slot let a second row's unfollow clear the first row's marker on completion.
-const unsubscribingIds = ref(new Set<number>());
-const threadsError = ref(false);
-
-async function loadThreads() {
-	if (!isAuthenticated.value) return;
-	threadsLoadFailed.value = false;
-	try {
-		const data = await getMyPostSubscriptions();
-		threads.value = data.items;
-	} catch (err) {
-		threads.value = [];
-		handleLoadFailure(err, () => {
-			threadsLoadFailed.value = true;
-		});
-	}
-	threadsLoaded.value = true;
-}
-
-/** Unfollow a discussion (unsubscribes on the post-scoped toggle endpoint). */
-async function unfollowThread(thread: SubscribedThreadItem) {
-	if (unsubscribingIds.value.has(thread.id)) return; // single-flight per row
-	if (!confirm(t("account.threads.unfollowConfirm"))) return;
-	unsubscribingIds.value.add(thread.id);
-	threadsError.value = false;
-	try {
-		await unsubscribeFromPostThread(thread.id);
-		await loadThreads();
-	} catch (err) {
-		handleLoadFailure(err, () => {
-			threadsError.value = true;
-		});
-	} finally {
-		unsubscribingIds.value.delete(thread.id);
-	}
-}
+const {
+	items: threads,
+	loaded: threadsLoaded,
+	loadFailed: threadsLoadFailed,
+	actionError: threadsError,
+	removeIds: unsubscribingIds,
+	load: loadThreads,
+	remove: unfollowThread,
+} = useAccountFollowSection<SubscribedThreadItem>({
+	isAuthenticated,
+	load: getMyPostSubscriptions,
+	itemKey: (item) => item.id,
+	handleFailure: handleLoadFailure,
+	remove: unsubscribeFromPostThread,
+	confirmRemove: () => t("account.threads.unfollowConfirm"),
+});
 
 /* Followed series for new-part push -------------------- */
 const {
@@ -1815,73 +1791,41 @@ function shortEndpoint(endpoint: string): string {
 			</section>
 
 			<!-- Followed discussions -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("account.threads.title") }}
-				</h2>
-				<p class="text-xs text-gray-400 mb-4">{{ t("account.threads.note") }}</p>
-
-				<p
-					v-if="!threadsLoaded"
-					class="flex items-center gap-2 text-sm text-gray-400 dark:text-gray-500"
+			<AccountFollowSection
+				:title="t('account.threads.title')"
+				:note="t('account.threads.note')"
+				:loaded="threadsLoaded"
+				:load-failed="threadsLoadFailed"
+				:error="threadsError"
+				:error-text="t('account.threads.failed')"
+				:empty="threads.length === 0"
+				:empty-text="t('account.threads.empty')"
+				@retry="loadThreads"
+			>
+				<li
+					v-for="thread in threads"
+					:key="thread.id"
+					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
-					<Icon
-						icon="lucide:loader-2"
-						class="w-4 h-4 animate-spin"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("account.loading") }}
-				</p>
-				<div
-					v-else-if="threadsLoadFailed"
-					class="flex items-center gap-3 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.loadFailed") }}
-					<button
-						type="button"
-						class="px-2 py-0.5 rounded border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
-						@click="loadThreads"
-					>
-						{{ t("account.retry") }}
-					</button>
-				</div>
-				<p v-else-if="threads.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("account.threads.empty") }}
-				</p>
-				<ul v-else class="space-y-3">
-					<li
-						v-for="thread in threads"
-						:key="thread.id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<NuxtLink
-								:to="`/posts/${thread.slug}`"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-							>
-								{{ thread.title }}
-							</NuxtLink>
-							<button
-								type="button"
-								:disabled="unsubscribingIds.has(thread.id)"
-								class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowThread(thread)"
-							>
-								<Icon icon="lucide:bell-off" class="w-3.5 h-3.5" />
-								{{ t("account.threads.unfollow") }}
-							</button>
-						</div>
-					</li>
-				</ul>
-				<p
-					v-if="threadsError"
-					aria-live="polite"
-					class="mt-2 text-sm text-red-500 dark:text-red-400"
-				>
-					{{ t("account.threads.failed") }}
-				</p>
-			</section>
+					<div class="flex items-center justify-between gap-3 text-sm">
+						<NuxtLink
+							:to="`/posts/${thread.slug}`"
+							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+						>
+							{{ thread.title }}
+						</NuxtLink>
+						<button
+							type="button"
+							:disabled="unsubscribingIds.has(thread.id)"
+							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+							@click="unfollowThread(thread)"
+						>
+							<Icon icon="lucide:bell-off" class="w-3.5 h-3.5" />
+							{{ t("account.threads.unfollow") }}
+						</button>
+					</div>
+				</li>
+			</AccountFollowSection>
 
 			<!-- Followed series for new-part push -->
 			<AccountFollowSection
