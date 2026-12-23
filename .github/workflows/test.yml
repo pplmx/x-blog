@@ -323,7 +323,7 @@ jobs:
           push: false
           load: true
           tags: x-blog-backend:ci
-          no-cache-filter: production
+          no-cache-filters: production
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -346,7 +346,7 @@ jobs:
           push: false
           load: true
           tags: x-blog-frontend:ci
-          no-cache-filter: runner
+          no-cache-filters: runner
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 

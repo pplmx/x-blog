@@ -73,7 +73,7 @@ jobs:
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           provenance: true
           sbom: true
-          no-cache-filter: production
+          no-cache-filters: production
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -88,7 +88,7 @@ jobs:
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
           provenance: true
           sbom: true
-          no-cache-filter: runner
+          no-cache-filters: runner
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 

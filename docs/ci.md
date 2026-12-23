@@ -70,7 +70,7 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   skipping; these are test-harness details, not production defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
-  Both image builds use `pull: true` and `no-cache-filter` on the runtime stage
+  Both image builds use `pull: true` and `no-cache-filters` on the runtime stage
   (`production` backend, `runner` frontend) while keeping GHA cache for the
   builder/dependency stages, so a cached OS `apt-get upgrade`/`apk upgrade`
   layer cannot hide newer base-image security updates from Trivy. `deploy.yml`
