@@ -1,3 +1,4 @@
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from logging.config import fileConfig
@@ -40,7 +41,13 @@ def _serialized_migrations(url: str) -> Iterator[None]:
     try:
         with lock_engine.connect() as lock_connection:
             connection = lock_connection.execution_options(isolation_level="AUTOCOMMIT")
-            connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": _MIGRATION_LOCK_KEY})
+            # Poll instead of blocking in SELECT pg_advisory_lock: a session
+            # waiting on a blocking lock call keeps an active snapshot, which
+            # stalls another migrator's CREATE INDEX CONCURRENTLY indefinitely.
+            while not connection.execute(
+                text("SELECT pg_try_advisory_lock(:key)"), {"key": _MIGRATION_LOCK_KEY}
+            ).scalar():
+                time.sleep(0.25)
             try:
                 yield
             finally:
