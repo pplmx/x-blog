@@ -37,6 +37,27 @@ export default defineNuxtConfig({
 	compatibilityDate: "2025-07-15",
 	experimental: { defaults: { nuxtLink: { prefetch: false } } },
 	devtools: { enabled: true },
+	hooks: {
+		// Nuxt 4.7.1's Vite builder still emits the deprecated
+		// `css.devSourcemap` option; translate it to Vite 8's replacement so
+		// builds stay warning-free until the builder migrates upstream.
+		"vite:extendConfig"(config) {
+			const legacy = config.css?.devSourcemap;
+			if (legacy === undefined) {
+				return;
+			}
+			delete config.css?.devSourcemap;
+			const dev = config.dev ?? {};
+			if (dev.sourcemap === undefined) {
+				dev.sourcemap = { css: Boolean(legacy) };
+			} else if (typeof dev.sourcemap === "object") {
+				dev.sourcemap.css ??= Boolean(legacy);
+			}
+			if (!config.dev) {
+				Object.assign(config, { dev });
+			}
+		},
+	},
 	modules: [],
 	// Private/auth-scoped surfaces read localStorage-backed auth/preferences in
 	// setup, so render them client-only instead of SSR-ing a guest shell that
