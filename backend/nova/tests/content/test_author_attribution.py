@@ -273,6 +273,26 @@ async def test_author_archive_envelope_bio_defaults_none(client, admin_token, ad
     assert "username" not in json.dumps(body)
 
 
+async def test_author_archive_filters_by_content_language(client, admin_token, admin_user):
+    headers = _admin_headers(admin_token)
+    await _set_pen_name(client, headers, admin_user.id, "Language Feed Writer")
+    en_id, en_slug = await _create_post(client, headers, slug=f"author-lang-en-{uuid4().hex[:8]}", language="en")
+    zh_id, zh_slug = await _create_post(client, headers, slug=f"author-lang-zh-{uuid4().hex[:8]}", language="zh")
+
+    en_body = (await client.get(f"/api/authors/{admin_user.id}/posts?language=en")).json()
+    assert [post["id"] for post in en_body["items"]] == [en_id]
+    zh_body = (await client.get(f"/api/authors/{admin_user.id}/posts?language=zh")).json()
+    assert [post["id"] for post in zh_body["items"]] == [zh_id]
+    all_body = (await client.get(f"/api/authors/{admin_user.id}/posts")).json()
+    assert {post["slug"] for post in all_body["items"]} == {en_slug, zh_slug}
+    assert (await client.get(f"/api/authors/{admin_user.id}/posts?language=fr")).status_code == 422
+
+    rss_en = await client.get(f"/rss/authors/{admin_user.id}.xml?lang=en")
+    assert rss_en.status_code == 200
+    assert en_slug in rss_en.text
+    assert zh_slug not in rss_en.text
+
+
 async def test_public_authors_index_carries_bio(client, admin_token, admin_user, db_session):
     headers = _admin_headers(admin_token)
     await _set_pen_name(client, headers, admin_user.id, "Index Bio Writer")

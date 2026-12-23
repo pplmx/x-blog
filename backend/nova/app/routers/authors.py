@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, schemas
 from app.core.conditional import conditional_json
+from app.core.config import ContentLanguage
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.schemas import IdInt, PageInt
@@ -47,8 +48,9 @@ async def get_author_posts(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    language: Annotated[ContentLanguage | None, Query(description="filter posts by content language")] = None,
 ):
-    """A writer's published posts, newest-first (paginated).
+    """A writer's published posts, newest-first (paginated, optional language).
 
     Only reachable for a public author — an admin who set a pen name. An
     unknown id and a username-only admin answer the same 404 (no public
@@ -64,7 +66,13 @@ async def get_author_posts(
     if author is None or not author.display_name:
         raise HTTPException(status_code=404, detail="Author not found")
 
-    posts, total = await posts_service.get_posts(db, skip=(page - 1) * limit, limit=limit, author_id=author_id)
+    posts, total = await posts_service.get_posts(
+        db,
+        skip=(page - 1) * limit,
+        limit=limit,
+        author_id=author_id,
+        language=language,
+    )
     # The top-level author envelope lets the archive page title itself by pen
     # name even when the writer has no published posts yet.
     response = schemas.AuthorPostsResponse.model_validate(

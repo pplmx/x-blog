@@ -2,12 +2,15 @@
 import { computed, watch } from "vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import AuthorFollowButton from "~~/components/AuthorFollowButton.vue";
+import LanguageFilter from "~~/components/LanguageFilter.vue";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
 const route = useRoute();
+const { language } = useContentLanguageFilter();
 
 // The author id comes from the path (/authors/{id}). Keep it reactive so SPA
 // navigation between authors refetches (mirrors the posts/[slug] getter
@@ -26,6 +29,7 @@ const page = useRoutePage();
 // canonical URL has no trailing ?page=1.
 const filters = computed(() => ({
 	page: page.value > 1 ? page.value : undefined,
+	language: language.value,
 }));
 
 // Fetching a getter that resolves to undefined makes useFetch skip the request
@@ -48,18 +52,27 @@ function retry() {
 // title itself correctly for an empty-but-public author.
 const authorName = computed(() => archive.value?.author?.display_name ?? "");
 
+function authorPath(): string {
+	const base = `/authors/${authorId.value ?? ""}`;
+	return language.value ? `${base}?lang=${language.value}` : base;
+}
+
 useSeo(() => ({
 	title: authorName.value ? t("authors.title", { name: authorName.value }) : t("authors.seoTitle"),
 	description: authorName.value
 		? t("authors.desc", { name: authorName.value })
 		: t("authors.seoDesc"),
-	path: `/authors/${authorId.value ?? ""}`,
+	path: authorPath(),
 }));
 
 // Scoped RSS feed: subscribe to just this writer's published
 // posts — the same autodiscovery pattern series/tags pages use. The
 // backend answers 404 for unknown/never-public authors, mirroring the archive.
-const feedUrl = computed(() => (authorName.value ? `/rss/authors/${authorId.value}.xml` : ""));
+const feedUrl = computed(() => {
+	if (!authorName.value) return "";
+	const base = `/rss/authors/${authorId.value}.xml`;
+	return language.value ? `${base}?lang=${language.value}` : base;
+});
 const jsonFeedUrl = computed(() => feedUrl.value.replace(".xml", ".json"));
 
 // An unknown author id must answer 404, not 200 with an in-page notice —
@@ -104,7 +117,9 @@ const { paginationTokens } = usePaginationMeta(() => archive.value?.pagination, 
 // Paging swaps the list in place; return the reader to the top so the new page
 // is visible above the fold (same behaviour the home feed established).
 function goToPage(pg: number | string) {
-	navigateTo({ query: { page: pg } });
+	const query: Record<string, string | number> = { page: pg };
+	if (language.value) query.lang = language.value;
+	navigateTo({ query });
 	scrollToPageTop();
 }
 
@@ -113,7 +128,10 @@ function goToPage(pg: number | string) {
 usePageClamp(
 	() => archive.value?.pagination,
 	page,
-	(last) => ({ page: String(last) }),
+	(last) => ({
+		page: String(last),
+		...(language.value ? { lang: language.value } : {}),
+	}),
 	{ replaceInQuery: true },
 );
 </script>
@@ -179,13 +197,16 @@ usePageClamp(
            comes from the archive envelope, so it renders even when the writer
            has published nothing yet. -->
 			<div class="mb-4">
-				<NuxtLink
-					to="/authors"
-					class="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-blue-500 transition-colors mb-4"
-				>
-					<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
-					{{ t("authors.backToIndex") }}
-				</NuxtLink>
+				<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+					<NuxtLink
+						to="/authors"
+						class="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-blue-500 transition-colors"
+					>
+						<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
+						{{ t("authors.backToIndex") }}
+					</NuxtLink>
+					<LanguageFilter />
+				</div>
 				<h1
 					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent mb-2 flex items-center gap-3"
 				>
@@ -268,7 +289,7 @@ usePageClamp(
            distinct from the not-found state above. -->
 			<div v-else class="text-center py-16 text-gray-500">
 				<Icon icon="lucide:file-text" class="w-12 h-12 mx-auto mb-3 text-gray-300" />
-				<p>{{ t("authors.postsEmpty") }}</p>
+				<p>{{ language ? t(`languageFilter.empty.${language}`) : t("authors.postsEmpty") }}</p>
 			</div>
 		</div>
 	</div>

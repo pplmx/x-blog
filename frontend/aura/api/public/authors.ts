@@ -1,4 +1,5 @@
 import { type Ref, unref } from "vue";
+import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
 import {
 	type ApiQueryOptions,
@@ -29,6 +30,7 @@ export function useAuthors() {
 export interface AuthorPostFilters {
 	page?: number;
 	limit?: number;
+	language?: ContentLanguage;
 }
 
 /** A writer's published posts, newest-first (paginated).

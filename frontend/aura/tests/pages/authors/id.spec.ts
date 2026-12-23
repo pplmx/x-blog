@@ -21,6 +21,8 @@ const { mockFollowsGet, mockFollowReaderAuthor, mockUnfollowReaderAuthor } = vi.
 	mockFollowReaderAuthor: vi.fn(),
 	mockUnfollowReaderAuthor: vi.fn(),
 }));
+let requestedUrls: string[] = [];
+
 vi.mock("~~/api/reader/follows", () => ({
 	getReaderAuthorFollows: mockFollowsGet,
 	followReaderAuthor: mockFollowReaderAuthor,
@@ -60,19 +62,22 @@ async function mountAuthorsPage({
 	archive = archiveWithPosts,
 	pending = false,
 	error = null,
+	routeQuery = {},
 }: {
 	authorId?: string;
 	archive?: typeof archiveWithPosts | null;
 	pending?: boolean;
 	error?: { message: string; statusCode?: number } | null;
+	routeQuery?: Record<string, string>;
 } = {}) {
+	requestedUrls = [];
 	vi.stubGlobal("useRuntimeConfig", () => ({
 		public: { apiUrl: "http://localhost:18888" },
 	}));
 	vi.stubGlobal("useHead", vi.fn());
 	vi.stubGlobal("useRoute", () => ({
 		params: { id: authorId },
-		query: {},
+		query: routeQuery,
 	}));
 	vi.stubGlobal("navigateTo", vi.fn());
 	vi.stubGlobal("computed", computed);
@@ -81,6 +86,7 @@ async function mountAuthorsPage({
 		vi.fn((url: string | (() => string | null) | { value: string }) => {
 			const urlStr =
 				typeof url === "function" ? url() : typeof url === "string" ? url : (url.value ?? "");
+			requestedUrls.push(String(urlStr));
 			if (typeof urlStr === "string" && urlStr.includes("/api/authors/")) {
 				return {
 					data: ref(archive),
@@ -132,6 +138,7 @@ async function mountAuthorsPage({
 describe("Author archive page (/authors/[id])", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		requestedUrls = [];
 		mockFollowsGet.mockReset();
 		mockFollowReaderAuthor.mockReset();
 		mockUnfollowReaderAuthor.mockReset();
@@ -149,6 +156,18 @@ describe("Author archive page (/authors/[id])", () => {
 		const feed = wrapper.findAll("a").find((a) => a.attributes("href") === "/rss/authors/7.xml");
 		expect(feed?.exists()).toBe(true);
 		expect(wrapper.text()).toContain("RSS 订阅");
+	});
+
+	it("filters author posts by content language and scopes feed links", async () => {
+		const wrapper = await mountAuthorsPage({ routeQuery: { lang: "en" }, archive: emptyArchive });
+		expect(
+			requestedUrls.some(
+				(url) => url.includes("/api/authors/7/posts") && url.includes("language=en"),
+			),
+		).toBe(true);
+		expect(wrapper.find('a[href="/rss/authors/7.xml?lang=en"]').exists()).toBe(true);
+		const enButton = wrapper.findAll("button").find((b) => b.text().trim() === "English");
+		expect(enButton?.attributes("aria-pressed")).toBe("true");
 	});
 
 	it("renders a paginated grid's posts with an author page of posts", async () => {

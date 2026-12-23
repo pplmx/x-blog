@@ -23528,7 +23528,7 @@
     },
     "/api/authors/{author_id}/posts": {
       "get": {
-        "description": "A writer's published posts, newest-first (paginated).\n\nOnly reachable for a public author — an admin who set a pen name. An\nunknown id and a username-only admin answer the same 404 (no public\npresence), so the endpoint neither enumerates admins nor leaks login\nusernames.",
+        "description": "A writer's published posts, newest-first (paginated, optional language).\n\nOnly reachable for a public author — an admin who set a pen name. An\nunknown id and a username-only admin answer the same 404 (no public\npresence), so the endpoint neither enumerates admins nor leaks login\nusernames.",
         "operationId": "get_author_posts_api_authors__author_id__posts_get",
         "parameters": [
           {
@@ -23564,6 +23564,28 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "filter posts by content language",
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zh",
+                    "en"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filter posts by content language",
+              "title": "Language"
             }
           }
         ],

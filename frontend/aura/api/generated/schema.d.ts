@@ -2406,7 +2406,7 @@ export interface paths {
         };
         /**
          * Get Author Posts
-         * @description A writer's published posts, newest-first (paginated).
+         * @description A writer's published posts, newest-first (paginated, optional language).
          *
          *     Only reachable for a public author — an admin who set a pen name. An
          *     unknown id and a username-only admin answer the same 404 (no public
@@ -18319,6 +18319,8 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                /** @description filter posts by content language */
+                language?: ("zh" | "en") | null;
             };
             header?: never;
             path: {
