@@ -16,11 +16,13 @@ import time
 
 from cachetools import TTLCache
 from fastapi import Request
+from limits import parse
 from limits.limits import RateLimitItem
 from redis.asyncio import Redis
 from slowapi.errors import RateLimitExceeded
+from slowapi.wrappers import Limit
 
-from app.infra.limiter import limiter
+from app.infra.limiter import RATE_LIMIT_READ, client_rate_key, limiter
 from app.infra.valkey import get_client
 from app.middleware.logging import get_logger
 
@@ -43,6 +45,11 @@ return {current, ttl}
 _LOCAL: TTLCache[str, int] = TTLCache(maxsize=10000, ttl=3600)
 _DEAD_UNTIL = 0.0
 _REPORTED = False
+
+
+def clear_local_rate_limit_store() -> None:
+    """Drop all in-process buckets (tests isolate state between cases)."""
+    _LOCAL.clear()
 
 
 def _redis_key(scope: str, client_key: str) -> str:
@@ -95,22 +102,54 @@ async def _hit(limit: RateLimitItem, scope: str, client_key: str) -> tuple[bool,
     return _local_hit(scope, client_key, limit.amount, window)
 
 
-async def enforce_shared_rate_limit(request: Request) -> None:
-    """FastAPI dependency: enforce the route's slowapi limits via Valkey.
+_DEFAULT_READ_EXEMPT_PREFIXES = ("/health", "/metrics", "/docs", "/redoc", "/openapi.json")
 
-    No-op unless ``VALKEY_URL`` is configured; the slowapi MemoryStorage
-    limiter still enforces the per-worker backstop in every deployment. In a
-    configured deployment a missing/unreachable client falls back to the same
-    local window, so the route is never left unthrottled.
+
+def _default_read_limit(amount: int) -> Limit:
+    return Limit(
+        parse(f"{amount}/minute"),
+        client_rate_key,
+        "default-read",
+        False,
+        None,
+        None,
+        None,
+        1,
+        False,
+    )
+
+
+async def enforce_shared_rate_limit(request: Request) -> None:
+    """FastAPI dependency: enforce per-route and default read limits.
+
+    Decorated routes use their slowapi limits through Valkey (with the local
+    fixed-window fallback); undecorated public GET/HEAD routes get the default
+    RATE_LIMIT_READ bucket so caching/browsing endpoints are not unthrottled.
+    Health/metrics/docs endpoints stay exempt so probes never trip the bucket.
     """
-    if not os.getenv("VALKEY_URL", "").strip():
-        return
     endpoint = request.scope.get("endpoint")
     if endpoint is None:
         return
     endpoint_name = f"{endpoint.__module__}.{endpoint.__name__}"
     route_limits = limiter._route_limits.get(endpoint_name)
     if not route_limits:
+        if request.method.upper() not in {"GET", "HEAD"}:
+            return
+        if request.url.path.startswith(_DEFAULT_READ_EXEMPT_PREFIXES):
+            return
+        try:
+            amount = int(os.getenv("RATE_LIMIT_READ_PER_MINUTE", RATE_LIMIT_READ))
+        except ValueError:
+            amount = int(RATE_LIMIT_READ)
+        if amount <= 0:
+            return
+        default_limit = _default_read_limit(amount)
+        client_key = client_rate_key(request)
+        if not client_key:
+            return
+        allowed, _retry_after = await _hit(default_limit.limit, "default-read:0", client_key)
+        if not allowed:
+            raise RateLimitExceeded(default_limit)
         return
     for index, lim in enumerate(route_limits):
         if lim.methods is not None and request.method.lower() not in lim.methods:

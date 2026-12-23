@@ -14,12 +14,13 @@ import { getCurrentAdmin } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.comments.seoTitle")) });
+useAdminTitle("admin.comments.seoTitle");
 
 // Batch approve/reject is a superuser-only capability (get_current_superuser on
 // /api/admin/comments/batch-approve). Hide the batch UI for editors so they

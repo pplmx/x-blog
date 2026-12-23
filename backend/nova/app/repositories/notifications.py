@@ -253,21 +253,20 @@ async def maybe_notify_due_scheduled_posts(
     due_ids = [pid for (pid,) in (await db.execute(due_stmt)).all()]
     if not due_ids:
         return 0
-    claimed: list[int] = []
-    for pid in due_ids:
-        won = cast(
-            CursorResult[Any],
-            await db.execute(
-                update(models.Post)
-                .where(
-                    models.Post.id == pid,
-                    models.Post.new_post_notified_at.is_(None),
-                )
-                .values({"new_post_notified_at": now})
-            ),
-        ).rowcount
-        if won:
-            claimed.append(pid)
+    # One atomic conditional UPDATE claims every still-unstamped row in the
+    # batch (concurrent sweeps receive disjoint RETURNING sets), instead of one
+    # UPDATE round-trip per post.
+    claimed_rows = await db.execute(
+        update(models.Post)
+        .where(
+            models.Post.id.in_(due_ids),
+            models.Post.new_post_notified_at.is_(None),
+        )
+        .values({"new_post_notified_at": now})
+        .returning(models.Post.id)
+    )
+    claimed_set = set(claimed_rows.scalars())
+    claimed = [pid for pid in due_ids if pid in claimed_set]
     if claimed:
         await db.commit()
     # Dispatch after the stamp commit so a best-effort send failure can never

@@ -82,12 +82,11 @@ X-Blog 是自托管、双语、SSR + PWA 的个人技术博客，同时也是我
 ### 后续候选
 
 - **发现与订阅**：更细粒度的作者/系列/标签/语言/评论线程订阅入口；把已保存的搜索条件做成 RSS/JSON/邮件订阅；
-  Newsletter 公开归档；WebSub 实时推送；上传音频 + transcript 与 Podcast RSS 已实现（见进展记录），
-  后续仅评估服务端 TTS 生成及 worker CPU 与存储预算。
+  Newsletter 公开归档；WebSub 实时推送。
 - **互动与留存**：评论引用/精选/作者回复标记、讨论串订阅；读者公开书单；私密阅读统计、连续阅读和
   年度回顾（默认私有、可导出/删除）；周/月阅读摘要与通知偏好中心。
 - **阅读体验与无障碍**：字号/行高/行宽/护眼/高对比/减少动画/专注模式；悬浮目录、章节锚点与脚注
-  预览；屏幕阅读器语义与自动化 axe 回归；TTS/音频播放降级；单篇打印与系列 EPUB/Markdown 导出。
+  预览；屏幕阅读器语义与自动化 axe 回归；单篇打印与系列 EPUB/Markdown 导出。
 - **双语与多语言**：中英对照/并排阅读、术语表和译注悬停；明确展示当前语言、译文完整度和 AI 辅助
   标记；翻译不完整时给出清晰回退。
 - **信任与传播**：参考来源与引用链接区、更新历史和读者可理解的发布记录/校验入口；引用卡片、复制为
@@ -216,10 +215,6 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **参考引用与复制 Markdown**：文章页自动提取正文中的唯一外部 HTTP(S) 链接，忽略相对/站内/
   `mailto`/代码块/图片，按出现顺序渲染“参考与引用”区（显示域名并通过 `rel="noopener noreferrer nofollow"` 新标签打开）；分享栏在正文存在时提供“复制为 Markdown”，输出带标题的
   `# title` + 原文 Markdown，复用剪贴板降级与无障碍状态播报；纯前端切片，不改后端/OpenAPI。
-- **文章朗读（TTS 降级）**：文章头部新增浏览器 `speechSynthesis` 朗读控制，将 Markdown 转为可朗读
-  纯文本（跳过代码块与原始 HTML）并按句切分为有界 utterance；支持播放/暂停/继续/停止、按文章
-  语言映射 BCP-47 语音、错误提示与重试，不支持的浏览器隐藏入口；卸载或切换文章时取消播放，纯前端
-  切片，不改后端/OpenAPI。
 - **脚注悬浮预览**：MarkdownContent 对脚注引用做事件委托，鼠标悬停或键盘聚焦时在视口内展示
   对应脚注纯文本预览（剔除返回箭头、不引入第二个 `v-html` 注入面）；移出、失焦、Escape、滚动、
   窗口缩放或内容切换自动关闭，点击跳转脚注与返回链接保持既有行为；不改 Markdown/API 契约。
@@ -251,6 +246,9 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 
 ## 进展记录（2026-12-23）
 
+- **音频/播客/朗读能力移除**：产品决定完全删除音频上传、Podcast RSS/JSON 与页面、音频文字稿搜索和浏览器
+  TTS 朗读；相关端点、字段、迁移、界面与测试均已移除，整改记录见
+  [`engineering-consistency.md`](engineering-consistency.md)（D3）。
 - **读者公开书单**：收藏夹新增默认私密的 `is_public` 开关（迁移），读者可把命名收藏夹发布为只读公开书单；
   新增匿名 `GET /api/reading-lists/{id}`（仅公开可见文章、分页与作者公开身份，私密/缺失统一 404）
   与 `GET /api/readers/{id}/lists` 公开索引；`/bookmarks` 文件夹管理增加公开/私密切换、打开与复制链接，
@@ -282,16 +280,8 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **WebSub 实时推送（默认关闭）**：配置 `WEBSUB_HUB_URL` 后 worker 每分钟向 hub 发布新可见文章（`websub_notified_at` 幂等标记、计划文章到点后触发、hub 失败保留重试、PG advisory lock 隔离）；主 RSS 响应附带 hub/self `Link` 自动发现头，未配置时完全保持原行为。
 - **移动端视口回归扩展**：`mobile-no-horizontal-overflow` e2e 覆盖扩展到标签、作者、开始页、周刊归档、关于页、访客书签与搜索页，320/390px 均无横向溢出。
 - **文章级评论订阅源**：新增 `GET /rss/posts/{slug}/comments.{xml,json}` 与 `comments.atom.xml`，仅输出该公开文章下已审核评论（草稿/计划文章统一 404，旧 slug 301 到新地址），共享评论可见性门槛、条件请求与 feeds 缓存失效；文章页评论标题栏增加 RSS 入口，页头自动发现 RSS/Atom/JSON Feed，Nitro 代理同步支持新路径与媒体类型。
-- **文章音频与 Podcast RSS**：文章可上传 MP3/M4A/OGG/WAV（`/api/upload/audio`，管理员鉴权、50MB 上限、MIME/扩展名/魔数校验，文件存于 `/static/audio/...`），支持可选文字稿与时长；文章页展示 HTML5 音频播放器、可展开文字稿和 Podcast RSS 入口；新增 `/rss/podcast.xml`（仅已发布有音频文章，含 enclosure 类型/大小、`itunes:duration`/author/explicit、ETag/304 与 feeds 缓存失效）及前端代理；备份/恢复、版本历史/恢复与克隆同步音频字段。
-- **保存搜索订阅与 Podcast 自动发现**：已保存搜索 chip 直接提供 RSS/JSON Feed 链接（与当前搜索页共用查询串构建工具，保留全部筛选条件），全站 `<head>` 增加 Podcast RSS 自动发现链接。
-- **公开播客索引页**：新增公开 `GET /api/podcast`（分页、`has_transcript`/时长/分类元数据、posts 缓存命名空间与 ETag/304），新增 `/podcast` 页展示可播放节目列表、订阅入口、空态/失败重试与分页；页脚与 `sitemap.xml` 增加播客入口，文章音频组件复用共享时长格式化工具。
-- **主订阅源音频附件**：主 RSS/JSON/Atom Feed 在有音频的文章条目中同步输出 `enclosure`、JSON Feed `attachments`（含大小、MIME 与时长）和 Atom `link rel=enclosure`，普通文章输出保持不变。
-- **Podcast JSON Feed**：新增 `/rss/podcast.json`（仅音频文章、JSON Feed attachments、ETag/304 与 feeds 缓存）、Nuxt 代理、播客页与全站 head 自动发现，补齐播客订阅格式一致性。
+- **保存搜索订阅**：已保存搜索 chip 直接提供 RSS/JSON Feed 链接（与当前搜索页共用查询串构建工具，保留全部筛选条件）。
 - **保存搜索 OPML 导出**：已保存搜索栏新增 OPML 2.0 下载按钮，把全部已保存搜索的绝对 RSS 地址导出为可导入阅读器的订阅文件（XML 转义与筛选查询串共用现有 Feed URL 构建逻辑）。
-- **播客页浏览器回归**：`/podcast` 纳入 320/390px 移动端无横向溢出、公共页 axe 明暗主题扫描，并新增带音频节目的 Playwright 播放器/文字稿/订阅入口测试与音频文章明暗主题 axe 回归。
-- **音频文章 SEO 元数据**：音频文章页面输出 `og:audio`/`og:audio:type` 与 `BlogPosting.audio`（`AudioObject`，含内容 URL、MIME 与 ISO 8601 时长），普通文章输出保持不变。
-- **音频文字稿搜索**：关键词同时匹配文章标题/摘要/正文与 `audio_transcript`，CJK bigram sidecar 同步收录并以替换语义维护；PostgreSQL 为文字稿新增独立 tsvector GIN 索引（迁移）与分段 OR 查询，搜索摘要可定位并安全高亮文字稿命中。
-- **播客语言筛选**：`GET /api/podcast` 与 Podcast RSS/JSON Feed 支持按 `zh`/`en` 内容语言筛选（缓存键、self URL 与 feed 语言标签同步；未筛选的混合语言 feed 不声明单一 language 标签，与主 feed 契约一致），播客页增加语言筛选器、空态提示与按当前语言收窄的订阅链接；全站 head 自动发现按 UI 语言收窄的 Podcast feeds，`llms.txt` 与 MCP `get_site_info` 同步暴露 Podcast RSS/JSON Feed；文章内音频组件的订阅链接按文章内容语言收窄，页脚 RSS 订阅入口按 UI 语言收窄。
 - **作者归档语言筛选**：`GET /api/authors/{id}/posts` 支持 `language` 查询过滤（非法语言 422），作者归档页接入共享语言筛选器并同步 canonical、空态提示、分页与作者 RSS/JSON Feed 的 `lang` 链接，补齐 `useSeo` 的 locale/分页 prev-next 元数据与页内 `aria-live` 分页公告；作者 RSS 语言过滤补充回归测试。
 - **周刊归档语言与 SEO 同步**：周刊归档页的 canonical、prev/next 分页链接、页码 clamp 与空态提示均保留当前内容语言筛选，避免筛选页被合并到无 `lang` 的 canonical。
 

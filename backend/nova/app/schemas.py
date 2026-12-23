@@ -171,18 +171,6 @@ def _validate_cover_image_url(value: str | None) -> str | None:
     return value
 
 
-def _validate_audio_url(value: str | None) -> str | None:
-    """Reject dangerous audio URLs; allow http(s) or the upload path."""
-    if value is None:
-        return value
-    if value.startswith("//"):
-        raise ValueError("audio_url must be an absolute http(s) URL or a /static/... path")
-    parsed = urlparse(value)
-    if parsed.scheme and parsed.scheme not in _ALLOWED_COVER_SCHEMES:
-        raise ValueError("audio_url must be an absolute http(s) URL or a /static/... path")
-    return value
-
-
 class SiteInfoResponse(BaseModel):
     """Public site metadata the frontend needs before rendering forms."""
 
@@ -546,14 +534,6 @@ class PostBase(BaseModel):
     # ge=0; create must agree.
     series_order: int = Field(default=0, ge=0)
     cover_image: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
-    audio_url: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
-    audio_transcript: Annotated[NonNulStr | None, Field(default=None, max_length=100_000)]
-    audio_duration_seconds: Annotated[int | None, Field(default=None, ge=1, le=86400)]
-
-    @field_validator("audio_url")
-    @classmethod
-    def check_audio_url_scheme(cls, value: str | None) -> str | None:
-        return _validate_audio_url(value)
 
     @field_validator("title", mode="before")
     @classmethod
@@ -622,9 +602,6 @@ class PostUpdate(BaseModel):
     # a wrong-visible-state edge.
     series_order: int | None = Field(default=None, ge=0)
     cover_image: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
-    audio_url: Annotated[NonNulStr | None, Field(default=None, max_length=500)]
-    audio_transcript: Annotated[NonNulStr | None, Field(default=None, max_length=100_000)]
-    audio_duration_seconds: Annotated[int | None, Field(default=None, ge=1, le=86400)]
     # Cap the replacement list at the same width as PostCreate.tags (deep-dive);
     # unknown ids are still validated in the post update write path.
     tag_ids: list[int] | None = Field(default=None, max_length=50)
@@ -633,11 +610,6 @@ class PostUpdate(BaseModel):
     @classmethod
     def check_cover_image_scheme(cls, value: str | None) -> str | None:
         return _validate_cover_image_url(value)
-
-    @field_validator("audio_url")
-    @classmethod
-    def check_audio_url_scheme(cls, value: str | None) -> str | None:
-        return _validate_audio_url(value)
 
     @field_validator("publish_at")
     @classmethod
@@ -677,16 +649,18 @@ def _coalesce_null_false(value: object) -> object:
 # API while absorbing the stray NULL a raw import can plant (see helpers).
 CounterInt = Annotated[int, BeforeValidator(_coalesce_null_zero)]
 PinnedFlag = Annotated[bool, BeforeValidator(_coalesce_null_false)]
+PublishedFlag = Annotated[bool, BeforeValidator(_coalesce_null_false)]
 
 
 class Post(PostBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    # pinned: override PostBase.pinned (bool = False) — PostBase also backs the
+    # pinned/published: override PostBase fields — PostBase also backs the
     # create/update *input* schemas where a NULL must stay rejected; the read
     # side coalesces a raw-import NULL to False instead parity.
     pinned: PinnedFlag = False
+    published: PublishedFlag = False
     views: CounterInt = 0
     likes: CounterInt = 0
     category: Category | None = None
@@ -792,14 +766,6 @@ class UploadImageResponse(BaseModel):
     width: int | None = None
     height: int | None = None
     derivatives: list[UploadDerivativeInfo] = Field(default_factory=list)
-
-
-class UploadAudioResponse(BaseModel):
-    """Result of uploading one podcast audio episode."""
-
-    url: str
-    mime_type: str
-    size_bytes: int
 
 
 class MediaMetadata(BaseModel):
@@ -1146,7 +1112,7 @@ class PostList(BaseModel):
     language: ContentLanguage = Field(default_factory=default_content_language)
     excerpt: str | None
     snippet: str | None = None
-    published: bool
+    published: PublishedFlag
     # Read-side NULL coalescing (raw-import parity): Post.pinned is
     # nullable with only a Python-side default, so a raw-import NULL row must
     # read back as False — never fail this feed's serialization as a 500.
@@ -1185,26 +1151,17 @@ class PaginationMeta(BaseModel):
     total_pages: int
 
 
-class PodcastEpisode(BaseModel):
-    """One public audio episode in the podcast landing index."""
+class AdminTaxonomyItem(BaseModel):
+    """Admin taxonomy create/update response."""
 
     id: int
-    title: str
-    slug: str
-    language: ContentLanguage = Field(default_factory=default_content_language)
-    excerpt: str | None = None
-    publish_at: datetime | None = None
-    created_at: datetime | None = None
-    audio_url: str
-    audio_duration_seconds: int | None = None
-    cover_image: str | None = None
-    has_transcript: bool = False
-    category: Category | None = None
+    name: str
 
 
-class PodcastListResponse(BaseModel):
-    items: list[PodcastEpisode]
-    pagination: PaginationMeta
+class AdminTaxonomyListItem(AdminTaxonomyItem):
+    """Admin taxonomy list row with post count."""
+
+    post_count: int
 
 
 class FollowsFeedItem(PostList):
@@ -1371,7 +1328,7 @@ class PostRevisionSummary(BaseModel):
     created_at: datetime
     title: str
     language: ContentLanguage = Field(default_factory=default_content_language)
-    published: bool = False
+    published: PublishedFlag = False
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -1392,7 +1349,7 @@ class PostRevisionDetail(BaseModel):
     series_order: int = 0
     publish_at: datetime | None = None
     pinned: PinnedFlag = False  # read-side raw-import NULL coalesce
-    published: bool = False
+    published: PublishedFlag = False
     model_config = ConfigDict(from_attributes=True)
 
 

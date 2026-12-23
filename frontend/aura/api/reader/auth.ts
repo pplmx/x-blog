@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -86,7 +86,7 @@ export function confirmPasswordReset(body: { token: string; new_password: string
 export function requestEmailChange(body: { new_email: string; current_password: string }) {
 	return command<Schema<"MessageResponse">>("/api/reader/me/email/request", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body,
 	});
 }

@@ -24,6 +24,7 @@ from ._base import (
     _populate_post_metrics,
     escape_like_pattern,
     is_publicly_visible,
+    public_post_clause,
     utc_now_naive,
 )
 
@@ -186,8 +187,7 @@ async def list_reader_post_likes(
         .join(models.ReaderPostLike, models.ReaderPostLike.post_id == models.Post.id)
         .where(
             models.ReaderPostLike.reader_id == reader_id,
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     if q and q.strip():
@@ -229,8 +229,7 @@ async def list_reader_post_likes_for_export(
             .join(models.ReaderPostLike, models.ReaderPostLike.post_id == models.Post.id)
             .where(
                 models.ReaderPostLike.reader_id == reader_id,
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
             )
             .order_by(models.ReaderPostLike.created_at.desc(), models.Post.id.desc())
         )
@@ -259,8 +258,7 @@ async def list_reader_public_bookmarks(
         .join(models.ReaderBookmark, models.ReaderBookmark.post_id == models.Post.id)
         .where(
             models.ReaderBookmark.reader_id == reader_id,
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     if folder_id is not None:
@@ -306,8 +304,7 @@ async def list_reader_bookmarks(
         .outerjoin(models.BookmarkFolder, models.ReaderBookmark.folder_id == models.BookmarkFolder.id)
         .where(
             models.ReaderBookmark.reader_id == reader_id,
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     if folder_id is not None:
@@ -367,8 +364,7 @@ async def list_public_bookmark_folders(db: AsyncSession, reader_id: int) -> list
                 models.Post,
                 and_(
                     models.Post.id == models.ReaderBookmark.post_id,
-                    models.Post.published.is_(True),
-                    or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                    public_post_clause(now),
                 ),
             )
             .where(

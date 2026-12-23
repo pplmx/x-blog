@@ -19,10 +19,13 @@ import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useHydrated } from "~~/composables/useHydrated";
+import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
-const { isAuthenticated, logout, isStaleSession } = useReaderAuth();
+const { isAuthenticated } = useReaderAuth();
+const { handleFailure } = useReaderStaleSession();
 const route = useRoute();
 type CommentsTab = "comments" | "participated";
 const activeTab = ref<CommentsTab>(
@@ -79,22 +82,6 @@ function clearSearch() {
 let loadSeq = 0;
 let discussionSeq = 0;
 
-/**
- * Route a stale reader session (expired/revoked token → the backend's 401 with
- * the auth-dependency detail) to sign-in instead of a misleading network error
- * whose Retry can never succeed, while the page still looks signed-in. Any
- * other failure just marks the target failed. Same handling as account.vue and
- * notifications.vue; the reader shows the sign-in prompt mid-route.
- */
-function handleLoadFailure(err: unknown, markFailed: () => void): void {
-	if (isStaleSession(err)) {
-		logout();
-		void navigateTo("/login");
-		return;
-	}
-	markFailed();
-}
-
 async function load() {
 	// Guests see the in-page sign-in prompt — do not fire an authenticated
 	// request (the resulting 401 would otherwise race the prompt into a
@@ -127,7 +114,7 @@ async function load() {
 		// /login. Missing token, offline, etc — signal failure instead of
 		// pretending the list is empty.
 		commentData.value = null;
-		handleLoadFailure(err, () => {
+		handleFailure(err, () => {
 			loadFailed.value = true;
 		});
 	}
@@ -153,7 +140,7 @@ async function loadDiscussions() {
 	} catch (err) {
 		if (seq !== discussionSeq) return;
 		discussionData.value = null;
-		handleLoadFailure(err, () => {
+		handleFailure(err, () => {
 			discussionFailed.value = true;
 		});
 	} finally {
@@ -166,9 +153,8 @@ async function loadDiscussions() {
 // server-rendered "sign in" prompt would flash at a signed-in reader. Render a
 // neutral placeholder until mount, then decide guest vs. list (deep-dive;
 // same pattern as CommentForm).
-const hydrated = ref(false);
+const hydrated = useHydrated();
 onMounted(() => {
-	hydrated.value = true;
 	if (activeTab.value === "participated") void loadDiscussions();
 	else void load();
 });
@@ -231,7 +217,7 @@ async function removeComment(comment: MyComment) {
 	try {
 		await deleteMyComment(comment.id);
 	} catch (err) {
-		handleLoadFailure(err, () => {
+		handleFailure(err, () => {
 			deleteFailed.value = true;
 		});
 		return;

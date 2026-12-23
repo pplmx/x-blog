@@ -40,13 +40,16 @@ import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 import DiffLine from "~~/components/DiffLine.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
+import { copyToClipboard } from "~~/utils/clipboard";
+import { downloadText } from "~~/utils/download";
 import { generateSlug } from "~~/utils/slug";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.pages.seoTitle")) });
+useAdminTitle("admin.pages.seoTitle");
 
 const languageFilter = ref<"" | ContentLanguage>("");
 const pagesQuery = () => ({ language: languageFilter.value || undefined });
@@ -249,8 +252,8 @@ async function copyPreviewLink() {
 	previewLinkLoading.value = true;
 	try {
 		const link = await createAdminPagePreviewLink(pageId);
-		if (!navigator.clipboard) throw new Error("clipboard unavailable");
-		await navigator.clipboard.writeText(new URL(link.path, window.location.origin).toString());
+		const copied = await copyToClipboard(new URL(link.path, window.location.origin).toString());
+		if (!copied) throw new Error("clipboard unavailable");
 		previewLinkMessage.value = t("admin.pages.previewLinkCopied");
 		previewLinkTimer = setTimeout(() => {
 			previewLinkMessage.value = null;
@@ -445,15 +448,7 @@ async function exportPage(p: AdminPageDetail) {
 	exportingId.value = p.id;
 	try {
 		const markdown = await fetchAdminPageMarkdown(p.id);
-		const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-		const url = URL.createObjectURL(blob);
-		const anchor = document.createElement("a");
-		anchor.href = url;
-		anchor.download = `${p.slug || `page-${p.id}`}.md`;
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
-		URL.revokeObjectURL(url);
+		downloadText(markdown, `${p.slug || `page-${p.id}`}.md`, "text/markdown;charset=utf-8");
 	} catch (e) {
 		exportError.value = apiErrorMessage(e, t("admin.pages.exportFailed"));
 	} finally {

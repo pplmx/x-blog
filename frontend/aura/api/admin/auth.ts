@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -45,7 +45,7 @@ export function changeAdminPassword(
 ): Promise<Schema<"MessageResponse">> {
 	return command<Schema<"MessageResponse">>("/api/admin/password", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { current_password: currentPassword, new_password: newPassword },
 	});
 }
@@ -58,7 +58,7 @@ export function enableAdmin2FA(
 ): Promise<AdminTwoFactorEnableResponse> {
 	return command<AdminTwoFactorEnableResponse>("/api/admin/me/2fa/enable", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { current_password: currentPassword, code },
 	});
 }
@@ -69,7 +69,7 @@ export function regenerateAdminRecoveryCodes(
 ): Promise<Schema<"AdminRecoveryCodesResponse">> {
 	return command<Schema<"AdminRecoveryCodesResponse">>("/api/admin/me/2fa/recovery-codes", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { current_password: currentPassword, code },
 	});
 }
@@ -80,7 +80,7 @@ export function disableAdmin2FA(
 ): Promise<Schema<"UserResponse">> {
 	return command<Schema<"UserResponse">>("/api/admin/me/2fa/disable", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { current_password: currentPassword, code },
 	});
 }

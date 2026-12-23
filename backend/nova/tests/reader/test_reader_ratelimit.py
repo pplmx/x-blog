@@ -25,6 +25,7 @@ from slowapi.errors import RateLimitExceeded
 from app.core.database import get_db
 from app.infra import limiter as app_limiter
 from app.routers import reader as reader_module
+from tests.support import auth_header as _auth
 
 WRITE_LIMIT_ENV = "RATE_LIMIT_WRITE_PER_MINUTE"
 
@@ -37,10 +38,6 @@ async def _register(client, email="rl@example.com", password="readerpass123"):
         "/api/reader/register",
         json={"email": email, "password": password},
     )
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(db_session, slug=None):

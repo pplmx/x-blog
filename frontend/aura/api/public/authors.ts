@@ -5,6 +5,7 @@ import {
 	type ApiQueryOptions,
 	type ApiQueryPath,
 	type QueryParams,
+	command,
 	query,
 	withQuery,
 } from "../transport";
@@ -25,6 +26,10 @@ export type AuthorIndex = Schema<"AuthorIndex">;
  *  the /authors index page. Anonymous + caching-friendly. */
 export function useAuthors() {
 	return query<AuthorIndex[]>("/api/authors");
+}
+
+export function getAuthors(): Promise<AuthorIndex[]> {
+	return command<AuthorIndex[]>("/api/authors");
 }
 
 export interface AuthorPostFilters {

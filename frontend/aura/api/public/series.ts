@@ -1,6 +1,6 @@
 import { type Ref, computed, unref } from "vue";
 import type { Schema } from "../generated";
-import { query, withQuery } from "../transport";
+import { command, query, withQuery } from "../transport";
 import type { ContentLanguage } from "./posts";
 
 type Getter<T> = () => T;
@@ -12,6 +12,10 @@ export type SeriesDetail = Schema<"SeriesDetail">;
 
 export function useSeries() {
 	return query<SeriesPublic[]>("/api/series");
+}
+
+export function getSeries(): Promise<SeriesPublic[]> {
+	return command<SeriesPublic[]>("/api/series");
 }
 
 export function useSeriesBySlug(

@@ -35,15 +35,15 @@ jobs:
         run: |
           cd backend/nova
           uv sync --frozen
-          uvx ruff check .
-          uvx ruff format --check .
+          uvx ruff==0.17.8 check .
+          uvx ruff==0.17.8 format --check .
           cd ../..
-          uvx rumdl check .
+          uvx rumdl==0.4.3 check .
 
       - name: Backend type check (ty)
         run: |
           cd backend/nova
-          uvx ty check
+          uvx ty==1.5.0 check
 
       - name: Backend dependency vulnerability audit
         run: |
@@ -91,6 +91,7 @@ jobs:
       - name: Backend tests against PostgreSQL
         run: |
           cd backend/nova
+          uv sync --frozen
           # Dialect parity only: backend-test already enforces the coverage
           # gate on the same suite, so tracing/combining a second coverage run
           # here is pure overhead.
@@ -127,6 +128,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      - *setup-python
+      - *setup-uv
+
       # Define these anchors on first use; e2e-test reuses them.
       - &setup-pnpm
         name: Setup pnpm
@@ -142,6 +146,9 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: frontend/aura/pnpm-lock.yaml
 
+      - name: Setup just
+        uses: extractions/setup-just@v3.1.0
+
       - name: Frontend check, typecheck, and build
         run: |
           cd frontend/aura
@@ -149,6 +156,13 @@ jobs:
           pnpm check
           pnpm typecheck
           pnpm build
+
+      - name: Verify OpenAPI contract and generated types
+        run: |
+          cd backend/nova
+          uv sync --frozen
+          cd ../..
+          just api-check
 
       - name: Frontend dependency vulnerability audit
         run: |
@@ -197,18 +211,47 @@ jobs:
       - name: Start backend
         run: |
           cd backend/nova
+          # Local SMTP sink for the password-reset journey (matches `just e2e`);
+          # the spec reads delivered mail from this JSONL file.
+          rm -f /tmp/x-blog-smtp-sink.jsonl
+          nohup uv run python scripts/smtp_sink.py --port 2525 --dump /tmp/x-blog-smtp-sink.jsonl \
+            > /tmp/smtp-sink.log 2>&1 < /dev/null &
+          for _ in $(seq 1 20); do
+            if (exec 3<>/dev/tcp/127.0.0.1/2525) 2>/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          if ! (exec 3<>/dev/tcp/127.0.0.1/2525) 2>/dev/null; then
+            cat /tmp/smtp-sink.log
+            echo "SMTP sink failed to start"
+            exit 1
+          fi
           # Throwaway VAPID keypair for the Web Push e2e.
           read -r VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY <<< "$(uv run python -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; k=ec.generate_private_key(ec.SECP256R1()); p=k.public_key().public_numbers(); print(base64.urlsafe_b64encode(b"\x04"+p.x.to_bytes(32,"big")+p.y.to_bytes(32,"big")).rstrip(b"=").decode(), base64.urlsafe_b64encode(k.private_numbers().private_value.to_bytes(32,"big")).rstrip(b"=").decode())')"
           export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT=mailto:e2e@example.com
-          # E2E stack: trust XFF and raise limits; no real clients here.
-          DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
-          JWT_SECRET_KEY="test-secret-key-e2e" \
-          RATE_LIMIT_AUTH_PER_MINUTE=1000 \
-          RATE_LIMIT_REGISTER_PER_MINUTE=1000 \
-          RATE_LIMIT_READ_PER_MINUTE=1000 \
-          RATE_LIMIT_WRITE_PER_MINUTE=1000 \
-          TRUSTED_PROXIES='*' \
-          uv run uvicorn app.main:app --host 0.0.0.0 --port 18888 &
+          # E2E stack: trust XFF, raise limits, and match the Nuxt origin; no real clients here.
+          nohup env \
+            DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
+            APP_ENV=development \
+            JWT_SECRET_KEY="test-secret-key-e2e" \
+            SITE_URL="http://localhost:34567" \
+            AUTO_APPROVE_READER_COMMENTS=false \
+            RATE_LIMIT_AUTH_PER_MINUTE=1000 \
+            RATE_LIMIT_REGISTER_PER_MINUTE=1000 \
+            RATE_LIMIT_READ_PER_MINUTE=1000 \
+            RATE_LIMIT_WRITE_PER_MINUTE=1000 \
+            MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE=1000 \
+            TRUSTED_PROXIES='*' \
+            SMTP_HOST=127.0.0.1 \
+            SMTP_PORT=2525 \
+            SMTP_FROM="blog@example.com" \
+            SMTP_STARTTLS=false \
+            VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
+            VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
+            VAPID_SUBJECT="$VAPID_SUBJECT" \
+            uv run uvicorn app.main:app --host 0.0.0.0 --port 18888 \
+            > /tmp/backend.log 2>&1 < /dev/null &
           # Poll health; cold startup includes migrations.
           for _ in $(seq 1 30); do
             if curl -sf http://localhost:18888/health > /dev/null 2>&1; then
@@ -217,6 +260,7 @@ jobs:
             sleep 2
           done
           if ! curl -sf http://localhost:18888/health > /dev/null 2>&1; then
+            cat /tmp/backend.log
             echo "Backend failed"
             exit 1
           fi
@@ -236,6 +280,7 @@ jobs:
           # Keep the browser same-origin; proxy only server-side.
           NUXT_PROXY_TARGET: http://localhost:18888
           NUXT_SITE_URL: http://localhost:34567
+          NUXT_PUBLIC_SITE_URL: http://localhost:34567
         run: |
           cd frontend/aura
           pnpm test:e2e
@@ -319,7 +364,21 @@ jobs:
             exit 1
           fi
           curl -fsS http://127.0.0.1:18888/health
+          curl -fsS http://127.0.0.1:18888/ >/dev/null
           curl -fsS http://127.0.0.1:34567/ >/dev/null
+          # Nuxt-served dynamic images (must not fall through to backend /api/*).
+          curl -fsS -o /dev/null "http://127.0.0.1:34567/api/og?title=smoke"
+          curl -fsS -o /dev/null "http://127.0.0.1:34567/api/cover?title=smoke"
+          # Upload/avatar routes require auth; fail the smoke on a missing route.
+          for path in /api/upload /api/reader/me/avatar; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:34567${path}")"
+            case "$code" in
+              000|404)
+                echo "Smoke check failed: ${path} returned ${code}" >&2
+                exit 1
+                ;;
+            esac
+          done
           docker compose ps
 
   # Lockfile vulnerability scan and CycloneDX SBOM.
@@ -337,6 +396,12 @@ jobs:
         env:
           JWT_SECRET_KEY: ci-compose-validation
         run: docker compose -f docker-compose.yml config -q
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm \
+            -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
       - name: Validate Renovate configuration
         run: |

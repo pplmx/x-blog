@@ -4,6 +4,8 @@ Covers auth gating, idempotent create, per-reader isolation, note update,
 ownership on update/delete, post visibility guarding, and response shape.
 """
 
+from tests.support import auth_header as _auth
+
 HIGHLIGHTS = "/api/reader/me/highlights"
 PUBLIC_HIGHLIGHT = "/api/highlights/{highlight_id}"
 
@@ -17,10 +19,6 @@ async def _register(client, email="highlighter@example.com", password="readerpas
 
 async def _token(client, email="highlighter@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

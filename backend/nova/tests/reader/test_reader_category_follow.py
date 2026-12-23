@@ -11,6 +11,7 @@ against the per-device new-post push).
 from unittest.mock import patch
 
 from app.core.encoding import b64url_encode
+from tests.support import auth_header as _auth
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
 
@@ -30,10 +31,6 @@ async def _register(client, email="cat@example.com", password="readerpass123"):
 
 async def _token(client, email="cat@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_category(client, auth_headers, name="AI"):

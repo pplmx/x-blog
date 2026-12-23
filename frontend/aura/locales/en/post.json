@@ -104,21 +104,6 @@
 			"thanks": "Thanks for the feedback!",
 			"failed": "Couldn't submit feedback. Please try again."
 		},
-		"audio": {
-			"title": "Audio version",
-			"podcast": "Subscribe to Podcast RSS",
-			"playerLabel": "Article audio player",
-			"transcript": "Transcript"
-		},
-		"listen": {
-			"start": "Listen",
-			"pause": "Pause",
-			"resume": "Resume",
-			"stop": "Stop reading",
-			"reading": "Reading article aloud",
-			"paused": "Reading paused",
-			"failed": "Listen is unavailable. Check your browser's speech settings."
-		},
 		"readingPrefs": {
 			"label": "Reading settings",
 			"leading": "Line height",

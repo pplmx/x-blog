@@ -1,6 +1,7 @@
 import { ref } from "vue";
 
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+import { whenClientReady } from "./useHydrated";
 
 // Per-user "liked this post" markers, persisted client-side so a visitor can
 // like a post at most once. Without this, POST /like incremented
@@ -43,10 +44,13 @@ export function useLikes() {
 		? useState<Set<number>>("x_blog_liked_set", () => loadFromStorage())
 		: ref<Set<number>>(loadFromStorage());
 
-	// Re-read storage client-side on a full page load (SSR initializes empty).
-	if (canUseNuxt() && isClient() && liked.value.size === 0) {
-		liked.value = loadFromStorage();
-	}
+	// Re-read storage client-side after hydration (SSR initializes empty) so
+	// the first client render matches the server markup.
+	whenClientReady(() => {
+		if (canUseNuxt() && isClient() && liked.value.size === 0) {
+			liked.value = loadFromStorage();
+		}
+	});
 
 	function isLiked(postId: number): boolean {
 		return liked.value.has(postId);

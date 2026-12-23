@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app import auth, models, schemas
 from app.auth import ROLE_EDITOR
@@ -40,6 +41,7 @@ from app.repositories._base import (
     POST_EAGER_WITH_SERIES,
     ReferencedTaxonomyError,
     escape_like_pattern,
+    public_post_clause,
     utc_now_naive,
 )
 from app.repositories.categories import (
@@ -343,12 +345,6 @@ async def update_post(
     if "cover_image" in data:
         # Explicit null clears the cover image (same semantics as category_id).
         post.cover_image = data["cover_image"]
-    if "audio_url" in data:
-        post.audio_url = data["audio_url"]
-    if "audio_transcript" in data:
-        post.audio_transcript = data["audio_transcript"]
-    if "audio_duration_seconds" in data:
-        post.audio_duration_seconds = data["audio_duration_seconds"]
 
     if "category_id" in data:
         category_id = data["category_id"]
@@ -416,7 +412,7 @@ async def update_post(
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise AppException(ErrorCode.DUPLICATE_SLUG, "Slug already exists", status_code=400) from exc
+        raise AppException(ErrorCode.DUPLICATE_SLUG, "Slug already exists", status_code=409) from exc
     await db.refresh(post)
     # Snapshot the updated state into version history.
     # This route updates fields directly (it doesn't use update_post), so
@@ -674,7 +670,7 @@ async def create_user(
     if existing:
         raise ValueError("Username already exists")
 
-    hashed_password = auth.get_password_hash(password)
+    hashed_password = await auth.get_password_hash_async(password)
     user = auth.User(
         username=username,
         password=hashed_password,
@@ -773,9 +769,9 @@ async def change_password(
     Invalidates every previously-issued JWT for this admin: bumps the token
     version checked in get_current_user.
     """
-    if not auth.verify_password(current_password, current_user.password):
+    if not await auth.verify_password_async(current_password, current_user.password):
         raise ValueError("Current password is incorrect")
-    current_user.password = auth.get_password_hash(new_password)
+    current_user.password = await auth.get_password_hash_async(new_password)
     current_user.token_version = (current_user.token_version or 0) + 1
     # Invalidate every outstanding preview link issued by this admin in the
     # same transaction as the credential change (the public route also checks
@@ -879,18 +875,18 @@ async def upload_user_avatar(
     is resolved before writing anything to disk so an unknown id 404s without
     orphaning a file in static/avatars.
     """
-    contents = avatar_storage.validate_and_optimize_avatar(content_type, content)
+    contents = await run_in_threadpool(avatar_storage.validate_and_optimize_avatar, content_type, content)
 
     user = (await db.execute(select(auth.User).where(auth.User.id == user_id))).scalar_one_or_none()
     if not user:
         raise AppException(ErrorCode.NOT_FOUND, "User not found", status_code=404)
 
-    avatar_url = avatar_storage.write_avatar_file(AUTHOR_AVATAR_DIR, content_type, contents)
+    avatar_url = await run_in_threadpool(avatar_storage.write_avatar_file, AUTHOR_AVATAR_DIR, content_type, contents)
     previous = user.avatar_url
     user.avatar_url = avatar_url
     await db.commit()
     await db.refresh(user)
-    avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, previous)
+    await run_in_threadpool(avatar_storage.delete_avatar_file, AUTHOR_AVATAR_DIR, previous)
     # Avatar swaps are visible on cached post bylines / series details / feeds
     # (AuthorBrief.avatar_url) — clear so the new face appears immediately
     # (same cache contract as the other author-identity writes).
@@ -908,7 +904,7 @@ async def remove_user_avatar(db: AsyncSession, user_id: int) -> models.User:
         user.avatar_url = None
         await db.commit()
         await db.refresh(user)
-        avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, previous)
+        await run_in_threadpool(avatar_storage.delete_avatar_file, AUTHOR_AVATAR_DIR, previous)
         # Removing the face changes every byline that showed it; clear so the
         # cached post lists / series / feeds drop the deleted avatar.
         clear_posts_list_cache()
@@ -1150,8 +1146,7 @@ async def list_posts(
     if status == "published":
         now = utc_now_naive()
         stmt = stmt.where(
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     elif status == "draft":
         stmt = stmt.where(models.Post.published == False)  # noqa: E712

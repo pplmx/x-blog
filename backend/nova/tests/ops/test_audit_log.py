@@ -490,7 +490,7 @@ async def test_post_page_preview_settings_and_admin_user_audit(client, db_sessio
         json={"username": "audit-target", "password": "super-secret-password"},
         headers=auth_headers,
     )
-    assert failed_user.status_code == 400
+    assert failed_user.status_code == 409
     assert len(await _events(db_session, audit_service.ACTION_ADMIN_USER_CREATE)) == 1
 
     profile = await client.patch(

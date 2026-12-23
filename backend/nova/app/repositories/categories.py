@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,7 @@ from app.infra.cache import (
     clear_posts_list_cache,
 )
 
-from ._base import ReferencedTaxonomyError, utc_now_naive
+from ._base import ReferencedTaxonomyError, public_post_clause, utc_now_naive
 
 
 async def get_categories(db: AsyncSession, language: str | None = None) -> list[dict]:
@@ -40,8 +40,7 @@ async def get_categories(db: AsyncSession, language: str | None = None) -> list[
             select(models.Post.category_id, func.count(models.Post.id))
             .where(
                 models.Post.category_id.isnot(None),
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
                 *([models.Post.language == language] if language else []),
             )
             .group_by(models.Post.category_id)
@@ -70,8 +69,7 @@ async def category_visible_post_count(db: AsyncSession, category_id: int, langua
         await db.execute(
             select(func.count(models.Post.id)).where(
                 models.Post.category_id == category_id,
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
                 *([models.Post.language == language] if language else []),
             )
         )

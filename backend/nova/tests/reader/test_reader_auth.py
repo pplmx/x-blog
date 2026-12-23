@@ -42,7 +42,7 @@ class TestRegister:
     async def test_register_duplicate_email_rejected(self, client):
         assert (await _register(client)).status_code == 201
         resp = await _register(client)  # same email
-        assert resp.status_code == 400
+        assert resp.status_code == 409
         assert "already" in resp.json()["error"]["message"].lower()
 
     async def test_register_email_is_case_insensitive_unique(self, client):
@@ -51,7 +51,7 @@ class TestRegister:
         (which compares lowercased) unambiguous."""
         assert (await _register(client)).status_code == 201
         resp = await _register(client, email="Reader@Example.COM")
-        assert resp.status_code == 400
+        assert resp.status_code == 409
         assert "already" in resp.json()["error"]["message"].lower()
 
     async def test_register_normalizes_email_case_for_login(self, client):

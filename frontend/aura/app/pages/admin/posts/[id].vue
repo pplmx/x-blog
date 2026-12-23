@@ -3,7 +3,6 @@ import { onBeforeRouteLeave } from "vue-router";
 import type {
 	AdminAIReviewResponse,
 	AdminPostDetail,
-	PublicationManifestIssueResponse,
 	AdminPostTranslationItem,
 	PostCreate,
 	PostForm,
@@ -12,7 +11,6 @@ import type {
 	PostRevisionSummary,
 	PostUpdate,
 	PostViewsTrend,
-	PublicationManifestStatusResponse,
 } from "~~/api/admin/posts";
 import {
 	createAdminPost,
@@ -20,8 +18,6 @@ import {
 	generateAIReview,
 	generateAISummary,
 	createPostPreviewLink,
-	getPublicationManifestStatus,
-	issuePublicationManifest,
 	createTranslationDraft,
 	fetchAdminPostMarkdown,
 	getAdminPostViewsTrend,
@@ -39,16 +35,19 @@ import {
 import { notifyPushSubscribers } from "~~/api/admin/push";
 import { apiErrorMessage } from "~~/api/errors";
 import { useAdminSeries } from "~~/api/admin/series";
-import type { AdminPostTemplate, AdminPostTemplateApplyResult } from "~~/api/admin/templates";
-import { applyAdminPostTemplate, listAdminPostTemplates } from "~~/api/admin/templates";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { formatDateTime, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
+import { useAdminTitle } from "~~/composables/useSeo";
+import { copyToClipboard } from "~~/utils/clipboard";
+import { downloadText } from "~~/utils/download";
 import { generateSlug } from "~~/utils/slug";
 import DiffLine from "~~/components/DiffLine.vue";
+import PostPublicationManifestPanel from "~~/components/PostPublicationManifestPanel.vue";
+import PostTemplatesPanel from "~~/components/PostTemplatesPanel.vue";
 import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
@@ -77,7 +76,7 @@ const defaultLanguage = computed<ContentLanguage>(
 	() => siteInfo.value?.default_post_language ?? "zh",
 );
 
-useHead({ title: computed(() => t("admin.postEdit.seoTitle")) });
+useAdminTitle("admin.postEdit.seoTitle");
 
 const route = useRoute();
 const isNew = route.params.id === "new";
@@ -134,9 +133,6 @@ const formData = ref<PostForm>({
 	category_id: undefined,
 	tag_ids: [],
 	cover_image: undefined,
-	audio_url: null,
-	audio_transcript: null,
-	audio_duration_seconds: null,
 	series_id: undefined,
 	series_order: 0,
 	// Author attribution: undefined until the author
@@ -183,82 +179,7 @@ const aiSummaryError = ref<string | null>(null);
 const aiReviewBusy = ref(false);
 const aiReviewResult = ref<AdminAIReviewResponse | null>(null);
 const aiReviewError = ref<string | null>(null);
-const manifestBusy = ref(false);
-const manifestResult = ref<PublicationManifestIssueResponse | null>(null);
-const manifestError = ref<string | null>(null);
-const manifestStatus = ref<PublicationManifestStatusResponse | null>(null);
-const manifestStatusLoading = ref(false);
-const manifestStatusError = ref<string | null>(null);
-let manifestStatusSeq = 0;
-const manifestStatusLatest = computed(() => {
-	const latest = manifestStatus.value?.latest;
-	if (!latest) return null;
-	const manifest = latest.manifest as Record<string, unknown>;
-	return {
-		version: typeof manifest.version === "number" ? manifest.version : null,
-		keyId: typeof manifest.key_id === "string" ? manifest.key_id : "",
-		canonicalSha256: latest.canonical_sha256,
-	};
-});
-const manifestStatusMessage = computed(() => {
-	const status = manifestStatus.value?.status;
-	const version = manifestStatusLatest.value?.version ?? "?";
-	switch (status) {
-		case "current":
-			return t("admin.postEdit.manifestStatusCurrent", { version });
-		case "changed":
-			return t("admin.postEdit.manifestStatusChanged", { version });
-		case "key_changed":
-			return t("admin.postEdit.manifestStatusKeyChanged", { version });
-		case "unsigned":
-			return t("admin.postEdit.manifestStatusUnsigned");
-		case "ineligible":
-			return t("admin.postEdit.manifestStatusIneligible");
-		default:
-			return "";
-	}
-});
-const manifestStatusTone = computed(() => {
-	const status = manifestStatus.value?.status;
-	if (status === "current") {
-		return "border-emerald-100 bg-emerald-50/60 text-emerald-700 dark:border-emerald-900/30 dark:bg-emerald-900/20 dark:text-emerald-300";
-	}
-	if (status === "changed" || status === "key_changed") {
-		return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300";
-	}
-	return "border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300";
-});
-const manifestChangedFields = computed(() => {
-	const fields = manifestStatus.value?.changed_fields ?? [];
-	const labels: Record<string, string> = {
-		title: t("admin.postEdit.manifestFieldTitle"),
-		excerpt: t("admin.postEdit.manifestFieldExcerpt"),
-		cover_image: t("admin.postEdit.manifestFieldCoverImage"),
-		language: t("admin.postEdit.manifestFieldLanguage"),
-		author: t("admin.postEdit.manifestFieldAuthor"),
-		category: t("admin.postEdit.manifestFieldCategory"),
-		series: t("admin.postEdit.manifestFieldSeries"),
-		series_order: t("admin.postEdit.manifestFieldSeriesOrder"),
-		tags: t("admin.postEdit.manifestFieldTags"),
-		published_at: t("admin.postEdit.manifestFieldPublishedAt"),
-		slug: t("admin.postEdit.manifestFieldSlug"),
-		content: t("admin.postEdit.manifestFieldContent"),
-	};
-	return fields.map((field) => labels[field] ?? field);
-});
-const manifestView = computed(() => {
-	const result = manifestResult.value;
-	if (!result) return null;
-	const manifest = result.manifest.manifest;
-	const version = typeof manifest.version === "number" ? manifest.version : null;
-	const keyId = typeof manifest.key_id === "string" ? manifest.key_id : "";
-	return {
-		version,
-		keyId,
-		canonicalSha256: result.manifest.canonical_sha256,
-		reused: result.reused,
-	};
-});
+const manifestPanel = ref<InstanceType<typeof PostPublicationManifestPanel> | null>(null);
 const linkTranslationSlug = ref("");
 
 function translationLanguageLabel(language: string): string {
@@ -433,84 +354,6 @@ function clearAIReview() {
 	aiReviewError.value = null;
 }
 
-async function loadPublicationManifestStatus() {
-	const id = currentPostId.value;
-	if (!publicationManifestEnabled || id == null) {
-		manifestStatus.value = null;
-		manifestStatusError.value = null;
-		manifestStatusLoading.value = false;
-		return;
-	}
-	const seq = ++manifestStatusSeq;
-	manifestStatusLoading.value = true;
-	manifestStatusError.value = null;
-	try {
-		const result = await getPublicationManifestStatus(id);
-		if (seq !== manifestStatusSeq) return;
-		manifestStatus.value = result;
-	} catch (err) {
-		if (seq !== manifestStatusSeq) return;
-		manifestStatus.value = null;
-		manifestStatusError.value = apiErrorMessage(err, t("admin.postEdit.manifestStatusFailed"));
-	} finally {
-		if (seq === manifestStatusSeq) manifestStatusLoading.value = false;
-	}
-}
-
-watch(currentPostId, () => void loadPublicationManifestStatus(), { immediate: true });
-
-async function issuePublicationManifestAction() {
-	const id = currentPostId.value;
-	if (!id || manifestBusy.value || !publicationManifestEnabled) return;
-	manifestBusy.value = true;
-	manifestError.value = null;
-	try {
-		if (!(await ensureSavedForPostAction())) {
-			manifestError.value = t("admin.postEdit.manifestSaveFirst");
-			return;
-		}
-		const result = await issuePublicationManifest(id);
-		manifestResult.value = result;
-		const manifest = result.manifest.manifest as Record<string, unknown>;
-		manifestStatusSeq += 1;
-		manifestStatusLoading.value = false;
-		manifestStatusError.value = null;
-		const manifestVersion = typeof manifest.version === "number" ? manifest.version : null;
-		const manifestSignedAt = typeof manifest.signed_at === "string" ? manifest.signed_at : "";
-		const manifestKeyId = typeof manifest.key_id === "string" ? manifest.key_id : "";
-		const previousVersions = manifestStatus.value?.versions ?? [];
-		const nextVersions =
-			manifestVersion != null
-				? [
-						{
-							version: manifestVersion,
-							signed_at: manifestSignedAt,
-							key_id: manifestKeyId,
-							canonical_sha256: result.manifest.canonical_sha256,
-							publication_sha256:
-								typeof manifest.publication_sha256 === "string" ? manifest.publication_sha256 : "",
-						},
-						...previousVersions.filter((item) => item.version !== manifestVersion),
-					]
-				: previousVersions;
-		manifestStatus.value = {
-			schema_version: "xblog.publication-manifest-status.v1",
-			eligible: true,
-			status: "current",
-			current_publication_sha256:
-				typeof manifest.publication_sha256 === "string" ? manifest.publication_sha256 : null,
-			signing_key_id: typeof manifest.key_id === "string" ? manifest.key_id : null,
-			changed_fields: [],
-			latest: result.manifest,
-			versions: nextVersions,
-		};
-	} catch (err) {
-		manifestError.value = apiErrorMessage(err, t("admin.postEdit.manifestFailed"));
-	} finally {
-		manifestBusy.value = false;
-	}
-}
-
 async function createAITranslationAction() {
 	const id = currentPostId.value;
 	if (!id || translationBusy.value || hasTargetTranslation.value || !aiTranslationEnabled) return;
@@ -613,15 +456,11 @@ async function exportMarkdown() {
 	markdownExportError.value = null;
 	try {
 		const markdown = await fetchAdminPostMarkdown(id);
-		const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-		const url = URL.createObjectURL(blob);
-		const anchor = document.createElement("a");
-		anchor.href = url;
-		anchor.download = `${formData.value.slug || `post-${id}`}.md`;
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
-		URL.revokeObjectURL(url);
+		downloadText(
+			markdown,
+			`${formData.value.slug || `post-${id}`}.md`,
+			"text/markdown;charset=utf-8",
+		);
 	} catch {
 		markdownExportError.value = t("admin.postEdit.exportMarkdownFailed");
 	} finally {
@@ -638,8 +477,8 @@ async function copyPreviewLink() {
 	previewLinkLoading.value = true;
 	try {
 		const link = await createPostPreviewLink(id);
-		if (!navigator.clipboard) throw new Error("clipboard unavailable");
-		await navigator.clipboard.writeText(new URL(link.path, window.location.origin).toString());
+		const copied = await copyToClipboard(new URL(link.path, window.location.origin).toString());
+		if (!copied) throw new Error("clipboard unavailable");
 		previewLinkMessage.value = t("admin.postEdit.previewLinkCopied");
 		previewLinkTimer = setTimeout(() => {
 			previewLinkMessage.value = null;
@@ -816,9 +655,6 @@ function serializePayload(): PostUpdate {
 	payload.publish_at = payload.publish_at ? toUtcNaiveIso(payload.publish_at) : null;
 	payload.category_id = payload.category_id ?? null;
 	payload.series_id = payload.series_id ?? null;
-	payload.audio_url = payload.audio_url || null;
-	payload.audio_transcript = payload.audio_transcript || null;
-	payload.audio_duration_seconds = payload.audio_duration_seconds || null;
 	return payload;
 }
 
@@ -960,9 +796,6 @@ watch(
 				category_id: val.category_id || undefined,
 				tag_ids: val.tag_ids || [],
 				cover_image: val.cover_image || undefined,
-				audio_url: val.audio_url ?? null,
-				audio_transcript: val.audio_transcript ?? null,
-				audio_duration_seconds: val.audio_duration_seconds ?? null,
 				series_id: val.series_id || undefined,
 				series_order: val.series_order ?? 0,
 				// Existing post: pre-select its stored author (fall back to the
@@ -1122,7 +955,7 @@ async function runAutosave() {
 		// A saved status/publish_at change revokes or re-scopes preview links;
 		// refresh the active-link list instead of leaving stale entries.
 		void loadPreviewLinks();
-		if (publicationManifestEnabled) void loadPublicationManifestStatus();
+		manifestPanel.value?.refresh();
 	} catch (err) {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
 		autoSaveError.value = typeof detail === "string" ? detail : t("admin.postEdit.autoSaveError");
@@ -1275,7 +1108,7 @@ async function handleSubmit(e: Event) {
 			// A status/publish_at change revokes preview links server-side; refresh
 			// the list so no stale live-looking link remains on screen.
 			void loadPreviewLinks();
-			if (publicationManifestEnabled) void loadPublicationManifestStatus();
+			manifestPanel.value?.refresh();
 			// Existing post saved → STAY in the editor. The old always-navigate
 			// dropped the operator on list page 1 with no confirmation the save
 			// landed, and an older post (created_at-desc) wasn't even visible
@@ -1545,169 +1378,8 @@ async function handleRestoreRevision(revId: number) {
 // editor. A new post fills defaults directly (resolved server-side);
 // an existing post replaces only the fields explicitly confirmed by the
 // operator. Applying never changes the published state.
-const TEMPLATE_FIELDS = ["title", "slug", "body", "category", "tags", "series"] as const;
-const templates = ref<AdminPostTemplate[]>([]);
-const templatesOpen = ref(false);
-const templatesLoading = ref(false);
-const templatesLoaded = ref(false);
-const templatesError = ref<string | null>(null);
-const templateApplyingId = ref<number | null>(null);
-const templateMessage = ref<string | null>(null);
-const templateFailed = ref(false);
-const pendingTemplate = ref<AdminPostTemplate | null>(null);
-const templateConfirmFields = ref<string[]>([]);
-
-function availableTemplateFields(template: AdminPostTemplate): string[] {
-	const available: string[] = ["body"];
-	if (template.title) available.push("title");
-	if (template.slug) available.push("slug");
-	if (template.category_name) available.push("category");
-	if (template.tags?.length) available.push("tags");
-	if (template.series_slug) available.push("series");
-	return TEMPLATE_FIELDS.filter((field) => available.includes(field));
-}
-
-function templateFieldLabel(field: string): string {
-	const labels: Record<string, string> = {
-		title: t("admin.postEdit.templateFieldTitle"),
-		slug: t("admin.postEdit.templateFieldSlug"),
-		body: t("admin.postEdit.templateFieldBody"),
-		category: t("admin.postEdit.templateFieldCategory"),
-		tags: t("admin.postEdit.templateFieldTags"),
-		series: t("admin.postEdit.templateFieldSeries"),
-	};
-	return labels[field] ?? field;
-}
-
-async function loadTemplates() {
-	if (templatesLoading.value) return;
-	templatesLoading.value = true;
-	templatesError.value = null;
-	try {
-		templates.value = await listAdminPostTemplates();
-		templatesLoaded.value = true;
-	} catch {
-		templates.value = [];
-		templatesError.value = t("admin.postEdit.templatesLoadFailed");
-	} finally {
-		templatesLoading.value = false;
-	}
-}
-
-function toggleTemplates() {
-	templatesOpen.value = !templatesOpen.value;
-	if (templatesOpen.value && !templatesLoaded.value) void loadTemplates();
-}
-
-function applyResolvedTemplate(result: AdminPostTemplateApplyResult) {
-	const applied = new Set(result.applied_fields ?? []);
-	if (applied.has("title") && result.title != null) formData.value.title = result.title;
-	if (applied.has("slug") && result.slug != null) formData.value.slug = result.slug;
-	if (applied.has("body") && result.body != null) formData.value.content = result.body;
-	if (applied.has("category")) {
-		formData.value.category_id = result.category_id ?? undefined;
-	}
-	if (applied.has("tags")) formData.value.tag_ids = result.tag_ids ?? [];
-	if (applied.has("series")) {
-		formData.value.series_id = result.series_id ?? undefined;
-	}
-	// published/publish_at/pinned are intentionally never touched by a template.
-}
-
-async function applyTemplateToNewPost(template: AdminPostTemplate) {
-	if (templateApplyingId.value !== null) return;
-	templateApplyingId.value = template.id;
-	templateFailed.value = false;
-	templateMessage.value = null;
-	try {
-		const result = await applyAdminPostTemplate(template.id);
-		applyResolvedTemplate(result);
-		templateMessage.value = t("admin.postEdit.templateApplied", { name: template.name });
-	} catch (err) {
-		templateFailed.value = true;
-		templateMessage.value = apiErrorMessage(err, t("admin.postEdit.templateApplyFailed"));
-	} finally {
-		templateApplyingId.value = null;
-	}
-}
-
-function beginApplyTemplate(template: AdminPostTemplate) {
-	if (templateApplyingId.value !== null) return;
-	templateFailed.value = false;
-	templateMessage.value = null;
-	if (currentPostId.value === null) {
-		void applyTemplateToNewPost(template);
-		return;
-	}
-	// Existing post: require an explicit per-field confirmation before any
-	// value is replaced (never overwrite silently).
-	pendingTemplate.value = template;
-	templateConfirmFields.value = availableTemplateFields(template);
-}
-
-function cancelTemplateConfirm() {
-	pendingTemplate.value = null;
-	templateConfirmFields.value = [];
-}
-
-function toggleTemplateConfirmField(field: string) {
-	const current = templateConfirmFields.value;
-	templateConfirmFields.value = current.includes(field)
-		? current.filter((item) => item !== field)
-		: [...current, field];
-}
-
-function confirmApplyTemplate() {
-	const template = pendingTemplate.value;
-	if (!template) return;
-	const available = availableTemplateFields(template);
-	const selected = available.filter((field) => templateConfirmFields.value.includes(field));
-	if (selected.length === 0) {
-		templateFailed.value = true;
-		templateMessage.value = t("admin.postEdit.templateSelectField");
-		return;
-	}
-	// Resolve taxonomy names to the currently loaded admin lists before
-	// touching the form so a stale reference never partially applies.
-	const patch: Partial<PostForm> = {};
-	if (selected.includes("title") && template.title) patch.title = template.title;
-	if (selected.includes("slug") && template.slug) patch.slug = template.slug;
-	if (selected.includes("body")) patch.content = template.body;
-	if (selected.includes("category") && template.category_name) {
-		const category = categories.value.find((item) => item.name === template.category_name);
-		if (!category) {
-			templateFailed.value = true;
-			templateMessage.value = t("admin.postEdit.templateTaxonomyMissing");
-			return;
-		}
-		patch.category_id = category.id;
-	}
-	if (selected.includes("tags") && template.tags?.length) {
-		const ids: number[] = [];
-		for (const name of template.tags) {
-			const tag = tags.value.find((item) => item.name === name);
-			if (!tag) {
-				templateFailed.value = true;
-				templateMessage.value = t("admin.postEdit.templateTaxonomyMissing");
-				return;
-			}
-			ids.push(tag.id);
-		}
-		patch.tag_ids = ids;
-	}
-	if (selected.includes("series") && template.series_slug) {
-		const match = series.value.find((item) => item.slug === template.series_slug);
-		if (!match) {
-			templateFailed.value = true;
-			templateMessage.value = t("admin.postEdit.templateTaxonomyMissing");
-			return;
-		}
-		patch.series_id = match.id;
-	}
+function applyTemplatePatch(patch: Partial<PostForm>) {
 	Object.assign(formData.value, patch);
-	pendingTemplate.value = null;
-	templateConfirmFields.value = [];
-	templateMessage.value = t("admin.postEdit.templateApplied", { name: template.name });
 }
 
 function toggleTag(tagId: number) {
@@ -1722,7 +1394,6 @@ function toggleTag(tagId: number) {
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const showPreview = ref(false);
 const { uploadImage, isUploading, error: uploadError } = useUpload();
-const { uploadAudio, isUploading: isAudioUploading, error: audioUploadError } = useUpload();
 const showMediaPicker = ref(false);
 const showCoverPicker = ref(false);
 
@@ -1732,51 +1403,6 @@ function insertFromLibrary(url: string) {
 
 function insertCoverFromLibrary(url: string) {
 	formData.value.cover_image = url;
-}
-
-function readAudioDuration(url: string): Promise<number | null> {
-	if (typeof Audio === "undefined") return Promise.resolve(null);
-	return new Promise((resolve) => {
-		const audio = new Audio();
-		let settled = false;
-		const finish = (value: number | null) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			audio.onloadedmetadata = null;
-			audio.onerror = null;
-			resolve(value);
-		};
-		const timer = setTimeout(() => finish(null), 5000);
-		audio.preload = "metadata";
-		audio.onloadedmetadata = () => {
-			const duration = Number(audio.duration);
-			finish(Number.isFinite(duration) && duration > 0 ? Math.round(duration) : null);
-		};
-		audio.onerror = () => finish(null);
-		audio.src = url;
-	});
-}
-
-async function handleAudioUpload(file: File) {
-	const uploaded = await uploadAudio(file);
-	if (!uploaded) return;
-	formData.value.audio_url = uploaded.url;
-	const duration = await readAudioDuration(uploaded.url);
-	if (duration) formData.value.audio_duration_seconds = duration;
-}
-
-function onAudioFileChange(e: Event) {
-	const input = e.target as HTMLInputElement;
-	const file = input.files?.[0];
-	input.value = "";
-	if (file) void handleAudioUpload(file);
-}
-
-function clearAudio() {
-	formData.value.audio_url = null;
-	formData.value.audio_transcript = null;
-	formData.value.audio_duration_seconds = null;
 }
 
 function insertMarkdown(before: string, after = "") {
@@ -2055,170 +1681,14 @@ function handleFileInput(e: Event) {
 			</div>
 
 			<!-- Publication manifest (default-off experiment) -->
-			<div
-				v-if="publicationManifestEnabled && !effIsNew"
-				data-testid="publication-manifest"
-				class="border border-gray-100 dark:border-gray-800 rounded-2xl p-4 space-y-3"
-			>
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div class="min-w-0">
-						<p
-							class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"
-						>
-							<Icon icon="lucide:badge-check" class="w-4 h-4 text-emerald-500" />
-							{{ t("admin.postEdit.manifestTitle") }}
-						</p>
-						<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-							{{ t("admin.postEdit.manifestHint") }}
-						</p>
-					</div>
-					<button
-						type="button"
-						data-testid="issue-publication-manifest"
-						class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-900/40 dark:bg-emerald-900/20 dark:text-emerald-300 dark:hover:bg-emerald-900/40 transition-colors"
-						:disabled="manifestBusy || !formData.published"
-						@click="issuePublicationManifestAction"
-					>
-						<Icon
-							:icon="manifestBusy ? 'lucide:loader-2' : 'lucide:file-signature'"
-							class="w-3.5 h-3.5"
-							:class="{ 'animate-spin': manifestBusy }"
-						/>
-						{{
-							manifestBusy ? t("admin.postEdit.manifestIssuing") : t("admin.postEdit.manifestIssue")
-						}}
-					</button>
-				</div>
-				<p
-					v-if="manifestError"
-					data-testid="manifest-error"
-					role="alert"
-					class="text-xs text-red-600 dark:text-red-400"
-				>
-					{{ manifestError }}
-				</p>
-				<p
-					v-if="manifestStatusLoading"
-					data-testid="manifest-status-loading"
-					class="text-xs text-gray-500 dark:text-gray-400"
-				>
-					{{ t("admin.postEdit.manifestStatusLoading") }}
-				</p>
-				<div
-					v-else-if="manifestStatusError"
-					data-testid="manifest-status-error"
-					role="alert"
-					class="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
-				>
-					<span>{{ manifestStatusError }}</span>
-					<button
-						type="button"
-						data-testid="manifest-status-retry"
-						class="underline decoration-dotted hover:no-underline"
-						@click="loadPublicationManifestStatus"
-					>
-						{{ t("admin.postEdit.manifestStatusRetry") }}
-					</button>
-				</div>
-				<div
-					v-else-if="manifestStatus"
-					data-testid="manifest-status"
-					:data-status="manifestStatus.status"
-					class="rounded-xl border px-3 py-2 text-xs"
-					:class="manifestStatusTone"
-				>
-					<p>{{ manifestStatusMessage }}</p>
-					<p
-						v-if="manifestChangedFields.length"
-						data-testid="manifest-changed-fields"
-						class="mt-1 opacity-90"
-					>
-						{{
-							t("admin.postEdit.manifestChangedFields", {
-								fields: manifestChangedFields.join(locale === "zh" ? "、" : ", "),
-							})
-						}}
-					</p>
-					<template v-if="manifestStatusLatest">
-						<p class="mt-1 break-all font-mono text-[11px] opacity-80">
-							v{{ manifestStatusLatest.version }} · {{ manifestStatusLatest.keyId }} ·
-							{{ manifestStatusLatest.canonicalSha256 }}
-						</p>
-						<p class="mt-1">
-							<a
-								data-testid="manifest-status-link"
-								:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/latest`"
-								target="_blank"
-								rel="noopener noreferrer"
-								class="inline-flex items-center gap-1 underline decoration-dotted hover:no-underline"
-							>
-								<Icon icon="lucide:external-link" class="w-3 h-3" />
-								{{ t("admin.postEdit.manifestOpen") }}
-							</a>
-						</p>
-					</template>
-				</div>
-				<div
-					v-if="manifestStatus?.versions?.length"
-					data-testid="manifest-history"
-					class="space-y-1"
-				>
-					<p class="text-xs font-medium text-gray-600 dark:text-gray-400">
-						{{ t("admin.postEdit.manifestHistory") }}
-					</p>
-					<ul class="space-y-1">
-						<li
-							v-for="item in manifestStatus.versions"
-							:key="item.version"
-							data-testid="manifest-history-item"
-							class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600 dark:text-gray-400"
-						>
-							<span class="font-mono text-gray-700 dark:text-gray-300">v{{ item.version }}</span>
-							<span>{{ item.signed_at }}</span>
-							<span class="font-mono text-[11px]">{{ item.key_id }}</span>
-							<a
-								v-if="manifestStatus.eligible"
-								data-testid="manifest-history-link"
-								:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/${item.version}`"
-								target="_blank"
-								rel="noopener noreferrer"
-								class="underline decoration-dotted hover:no-underline"
-							>
-								{{ t("admin.postEdit.manifestHistoryOpen") }}
-							</a>
-						</li>
-					</ul>
-				</div>
-				<div
-					v-if="manifestView"
-					data-testid="manifest-result"
-					class="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs text-gray-600 dark:border-emerald-900/30 dark:bg-emerald-900/20 dark:text-gray-300"
-				>
-					<p class="font-medium text-emerald-700 dark:text-emerald-300">
-						v{{ manifestView.version }} ·
-						{{
-							manifestView.reused
-								? t("admin.postEdit.manifestReused")
-								: t("admin.postEdit.manifestIssued")
-						}}
-					</p>
-					<p class="mt-1 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">
-						{{ manifestView.canonicalSha256 }}
-					</p>
-					<p class="mt-2">
-						<a
-							data-testid="manifest-link"
-							:href="`/api/posts/${encodeURIComponent(formData.slug || '')}/manifests/latest`"
-							target="_blank"
-							rel="noopener noreferrer"
-							class="inline-flex items-center gap-1 text-emerald-600 hover:underline dark:text-emerald-400"
-						>
-							<Icon icon="lucide:external-link" class="w-3 h-3" />
-							{{ t("admin.postEdit.manifestOpen") }}
-						</a>
-					</p>
-				</div>
-			</div>
+			<PostPublicationManifestPanel
+				v-if="publicationManifestEnabled && !effIsNew && currentPostId != null"
+				ref="manifestPanel"
+				:post-id="currentPostId"
+				:slug="formData.slug || ''"
+				:published="formData.published"
+				:ensure-saved="ensureSavedForPostAction"
+			/>
 
 			<!-- Version history -->
 			<div
@@ -2395,145 +1865,13 @@ function handleFileInput(e: Event) {
 			</div>
 
 			<!-- Reusable post templates: editorial scaffolding, never publishes. -->
-			<div
-				data-testid="post-templates"
-				class="border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden"
-			>
-				<button
-					type="button"
-					data-testid="templates-toggle"
-					class="w-full flex items-center justify-between px-5 py-3 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-					@click="toggleTemplates"
-				>
-					<span class="flex items-center gap-2">
-						<Icon icon="lucide:layout-template" class="w-4 h-4 text-violet-500" />
-						{{ t("admin.postEdit.postTemplates") }}
-					</span>
-					<Icon
-						:icon="templatesOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-						class="w-4 h-4 text-gray-400"
-					/>
-				</button>
-				<div
-					v-if="templatesOpen"
-					class="border-t border-gray-100 dark:border-gray-800 p-4 space-y-3 bg-gray-50/50 dark:bg-gray-800/40"
-				>
-					<p class="text-xs text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.templatesHint") }}
-					</p>
-					<div
-						v-if="templateMessage"
-						:role="templateFailed ? 'alert' : 'status'"
-						data-testid="template-message"
-						:class="
-							templateFailed
-								? 'text-sm text-red-600 dark:text-red-400'
-								: 'text-sm text-green-600 dark:text-green-400'
-						"
-					>
-						{{ templateMessage }}
-					</div>
-					<div v-if="templatesLoading" class="flex items-center gap-2 text-sm text-gray-500">
-						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-						{{ t("admin.postEdit.templatesLoading") }}
-					</div>
-					<div v-else-if="templatesError" role="alert" class="flex items-center gap-3 text-sm">
-						<span class="text-red-600 dark:text-red-400">{{ templatesError }}</span>
-						<button
-							type="button"
-							class="text-blue-600 dark:text-blue-400 hover:underline"
-							@click="loadTemplates"
-						>
-							{{ t("common.action.retry") }}
-						</button>
-					</div>
-					<template v-else-if="templates.length > 0">
-						<div
-							v-for="template in templates"
-							:key="template.id"
-							data-testid="template-item"
-							class="flex items-start justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800"
-						>
-							<div class="min-w-0">
-								<p class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-									{{ template.name }}
-								</p>
-								<p
-									v-if="template.description"
-									class="text-xs text-gray-500 dark:text-gray-400 line-clamp-2"
-								>
-									{{ template.description }}
-								</p>
-								<p class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
-									{{ availableTemplateFields(template).map(templateFieldLabel).join(" · ") }}
-								</p>
-							</div>
-							<button
-								type="button"
-								data-testid="template-apply"
-								:disabled="templateApplyingId !== null"
-								class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-900/20 disabled:opacity-50 transition-colors"
-								@click="beginApplyTemplate(template)"
-							>
-								<Icon
-									:icon="templateApplyingId === template.id ? 'lucide:loader-2' : 'lucide:sparkles'"
-									class="w-3.5 h-3.5"
-									:class="{ 'animate-spin': templateApplyingId === template.id }"
-								/>
-								{{ t("admin.postEdit.templateApply") }}
-							</button>
-						</div>
-					</template>
-					<p v-else class="text-sm text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.templatesEmpty") }}
-					</p>
-
-					<div
-						v-if="pendingTemplate"
-						data-testid="template-confirm"
-						class="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 space-y-2"
-					>
-						<p class="text-sm font-medium text-gray-800 dark:text-gray-200">
-							{{ t("admin.postEdit.templateConfirmTitle", { name: pendingTemplate.name }) }}
-						</p>
-						<p class="text-xs text-gray-600 dark:text-gray-300">
-							{{ t("admin.postEdit.templateConfirmHint") }}
-						</p>
-						<div class="flex flex-wrap gap-2">
-							<label
-								v-for="field in availableTemplateFields(pendingTemplate)"
-								:key="field"
-								class="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 cursor-pointer"
-							>
-								<input
-									type="checkbox"
-									:checked="templateConfirmFields.includes(field)"
-									@change="toggleTemplateConfirmField(field)"
-								/>
-								{{ templateFieldLabel(field) }}
-							</label>
-						</div>
-						<div class="flex items-center gap-2 pt-1">
-							<button
-								type="button"
-								data-testid="template-confirm-apply"
-								class="px-3 py-1.5 text-xs rounded-lg font-medium bg-violet-600 text-white hover:bg-violet-700 transition-colors"
-								@click="confirmApplyTemplate"
-							>
-								{{ t("admin.postEdit.templateConfirm") }}
-							</button>
-							<button
-								type="button"
-								data-testid="template-confirm-cancel"
-								class="px-3 py-1.5 text-xs rounded-lg font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-								@click="cancelTemplateConfirm"
-							>
-								{{ t("admin.postEdit.templateCancel") }}
-							</button>
-						</div>
-					</div>
-				</div>
-			</div>
+			<PostTemplatesPanel
+				:current-post-id="currentPostId"
+				:categories="categories"
+				:tags="tags"
+				:series="series"
+				@apply="applyTemplatePatch"
+			/>
 
 			<div
 				class="bg-gradient-to-br from-gray-50 dark:from-gray-800/50 to-white dark:to-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 space-y-5"
@@ -3239,89 +2577,6 @@ function handleFileInput(e: Event) {
 						@close="showCoverPicker = false"
 						@select="insertCoverFromLibrary"
 					/>
-				</div>
-
-				<div
-					data-testid="post-audio-editor"
-					class="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2"
-				>
-					<div class="flex items-center justify-between gap-2">
-						<label for="audio_url" class="text-sm font-medium text-gray-700 dark:text-gray-300">
-							{{ t("admin.postEdit.audio.title") }}
-						</label>
-						<button
-							v-if="formData.audio_url"
-							type="button"
-							data-testid="audio-remove"
-							class="text-xs text-red-600 hover:underline dark:text-red-400"
-							@click="clearAudio"
-						>
-							{{ t("admin.postEdit.audio.remove") }}
-						</button>
-					</div>
-					<p class="text-xs text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.audio.hint") }}
-					</p>
-					<div class="flex flex-wrap items-center gap-2">
-						<input
-							id="audio_url"
-							v-model="formData.audio_url"
-							type="text"
-							:placeholder="t('admin.postEdit.audio.placeholder')"
-							class="min-w-0 flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-						/>
-						<label
-							class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-						>
-							<Icon icon="lucide:upload" class="w-3.5 h-3.5" />
-							{{
-								isAudioUploading ? t("admin.postEdit.uploading") : t("admin.postEdit.audio.upload")
-							}}
-							<input
-								data-testid="audio-file-input"
-								type="file"
-								accept="audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-m4a,audio/x-wav,.mp3,.m4a,.ogg,.wav"
-								class="sr-only"
-								:disabled="isAudioUploading"
-								@change="onAudioFileChange"
-							/>
-						</label>
-					</div>
-					<p v-if="audioUploadError" role="alert" class="text-xs text-red-600 dark:text-red-400">
-						{{ audioUploadError }}
-					</p>
-					<audio
-						v-if="formData.audio_url"
-						controls
-						preload="metadata"
-						:src="formData.audio_url"
-						class="w-full"
-						:aria-label="t('admin.postEdit.audio.playerLabel')"
-					></audio>
-					<div
-						v-if="formData.audio_url"
-						class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300"
-					>
-						<label for="audio_duration_seconds">
-							{{ t("admin.postEdit.audio.duration") }}
-						</label>
-						<input
-							id="audio_duration_seconds"
-							v-model.number="formData.audio_duration_seconds"
-							type="number"
-							min="1"
-							max="86400"
-							class="w-24 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1 text-gray-900 dark:text-gray-100"
-						/>
-					</div>
-					<textarea
-						v-if="formData.audio_url"
-						v-model="formData.audio_transcript"
-						rows="4"
-						:placeholder="t('admin.postEdit.audio.transcriptPlaceholder')"
-						:aria-label="t('admin.postEdit.audio.transcript')"
-						class="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					></textarea>
 				</div>
 			</div>
 

@@ -10,13 +10,14 @@ import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
 import { useConditionalPasskey } from "~~/composables/useConditionalPasskey";
 import { isPasskeyCancellation, loginWithPasskey } from "~~/composables/usePasskeys";
+import { useAdminTitle } from "~~/composables/useSeo";
 import { getSafeStorage, writeStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.login.seoTitle")) });
+useAdminTitle("admin.login.seoTitle");
 
 const { login } = useAdminAuth();
 const username = ref("");

@@ -9,11 +9,11 @@ the author index.
 
 from __future__ import annotations
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models, schemas
-from app.repositories._base import utc_now_naive
+from app.repositories._base import public_post_clause, utc_now_naive
 
 __all__ = ["get_public_author", "list_public_authors"]
 
@@ -37,8 +37,7 @@ async def list_public_authors(db: AsyncSession) -> list[schemas.AuthorIndex]:
             select(models.Post.author_id, func.count(models.Post.id))
             .where(
                 models.Post.author_id.isnot(None),
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
             )
             .group_by(models.Post.author_id)
         )

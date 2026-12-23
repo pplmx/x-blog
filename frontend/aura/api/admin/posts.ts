@@ -1,5 +1,5 @@
 import { type Ref, unref } from "vue";
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import type { QueryParams } from "../transport";
 import { command, query, withQuery } from "../transport";
@@ -208,7 +208,7 @@ export type AdminPostIdResponse = Schema<"AdminPostIdResponse">;
 export function createAdminPost(data: PostCreate): Promise<AdminPostIdResponse> {
 	return command<AdminPostIdResponse>("/api/admin/posts", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -217,7 +217,7 @@ export function createAdminPost(data: PostCreate): Promise<AdminPostIdResponse> 
 export function updateAdminPost(id: number, data: PostUpdate): Promise<AdminPostIdResponse> {
 	return command<AdminPostIdResponse>(`/api/admin/posts/${id}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -237,7 +237,7 @@ export function batchUpdateAdminPostStatus(
 ): Promise<AdminPostBatchStatusResponse> {
 	return command<AdminPostBatchStatusResponse>("/api/admin/posts/bulk/status", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { ids, status },
 	});
 }
@@ -248,7 +248,7 @@ export function batchUpdateAdminPostTaxonomy(
 ): Promise<AdminPostBatchTaxonomyResponse> {
 	return command<AdminPostBatchTaxonomyResponse>("/api/admin/posts/bulk/taxonomy", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: payload,
 	});
 }
@@ -296,7 +296,7 @@ export function createTranslationDraft(
 ): Promise<AdminPostIdResponse> {
 	return command<AdminPostIdResponse>(`/api/admin/posts/${id}/translations/new`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: language ? { language } : {},
 	});
 }
@@ -308,7 +308,7 @@ export function createAITranslationDraft(
 ): Promise<AdminPostIdResponse> {
 	return command<AdminPostIdResponse>(`/api/admin/posts/${id}/translations/ai-draft`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: language ? { language } : {},
 	});
 }
@@ -336,7 +336,7 @@ export function linkPostTranslation(
 	const body = typeof target === "number" ? { target_post_id: target } : { target_slug: target };
 	return command<AdminPostTranslationsResponse>(`/api/admin/posts/${id}/translations`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body,
 	});
 }

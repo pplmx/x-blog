@@ -35,8 +35,8 @@ async function loadProxyHandler(
 		| "rss/atom.xml"
 		| "rss/feed.json"
 		| "rss/comments.json"
-		| "rss/podcast.xml"
-		| "rss/podcast.json",
+		| "rss/search.xml"
+		| "rss/search.json",
 ) {
 	switch (route) {
 		case "sitemap.xml":
@@ -53,12 +53,12 @@ async function loadProxyHandler(
 			return (await import("~/../server/routes/rss/comments.json")).default as (
 				event: never,
 			) => unknown;
-		case "rss/podcast.xml":
-			return (await import("~/../server/routes/rss/podcast.xml")).default as (
+		case "rss/search.xml":
+			return (await import("~/../server/routes/rss/search.xml")).default as (
 				event: never,
 			) => unknown;
-		case "rss/podcast.json":
-			return (await import("~/../server/routes/rss/podcast.json")).default as (
+		case "rss/search.json":
+			return (await import("~/../server/routes/rss/search.json")).default as (
 				event: never,
 			) => unknown;
 	}
@@ -235,15 +235,15 @@ const PROXY_ROUTES = [
 		accept: "application/feed+json",
 	},
 	{
-		name: "rss/podcast.xml",
-		route: "rss/podcast.xml" as const,
-		path: "/rss/podcast.xml",
+		name: "rss/search.xml",
+		route: "rss/search.xml" as const,
+		path: "/rss/search.xml",
 		accept: "application/rss+xml",
 	},
 	{
-		name: "rss/podcast.json",
-		route: "rss/podcast.json" as const,
-		path: "/rss/podcast.json",
+		name: "rss/search.json",
+		route: "rss/search.json" as const,
+		path: "/rss/search.json",
 		accept: "application/feed+json",
 	},
 ];
@@ -300,8 +300,37 @@ describe("conditional feed/sitemap proxy routes", () => {
 				expect(result).toBeInstanceOf(Error);
 				expect(result).toHaveProperty("statusCode", 502);
 			});
+
+			it("should forward the WebSub Link header", async () => {
+				mockFetch.raw.mockResolvedValueOnce(
+					mockRawResponse(200, {
+						"content-type": accept,
+						link: '<http://localhost:3000/rss/feed.xml>; rel="self", <https://hub.example>; rel="hub"',
+					}),
+				);
+				const { event } = await callRoute(await loadProxyHandler(route));
+				expect(event.responseHeaders.link).toContain('rel="hub"');
+			});
 		});
 	}
+});
+
+describe("feed proxy error passthrough", () => {
+	it("preserves a backend 404 status, body, and Link header", async () => {
+		mockFetch.raw.mockRejectedValueOnce(
+			Object.assign(new Error("Not Found"), {
+				response: mockRawResponse(
+					404,
+					{ "content-type": "text/plain", link: '<https://example.test/>; rel="canonical"' },
+					"missing feed",
+				),
+			}),
+		);
+		const { result, event } = await callRoute(await loadProxyHandler("rss/search.xml"));
+		expect(result).toBe("missing feed");
+		expect(event.status).toBe(404);
+		expect(event.responseHeaders.link).toContain("canonical");
+	});
 });
 
 describe("scoped feed query forwarding ", () => {

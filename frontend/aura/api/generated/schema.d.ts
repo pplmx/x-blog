@@ -2995,26 +2995,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Podcast Episodes
-         * @description Paginated published posts with audio for the public /podcast page.
-         */
-        get: operations["list_podcast_episodes_api_podcast_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/posts": {
         parameters: {
             query?: never;
@@ -6134,30 +6114,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/upload/audio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Audio
-         * @description Upload one podcast audio file under static/audio.
-         *
-         *     Resolve the canonical extension from both the filename and declared MIME
-         *     type, cap the bytes read before buffering, and verify container magic
-         *     bytes — the same client-input trust boundary as image uploads.
-         */
-        post: operations["upload_audio_api_upload_audio_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/upload/files": {
         parameters: {
             query?: never;
@@ -6763,46 +6719,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/rss/podcast.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Podcast Json Feed
-         * @description JSON Feed 1.1 variant of the podcast episode feed.
-         */
-        get: operations["get_podcast_json_feed_rss_podcast_json_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/rss/podcast.xml": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Podcast Rss Feed
-         * @description Podcast RSS 2.0 feed for published posts with uploaded audio.
-         */
-        get: operations["get_podcast_rss_feed_rss_podcast_xml_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/rss/posts/{slug}/comments.atom.xml": {
         parameters: {
             query?: never;
@@ -7299,12 +7215,6 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Transcript */
-            audio_transcript?: string | null;
-            /** Audio Url */
-            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -7610,6 +7520,28 @@ export interface components {
             auth: string;
             /** P256Dh */
             p256dh: string;
+        };
+        /**
+         * AdminTaxonomyItem
+         * @description Admin taxonomy create/update response.
+         */
+        AdminTaxonomyItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AdminTaxonomyListItem
+         * @description Admin taxonomy list row with post count.
+         */
+        AdminTaxonomyListItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Post Count */
+            post_count: number;
         };
         /** AdminTwoFactorDisable */
         AdminTwoFactorDisable: {
@@ -8360,14 +8292,6 @@ export interface components {
              */
             file: string;
         };
-        /** Body_upload_audio_api_upload_audio_post */
-        Body_upload_audio_api_upload_audio_post: {
-            /**
-             * File
-             * Format: binary
-             */
-            file: string;
-        };
         /** Body_upload_image_api_upload_post */
         Body_upload_image_api_upload_post: {
             /**
@@ -8529,8 +8453,20 @@ export interface components {
             posts: {
                 [key: string]: number;
             };
+            /** Search */
+            search: {
+                [key: string]: number;
+            };
+            /** Series */
+            series: {
+                [key: string]: number;
+            };
             /** Tags */
             tags: {
+                [key: string]: number;
+            };
+            /** Upload Refs */
+            upload_refs: {
                 [key: string]: number;
             };
         };
@@ -9700,10 +9636,7 @@ export interface components {
             } | null;
             /** Status */
             status: string;
-            /**
-             * Version
-             * @default 0.5.1
-             */
+            /** Version */
             version: string;
         };
         /**
@@ -10093,7 +10026,7 @@ export interface components {
             total: number;
             /**
              * Total Pages
-             * @default 1
+             * @default 0
              */
             total_pages: number;
             /** Unread */
@@ -10472,7 +10405,7 @@ export interface components {
             total: number;
             /**
              * Total Pages
-             * @default 1
+             * @default 0
              */
             total_pages: number;
         };
@@ -10544,47 +10477,6 @@ export interface components {
              */
             new_password: string;
         };
-        /**
-         * PodcastEpisode
-         * @description One public audio episode in the podcast landing index.
-         */
-        PodcastEpisode: {
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Url */
-            audio_url: string;
-            category?: components["schemas"]["Category"] | null;
-            /** Cover Image */
-            cover_image?: string | null;
-            /** Created At */
-            created_at?: string | null;
-            /** Excerpt */
-            excerpt?: string | null;
-            /**
-             * Has Transcript
-             * @default false
-             */
-            has_transcript: boolean;
-            /** Id */
-            id: number;
-            /**
-             * Language
-             * @enum {string}
-             */
-            language?: "zh" | "en";
-            /** Publish At */
-            publish_at?: string | null;
-            /** Slug */
-            slug: string;
-            /** Title */
-            title: string;
-        };
-        /** PodcastListResponse */
-        PodcastListResponse: {
-            /** Items */
-            items: components["schemas"]["PodcastEpisode"][];
-            pagination: components["schemas"]["PaginationMeta"];
-        };
         /** Post */
         Post: {
             /**
@@ -10592,12 +10484,6 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Transcript */
-            audio_transcript?: string | null;
-            /** Audio Url */
-            audio_url?: string | null;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -10676,12 +10562,6 @@ export interface components {
         };
         /** PostCreate */
         PostCreate: {
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Transcript */
-            audio_transcript?: string | null;
-            /** Audio Url */
-            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -10740,12 +10620,6 @@ export interface components {
              * @default false
              */
             ai_assisted: boolean;
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Transcript */
-            audio_transcript?: string | null;
-            /** Audio Url */
-            audio_url?: string | null;
             author?: components["schemas"]["AuthorBrief"] | null;
             category?: components["schemas"]["Category"] | null;
             /** Category Id */
@@ -11274,12 +11148,6 @@ export interface components {
         };
         /** PostUpdate */
         PostUpdate: {
-            /** Audio Duration Seconds */
-            audio_duration_seconds?: number | null;
-            /** Audio Transcript */
-            audio_transcript?: string | null;
-            /** Audio Url */
-            audio_url?: string | null;
             /** Author Id */
             author_id?: number | null;
             /** Category Id */
@@ -11894,7 +11762,7 @@ export interface components {
             total: number;
             /**
              * Total Pages
-             * @default 1
+             * @default 0
              */
             total_pages: number;
         };
@@ -12416,7 +12284,7 @@ export interface components {
             total: number;
             /**
              * Total Pages
-             * @default 1
+             * @default 0
              */
             total_pages: number;
         };
@@ -13428,18 +13296,6 @@ export interface components {
             secret: string;
         };
         /**
-         * UploadAudioResponse
-         * @description Result of uploading one podcast audio episode.
-         */
-        UploadAudioResponse: {
-            /** Mime Type */
-            mime_type: string;
-            /** Size Bytes */
-            size_bytes: number;
-            /** Url */
-            url: string;
-        };
-        /**
          * UploadBatchDeleteRequest
          * @description URLs to batch-delete (media library bulk delete).
          */
@@ -14227,9 +14083,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["AdminTaxonomyListItem"][];
                 };
             };
         };
@@ -14253,9 +14107,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminTaxonomyItem"];
                 };
             };
             /** @description Validation Error */
@@ -14290,9 +14142,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminTaxonomyItem"];
                 };
             };
             /** @description Validation Error */
@@ -17659,9 +17509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["AdminTaxonomyListItem"][];
                 };
             };
         };
@@ -17685,9 +17533,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminTaxonomyItem"];
                 };
             };
             /** @description Validation Error */
@@ -17722,9 +17568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminTaxonomyItem"];
                 };
             };
             /** @description Validation Error */
@@ -18694,7 +18538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Comment"];
+                    "application/json": components["schemas"]["CommentPublic"];
                 };
             };
             /** @description Validation Error */
@@ -19298,40 +19142,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_podcast_episodes_api_podcast_get: {
-        parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-                /** @description filter episodes by content language */
-                language?: ("zh" | "en") | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PodcastListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -24353,39 +24163,6 @@ export interface operations {
             };
         };
     };
-    upload_audio_api_upload_audio_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_upload_audio_api_upload_audio_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UploadAudioResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_uploaded_files_api_upload_files_get: {
         parameters: {
             query?: {
@@ -25234,70 +25011,6 @@ export interface operations {
             path: {
                 folder_id: number;
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_podcast_json_feed_rss_podcast_json_get: {
-        parameters: {
-            query?: {
-                /** @description Filter episodes by content language */
-                lang?: ("zh" | "en") | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_podcast_rss_feed_rss_podcast_xml_get: {
-        parameters: {
-            query?: {
-                /** @description Filter episodes by content language */
-                lang?: ("zh" | "en") | null;
-            };
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;

@@ -123,9 +123,9 @@ describe("useLang", () => {
 		expect(locale.value).toBe(next);
 	});
 
-	it("sets document.documentElement.lang to the current locale on setup", () => {
-		const { locale } = useLang();
-		expect(document.documentElement.lang).toBe(locale.value);
+	it("leaves <html lang> to app.vue's useHead (no direct DOM write)", () => {
+		useLang();
+		expect(document.documentElement.lang).toBe("");
 	});
 
 	it("exposes the supported locales list", () => {

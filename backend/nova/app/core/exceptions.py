@@ -41,6 +41,14 @@ class ErrorCode(StrEnum):
     OPERATION_NOT_ALLOWED = "OPERATION_NOT_ALLOWED"
 
 
+def value_error_status(exc: ValueError, default: int = 400) -> int:
+    """Map duplicate/conflict ValueError messages to HTTP 409."""
+    text = str(exc).lower()
+    if any(token in text for token in ("already exists", "already registered", "already in use", "duplicate")):
+        return 409
+    return default
+
+
 class AppException(Exception):
     """Base application exception."""
 
@@ -64,89 +72,3 @@ class AppException(Exception):
             "message": self.message,
             "details": self.details,
         }
-
-
-class NotFoundException(AppException):
-    """Exception for resource not found errors."""
-
-    def __init__(
-        self,
-        resource: str,
-        identifier: str | int | None = None,
-        details: dict[str, Any] | None = None,
-    ):
-        message = f"{resource} not found"
-        if identifier:
-            message = f"{resource} with id '{identifier}' not found"
-        super().__init__(
-            code=ErrorCode.NOT_FOUND,
-            message=message,
-            status_code=404,
-            details=details,
-        )
-
-
-class ValidationException(AppException):
-    """Exception for validation errors."""
-
-    def __init__(
-        self,
-        message: str,
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code=ErrorCode.VALIDATION_ERROR,
-            message=message,
-            status_code=422,
-            details=details,
-        )
-
-
-class UnauthorizedException(AppException):
-    """Exception for authentication errors."""
-
-    def __init__(
-        self,
-        message: str = "Authentication required",
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code=ErrorCode.UNAUTHORIZED,
-            message=message,
-            status_code=401,
-            details=details,
-        )
-
-
-class ForbiddenException(AppException):
-    """Exception for authorization errors."""
-
-    def __init__(
-        self,
-        message: str = "Access denied",
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code=ErrorCode.FORBIDDEN,
-            message=message,
-            status_code=403,
-            details=details,
-        )
-
-
-class DuplicateException(AppException):
-    """Exception for duplicate resource errors."""
-
-    def __init__(
-        self,
-        resource: str,
-        field: str,
-        value: str,
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code=ErrorCode.DUPLICATE_NAME,
-            message=f"{resource} with {field} '{value}' already exists",
-            status_code=409,
-            details=details,
-        )

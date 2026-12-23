@@ -11,6 +11,7 @@
  */
 
 import { apiErrorMessage } from "~~/api/errors";
+import { whenClientReady } from "./useHydrated";
 import {
 	getSafeStorage,
 	readStoredValue,
@@ -74,12 +75,15 @@ export function isStaleSession(cause: unknown): boolean {
 }
 
 export function useReaderAuth() {
-	// Re-read the store on every call so a re-used module instance (SSR → client
-	// hydration) picks up the persisted token/profile.
-	if (getSafeStorage()) {
+	// Re-read the store so a reused module instance picks up the persisted
+	// token/profile. During initial client hydration this is deferred to mount:
+	// the server rendered the guest state, so flipping auth before hydration
+	// would mismatch every auth-gated node on a signed-in reload.
+	whenClientReady(() => {
+		if (!getSafeStorage()) return;
 		isAuthenticated.value = !!readStoredValue(READER_TOKEN_KEY);
 		reader.value = loadProfile();
-	}
+	});
 
 	/** Store the auth session from a /api/reader/{login,register} response. */
 	const setSession = (session: ReaderLoginResponse): void => {

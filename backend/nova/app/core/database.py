@@ -12,24 +12,13 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.types import TypeDecorator
 
-from app.core.config import settings
+from app.core.config import async_database_url, settings
 
 is_sqlite = settings.database_url.startswith("sqlite")
 
-# SQLAlchemy async needs an explicit async driver. Map the configured engine
-# dialest to its async counterpart:
-#   sqlite:///...          -> sqlite+aiosqlite:///...
-#   postgresql://          -> postgresql+asyncpg://
-#   postgresql+psycopg2:// -> postgresql+asyncpg://
-# Anything else is left untouched (caller misconfiguration surfaces loudly).
-if is_sqlite:
-    _async_url = settings.database_url.replace("sqlite://", "sqlite+aiosqlite://", 1)
-else:
-    _async_url = settings.database_url
-    for _old in ("postgresql+psycopg2://", "postgresql://"):
-        if _async_url.startswith(_old):
-            _async_url = "postgresql+asyncpg://" + _async_url.split("://", 1)[1]
-            break
+# SQLAlchemy async needs an explicit async driver; config.async_database_url is
+# the single normalization source shared with tests/ops.
+_async_url = async_database_url(settings.database_url)
 
 # SQLite requires check_same_thread=False for cross-thread use; asyncpg forbids
 # it. Pool options mirror the sync engine's production defaults.

@@ -17,7 +17,9 @@ from starlette.requests import ClientDisconnect
 
 from app.core.config import is_dev_default_site_url, is_development, settings
 from app.core.database import engine
+from app.core.exceptions import AppException
 from app.core.migrations import run_migrations
+from app.core.version import get_app_version
 from app.infra.cache import cache_clear, invalidate_from_peer
 from app.infra.limiter import limiter
 from app.infra.observability import MetricsMiddleware, mark_process_dead
@@ -43,7 +45,6 @@ from app.routers import (
     highlights,
     newsletter,
     pages,
-    podcast,
     posts,
     preview,
     publication_manifest,
@@ -80,7 +81,7 @@ async def lifespan(_app: FastAPI):
     # Startup
     setup_logging()
     setup_sentry()
-    logger.info("app_startup", extra={"version": "0.5.1"})
+    logger.info("app_startup", extra={"version": get_app_version()})
 
     # Fail-loud guardrail: feeds, sitemap and email links are built
     # from settings.site_url, which defaults to http://localhost:3000 — a
@@ -131,7 +132,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="X-Blog Blog API",
-    version="0.5.1",
+    version=get_app_version(),
     # Defense-in-depth at the application layer; Caddy and the Nuxt proxy both
     # cap bodies at 6MB, including multipart framing. The upload route keeps
     # its stricter 5MB file cap.
@@ -244,6 +245,12 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     )
 
 
+@app.exception_handler(AppException)
+async def app_exception_handler(_request: Request, exc: AppException):
+    """Render AppException with its stable code/status/details envelope."""
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.to_dict()})
+
+
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_request: Request, exc: HTTPException):
     """Handle HTTP exceptions with consistent format."""
@@ -352,7 +359,6 @@ app.include_router(readers.router)
 app.include_router(reading_lists.router)
 app.include_router(highlights.router)
 app.include_router(export_router)
-app.include_router(podcast.router)
 app.include_router(rss_router, prefix="/rss")
 app.include_router(seo_router)
 

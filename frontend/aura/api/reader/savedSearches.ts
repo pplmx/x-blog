@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerAuthHeaders, readerJsonHeaders } from "../auth";
 import { command } from "../transport";
 import type { Schema } from "../generated";
 
@@ -21,7 +21,7 @@ export function createReaderSavedSearch(
 ): Promise<ReaderSavedSearch> {
 	return command<ReaderSavedSearch>("/api/reader/me/saved-searches", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: payload,
 	});
 }
@@ -33,7 +33,7 @@ export function setReaderSavedSearchNotify(
 ): Promise<ReaderSavedSearch> {
 	return command<ReaderSavedSearch>(`/api/reader/me/saved-searches/${searchId}`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { notify },
 	});
 }

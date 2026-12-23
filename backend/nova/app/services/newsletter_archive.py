@@ -9,7 +9,6 @@ posts are omitted.
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from typing import Any
@@ -19,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
+from app.core.config import digest_timezone_name
 from app.repositories._base import utc_now_naive
 
 __all__ = ["list_archive_issues"]
@@ -35,7 +35,7 @@ def _archive_timezone(name: str) -> ZoneInfo:
 
 
 def _timezone_name() -> str:
-    return (os.getenv("WEEKLY_DIGEST_TIMEZONE") or "Asia/Shanghai").strip() or "Asia/Shanghai"
+    return digest_timezone_name()
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:

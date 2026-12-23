@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -29,7 +29,7 @@ export function getSiteSetting(key: string): Promise<SiteSetting> {
 export function updateSiteSetting(key: string, value: string): Promise<SiteSetting> {
 	return command<SiteSetting>(`/api/admin/settings/${key}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { value },
 	});
 }

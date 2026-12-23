@@ -11,6 +11,8 @@ from datetime import UTC, timedelta
 
 from sqlalchemy import select
 
+from tests.support import auth_header as _auth
+
 INSIGHTS = "/api/reader/me/history/insights"
 
 
@@ -23,10 +25,6 @@ async def _register(client, email="insights@example.com"):
 
 async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

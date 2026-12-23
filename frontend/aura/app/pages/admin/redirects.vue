@@ -19,15 +19,16 @@ import {
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
+import { useAdminListQuery } from "~~/composables/useAdminListQuery";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.redirects.seoTitle")) });
+useAdminTitle("admin.redirects.seoTitle");
 
-const currentPage = ref(1);
 const pageSize = 20;
 const searchInput = ref("");
 const targetFilter = ref("");
@@ -37,37 +38,39 @@ const kindFilter = ref<"" | RedirectKind>("");
 const statusFilter = ref<"" | "enabled" | "disabled">("");
 const originFilter = ref<"" | "manual" | "automatic">("");
 
-const queryParams = computed<AdminRedirectsQuery>(() => ({
-	page: currentPage.value,
-	limit: pageSize,
-	q: searchQuery.value || undefined,
-	target: targetQuery.value || undefined,
-	kind: kindFilter.value || undefined,
-	enabled: statusFilter.value === "" ? undefined : statusFilter.value === "enabled",
-	is_manual: originFilter.value === "" ? undefined : originFilter.value === "manual",
-}));
+function redirectQuery(page: number, limit: number): AdminRedirectsQuery {
+	return {
+		page,
+		limit,
+		q: searchQuery.value || undefined,
+		target: targetQuery.value || undefined,
+		kind: kindFilter.value || undefined,
+		enabled: statusFilter.value === "" ? undefined : statusFilter.value === "enabled",
+		is_manual: originFilter.value === "" ? undefined : originFilter.value === "manual",
+	};
+}
+const { currentPage, pending, error, refresh, items, total, totalPages, resetPage } =
+	await useAdminListQuery({
+		pageSize,
+		fetch: ({ page, pageSize: limit }) => useAdminRedirects(() => redirectQuery(page.value, limit)),
+	});
 const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(
 	searchInput,
 	(value) => {
 		searchQuery.value = value.trim();
-		currentPage.value = 1;
+		resetPage();
 	},
 );
 const { schedule: scheduleTarget, cancel: cancelTarget } = useDebouncedValue(
 	targetFilter,
 	(value) => {
 		targetQuery.value = value.trim();
-		currentPage.value = 1;
+		resetPage();
 	},
 );
 
-const { data, pending, error, refresh } = await useAdminRedirects(() => queryParams.value);
-const items = computed(() => data.value?.items ?? []);
-const total = computed(() => data.value?.pagination?.total ?? 0);
-const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
-
 function applyFilters() {
-	currentPage.value = 1;
+	resetPage();
 }
 
 function resetFilters() {
@@ -80,7 +83,7 @@ function resetFilters() {
 	kindFilter.value = "";
 	statusFilter.value = "";
 	originFilter.value = "";
-	currentPage.value = 1;
+	resetPage();
 }
 
 function kindLabel(kind: string): string {

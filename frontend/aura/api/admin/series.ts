@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -20,7 +20,7 @@ export function useAdminSeries() {
 export function createAdminSeries(data: AdminSeriesInput): Promise<AdminSeries> {
 	return command<AdminSeries>("/api/series", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -32,7 +32,7 @@ export function updateAdminSeries(
 ): Promise<AdminSeries> {
 	return command<AdminSeries>(`/api/series/${id}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -59,7 +59,7 @@ export function reorderAdminSeriesEpisodes(
 ): Promise<SeriesEpisode[]> {
 	return command<SeriesEpisode[]>(`/api/series/${seriesId}/episodes/reorder`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { post_ids: postIds },
 	});
 }

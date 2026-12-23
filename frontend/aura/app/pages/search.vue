@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import type { ContentLanguage, PostList } from "~~/api/contracts/shared";
+import { getAuthors } from "~~/api/public/authors";
 import { usePostSearch } from "~~/api/public/posts";
 import {
 	type AllSearchItem,
 	type CommentSearchItem,
 	type SearchSuggestion,
-	type SearchSuggestResponse,
+	getSearchSuggestions,
 	useAllSearch,
 	useCommentSearch,
 } from "~~/api/public/search";
+import { getSeries } from "~~/api/public/series";
+import { getCategories, getTags } from "~~/api/public/taxonomy";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
+import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { loadPurify, sanitizeHtml } from "~~/composables/useMarkdown";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useRecentSearches } from "~~/composables/useRecentSearches";
@@ -68,20 +72,16 @@ const mode = computed<SearchMode>(() =>
 );
 
 // Content-language filter: All (absent) / 中文 (zh) / English (en). Lives in the
-// URL so SSR, sharing, pagination, and every search mode keep it. Invalid
-// share-link values are ignored (the API would 422 on them).
-const LANGUAGE_OPTIONS: { value: ContentLanguage | ""; labelKey: string }[] = [
-	{ value: "", labelKey: "search.language.all" },
+// shared `?lang=` query so search matches every other list; the legacy
+// `?language=` share link is still accepted and normalized on navigation.
+const LANGUAGE_OPTIONS: { value: ContentLanguage | undefined; labelKey: string }[] = [
+	{ value: undefined, labelKey: "search.language.all" },
 	{ value: "zh", labelKey: "search.language.zh" },
 	{ value: "en", labelKey: "search.language.en" },
 ];
 function sanitizeLanguage(raw: unknown): ContentLanguage | "" {
 	return raw === "zh" || raw === "en" ? raw : "";
 }
-const filterLanguage = computed<ContentLanguage | "">(() => sanitizeLanguage(route.query.language));
-const languageLabel = computed(() =>
-	filterLanguage.value ? t(`search.language.${filterLanguage.value}`) : "",
-);
 
 // Filter state lives in the URL query so a filtered search is shareable and
 // survives reload: category/tag by name, series by slug, author by id, sort,
@@ -139,22 +139,43 @@ const filterSort = computed(() => sanitizeSort(route.query.sort));
 const filterDateFrom = computed(() => sanitizeDateFilter(route.query.date_from));
 const filterDateTo = computed(() => sanitizeDateFilter(route.query.date_to));
 
-function setLanguage(value: ContentLanguage | ""): void {
-	if (value === filterLanguage.value) return;
-	setFilter("language", value);
+/** Drop malformed share-link filters before a language switch preserves the query. */
+function sanitizeSearchQuery(current: Record<string, unknown>): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [key, raw] of Object.entries(current)) {
+		if (typeof raw !== "string" || !raw) continue;
+		if (key === "language") continue; // legacy key is replaced by canonical `lang`
+		if (key === "sort" && sanitizeSort(raw) !== raw) continue;
+		if ((key === "date_from" || key === "date_to") && !sanitizeDateFilter(raw)) continue;
+		if (key === "lang" && !sanitizeLanguage(raw)) continue;
+		if (key === "author_id" && sanitizeAuthorId(raw) === undefined) continue;
+		out[key] = raw;
+	}
+	return out;
 }
+
+const { language: filterLanguage, setLanguage } = useContentLanguageFilter({
+	legacyQueryKey: "language",
+	sanitizeQuery: sanitizeSearchQuery,
+});
+const languageLabel = computed(() =>
+	filterLanguage.value ? t(`search.language.${filterLanguage.value}`) : "",
+);
 
 function setFilter(key: string, value: string): void {
 	const merged: Record<string, string> = {};
 	for (const [k, v] of Object.entries(route.query)) {
 		if (typeof v === "string" && v) {
+			if (k === "language") continue; // normalized to `lang` below
 			if (k === "sort" && sanitizeSort(v) !== v) continue;
 			if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
-			if (k === "language" && !sanitizeLanguage(v)) continue;
+			if (k === "lang" && !sanitizeLanguage(v)) continue;
 			if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
 			merged[k] = v;
 		}
 	}
+	const legacyLanguage = sanitizeLanguage(route.query.language);
+	if (!merged.lang && legacyLanguage) merged.lang = legacyLanguage;
 	if (value) merged[key] = value;
 	else delete merged[key];
 	merged.page = "1"; // a filter change starts a fresh result set
@@ -174,6 +195,8 @@ const activeFilters = computed(() => {
 		if (typeof v !== "string" || !v) continue;
 		// q/page are navigation, not filters.
 		if (k === "q" || k === "page") continue;
+		// Legacy `language=` is folded into canonical `lang` below.
+		if (k === "language") continue;
 		// The search mode is not a narrowing filter (see the hasActiveFilters
 		// comment below): in ?type=comments there are no taxonomy/date/sort
 		// dimensions at all, so it must not light up the "clear filters"
@@ -185,7 +208,7 @@ const activeFilters = computed(() => {
 		// defaults.
 		if (k === "sort" && sanitizeSort(v) !== v) continue;
 		if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
-		if (k === "language" && !sanitizeLanguage(v)) continue;
+		if (k === "lang" && !sanitizeLanguage(v)) continue;
 		if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
 		// A default `relevance` sort is not a narrowing filter: it is what the
 		// API does anyway (searchParams omits it too), so it must not light up
@@ -193,6 +216,8 @@ const activeFilters = computed(() => {
 		if (k === "sort" && v === "relevance") continue;
 		out[k] = v;
 	}
+	const legacyLanguage = sanitizeLanguage(route.query.language);
+	if (!out.lang && legacyLanguage) out.lang = legacyLanguage;
 	return out;
 });
 
@@ -224,7 +249,7 @@ function setMode(next: SearchMode): void {
 		// The content-language filter applies to every mode, so it survives a
 		// mode switch (unlike the posts-only taxonomy/sort/date filters).
 		const q: Record<string, string | undefined> = { q: query.value, type: next, page: "1" };
-		if (filterLanguage.value) q.language = filterLanguage.value;
+		if (filterLanguage.value) q.lang = filterLanguage.value;
 		navigateTo({ query: q });
 	} else {
 		const q: Record<string, string | undefined> = {
@@ -405,12 +430,11 @@ watch(
 			return;
 		}
 		try {
-			const params = new URLSearchParams({
+			const resp = await getSearchSuggestions({
 				q: query.value,
-				limit: String(SUGGEST_LIMIT),
+				limit: SUGGEST_LIMIT,
+				language: filterLanguage.value,
 			});
-			if (filterLanguage.value) params.set("language", filterLanguage.value);
-			const resp = await $fetch<SearchSuggestResponse>(`/api/search/suggest?${params.toString()}`);
 			if (seq !== suggestSeq) return; // a newer watch fired; drop the stale reply
 			// `?? []` guards a malformed/empty payload — the render reads
 			// `suggestions.length`, so an undefined here would crash it.
@@ -537,28 +561,28 @@ const taxonomyFailed = ref(false);
 async function loadTaxonomy() {
 	taxonomyFailed.value = false;
 	await Promise.all([
-		$fetch<{ id: number; name: string }[]>("/api/categories")
+		getCategories()
 			.then((v) => {
 				categories.value = v ?? [];
 			})
 			.catch(() => {
 				taxonomyFailed.value = true;
 			}),
-		$fetch<{ id: number; name: string }[]>("/api/tags")
+		getTags()
 			.then((v) => {
 				tags.value = v ?? [];
 			})
 			.catch(() => {
 				taxonomyFailed.value = true;
 			}),
-		$fetch<{ id: number; title: string; slug: string }[]>("/api/series")
+		getSeries()
 			.then((v) => {
 				seriesOptions.value = v ?? [];
 			})
 			.catch(() => {
 				taxonomyFailed.value = true;
 			}),
-		$fetch<{ id: number; display_name: string }[]>("/api/authors")
+		getAuthors()
 			.then((v) => {
 				authors.value = v ?? [];
 			})

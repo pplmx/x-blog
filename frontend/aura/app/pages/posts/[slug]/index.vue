@@ -3,12 +3,12 @@ import { computed, nextTick, ref, watch, watchEffect } from "vue";
 import type { Comment, PostList } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import ArticleCitation from "~~/components/ArticleCitation.vue";
-import ArticleListen from "~~/components/ArticleListen.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
-import PostAudio from "~~/components/PostAudio.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
 import PostReferences from "~~/components/PostReferences.vue";
 import ShareButtons from "~~/components/ShareButtons.vue";
+import PostReadingControls from "~~/components/PostReadingControls.vue";
+import PostTocSidebar from "~~/components/PostTocSidebar.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
@@ -30,8 +30,6 @@ import { localeTag } from "~~/composables/i18n";
 import { markdownToHtml } from "~~/composables/useMarkdown";
 import { siteConfig, useSiteUrl } from "~~/composables/useSeo";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { useReadingDensity } from "~~/composables/useReadingDensity";
-import { useReadingPreferences } from "~~/composables/useReadingPreferences";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useResumeReading } from "~~/composables/useResumeReading";
@@ -77,50 +75,6 @@ function focusPostTitle() {
 // when its detail page loads (dedup/cap/prune live in useRecentlyViewed).
 const { record } = useRecentlyViewed();
 const { isAuthenticated } = useReaderAuth();
-// Reading density: A-/A+ body-text scale, persisted locally.
-// The composable sets the scale factor on <html> (documentElement), where the
-// Markdown body reads it via the inherited --reader-density CSS var.
-const {
-	increase: densityIncrease,
-	decrease: densityDecrease,
-	isMin: densityMin,
-	isMax: densityMax,
-} = useReadingDensity();
-
-// Long-form comfort preferences (line height, measure width, palette, reduced
-// motion, focus mode). Module-scoped + persisted; applied on <html> so every
-// page shares the choice and SSR stays at defaults until client hydration.
-const {
-	prefs: readingPrefs,
-	setLeading,
-	setWidth,
-	setPalette,
-	toggleFocusMode,
-	toggleReduceMotion,
-} = useReadingPreferences();
-const leadingOptions = [
-	{ value: "compact", labelKey: "post.readingPrefs.leadingCompact" },
-	{ value: "standard", labelKey: "post.readingPrefs.leadingStandard" },
-	{ value: "relaxed", labelKey: "post.readingPrefs.leadingRelaxed" },
-] as const;
-const widthOptions = [
-	{ value: "standard", labelKey: "post.readingPrefs.widthStandard" },
-	{ value: "wide", labelKey: "post.readingPrefs.widthWide" },
-] as const;
-const paletteOptions = [
-	{ value: "default", labelKey: "post.readingPrefs.paletteDefault" },
-	{ value: "warm", labelKey: "post.readingPrefs.paletteWarm" },
-	{ value: "contrast", labelKey: "post.readingPrefs.paletteContrast" },
-] as const;
-function prefButtonClass(active: boolean): string {
-	return active
-		? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
-		: "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800";
-}
-function onToggleFocusMode(): void {
-	toggleFocusMode();
-	if (readingPrefs.value.focusMode) tocOpen.value = false;
-}
 watch(
 	() => (post.value ? { slug: post.value.slug, title: post.value.title } : null),
 	(p) => {
@@ -1063,34 +1017,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 		</div>
 
 		<div v-else class="flex gap-10 relative">
-			<!-- TOC sidebar -->
-			<nav
-				v-if="toc.length > 1"
-				:aria-label="t('post.tableOfContents')"
-				data-reading-chrome="toc"
-				class="hidden xl:block w-64 shrink-0"
-			>
-				<div class="sticky top-24">
-					<div class="border-l-2 border-gray-100 dark:border-gray-800 pl-4 space-y-1">
-						<a
-							v-for="item in toc"
-							:key="item.id"
-							:href="`#${item.id}`"
-							:aria-current="activeTocId === item.id ? 'location' : undefined"
-							:style="{ marginLeft: item.level === 1 ? '0px' : `${(item.level - 1) * 16}px` }"
-							:class="[
-								'block text-sm py-1.5 transition-all duration-200 border-l-2 -ml-[18px] pl-3',
-								activeTocId === item.id
-									? 'text-blue-600 dark:text-blue-400 border-blue-500 font-medium'
-									: 'text-gray-600 dark:text-gray-300 border-transparent hover:text-gray-700 dark:hover:text-gray-300 hover:border-gray-300',
-							]"
-							@click="scrollToHeading"
-						>
-							{{ item.text }}
-						</a>
-					</div>
-				</div>
-			</nav>
+			<PostTocSidebar :items="toc" :active-id="activeTocId" @select="scrollToHeading" />
 
 			<!-- Main content -->
 			<article class="post-article flex-1 min-w-0" style="max-width: var(--reader-measure, 56rem)">
@@ -1189,7 +1116,6 @@ function handleCommentSubmitted(created: Comment | undefined) {
 							{{ t("post.views", { count: post.views }) }}
 						</span>
 
-						<ArticleListen :key="post.id" :markdown="post.content" :language="post.language" />
 						<!-- Print / PDF view: SEO-consistent link to the
                  print-friendly route; the print button itself calls window.print(). -->
 						<NuxtLink
@@ -1287,14 +1213,6 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<CoverArt :title="post.title" />
 					<div class="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
 				</div>
-
-				<PostAudio
-					v-if="post.audio_url"
-					:audio-url="post.audio_url"
-					:transcript="post.audio_transcript"
-					:duration-seconds="post.audio_duration_seconds"
-					:language="post.language"
-				/>
 
 				<!-- Markdown content (density: the em-based body font/leading in
              MarkdownContent scale with the inherited --reader-density var set
@@ -1529,151 +1447,9 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					<ShareButtons :title="post.title" :markdown="post.content" :image-url="shareImageUrl" />
 				</div>
 
-				<!-- Reading controls: A-/A+ body scale (existing), line height,
-             measure width, focus mode and reduced motion. All are device-local,
-             persisted, and never affect SSR/default output until toggled. -->
-				<div
-					class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3"
-					data-testid="reading-preferences"
-					:aria-label="t('post.readingPrefs.label')"
-				>
-					<div class="flex items-center gap-2">
-						<span class="text-sm text-gray-600 dark:text-gray-300">{{
-							t("post.density.label")
-						}}</span>
-						<span
-							class="inline-flex items-center gap-1 border border-gray-200 dark:border-gray-700 rounded-full px-1 py-0.5"
-							role="group"
-							:aria-label="t('post.density.label')"
-						>
-							<button
-								type="button"
-								:disabled="densityMin"
-								:aria-label="`A− ${t('post.density.decrease')}`"
-								class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-								@click="densityDecrease"
-							>
-								A−
-							</button>
-							<button
-								type="button"
-								:disabled="densityMax"
-								:aria-label="`A+ ${t('post.density.increase')}`"
-								class="w-7 h-7 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-base text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-								@click="densityIncrease"
-							>
-								A+
-							</button>
-						</span>
-					</div>
-
-					<div class="flex items-center gap-2">
-						<span class="text-sm text-gray-600 dark:text-gray-300">{{
-							t("post.readingPrefs.leading")
-						}}</span>
-						<span
-							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
-							role="group"
-							:aria-label="t('post.readingPrefs.leading')"
-						>
-							<button
-								v-for="option in leadingOptions"
-								:key="option.value"
-								type="button"
-								:data-testid="`reader-leading-${option.value}`"
-								:aria-pressed="readingPrefs.leading === option.value"
-								:class="[
-									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
-									prefButtonClass(readingPrefs.leading === option.value),
-								]"
-								@click="setLeading(option.value)"
-							>
-								{{ t(option.labelKey) }}
-							</button>
-						</span>
-					</div>
-
-					<div class="flex items-center gap-2">
-						<span class="text-sm text-gray-600 dark:text-gray-300">{{
-							t("post.readingPrefs.width")
-						}}</span>
-						<span
-							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
-							role="group"
-							:aria-label="t('post.readingPrefs.width')"
-						>
-							<button
-								v-for="option in widthOptions"
-								:key="option.value"
-								type="button"
-								:data-testid="`reader-width-${option.value}`"
-								:aria-pressed="readingPrefs.width === option.value"
-								:class="[
-									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
-									prefButtonClass(readingPrefs.width === option.value),
-								]"
-								@click="setWidth(option.value)"
-							>
-								{{ t(option.labelKey) }}
-							</button>
-						</span>
-					</div>
-
-					<div class="flex items-center gap-2">
-						<span class="text-sm text-gray-600 dark:text-gray-300">{{
-							t("post.readingPrefs.palette")
-						}}</span>
-						<span
-							class="inline-flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded-full p-0.5"
-							role="group"
-							:aria-label="t('post.readingPrefs.palette')"
-						>
-							<button
-								v-for="option in paletteOptions"
-								:key="option.value"
-								type="button"
-								:data-testid="`reader-palette-${option.value}`"
-								:aria-pressed="readingPrefs.palette === option.value"
-								:class="[
-									'px-2.5 py-1 rounded-full text-xs font-medium transition-colors',
-									prefButtonClass(readingPrefs.palette === option.value),
-								]"
-								@click="setPalette(option.value)"
-							>
-								{{ t(option.labelKey) }}
-							</button>
-						</span>
-					</div>
-
-					<div class="flex flex-wrap items-center gap-2">
-						<button
-							type="button"
-							data-testid="reader-focus-toggle"
-							:aria-pressed="readingPrefs.focusMode"
-							:class="[
-								'inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium transition-colors',
-								prefButtonClass(readingPrefs.focusMode),
-							]"
-							@click="onToggleFocusMode"
-						>
-							<Icon icon="lucide:focus" class="w-3.5 h-3.5" />
-							{{ t("post.readingPrefs.focusMode") }}
-						</button>
-						<button
-							type="button"
-							data-testid="reader-motion-toggle"
-							:aria-pressed="readingPrefs.reduceMotion"
-							:class="[
-								'inline-flex items-center gap-1 rounded-full border border-gray-200 dark:border-gray-700 px-2.5 py-1 text-xs font-medium transition-colors',
-								prefButtonClass(readingPrefs.reduceMotion),
-							]"
-							@click="toggleReduceMotion"
-						>
-							<Icon icon="lucide:sparkles" class="w-3.5 h-3.5" />
-							{{ t("post.readingPrefs.reduceMotion") }}
-						</button>
-					</div>
-				</div>
+				<!-- Reading controls: A-/A+ body scale, line height, measure width,
+             focus mode and reduced motion (extracted component). -->
+				<PostReadingControls @focus-mode-enabled="tocOpen = false" />
 
 				<!-- Public update history (default-off experiment): summarizes what
              changed between published versions without exposing old content. -->

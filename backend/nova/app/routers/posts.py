@@ -12,6 +12,7 @@ from app.auth import User, get_current_admin
 from app.core.conditional import conditional_json
 from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
+from app.core.exceptions import value_error_status
 from app.core.pagination import pagination_dict
 from app.infra import shared_cache
 from app.infra.emailer import send_guest_thread_confirm_email
@@ -212,7 +213,7 @@ async def create_post(
 ):
     existing = await posts_service.get_post_by_slug(db, post.slug)
     if existing:
-        raise HTTPException(status_code=400, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="Slug already exists")
     try:
         # Author attribution: default to the writing admin,
         # the same semantics as the admin-posts route — never a post silently
@@ -221,7 +222,7 @@ async def create_post(
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.put("/{post_id}", response_model=schemas.Post)
@@ -238,7 +239,7 @@ async def update_post(
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     if not db_post:
         raise HTTPException(status_code=404, detail="Post not found")
     return db_post

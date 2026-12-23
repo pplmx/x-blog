@@ -41,22 +41,34 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   manifest; rebuilds pick up patch releases without manifest churn.
 - Ruff, ty, and rumdl are invoked ephemerally (`uvx`) because they are global
   tools, not project dependencies. Run them from the directory that owns their
-  config (`backend/nova` or the repo root for rumdl).
+  config (`backend/nova` or the repo root for rumdl). CI pins the exact tool
+  versions (`uvx ruff==0.17.8`, `uvx ty==1.5.0`, `uvx rumdl==0.4.3`) to match
+  `.pre-commit-config.yaml` and `just hooks` (`uv tool install pkg==version`),
+  so local and CI gates run the same binaries.
 - The PostgreSQL job is the deployment-dialect gate. It exists because SQLite
   does not exercise tsvector, advisory locks, or the naive-UTC/String(N)
-  behavior. `tests/conftest.py` gives each xdist worker its own schema, so the
-  configured worker count is safe and bounded. Coverage is enforced once by the
-  SQLite `backend-test` job; this parity job runs `--no-cov` so the same backend
-  suite is not traced and combined a second time.
-- E2E generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
-  read/write rate limits, and polls `/health` after starting uvicorn. These are
-  test-harness details, not production defaults.
+  behavior. It runs `uv sync --frozen` first (same locked environment as the
+  SQLite job), and `tests/conftest.py` gives each xdist worker its own schema,
+  so the configured worker count is safe and bounded. Coverage is enforced once
+  by the SQLite `backend-test` job; this parity job runs `--no-cov` so the same
+  backend suite is not traced and combined a second time.
+- The frontend job also runs `just api-check` after installing the frozen
+  backend/frontend environments, catching OpenAPI or generated-TypeScript
+  drift even when only backend code changed.
+- E2E matches `just e2e`: it starts `scripts/smtp_sink.py` in the background,
+  generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
+  read/write limits, sets `SITE_URL` to `http://localhost:34567` alongside the
+  frontend `NUXT_SITE_URL`/`NUXT_PUBLIC_SITE_URL`, and polls `/health` after
+  starting uvicorn. The SMTP sink lets the password-reset journey run instead of
+  skipping; these are test-harness details, not production defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
   It then boots the composed stack with the freshly loaded images and probes
-  backend health plus the frontend root, catching runtime/CMD failures that an
-  image scan cannot see. The `security` job scans lockfiles and uploads a
-  CycloneDX SBOM.
+  backend health/root, the frontend root, Nuxt-served `/api/og` and `/api/cover`
+  images, and the upload/avatar routes (expecting an auth response rather than a
+  404), catching runtime/CMD/volume failures that an image scan cannot see. The
+  `security` job validates `docker-compose.yml` and `infra/caddy/Caddyfile`,
+  scans lockfiles, and uploads a CycloneDX SBOM.
 - `deploy` builds the arm64 backend/frontend images with `provenance: true` and
   `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
   alongside each pushed digest; the deploy job runs the digest outputs rather
@@ -79,6 +91,14 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   catch a lock the newer resolver cannot reproduce.
 - The pre-push `ci-gate` checks the whole repo, so `pass_filenames: false`
   prevents prek from launching one full CI run per changed-file batch.
+- The frontend pre-commit hook runs `pnpm check` (vp check: Oxfmt + Oxlint), so
+  formatting drift is caught before commit just like `just fmt-check`.
+- `just rumdl` and `just fix` use `rumdl check --fix .` rather than `rumdl fmt`,
+  so unfixable lint violations fail the auto-fix path instead of being hidden.
+- Tool versions are pinned in three places and kept in sync: pre-commit `rev`s
+  (ruff `v0.17.8`, ty `v1.5.0`, rumdl `v0.4.3`), CI `uvx pkg==version`
+  invocations, and `just hooks` (`uv tool install pkg==version`). Bump all three
+  together.
 
 ## Docker image notes
 

@@ -10,8 +10,7 @@
  * Authorization header must never leak to this unauthenticated proxy.
  */
 
-const BACKEND_URL =
-	process.env.NUXT_PROXY_TARGET || process.env.NUXT_API_URL || "http://localhost:18888";
+import { buildBackendUrl, forwardResponseHeaders } from "~~/server/utils/backendProxy";
 
 // Headers that are safe to forward to the backend's static file handler
 const FORWARD_HEADERS = new Set([
@@ -38,7 +37,7 @@ export default defineEventHandler(async (event) => {
 		throw createError({ statusCode: 400, message: "Invalid static path" });
 	}
 
-	const url = `${BACKEND_URL}/static/${path}`;
+	const url = buildBackendUrl(`/static/${path}`);
 
 	// Forward only cache-related headers (no cookies, no authorization)
 	const headers: Record<string, string> = {};
@@ -55,10 +54,9 @@ export default defineEventHandler(async (event) => {
 		});
 
 		setResponseStatus(event, response.status);
-		for (const [key, value] of response.headers.entries()) {
-			if (["content-encoding", "transfer-encoding"].includes(key)) continue;
-			setResponseHeader(event, key, value);
-		}
+		forwardResponseHeaders(event, response.headers, {
+			skip: ["content-encoding", "transfer-encoding"],
+		});
 
 		const arrayBuffer = await response.arrayBuffer();
 		return Buffer.from(arrayBuffer);

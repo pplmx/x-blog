@@ -19,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 import markdown
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app import models, schemas
 from app.core.config import settings
@@ -143,6 +144,38 @@ def _visible_post(published: bool | None, publish_at: datetime | None, now: date
     if publish_at.tzinfo is not None:
         publish_at = publish_at.astimezone(UTC).replace(tzinfo=None)
     return publish_at <= now
+
+
+def _missing_upload_urls(urls: set[str], uploads_root: Path) -> set[str]:
+    missing: set[str] = set()
+    for url in urls:
+        year, month, filename = url.removeprefix("/static/uploads/").split("/")
+        if not (uploads_root / year / month / filename).is_file():
+            missing.add(url)
+    return missing
+
+
+def _scan_unreferenced_uploads(
+    uploads_root: Path, referenced_urls: set[str]
+) -> list[schemas.ContentHealthUnreferencedUpload]:
+    """Filesystem walk for unreferenced uploads (runs in a worker thread)."""
+    unreferenced: list[schemas.ContentHealthUnreferencedUpload] = []
+    if not uploads_root.is_dir():
+        return unreferenced
+    for year_dir in sorted(uploads_root.iterdir(), key=lambda path: path.name):
+        if not year_dir.is_dir():
+            continue
+        for month_dir in sorted(year_dir.iterdir(), key=lambda path: path.name):
+            if not month_dir.is_dir():
+                continue
+            for path in sorted(month_dir.iterdir(), key=lambda item: item.name):
+                if not path.is_file():
+                    continue
+                url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{path.name}"
+                if url not in referenced_urls:
+                    unreferenced.append(schemas.ContentHealthUnreferencedUpload(url=url, filename=path.name))
+    unreferenced.sort(key=lambda item: item.url)
+    return unreferenced
 
 
 def _normalize_datetime(value: datetime) -> datetime:
@@ -301,6 +334,7 @@ async def scan_content_health(
     missing_media: list[schemas.ContentHealthMissingMedia] = []
     missing_alt_text: list[schemas.ContentHealthMissingAlt] = []
     referenced_urls: set[str] = set()
+    source_media_urls: list[tuple[_ContentSource, list[str]]] = []
     uploads_root = (static_dir or STATIC_DIR) / "uploads"
 
     for source in sources:
@@ -349,13 +383,13 @@ async def scan_content_health(
 
         source_urls = _uploaded_urls(source.content, source.cover_image)
         referenced_urls.update(source_urls)
-        missing_urls: set[str] = set()
-        for url in source_urls:
-            year, month, filename = url.removeprefix("/static/uploads/").split("/")
-            filepath = uploads_root / year / month / filename
-            if not filepath.is_file():
-                missing_urls.add(url)
-        for url in sorted(missing_urls):
+        source_media_urls.append((source, sorted(source_urls)))
+
+    missing_urls = await run_in_threadpool(_missing_upload_urls, referenced_urls, uploads_root)
+    for source, urls in source_media_urls:
+        for url in urls:
+            if url not in missing_urls:
+                continue
             missing_media.append(
                 schemas.ContentHealthMissingMedia(
                     source_kind=source.kind,
@@ -366,23 +400,7 @@ async def scan_content_health(
                 )
             )
 
-    unreferenced_uploads: list[schemas.ContentHealthUnreferencedUpload] = []
-    if uploads_root.is_dir():
-        for year_dir in sorted(uploads_root.iterdir(), key=lambda path: path.name):
-            if not year_dir.is_dir():
-                continue
-            for month_dir in sorted(year_dir.iterdir(), key=lambda path: path.name):
-                if not month_dir.is_dir():
-                    continue
-                for path in sorted(month_dir.iterdir(), key=lambda item: item.name):
-                    if not path.is_file():
-                        continue
-                    url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{path.name}"
-                    if url not in referenced_urls:
-                        unreferenced_uploads.append(
-                            schemas.ContentHealthUnreferencedUpload(url=url, filename=path.name)
-                        )
-    unreferenced_uploads.sort(key=lambda item: item.url)
+    unreferenced_uploads = await run_in_threadpool(_scan_unreferenced_uploads, uploads_root, referenced_urls)
 
     cutoff = current - timedelta(days=STALE_DRAFT_DAYS)
     stale_drafts: list[schemas.ContentHealthStaleDraft] = []

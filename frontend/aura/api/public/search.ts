@@ -1,7 +1,7 @@
 import { type Ref, unref } from "vue";
 import type { ContentLanguage } from "../contracts/shared";
 import type { Schema } from "../generated";
-import { type ApiQueryOptions, type QueryParams, query, withQuery } from "../transport";
+import { type ApiQueryOptions, type QueryParams, command, query, withQuery } from "../transport";
 
 type Getter<T> = () => T;
 type MaybeGetter<T> = T | Getter<T> | Ref<T>;
@@ -50,6 +50,23 @@ export interface AllSearchParams {
 export type SearchSuggestion = Schema<"SearchSuggestion">;
 
 export type SearchSuggestResponse = Schema<"SearchSuggestResponse">;
+
+export interface SearchSuggestParams {
+	q: string;
+	limit?: number;
+	language?: ContentLanguage;
+}
+
+/** Imperative "did you mean" lookup for a zero-hit query. */
+export function getSearchSuggestions(params: SearchSuggestParams): Promise<SearchSuggestResponse> {
+	return command<SearchSuggestResponse>("/api/search/suggest", {
+		query: {
+			q: params.q,
+			limit: params.limit,
+			language: params.language,
+		},
+	});
+}
 
 function queryPath(path: string, params: MaybeGetter<QueryParams>): string | Getter<string> {
 	if (typeof params === "function") return () => withQuery(path, params());

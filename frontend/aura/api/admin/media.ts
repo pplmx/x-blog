@@ -1,6 +1,6 @@
 import type { Ref } from "vue";
 import { computed, ref } from "vue";
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type {
 	MediaMetadata,
 	MediaMetadataUpdate,
@@ -89,7 +89,7 @@ export function updateAdminMediaMetadata(
 	const [year, month, filename] = parts;
 	return command<MediaMetadata>(`/api/upload/files/${year}/${month}/${filename}/metadata`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: metadata,
 	});
 }
@@ -122,7 +122,7 @@ export function batchDeleteAdminMediaFiles(
 ): Promise<Schema<"UploadBatchDeleteResponse">> {
 	return command<Schema<"UploadBatchDeleteResponse">>("/api/upload/files/batch-delete", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { urls },
 	});
 }

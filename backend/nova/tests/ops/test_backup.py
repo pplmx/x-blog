@@ -31,6 +31,7 @@ from app.infra import shared_cache
 from app.schemas import PostCreate
 from app.services import translations as translations_service
 from app.services.posts import create_post
+from tests.support import auth_header as _auth
 
 
 async def _create_post(db_session, slug, *, category=None, tags=None, series=None, published=True):
@@ -104,10 +105,6 @@ async def _wipe_content(db_session):
     await db_session.execute(delete(models.SiteSetting))
     await db_session.execute(delete(models.CommentBlockRule))
     await db_session.flush()
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 class TestBackupAuthz:

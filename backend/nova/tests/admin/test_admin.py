@@ -821,7 +821,7 @@ class TestAdminPostNotFoundPaths:
         )
         assert response.status_code == 404
         data = response.json()
-        assert data["error"]["code"] == "NOT_FOUND"
+        assert data["error"]["code"] == "POST_NOT_FOUND"
 
     async def test_delete_post_not_found(self, client, auth_headers):
         """Test deleting a non-existent post returns 404."""
@@ -894,9 +894,9 @@ class TestAdminCategoryErrors:
             json={"name": "Duplicate"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         data = response.json()
-        assert data["error"]["code"] == "BAD_REQUEST"
+        assert data["error"]["code"] == "CONFLICT"
 
     async def test_update_category_not_found(self, client, auth_headers):
         """Test updating a non-existent category returns 404."""
@@ -907,7 +907,7 @@ class TestAdminCategoryErrors:
         )
         assert response.status_code == 404
         data = response.json()
-        assert data["error"]["code"] == "NOT_FOUND"
+        assert data["error"]["code"] == "CATEGORY_NOT_FOUND"
 
 
 class TestAdminTagErrors:
@@ -924,9 +924,9 @@ class TestAdminTagErrors:
             json={"name": "DuplicateTag"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         data = response.json()
-        assert data["error"]["code"] == "BAD_REQUEST"
+        assert data["error"]["code"] == "CONFLICT"
 
     async def test_update_tag_not_found(self, client, auth_headers):
         """Test updating a non-existent tag returns 404."""
@@ -937,7 +937,7 @@ class TestAdminTagErrors:
         )
         assert response.status_code == 404
         data = response.json()
-        assert data["error"]["code"] == "NOT_FOUND"
+        assert data["error"]["code"] == "TAG_NOT_FOUND"
 
 
 class TestAdminComments:
@@ -1170,7 +1170,7 @@ class TestAdminComments:
         response = await client.delete("/api/admin/comments/99999", headers=auth_headers)
         assert response.status_code == 404
         data = response.json()
-        assert data["error"]["code"] == "NOT_FOUND"
+        assert data["error"]["code"] == "COMMENT_NOT_FOUND"
 
     async def test_delete_comment_with_replies_reparents_them(self, client, auth_headers, db_session):
         """Deleting a parent comment that has replies promotes the replies to
@@ -1351,7 +1351,7 @@ class TestAdminUserManagement:
             headers={**auth_headers, "Content-Type": "application/json"},
             json={"username": "existing", "password": "password123"},
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
 
     async def test_list_users(self, client, auth_headers, db_session):
         """Test listing all users."""
@@ -1464,7 +1464,7 @@ class TestAdminIntegrityErrorHandling:
             headers={**auth_headers, "Content-Type": "application/json"},
             json={"username": "duplicate_user", "password": "password123"},
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already exists" in response.json()["error"]["message"]
 
     async def test_create_category_duplicate_integrity_error(self, client, auth_headers, db_session):
@@ -1480,7 +1480,7 @@ class TestAdminIntegrityErrorHandling:
             json={"name": "dup_category"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already exists" in response.json()["error"]["message"]
 
     async def test_create_tag_duplicate_integrity_error(self, client, auth_headers, db_session):
@@ -1496,7 +1496,7 @@ class TestAdminIntegrityErrorHandling:
             json={"name": "dup_tag"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already exists" in response.json()["error"]["message"]
 
     async def test_update_category_duplicate_integrity_error(self, client, auth_headers, db_session):
@@ -1513,7 +1513,7 @@ class TestAdminIntegrityErrorHandling:
             json={"name": "cat_a"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already exists" in response.json()["error"]["message"]
 
     async def test_update_tag_duplicate_integrity_error(self, client, auth_headers, db_session):
@@ -1530,7 +1530,7 @@ class TestAdminIntegrityErrorHandling:
             json={"name": "tag_a"},
             headers=auth_headers,
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already exists" in response.json()["error"]["message"]
 
     async def test_update_post_duplicate_slug_integrity_error(self, client, auth_headers, db_session):
@@ -1547,7 +1547,7 @@ class TestAdminIntegrityErrorHandling:
             headers={**auth_headers, "Content-Type": "application/json"},
             json={"slug": "post-a"},
         )
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "Slug already exists" in response.json()["error"]["message"]
 
     async def test_admin_get_post_includes_pinned_and_cover_image(self, client, auth_headers, db_session):

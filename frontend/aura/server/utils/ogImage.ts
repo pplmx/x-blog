@@ -13,6 +13,7 @@ import { createError, getQuery } from "h3";
 import satori from "satori";
 import sharp from "sharp";
 
+import { SITE_META } from "../../config/siteMeta";
 import { clientRateIp } from "./clientIp";
 import { escapeXml, sanitizeImageTitle } from "./imageTitle";
 import { isRateLimited } from "./simpleRateLimit";
@@ -32,7 +33,7 @@ function getFontBuffer(): Buffer {
 	return fontBuffer;
 }
 
-export const DEFAULT_IMAGE_TITLE = "X-Blog — 一个现代化的技术博客系统";
+export const DEFAULT_IMAGE_TITLE = SITE_META.title;
 
 export const IMAGE_RATE_LIMIT = 30;
 export const IMAGE_RATE_WINDOW_MS = 60_000;
@@ -70,7 +71,7 @@ export async function renderDynamicImage(
 
 	const query = getQuery(event);
 	const title = typeof query.title === "string" ? query.title : undefined;
-	const site = typeof query.site === "string" ? query.site : "X-Blog";
+	const site = typeof query.site === "string" ? query.site : SITE_META.name;
 	const type = options.queryType ? (query.type === "website" ? "website" : "article") : undefined;
 
 	event.res.setHeader(

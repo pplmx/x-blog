@@ -52,6 +52,20 @@ x-blog.example.com {
 		reverse_proxy 127.0.0.1:34567
 	}
 
+	# Nuxt-rendered dynamic images. These live under /api/ but are served by
+	# Nuxt (server/routes/api/og.ts, cover.ts); the generic /api/* rule below
+	# would send them to FastAPI and return 404 in production.
+	handle /api/og* {
+		reverse_proxy 127.0.0.1:34567 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle /api/cover* {
+		reverse_proxy 127.0.0.1:34567 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
 	# Backend API.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:18888 {

@@ -71,3 +71,31 @@ def configure_smtp_sink(
         monkeypatch.setenv("SMTP_FROM", "blog@example.com")
         monkeypatch.setenv("SITE_URL", "https://blog.example.com")
     return FakeSMTP
+
+
+def auth_header(token: str) -> dict[str, str]:
+    """Bearer Authorization header for an access token."""
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def register_reader(client, email: str, password: str = "readerpass123"):
+    """POST reader self-registration and return the raw response."""
+    return await client.post("/api/reader/register", json={"email": email, "password": password})
+
+
+async def create_admin_post(client, auth_headers: dict[str, str], *, slug: str, **overrides) -> int:
+    """Create a draft admin post via the API and return its id."""
+    payload = {
+        "title": f"Post {slug}",
+        "slug": slug,
+        "content": f"# {slug}",
+        "published": False,
+        **overrides,
+    }
+    response = await client.post(
+        "/api/admin/posts",
+        json=payload,
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]

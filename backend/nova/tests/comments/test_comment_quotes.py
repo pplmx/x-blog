@@ -2,9 +2,7 @@
 
 from uuid import uuid4
 
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
+from tests.support import auth_header as _auth
 
 
 async def _create_post(client, auth_headers, *, published=True):

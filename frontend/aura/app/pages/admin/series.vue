@@ -16,13 +16,14 @@ import {
 	useAdminSeries,
 } from "~~/api/admin/series";
 import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTitle } from "~~/composables/useSeo";
 import { generateSlug } from "~~/utils/slug";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.series.seoTitle")) });
+useAdminTitle("admin.series.seoTitle");
 
 const { data: series, pending, error, refresh } = await useAdminSeries();
 const isProcessing = ref(false);

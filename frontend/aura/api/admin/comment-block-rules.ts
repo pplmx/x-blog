@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command } from "../transport";
 
@@ -25,7 +25,7 @@ export function createCommentBlockRule(
 ): Promise<CommentBlockRule> {
 	return command<CommentBlockRule>("/api/admin/comment-block-rules", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { kind, value },
 	});
 }

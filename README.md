@@ -96,7 +96,7 @@ just init-db   # seed the dev DB with sample data (admin/admin123)
 just backend   # FastAPI (uvicorn) on :18888
 just nuxt      # Nuxt dev server on :34567   (alias: just frontend)
 just dev       # both — on Windows run the two in separate terminals
-just e2e       # Playwright e2e against a production Nuxt preview (backend + preview)
+just e2e       # Playwright e2e against a production Nuxt preview (auto-starts backend + preview)
 ```
 
 ## 🛠️ Commands
@@ -111,8 +111,9 @@ family.
 ## 🔒 Development & Quality Gates
 
 - **`just ci`** is the hermetic local CI gate:
-  `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`.
-  The network-bound dependency audit and Playwright e2e are enforced in CI; run
+  `lock-check fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build`
+  (`fmt-check` includes the repository `rumdl check .`). The network-bound
+  dependency audit and Playwright e2e are enforced in CI; run
   `just ci-full` locally when you want to include them. See
   [docs/ci.md](./docs/ci.md) for workflow and Docker rationale.
 - The backend suite is gated at **80% app coverage** (`just test-backend`); don't
@@ -149,9 +150,12 @@ tech stack.
 
 ```bash
 git clone https://github.com/pplmx/x-blog.git && cd x-blog
-cp backend/nova/.env.example backend/nova/.env
+cp .env.example .env
 docker compose up -d
 ```
+
+Compose reads the project-root `.env`; local `uv run` development uses
+`backend/nova/.env.example` instead.
 
 See [docs/deployment.md](./docs/deployment.md) for full deployment options.
 

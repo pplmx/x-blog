@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount
+from app.core.config import site_is_english
 
 logger = logging.getLogger(__name__)
 
@@ -71,10 +72,8 @@ def _env(name: str) -> str:
 
 def _is_en_site() -> bool:
     """True when the site is configured for English (SITE_LANGUAGE starts with
-    "en"). The default zh-CN (or any non-en value) keeps today's Chinese copy.
-    Lazy per-call like the other site config reads, so tests can vary it
-    ."""
-    return os.getenv("SITE_LANGUAGE", "").strip().lower().startswith("en")
+    "en"). Centralized in app.core.config; lazy per-call so tests can vary it."""
+    return site_is_english()
 
 
 def is_email_configured() -> bool:

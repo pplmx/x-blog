@@ -13,6 +13,7 @@ from secrets import token_urlsafe
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app import auth, schemas
 from app.core.exceptions import AppException, ErrorCode
@@ -225,13 +226,13 @@ async def upload_my_avatar(
     row is updated and any previous avatar file removed, so a failed write
     never leaves a dangling avatar_url.
     """
-    contents = avatar_storage.validate_and_optimize_avatar(content_type, contents)
-    avatar_url = avatar_storage.write_avatar_file(avatar_dir, content_type, contents)
+    contents = await run_in_threadpool(avatar_storage.validate_and_optimize_avatar, content_type, contents)
+    avatar_url = await run_in_threadpool(avatar_storage.write_avatar_file, avatar_dir, content_type, contents)
     previous = current_reader.avatar_url
     current_reader.avatar_url = avatar_url
     await db.commit()
     await db.refresh(current_reader)
-    avatar_storage.delete_avatar_file(avatar_dir, previous)
+    await run_in_threadpool(avatar_storage.delete_avatar_file, avatar_dir, previous)
     return current_reader
 
 
@@ -246,7 +247,7 @@ async def remove_my_avatar(
         current_reader.avatar_url = None
         await db.commit()
         await db.refresh(current_reader)
-        avatar_storage.delete_avatar_file(avatar_dir, previous)
+        await run_in_threadpool(avatar_storage.delete_avatar_file, avatar_dir, previous)
     return current_reader
 
 
@@ -263,9 +264,9 @@ async def change_my_password(
     returns a fresh token (with the updated reader) for this session. Raises
     ``AppException``(401) when the current password is wrong.
     """
-    if not auth.verify_password(current_password, current_reader.password):
+    if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
-    current_reader.password = auth.get_password_hash(new_password)
+    current_reader.password = await auth.get_password_hash_async(new_password)
     current_reader.token_version = (current_reader.token_version or 0) + 1
     await db.commit()
     await db.refresh(current_reader)
@@ -352,7 +353,7 @@ async def request_email_change(
     verification mail cannot complete), and nothing is persisted then. A repeat
     request replaces the previous pending change (single active flow).
     """
-    if not auth.verify_password(current_password, current_reader.password):
+    if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
     new_email = new_email.strip().lower()
     if new_email == current_reader.email:
@@ -619,7 +620,7 @@ async def confirm_password_reset(
         db,
         reader.id,
         expected_version,
-        auth.get_password_hash(new_password),
+        await auth.get_password_hash_async(new_password),
     ):
         # Another confirmation won the epoch race; this link is spent.
         await db.rollback()

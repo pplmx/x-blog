@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import User, get_current_admin
 from app.core.database import get_db
-from app.infra.limiter import RATE_LIMIT_WRITE, limiter
+from app.infra.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
 from app.services import push as push_service
 
 router = APIRouter(prefix="/api/admin/push", tags=["push"])
@@ -62,7 +62,7 @@ class AdminPushSubscriptionsList(BaseModel):
 
 
 @router.get("/subscriptions", response_model=AdminPushSubscriptionsList)
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def admin_list_subscriptions(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],

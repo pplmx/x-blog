@@ -52,7 +52,15 @@ async def test_cache_stats(client):
     response = await client.get("/health/cache")
     assert response.status_code == 200
     data = response.json()
-    assert set(data.keys()) == {"categories", "tags", "posts", "feeds"}
+    assert set(data.keys()) == {
+        "categories",
+        "tags",
+        "posts",
+        "feeds",
+        "series",
+        "search",
+        "upload_refs",
+    }
     assert "size" in data["categories"]
     assert "maxsize" in data["categories"]
     assert "ttl" in data["categories"]

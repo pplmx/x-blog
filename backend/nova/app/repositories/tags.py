@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,7 @@ from app.infra.cache import (
     tags_cache,
 )
 
-from ._base import ReferencedTaxonomyError, utc_now_naive
+from ._base import ReferencedTaxonomyError, public_post_clause, utc_now_naive
 
 
 async def get_tags(db: AsyncSession, language: str | None = None) -> list[dict]:
@@ -38,8 +38,7 @@ async def get_tags(db: AsyncSession, language: str | None = None) -> list[dict]:
             select(models.post_tags.c.tag_id, func.count(models.post_tags.c.post_id))
             .join(models.Post, models.Post.id == models.post_tags.c.post_id)
             .where(
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
                 *([models.Post.language == language] if language else []),
             )
             .group_by(models.post_tags.c.tag_id)
@@ -69,8 +68,7 @@ async def tag_visible_post_count(db: AsyncSession, tag_id: int, language: str | 
             .join(models.Post, models.Post.id == models.post_tags.c.post_id)
             .where(
                 models.post_tags.c.tag_id == tag_id,
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
                 *([models.Post.language == language] if language else []),
             )
         )

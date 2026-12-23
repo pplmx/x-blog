@@ -13,12 +13,13 @@ import {
 import TaxonomyFeedback from "~~/components/TaxonomyFeedback.vue";
 import TaxonomyMergeModal from "~~/components/TaxonomyMergeModal.vue";
 import { useAdminTaxonomy } from "~~/composables/useAdminTaxonomy";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.categories.seoTitle")) });
+useAdminTitle("admin.categories.seoTitle");
 
 const { data: categories, pending, error, refresh } = await useAdminCategories();
 const {

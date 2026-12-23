@@ -4,6 +4,8 @@ The operator sees per-series and per-category reader follow counts (tracking,
 notify-independent) plus totals on an admin-scoped endpoint.
 """
 
+from tests.support import auth_header as _auth
+
 FOLLOWS_STATS = "/api/admin/stats/follows"
 _n = 0
 
@@ -14,10 +16,6 @@ async def _register(client, email="fs@example.com", password="readerpass123"):
 
 async def _token(client, email="fs@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_category(client, auth_headers, name="StatCat"):

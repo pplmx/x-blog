@@ -10,6 +10,13 @@ function parseContentLanguage(raw: unknown): ContentLanguage | undefined {
 	return normalized === "zh" || normalized === "en" ? normalized : undefined;
 }
 
+export interface ContentLanguageFilterOptions {
+	/** Legacy query key to keep accepting on read (e.g. search's old `language=`). */
+	legacyQueryKey?: string;
+	/** Optional page-owned cleanup so a language switch drops malformed filters. */
+	sanitizeQuery?: (query: Record<string, unknown>) => Record<string, string | string[]>;
+}
+
 /**
  * Build the next query for a language switch: keep every other query param,
  * omit `lang` for the "all" option, and drop `page` so pagination resets to 1.
@@ -17,10 +24,12 @@ function parseContentLanguage(raw: unknown): ContentLanguage | undefined {
 function buildLanguageQuery(
 	currentQuery: Record<string, unknown>,
 	language: ContentLanguage | undefined,
+	options: ContentLanguageFilterOptions,
 ): Record<string, string | string[]> {
+	const source = options.sanitizeQuery ? options.sanitizeQuery(currentQuery) : currentQuery;
 	const query: Record<string, string | string[]> = {};
-	for (const [key, raw] of Object.entries(currentQuery)) {
-		if (key === "lang" || key === "page") continue;
+	for (const [key, raw] of Object.entries(source)) {
+		if (key === "lang" || key === options.legacyQueryKey || key === "page") continue;
 		if (typeof raw === "string" && raw !== "") {
 			query[key] = raw;
 		} else if (Array.isArray(raw)) {
@@ -32,17 +41,27 @@ function buildLanguageQuery(
 	return query;
 }
 
-export function useContentLanguageFilter() {
+export function useContentLanguageFilter(options: ContentLanguageFilterOptions = {}) {
 	const route = useRoute();
-	const rawLanguage = computed(() => route.query?.lang);
+	const rawLanguage = computed(() => {
+		const query = route.query ?? {};
+		const primary = query.lang;
+		if (primary !== undefined) return primary;
+		return options.legacyQueryKey ? query[options.legacyQueryKey] : undefined;
+	});
 	const language = computed<ContentLanguage | undefined>(() =>
 		parseContentLanguage(rawLanguage.value),
 	);
 
 	function setLanguage(next: ContentLanguage | undefined): void {
 		const rawValid = parseContentLanguage(rawLanguage.value) === next;
-		if (rawValid && (next !== undefined || rawLanguage.value === undefined)) return;
-		navigateTo({ query: buildLanguageQuery(route.query ?? {}, next) });
+		const primaryLang = route.query?.lang;
+		const legacyCleared =
+			!options.legacyQueryKey ||
+			route.query?.[options.legacyQueryKey] === undefined ||
+			parseContentLanguage(route.query?.[options.legacyQueryKey]) === next;
+		if (rawValid && legacyCleared && (next !== undefined || primaryLang === undefined)) return;
+		navigateTo({ query: buildLanguageQuery(route.query ?? {}, next, options) });
 		scrollToPageTop();
 	}
 

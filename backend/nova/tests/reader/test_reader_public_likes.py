@@ -13,6 +13,8 @@ stance). The flag also joins /account PATCH, the /me profile, the public
 profile envelope, and the portable data export.
 """
 
+from tests.support import auth_header as _auth
+
 LIKES = "/api/reader/me/likes"
 PUBLIC_LIKES = "/api/readers/{reader_id}/likes"
 ME = "/api/reader/me"
@@ -37,10 +39,6 @@ async def _reader(client, email=None):
     """Register one reader and return (access_token, reader_id)."""
     reg = await _register(client, email=email)
     return reg["access_token"], reg["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

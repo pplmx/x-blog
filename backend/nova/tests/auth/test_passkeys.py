@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from app import models
 from app.core.config import settings
 from app.repositories._base import utc_now_naive
+from tests.support import auth_header as _auth
 
 REGISTER_OPTIONS = "/api/admin/passkeys/register/options"
 REGISTER_VERIFY = "/api/admin/passkeys/register/verify"
@@ -31,10 +32,6 @@ ORIGIN = "https://example.test"
 
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture(autouse=True)

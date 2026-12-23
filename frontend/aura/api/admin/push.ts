@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminJsonHeaders } from "../auth";
 import { command } from "../transport";
 import type { Schema } from "../generated";
 
@@ -11,7 +11,7 @@ export type PushNotifyResult = Schema<"PushNotifyResponse">;
 export function notifyPushSubscribers(payload: PushNotifyPayload): Promise<PushNotifyResult> {
 	return command<PushNotifyResult>("/api/push/notify", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: payload,
 	});
 }

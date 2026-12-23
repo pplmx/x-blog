@@ -76,26 +76,21 @@ beforeEach(() => {
 
 // Use vi.hoisted to load the route handler after globals are stubbed
 const { loadHandler } = vi.hoisted(() => ({
-	loadHandler: () => {
+	loadHandler: async () => {
 		vi.stubGlobal("defineEventHandler", (fn: (event: any) => any) => fn);
 		vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
 			if (param === "path") return "uploads/2024/07/test-image.jpg";
 			return "";
 		});
 		vi.stubGlobal("getHeaders", () => ({ host: "localhost" }));
-		// Resolve the route file relative to this spec, so the tests work from
-		// any checkout location (the previous absolute path only existed on the
-		// dev machine and broke CI with MODULE_NOT_FOUND).
-		// eslint-disable-next-line @typescript-eslint/no-require-imports
-		const path = require("node:path");
-		// eslint-disable-next-line @typescript-eslint/no-require-imports
-		return require(path.resolve(__dirname, "../../server/routes/static/[...path].ts")).default;
+		// Dynamic import so Vite resolves the TS route and its `~~` alias.
+		return (await import("~~/server/routes/static/[...path].ts")).default;
 	},
 }));
 
 describe("Static file proxy", () => {
 	it("forwards /static/* requests to the backend with correct URL", async () => {
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		await handler({});
 
 		expect(fetchCalls).toHaveLength(1);
@@ -109,7 +104,7 @@ describe("Static file proxy", () => {
 			arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(10)),
 		});
 
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		const result = await handler({});
 
 		expect(Buffer.isBuffer(result)).toBe(true);
@@ -122,7 +117,7 @@ describe("Static file proxy", () => {
 			arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(5)),
 		});
 
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		await handler({});
 
 		expect(mockSetResponseStatus).toHaveBeenCalledWith({}, 200);
@@ -135,7 +130,7 @@ describe("Static file proxy", () => {
 			arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(5)),
 		});
 
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		await handler({});
 
 		// setResponseHeader is called as (event, key, value)
@@ -154,7 +149,7 @@ describe("Static file proxy", () => {
 			arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(5)),
 		});
 
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		await handler({});
 
 		const headerNames = mockSetResponseHeader.mock.calls.map((call: any[]) => call[1]);
@@ -166,7 +161,7 @@ describe("Static file proxy", () => {
 	it("returns 502 when backend is unavailable", async () => {
 		mockFetch.mockRejectedValue(new Error("Connection refused"));
 
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		await expect(handler({})).rejects.toThrow("Backend unavailable");
 	});
 });
@@ -175,7 +170,7 @@ describe("Static file proxy security", () => {
 	it("rejects path traversal attempts", async () => {
 		// loadHandler() re-stubs getRouterParam to the safe path; override
 		// AFTER loading so the handler sees the malicious value.
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
 			if (param === "path") return "../api/categories";
 			return "";
@@ -186,7 +181,7 @@ describe("Static file proxy security", () => {
 	});
 
 	it("rejects encoded traversal attempts", async () => {
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
 			if (param === "path") return "..%2Fapi%2Fcategories";
 			return "";
@@ -197,7 +192,7 @@ describe("Static file proxy security", () => {
 	});
 
 	it("does not forward authorization headers", async () => {
-		const handler = loadHandler();
+		const handler = await loadHandler();
 		vi.stubGlobal("getHeaders", () => ({
 			host: "localhost",
 			authorization: "Bearer admin-token",

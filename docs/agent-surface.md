@@ -6,14 +6,14 @@
 
 ## 接口
 
-| 入口                             | 说明                                                                                                                                                                                                                                                |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、已发布静态页面、系列和资源链接（含 RSS/Atom/JSON Feed、Podcast RSS/JSON Feed 与讨论 JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
-| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                                                                              |
-| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                                                                                      |
-| `GET /pages/{slug}.md`           | 已发布静态页面的 Markdown 正文（UTF-8）；与文章 Markdown 相同的 Nuxt 代理、条件请求、canonical `Link` 与 `X-Robots-Tag: noindex`                                                                                                                    |
-| `GET /api/pages/{slug}/markdown` | 上述路由对应的后端端点；未知/草稿页面返回 404，重命名后的旧 slug 以 `X-Redirect-To` 指向仍公开的新 slug                                                                                                                                             |
-| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                                                                                 |
+| 入口                             | 说明                                                                                                                                                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /llms.txt`                  | [llmstxt.org](https://llmstxt.org) 风格的站点索引：站点信息、全部公开文章、已发布静态页面、系列和资源链接（含 RSS/Atom/JSON Feed 与讨论 JSON Feed）；带 ETag / `Cache-Control: public, max-age=60`，支持 `If-None-Match` 304 |
+| `GET /posts/{slug}.md`           | 文章的 Markdown 正文（UTF-8）；Nuxt 中间件代理到后端并按条件缓存转发 ETag / `Link` canonical / `X-Robots-Tag: noindex`                                                                                                       |
+| `GET /api/posts/{slug}/markdown` | 上述路由对应的后端端点；同样支持条件请求与 304                                                                                                                                                                               |
+| `GET /pages/{slug}.md`           | 已发布静态页面的 Markdown 正文（UTF-8）；与文章 Markdown 相同的 Nuxt 代理、条件请求、canonical `Link` 与 `X-Robots-Tag: noindex`                                                                                             |
+| `GET /api/pages/{slug}/markdown` | 上述路由对应的后端端点；未知/草稿页面返回 404，重命名后的旧 slug 以 `X-Redirect-To` 指向仍公开的新 slug                                                                                                                      |
+| `POST /mcp`                      | 只读 MCP server（Streamable HTTP，stateless JSON-RPC 2.0，`application/json` 响应）                                                                                                                                          |
 
 `/mcp` 在 Caddy 层直接反代到后端 `127.0.0.1:18888`，本地 Nuxt dev 通过
 `server/routes/mcp.ts` 代理；`/llms.txt` 同理。`GET /mcp` / `DELETE /mcp` 返回
@@ -29,7 +29,7 @@
 - 工具：
     - `search_posts`：`query`（1–200 字符，CJK 单字与超过 10 个词会被拒绝）、
       `language`（`zh`/`en`）、`limit`（1–20，默认 10）；复用现有 CJK/pg_trgm
-      搜索（覆盖标题/摘要/正文/音频文字稿）与超时保护，返回 JSON 文本 `{query,total,items}`。
+      搜索（覆盖标题/摘要/正文）与超时保护，返回 JSON 文本 `{query,total,items}`。
     - `get_post`：`slug`；返回文章元数据 + 原始 Markdown 正文，未知/未发布返回
       `isError: true`。
     - `get_post_manifest`：`slug`、可选 `version`（≥1，默认最新）；返回已发布文章的签名
@@ -43,7 +43,7 @@
     - `list_archive`：`language`（可选，`zh`/`en`）；按有效发布时间（`publish_at` 或 `created_at`）聚合返回公开文章的 `{year, month, count}` 桶，最新在前；草稿与未来定时文章不计入。
     - `list_pages`：`language`（可选，`zh`/`en`）；返回全部（或指定语言）已发布静态页面的标题、slug、语言、URL 与更新时间。
     - `get_page`：`slug`；返回页面元数据 + 原始 Markdown 正文，未知/未发布返回 `isError: true`。
-    - `get_site_info`：无参数；返回站点标题/描述/URL、支持语言、公开文章/页面/系列计数、RSS/Atom/JSON Feed/Podcast RSS/JSON Feed/讨论流/Sitemap 地址，以及 llms.txt、MCP 与文章/页面 Markdown 端点模板。
+    - `get_site_info`：无参数；返回站点标题/描述/URL、支持语言、公开文章/页面/系列计数、RSS/Atom/JSON Feed/讨论流/Sitemap 地址，以及 llms.txt、MCP 与文章/页面 Markdown 端点模板。
 - 未知工具和非法参数返回 JSON-RPC `-32602`；未知方法 `-32601`；解析失败
   `-32700`（HTTP 400）。请求体受应用 6 MB 上限保护，`/mcp` 使用
   `RATE_LIMIT_READ` 限速，响应按全局限流器默认值 `Cache-Control: no-store`。
@@ -56,7 +56,7 @@
 
 ## 观测指标
 
-`app/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
+`app/infra/observability.py` 为公开 agent 接口暴露以下 Prometheus 序列（无用户标识、搜索词或
 slug 标签）：
 
 | 指标                                   | 类型      | 标签                 | 说明                                                                                                                                                                                                                                                                                                    |

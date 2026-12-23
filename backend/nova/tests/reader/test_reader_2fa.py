@@ -16,6 +16,8 @@ secret is never serialized into any profile or token response.
 
 import pyotp
 
+from tests.support import auth_header as _auth
+
 LOGIN = "/api/reader/login"
 LOGIN_2FA = "/api/reader/login/2fa"
 ME = "/api/reader/me"
@@ -41,10 +43,6 @@ async def _reader(client, email=None, password="readerpass123"):
     """Register one reader and return (access_token, reader_id)."""
     reg = await _register(client, email=email, password=password)
     return reg["access_token"], reg["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _setup(client, token):

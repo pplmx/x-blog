@@ -8,9 +8,10 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { reactive, ref } from "vue";
+import { reactive } from "vue";
 
 import ReaderProfilePage from "~/pages/readers/[id].vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 // The page fetches profile data inside a top-level `await` (SSR-style), so its
 // setup is async — wrap it in a <Suspense> boundary like the other page specs.
@@ -90,7 +91,7 @@ vi.mock("~~/composables/useSeo", () => ({
 }));
 
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (k: string) => k, locale: ref("zh") }),
+	useLang: () => mockUseLang(),
 }));
 
 // Reader-to-reader follow: the header's ReaderFollowButton

@@ -9,6 +9,7 @@ Nothing cross-reader, and no draft/scheduled-post leakage on bookmarks/history.
 from sqlalchemy import select
 
 from app import models
+from tests.support import auth_header as _auth
 
 EXPORT = "/api/reader/me/export"
 BOOKMARKS = "/api/reader/me/bookmarks"
@@ -25,10 +26,6 @@ async def _register(client, email="exporter@example.com", password="readerpass12
 
 async def _token(client, email="exporter@example.com", display_name=None):
     return (await _register(client, email=email, display_name=display_name)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

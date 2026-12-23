@@ -23,6 +23,7 @@ from app import models
 from app.core.conditional import conditional_response
 from app.core.config import SUPPORTED_CONTENT_LANGUAGES, ContentLanguage, settings
 from app.core.database import get_db
+from app.core.version import get_app_version
 from app.infra import observability, shared_cache
 from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.services import authors as authors_service
@@ -191,8 +192,6 @@ def _render_llms_txt(
             f"- [RSS feed]({site_url}/rss/feed.xml)",
             f"- [Atom feed]({site_url}/rss/atom.xml)",
             f"- [JSON Feed]({site_url}/rss/feed.json)",
-            f"- [Podcast RSS]({site_url}/rss/podcast.xml)",
-            f"- [Podcast JSON Feed]({site_url}/rss/podcast.json)",
             f"- [Discussion JSON Feed]({site_url}/rss/comments.json)",
             f"- [Sitemap]({site_url}/sitemap.xml)",
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
@@ -416,7 +415,7 @@ class GetSiteInfoArgs(BaseModel):
 MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_posts",
-        "description": "Search published X-Blog posts by title, excerpt, Markdown content, and audio transcripts.",
+        "description": "Search published X-Blog posts by title, excerpt, and Markdown content.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -842,8 +841,6 @@ async def _tool_get_site_info(db: AsyncSession, _args: GetSiteInfoArgs) -> dict[
             "rss": f"{site_url}/rss/feed.xml",
             "atom": f"{site_url}/rss/atom.xml",
             "json": f"{site_url}/rss/feed.json",
-            "podcast_rss": f"{site_url}/rss/podcast.xml",
-            "podcast_json": f"{site_url}/rss/podcast.json",
             "discussion_json": f"{site_url}/rss/comments.json",
             "sitemap": f"{site_url}/sitemap.xml",
         },
@@ -926,7 +923,7 @@ async def _handle_mcp_message(db: AsyncSession, message: Any) -> dict[str, Any] 
             {
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "x-blog", "version": "0.5.1"},
+                "serverInfo": {"name": "x-blog", "version": get_app_version()},
                 "instructions": (
                     "Public read-only access to X-Blog. Use get_site_info for site "
                     "metadata and endpoints, list_posts or search_posts to discover posts, "

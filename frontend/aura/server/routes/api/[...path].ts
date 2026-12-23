@@ -1,14 +1,11 @@
 import type { H3Event } from "h3";
+import {
+	assertBodyWithinLimit,
+	buildBackendUrl,
+	forwardResponseHeaders,
+} from "~~/server/utils/backendProxy";
 import { resolveClientIp } from "~~/server/utils/clientIp";
 import { redactProxyPath, resolveRequestId } from "~~/server/utils/requestId";
-
-// Server-side backend target. NUXT_PROXY_TARGET is the server-only variable;
-// NUXT_API_URL is kept as a fallback but is ALSO injected into the client
-// bundle (runtimeConfig.public.apiUrl), so it must never point at a
-// docker-internal hostname (e.g. http://backend:18888) — browsers cannot
-// resolve those, and every search/API call would hit a wrong URL.
-const BACKEND_URL =
-	process.env.NUXT_PROXY_TARGET || process.env.NUXT_API_URL || "http://localhost:18888";
 
 // Largest legitimate proxied body is a 5MB image upload (backend MAX_SIZE)
 // plus multipart framing; anything well above that is an abuse attempt. The
@@ -18,20 +15,6 @@ const BACKEND_URL =
 // upload cap ever sees it.
 const MAX_PROXY_BODY = 6 * 1024 * 1024; // 6MB
 const SLOW_PROXY_MS = 1000;
-
-/** Reject requests whose body exceeds MAX_PROXY_BODY with 413 (before buffering). */
-function assertBodyWithinLimit(event: H3Event): void {
-	const contentLength = getRequestHeader(event, "content-length");
-	if (contentLength && Number.parseInt(contentLength, 10) > MAX_PROXY_BODY) {
-		throw createError({ statusCode: 413, statusMessage: "Request body too large" });
-	}
-	// Chunked bodies carry no content-length. The backend also caps bodies, but
-	// rejecting here avoids draining an unbounded request stream into memory.
-	const declared = event.node?.req?.headers["transfer-encoding"];
-	if (declared?.toString().toLowerCase().includes("chunked")) {
-		throw createError({ statusCode: 400, statusMessage: "Chunked request bodies not supported" });
-	}
-}
 
 export default defineEventHandler(async (event) => {
 	const path = getRouterParam(event, "path") || "";
@@ -55,18 +38,7 @@ export default defineEventHandler(async (event) => {
 	// Forward the incoming query string — without it, ?page=2&q=... never
 	// reached the backend, silently breaking pagination/search/filters for
 	// every client using the proxy (apiUrl unset).
-	const query = getQuery(event);
-	const qs = new URLSearchParams();
-	for (const [key, value] of Object.entries(query)) {
-		if (value === undefined) continue;
-		if (Array.isArray(value)) {
-			for (const v of value) qs.append(key, String(v));
-		} else {
-			qs.set(key, String(value));
-		}
-	}
-	const queryString = qs.toString();
-	const url = `${BACKEND_URL}/api/${path}${queryString ? `?${queryString}` : ""}`;
+	const url = buildBackendUrl(`/api/${path}`, getQuery(event));
 
 	const headers: Record<string, string> = {};
 	for (const [key, value] of Object.entries(getHeaders(event))) {
@@ -91,41 +63,21 @@ export default defineEventHandler(async (event) => {
 	// string-decodes corrupt binary uploads.
 	let body: Buffer | undefined;
 	if (method !== "get" && method !== "head" && getRequestHeader(event, "content-type") !== null) {
-		assertBodyWithinLimit(event);
+		assertBodyWithinLimit(event, MAX_PROXY_BODY);
 		body = await readRawBody(event, false);
 	}
 
-	/** Framing headers h3/nitro owns; anything else must reach the browser. */
-	const HOP_BY_HOP_HEADERS = [
-		"content-encoding",
-		"transfer-encoding",
-		"connection",
-		"content-length",
-	];
-
-	/**
-	 * Copy a backend response's headers onto the origin response. ofetch exposes
-	 * Headers-like (iterable) headers; iterate entries rather than Object.entries
-	 * (which sees nothing) so backend headers — conditional ETag/Cache-Control
-	 *, rate-limit, and error-path headers like X-Redirect-To (round
-	 * 350) — actually reach the browser.
-	 */
-	function forwardHeaders(event: H3Event, responseHeaders: Headers | Record<string, string>): void {
-		if (!responseHeaders) return;
-		const entries =
-			typeof responseHeaders.entries === "function"
-				? [...responseHeaders.entries()]
-				: Object.entries(responseHeaders);
-		for (const [key, value] of entries) {
-			// Let h3/nitro own framing: content-length must not be forwarded
-			// (re-encoded bodies and bodyless 304s would conflict with it);
-			// the edge owns X-Request-ID so the fallback header survives 502s.
-			if (key.toLowerCase() === "x-request-id") continue;
-			if (HOP_BY_HOP_HEADERS.includes(key.toLowerCase())) {
-				continue;
-			}
-			setResponseHeader(event, key, String(value));
-		}
+	/** Copy backend headers while letting h3/nitro own framing + request id. */
+	function forwardHeaders(event: H3Event, responseHeaders: unknown): void {
+		forwardResponseHeaders(event, responseHeaders, {
+			skip: [
+				"content-encoding",
+				"transfer-encoding",
+				"connection",
+				"content-length",
+				"x-request-id",
+			],
+		});
 	}
 
 	function logSlowProxyRequest(status: number): void {

@@ -17,12 +17,13 @@ import {
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
 import { experimentEnabled } from "~~/utils/experiments";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-useHead({ title: computed(() => t("admin.webmentionOutbox.seoTitle")) });
+useAdminTitle("admin.webmentionOutbox.seoTitle");
 
 const runtime = useRuntimeConfig();
 const enabled = experimentEnabled(

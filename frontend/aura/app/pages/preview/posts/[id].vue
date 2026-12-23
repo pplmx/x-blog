@@ -27,8 +27,9 @@ const categories = ref<Array<{ id: number; name: string }>>([]);
 const tags = ref<Array<{ id: number; name: string }>>([]);
 
 // Getter form: an in-app language switch re-evaluates the title/og tags
-// (static object froze them in the initial language — deep-dive).
-useSeo(() => ({ title: t("preview.seoTitle"), path: "" }));
+// (static object froze them in the initial language — deep-dive). A preview
+// is private: noindex and never a canonical pointing at the site root.
+useSeo(() => ({ title: t("preview.seoTitle"), noindex: true, canonical: false }));
 
 const readingTime = computed(() => readingMinutes(post.value?.content));
 const categoryName = computed(

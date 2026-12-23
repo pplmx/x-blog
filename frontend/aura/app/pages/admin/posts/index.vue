@@ -12,12 +12,13 @@ import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate, parseApiDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.postsList.seoTitle")) });
+useAdminTitle("admin.postsList.seoTitle");
 
 // Two refs for the search box: the input's live text (v-model, per keystroke)
 // and the debounced term that actually drives the query. Only the debounced

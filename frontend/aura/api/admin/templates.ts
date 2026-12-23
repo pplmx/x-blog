@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command, query } from "../transport";
 
@@ -28,7 +28,7 @@ export function listAdminPostTemplates(): Promise<AdminPostTemplate[]> {
 export function createAdminPostTemplate(data: AdminPostTemplateInput): Promise<AdminPostTemplate> {
 	return command<AdminPostTemplate>("/api/admin/post-templates", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -39,7 +39,7 @@ export function updateAdminPostTemplate(
 ): Promise<AdminPostTemplate> {
 	return command<AdminPostTemplate>(`/api/admin/post-templates/${id}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -61,7 +61,7 @@ export function applyAdminPostTemplate(
 ): Promise<AdminPostTemplateApplyResult> {
 	return command<AdminPostTemplateApplyResult>(`/api/admin/post-templates/${id}/apply`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: request,
 	});
 }

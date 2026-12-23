@@ -335,7 +335,12 @@ describe("route-local locale bundles (property)", () => {
 		expect(localeBundlesForPath("/account")).toEqual(["account"]);
 		expect(localeBundlesForPath("/account/security")).toEqual(["account"]);
 		expect(localeBundlesForPath("/accounting")).toEqual([]);
-		expect(localeBundlesForPath("/admin/login")).toEqual(["admin", "account"]);
+		expect(localeBundlesForPath("/admin")).toEqual(["admin", "admin.dashboard"]);
+		expect(localeBundlesForPath("/admin/login")).toEqual(["admin", "admin.login"]);
+		expect(localeBundlesForPath("/admin/posts")).toEqual(["admin", "admin.postsList"]);
+		expect(localeBundlesForPath("/admin/posts/5")).toEqual(["admin", "admin.postEdit"]);
+		expect(localeBundlesForPath("/admin/security")).toEqual(["admin", "account"]);
+		expect(localeBundlesForPath("/admin/audit")).toEqual(["admin", "admin.audit"]);
 		expect(localeBundlesForPath("/administrator")).toEqual([]);
 		expect(localeBundlesForPath("/comments/42")).toEqual(["myComments"]);
 		expect(localeBundlesForPath("/comment-manage")).toEqual([]);
@@ -346,8 +351,8 @@ describe("route-local locale bundles (property)", () => {
 
 	it("never returns a namespace that is not route-local", () => {
 		const lazy = new Set<string>(lazyLocaleNamespaces);
-		for (const [prefix] of routeLocaleBundles) {
-			for (const namespace of localeBundlesForPath(prefix)) expect(lazy.has(namespace)).toBe(true);
+		for (const [, namespaces] of routeLocaleBundles) {
+			for (const namespace of namespaces) expect(lazy.has(namespace)).toBe(true);
 		}
 	});
 });

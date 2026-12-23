@@ -30,7 +30,7 @@ vi.mock("../../api/admin/comment-block-rules", () => ({
 	deleteCommentBlockRule: mockDeleteBlockRule,
 }));
 
-vi.mock("../../composables/useSeo", () => ({ useSeo: vi.fn() }));
+vi.mock("../../composables/useSeo", () => ({ useSeo: vi.fn(), useAdminTitle: vi.fn() }));
 
 let SettingsPage: unknown;
 async function mountPage() {

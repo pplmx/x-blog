@@ -23,15 +23,13 @@ This suite proves the fire-on-read sweep ``crud.maybe_notify_due_scheduled_posts
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+from tests.support import auth_header as _auth
+
 NOTIFS = "/api/reader/me/notifications"
 
 
 async def _register(client, email, password="readerpass123"):
     return await client.post("/api/reader/register", json={"email": email, "password": password})
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _follow_category(client, token, cat_id):

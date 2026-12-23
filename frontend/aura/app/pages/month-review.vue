@@ -6,11 +6,14 @@ import type { ReaderMonthReview } from "~~/api/reader/history";
 import { getReaderMonthReview } from "~~/api/reader/history";
 import { browserTimezone } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
+import { useHydrated } from "~~/composables/useHydrated";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
 const { isAuthenticated } = useReaderAuth();
+const { handleStaleSession } = useReaderStaleSession();
 const route = useRoute();
 
 useSeo(() => ({
@@ -21,7 +24,7 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const hydrated = ref(false);
+const hydrated = useHydrated();
 const review = ref<ReaderMonthReview | null>(null);
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -58,7 +61,8 @@ async function loadMonth(key?: string): Promise<void> {
 		if (seq !== requestSeq) return;
 		review.value = data;
 		activeKey.value = monthKey(data.year, data.month);
-	} catch {
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
 		if (seq !== requestSeq) return;
 		loadFailed.value = true;
 	} finally {
@@ -67,7 +71,6 @@ async function loadMonth(key?: string): Promise<void> {
 }
 
 onMounted(() => {
-	hydrated.value = true;
 	if (isAuthenticated.value) void loadMonth(parseMonthQuery(route.query.month));
 });
 

@@ -8,9 +8,9 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { ref } from "vue";
 
 import PublicReadingListPageComponent from "~/pages/lists/[id].vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 const SuspenseWrapper = (PageComponent: typeof PublicReadingListPageComponent) => ({
 	components: { PageComponent },
@@ -39,7 +39,7 @@ vi.mock("~~/composables/useSeo", () => ({
 }));
 
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (k: string) => k, locale: ref("zh") }),
+	useLang: () => mockUseLang(),
 }));
 
 const stubs = {

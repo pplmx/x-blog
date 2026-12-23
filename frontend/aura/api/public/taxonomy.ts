@@ -24,6 +24,10 @@ export function getCategories(): Promise<Category[]> {
 	return command<Category[]>("/api/categories");
 }
 
+export function getTags(): Promise<Tag[]> {
+	return command<Tag[]>("/api/tags");
+}
+
 export function useTags(language?: LanguageInput) {
 	return query<Tag[]>(languagePath("/api/tags", language));
 }

@@ -7,7 +7,11 @@ import { ref } from "vue";
 const isAuthenticated = ref(true);
 
 vi.mock("~~/composables/useReaderAuth", () => ({
-	useReaderAuth: () => ({ isAuthenticated }),
+	useReaderAuth: () => ({
+		isAuthenticated,
+		logout: vi.fn(),
+		isStaleSession: (cause: unknown) => (cause as { stale?: boolean } | undefined)?.stale === true,
+	}),
 }));
 vi.mock("~~/composables/useSeo", () => ({ useSeo: vi.fn() }));
 

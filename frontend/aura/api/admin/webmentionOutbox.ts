@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command, type QueryParams, withQuery } from "../transport";
 
@@ -43,7 +43,7 @@ export function sendAdminWebmention(
 ): Promise<WebmentionOutboxItem> {
 	return command<WebmentionOutboxItem>("/api/admin/webmention-outbox", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { post_id: postId, target_url: targetUrl.trim() },
 	});
 }

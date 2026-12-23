@@ -12,11 +12,9 @@ leak; PII-free reader identity rides the CommentPublic envelope.
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from tests.support import auth_header as _auth
+
 SEARCH = "/api/search/comments"
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(client, auth_headers, *, title="CS Post", published=True, publish_at=None, content="Body"):

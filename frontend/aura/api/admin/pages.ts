@@ -1,5 +1,5 @@
 import { type Ref, unref } from "vue";
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command, type QueryParams, query, withQuery } from "../transport";
 
@@ -147,7 +147,7 @@ export function useAdminPages(params: MaybeGetter<AdminPagesQuery> = {}) {
 export function createAdminPage(input: AdminPageInput): Promise<AdminPageDetail> {
 	return command<AdminPageDetail>("/api/admin/pages", {
 		method: "POST",
-		headers: adminAuthHeaders(),
+		headers: adminJsonHeaders(),
 		body: JSON.stringify(input),
 	});
 }
@@ -158,7 +158,7 @@ export function updateAdminPage(
 ): Promise<AdminPageDetail> {
 	return command<AdminPageDetail>(`/api/admin/pages/${id}`, {
 		method: "PATCH",
-		headers: adminAuthHeaders(),
+		headers: adminJsonHeaders(),
 		body: JSON.stringify(patch),
 	});
 }
@@ -176,7 +176,7 @@ export function createPageTranslationDraft(
 ): Promise<AdminPageIdResponse> {
 	return command<AdminPageIdResponse>(`/api/admin/pages/${id}/translations/new`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: language ? { language } : {},
 	});
 }
@@ -188,7 +188,7 @@ export function linkPageTranslation(
 	const body = typeof target === "number" ? { target_page_id: target } : { target_slug: target };
 	return command<AdminPageTranslationsResponse>(`/api/admin/pages/${id}/translations`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body,
 	});
 }

@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerAuthHeaders, readerJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command } from "../transport";
 import type { ReaderLoginResponse } from "./auth";
@@ -19,7 +19,7 @@ export function beginReaderPasskeyRegistration(
 ): Promise<ReaderPasskeyChallenge> {
 	return command<ReaderPasskeyChallenge>("/api/reader/me/passkeys/register/options", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { current_password: currentPassword },
 	});
 }
@@ -31,7 +31,7 @@ export function verifyReaderPasskeyRegistration(
 ): Promise<ReaderPasskey> {
 	return command<ReaderPasskey>("/api/reader/me/passkeys/register/verify", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { challenge_id: challengeId, name, credential },
 	});
 }
@@ -39,7 +39,7 @@ export function verifyReaderPasskeyRegistration(
 export function deleteReaderPasskey(id: number, currentPassword: string): Promise<void> {
 	return command<void>(`/api/reader/me/passkeys/${id}`, {
 		method: "DELETE",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { current_password: currentPassword },
 	});
 }

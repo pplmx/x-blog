@@ -7,13 +7,14 @@
 import type { AdminPostImportPreview } from "~~/api/admin/posts";
 import { importAdminPost, previewAdminPostImport } from "~~/api/admin/posts";
 import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 const router = useRouter();
 
-useHead({ title: computed(() => t("admin.postImport.seoTitle")) });
+useAdminTitle("admin.postImport.seoTitle");
 
 const fileInput = ref<HTMLInputElement | null>(null);
 const selectedFile = ref<File | null>(null);

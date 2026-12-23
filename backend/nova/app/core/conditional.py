@@ -16,7 +16,7 @@ default on purpose.
 from __future__ import annotations
 
 import json
-from hashlib import sha1
+from hashlib import sha1, sha256
 
 from fastapi import Request
 from fastapi.responses import Response
@@ -48,6 +48,24 @@ def conditional_response(
             status_code=304,
             headers={"ETag": etag, "Cache-Control": cache_control},
         )
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={"ETag": etag, "Cache-Control": cache_control},
+    )
+
+
+def conditional_bytes(
+    body: bytes,
+    media_type: str,
+    request: Request,
+    cache_control: str = PUBLIC_CACHE_CONTROL,
+) -> Response:
+    """Binary variant of conditional_response (EPUB/archive downloads)."""
+    etag = f'"{sha256(body).hexdigest()}"'
+    if_none_match = request.headers.get("if-none-match")
+    if if_none_match and etag in {tag.strip() for tag in if_none_match.split(",")}:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
     return Response(
         content=body,
         media_type=media_type,

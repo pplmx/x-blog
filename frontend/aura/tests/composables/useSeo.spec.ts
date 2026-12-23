@@ -10,7 +10,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ref } from "vue";
 import { buildSiteJsonLd } from "~~/composables/seo-jsonld.ts";
+import { useLang } from "~~/composables/useLang.ts";
 import {
 	buildAbsoluteImageUrl,
 	buildArticleJsonLd,
@@ -244,25 +246,6 @@ describe("buildArticleJsonLd", () => {
 		const jsonLd = buildArticleJsonLd(mockPostNoCover, options);
 		expect(jsonLd.keywords).toBe("");
 	});
-
-	it("emits an AudioObject for posts with audio and omits it otherwise", () => {
-		const audioJsonLd = buildArticleJsonLd(
-			{
-				...mockPost,
-				audio_url: "/static/audio/2026/12/episode.mp3",
-				audio_duration_seconds: 65,
-			},
-			options,
-		);
-		expect(audioJsonLd.audio).toEqual({
-			"@type": "AudioObject",
-			name: "Test Article Post",
-			contentUrl: "http://localhost:3000/static/audio/2026/12/episode.mp3",
-			encodingFormat: "audio/mpeg",
-			duration: "PT1M5S",
-		});
-		expect(buildArticleJsonLd(mockPost, options)).not.toHaveProperty("audio");
-	});
 });
 
 describe("buildBreadcrumbJsonLd", () => {
@@ -470,7 +453,7 @@ describe("useSeo composable", () => {
 
 		const callArg = useHeadSpy.mock.calls[0][0];
 		const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
-		expect(ogLocale?.content).toBe("en");
+		expect(ogLocale?.content).toBe("en_US");
 		const keywords = callArg.meta.find((m: { name?: string }) => m.name === "keywords");
 		// The default keywords follow the locale too — no Chinese meta on an
 		// English share.
@@ -536,6 +519,43 @@ describe("useSeo composable", () => {
 		const callArg = useHeadSpy.mock.calls[0][0];
 		const keywords = callArg.meta.find((m: { name?: string }) => m.name === "keywords");
 		expect(keywords?.content).toBe("X-Blog, 技术博客, FastAPI, Nuxt");
+	});
+
+	it("omits canonical and og:url when canonical is disabled", () => {
+		useSeo({
+			title: "Preview",
+			description: "Draft preview.",
+			noindex: true,
+			canonical: false,
+		});
+
+		const callArg = useHeadSpy.mock.calls[0][0];
+		expect(callArg.link.some((l: { rel?: string }) => l.rel === "canonical")).toBe(false);
+		expect(callArg.meta.some((m: { property?: string }) => m.property === "og:url")).toBe(false);
+	});
+
+	it("defaults og:locale from the active UI locale when omitted", () => {
+		// Nuxt's useState/cookie make useLang a shared singleton; provide the
+		// same shape here so useSeo observes the locale set by the caller.
+		const locale = ref<"zh" | "en">("zh");
+		vi.stubGlobal("useState", () => locale);
+		vi.stubGlobal("useCookie", () => ({ value: null }));
+		const { setLocale } = useLang();
+		setLocale("en");
+		try {
+			useSeo({ title: "About", path: "/about" });
+
+			const callArg = useHeadSpy.mock.calls[0][0];
+			const ogLocale = callArg.meta.find((m: { property?: string }) => m.property === "og:locale");
+			expect(ogLocale?.content).toBe("en_US");
+		} finally {
+			setLocale("zh");
+			vi.unstubAllGlobals();
+			vi.stubGlobal("useHead", useHeadSpy);
+			vi.stubGlobal("useRuntimeConfig", () => ({
+				public: { siteUrl: "https://my-blog.com" },
+			}));
+		}
 	});
 
 	it("includes noindex robots meta when noindex is true", () => {
@@ -939,27 +959,6 @@ describe("usePostSeo composable", () => {
 		const jsonLd = JSON.parse(ldScripts[0].textContent);
 		expect(jsonLd.articleSection).toBe("Blog");
 		expect(jsonLd.keywords).toBe("");
-	});
-
-	it("emits OpenGraph audio metadata and AudioObject JSON-LD for audio posts", () => {
-		usePostSeo({
-			...mockPost,
-			audio_url: "/static/audio/2026/12/episode.mp3",
-			audio_duration_seconds: 65,
-		});
-
-		const callArg = useHeadSpy.mock.calls[0][0];
-		expect(
-			callArg.meta.find((m: { property?: string }) => m.property === "og:audio")?.content,
-		).toBe("https://my-blog.com/static/audio/2026/12/episode.mp3");
-		expect(
-			callArg.meta.find((m: { property?: string }) => m.property === "og:audio:type")?.content,
-		).toBe("audio/mpeg");
-		const jsonLd = JSON.parse(
-			callArg.script.find((s: { type: string }) => s.type === "application/ld+json").textContent,
-		);
-		expect(jsonLd.audio["@type"]).toBe("AudioObject");
-		expect(jsonLd.audio.duration).toBe("PT1M5S");
 	});
 
 	it("uses publish_at as datePublished for a scheduled post ", () => {

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from app.repositories._base import utc_now_naive
 from app.services.digest import build_digest_message
 from tests.support import FakeSMTP, configure_smtp_sink
+from tests.support import auth_header as _auth
 
 NOTIFS = "/api/reader/me/notifications"
 LOCALE = "/api/reader/me/locale"
@@ -33,10 +34,6 @@ async def _register(client, email, password="readerpass123", display_name=None):
     resp = await client.post("/api/reader/register", json=body)
     assert resp.status_code == 201, resp.text
     return resp.json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _follow_category(client, token, cat_id):

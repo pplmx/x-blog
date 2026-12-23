@@ -21,13 +21,14 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount
+from app.core.config import digest_timezone
 from app.infra.emailer import _env, is_email_configured, send_messages_flags
 from app.middleware.logging import get_logger
 from app.repositories._base import utc_now_naive
@@ -58,11 +59,7 @@ def _dialect_name(db: AsyncSession) -> str:
 
 
 def _digest_timezone() -> ZoneInfo:
-    name = (os.getenv("WEEKLY_DIGEST_TIMEZONE") or "Asia/Shanghai").strip() or "Asia/Shanghai"
-    try:
-        return ZoneInfo(name)
-    except ZoneInfoNotFoundError:
-        return ZoneInfo("Asia/Shanghai")
+    return digest_timezone()
 
 
 def previous_month_period(now_naive: datetime, zone: ZoneInfo) -> RecapPeriod:

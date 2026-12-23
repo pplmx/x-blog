@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Category, Tag, TaxonomyMergeSummary } from "../contracts/shared";
 import { command, query } from "../transport";
 
@@ -26,7 +26,7 @@ export function getAdminCategories(): Promise<Category[]> {
 export function createAdminCategory(name: string): Promise<Category> {
 	return command<Category>("/api/admin/categories", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { name },
 	});
 }
@@ -35,7 +35,7 @@ export function createAdminCategory(name: string): Promise<Category> {
 export function updateAdminCategory(id: number, name: string): Promise<Category> {
 	return command<Category>(`/api/admin/categories/${id}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { name },
 	});
 }
@@ -55,7 +55,7 @@ export function mergeAdminCategory(
 ): Promise<TaxonomyMergeSummary> {
 	return command<TaxonomyMergeSummary>(`/api/admin/categories/${sourceId}/merge`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { target_id: targetId },
 	});
 }
@@ -79,7 +79,7 @@ export function getAdminTags(): Promise<Tag[]> {
 export function createAdminTag(name: string): Promise<Tag> {
 	return command<Tag>("/api/admin/tags", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { name },
 	});
 }
@@ -88,7 +88,7 @@ export function createAdminTag(name: string): Promise<Tag> {
 export function updateAdminTag(id: number, name: string): Promise<Tag> {
 	return command<Tag>(`/api/admin/tags/${id}`, {
 		method: "PUT",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { name },
 	});
 }
@@ -105,7 +105,7 @@ export function deleteAdminTag(id: number): Promise<void> {
 export function mergeAdminTag(sourceId: number, targetId: number): Promise<TaxonomyMergeSummary> {
 	return command<TaxonomyMergeSummary>(`/api/admin/tags/${sourceId}/merge`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { target_id: targetId },
 	});
 }

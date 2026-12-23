@@ -3,6 +3,7 @@
 import pyotp
 
 from app import auth
+from tests.support import auth_header as _auth
 
 LOGIN = "/api/admin/login"
 LOGIN_2FA = "/api/admin/login/2fa"
@@ -10,10 +11,6 @@ ME = "/api/admin/me"
 SETUP = "/api/admin/me/2fa/setup"
 ENABLE = "/api/admin/me/2fa/enable"
 DISABLE = "/api/admin/me/2fa/disable"
-
-
-def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _login(client) -> dict:

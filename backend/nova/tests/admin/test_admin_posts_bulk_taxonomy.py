@@ -1,21 +1,5 @@
 from app.services import post_lifecycle
-
-
-async def _create_post(client, auth_headers, *, slug: str, **overrides) -> int:
-    payload = {
-        "title": f"Post {slug}",
-        "slug": slug,
-        "content": f"# {slug}",
-        "published": False,
-        **overrides,
-    }
-    response = await client.post(
-        "/api/admin/posts",
-        json=payload,
-        headers={**auth_headers, "Content-Type": "application/json"},
-    )
-    assert response.status_code == 201, response.json()
-    return response.json()["id"]
+from tests.support import create_admin_post as _create_post
 
 
 async def _taxonomy(client, auth_headers, payload: dict):

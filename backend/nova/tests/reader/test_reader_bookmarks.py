@@ -8,6 +8,8 @@ hides it from every bookmark list. Adds/removes are idempotent for merge-
 friendly client sync (a localStorage-first client re-puts on login).
 """
 
+from tests.support import auth_header as _auth
+
 BOOKMARKS = "/api/reader/me/bookmarks"
 
 
@@ -20,10 +22,6 @@ async def _register(client, email="bookmarker@example.com", password="readerpass
 
 async def _token(client, email="bookmarker@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

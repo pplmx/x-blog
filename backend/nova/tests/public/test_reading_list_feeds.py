@@ -6,6 +6,8 @@ import json
 from urllib.parse import urlparse
 from xml.etree import ElementTree
 
+from tests.support import auth_header as _auth
+
 BOOKMARKS = "/api/reader/me/bookmarks"
 FOLDERS = f"{BOOKMARKS}/folders"
 
@@ -31,10 +33,6 @@ async def _reader(client, email=None, display_name=None):
         )
         assert patched.status_code == 200, patched.text
     return body["access_token"], body["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(db_session, *, title="Feed post", published=True, **overrides):

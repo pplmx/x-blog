@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { computed, reactive, ref } from "vue";
 
 import FollowsPage from "~/pages/follows.vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 const mockReplace = vi.fn();
 let mockRouteQuery: Record<string, string> = {};
@@ -33,7 +34,7 @@ vi.mock("../../composables/useSeo", () => ({
 }));
 
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (k: string) => k, locale: ref("zh") }),
+	useLang: () => mockUseLang(),
 }));
 
 // getReaderFollowsFeed returns the paginated envelope; the test sets both the

@@ -4,18 +4,19 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { SITE_META } from "./config/siteMeta";
+
 const rootDir = fileURLToPath(new URL(".", import.meta.url));
 
-// Site-wide constant used in the global head. NOTE: siteDescription is a
-// build-time constant (fine in a head), but the URL-dependent tags
-// (og:url / og:image / twitter:image / WebSite JSON-LD url) are applied at
-// RUNTIME in app.vue via useSiteUrl(): this config is evaluated at
-// image BUILD time, where NUXT_SITE_URL is unset (docker-compose sets it at
-// runtime only) — baking the fallback here baked "http://localhost:3000" into
-// every deployed page's share metadata. Keep the default for
-// runtimeConfig.public.siteUrl below; the head reads it per request.
-const siteDescription =
-	"X-Blog 是一个基于 FastAPI + Nuxt 的现代化技术博客系统，支持 Markdown、Mermaid 图表、KaTeX 数学公式、代码高亮、文章分类、标签管理、阅读计数、点赞评论等功能。";
+// Site-wide constants live in config/siteMeta.ts (shared with useSeo.ts and
+// the OG/cover renderer). NOTE: they are build-time constants (fine in a
+// static head), but the URL-dependent tags (og:url / og:image / twitter:image
+// / WebSite JSON-LD url) are applied at RUNTIME in app.vue via useSiteUrl():
+// this config is evaluated at image BUILD time, where NUXT_SITE_URL is unset
+// (docker-compose sets it at runtime only) — baking the fallback here baked
+// "http://localhost:3000" into every deployed page's share metadata. Keep the
+// default for runtimeConfig.public.siteUrl below; the head reads it per
+// request.
 
 // NUXT_API_URL leaks into the browser bundle (runtimeConfig.public.apiUrl) and
 // makes the browser call the backend cross-origin, bypassing the same-origin
@@ -37,6 +38,25 @@ export default defineNuxtConfig({
 	experimental: { defaults: { nuxtLink: { prefetch: false } } },
 	devtools: { enabled: true },
 	modules: [],
+	// Private/auth-scoped surfaces read localStorage-backed auth/preferences in
+	// setup, so render them client-only instead of SSR-ing a guest shell that
+	// mismatches the signed-in client hydration. Public pages stay SSR/SEO.
+	routeRules: {
+		"/admin/**": { ssr: false },
+		"/preview/posts/**": { ssr: false },
+		"/account": { ssr: false },
+		"/notifications": { ssr: false },
+		"/bookmarks": { ssr: false },
+		"/history": { ssr: false },
+		"/comments": { ssr: false },
+		"/liked": { ssr: false },
+		"/follows": { ssr: false },
+		"/highlights": { ssr: false },
+		"/highlights/**": { ssr: false },
+		"/email-change": { ssr: false },
+		"/year-review": { ssr: false },
+		"/month-review": { ssr: false },
+	},
 	nitro: {
 		preset: "node-server",
 		// Serve pre-compressed JS/CSS/HTML when the proxy does not. Caddy
@@ -53,7 +73,7 @@ export default defineNuxtConfig({
 		head: {
 			charset: "utf-8",
 			viewport: "width=device-width, initial-scale=1",
-			title: "X-Blog — 一个现代化的技术博客系统",
+			title: SITE_META.title,
 			link: [
 				// PWA installability (manifest.webmanifest served from public/):
 				// lets a reader "Add to Home Screen" a standalone app shell.
@@ -72,34 +92,34 @@ export default defineNuxtConfig({
 				{ name: "apple-mobile-web-app-status-bar-style", content: "default" },
 				{
 					name: "description",
-					content: siteDescription,
+					content: SITE_META.description,
 				},
 				{
 					name: "keywords",
-					content: "X-Blog, 技术博客, FastAPI, Nuxt, Markdown, Mermaid, KaTeX",
+					content: SITE_META.keywords,
 				},
-				{ property: "og:title", content: "X-Blog — 一个现代化的技术博客系统" },
+				{ property: "og:title", content: SITE_META.title },
 				{
 					property: "og:description",
-					content: "X-Blog 是一个基于 FastAPI + Nuxt 的现代化技术博客系统。",
+					content: SITE_META.description,
 				},
 				{ property: "og:type", content: "website" },
 				// og:url / og:image / twitter:image must NOT be baked here — they
 				// carry the site URL, which is only known at runtime
 				// (runtimeConfig.public.siteUrl). app.vue applies them per request
 				// so a deployed image honors the runtime NUXT_SITE_URL.
-				{ property: "og:locale", content: "zh_CN" },
+				{ property: "og:locale", content: SITE_META.locale },
 				{ name: "twitter:card", content: "summary_large_image" },
-				{ name: "twitter:title", content: "X-Blog — 一个现代化的技术博客系统" },
+				{ name: "twitter:title", content: SITE_META.title },
 				{
 					name: "twitter:description",
-					content: "X-Blog 是一个基于 FastAPI + Nuxt 的现代化技术博客系统。",
+					content: SITE_META.description,
 				},
 				{
 					name: "twitter:image:alt",
-					content: "X-Blog — 一个现代化的技术博客系统",
+					content: SITE_META.title,
 				},
-				{ name: "twitter:site", content: "@x_blog" },
+				{ name: "twitter:site", content: SITE_META.twitterHandle },
 			],
 			script: [
 				// Pre-paint theme bootstrap — apply the saved/system dark mode to

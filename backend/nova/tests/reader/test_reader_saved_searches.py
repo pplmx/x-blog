@@ -13,6 +13,7 @@ from app.repositories.saved_searches import (
     create_reader_saved_search,
     saved_search_matches_post,
 )
+from tests.support import auth_header as _auth
 from tests.support import configure_smtp_sink
 
 SAVED = "/api/reader/me/saved-searches"
@@ -22,10 +23,6 @@ EXPORT = "/api/reader/me/export"
 
 _EMAIL_COUNTER = 0
 _SLUG_COUNTER = 0
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _register(client, display_name=None):
@@ -282,25 +279,6 @@ class TestSavedSearchAlerts:
             language="en",
         )
         assert (await client.get(NOTIFS, headers=_auth(token))).json()["total"] == 1
-
-    async def test_saved_search_matcher_includes_audio_transcript(self, db_session):
-        search = models.ReaderSavedSearch(
-            reader_id=1,
-            name="Transcript",
-            q="spoken transcript phrase",
-            sort="relevance",
-            notify=True,
-        )
-        post = await _create_post(
-            db_session,
-            title="Audio notes",
-            content="body does not repeat it",
-            audio_url="/static/audio/2026/12/saved-search.mp3",
-            audio_transcript="spoken transcript phrase",
-        )
-        assert saved_search_matches_post(search, post) is True
-        search.q = "unrelated words"
-        assert saved_search_matches_post(search, post) is False
 
     async def test_date_bounds_are_respected(self, client, db_session):
         token, _rid = await _register(client)

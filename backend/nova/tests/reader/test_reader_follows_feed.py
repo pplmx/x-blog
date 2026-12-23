@@ -8,6 +8,8 @@ envelope.
 
 from sqlalchemy import update
 
+from tests.support import auth_header as _auth
+
 FOLLOWS_FEED = "/api/reader/me/follows-feed"
 _n = 0
 
@@ -26,10 +28,6 @@ async def _register(client, email="feed@example.com", password="readerpass123"):
 
 async def _token(client, email="feed@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_category(client, auth_headers, name="FeedCat"):

@@ -37,6 +37,7 @@ import {
 	sanitizeUrl,
 	useMarkdown,
 } from "~~/composables/useMarkdown";
+import { copyToClipboard } from "~~/utils/clipboard";
 
 // Image-lightbox wiring: every `<img>` the post body
 // renders becomes a click target for MarkdownLightbox, so readers can inspect
@@ -501,36 +502,12 @@ function openLightbox(segKey: string): void {
 	if (i >= 0) lightboxIndex.value = i;
 }
 
-// A rejected navigator.clipboard (insecure context, permission denied) used to
-// be silently swallowed — the Copy button just did nothing. Fall back to a
-// hidden textarea + execCommand (same pattern as ShareButtons), and only if
-// THAT fails surface a transient "Copy failed" on the button + an alert.
-function fallbackCopy(code: string, trigger: HTMLButtonElement | null): boolean {
-	const ta = document.createElement("textarea");
-	try {
-		ta.value = code;
-		ta.style.position = "fixed";
-		ta.style.opacity = "0";
-		document.body.appendChild(ta);
-		ta.focus();
-		ta.select();
-		return document.execCommand("copy");
-	} finally {
-		// Never leak the hidden (tabbable!) textarea into the DOM, and never
-		// strand the keyboard user's focus in limbo — return it to the button.
-		if (ta.parentNode === document.body) document.body.removeChild(ta);
-		trigger?.focus({ preventScroll: true });
-	}
-}
-
+// copyToClipboard already falls back to the hidden-textarea copy when the
+// async Clipboard API is unavailable/denied; only a total failure surfaces
+// a transient "Copy failed" on the button + an alert.
 async function copyCode(code: string, key: string, trigger: HTMLButtonElement | null) {
-	let ok = false;
-	try {
-		await navigator.clipboard.writeText(code);
-		ok = true;
-	} catch {
-		ok = fallbackCopy(code, trigger);
-	}
+	const ok = await copyToClipboard(code);
+	trigger?.focus({ preventScroll: true });
 	if (!ok) {
 		copyFailedKeys.value.add(key);
 		const t1 = setTimeout(() => {

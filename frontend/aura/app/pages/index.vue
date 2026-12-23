@@ -20,12 +20,13 @@ import {
 	getReaderSeriesProgress,
 } from "~~/api/reader/history";
 import { localeTag } from "~~/composables/i18n";
-import { usePaginationMeta } from "~~/composables/useRoutePagination";
+import { useHydrated } from "~~/composables/useHydrated";
+import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
+import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useSeo } from "~~/composables/useSeo";
-import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 import { defineAsyncComponent, defineComponent, hydrateOnVisible } from "vue";
 
@@ -48,19 +49,9 @@ const { t, locale } = useLang();
 const route = useRoute();
 const { language } = useContentLanguageFilter();
 
-// Plain ref for current page — gives us explicit control over re-fetching.
-// Synced from route.query.page on init and when browser back/forward runs.
-// Clamp an invalid ?page= (non-numeric, zero, negative) to page 1 at source
-// (mirror of search.vue:35): `Number("-3") || 1` is -3, so a negative
-// deep link previously sent page=-3 to /api/posts → FastAPI 422 → permanent
-// dead Retry (the out-of-range watcher below never fires because a failed
-// fetch has no pagination). Number.parseInt keeps "3abc" honest too.
-const page = ref(
-	(() => {
-		const raw = route.query.page ? Number.parseInt(String(route.query.page), 10) : 1;
-		return Number.isNaN(raw) || raw < 1 ? 1 : raw;
-	})(),
-);
+// Route-driven current page (deep-linkable ?page=, sanitized by the shared
+// parser so invalid/negative deep links never reach the API).
+const page = useRoutePage();
 
 // Category/tag filter refs, driven by the route query. The sitemap and shared
 // links use /?category_id=X and /?tag_id=X as deep-link browse URLs, so the
@@ -85,12 +76,6 @@ const postsFilters = computed(() => ({
 	language: language.value,
 }));
 
-// Reset to page 1 when the active category/tag/language filter changes, so we
-// don't land past the end of a newly filtered result set.
-watch([categoryId, tagId, language], () => {
-	if (page.value !== 1) page.value = 1;
-});
-
 // Start every independent SSR read before awaiting the first one. Top-level
 // awaits run sequentially, so the home page previously paid the SUM of six
 // backend round-trips (feed, popular, trending, categories, tags, stats)
@@ -112,27 +97,20 @@ function retryLoad() {
 	void refreshPosts();
 }
 
+function homeQuery(pg: number): Record<string, string> {
+	const query: Record<string, string> = { page: String(pg) };
+	if (categoryId.value) query.category_id = String(categoryId.value);
+	if (tagId.value) query.tag_id = String(tagId.value);
+	if (language.value) query.lang = language.value;
+	return query;
+}
+
 // A stale/out-of-range page deep link (e.g. /?page=999 after posts were
 // deleted) would otherwise render the "no posts" empty state while the blog
 // clearly has content — clamp back to the last real page once pagination is
-// known. Loop-safe: the clamp target is valid by construction, so the refetch
-// it triggers settles on total_pages === page. The URL is rewritten too
-// (replace, preserving filters) so the address bar and the rendered content
-// never disagree — a bare local clamp left ?page=999 yielding an empty-state
-// flash on every refresh (deep-dive finding; mirrors tags.vue).
-watch(
-	() => posts.value?.pagination?.total_pages,
-	(totalPages) => {
-		if (totalPages && totalPages > 0 && page.value > totalPages) {
-			page.value = totalPages;
-			const query: Record<string, string> = { page: String(totalPages) };
-			if (categoryId.value) query.category_id = String(categoryId.value);
-			if (tagId.value) query.tag_id = String(tagId.value);
-			if (language.value) query.lang = language.value;
-			void navigateTo({ query }, { replace: true });
-		}
-	},
-);
+// known. Shared composable rewrites the URL in place (replace) preserving
+// active filters.
+usePageClamp(() => posts.value?.pagination, page, homeQuery);
 
 // Windowed tokens + screen-reader announcement: pagination swaps the whole
 // feed silently, so a polite live region announces which page is showing.
@@ -153,7 +131,11 @@ const { data: trendingPosts } = await trendingPostsQuery;
 // signed-in readers, sourced from their history/bookmark category+tag affinity.
 const recommendedPosts = ref<PostList[]>([]);
 const recommending = ref(false);
-const recSignedIn = computed(() => !!readStoredValue("reader_token"));
+const { isAuthenticated: readerSignedIn } = useReaderAuth();
+const hydrated = useHydrated();
+// Auth is localStorage-backed: wait for mount so SSR + the first client render
+// agree on the guest layout, then reveal reader-personalized sections.
+const recSignedIn = computed(() => hydrated.value && readerSignedIn.value);
 onMounted(async () => {
 	showContinueRow.value = true;
 	if (!recSignedIn.value) return;
@@ -371,31 +353,15 @@ async function loadInProgress() {
 }
 
 function fetchPosts(pageNum: number) {
-	// Update page ref first — this triggers useFetch re-fetch via watch
-	page.value = pageNum;
-	// Then update the URL so the page is bookmarkable (preserve active filters)
-	const query: Record<string, string> = { page: String(pageNum) };
-	if (categoryId.value) query.category_id = String(categoryId.value);
-	if (tagId.value) query.tag_id = String(tagId.value);
-	if (language.value) query.lang = language.value;
-	navigateTo({ query });
+	// Route navigation updates the shared page ref, which refetches the feed
+	// and keeps the page bookmarkable (preserve active filters).
+	navigateTo({ query: homeQuery(pageNum) });
 	// Paging from the bottom of the feed re-renders in place; return the reader
 	// to the top so the new page is visible above the fold (else the swap looked
 	// like "nothing happened" while the content changed off-screen). Shared
 	// helper (SSR-safe), matching archive/search/category/tag/follows/highlights.
 	scrollToPageTop();
 }
-
-// Sync page ref from URL when browser back / forward changes the route
-watch(
-	() => route.query.page,
-	(newPage) => {
-		const p = Number(newPage) || 1;
-		if (p !== page.value) {
-			page.value = p;
-		}
-	},
-);
 
 const postsEmptyText = computed(() =>
 	language.value ? t(`languageFilter.empty.${language.value}`) : t("home.empty.posts"),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,7 @@ from app.infra.cache import (
     clear_series_cache,
 )
 
-from ._base import POST_EAGER_WITH_SERIES, _populate_post_metrics, utc_now_naive
+from ._base import POST_EAGER_WITH_SERIES, _populate_post_metrics, public_post_clause, utc_now_naive
 from .posts import clear_stale_slug_redirect, record_slug_redirect
 
 
@@ -42,8 +42,7 @@ async def visible_series_post_counts(db: AsyncSession) -> dict[int, int]:
             select(models.Post.series_id, func.count(models.Post.id))
             .where(
                 models.Post.series_id.isnot(None),
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
             )
             .group_by(models.Post.series_id)
         )
@@ -68,8 +67,7 @@ async def get_series_visible_posts(
     now = utc_now_naive()
     conditions = [
         models.Post.series_id == series.id,
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
     if language:
         conditions.append(models.Post.language == language)

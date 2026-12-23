@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command, type QueryParams, withQuery } from "../transport";
 
@@ -37,7 +37,7 @@ export function moderateAdminWebmention(
 	const trimmed = reason?.trim();
 	return command<AdminWebmentionItem>(`/api/admin/webmentions/${id}/moderate`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { action, reason: trimmed ? trimmed : null },
 	});
 }

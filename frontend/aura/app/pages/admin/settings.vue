@@ -15,11 +15,12 @@ import {
 } from "~~/api/admin/comment-block-rules";
 import { getSiteSetting, updateSiteSetting } from "~~/api/admin/settings";
 import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
-useHead({ title: computed(() => t("admin.settings.title")) });
+useAdminTitle("admin.settings.title");
 
 const SETTING_KEY = "auto_approve_reader_comments";
 

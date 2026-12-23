@@ -9,14 +9,16 @@ import { AUDIT_ACTIONS, exportAdminAuditLogs, useAdminAuditLogs } from "~~/api/a
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminListQuery } from "~~/composables/useAdminListQuery";
+import { useAdminTitle } from "~~/composables/useSeo";
+import { downloadText } from "~~/utils/download";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.audit.seoTitle")) });
+useAdminTitle("admin.audit.seoTitle");
 
-const currentPage = ref(1);
 const pageSize = 20;
 const actionFilter = ref("");
 const targetFilter = ref("");
@@ -40,19 +42,22 @@ function activeFilters(): AdminAuditLogFilters {
 	};
 }
 
-const queryParams = computed<AdminAuditLogQuery>(() => ({
-	page: currentPage.value,
-	limit: pageSize,
-	...activeFilters(),
-}));
-
-const { data, pending, error, refresh } = await useAdminAuditLogs(() => queryParams.value);
-const items = computed(() => data.value?.items ?? []);
-const total = computed(() => data.value?.pagination?.total ?? 0);
-const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
+const { currentPage, pending, error, refresh, items, total, totalPages, resetPage } =
+	await useAdminListQuery({
+		pageSize,
+		fetch: ({ page, pageSize: limit }) =>
+			useAdminAuditLogs(
+				() =>
+					({
+						page: page.value,
+						limit,
+						...activeFilters(),
+					}) as AdminAuditLogQuery,
+			),
+	});
 
 function applyFilters() {
-	currentPage.value = 1;
+	resetPage();
 }
 
 function resetFilters() {
@@ -61,7 +66,7 @@ function resetFilters() {
 	actorFilter.value = "";
 	dateFrom.value = "";
 	dateTo.value = "";
-	currentPage.value = 1;
+	resetPage();
 }
 
 function actionLabel(action: string): string {
@@ -92,15 +97,11 @@ async function downloadAuditExport() {
 	exportError.value = "";
 	try {
 		const data = await exportAdminAuditLogs(activeFilters());
-		const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-		const urlObj = URL.createObjectURL(blob);
-		const link = document.createElement("a");
-		link.href = urlObj;
-		link.download = `x-blog-audit-${new Date().toISOString().slice(0, 10)}.json`;
-		document.body.appendChild(link);
-		link.click();
-		link.remove();
-		URL.revokeObjectURL(urlObj);
+		downloadText(
+			JSON.stringify(data, null, 2),
+			`x-blog-audit-${new Date().toISOString().slice(0, 10)}.json`,
+			"application/json",
+		);
 		exportNotice.value = data.truncated
 			? t("admin.audit.exportTruncated", { returned: data.returned, total: data.total })
 			: t("admin.audit.exported", { count: data.returned });

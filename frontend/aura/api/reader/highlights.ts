@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerAuthHeaders, readerJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -36,7 +36,7 @@ export function createReaderHighlight(
 ): Promise<ReaderHighlight> {
 	return command<ReaderHighlight>("/api/reader/me/highlights", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { post_id: postId, text, note: note ?? undefined },
 	});
 }
@@ -45,7 +45,7 @@ export function createReaderHighlight(
 export function updateReaderHighlightNote(id: number, note: string): Promise<ReaderHighlight> {
 	return command<ReaderHighlight>(`/api/reader/me/highlights/${id}`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { note },
 	});
 }
@@ -54,7 +54,7 @@ export function updateReaderHighlightNote(id: number, note: string): Promise<Rea
 export function setReaderHighlightPublic(id: number, isPublic: boolean): Promise<ReaderHighlight> {
 	return command<ReaderHighlight>(`/api/reader/me/highlights/${id}`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { is_public: isPublic },
 	});
 }

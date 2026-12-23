@@ -280,78 +280,6 @@ class TestTsvectorGinIndexPostgres:
                 await conn.run_sync(Base.metadata.drop_all)
             await engine.dispose()
 
-    async def test_transcript_tsvector_index_drives_search_plan(self, pg_scratch_engine):
-        """The OR-ed transcript match must use its own GIN index."""
-        from sqlalchemy import event, func, or_, select, text
-        from sqlalchemy.ext.asyncio import AsyncSession
-        from sqlalchemy.orm import sessionmaker
-
-        from migrations.versions import a8c9d0e1f2a3_add_posts_tsvector_gin_index as content_migration
-        from migrations.versions import b9d1e3f5a7c9_add_audio_transcript_tsvector_gin_index as transcript_migration
-
-        engine = pg_scratch_engine
-        async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-        db = async_session()
-        try:
-            from app.core.database import Base
-
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            async with engine.connect() as conn:
-                await conn.execution_options(isolation_level="AUTOCOMMIT")
-                await conn.execute(text(content_migration.INDEX_DDL))
-                await conn.execute(text(transcript_migration.INDEX_DDL))
-
-            query = search_posts.__globals__["models"]
-            ts_query = func.plainto_tsquery("english", "transcript")
-            content_vector = func.to_tsvector(
-                "english",
-                query.Post.title + " " + func.coalesce(query.Post.excerpt, "") + " " + query.Post.content,
-            )
-            transcript_vector = func.to_tsvector("english", func.coalesce(query.Post.audio_transcript, ""))
-            match = or_(
-                content_vector.op("@@")(ts_query),
-                transcript_vector.op("@@")(ts_query),
-            )
-            stmt = (
-                select(query.Post)
-                .where(query.Post.published.is_(True))
-                .where(match)
-                .order_by(func.ts_rank(content_vector, ts_query).desc(), query.Post.id.desc())
-            )
-
-            captured: list[tuple[str, object]] = []
-
-            def _capture(_dbapi_conn, _cursor, statement, parameters, _context, _executemany):
-                captured.append((statement, parameters))
-
-            event.listen(engine.sync_engine, "before_cursor_execute", _capture)
-            (await db.execute(stmt)).all()
-            event.remove(engine.sync_engine, "before_cursor_execute", _capture)
-            assert captured, "expected the OR select to execute"
-            captured_sql, captured_params = captured[-1]
-
-            def _explain(sync_conn):
-                dbapi = sync_conn.connection.dbapi_connection
-                cur = dbapi.cursor()
-                cur.execute("EXPLAIN (ANALYZE, COSTS OFF) " + captured_sql, captured_params)
-                rows = cur.fetchall()
-                cur.close()
-                return rows
-
-            async with engine.connect() as aeconn:
-                plan_rows = await aeconn.run_sync(_explain)
-            plan = "\n".join(row[0] for row in plan_rows)
-            assert transcript_migration.INDEX_NAME in plan, f"transcript GIN index not in plan:\n{plan}"
-            assert "Bitmap Index Scan" in plan or "Index Scan" in plan, f"planner did not use the index:\n{plan}"
-        finally:
-            await db.close()
-            from app.core.database import Base
-
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.drop_all)
-            await engine.dispose()
-
 
 @pytest.mark.skipif(
     not os.getenv("TEST_DATABASE_URL", "").startswith("postgresql"),
@@ -362,49 +290,6 @@ class TestChineseSearchPostgres:
     with `TEST_DATABASE_URL=postgresql://… just test-backend-postgres 8`. On the
     OLD tsvector code this test fails (the original bug); with the ILIKE
     fallback it passes."""
-
-    async def test_ascii_transcript_matches_on_postgres(self, pg_scratch_engine):
-        """The PostgreSQL tsvector path searches audio_transcript too."""
-        from sqlalchemy.ext.asyncio import AsyncSession
-        from sqlalchemy.orm import sessionmaker
-
-        from app.services.posts import create_post
-
-        engine = pg_scratch_engine
-        async_session = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-        db = async_session()
-        try:
-            from app.core.database import Base
-
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            post = await create_post(
-                db,
-                PostCreate(
-                    title="Audio episode",
-                    slug="pg-audio-transcript",
-                    content="Article body only",
-                    audio_url="/static/audio/2026/12/episode.mp3",
-                    audio_transcript="Spoken PostgreSQL transcript phrase",
-                    published=True,
-                ),
-            )
-            await db.commit()
-
-            found, total = await search_posts(db, "PostgreSQL transcript")
-            assert total == 1
-            assert [item.id for item in found] == [post.id]
-
-            snippet = await _build_snippet(post, "PostgreSQL transcript", True, db)
-            assert snippet is not None
-            assert "<mark>" in snippet
-        finally:
-            await db.close()
-            from app.core.database import Base
-
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.drop_all)
-            await engine.dispose()
 
     async def test_chinese_partial_prefix_matches_on_postgres(self, pg_scratch_engine):
         from sqlalchemy.ext.asyncio import AsyncSession

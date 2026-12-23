@@ -8,17 +8,39 @@
  */
 import type { H3Event } from "h3";
 
-/** Proxied backend cache headers the browser cache actually uses. */
-const FORWARD_CACHE_HEADERS = ["etag", "cache-control", "content-type"] as const;
+import { backendUrlForEvent, forwardResponseHeaders } from "./backendProxy";
+
+/** Proxied backend headers the client / feed readers use. */
+const FORWARD_HEADERS = ["etag", "cache-control", "content-type", "link", "x-robots-tag"] as const;
+
+interface FeedResponse {
+	status: number;
+	headers: unknown;
+	_data?: string;
+}
+
+function responseFromFetchError(error: unknown): FeedResponse | undefined {
+	if (typeof error !== "object" || error === null || !("response" in error)) return undefined;
+	const response = error.response;
+	if (
+		typeof response !== "object" ||
+		response === null ||
+		!("status" in response) ||
+		!("headers" in response) ||
+		typeof response.status !== "number"
+	) {
+		return undefined;
+	}
+	const data =
+		"_data" in response && typeof response._data === "string" ? response._data : undefined;
+	return { status: response.status, headers: response.headers, _data: data };
+}
 
 export async function proxyConditionalFeed(
 	event: H3Event,
 	apiPath: string,
 	contentType: string,
 ): Promise<string | undefined> {
-	const apiUrl =
-		process.env.NUXT_PROXY_TARGET || process.env.NUXT_API_URL || "http://localhost:18888";
-
 	const ifNoneMatch = getRequestHeader(event, "if-none-match");
 
 	// Forward the inbound query string, mirroring the API proxy: tags.vue
@@ -28,19 +50,11 @@ export async function proxyConditionalFeed(
 	// path-form and proxy correctly, making this the only broken scope on the
 	// Nuxt origin. The backend keeps its strong ETag per
 	// scoped body, so 304 revalidation stays correct across scopes.
-	const query = getQuery(event);
-	const qs = new URLSearchParams();
-	for (const [key, value] of Object.entries(query)) {
-		if (typeof value === "string") qs.append(key, value);
-	}
-	const qsSuffix = qs.toString();
-	const target = `${apiUrl}${apiPath}${qsSuffix ? `?${qsSuffix}` : ""}`;
+	const target = backendUrlForEvent(event, apiPath);
 
 	// $fetch here is the nitro auto-import (a free global; the vitest spec
-	// stubs it). `any` keeps the assignment readable — the router-typed return
-	// type otherwise trips TS's stack-depth check — and only status/headers/
-	// _data are consumed below.
-	let response: any; // eslint-disable-line
+	// stubs it). Only status/headers/_data are consumed below.
+	let response: FeedResponse;
 	try {
 		response = await $fetch.raw(target, {
 			method: "GET",
@@ -50,19 +64,24 @@ export async function proxyConditionalFeed(
 				...(ifNoneMatch ? { "if-none-match": ifNoneMatch } : {}),
 			},
 		});
-	} catch (error) {
-		console.error(`feed proxy (${apiPath}) error:`, error);
-		throw createError({ statusCode: 502, statusMessage: "Failed to fetch feed" });
+	} catch (error: unknown) {
+		const backendResponse = responseFromFetchError(error);
+		if (backendResponse) {
+			// Backend returned a non-2xx response (e.g. 404 for an unknown
+			// scope): surface its status/headers/body unchanged rather than
+			// masking a client error as a gateway failure.
+			response = backendResponse;
+		} else {
+			console.error(`feed proxy (${apiPath}) error:`, error);
+			throw createError({ statusCode: 502, statusMessage: "Failed to fetch feed" });
+		}
 	}
 
 	setResponseStatus(event, response.status);
-	for (const key of FORWARD_CACHE_HEADERS) {
-		const value = response.headers.get(key);
-		if (value) setResponseHeader(event, key, value);
-	}
+	forwardResponseHeaders(event, response.headers, { only: FORWARD_HEADERS });
 
 	// 304 Not Modified arrives with an empty body; signal a bodyless reply so
 	// the browser keeps its cached copy refreshed by the forwarded Cache-Control.
 	if (response.status === 304) return;
-	return response._data as string;
+	return response._data;
 }

@@ -10,6 +10,7 @@ stops when the follow is dropped.
 """
 
 from app.auth import User
+from tests.support import auth_header as _auth
 
 REGISTER = "/api/reader/register"
 AUTHORS_ME = "/api/reader/me/author-follows"
@@ -20,10 +21,6 @@ async def _register(client, email, password="readerpass123"):
     resp = await client.post(REGISTER, json={"email": email, "password": password})
     assert resp.status_code == 201, resp.text
     return resp.json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _pen_named_author(db, username="pen-author") -> User:

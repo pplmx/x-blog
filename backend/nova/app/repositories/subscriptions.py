@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 
-from ._base import POST_EAGER_CATEGORY_TAGS, _commit_reader_upsert, is_publicly_visible, utc_now_naive
+from ._base import (
+    POST_EAGER_CATEGORY_TAGS,
+    _commit_reader_upsert,
+    is_publicly_visible,
+    public_post_clause,
+    utc_now_naive,
+)
 
 
 async def get_comment_subscription(db: AsyncSession, reader_id: int, post_id: int) -> models.CommentSubscription | None:
@@ -242,8 +248,7 @@ async def list_reader_comment_subscriptions(
         .join(models.CommentSubscription, models.CommentSubscription.post_id == models.Post.id)
         .where(
             models.CommentSubscription.reader_id == reader_id,
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0

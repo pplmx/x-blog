@@ -21,6 +21,7 @@ from sqlalchemy import Boolean, Integer, String, Text, false, func, select, upda
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import is_development
 from app.core.database import Base, get_db
@@ -240,6 +241,16 @@ _BCRYPT_COST = max(4, min(31, int(os.environ.get("PASSWORD_HASH_COST", "12"))))
 
 def get_password_hash(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=_BCRYPT_COST)).decode()
+
+
+async def verify_password_async(plain_password: str, hashed_password: str) -> bool:
+    """Run the CPU-heavy bcrypt check off the asyncio event loop."""
+    return await run_in_threadpool(verify_password, plain_password, hashed_password)
+
+
+async def get_password_hash_async(password: str) -> str:
+    """Run the CPU-heavy bcrypt hash off the asyncio event loop."""
+    return await run_in_threadpool(get_password_hash, password)
 
 
 def create_access_token(data: dict, token_version: int = 0) -> str:

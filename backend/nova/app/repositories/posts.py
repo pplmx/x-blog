@@ -21,6 +21,7 @@ from ._base import (
     _populate_post_metrics,
     _reload_post_eager,
     is_publicly_visible,
+    public_post_clause,
     utc_now_naive,
 )
 
@@ -44,8 +45,7 @@ async def get_posts(
     if published:
         now = utc_now_naive()
         query = query.where(
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
 
     if category_id:
@@ -97,38 +97,6 @@ async def get_posts(
     return posts, total
 
 
-async def get_podcast_posts(
-    db: AsyncSession,
-    skip: int = 0,
-    limit: int = 50,
-    language: str | None = None,
-) -> tuple[list[models.Post], int]:
-    """Paginated published posts with attached audio, newest first."""
-    now = utc_now_naive()
-    query = select(models.Post).where(
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
-        models.Post.audio_url.is_not(None),
-        models.Post.audio_url != "",
-    )
-    if language:
-        query = query.where(models.Post.language == language)
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
-    posts = list(
-        (
-            await db.execute(
-                query.options(*POST_EAGER_WITH_AUTHOR)
-                .order_by(_effective_publish_col().desc(), models.Post.id.desc())
-                .offset(skip)
-                .limit(limit)
-            )
-        )
-        .unique()
-        .scalars()
-    )
-    return posts, total
-
-
 async def get_archive(db: AsyncSession, language: str | None = None) -> list[tuple[int, int, int]]:
     """Group publicly-visible posts by (year, month) of their effective
     publish time (scheduled publish_at when set, else created_at).
@@ -149,8 +117,7 @@ async def get_archive(db: AsyncSession, language: str | None = None) -> list[tup
                 func.count(models.Post.id).label("count"),
             )
             .where(
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
                 *([models.Post.language == language] if language else []),
             )
             .group_by("year", "month")
@@ -331,9 +298,6 @@ async def _snapshot_revision(db: AsyncSession, db_post: models.Post) -> None:
         content=db_post.content,
         excerpt=db_post.excerpt,
         cover_image=db_post.cover_image,
-        audio_url=db_post.audio_url,
-        audio_transcript=db_post.audio_transcript,
-        audio_duration_seconds=db_post.audio_duration_seconds,
         category_id=db_post.category_id,
         series_id=db_post.series_id,
         series_order=db_post.series_order,
@@ -535,8 +499,7 @@ async def get_popular_posts(db: AsyncSession, limit: int = 5) -> list[models.Pos
             await db.execute(
                 select(models.Post)
                 .where(
-                    models.Post.published.is_(True),
-                    or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                    public_post_clause(now),
                 )
                 .options(*POST_EAGER_WITH_AUTHOR)
                 # COALESCE NULL views to 0 in the ORDER BY: Post.views is nullable
@@ -588,8 +551,7 @@ async def get_trending_posts(db: AsyncSession, days: int = 7, limit: int = 5) ->
                 select(models.Post, daily.c.window_views)
                 .join(daily, models.Post.id == daily.c.post_id)
                 .where(
-                    models.Post.published.is_(True),
-                    or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                    public_post_clause(now),
                 )
                 .options(*POST_EAGER_WITH_AUTHOR)
                 .order_by(daily.c.window_views.desc(), models.Post.id.desc())
@@ -617,9 +579,8 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
         # Fallback: just get recent posts in same category
         now = utc_now_naive()
         query = select(models.Post).where(
-            models.Post.published.is_(True),
+            public_post_clause(now),
             models.Post.id != post_id,
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
         )
         if post and post.category_id:
             query = query.where(models.Post.category_id == post.category_id)
@@ -659,9 +620,8 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
         select(models.Post, tag_match_count_subq.c.match_count)
         .outerjoin(tag_match_count_subq, models.Post.id == tag_match_count_subq.c.post_id)
         .where(
-            models.Post.published.is_(True),
+            public_post_clause(now),
             models.Post.id != post_id,
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
         )
         .options(*POST_EAGER_WITH_AUTHOR)
     )
@@ -721,10 +681,7 @@ async def get_adjacent_posts(db: AsyncSession, post_id: int) -> tuple[models.Pos
     and both are None when the post is not publicly visible.
     """
     now = utc_now_naive()
-    public_filter = (
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
-    )
+    public_filter = public_post_clause(now)
     # Rank every public post in exact feed order with a SQL window function,
     # then read only the current post's rank and its two neighbours. Ordering
     # MUST match get_posts (pinned, effective publish, id tiebreak) so a tie on
@@ -747,7 +704,7 @@ async def get_adjacent_posts(db: AsyncSession, post_id: int) -> tuple[models.Pos
             )
             .label("rn"),
         )
-        .where(public_filter[0], public_filter[1])
+        .where(public_filter)
         .subquery()
     )
     my_rank = (await db.execute(select(ranked.c.rn).where(ranked.c.post_id == post_id))).scalar()

@@ -39,10 +39,13 @@ TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" just test-backen
 ### 环境配置
 
 ```bash
-cp backend/nova/.env.example backend/nova/.env
+cp .env.example .env
 # 至少设置 JWT_SECRET_KEY；公开域名必须设置 SITE_URL 与 NUXT_PUBLIC_SITE_URL，且为同一 origin
 # 可选：POSTGRES_PASSWORD、SMTP_*、VAPID_*
 ```
+
+`docker compose` 从项目根目录的 `.env` 读取插值变量；本地直接运行后端
+（`uv run`）时使用 `backend/nova/.env.example`。
 
 `SITE_URL` 用于 RSS/Atom、sitemap 和邮件里的绝对链接；`NUXT_PUBLIC_SITE_URL` 用于页面 OG/JSON-LD。两者不一致会导致链接和元数据指向不同域名。非 development 环境未设置 `SITE_URL` 时启动日志会告警。
 
@@ -108,7 +111,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 
 ## 本地分离部署
 
-后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，上传文件上限 5 MB。
+后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，图片/头像上传上限 5 MB（音频上传已移除）。Nuxt API 代理与 Caddy 通用路由同样按 6 MB 请求体上限拒绝超限请求；备份媒体归档恢复端点的后端上限另为 128 MiB，经代理部署时仍受代理上限约束。
 
 前端通过 Nuxt 同源代理转发 `/api/**`，默认 `http://localhost:18888`；异机时设置服务端变量：
 
@@ -127,9 +130,24 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ## 初始化数据
 
+### 本地开发（SQLite）
+
 ```bash
 just init-db
-# 默认管理员：admin / admin123
+# 示例数据，默认管理员：admin / admin123
 ```
+
+### Docker Compose 部署
+
+首次启动自动执行数据库迁移；创建初始管理员使用容器内的初始化模块。生产环境必须显式提供 `ADMIN_PASSWORD`：
+
+```bash
+read -rsp 'Admin password: ' ADMIN_PASSWORD; echo
+docker compose exec -e ADMIN_PASSWORD="$ADMIN_PASSWORD" backend \
+  python -m app.init_admin
+unset ADMIN_PASSWORD
+```
+
+该命令只在 `admin` 不存在时创建超级管理员，不导入示例文章；`ADMIN_PASSWORD` 仅用于这条命令，无需写入 `.env`。
 
 部署状态与发布流程见 [RELEASING.md](./RELEASING.md)；文档总览见 [docs/README.md](./README.md)。

@@ -9,6 +9,7 @@ import {
 import { type AdminPasskey, deleteAdminPasskey, getAdminPasskeys } from "~~/api/admin/passkeys";
 import { useCurrentAdmin } from "~~/api/admin/users";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
 import {
 	isPasskeyCancellation,
 	passkeysSupported,
@@ -18,7 +19,7 @@ import {
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-useHead({ title: computed(() => `${t("admin.security.title")} - X-Blog`) });
+useAdminTitle("admin.security.title");
 
 const { data: admin, refresh } = useCurrentAdmin();
 const enabled = computed(() => admin.value?.two_factor_enabled ?? false);

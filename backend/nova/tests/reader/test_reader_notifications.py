@@ -14,6 +14,8 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 
+from tests.support import auth_header as _auth
+
 NOTIFS = "/api/reader/me/notifications"
 PREFS = "/api/reader/me/notification-preferences"
 
@@ -24,10 +26,6 @@ async def _register(client, email="n@example.com", password="readerpass123"):
 
 async def _token(client, email="n@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _tag_id(client, name):

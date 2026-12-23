@@ -12,7 +12,8 @@ onMounted(() => {
 	document.documentElement.dataset.hydrated = "1";
 });
 
-// Keep <html lang> in sync with the active locale (reactivity via unhead fn).
+// Single writer for <html lang> (SSR + client): useLang no longer mutates the
+// DOM directly, so there is one mechanism and SSR emits the right lang.
 useHead({ htmlAttrs: { lang: () => locale.value } });
 
 // Feed auto-discovery: let browsers and feed readers detect the RSS/Atom/JSON
@@ -40,30 +41,6 @@ useHead(() => {
 				type: "application/atom+xml",
 				title: t("common.feed.atom"),
 				href: "/rss/atom.xml",
-			},
-			{
-				rel: "alternate",
-				type: "application/rss+xml",
-				title: t("common.feed.podcast"),
-				href: "/rss/podcast.xml",
-			},
-			{
-				rel: "alternate",
-				type: "application/feed+json",
-				title: t("common.feed.podcastJson"),
-				href: "/rss/podcast.json",
-			},
-			{
-				rel: "alternate",
-				type: "application/rss+xml",
-				title: t("common.feed.podcastLanguage", { language: languageLabel }),
-				href: `/rss/podcast.xml?lang=${locale.value}`,
-			},
-			{
-				rel: "alternate",
-				type: "application/feed+json",
-				title: t("common.feed.podcastJsonLanguage", { language: languageLabel }),
-				href: `/rss/podcast.json?lang=${locale.value}`,
 			},
 			{
 				rel: "alternate",

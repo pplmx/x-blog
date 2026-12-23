@@ -154,7 +154,7 @@ class TestCrud:
 
         dup = await client.post(URL, json=_payload(name="  Unique  "), headers=auth_headers)
         assert dup.status_code == 409
-        assert dup.json()["error"]["code"] == "CONFLICT"
+        assert dup.json()["error"]["code"] == "DUPLICATE_NAME"
 
         rename = await client.put(f"{URL}/{first['id']}", json=_payload(name="Other"), headers=auth_headers)
         assert rename.status_code == 409

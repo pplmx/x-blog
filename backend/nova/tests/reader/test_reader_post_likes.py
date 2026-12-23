@@ -13,6 +13,8 @@ anonymously (client dedup) — this suite covers only the reader-authenticated
 endpoints.
 """
 
+from tests.support import auth_header as _auth
+
 LIKES = "/api/reader/me/likes"
 
 
@@ -25,10 +27,6 @@ async def _register(client, email="liker@example.com", password="readerpass123")
 
 async def _token(client, email="liker@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

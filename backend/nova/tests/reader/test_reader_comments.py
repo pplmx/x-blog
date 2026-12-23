@@ -19,6 +19,8 @@ from datetime import datetime
 
 from sqlalchemy import select, update
 
+from tests.support import auth_header as _auth
+
 
 async def _create_post(db_session, slug="reader-comment-post"):
     from app.schemas import PostCreate
@@ -39,10 +41,6 @@ async def _register(client, email="commenter@example.com", display_name="Reading
 
 async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _post_comment(client, post_id, body=None, headers=None, **headers_kw):

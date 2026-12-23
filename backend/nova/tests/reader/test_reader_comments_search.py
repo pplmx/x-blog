@@ -7,6 +7,8 @@ filter and stays scoped to the caller's own comments; LIKE metacharacters are
 escaped so % and _ match literally.
 """
 
+from tests.support import auth_header as _auth
+
 
 async def _post(db_session, slug="search-comment-post"):
     from app.schemas import PostCreate
@@ -27,10 +29,6 @@ async def _register(client, email="search@example.com", display_name="Search Rea
 
 async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _post_comment(client, post_id, content, token):

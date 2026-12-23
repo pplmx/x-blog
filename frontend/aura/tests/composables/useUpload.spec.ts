@@ -148,34 +148,6 @@ describe("useUpload", () => {
 		expect(isUploading.value).toBe(false);
 	});
 
-	it("uploads audio to the dedicated endpoint and returns metadata", async () => {
-		globalThis.fetch = vi.fn().mockResolvedValue({
-			ok: true,
-			json: () =>
-				Promise.resolve({
-					url: "/static/audio/2026/12/episode.mp3",
-					mime_type: "audio/mpeg",
-					size_bytes: 42,
-				}),
-		});
-		localStorage.setItem("admin_token", "test-token");
-
-		const { useUpload } = await import("~/composables/useUpload");
-		const { uploadAudio, isUploading } = useUpload();
-		const result = await uploadAudio(new File(["ID3"], "episode.mp3", { type: "audio/mpeg" }));
-
-		expect(result).toEqual({
-			url: "/static/audio/2026/12/episode.mp3",
-			mime_type: "audio/mpeg",
-			size_bytes: 42,
-		});
-		expect(isUploading.value).toBe(false);
-		expect(globalThis.fetch).toHaveBeenCalledWith(
-			"http://localhost:18888/api/upload/audio",
-			expect.objectContaining({ method: "POST" }),
-		);
-	});
-
 	it("handles json parsing errors with fallback error message", async () => {
 		globalThis.fetch = vi.fn().mockResolvedValue({
 			ok: false,

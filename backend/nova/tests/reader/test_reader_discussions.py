@@ -5,12 +5,9 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import update
 
 from app import models
+from tests.support import auth_header as _auth
 
 DISCUSSIONS = "/api/reader/me/discussions"
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _register(client, email, display_name="Reader"):

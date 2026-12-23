@@ -34,6 +34,7 @@ from app.auth import (
     SECRET_KEY,
 )
 from tests.support import FakeSMTP, configure_smtp_sink
+from tests.support import auth_header as _auth
 
 
 @pytest.fixture()
@@ -58,10 +59,6 @@ async def _confirm(client, token, new_password="newpass456", **extra):
         "/api/reader/password-reset/confirm",
         json={"token": token, "new_password": new_password, **extra},
     )
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _reset_link() -> str | None:

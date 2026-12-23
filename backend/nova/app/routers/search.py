@@ -177,8 +177,8 @@ def _contains_any_term(text: str, query: str) -> bool:
 
 
 def _fallback_snippet(post: Post, query: str) -> str:
-    """Escaped excerpt/content/transcript snippet when ts_headline has no result."""
-    for text in (post.excerpt, post.content, post.audio_transcript):
+    """Escaped excerpt/content snippet when ts_headline has no result."""
+    for text in (post.excerpt, post.content):
         if text and _contains_any_term(text, query):
             return _highlight_sqlite(text, query)
     return html.escape(post.excerpt or post.content[:200])
@@ -195,7 +195,7 @@ async def _build_snippet(post: Post, query: str, is_postgres: bool, db: AsyncSes
         return None
     if is_postgres and not _has_cjk(query) and _has_searchable_token(query):
         ts_query = func.plainto_tsquery("english", query)
-        document = f"{post.content or ''} {post.audio_transcript or ''}"
+        document = post.content or ""
         headline = func.ts_headline(
             "english",
             document,
@@ -204,9 +204,9 @@ async def _build_snippet(post: Post, query: str, is_postgres: bool, db: AsyncSes
         )
         result = (await db.execute(headline)).scalar()
         if not result:
-            # Raw excerpt/content/transcript fallback: same escaping guarantee
-            # as the ts_headline branch (the module's snippet-XSS contract holds
-            # for every path, not only the highlighted one).
+            # Raw excerpt/content fallback: same escaping guarantee as the
+            # ts_headline branch (the module's snippet-XSS contract holds for
+            # every path, not only the highlighted one).
             return _fallback_snippet(post, query)
         # ts_headline output is NOT guaranteed HTML-safe (see PostgreSQL docs
         # "Cross-site Scripting (XSS) Safety"): escape it, then restore only
@@ -214,9 +214,8 @@ async def _build_snippet(post: Post, query: str, is_postgres: bool, db: AsyncSes
         escaped = html.escape(result)
         return escaped.replace("&lt;mark&gt;", "<mark>").replace("&lt;/mark&gt;", "</mark>")
     # Prefer the first matching field; otherwise window the full content so a
-    # match deep in a long post still surfaces. Transcripts are searched too
-    # (audio articles are indexed for both ASCII and CJK queries).
-    for text in (post.excerpt, post.content, post.audio_transcript):
+    # match deep in a long post still surfaces.
+    for text in (post.excerpt, post.content):
         if text and _contains_any_term(text, query):
             return _highlight_sqlite(text, query)
     return _highlight_sqlite(post.content or "", query)
@@ -231,7 +230,7 @@ async def _build_postgres_snippets(db: AsyncSession, posts: list[Post], query: s
     if not posts or not query.strip():
         return {}
     ts_query = func.plainto_tsquery("english", query)
-    document = func.coalesce(models.Post.content, "") + " " + func.coalesce(models.Post.audio_transcript, "")
+    document = func.coalesce(models.Post.content, "")
     q = func.ts_headline(
         "english",
         document,
@@ -732,8 +731,7 @@ async def _build_search_response(
             if snippet is None and q.strip():
                 # No ts_headline match for this individual post (or query) —
                 # mirror the _build_snippet fallback's escaping so a raw
-                # excerpt/content/transcript cannot break the snippet
-                # XSS-safety guarantee.
+                # excerpt/content cannot break the snippet XSS-safety guarantee.
                 snippet = _fallback_snippet(p, q)
         else:
             snippet = await _build_snippet(p, q, is_postgres, db)

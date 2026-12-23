@@ -10,6 +10,7 @@ from app.auth import User, get_current_admin
 from app.core.conditional import conditional_json
 from app.core.config import ContentLanguage
 from app.core.database import get_db
+from app.core.exceptions import value_error_status
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import categories as categories_service
@@ -55,11 +56,11 @@ async def create_category(
 ):
     existing = await categories_service.get_category_by_name(db, category.name)
     if existing:
-        raise HTTPException(status_code=400, detail="Category already exists")
+        raise HTTPException(status_code=409, detail="Category already exists")
     try:
         return await categories_service.create_category(db, category)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.put("/{category_id}", response_model=schemas.Category)
@@ -74,7 +75,7 @@ async def update_category(
     try:
         db_category = await categories_service.update_category(db, category_id, category)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     if not db_category:
         raise HTTPException(status_code=404, detail="Category not found")
     return db_category

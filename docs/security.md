@@ -117,7 +117,7 @@ keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-2
 
 ## HTTP 缓存
 
-默认 API 响应为 `Cache-Control: no-store`（`app/middleware/cache.py`）。公开 GET 端点显式选择缓存（`app/conditional.py`）：
+默认 API 响应为 `Cache-Control: no-store`（`app/middleware/cache.py`）。公开 GET 端点显式选择缓存（`app/core/conditional.py`）：
 
 - 强 ETag + `Cache-Control: public, max-age=60`；匹配 `If-None-Match` 时返回 304 并带同一 ETag。
 - 覆盖：RSS/Atom/JSON Feed/sitemap、`/api/posts` 列表及 archive/popular/related/adjacent、`/api/series` 列表与详情、`/api/categories`、`/api/tags`。

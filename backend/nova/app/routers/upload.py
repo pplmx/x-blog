@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app import models
 from app.auth import User, get_current_admin
@@ -20,11 +21,6 @@ from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.cache import upload_refs_cache
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
-from app.media.audio_validation import (
-    MAX_AUDIO_SIZE,
-    has_matching_audio_magic_bytes,
-    resolve_audio_format,
-)
 
 # Image validation/optimization shared with the reader avatar uploader
 # — the security surface lives in one place (app/image_validation.py).
@@ -61,7 +57,6 @@ from app.schemas import (
     MediaMetadataUpdate,
     PageInt,
     PaginationMeta,
-    UploadAudioResponse,
     UploadBatchDeleteRequest,
     UploadBatchDeleteResponse,
     UploadCleanupResponse,
@@ -84,39 +79,38 @@ _YEAR_RE = re.compile(r"^20\d{2}$")
 _MONTH_RE = re.compile(r"^(0[1-9]|1[0-2])$")
 
 
-@router.post("/audio", response_model=UploadAudioResponse)
-@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
-async def upload_audio(
-    request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_WRITE)
-    _current_user: Annotated[User, Depends(get_current_admin)],
-    file: Annotated[UploadFile, File()],
-):
-    """Upload one podcast audio file under static/audio.
+def _validate_and_optimize_image(contents: bytes, content_type: str) -> bytes:
+    _verify_image_decodes(contents)
+    return _optimize_image(contents, content_type)
 
-    Resolve the canonical extension from both the filename and declared MIME
-    type, cap the bytes read before buffering, and verify container magic
-    bytes — the same client-input trust boundary as image uploads.
+
+def _store_upload_image(
+    upload_dir: Path,
+    filename: str,
+    contents: bytes,
+    year: str,
+    month: str,
+) -> tuple[int | None, int | None, list]:
+    """Validate/write/derive an image off the event loop.
+
+    Pillow decoding, re-encoding, derivative generation, and filesystem writes
+    are synchronous CPU/IO work; keeping them in one threadpool call prevents a
+    large upload from stalling every other request on the worker.
     """
-    resolved = resolve_audio_format(file.content_type, file.filename)
-    if resolved is None:
-        raise HTTPException(400, detail="Unsupported audio file type")
-    extension, mime_type = resolved
-    contents = await file.read(MAX_AUDIO_SIZE + 1)
-    if len(contents) > MAX_AUDIO_SIZE:
-        raise HTTPException(400, detail="File too large (max 50MB)")
-    if not has_matching_audio_magic_bytes(contents, extension):
-        raise HTTPException(400, detail="File content does not match the declared audio type")
-    now = datetime.now(UTC).replace(tzinfo=None)
-    audio_dir = STATIC_DIR / "audio" / str(now.year) / f"{now.month:02d}"
-    audio_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4()}.{extension}"
-    (audio_dir / filename).write_bytes(contents)
-    year, month = str(now.year), f"{now.month:02d}"
-    return UploadAudioResponse(
-        url=f"/static/audio/{year}/{month}/{filename}",
-        mime_type=mime_type,
-        size_bytes=len(contents),
-    )
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    filepath = upload_dir / filename
+    filepath.write_bytes(contents)
+    try:
+        generate_derivatives(filepath)
+    except Exception:
+        logger.warning("image_derivative_generation_failed path=%s", filepath, exc_info=True)
+    width = height = None
+    try:
+        with Image.open(BytesIO(contents)) as image:
+            width, height = image.size
+    except OSError, ValueError:
+        pass
+    return width, height, derivative_infos(filepath, year, month, width, height)
 
 
 @router.post("", response_model=UploadImageResponse)
@@ -136,14 +130,11 @@ async def upload_image(
     if not _has_matching_magic_bytes(contents, file.content_type):
         raise HTTPException(400, detail="File content does not match the declared image type")
     try:
-        _verify_image_decodes(contents)
+        # Decode + same-format re-encode (never-larger, strips EXIF) in one
+        # threadpool hop so Pillow never blocks the event loop.
+        contents = await run_in_threadpool(_validate_and_optimize_image, contents, file.content_type)
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise HTTPException(400, detail="File is not a valid image") from exc
-
-    # Re-encode in the same format to shrink + strip EXIF.
-    # Never-larger + never-rejecting, and the extension/URL is untouched so the
-    # media library and every existing post reference stay valid.
-    contents = _optimize_image(contents, file.content_type)
 
     # Safely extract file extension — guards against path traversal via filename
     safe_ext = Path(file.filename or "").suffix.lstrip(".").lower()
@@ -156,35 +147,16 @@ async def upload_image(
     # write into a month/year directory ahead of the timestamp the library
     # reports for the file on a non-UTC box near a boundary.
     now = datetime.now(UTC).replace(tzinfo=None)
-    upload_dir = STATIC_DIR / "uploads" / str(now.year) / f"{now.month:02d}"
-    upload_dir.mkdir(parents=True, exist_ok=True)
-
-    filepath = upload_dir / filename
-    filepath.write_bytes(contents)
-
-    # Width-bounded WebP/AVIF derivatives live beside the original. This is
-    # strictly best-effort: the original was already validated and written, so
-    # an encoder failure (or an animated source) cannot fail the upload.
-    try:
-        generate_derivatives(filepath)
-    except Exception:
-        logger.warning("image_derivative_generation_failed path=%s", filepath, exc_info=True)
-
-    # Return dimensions alongside the bare URL. The editor appends ?w=&h= to
-    # the markdown URL so MarkdownContent can reserve the image box; the media
-    # library and delete API keep using the bare canonical URL.
-    width = height = None
-    try:
-        with Image.open(BytesIO(contents)) as image:
-            width, height = image.size
-    except OSError, ValueError:
-        pass
     year, month = str(now.year), f"{now.month:02d}"
+    upload_dir = STATIC_DIR / "uploads" / year / month
+    width, height, derivatives = await run_in_threadpool(
+        _store_upload_image, upload_dir, filename, contents, year, month
+    )
     return UploadImageResponse(
         url=f"/static/uploads/{year}/{month}/{filename}",
         width=width,
         height=height,
-        derivatives=derivative_infos(filepath, year, month, width, height),
+        derivatives=derivatives,
     )
 
 
@@ -251,6 +223,66 @@ async def _referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]
     return [(post_id, title) for post_id, title in result.all()]
 
 
+async def _referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str, list[tuple[int, str]]]:
+    """One targeted query for a bounded batch of upload URLs (no per-URL N+1)."""
+    if not urls:
+        return {}
+    conditions = [or_(models.Post.content.contains(url), models.Post.cover_image.contains(url)) for url in urls]
+    result = await db.execute(
+        select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image).where(or_(*conditions))
+    )
+    referenced: dict[str, list[tuple[int, str]]] = {}
+    for post_id, title, content, cover_image in result.all():
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for url in urls:
+            if url in joined:
+                referenced.setdefault(url, []).append((post_id, title))
+    return referenced
+
+
+def _remove_upload_tree(filepath: Path) -> None:
+    """Delete an original + its derivatives and prune empty parent dirs."""
+    remove_derivatives(filepath)
+    filepath.unlink()
+    for dir_ in (filepath.parent, filepath.parent.parent):
+        with suppress(OSError):
+            dir_.rmdir()
+
+
+def _delete_upload_batch_files(parsed: list[tuple[str, str, str]]) -> tuple[int, list[str]]:
+    deleted = 0
+    deleted_urls: list[str] = []
+    for year, month, filename in parsed:
+        filepath = STATIC_DIR / "uploads" / year / month / filename
+        if not filepath.is_file():
+            continue  # already gone — keep the batch idempotent
+        _remove_upload_tree(filepath)
+        deleted += 1
+        deleted_urls.append(f"/static/uploads/{year}/{month}/{filename}")
+    return deleted, deleted_urls
+
+
+def _cleanup_unreferenced_files(uploads_root: Path, referenced: set[str]) -> list[str]:
+    deleted_urls: list[str] = []
+    if not uploads_root.is_dir():
+        return deleted_urls
+    for year_dir in sorted(uploads_root.iterdir(), key=lambda path: path.name):
+        if year_dir.is_symlink() or not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
+            continue
+        for month_dir in sorted(year_dir.iterdir(), key=lambda path: path.name):
+            if month_dir.is_symlink() or not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
+                continue
+            for filepath in sorted(month_dir.iterdir(), key=lambda path: path.name):
+                if filepath.is_symlink() or not filepath.is_file() or not _FILENAME_RE.match(filepath.name):
+                    continue
+                url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{filepath.name}"
+                if url in referenced:
+                    continue
+                _remove_upload_tree(filepath)
+                deleted_urls.append(url)
+    return deleted_urls
+
+
 def _upload_file_info(
     full_path: Path,
     refs: dict[str, list[tuple[int, str]]],
@@ -258,7 +290,7 @@ def _upload_file_info(
     *,
     size: int | None = None,
     uploaded_at: datetime | None = None,
-    metadata: models.MediaMetadata | None = None,
+    metadata: tuple[str, str] | None = None,
 ) -> UploadFileInfo:
     """Derive the media-library row for one stored upload.
 
@@ -310,9 +342,65 @@ def _upload_file_info(
         uploaded_at=uploaded_at,
         referenced=bool(post_refs),
         referencing_posts=post_refs,
-        alt_text=metadata.alt_text if metadata is not None else "",
-        caption=metadata.caption if metadata is not None else "",
+        alt_text=metadata[0] if metadata is not None else "",
+        caption=metadata[1] if metadata is not None else "",
     )
+
+
+def _scan_upload_files(
+    uploads_root: Path, needle: str | None
+) -> tuple[list[tuple[datetime, Path, int, list[DerivativeFile]]], int]:
+    """Walk static/uploads/YYYY/MM and return sorted entries + total bytes."""
+    files: list[tuple[datetime, Path, int, list[DerivativeFile]]] = []
+    total_storage_bytes = 0
+    for year_dir in uploads_root.iterdir():
+        if not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
+            continue
+        try:
+            month_dirs = list(year_dir.iterdir())
+        except OSError:
+            continue
+        for month_dir in month_dirs:
+            if not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
+                continue
+            by_stem = scan_derivatives(month_dir)
+            try:
+                entries = list(month_dir.iterdir())
+            except OSError:
+                continue
+            for path in entries:
+                if not path.is_file() or path.name.startswith(".") or is_derivative_filename(path.name):
+                    continue
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                derivatives = by_stem.get(path.stem, [])
+                total_storage_bytes += stat.st_size + sum(derivative.size for derivative in derivatives)
+                if needle is not None and needle not in path.name.lower():
+                    continue
+                uploaded_at = datetime.fromtimestamp(stat.st_mtime, UTC).replace(tzinfo=None)
+                files.append((uploaded_at, path, stat.st_size, derivatives))
+    files.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
+    return files, total_storage_bytes
+
+
+def _build_upload_items(
+    page_entries: list[tuple[datetime, Path, int, list[DerivativeFile]]],
+    refs: dict[str, list[tuple[int, str]]],
+    metadata_by_url: dict[str, tuple[str, str]],
+) -> list[UploadFileInfo]:
+    return [
+        _upload_file_info(
+            path,
+            refs,
+            derivatives,
+            size=size,
+            uploaded_at=uploaded_at,
+            metadata=metadata_by_url.get(f"/static/uploads/{path.parent.parent.name}/{path.parent.name}/{path.name}"),
+        )
+        for uploaded_at, path, size, derivatives in page_entries
+    ]
 
 
 @router.get("/files", response_model=UploadListResponse)
@@ -347,43 +435,7 @@ async def list_uploaded_files(
     # hidden files/temp writes/derivatives are never listed as originals. The
     # library-wide storage total covers every original + its derivatives,
     # independent of the filename filter and pagination.
-    files: list[tuple[datetime, Path, int, list[DerivativeFile]]] = []
-    total_storage_bytes = 0
-    for year_dir in uploads_root.iterdir():
-        if not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
-            continue
-        try:
-            month_dirs = list(year_dir.iterdir())
-        except OSError:
-            continue
-        for month_dir in month_dirs:
-            if not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
-                continue
-            by_stem = scan_derivatives(month_dir)
-            try:
-                entries = list(month_dir.iterdir())
-            except OSError:
-                continue
-            for path in entries:
-                if not path.is_file() or path.name.startswith(".") or is_derivative_filename(path.name):
-                    continue
-                try:
-                    stat = path.stat()
-                except OSError:
-                    continue
-                derivatives = by_stem.get(path.stem, [])
-                total_storage_bytes += stat.st_size + sum(derivative.size for derivative in derivatives)
-                if needle is not None and needle not in path.name.lower():
-                    continue
-                # Same naive-UTC interpretation as _upload_file_info (round
-                # 276): the mtime epoch is UTC, not the server's local clock.
-                uploaded_at = datetime.fromtimestamp(stat.st_mtime, UTC).replace(tzinfo=None)
-                files.append((uploaded_at, path, stat.st_size, derivatives))
-    # Deterministic tiebreak: two uploads created in the same second (a batch
-    # insert, or filesystem mtime granularity) share st_mtime; with only mtime
-    # as the sort key, offset pages could skip/duplicate a file at page
-    # boundaries, and equal-mtime files would flip order between requests.
-    files.sort(key=lambda entry: (entry[0], entry[1].name), reverse=True)
+    files, total_storage_bytes = await run_in_threadpool(_scan_upload_files, uploads_root, needle)
 
     total = len(files)
     start = (page - 1) * page_size
@@ -392,21 +444,11 @@ async def list_uploaded_files(
         f"/static/uploads/{path.parent.parent.name}/{path.parent.name}/{path.name}"
         for _uploaded_at, path, _size, _derivatives in page_entries
     ]
-    metadata_by_url: dict[str, models.MediaMetadata] = {}
+    metadata_by_url: dict[str, tuple[str, str]] = {}
     if page_urls:
         result = await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url.in_(page_urls)))
-        metadata_by_url = {row.url: row for row in result.scalars()}
-    items = [
-        _upload_file_info(
-            path,
-            refs,
-            derivatives,
-            size=size,
-            uploaded_at=uploaded_at,
-            metadata=metadata_by_url.get(f"/static/uploads/{path.parent.parent.name}/{path.parent.name}/{path.name}"),
-        )
-        for uploaded_at, path, size, derivatives in page_entries
-    ]
+        metadata_by_url = {row.url: (row.alt_text, row.caption) for row in result.scalars()}
+    items = await run_in_threadpool(_build_upload_items, page_entries, refs, metadata_by_url)
     return UploadListResponse(
         items=items,
         pagination=PaginationMeta(**pagination_dict(total, page, page_size)),
@@ -521,14 +563,9 @@ async def delete_uploaded_file(
         raise HTTPException(status_code=404, detail="File not found")
     # Delete the original, every responsive derivative stored beside it, and
     # the stored alt text/caption metadata for this URL.
-    remove_derivatives(filepath)
-    filepath.unlink()
+    await run_in_threadpool(_remove_upload_tree, filepath)
     await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url == url))
     await db.commit()
-    # Prune now-empty month/year directories so the listing stays tidy.
-    for dir_ in (filepath.parent, filepath.parent.parent):
-        with suppress(OSError):
-            dir_.rmdir()
     await audit_service.record_audit_event(
         db,
         current_user,
@@ -589,35 +626,17 @@ async def delete_uploaded_files_batch(
     if invalid:
         raise HTTPException(status_code=400, detail=f"Invalid upload path(s): {', '.join(invalid)}")
 
-    # Per-URL targeted probes (batch capped at 50) instead of the full
-    # _collect_upload_references scan for every batch action — a delete of N
-    # unreferenced files used to pay the whole-content pass each time.
-    referenced: dict[str, list[tuple[int, str]]] = {}
-    for year, month, filename in parsed:
-        url = f"/static/uploads/{year}/{month}/{filename}"
-        posts = await _referencing_posts(db, url)
-        if posts:
-            referenced[url] = posts
+    # One targeted reference query for the whole bounded batch (no per-URL N+1)
+    # instead of the full "all posts" scan for every batch action.
+    urls = [f"/static/uploads/{year}/{month}/{filename}" for year, month, filename in parsed]
+    referenced = await _referencing_posts_batch(db, urls)
     if referenced:
         block = "; ".join(f"{u} ({', '.join(t for _, t in posts)})" for u, posts in referenced.items())
         raise HTTPException(status_code=409, detail=f"Cannot delete images referenced by post(s): {block}")
 
-    deleted = 0
-    deleted_urls: list[str] = []
-    for year, month, filename in parsed:
-        filepath = STATIC_DIR / "uploads" / year / month / filename
-        if not filepath.is_file():
-            continue  # already gone — keep the batch idempotent
-        remove_derivatives(filepath)
-        filepath.unlink()
-        for dir_ in (filepath.parent, filepath.parent.parent):
-            with suppress(OSError):
-                dir_.rmdir()
-        deleted += 1
-        deleted_urls.append(f"/static/uploads/{year}/{month}/{filename}")
+    deleted, deleted_urls = await run_in_threadpool(_delete_upload_batch_files, parsed)
     # A successful batch clears metadata for every requested valid URL — both
     # deleted originals and any already-missing file whose row is stale.
-    urls = [f"/static/uploads/{year}/{month}/{filename}" for year, month, filename in parsed]
     await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(urls)))
     if deleted:
         await audit_service.record_audit_event(
@@ -668,26 +687,7 @@ async def cleanup_unreferenced_uploads(
     """
     referenced = await _referenced_upload_urls(db)
     uploads_root = STATIC_DIR / "uploads"
-    deleted_urls: list[str] = []
-    if uploads_root.is_dir():
-        for year_dir in sorted(uploads_root.iterdir(), key=lambda path: path.name):
-            if year_dir.is_symlink() or not year_dir.is_dir() or not _YEAR_RE.match(year_dir.name):
-                continue
-            for month_dir in sorted(year_dir.iterdir(), key=lambda path: path.name):
-                if month_dir.is_symlink() or not month_dir.is_dir() or not _MONTH_RE.match(month_dir.name):
-                    continue
-                for filepath in sorted(month_dir.iterdir(), key=lambda path: path.name):
-                    if filepath.is_symlink() or not filepath.is_file() or not _FILENAME_RE.match(filepath.name):
-                        continue
-                    url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{filepath.name}"
-                    if url in referenced:
-                        continue
-                    remove_derivatives(filepath)
-                    filepath.unlink()
-                    for dir_ in (filepath.parent, filepath.parent.parent):
-                        with suppress(OSError):
-                            dir_.rmdir()
-                    deleted_urls.append(url)
+    deleted_urls = await run_in_threadpool(_cleanup_unreferenced_files, uploads_root, referenced)
     summary = ", ".join(deleted_urls[:5])
     if len(deleted_urls) > 5:
         summary += f" (+{len(deleted_urls) - 5} more)"

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { ref } from "vue";
 
-import { useAllSearch, useCommentSearch } from "~~/api/public/search.ts";
+import { getSearchSuggestions, useAllSearch, useCommentSearch } from "~~/api/public/search.ts";
 
 let queryCalls: Array<{ path: unknown; options: Record<string, unknown> }>;
 
@@ -22,6 +22,18 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+});
+
+describe("getSearchSuggestions", () => {
+	it("issues a command query with q, limit, and language", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({ query: "tyop", suggestions: [] });
+		vi.stubGlobal("$fetch", fetchMock);
+		await getSearchSuggestions({ q: "tyop", limit: 4, language: "en" });
+		expect(fetchMock).toHaveBeenCalledWith("/api/search/suggest", {
+			baseURL: "https://api.example.test",
+			query: { q: "tyop", limit: 4, language: "en" },
+		});
+	});
 });
 
 describe("useCommentSearch ", () => {

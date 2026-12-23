@@ -19,12 +19,13 @@ import {
 } from "~~/api/admin/translations";
 import { apiErrorMessage } from "~~/api/errors";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.translations.seoTitle")) });
+useAdminTitle("admin.translations.seoTitle");
 
 type FilterKey = "all" | TranslationHealthIssue;
 type Language = "zh" | "en";

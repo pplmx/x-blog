@@ -1,12 +1,6 @@
 import { computed, ref } from "vue";
 import { readStoredValue } from "~~/utils/safeStorage";
 
-export interface UploadedAudio {
-	url: string;
-	mime_type?: string;
-	size_bytes?: number;
-}
-
 export function useUpload() {
 	// In-flight counter (not a boolean): two overlapping uploads (e.g. pasting
 	// a fresh image while a drop upload is still running) share these refs, so
@@ -71,15 +65,5 @@ export function useUpload() {
 		return url && width > 0 && height > 0 ? `${url}?w=${width}&h=${height}` : url;
 	}
 
-	async function uploadAudio(file: File): Promise<UploadedAudio | null> {
-		const data = await postUpload("/api/upload/audio", file);
-		if (!data || typeof data.url !== "string" || !data.url) return null;
-		return {
-			url: data.url,
-			mime_type: typeof data.mime_type === "string" ? data.mime_type : undefined,
-			size_bytes: typeof data.size_bytes === "number" ? data.size_bytes : undefined,
-		};
-	}
-
-	return { uploadImage, uploadAudio, isUploading, error };
+	return { uploadImage, isUploading, error };
 }

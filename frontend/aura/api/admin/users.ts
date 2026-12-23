@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { AuthorBrief } from "../contracts/shared";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
@@ -45,7 +45,7 @@ export function useAdminAuthors() {
 export function createAdminUser(data: CreateAdminUserInput): Promise<AdminUser> {
 	return command<AdminUser>("/api/admin/users", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }
@@ -88,7 +88,7 @@ export function updateAdminUser(
 ): Promise<AdminUser> {
 	return command<AdminUser>(`/api/admin/users/${id}`, {
 		method: "PATCH",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: data,
 	});
 }

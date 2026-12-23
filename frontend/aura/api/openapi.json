@@ -741,39 +741,6 @@
             "title": "Ai Assisted",
             "type": "boolean"
           },
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_transcript": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Transcript"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url"
-          },
           "author_id": {
             "anyOf": [
               {
@@ -1583,6 +1550,49 @@
           "auth"
         ],
         "title": "AdminSubscriptionKeys",
+        "type": "object"
+      },
+      "AdminTaxonomyItem": {
+        "description": "Admin taxonomy create/update response.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AdminTaxonomyItem",
+        "type": "object"
+      },
+      "AdminTaxonomyListItem": {
+        "description": "Admin taxonomy list row with post count.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "post_count": {
+            "title": "Post Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "post_count"
+        ],
+        "title": "AdminTaxonomyListItem",
         "type": "object"
       },
       "AdminTwoFactorDisable": {
@@ -3099,21 +3109,6 @@
         "title": "Body_restore_media_archive_api_admin_backup_media_restore_post",
         "type": "object"
       },
-      "Body_upload_audio_api_upload_audio_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "format": "binary",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_upload_audio_api_upload_audio_post",
-        "type": "object"
-      },
       "Body_upload_image_api_upload_post": {
         "properties": {
           "file": {
@@ -3501,6 +3496,34 @@
             "title": "Posts",
             "type": "object"
           },
+          "search": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Search",
+            "type": "object"
+          },
+          "series": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Series",
+            "type": "object"
+          },
           "tags": {
             "additionalProperties": {
               "anyOf": [
@@ -3514,13 +3537,30 @@
             },
             "title": "Tags",
             "type": "object"
+          },
+          "upload_refs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Upload Refs",
+            "type": "object"
           }
         },
         "required": [
           "categories",
           "tags",
           "posts",
-          "feeds"
+          "feeds",
+          "series",
+          "search",
+          "upload_refs"
         ],
         "title": "CacheStatsResponse",
         "type": "object"
@@ -6145,13 +6185,13 @@
             "type": "string"
           },
           "version": {
-            "default": "0.5.1",
             "title": "Version",
             "type": "string"
           }
         },
         "required": [
-          "status"
+          "status",
+          "version"
         ],
         "title": "HealthResponse",
         "type": "object"
@@ -6898,7 +6938,7 @@
             "type": "integer"
           },
           "total_pages": {
-            "default": 1,
+            "default": 0,
             "title": "Total Pages",
             "type": "integer"
           },
@@ -7714,7 +7754,7 @@
             "type": "integer"
           },
           "total_pages": {
-            "default": 1,
+            "default": 0,
             "title": "Total Pages",
             "type": "integer"
           }
@@ -7876,178 +7916,12 @@
         "title": "PasswordChangeRequest",
         "type": "object"
       },
-      "PodcastEpisode": {
-        "description": "One public audio episode in the podcast landing index.",
-        "properties": {
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_url": {
-            "title": "Audio Url",
-            "type": "string"
-          },
-          "category": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Category"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cover_image": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Image"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "excerpt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Excerpt"
-          },
-          "has_transcript": {
-            "default": false,
-            "title": "Has Transcript",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "language": {
-            "enum": [
-              "zh",
-              "en"
-            ],
-            "title": "Language",
-            "type": "string"
-          },
-          "publish_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publish At"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "slug",
-          "audio_url"
-        ],
-        "title": "PodcastEpisode",
-        "type": "object"
-      },
-      "PodcastListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PodcastEpisode"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "pagination": {
-            "$ref": "#/components/schemas/PaginationMeta"
-          }
-        },
-        "required": [
-          "items",
-          "pagination"
-        ],
-        "title": "PodcastListResponse",
-        "type": "object"
-      },
       "Post": {
         "properties": {
           "ai_assisted": {
             "default": false,
             "title": "Ai Assisted",
             "type": "boolean"
-          },
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "maximum": 86400.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_transcript": {
-            "anyOf": [
-              {
-                "maxLength": 100000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Transcript"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url"
           },
           "author": {
             "anyOf": [
@@ -8234,43 +8108,6 @@
       },
       "PostCreate": {
         "properties": {
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "maximum": 86400.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_transcript": {
-            "anyOf": [
-              {
-                "maxLength": 100000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Transcript"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url"
-          },
           "author_id": {
             "anyOf": [
               {
@@ -8421,43 +8258,6 @@
             "default": false,
             "title": "Ai Assisted",
             "type": "boolean"
-          },
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "maximum": 86400.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_transcript": {
-            "anyOf": [
-              {
-                "maxLength": 100000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Transcript"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url"
           },
           "author": {
             "anyOf": [
@@ -9742,43 +9542,6 @@
       },
       "PostUpdate": {
         "properties": {
-          "audio_duration_seconds": {
-            "anyOf": [
-              {
-                "maximum": 86400.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Duration Seconds"
-          },
-          "audio_transcript": {
-            "anyOf": [
-              {
-                "maxLength": 100000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Transcript"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url"
-          },
           "author_id": {
             "anyOf": [
               {
@@ -11343,7 +11106,7 @@
             "type": "integer"
           },
           "total_pages": {
-            "default": 1,
+            "default": 0,
             "title": "Total Pages",
             "type": "integer"
           }
@@ -12578,7 +12341,7 @@
             "type": "integer"
           },
           "total_pages": {
-            "default": 1,
+            "default": 0,
             "title": "Total Pages",
             "type": "integer"
           }
@@ -14913,30 +14676,6 @@
         "title": "TwoFactorSetupResponse",
         "type": "object"
       },
-      "UploadAudioResponse": {
-        "description": "Result of uploading one podcast audio episode.",
-        "properties": {
-          "mime_type": {
-            "title": "Mime Type",
-            "type": "string"
-          },
-          "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "mime_type",
-          "size_bytes"
-        ],
-        "title": "UploadAudioResponse",
-        "type": "object"
-      },
       "UploadBatchDeleteRequest": {
         "description": "URLs to batch-delete (media library bulk delete).",
         "properties": {
@@ -16714,8 +16453,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/AdminTaxonomyListItem"
                   },
                   "title": "Response Admin List Categories Api Admin Categories Get",
                   "type": "array"
@@ -16752,9 +16490,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Create Category Api Admin Categories Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminTaxonomyItem"
                 }
               }
             },
@@ -16853,9 +16589,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Update Category Api Admin Categories  Category Id  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminTaxonomyItem"
                 }
               }
             },
@@ -22427,8 +22161,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/AdminTaxonomyListItem"
                   },
                   "title": "Response Admin List Tags Api Admin Tags Get",
                   "type": "array"
@@ -22465,9 +22198,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Create Tag Api Admin Tags Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminTaxonomyItem"
                 }
               }
             },
@@ -22566,9 +22297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Admin Update Tag Api Admin Tags  Tag Id  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminTaxonomyItem"
                 }
               }
             },
@@ -24185,7 +23914,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Comment"
+                  "$ref": "#/components/schemas/CommentPublic"
                 }
               }
             },
@@ -25274,86 +25003,6 @@
         "summary": "Get Page Markdown",
         "tags": [
           "agent"
-        ]
-      }
-    },
-    "/api/podcast": {
-      "get": {
-        "description": "Paginated published posts with audio for the public /podcast page.",
-        "operationId": "list_podcast_episodes_api_podcast_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "maximum": 1000000,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 12,
-              "maximum": 50,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "filter episodes by content language",
-            "in": "query",
-            "name": "language",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "zh",
-                    "en"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "filter episodes by content language",
-              "title": "Language"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PodcastListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Podcast Episodes",
-        "tags": [
-          "podcast"
         ]
       }
     },
@@ -33538,53 +33187,6 @@
         ]
       }
     },
-    "/api/upload/audio": {
-      "post": {
-        "description": "Upload one podcast audio file under static/audio.\n\nResolve the canonical extension from both the filename and declared MIME\ntype, cap the bytes read before buffering, and verify container magic\nbytes — the same client-input trust boundary as image uploads.",
-        "operationId": "upload_audio_api_upload_audio_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_audio_api_upload_audio_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UploadAudioResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Upload Audio",
-        "tags": [
-          "upload"
-        ]
-      }
-    },
     "/api/upload/files": {
       "get": {
         "description": "Admin media library: list stored uploads, newest first.\n\nFiles live flat under static/uploads/YYYY/MM/ (see upload_image), so the\nlisting is a bounded filesystem walk; reference status comes from one scan\nof the posts table rather than per-file queries. `q` narrows by filename\nsubstring (case-insensitive) so an author can locate a specific upload\nwithout scrolling a long library.",
@@ -35065,114 +34667,6 @@
           }
         },
         "summary": "Get Reading List Rss Feed",
-        "tags": [
-          "rss"
-        ]
-      }
-    },
-    "/rss/podcast.json": {
-      "get": {
-        "description": "JSON Feed 1.1 variant of the podcast episode feed.",
-        "operationId": "get_podcast_json_feed_rss_podcast_json_get",
-        "parameters": [
-          {
-            "description": "Filter episodes by content language",
-            "in": "query",
-            "name": "lang",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "zh",
-                    "en"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter episodes by content language",
-              "title": "Lang"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Podcast Json Feed",
-        "tags": [
-          "rss"
-        ]
-      }
-    },
-    "/rss/podcast.xml": {
-      "get": {
-        "description": "Podcast RSS 2.0 feed for published posts with uploaded audio.",
-        "operationId": "get_podcast_rss_feed_rss_podcast_xml_get",
-        "parameters": [
-          {
-            "description": "Filter episodes by content language",
-            "in": "query",
-            "name": "lang",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "zh",
-                    "en"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter episodes by content language",
-              "title": "Lang"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Podcast Rss Feed",
         "tags": [
           "rss"
         ]

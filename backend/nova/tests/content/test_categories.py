@@ -27,8 +27,8 @@ async def test_create_category_duplicate(client, auth_headers):
         },
         headers=auth_headers,
     )
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "BAD_REQUEST"
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "CONFLICT"
 
 
 async def test_list_categories(client, auth_headers):
@@ -163,7 +163,7 @@ async def test_update_category_duplicate_name_returns_400(client, auth_headers, 
         json={"name": "pub_cat_a"},
         headers=auth_headers,
     )
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert "already exists" in response.json()["error"]["message"]
 
 

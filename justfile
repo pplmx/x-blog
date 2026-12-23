@@ -5,13 +5,13 @@ install: hooks
     cd backend/nova && uv sync
     cd frontend/aura && pnpm install
 
-# Install git hooks
+# Install git hooks (tool versions mirror .pre-commit-config.yaml and CI)
 hooks:
     @echo "Installing git hooks..."
     uv tool install prek
-    uv tool install rumdl
-    uv tool install ruff
-    uv tool install ty
+    uv tool install rumdl==0.4.3
+    uv tool install ruff==0.17.8
+    uv tool install ty==1.5.0
     prek install
     @echo "✓ Git hooks installed"
 
@@ -84,7 +84,7 @@ fix:
     cd backend/nova && ruff check . --fix
     cd backend/nova && ruff format .
     cd frontend/aura && pnpm check --fix
-    rumdl fmt
+    rumdl check --fix .
 
 # Run Python type checking (ty, global uv tool; config in backend/nova/ty.toml).
 # `uv run` activates backend/.venv for ty, so no --python path is needed.
@@ -238,40 +238,86 @@ e2e-fresh:
     trap 'rm -f "$db"' EXIT
     DATABASE_URL="sqlite:///$db" just e2e
 
-# Run e2e tests against live Nuxt dev server (auto-starts backend + Nuxt).
-# Playwright's webServer (playwright.config.ts) starts the Nuxt dev server
-# itself on :34567 with the right env — do NOT start a second one here (it
-# only causes nuxt.lock conflicts and a poisoned module cache).
+# Run e2e tests against the production Nuxt build (Playwright's webServer builds
+# and starts `pnpm preview` on :34567). This recipe starts only the backend and
+# SMTP sink; do NOT start a competing Nuxt server here.
 e2e:
-    @echo "Seeding database (dev admin: admin/admin123)..."
-    cd backend/nova && APP_ENV=development ADMIN_PASSWORD=admin123 uv run python scripts/init_db.py
-    @echo "Starting backend..."
+    #!/bin/sh
+    set -eu
+    echo "Seeding database (dev admin: admin/admin123)..."
+    (cd backend/nova && APP_ENV=development ADMIN_PASSWORD=admin123 uv run python scripts/init_db.py)
+    echo "Starting backend..."
     # RATE_LIMIT_AUTH/REGISTER relaxed: the suite logs in and registers a fresh
     # reader in most spec files (~15+ logins/min, ~100+ registrations/suite),
     # exhausting the production 10/min login and 5/min register budgets (the
-    # register 429 after 5/min was a full-suite cascade)
+    # register 429 after 5/min was a full-suite cascade).
     #
     # Throwaway VAPID keypair so the Web Push reader/admin e2e journeys run
     # locally too (CI parity, .github/workflows/test.yml) — without it the
     # /api/push/vapid-public-key endpoint 503s and every push-gated test fails.
     #
-    # A local SMTP sink lets the reader password-reset journey really
-    # send mail: the backend gets SMTP_HOST=127.0.0.1:2525 and the sink dumps
-    # every message to a JSONL file the password-reset spec reads to extract
-    # the single-use token (scripts/smtp_sink.py, dev-only).
-    @rm -f /tmp/x-blog-smtp-sink.jsonl
-    ( cd backend/nova && exec .venv/bin/python scripts/smtp_sink.py --port 2525 --dump /tmp/x-blog-smtp-sink.jsonl ) & echo $! > /tmp/x-blog-smtp-sink.pid
-    cd backend/nova && VAPID_KEYS=$(.venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; k=ec.generate_private_key(ec.SECP256R1()); p=k.public_key().public_numbers(); print(base64.urlsafe_b64encode(b"\x04"+p.x.to_bytes(32,"big")+p.y.to_bytes(32,"big")).rstrip(b"=").decode()+" "+base64.urlsafe_b64encode(k.private_numbers().private_value.to_bytes(32,"big")).rstrip(b"=").decode())') && VAPID_PUBLIC_KEY=${VAPID_KEYS% *} && VAPID_PRIVATE_KEY=${VAPID_KEYS##* } && APP_ENV=development RATE_LIMIT_AUTH_PER_MINUTE=1000 RATE_LIMIT_REGISTER_PER_MINUTE=1000 RATE_LIMIT_READ_PER_MINUTE=1000 RATE_LIMIT_WRITE_PER_MINUTE=1000 MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE=1000 TRUSTED_PROXIES=* SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_FROM="blog@example.com" SMTP_STARTTLS=false SITE_URL="http://localhost:34567" VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" VAPID_SUBJECT="mailto:e2e@example.com" uv run uvicorn app.main:app --host 0.0.0.0 --port 18888 &
-    @sleep 3 && curl -sf http://localhost:18888/health > /dev/null || (echo "Backend failed to start" && exit 1)
-    @echo "Running e2e tests (Playwright starts Nuxt on :34567)..."
-    cd frontend/aura && pnpm test:e2e
-    @echo "Stopping services..."
-    @-kill "$(cat /tmp/x-blog-smtp-sink.pid 2>/dev/null)" 2>/dev/null; rm -f /tmp/x-blog-smtp-sink.pid
-    @-pkill -f "uvicorn app.main:app"
-    @-pkill -f "scripts/smtp_sink.py"
-    @echo "done"
+    # A local SMTP sink lets the reader password-reset journey really send mail:
+    # the backend gets SMTP_HOST=127.0.0.1:2525 and the sink dumps every message
+    # to a JSONL file the password-reset spec reads to extract the single-use
+    # token (scripts/smtp_sink.py, dev-only).
+    SMTP_PID=""
+    BACKEND_PID=""
+    cleanup() {
+        if [ -n "$SMTP_PID" ]; then
+            kill "$SMTP_PID" 2>/dev/null || true
+        fi
+        if [ -n "$BACKEND_PID" ]; then
+            kill "$BACKEND_PID" 2>/dev/null || true
+        fi
+        pkill -f "uvicorn app.main:app" 2>/dev/null || true
+        pkill -f "scripts/smtp_sink.py" 2>/dev/null || true
+    }
+    trap cleanup EXIT INT TERM
+    rm -f /tmp/x-blog-smtp-sink.jsonl
+    (cd backend/nova && exec .venv/bin/python scripts/smtp_sink.py --port 2525 --dump /tmp/x-blog-smtp-sink.jsonl) &
+    SMTP_PID=$!
+    VAPID_KEYS=$(cd backend/nova && .venv/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; k=ec.generate_private_key(ec.SECP256R1()); p=k.public_key().public_numbers(); print(base64.urlsafe_b64encode(b"\x04"+p.x.to_bytes(32,"big")+p.y.to_bytes(32,"big")).rstrip(b"=").decode()+" "+base64.urlsafe_b64encode(k.private_numbers().private_value.to_bytes(32,"big")).rstrip(b"=").decode())')
+    VAPID_PUBLIC_KEY=${VAPID_KEYS% *}
+    VAPID_PRIVATE_KEY=${VAPID_KEYS##* }
+    (
+        cd backend/nova
+        exec env \
+            APP_ENV=development \
+            AUTO_APPROVE_READER_COMMENTS=false \
+            RATE_LIMIT_AUTH_PER_MINUTE=1000 \
+            RATE_LIMIT_REGISTER_PER_MINUTE=1000 \
+            RATE_LIMIT_READ_PER_MINUTE=1000 \
+            RATE_LIMIT_WRITE_PER_MINUTE=1000 \
+            MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE=1000 \
+            TRUSTED_PROXIES='*' \
+            SMTP_HOST=127.0.0.1 \
+            SMTP_PORT=2525 \
+            SMTP_FROM="blog@example.com" \
+            SMTP_STARTTLS=false \
+            SITE_URL="http://localhost:34567" \
+            VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
+            VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
+            VAPID_SUBJECT="mailto:e2e@example.com" \
+            uv run uvicorn app.main:app --host 0.0.0.0 --port 18888
+    ) &
+    BACKEND_PID=$!
+    i=0
+    while [ "$i" -lt 30 ]; do
+        if curl -sf http://localhost:18888/health > /dev/null 2>&1; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    if ! curl -sf http://localhost:18888/health > /dev/null 2>&1; then
+        echo "Backend failed to start" >&2
+        exit 1
+    fi
+    echo "Running e2e tests (Playwright builds and starts Nuxt preview on :34567)..."
+    (cd frontend/aura && NUXT_SITE_URL="http://localhost:34567" NUXT_PUBLIC_SITE_URL="http://localhost:34567" pnpm test:e2e)
+    echo "done"
 
-# Run e2e tests against live Nuxt dev server (alias for `e2e`)
+# Run e2e tests against the production Nuxt build (alias for `e2e`)
 e2e-nuxt: e2e
 
 # Clean generated files
@@ -306,9 +352,9 @@ migrate-check:
 migration-history:
     cd backend/nova && uv run alembic history
 
-# Lint and format markdown
+# Auto-fix markdown per .rumdl.toml (fails on unfixable violations)
 rumdl:
-    rumdl fmt
+    rumdl check --fix .
 
 # Check (no fix) all markdown per .rumdl.toml — mirrors CI
 rumdl-check:

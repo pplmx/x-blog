@@ -74,7 +74,7 @@ class TestCreateUser:
             json={"username": "duplicateuser", "password": "differentpass"},
             headers=auth_headers,
         )
-        assert response2.status_code == 400
+        assert response2.status_code == 409
         # Check error response format (uses custom error format)
         error_data = response2.json()
         assert "error" in error_data

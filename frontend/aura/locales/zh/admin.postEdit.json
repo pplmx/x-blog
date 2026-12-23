@@ -160,17 +160,6 @@
 		"schedulePublish": "定时发布 (可选)",
 		"scheduledNoNotifyHint": "定时发布的文章会按时上线，但读者在发布时间不会收到通知——上线后请手动点击“通知订阅者”。",
 		"coverImage": "封面图 URL",
-		"audio": {
-			"title": "文章音频 / Podcast",
-			"hint": "上传 MP3 / M4A / OGG / WAV（最大 50MB）并可选填写文字稿，发布后会出现在 Podcast RSS 和文章页音频播放器中。",
-			"upload": "上传音频",
-			"remove": "移除音频",
-			"placeholder": "/static/audio/... 或 https://...",
-			"playerLabel": "文章音频预览",
-			"duration": "时长（秒）",
-			"transcript": "文字稿（Markdown，可选）",
-			"transcriptPlaceholder": "填写音频文字稿，便于读者阅读和无障碍访问..."
-		},
 		"saving": "保存中...",
 		"save": "保存文章",
 		"toolbar": {

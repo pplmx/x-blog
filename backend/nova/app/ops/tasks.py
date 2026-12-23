@@ -11,7 +11,7 @@ import os
 
 import procrastinate
 
-from app.core.config import settings
+from app.core.config import digest_timezone_name, libpq_url, settings
 from app.middleware.logging import get_logger
 from app.ops.periodic import (
     notify_due_scheduled_posts,
@@ -25,15 +25,7 @@ logger = get_logger(__name__)
 
 def conninfo() -> str:
     """Normalize the app's SQLAlchemy URL to a libpq conninfo string."""
-    url = settings.database_url
-    for prefix in (
-        "postgresql+asyncpg://",
-        "postgresql+psycopg2://",
-        "postgresql+psycopg://",
-    ):
-        if url.startswith(prefix):
-            return "postgresql://" + url.split("://", 1)[1]
-    return url
+    return libpq_url(settings.database_url)
 
 
 app = procrastinate.App(
@@ -56,7 +48,7 @@ async def scheduled_posts_fanout(timestamp: int) -> int:
 @app.periodic(
     cron=os.getenv("WEEKLY_DIGEST_CRON", "0 8 * * 1"),
     periodic_id="weekly-digest",
-    tzinfo=os.getenv("WEEKLY_DIGEST_TIMEZONE", "Asia/Shanghai"),
+    tzinfo=digest_timezone_name(),
 )
 @app.task(name="xblog.weekly_digest")
 async def weekly_digest(timestamp: int) -> dict[str, object]:
@@ -68,7 +60,7 @@ async def weekly_digest(timestamp: int) -> dict[str, object]:
 @app.periodic(
     cron=os.getenv("MONTHLY_READING_RECAP_CRON", "0 9 1 * *"),
     periodic_id="monthly-reading-recap",
-    tzinfo=os.getenv("WEEKLY_DIGEST_TIMEZONE", "Asia/Shanghai"),
+    tzinfo=digest_timezone_name(),
 )
 @app.task(name="xblog.monthly_reading_recap")
 async def monthly_reading_recap(timestamp: int) -> dict[str, object]:

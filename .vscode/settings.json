@@ -1,6 +1,6 @@
 {
     // ==================== Python Basics ====================
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+    "python.defaultInterpreterPath": "${workspaceFolder}/backend/nova/.venv/bin/python",
     "python.terminal.activateEnvironment": true,
 
     // ==================== Ruff Configuration ====================
@@ -36,6 +36,7 @@
     // ==================== Testing ====================
     "python.testing.pytestEnabled": true,
     "python.testing.unittestEnabled": false,
+    "python.testing.cwd": "${workspaceFolder}/backend/nova",
     "python.testing.pytestArgs": [
         "tests",
         "-v"
@@ -67,13 +68,13 @@
 
     // ==================== Terminal Environment ====================
     "terminal.integrated.env.linux": {
-        "PYTHONPATH": "${workspaceFolder}/src"
+        "PYTHONPATH": "${workspaceFolder}/backend/nova"
     },
     "terminal.integrated.env.osx": {
-        "PYTHONPATH": "${workspaceFolder}/src"
+        "PYTHONPATH": "${workspaceFolder}/backend/nova"
     },
     "terminal.integrated.env.windows": {
-        "PYTHONPATH": "${workspaceFolder}/src"
+        "PYTHONPATH": "${workspaceFolder}/backend/nova"
     },
 
     // ==================== Auto Docstring ====================

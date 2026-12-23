@@ -1,6 +1,9 @@
 /** Site-wide SEO meta, canonical URLs, and JSON-LD helpers (see `useSeo` / `usePostSeo`). */
 
+import { computed } from "vue";
+import { SITE_META } from "~~/config/siteMeta";
 import { effectivePublishTs, toIsoUtc } from "./apiDate";
+import { useLang } from "./useLang";
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -32,8 +35,6 @@ export interface SeoPostData {
 	 *  the draft's created_at. */
 	publish_at?: string | null;
 	cover_image?: string | null;
-	audio_url?: string | null;
-	audio_duration_seconds?: number | null;
 	category?: { id: number; name: string } | null;
 	tags: { id: number; name: string }[];
 }
@@ -76,11 +77,6 @@ interface BreadcrumbCrumb {
 	path: string;
 }
 
-export interface AudioSeoMetadata {
-	url: string;
-	durationSeconds?: number | null;
-}
-
 /** Options for useSeo(). */
 export interface SeoOptions {
 	/** Page title (used for <title> and og:title). */
@@ -91,10 +87,11 @@ export interface SeoOptions {
 	 *  (e.g. "/tags?tag_id=5") — the canonical then points at the FILTERED
 	 *  content-bearing page, never a contentless index stub. */
 	path?: string;
+	/** Emit a canonical link + og:url. Set false for private preview pages so
+	 *  they never claim the site root as their canonical URL. */
+	canonical?: boolean;
 	/** Social share image URL (absolute or relative). */
 	image?: string;
-	/** Optional podcast/audio attachment metadata for OpenGraph and JSON-LD. */
-	audio?: AudioSeoMetadata;
 	/** Article metadata — when provided, og:type becomes "article" and JSON-LD is emitted. */
 	article?: ArticleMetadata;
 	/** Tags for keywords meta and JSON-LD. */
@@ -129,15 +126,16 @@ export interface SeoOptions {
 // ─── Site config ─────────────────────────────────────────────────────
 
 /** Site-wide SEO configuration shared across all pages and helpers. */
-export const siteConfig = {
-	name: "X-Blog",
-	title: "X-Blog — 一个现代化的技术博客系统",
-	description:
-		"X-Blog 是一个基于 FastAPI + Nuxt 的现代化技术博客系统，支持 Markdown、Mermaid 图表、KaTeX 数学公式、代码高亮、文章分类、标签管理、阅读计数、点赞评论等功能。",
-	image: "/api/og?title=X-Blog",
-	locale: "zh_CN",
-	twitterHandle: "@x_blog",
-};
+export const siteConfig = SITE_META;
+
+/** Normalize a UI/content language (`zh` / `en` / `zh_CN` / `en_US`) to the
+ *  Open Graph locale shape so every caller emits the same value. */
+function normalizeOgLocale(language: string | undefined): string {
+	if (!language) return SITE_META.locale;
+	if (language === "en" || language === "en_US") return "en_US";
+	if (language === "zh" || language === "zh_CN") return "zh_CN";
+	return language;
+}
 
 // ─── Pure builders (no Nuxt dependencies, fully testable) ───────────
 
@@ -214,7 +212,6 @@ export function buildArticleJsonLd(
 	post: SeoPostData,
 	options: { url: string; siteName: string; locale?: string },
 ): Record<string, unknown> {
-	const audio = post.audio_url ? buildAudioObject(post) : undefined;
 	return {
 		"@context": "https://schema.org",
 		"@type": "BlogPosting",
@@ -245,40 +242,7 @@ export function buildArticleJsonLd(
 		},
 		articleSection: post.category?.name || "Blog",
 		keywords: post.tags.map((t) => t.name).join(", "),
-		...(audio ? { audio } : {}),
 	};
-}
-
-function audioMimeType(url: string): string | undefined {
-	const extension = url.split(/[?#]/)[0]?.split(".").pop()?.toLowerCase();
-	return { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav" }[
-		extension ?? ""
-	];
-}
-
-function buildAudioObject(post: SeoPostData): Record<string, unknown> {
-	const mime = audioMimeType(post.audio_url ?? "");
-	const duration = toIso8601Duration(post.audio_duration_seconds);
-	return {
-		"@type": "AudioObject",
-		name: post.title,
-		contentUrl: buildAbsoluteImageUrl(post.audio_url ?? ""),
-		...(mime ? { encodingFormat: mime } : {}),
-		...(duration ? { duration } : {}),
-	};
-}
-
-function toIso8601Duration(seconds: number | null | undefined): string | undefined {
-	if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return undefined;
-	const total = Math.floor(seconds);
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const secs = total % 60;
-	let out = "PT";
-	if (hours) out += `${hours}H`;
-	if (minutes) out += `${minutes}M`;
-	if (secs || (!hours && !minutes)) out += `${secs}S`;
-	return out;
 }
 
 /**
@@ -315,18 +279,31 @@ export function useSiteUrl(): string {
 
 /** Apply SEO meta/OG/Twitter/canonical/JSON-LD via `useHead`; accepts a getter for reactive updates. */
 export function useSeo(options: SeoOptions | (() => SeoOptions)): void {
-	// Resolve the Nuxt-context value (useRuntimeConfig) eagerly during setup:
-	// useHead evaluates its argument lazily outside the component setup scope,
-	// so useRuntimeConfig cannot be called from inside the computed getter.
+	// Resolve the Nuxt-context values eagerly during setup: useHead evaluates
+	// its argument lazily outside the component setup scope, so
+	// useRuntimeConfig/useLang cannot be called from inside the computed
+	// getter. Keep the locale ref so an in-app language switch still updates
+	// the defaulted og:locale reactively.
 	const siteUrl = useSiteUrl();
+	const langState = typeof useLang === "function" ? useLang() : undefined;
+	const localeRef = langState && "locale" in langState ? langState.locale : undefined;
 	if (typeof options === "function") {
-		useHead(computed(() => buildHead(options(), siteUrl)));
+		useHead(computed(() => buildHead(options(), siteUrl, localeRef?.value)));
 		return;
 	}
-	useHead(buildHead(options, siteUrl));
+	useHead(buildHead(options, siteUrl, localeRef?.value));
 }
 
-function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown> {
+export function useAdminTitle(titleKey: string): void {
+	const { t } = useLang();
+	useHead({ title: computed(() => t(titleKey)) });
+}
+
+function buildHead(
+	options: SeoOptions,
+	siteUrl: string,
+	uiLocale?: string,
+): Record<string, unknown> {
 	const path = options.path || "/";
 	// Paginated views canonicalize the CURRENT page — page 1 keeps the
 	// query-free path, later pages carry ?page=N so a page-2 share link is not
@@ -337,14 +314,16 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	const imageUrl = buildAbsoluteImageUrl(options.image || siteConfig.image, siteUrl);
 	const description = options.description || siteConfig.description;
 	const isArticle = !!options.article;
-	// og:locale follows the UI language when the caller passes it:
-	// an English reader sharing any page advertises en_US, not the zh_CN
-	// default. The localized default keywords follow the same locale.
-	const ogLocale = options.locale ?? siteConfig.locale;
+	const includeCanonical = options.canonical !== false;
+	// og:locale follows the caller's content/UI language, falling back to the
+	// active UI locale so public pages that omit it still advertise the right
+	// language, then the site default.
+	const ogLocale = normalizeOgLocale(options.locale ?? uiLocale);
+	const isEnglish = ogLocale.startsWith("en");
 	const keywordList =
 		options.tags && options.tags.length > 0
 			? options.tags.join(", ")
-			: options.locale === "en"
+			: isEnglish
 				? "X-Blog, tech blog, FastAPI, Nuxt"
 				: "X-Blog, 技术博客, FastAPI, Nuxt";
 
@@ -358,7 +337,7 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 		{ property: "og:site_name", content: siteConfig.name },
 		{ property: "og:image", content: imageUrl },
 		{ property: "og:image:alt", content: options.title },
-		{ property: "og:url", content: canonicalUrl },
+		...(includeCanonical ? [{ property: "og:url", content: canonicalUrl }] : []),
 		{ property: "og:locale", content: ogLocale },
 		...Array.from(new Set(options.ogLocaleAlternates ?? [])).map((locale) => ({
 			property: "og:locale:alternate",
@@ -381,14 +360,6 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	// article:published_time / article:modified_time / article:tag properties,
 	// which social platforms and rich previews consume for better rendering.
 	if (options.article) {
-		if (options.audio?.url) {
-			meta.push({
-				property: "og:audio",
-				content: buildAbsoluteImageUrl(options.audio.url, siteUrl),
-			});
-			const audioType = audioMimeType(options.audio.url);
-			if (audioType) meta.push({ property: "og:audio:type", content: audioType });
-		}
 		if (options.article.datePublished) {
 			meta.push({
 				property: "article:published_time",
@@ -409,17 +380,18 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 	// Pagination rel-links: on an indexable multi-page feed Google
 	// treats rel=prev/next as boundary signals that keep deeper pages in the
 	// crawl. Page 1 has no prev; the last page has no next.
-	const links: Array<{ rel: string; href: string; hreflang?: string }> = [
-		buildCanonicalLink(canonicalUrl),
-	];
+	const links: Array<{ rel: string; href: string; hreflang?: string }> = includeCanonical
+		? [buildCanonicalLink(canonicalUrl)]
+		: [];
 	for (const alternate of options.alternates ?? []) {
+		if (!includeCanonical) break;
 		links.push({
 			rel: "alternate",
 			hreflang: alternate.hreflang,
 			href: buildCanonicalUrl(alternate.path, siteUrl),
 		});
 	}
-	if (options.pagination?.totalPages && options.pagination.totalPages > 1) {
+	if (includeCanonical && options.pagination?.totalPages && options.pagination.totalPages > 1) {
 		if (page > 1) {
 			links.push({
 				rel: "prev",
@@ -454,8 +426,6 @@ function buildHead(options: SeoOptions, siteUrl: string): Record<string, unknown
 							created_at: options.article.datePublished,
 							updated_at: options.article.dateModified,
 							cover_image: options.image || null,
-							audio_url: options.audio?.url ?? null,
-							audio_duration_seconds: options.audio?.durationSeconds ?? null,
 							category: options.article.section ? { id: 0, name: options.article.section } : null,
 							tags: options.article.tags
 								? options.article.tags.map((name) => ({ id: 0, name }))
@@ -626,9 +596,6 @@ export function usePostSeo(
 		locale: languageSeo.ogLocale,
 		ogLocaleAlternates,
 		alternates,
-		audio: post.audio_url
-			? { url: post.audio_url, durationSeconds: post.audio_duration_seconds ?? null }
-			: undefined,
 		article: {
 			datePublished: effectivePublishAt(post),
 			dateModified: post.updated_at,

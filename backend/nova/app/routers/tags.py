@@ -10,6 +10,7 @@ from app.auth import User, get_current_admin
 from app.core.conditional import conditional_json
 from app.core.config import ContentLanguage
 from app.core.database import get_db
+from app.core.exceptions import value_error_status
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import tags as tags_service
@@ -54,11 +55,11 @@ async def create_tag(
 ):
     existing = await tags_service.get_tag_by_name(db, tag.name)
     if existing:
-        raise HTTPException(status_code=400, detail="Tag already exists")
+        raise HTTPException(status_code=409, detail="Tag already exists")
     try:
         return await tags_service.create_tag(db, tag)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.put("/{tag_id}", response_model=schemas.Tag)
@@ -73,7 +74,7 @@ async def update_tag(
     try:
         db_tag = await tags_service.update_tag(db, tag_id, tag)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     if not db_tag:
         raise HTTPException(status_code=404, detail="Tag not found")
     return db_tag

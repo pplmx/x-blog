@@ -15,12 +15,13 @@ import {
 import { useAdminSeries } from "~~/api/admin/series";
 import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.templates.seoTitle")) });
+useAdminTitle("admin.templates.seoTitle");
 
 const { data: templates, pending, error, refresh } = await useAdminPostTemplates();
 const { data: categoriesData } = await useAdminCategories();

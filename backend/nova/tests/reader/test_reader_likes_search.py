@@ -7,6 +7,8 @@ to the caller's own likes; LIKE metacharacters are escaped so % and _ match
 literally.
 """
 
+from tests.support import auth_header as _auth
+
 LIKES = "/api/reader/me/likes"
 
 
@@ -19,10 +21,6 @@ async def _register(client, email="likesrch@example.com"):
 
 async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

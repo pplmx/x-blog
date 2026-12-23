@@ -26,13 +26,13 @@ def _reset_limiter_state():
     rate_limit._REPORTED = False
 
 
-def _request(peer: str = "1.2.3.4") -> Request:
+def _request(peer: str = "1.2.3.4", path: str = "/", method: str = "GET") -> Request:
     return Request(
         {
             "type": "http",
-            "method": "GET",
-            "path": "/",
-            "raw_path": b"/",
+            "method": method,
+            "path": path,
+            "raw_path": path.encode(),
             "query_string": b"",
             "scheme": "http",
             "server": ("test", 80),
@@ -93,8 +93,9 @@ async def test_dependency_enforces_a_route_limit(monkeypatch):
         await enforce_shared_rate_limit(request)
 
 
-async def test_dependency_is_a_noop_without_valkey(monkeypatch):
+async def test_dependency_uses_local_fallback_without_valkey(monkeypatch):
     monkeypatch.delenv("VALKEY_URL", raising=False)
+    monkeypatch.setattr(rate_limit, "get_client", lambda: None)
 
     async def endpoint() -> None:
         return None
@@ -102,6 +103,36 @@ async def test_dependency_is_a_noop_without_valkey(monkeypatch):
     route = f"{endpoint.__module__}.{endpoint.__name__}"
     monkeypatch.setitem(limiter._route_limits, route, [_limit("1/minute")])
     request = _request()
+    request.scope["endpoint"] = endpoint
+
+    await enforce_shared_rate_limit(request)
+    with pytest.raises(RateLimitExceeded):
+        await enforce_shared_rate_limit(request)
+
+
+async def test_undecorated_get_uses_default_read_limit(monkeypatch):
+    monkeypatch.setattr(rate_limit, "get_client", lambda: None)
+    monkeypatch.setenv("RATE_LIMIT_READ_PER_MINUTE", "1")
+
+    async def endpoint() -> None:
+        return None
+
+    request = _request(path="/api/posts")
+    request.scope["endpoint"] = endpoint
+
+    await enforce_shared_rate_limit(request)
+    with pytest.raises(RateLimitExceeded):
+        await enforce_shared_rate_limit(request)
+
+
+async def test_health_probe_is_exempt_from_default_read_limit(monkeypatch):
+    monkeypatch.setattr(rate_limit, "get_client", lambda: None)
+    monkeypatch.setenv("RATE_LIMIT_READ_PER_MINUTE", "1")
+
+    async def endpoint() -> None:
+        return None
+
+    request = _request(path="/health")
     request.scope["endpoint"] = endpoint
 
     await enforce_shared_rate_limit(request)

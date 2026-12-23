@@ -4,7 +4,7 @@ Search service: full-text post/series/page/author/comment search and search-quer
 
 from __future__ import annotations
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -17,7 +17,7 @@ from app.content.suggest import (
 )
 from app.core.config import ContentLanguage
 from app.core.dates import utc_now_naive
-from app.repositories._base import _effective_publish_col
+from app.repositories._base import _effective_publish_col, public_post_clause
 from app.repositories.categories import get_categories
 from app.repositories.comments import (
     search_comments,
@@ -78,8 +78,7 @@ async def build_search_vocabulary(db: AsyncSession, language: ContentLanguage | 
                 vocab.append({"text": cat["name"], "kind": "category", "hits": cat["post_count"]})
     else:
         visible = (
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
             models.Post.language == language,
         )
         tag_rows = (
@@ -110,8 +109,7 @@ async def build_search_vocabulary(db: AsyncSession, language: ContentLanguage | 
     # every row is public: published + effective publish time passed). Ordered
     # newest-first exactly like the home list so the freshest topics win ties.
     title_filters = [
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
     if language is not None:
         title_filters.append(models.Post.language == language)

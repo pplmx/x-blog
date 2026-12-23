@@ -10,6 +10,8 @@ const footerRssHref = computed(() => `/rss/feed.xml?lang=${locale.value}`);
 // `reader` drives the mobile "我的" group's public-profile link;
 // `logout` signs out from the same group.
 const { isAuthenticated, reader, logout } = useReaderAuth();
+// useReaderAuth defers its localStorage read until after hydration, so SSR and
+// the first client render agree on the guest header markup.
 
 /** Footer escape hatch for long pages; honour reduced-motion preferences. */
 function scrollToPageTop(): void {
@@ -429,13 +431,6 @@ onMounted(initTheme);
 					>
 						<Icon icon="lucide:messages-square" class="w-3.5 h-3.5" />
 						{{ t("common.footer.discussion") }}
-					</NuxtLink>
-					<NuxtLink
-						to="/podcast"
-						class="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-					>
-						<Icon icon="lucide:headphones" class="w-3.5 h-3.5" />
-						{{ t("common.footer.podcast") }}
 					</NuxtLink>
 					<NuxtLink
 						to="/newsletter/archive"

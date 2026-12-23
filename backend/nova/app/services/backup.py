@@ -479,18 +479,6 @@ def _validate_post_entries(raw_posts: object) -> None:
             _checked_snapshot_text(item.get("excerpt"), f"posts[{index}].excerpt", max_len=500)
         if item.get("cover_image") is not None:
             _checked_snapshot_text(item.get("cover_image"), f"posts[{index}].cover_image", max_len=500)
-        if item.get("audio_url") is not None:
-            _checked_snapshot_text(item.get("audio_url"), f"posts[{index}].audio_url", max_len=500)
-        if item.get("audio_transcript") is not None:
-            _checked_snapshot_text(item.get("audio_transcript"), f"posts[{index}].audio_transcript", max_len=100_000)
-        audio_duration = item.get("audio_duration_seconds")
-        if audio_duration is not None and (
-            isinstance(audio_duration, bool)
-            or not isinstance(audio_duration, int)
-            or audio_duration < 1
-            or audio_duration > 86400
-        ):
-            raise ValueError(f"posts[{index}].audio_duration_seconds must be an integer between 1 and 86400")
         for bool_field in ("published", "pinned", "ai_assisted"):
             if bool_field in item and not isinstance(item[bool_field], bool):
                 raise ValueError(f"posts[{index}].{bool_field} must be a boolean")
@@ -1016,9 +1004,6 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "created_at": _iso(post.created_at),
                 "updated_at": _iso(post.updated_at),
                 "cover_image": post.cover_image,
-                "audio_url": post.audio_url,
-                "audio_transcript": post.audio_transcript,
-                "audio_duration_seconds": post.audio_duration_seconds,
                 "views": post.views or 0,
                 "likes": post.likes or 0,
                 "category": post.category.name if post.category else None,
@@ -1774,9 +1759,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if restored_created is not None:
                 post.created_at = restored_created
             post.cover_image = item.get("cover_image")
-            post.audio_url = item.get("audio_url")
-            post.audio_transcript = item.get("audio_transcript")
-            post.audio_duration_seconds = item.get("audio_duration_seconds")
             post.views = int(item.get("views") or 0)
             post.likes = int(item.get("likes") or 0)
             category_name = item.get("category")

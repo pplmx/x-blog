@@ -44,4 +44,29 @@ test.describe("Reader accounts + cloud bookmarks", () => {
 		await loginReaderViaUi(page, email);
 		await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible({ timeout: 5000 });
 	});
+
+	test("full reloads of public pages while signed in hydrate without mismatch", async ({
+		page,
+		request,
+	}) => {
+		const email = freshEmail("hydrate");
+		await registerReader(request, email);
+		await loginReaderViaUi(page, email);
+
+		const hydrationMessages: string[] = [];
+		page.on("console", (msg) => {
+			if (/hydration|mismatch/i.test(msg.text())) hydrationMessages.push(msg.text());
+		});
+		page.on("pageerror", (err) => {
+			if (/hydration|mismatch/i.test(err.message)) hydrationMessages.push(err.message);
+		});
+
+		for (const path of ["/", "/about"]) {
+			await page.goto(path);
+			await page.reload();
+			await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
+			await expect(page.locator("main")).toBeVisible();
+		}
+		expect(hydrationMessages).toEqual([]);
+	});
 });

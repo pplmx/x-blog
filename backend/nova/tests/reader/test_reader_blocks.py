@@ -27,6 +27,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.schemas import PostCreate
+from tests.support import auth_header as _auth
 
 BLOCKS = "/api/reader/me/blocks"
 
@@ -56,10 +57,6 @@ async def _register(client, email, display_name=None):
 
 async def _token(client, email="reader@example.com", display_name=None):
     return await _register(client, email, display_name)
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _rid(db_session, email):

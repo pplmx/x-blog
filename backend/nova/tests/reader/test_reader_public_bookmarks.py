@@ -12,6 +12,8 @@ stays scoped to publicly-visible posts (same non-leak invariant as
 public profile envelope, and the portable data export.
 """
 
+from tests.support import auth_header as _auth
+
 BOOKMARKS = "/api/reader/me/bookmarks"
 PUBLIC_BOOKMARKS = "/api/readers/{reader_id}/bookmarks"
 ME = "/api/reader/me"
@@ -36,10 +38,6 @@ async def _reader(client, email=None):
     """Register one reader and return (access_token, reader_id)."""
     reg = await _register(client, email=email)
     return reg["access_token"], reg["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

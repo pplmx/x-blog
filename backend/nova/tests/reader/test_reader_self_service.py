@@ -19,6 +19,7 @@ Key properties:
 from sqlalchemy import select
 
 from app.schemas import PostCreate
+from tests.support import auth_header as _auth
 
 
 async def _post(db_session, slug="self-service-post"):
@@ -32,10 +33,6 @@ async def _register(client, email="ss@example.com", display_name="Orig"):
         "/api/reader/register",
         json={"email": email, "password": "readerpass123", "display_name": display_name},
     )
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _valid_p256dh():

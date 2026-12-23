@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command } from "../transport";
 
@@ -39,7 +39,7 @@ export function verifyAdminPasskeyRegistration(
 ): Promise<AdminPasskey> {
 	return command<AdminPasskey>("/api/admin/passkeys/register/verify", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { challenge_id: challengeId, name, credential },
 	});
 }

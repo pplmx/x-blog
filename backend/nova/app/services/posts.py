@@ -155,9 +155,6 @@ async def create_post(
         series_id=post.series_id,
         series_order=post.series_order,
         cover_image=post.cover_image,
-        audio_url=post.audio_url,
-        audio_transcript=post.audio_transcript,
-        audio_duration_seconds=post.audio_duration_seconds,
         author_id=author_id,
     )
     # Creating an already-published post is not a draft->published
@@ -241,9 +238,6 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         series_id=source.series_id,
         series_order=source.series_order,
         cover_image=source.cover_image,
-        audio_url=source.audio_url,
-        audio_transcript=source.audio_transcript,
-        audio_duration_seconds=source.audio_duration_seconds,
         author_id=source.author_id,
         views=0,
         likes=0,
@@ -422,9 +416,6 @@ async def restore_post_revision(
     db_post.content = target.content
     db_post.excerpt = target.excerpt
     db_post.cover_image = target.cover_image
-    db_post.audio_url = target.audio_url
-    db_post.audio_transcript = target.audio_transcript
-    db_post.audio_duration_seconds = target.audio_duration_seconds
     db_post.category_id = target.category_id
     db_post.series_id = target.series_id
     db_post.series_order = target.series_order

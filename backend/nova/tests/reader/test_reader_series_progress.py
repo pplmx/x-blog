@@ -6,22 +6,14 @@ the first unread post in series order, and the series is "completed" when every
 public episode is read. Auth-scoped and isolated per reader.
 """
 
+from tests.support import auth_header as _auth
+from tests.support import register_reader as _register
+
 HISTORY = "/api/reader/me/history"
-
-
-async def _register(client, email="series@example.com", password="readerpass123"):
-    return await client.post(
-        "/api/reader/register",
-        json={"email": email, "password": password},
-    )
 
 
 async def _token(client, email="series@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_series(client, auth_headers, title="Tutorial Series", slug="tutorial-series"):

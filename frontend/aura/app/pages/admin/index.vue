@@ -42,6 +42,8 @@ import type {
 } from "~~/api/admin/stats";
 import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
 import { getCurrentAdmin } from "~~/api/admin/users";
+import AdminFollowStatsCard from "~~/components/AdminFollowStatsCard.vue";
+import AdminSearchStatsCard from "~~/components/AdminSearchStatsCard.vue";
 import type { Category, Tag } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 import type { BlogStats } from "~~/api/public/stats";
@@ -52,12 +54,14 @@ import {
 	formatPostDate,
 	parseApiDate,
 } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
+import { downloadBlob, downloadText } from "~~/utils/download";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.dashboard.seoTitle")) });
+useAdminTitle("admin.dashboard.seoTitle");
 
 // Client-side data load. The admin layout hides this page's slot on the server
 // (auth is localStorage-only), so the page mounts client-side after hydration;
@@ -82,24 +86,8 @@ const viewsTrend = ref<AdminViewsTrend | null>(null);
 // Follow analytics: per-series/category reader follow
 // counts + totals (tracking-based, notify-independent). Null on failure.
 const followStats = ref<AdminFollowStats | null>(null);
-const followMax = computed(() =>
-	Math.max(
-		1,
-		...(followStats.value?.top_series.map((s) => s.count) ?? []),
-		...(followStats.value?.top_categories.map((c) => c.count) ?? []),
-	),
-);
-function followPct(count: number): number {
-	return Math.round((count / followMax.value) * 100);
-}
 // Search analytics: top terms plus zero-result content gaps.
 const searchStats = ref<AdminSearchStats | null>(null);
-const topSearches = computed(() => searchStats.value?.top_terms ?? []);
-const zeroResultSearches = computed(() => searchStats.value?.zero_result_terms ?? []);
-const searchMax = computed(() => Math.max(1, ...topSearches.value.map((s) => s.count)));
-function searchPct(count: number): number {
-	return Math.round((count / searchMax.value) * 100);
-}
 // Content decay: declining readership + stale published posts.
 const decayStats = ref<AdminDecayStats | null>(null);
 // Helpfulness feedback: aggregate totals and posts needing attention.
@@ -339,15 +327,7 @@ async function downloadExport(kind: AdminExportKind): Promise<void> {
 			dateFrom: exportDateFrom.value || undefined,
 			dateTo: exportDateTo.value || undefined,
 		});
-		const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-		const urlObj = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = urlObj;
-		a.download = `${kind}.csv`;
-		document.body.appendChild(a);
-		a.click();
-		a.remove();
-		URL.revokeObjectURL(urlObj);
+		downloadText(csv, `${kind}.csv`, "text/csv;charset=utf-8");
 	} catch (e) {
 		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
 		// string (leaks the API URL in a wrong-language line) — backend envelope
@@ -445,14 +425,7 @@ async function downloadMediaArchive(): Promise<void> {
 	mediaRestoreSummary.value = "";
 	try {
 		const blob = await getAdminMediaArchive();
-		const urlObj = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = urlObj;
-		a.download = `x-blog-media-${new Date().toISOString().slice(0, 10)}.zip`;
-		document.body.appendChild(a);
-		a.click();
-		a.remove();
-		URL.revokeObjectURL(urlObj);
+		downloadBlob(blob, `x-blog-media-${new Date().toISOString().slice(0, 10)}.zip`);
 	} catch (e) {
 		mediaArchiveError.value = apiErrorMessage(e, t("admin.dashboard.backup.mediaDownloadFailed"));
 	} finally {
@@ -487,17 +460,11 @@ async function downloadFullBackup(): Promise<void> {
 		// Fetched as JSON and re-stringified, so the downloaded file is a
 		// canonical snapshot regardless of the wire formatting.
 		const data = await getAdminBackup();
-		const blob = new Blob([JSON.stringify(data, null, 2)], {
-			type: "application/json;charset=utf-8",
-		});
-		const urlObj = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = urlObj;
-		a.download = `x-blog-backup-${new Date().toISOString().slice(0, 10)}.json`;
-		document.body.appendChild(a);
-		a.click();
-		a.remove();
-		URL.revokeObjectURL(urlObj);
+		downloadText(
+			JSON.stringify(data, null, 2),
+			`x-blog-backup-${new Date().toISOString().slice(0, 10)}.json`,
+			"application/json;charset=utf-8",
+		);
 	} catch (e) {
 		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
 		// string (leaks the API URL in a wrong-language line) — backend envelope
@@ -893,94 +860,7 @@ const stats = computed(() => [
 		</div>
 
 		<!-- Follow analytics: what readers track -->
-		<div
-			v-if="followStats"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
-			>
-				<Icon icon="lucide:heart" class="w-5 h-5 text-rose-500" />
-				{{ t("admin.dashboard.follows.title") }}
-			</h3>
-			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
-				{{ t("admin.dashboard.follows.note") }}
-			</p>
-
-			<div class="grid gap-4 sm:grid-cols-2 mb-4">
-				<div class="rounded-xl border border-gray-100 dark:border-gray-800 p-4">
-					<div class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-						{{ followStats.total_series_follows }}
-					</div>
-					<div class="text-xs text-gray-600 dark:text-gray-300 mt-1">
-						{{ t("admin.dashboard.follows.totalSeries") }}
-					</div>
-				</div>
-				<div class="rounded-xl border border-gray-100 dark:border-gray-800 p-4">
-					<div class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-						{{ followStats.total_category_follows }}
-					</div>
-					<div class="text-xs text-gray-600 dark:text-gray-300 mt-1">
-						{{ t("admin.dashboard.follows.totalCategories") }}
-					</div>
-				</div>
-			</div>
-
-			<div class="grid gap-6 lg:grid-cols-2">
-				<div>
-					<h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
-						{{ t("admin.dashboard.follows.topSeries") }}
-					</h4>
-					<div v-if="followStats.top_series.length" class="space-y-3">
-						<div v-for="s in followStats.top_series" :key="s.id" class="flex items-center gap-3">
-							<span class="text-sm text-gray-800 dark:text-gray-200 w-32 truncate" :title="s.title">
-								{{ s.title }}
-							</span>
-							<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-								<div
-									class="bg-rose-500 h-2 rounded-full transition-all"
-									:style="{ width: followPct(s.count) + '%' }"
-								/>
-							</div>
-							<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{
-								s.count
-							}}</span>
-						</div>
-					</div>
-					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-						{{ t("admin.dashboard.follows.emptySeries") }}
-					</p>
-				</div>
-				<div>
-					<h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
-						{{ t("admin.dashboard.follows.topCategories") }}
-					</h4>
-					<div v-if="followStats.top_categories.length" class="space-y-3">
-						<div
-							v-for="c in followStats.top_categories"
-							:key="c.id"
-							class="flex items-center gap-3"
-						>
-							<span class="text-sm text-gray-800 dark:text-gray-200 w-32 truncate">{{
-								c.name
-							}}</span>
-							<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-								<div
-									class="bg-rose-500 h-2 rounded-full transition-all"
-									:style="{ width: followPct(c.count) + '%' }"
-								/>
-							</div>
-							<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{
-								c.count
-							}}</span>
-						</div>
-					</div>
-					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-						{{ t("admin.dashboard.follows.emptyCategories") }}
-					</p>
-				</div>
-			</div>
-		</div>
+		<AdminFollowStatsCard v-if="followStats" :stats="followStats" />
 		<div
 			v-else-if="isAnalyticsFailed('follows')"
 			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
@@ -1003,64 +883,7 @@ const stats = computed(() => [
 		</div>
 
 		<!-- Search-term analytics: what readers look for (breaking object shape) -->
-		<div
-			v-if="searchStats"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
-			>
-				<Icon icon="lucide:search" class="w-5 h-5 text-sky-500" />
-				{{ t("admin.dashboard.searches.title") }}
-			</h3>
-			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
-				{{ t("admin.dashboard.searches.note") }}
-			</p>
-
-			<div v-if="topSearches.length" class="space-y-3">
-				<div v-for="s in topSearches" :key="s.query" class="flex items-center gap-3">
-					<span class="text-sm text-gray-800 dark:text-gray-200 w-48 truncate" :title="s.query">
-						{{ s.query }}
-					</span>
-					<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2 overflow-hidden">
-						<div
-							class="bg-sky-500 h-2 rounded-full transition-all"
-							:style="{ width: searchPct(s.count) + '%' }"
-						/>
-					</div>
-					<span class="text-sm text-gray-600 dark:text-gray-300 w-8 text-right">{{ s.count }}</span>
-				</div>
-			</div>
-			<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-				{{ t("admin.dashboard.searches.empty") }}
-			</p>
-
-			<div class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
-				<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">
-					{{ t("admin.dashboard.searches.zeroTitle") }}
-				</h4>
-				<p class="text-xs text-gray-600 dark:text-gray-300 mb-3">
-					{{ t("admin.dashboard.searches.zeroNote") }}
-				</p>
-				<ul v-if="zeroResultSearches.length" class="space-y-2">
-					<li
-						v-for="s in zeroResultSearches"
-						:key="s.query"
-						class="flex items-center justify-between gap-3 text-sm"
-					>
-						<span class="text-gray-800 dark:text-gray-200 truncate" :title="s.query">
-							{{ s.query }}
-						</span>
-						<span class="text-gray-600 dark:text-gray-300 shrink-0">
-							{{ t("admin.dashboard.searches.zeroCount", { n: s.zero_count }) }}
-						</span>
-					</li>
-				</ul>
-				<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.searches.zeroEmpty") }}
-				</p>
-			</div>
-		</div>
+		<AdminSearchStatsCard v-if="searchStats" :stats="searchStats" />
 		<div
 			v-else-if="isAnalyticsFailed('searches')"
 			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"

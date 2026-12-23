@@ -92,10 +92,13 @@ if TEST_DATABASE_URL and "postgresql" not in TEST_DATABASE_URL:
 
 @pytest.fixture(autouse=True)
 def _clear_public_caches():
+    from app.infra import rate_limit
+
     clear_posts_list_cache()
     clear_categories_cache()
     clear_tags_cache()
     clear_upload_refs_cache()
+    rate_limit.clear_local_rate_limit_store()
     yield
 
 

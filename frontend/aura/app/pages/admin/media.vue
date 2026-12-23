@@ -17,15 +17,17 @@ import type { MediaMetadata, UploadFileInfo } from "~~/api/contracts/media";
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
+import { useAdminListQuery } from "~~/composables/useAdminListQuery";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useAdminTitle } from "~~/composables/useSeo";
+import { copyToClipboard } from "~~/utils/clipboard";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.media.seoTitle")) });
+useAdminTitle("admin.media.seoTitle");
 
-const currentPage = ref(1);
 const pageSize = 60;
 // Debounced filename search: the input ref updates instantly, the query ref
 // settles 300ms after the last keystroke so each keystroke doesn't fire a
@@ -39,15 +41,15 @@ const q = computed(() => searchQ.value);
 // The shared debounce composable clears its own timer on unmount; copyUrl
 // flashes are tracked here so onUnmounted can clear them too.
 const copyTimers = new Set<ReturnType<typeof setTimeout>>();
+const { currentPage, data, pending, error, refresh, items, total, totalPages, clampAfterDelete } =
+	await useAdminListQuery({
+		pageSize,
+		fetch: ({ page, pageSize: limit }) => useAdminMedia(page, limit, searchQ),
+	});
 const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
 	searchQ.value = value;
 	currentPage.value = 1; // a new filter starts from the first page
 });
-
-const { data, pending, error, refresh } = await useAdminMedia(currentPage, pageSize, searchQ);
-const items = computed(() => data.value?.items ?? []);
-const total = computed(() => data.value?.pagination?.total ?? 0);
-const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
 // Library-wide storage total (originals + derivatives, independent of search
 // and pagination). Older/mocked responses may omit it — hide the line instead
 // of rendering "NaN" storage.
@@ -169,9 +171,7 @@ async function handleBatchDelete() {
 		// Deleting the last item of the last page strands on an out-of-range
 		// page showing a false "empty" — clamping currentPage re-runs the
 		// reactive listing path (deep-dive re-audit).
-		if (currentPage.value > totalPages.value && totalPages.value >= 1) {
-			currentPage.value = totalPages.value;
-		}
+		clampAfterDelete();
 	} catch (e) {
 		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
 		// string (leaks the API URL in a wrong-language line) — backend envelope
@@ -256,21 +256,6 @@ function itemTotal(item: UploadFileInfo): number | null {
 	return original + knownDerivativeSizes.reduce((sum, size) => sum + size, 0);
 }
 
-async function copyToClipboard(value: string) {
-	try {
-		await navigator.clipboard.writeText(value);
-	} catch {
-		// Clipboard API can be unavailable (non-secure context); fall back to
-		// selecting the value in an input so the author can copy manually.
-		const fallback = document.createElement("input");
-		fallback.value = value;
-		document.body.appendChild(fallback);
-		fallback.select();
-		document.execCommand("copy");
-		document.body.removeChild(fallback);
-	}
-}
-
 function flashCopied(target: { value: string | null }, url: string) {
 	target.value = url;
 	const timer = setTimeout(() => {
@@ -281,8 +266,7 @@ function flashCopied(target: { value: string | null }, url: string) {
 }
 
 async function copyUrl(item: UploadFileInfo) {
-	await copyToClipboard(item.url);
-	flashCopied(copiedUrl, item.url);
+	if (await copyToClipboard(item.url)) flashCopied(copiedUrl, item.url);
 }
 
 async function copyMarkdown(item: UploadFileInfo) {
@@ -290,8 +274,7 @@ async function copyMarkdown(item: UploadFileInfo) {
 		.alt_text.replaceAll("\\", "\\\\")
 		.replaceAll("[", "\\[")
 		.replaceAll("]", "\\]");
-	await copyToClipboard(`![${alt}](${item.url})`);
-	flashCopied(copiedMarkdownUrl, item.url);
+	if (await copyToClipboard(`![${alt}](${item.url})`)) flashCopied(copiedMarkdownUrl, item.url);
 }
 
 async function handleDelete(item: UploadFileInfo) {
@@ -317,9 +300,7 @@ async function handleDelete(item: UploadFileInfo) {
 		await refresh();
 		// Clamp an out-of-range page after deleting the last item of the last
 		// page (see handleBatchDelete); currentPage change re-fetches.
-		if (currentPage.value > totalPages.value && totalPages.value >= 1) {
-			currentPage.value = totalPages.value;
-		}
+		clampAfterDelete();
 	} catch (e) {
 		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
 		// string (leaks the API URL in a wrong-language line) — backend envelope

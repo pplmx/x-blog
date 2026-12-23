@@ -5,12 +5,13 @@ posts/series/feeds namespaces are registered with ``shared_cache`` so an L1 miss
 can read through to Valkey and writes populate both layers.
 - categories_cache / tags_cache: long-lived (30 min) for enum-like data.
 - posts_list_cache: short-lived (5 min TTL) serialized PostListResponse
-  payloads keyed by (page, limit, category_id, tag_id). Values are plain dicts
-  (never live ORM objects) so they survive across per-request Sessions.
-  Invalidated on post create/update/delete (admin writes) and on every
-  increment of a post's live counters — the payloads embed views/likes, so a
-  pageview/like must drop them too or public lists show stale counts until the
-  TTL (the counters do not, however, affect list ordering).
+  payloads keyed by the full public filter tuple (page, limit, filters...).
+  Values are plain dicts (never live ORM objects) so they survive across
+  per-request Sessions. Invalidated on post create/update/delete (admin
+  writes) and on every increment of a post's live counters — the payloads
+  embed views/likes, so a pageview/like must drop them too or public lists
+  show stale counts until the TTL (the counters do not, however, affect list
+  ordering).
 """
 
 from __future__ import annotations
@@ -80,9 +81,38 @@ shared_cache.register("series", series_cache, 300)
 shared_cache.register("feeds", feed_cache, 300)
 shared_cache.register("search", search_cache, 300)
 
+# Single source of truth for which local caches each invalidation scope drops.
+# Both local clear_* calls and cross-worker pub/sub messages use the same table
+# so a new dependency added to one branch cannot silently drift on the peer.
+_SCOPE_CACHES: dict[str, tuple[TTLCache, ...]] = {
+    "posts": (posts_list_cache, feed_cache, series_cache, upload_refs_cache, search_cache),
+    "counters": (posts_list_cache, series_cache, search_cache),
+    "search": (search_cache,),
+    "feeds": (feed_cache,),
+    "series": (series_cache, search_cache),
+    "upload_refs": (upload_refs_cache,),
+    "categories": (categories_cache, search_cache),
+    "tags": (tags_cache, search_cache),
+}
+_ALL_CACHES: tuple[TTLCache, ...] = (
+    categories_cache,
+    tags_cache,
+    posts_list_cache,
+    feed_cache,
+    series_cache,
+    upload_refs_cache,
+    search_cache,
+)
+
 
 def _publish(scope: str, versions: dict[str, str] | None = None) -> None:
     publish_invalidation(json.dumps({"scope": scope, "versions": versions or {}}, sort_keys=True))
+
+
+def _clear_scope(scope: str) -> None:
+    caches = _ALL_CACHES if scope in {"*", "all"} else _SCOPE_CACHES.get(scope, ())
+    for cache in caches:
+        cache.clear()
 
 
 def clear_all_local():
@@ -91,13 +121,7 @@ def clear_all_local():
     Used by the pub/sub listener and by ``cache_clear``; keeping this separate
     prevents a peer's invalidation message from being re-broadcast.
     """
-    categories_cache.clear()
-    tags_cache.clear()
-    posts_list_cache.clear()
-    feed_cache.clear()
-    series_cache.clear()
-    upload_refs_cache.clear()
-    search_cache.clear()
+    _clear_scope("*")
 
 
 def invalidate_from_peer(message: str) -> None:
@@ -122,33 +146,7 @@ def invalidate_from_peer(message: str) -> None:
     ):
         return
     shared_cache.set_versions(versions)
-
-    if scope in {"*", "all"}:
-        clear_all_local()
-    elif scope == "posts":
-        posts_list_cache.clear()
-        feed_cache.clear()
-        series_cache.clear()
-        upload_refs_cache.clear()
-        search_cache.clear()
-    elif scope == "counters":
-        posts_list_cache.clear()
-        series_cache.clear()
-        search_cache.clear()
-    elif scope == "search":
-        search_cache.clear()
-    elif scope == "feeds":
-        feed_cache.clear()
-    elif scope == "series":
-        series_cache.clear()
-    elif scope == "upload_refs":
-        upload_refs_cache.clear()
-    elif scope == "categories":
-        categories_cache.clear()
-        search_cache.clear()
-    elif scope == "tags":
-        tags_cache.clear()
-        search_cache.clear()
+    _clear_scope(scope)
     logger.info("cache_invalidated_by_peer", extra={"scope": scope, "versions": sorted(versions)})
 
 
@@ -171,7 +169,7 @@ def clear_feeds_cache():
     TTL expiry.
     """
     tokens = shared_cache.bump(["feeds"])
-    feed_cache.clear()
+    _clear_scope("feeds")
     _publish("feeds", tokens)
     logger.info("feeds_cache_cleared")
 
@@ -179,8 +177,7 @@ def clear_feeds_cache():
 def clear_categories_cache():
     """Clear categories cache and search results filtered by category name."""
     tokens = shared_cache.bump(["categories", "search"])
-    categories_cache.clear()
-    search_cache.clear()
+    _clear_scope("categories")
     _publish("categories", tokens)
     logger.info("categories_cache_cleared")
 
@@ -188,8 +185,7 @@ def clear_categories_cache():
 def clear_tags_cache():
     """Clear tags cache and search results filtered by tag name."""
     tokens = shared_cache.bump(["tags", "search"])
-    tags_cache.clear()
-    search_cache.clear()
+    _clear_scope("tags")
     _publish("tags", tokens)
     logger.info("tags_cache_cleared")
 
@@ -206,11 +202,7 @@ def clear_posts_list_cache():
     .
     """
     tokens = shared_cache.bump(["posts", "feeds", "series", "search"])
-    posts_list_cache.clear()
-    feed_cache.clear()
-    series_cache.clear()
-    upload_refs_cache.clear()
-    search_cache.clear()
+    _clear_scope("posts")
     _publish("posts", tokens)
     logger.info("posts_list_cache_cleared")
 
@@ -229,9 +221,7 @@ def clear_counter_caches():
     clear_posts_list_cache.
     """
     tokens = shared_cache.bump(["posts", "series", "search"])
-    posts_list_cache.clear()
-    series_cache.clear()
-    search_cache.clear()
+    _clear_scope("counters")
     _publish("counters", tokens)
     logger.info("posts_list_cache_cleared")
 
@@ -239,8 +229,7 @@ def clear_counter_caches():
 def clear_series_cache():
     """Clear the series cache (invalidated on any series write)."""
     tokens = shared_cache.bump(["series", "search"])
-    series_cache.clear()
-    search_cache.clear()
+    _clear_scope("series")
     _publish("series", tokens)
     logger.info("series_cache_cleared")
 
@@ -251,7 +240,7 @@ def clear_upload_refs_cache():
     Called by clear_posts_list_cache on every post write, and by the test
     fixture so cross-test DB rollbacks never leak a stale reference map.
     """
-    upload_refs_cache.clear()
+    _clear_scope("upload_refs")
     _publish("upload_refs")
     logger.info("upload_refs_cache_cleared")
 
@@ -263,5 +252,11 @@ def get_cache_info() -> dict[str, dict[str, int | float]]:
         "tags": {"size": len(tags_cache), "maxsize": tags_cache.maxsize, "ttl": tags_cache.ttl},
         "posts": {"size": len(posts_list_cache), "maxsize": posts_list_cache.maxsize, "ttl": posts_list_cache.ttl},
         "feeds": {"size": len(feed_cache), "maxsize": feed_cache.maxsize, "ttl": feed_cache.ttl},
+        "series": {"size": len(series_cache), "maxsize": series_cache.maxsize, "ttl": series_cache.ttl},
         "search": {"size": len(search_cache), "maxsize": search_cache.maxsize, "ttl": search_cache.ttl},
+        "upload_refs": {
+            "size": len(upload_refs_cache),
+            "maxsize": upload_refs_cache.maxsize,
+            "ttl": upload_refs_cache.ttl,
+        },
     }

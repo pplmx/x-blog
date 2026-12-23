@@ -59,17 +59,24 @@ Gotchas:
   connects `app/infra/valkey.py`; limiter/pubsub trip a 30s breaker; local
   caches and per-worker buckets keep working offline. Invalidation messages name the
   smallest namespace set (`posts`, `counters`, `feeds`, `series`, `categories`,
-  `tags`, `upload_refs`); add new clear paths to that mapping instead of
-  clearing everything.
+  `tags`, `upload_refs`, `search`); add new clear paths to that mapping instead
+  of clearing everything.
 - **XFF trust is per deployment.** The limiter reads the leftmost
   `X-Forwarded-For` only when the peer is a trusted proxy; don't assume it.
 - **Periodic work runs in the Procrastinate worker** (`python -m app.worker`):
-  scheduled-post sweep and Monday digest (`WEEKLY_DIGEST_TIMEZONE`, default
-  `Asia/Shanghai`). Never add an in-process timer to uvicorn. Worker deletes
-  successful jobs and leaves failed jobs; it only applies its schema when job
-  tables are absent.
-- **Service-worker cache name sync.** `public/sw.js` (`BOOKMARKS_CACHE_NAME`)
-  and `useOfflineBookmarks.ts` (`OFFLINE_BOOKMARKS_CACHE`) must stay identical.
+  scheduled-post sweep, Monday weekly digest and monthly reading recap
+  (`WEEKLY_DIGEST_TIMEZONE`, default `Asia/Shanghai`), plus default-off WebSub
+  publishing when configured. Never add an in-process timer to uvicorn. Worker
+  deletes successful jobs and leaves failed jobs; it only applies its schema
+  when job tables are absent.
+- **Service-worker cache name sync.** `public/sw.js` constants must match their
+  consumers: `OFFLINE_CACHE_NAME` (`xblog-offline-v1`) ↔
+  `OFFLINE_RUNTIME_CACHE_NAME` in `composables/useOfflinePosts.ts`;
+  `BOOKMARKS_CACHE_NAME` (`xblog-bookmarks-v1`) ↔ `OFFLINE_BOOKMARKS_CACHE` in
+  `composables/useOfflineBookmarks.ts`; `OFFLINE_POSTS_CACHE_NAME`
+  (`xblog-offline-posts-v1`) ↔ `OFFLINE_POSTS_CACHE_NAME` in
+  `composables/useOfflinePosts.ts`; `OFFLINE_FALLBACK_CACHE_NAME`
+  (`xblog-offline-fallback-v1`) is service-worker-only.
 - **FastAPI parameters use `Annotated`.** No `Depends`/`Query`/`Path`/`File`
   defaults; Ruff `FAST002` enforces this. Pydantic `Field` metadata is separate.
   Use `response_model` for published OpenAPI shapes.

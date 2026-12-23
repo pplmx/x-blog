@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Comment } from "../contracts/shared";
 import type { Schema } from "../generated";
 import type { QueryParams } from "../transport";
@@ -63,7 +63,7 @@ export function dismissAdminCommentFlags(
 export function batchDeleteAdminComments(ids: number[]): Promise<AdminCommentBatchDeleteResponse> {
 	return command<AdminCommentBatchDeleteResponse>("/api/admin/comments/batch-delete", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { ids },
 	});
 }
@@ -75,7 +75,7 @@ export function batchApproveAdminComments(
 ): Promise<AdminCommentBatchApproveResponse> {
 	return command<AdminCommentBatchApproveResponse>("/api/admin/comments/batch-approve", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { ids, approved },
 	});
 }
@@ -92,7 +92,7 @@ export function deleteAdminComment(commentId: number): Promise<void> {
 export function featureAdminComment(commentId: number, featured: boolean): Promise<Comment> {
 	return command<Comment>(`/api/admin/comments/${commentId}/feature`, {
 		method: "PATCH",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { featured },
 	});
 }
@@ -101,7 +101,7 @@ export function featureAdminComment(commentId: number, featured: boolean): Promi
 export function approveAdminComment(commentId: number, approved: boolean): Promise<Comment> {
 	return command<Comment>(`/api/comments/${commentId}/approve`, {
 		method: "PATCH",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { approved },
 	});
 }
@@ -114,7 +114,7 @@ export function approveAdminComment(commentId: number, approved: boolean): Promi
 export function replyAdminComment(commentId: number, content: string): Promise<Comment> {
 	return command<Comment>(`/api/admin/comments/${commentId}/reply`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: { content },
 	});
 }

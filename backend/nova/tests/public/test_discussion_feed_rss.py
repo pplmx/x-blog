@@ -14,13 +14,11 @@ import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from tests.support import auth_header as _auth
+
 RSS = "/rss/comments.xml"
 ATOM = "/rss/comments.atom.xml"
 JSON_FEED = "/rss/comments.json"
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(client, auth_headers, *, title="Sub Post", published=True, publish_at=None):

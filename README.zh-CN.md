@@ -109,8 +109,9 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 ## 🔒 开发与质量门槛
 
 - **`just ci`** 是本地可离线运行的 CI 门槛：
-  `fmt-check typecheck frontend-typecheck api-check migrate-check rumdl-check caddy-check test frontend-build`。
-  依赖漏洞审计需要访问外部服务，由 CI 强制执行；需要本地一并检查时运行
+  `lock-check fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build`
+  （`fmt-check` 已包含仓库级 `rumdl check .`）。依赖漏洞审计需要访问外部服务，
+  Playwright e2e 需要浏览器，均由 CI 分别强制执行；需要本地一并检查时运行
   `just ci-full`。工作流与 Docker 设计依据见 [docs/ci.md](./docs/ci.md)。
 - 后端测试套件强制 **80% 应用覆盖率**（`just test-backend`），请勿削弱；
   通过 `just test-backend-postgres [workers]` + `TEST_DATABASE_URL` 验证
@@ -143,9 +144,12 @@ Web Push 默认关闭，直到设置 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`（
 
 ```bash
 git clone https://github.com/pplmx/x-blog.git && cd x-blog
-cp backend/nova/.env.example backend/nova/.env
+cp .env.example .env
 docker compose up -d
 ```
+
+Compose 读取项目根目录的 `.env`；本地 `uv run` 开发使用
+`backend/nova/.env.example`。
 
 完整的部署选项见 [docs/deployment.md](./docs/deployment.md)。
 

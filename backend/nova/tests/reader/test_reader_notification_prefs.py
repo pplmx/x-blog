@@ -17,6 +17,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
+from tests.support import auth_header as _auth
 from tests.support import configure_smtp_sink
 
 PREFS = "/api/reader/me/notification-preferences"
@@ -29,10 +30,6 @@ async def _register(client, email="pref@example.com", password="readerpass123"):
 
 async def _token(client, email="pref@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _opt_out(client, token, kind):

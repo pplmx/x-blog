@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Reader experience** — `/start` onboarding page, follow-feed language filtering
+  and "since last visit" cursor, public reading lists and shareable highlights,
+  comment quote replies with "my discussions", reading comfort/theme preferences,
+  bilingual side-by-side reading with glossary terms and footnote previews,
+  reference links, copy-as-Markdown and citation cards, reader feedback and
+  content-decay reports, private annual/monthly reading reviews with opt-in
+  monthly recap email, public newsletter archive, notification filters/clear-read,
+  author archive language filters, saved-search feeds with OPML export and
+  new-post alerts, and scoped category/series/author/per-post-comment feeds.
+- **Content & authoring** — series Markdown/EPUB export, bilingual transparency
+  (`ai_assisted` and missing translation languages), default-off public post
+  update summaries, page revision history and Markdown import/export, default-off
+  AI summary/review suggestions, and default-off WebSub real-time publishing.
+- **Accessibility & offline** — expanded axe and mobile-viewport e2e coverage,
+  service-worker update banner with explicit refresh, offline post library
+  management/search, and offline editor draft recovery.
+- **Operations & security** — signed publication manifests and a local
+  append-only publication ledger (default-off), monthly reading-recap worker
+  task, edge-to-backend `X-Request-ID` correlation, and release image provenance
+  plus SPDX SBOM attestations.
+
+### Changed
+
+- Admin search statistics now return `{ top_terms, zero_result_terms }`, and
+  reader notification preferences/accounts export the optional monthly recap
+  language choice.
+
+### Documentation
+
+- Added the global consistency remediation ledger and refreshed deployment,
+  backup, agent-surface, search-router, verification, and release guidance.
+
 ## [0.5.1] - 2026-12-16
 
 Feature pack on the 0.5 line: responsive image delivery and portable media

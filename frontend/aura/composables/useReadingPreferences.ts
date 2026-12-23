@@ -8,6 +8,7 @@
 import { ref } from "vue";
 
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+import { whenClientReady } from "./useHydrated";
 
 export const READING_LEADING_STEPS = ["compact", "standard", "relaxed"] as const;
 export type ReadingLeading = (typeof READING_LEADING_STEPS)[number];
@@ -69,7 +70,9 @@ function loadPreferences(): ReadingPreferences {
 }
 
 // Module-scoped so the app boot plugin and the article page share one ref.
-const preferences = ref<ReadingPreferences>(loadPreferences());
+// Starts at defaults so SSR + the first client render agree; persisted values
+// are applied once the client has hydrated.
+const preferences = ref<ReadingPreferences>({ ...DEFAULTS });
 
 function applyToRoot(prefs: ReadingPreferences): void {
 	if (typeof document === "undefined") return;
@@ -85,9 +88,12 @@ function applyToRoot(prefs: ReadingPreferences): void {
 }
 
 export function useReadingPreferences() {
-	// Re-sync on every call, mirroring useReadingDensity/useReaderAuth.
-	preferences.value = loadPreferences();
-	applyToRoot(preferences.value);
+	// Re-sync on every call, mirroring useReadingDensity/useReaderAuth. The
+	// initial hydration pass stays at defaults until mount to avoid mismatches.
+	whenClientReady(() => {
+		preferences.value = loadPreferences();
+		applyToRoot(preferences.value);
+	});
 
 	const save = (next: ReadingPreferences): void => {
 		preferences.value = next;

@@ -768,10 +768,10 @@ describe("Search Page", () => {
 			const suggestCalls: string[] = [];
 			vi.stubGlobal(
 				"$fetch",
-				vi.fn(async (url: string) => {
+				vi.fn(async (url: string, options: { query?: { q?: string } } = {}) => {
 					const u = String(url);
 					if (u.includes("/api/search/suggest")) {
-						const q = new URL(u, "http://localhost").searchParams.get("q") ?? "";
+						const q = String(options.query?.q ?? "");
 						suggestCalls.push(q);
 						return { query: q, suggestions: [{ text: `fixed-${q}`, kind: "post", hits: 1 }] };
 					}
@@ -1552,7 +1552,7 @@ describe("Content-language filter", () => {
 	}
 
 	it("renders All / 中文 / English and marks the URL language active", async () => {
-		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", language: "en" } });
+		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", lang: "en" } });
 		const group = languageGroup(wrapper);
 		const labels = group.findAll("button").map((b: { text: () => string }) => b.text());
 		expect(labels).toEqual(["全部", "中文", "English"]);
@@ -1564,6 +1564,18 @@ describe("Content-language filter", () => {
 			);
 		expect(active?.text()).toBe("English");
 		expect(searchRequestUrl("posts")).toContain("language=en");
+	});
+
+	it("accepts a legacy ?language= share link and normalizes it to ?lang=", async () => {
+		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", language: "en" } });
+		const navigateToMock = vi.fn();
+		vi.stubGlobal("navigateTo", navigateToMock);
+		const allBtn = languageGroup(wrapper)
+			.findAll("button")
+			.find((b: { text: () => string }) => b.text() === "全部");
+		await allBtn?.trigger("click");
+		await flushPromises();
+		expect(navigateToMock).toHaveBeenLastCalledWith({ query: { q: "test query" } });
 	});
 
 	it("navigates with the selected language, preserves query/filters, and resets page to 1", async () => {
@@ -1593,15 +1605,14 @@ describe("Content-language filter", () => {
 				tag: "React",
 				sort: "newest",
 				date_from: "2026-01-01",
-				language: "en",
-				page: "1",
+				lang: "en",
 			},
 		});
 	});
 
 	it("selecting All removes the language param and resets page to 1", async () => {
 		const wrapper = await mountSearchPage({
-			routeQuery: { q: "test query", language: "zh", page: "3" },
+			routeQuery: { q: "test query", lang: "zh", page: "3" },
 		});
 		const navigateToMock = vi.fn();
 		vi.stubGlobal("navigateTo", navigateToMock);
@@ -1612,12 +1623,12 @@ describe("Content-language filter", () => {
 		await allBtn?.trigger("click");
 		await flushPromises();
 		expect(navigateToMock).toHaveBeenLastCalledWith({
-			query: { q: "test query", page: "1" },
+			query: { q: "test query" },
 		});
 	});
 
 	it("ignores an invalid share-link language and never forwards it", async () => {
-		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", language: "fr" } });
+		const wrapper = await mountSearchPage({ routeQuery: { q: "test query", lang: "fr" } });
 		const group = languageGroup(wrapper);
 		const pressed = group
 			.findAll("button")
@@ -1633,12 +1644,12 @@ describe("Content-language filter", () => {
 		["comments", "comments"],
 		["all", "all"],
 	] as const)("forwards language to %s search", async (mode, routeType) => {
-		await mountSearchPage({ routeQuery: { q: "test query", type: routeType, language: "zh" } });
+		await mountSearchPage({ routeQuery: { q: "test query", type: routeType, lang: "zh" } });
 		expect(searchRequestUrl(mode)).toContain("language=zh");
 	});
 
 	it("keeps the language filter when switching search modes", async () => {
-		const wrapper = await mountSearchPage({ routeQuery: { q: "nuxt", language: "en" } });
+		const wrapper = await mountSearchPage({ routeQuery: { q: "nuxt", lang: "en" } });
 		const navigateToMock = vi.fn();
 		vi.stubGlobal("navigateTo", navigateToMock);
 		const commentsTab = wrapper
@@ -1647,13 +1658,13 @@ describe("Content-language filter", () => {
 		await commentsTab?.trigger("click");
 		await flushPromises();
 		expect(navigateToMock).toHaveBeenCalledWith({
-			query: { q: "nuxt", type: "comments", page: "1", language: "en" },
+			query: { q: "nuxt", type: "comments", page: "1", lang: "en" },
 		});
 	});
 
 	it("renders a localized no-results state for the selected language", async () => {
 		const wrapper = await mountSearchPage({
-			routeQuery: { q: "zzz", language: "en" },
+			routeQuery: { q: "zzz", lang: "en" },
 			searchResult: mockEmptyResult,
 		});
 		expect(wrapper.text()).toContain("没有找到English内容");
@@ -1662,8 +1673,8 @@ describe("Content-language filter", () => {
 	});
 
 	it("passes the language to suggestions and re-requests when it changes", async () => {
-		const routeQuery = reactive({ q: "tyop", language: "zh" });
-		const suggestCalls: string[] = [];
+		const routeQuery = reactive({ q: "tyop", lang: "zh" });
+		const suggestCalls: Array<Record<string, unknown>> = [];
 		await mountSearchPage({
 			routeQuery,
 			searchResult: mockEmptyResult,
@@ -1671,10 +1682,10 @@ describe("Content-language filter", () => {
 		});
 		vi.stubGlobal(
 			"$fetch",
-			vi.fn(async (url: string) => {
+			vi.fn(async (url: string, options: { query?: Record<string, unknown> } = {}) => {
 				const u = String(url);
 				if (u.includes("/api/search/suggest")) {
-					suggestCalls.push(u);
+					suggestCalls.push(options.query ?? {});
 					return { query: "tyop", suggestions: [] };
 				}
 				if (
@@ -1687,9 +1698,9 @@ describe("Content-language filter", () => {
 				throw new Error(`Unexpected $fetch: ${u}`);
 			}),
 		);
-		routeQuery.language = "en";
+		routeQuery.lang = "en";
 		await flushPromises();
-		expect(suggestCalls.some((u) => u.includes("language=en"))).toBe(true);
+		expect(suggestCalls.some((query) => query.language === "en")).toBe(true);
 	});
 
 	it("renders RSS and JSON feed links encoding the active post-search filters", async () => {
@@ -1700,7 +1711,7 @@ describe("Content-language filter", () => {
 				tag: "nuxt",
 				series: "series-one",
 				author_id: "3",
-				language: "en",
+				lang: "en",
 				sort: "newest",
 				date_from: "2026-01-01",
 				date_to: "2026-01-31",

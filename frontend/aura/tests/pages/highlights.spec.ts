@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { computed, ref } from "vue";
 
 import HighlightsPage from "~/pages/highlights/index.vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 const mockReplace = vi.fn();
 const mockLogout = vi.fn();
@@ -32,7 +33,7 @@ vi.mock("../../composables/useSeo", () => ({
 }));
 
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (k: string) => k, locale: ref("zh") }),
+	useLang: () => mockUseLang(),
 }));
 
 // The highlights list envelope; the test flips both the current payload and

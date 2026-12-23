@@ -9,6 +9,8 @@ draft-oracle, hidden-post read-path invariant).
 
 from sqlalchemy import select
 
+from tests.support import auth_header as _auth
+
 HISTORY = "/api/reader/me/history"
 
 
@@ -21,10 +23,6 @@ async def _register(client, email="historian@example.com", password="readerpass1
 
 async def _token(client, email="historian@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

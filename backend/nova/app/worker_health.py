@@ -12,15 +12,13 @@ import sys
 
 import psycopg
 
+from app.core.config import libpq_url
+
 HEARTBEAT_WINDOW = "120 seconds"
 
 
 def _conninfo() -> str:
-    url = os.getenv("DATABASE_URL", "")
-    for prefix in ("postgresql+asyncpg://", "postgresql+psycopg2://", "postgresql+psycopg://"):
-        if url.startswith(prefix):
-            return "postgresql://" + url.split("://", 1)[1]
-    return url
+    return libpq_url(os.getenv("DATABASE_URL", ""))
 
 
 def check() -> bool:

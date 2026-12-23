@@ -18,13 +18,14 @@ import {
 	getAdminCalendar,
 } from "~~/api/admin/calendar";
 import { localeTag } from "~~/composables/i18n";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 const route = useRoute();
 
-useHead({ title: computed(() => t("admin.calendar.seoTitle")) });
+useAdminTitle("admin.calendar.seoTitle");
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

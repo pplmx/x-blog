@@ -12,30 +12,31 @@ import type { AdminReader } from "~~/api/contracts/reader";
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
+import { useAdminListQuery } from "~~/composables/useAdminListQuery";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.readers.seoTitle")) });
+useAdminTitle("admin.readers.seoTitle");
 
-const currentPage = ref(1);
 const pageSize = 20;
 // Debounced search: the input ref updates instantly, the query ref drives the
 // useFetch path so a pause in typing triggers one refetch; timers are cleared
 // on unmount by the shared composable.
 const searchInput = ref("");
 const searchQ = ref("");
+const { currentPage, pending, error, refresh, items, total, totalPages, resetPage } =
+	await useAdminListQuery({
+		pageSize,
+		fetch: ({ page, pageSize: limit }) => useAdminReaders(page, limit, searchQ),
+	});
 const { schedule: scheduleSearch } = useDebouncedValue(searchInput, (value) => {
 	searchQ.value = value;
-	currentPage.value = 1;
+	resetPage();
 });
-
-const { data, pending, error, refresh } = await useAdminReaders(currentPage, pageSize, searchQ);
-const items = computed(() => data.value?.items ?? []);
-const total = computed(() => data.value?.pagination?.total ?? 0);
-const totalPages = computed(() => data.value?.pagination?.total_pages ?? 0);
 
 // The rows whose activate/deactivate is in flight, tracked per-row (a single
 // `busyId` slot let a second row's toggle clear the first row's in-flight marker

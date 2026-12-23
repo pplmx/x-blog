@@ -1,4 +1,4 @@
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command } from "../transport";
 
@@ -27,7 +27,7 @@ export function previewAdminBackup(
 ): Promise<AdminBackupRestorePreview> {
 	return command<AdminBackupRestorePreview>("/api/admin/backup/preview", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: snapshot,
 	});
 }
@@ -38,7 +38,7 @@ export function restoreAdminBackup(
 ): Promise<AdminBackupRestoreCounts> {
 	return command<AdminBackupRestoreCounts>("/api/admin/backup/restore", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: snapshot,
 	});
 }

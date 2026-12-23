@@ -24,12 +24,13 @@ import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
 
-useHead({ title: computed(() => t("admin.newsletter.seoTitle")) });
+useAdminTitle("admin.newsletter.seoTitle");
 
 const currentPage = ref(1);
 const pageSize = 20;

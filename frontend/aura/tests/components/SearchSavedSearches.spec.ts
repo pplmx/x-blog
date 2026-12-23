@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { ref } from "vue";
 
 import SearchSavedSearches from "~~/components/SearchSavedSearches.vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 const isAuthenticated = ref(true);
 const mockGet = vi.fn();
@@ -25,7 +26,7 @@ vi.mock("~~/api/reader/savedSearches", () => ({
 	deleteReaderSavedSearch: (...args: unknown[]) => mockDelete(...args),
 }));
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (key: string) => key }),
+	useLang: () => mockUseLang(),
 }));
 
 const stubs = {
@@ -133,7 +134,7 @@ describe("SearchSavedSearches", () => {
 				q: "quantum",
 				page: "1",
 				category: "Physics",
-				language: "en",
+				lang: "en",
 				sort: "newest",
 			},
 		});

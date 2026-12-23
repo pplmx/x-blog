@@ -11,6 +11,8 @@ notify=false is still listed but is not fanned out on new-part dispatch.
 from unittest.mock import patch
 
 from app.core.encoding import b64url_encode
+from tests.support import auth_header as _auth
+from tests.support import register_reader as _register
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/AAAAAAAAAAAAAAAAAAAA"
 OTHER = "https://fcm.googleapis.com/fcm/send/BBBBBBBBBBBBBBBBBBBBBBBB"
@@ -25,16 +27,8 @@ def _subscribe_body(endpoint: str = ENDPOINT, prefix: int = 4, **extra) -> dict:
     return {"endpoint": endpoint, "keys": keys, **extra}
 
 
-async def _register(client, email="series@example.com", password="readerpass123"):
-    return await client.post("/api/reader/register", json={"email": email, "password": password})
-
-
 async def _token(client, email="series@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_series(client, auth_headers, slug="tutorial"):

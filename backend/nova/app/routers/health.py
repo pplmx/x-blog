@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from app.core.database import engine
 from app.core.runtime import runtime_lifespan
+from app.core.version import get_app_version
 from app.infra.cache import get_cache_info
 from app.infra.limiter import RATE_LIMIT_READ, limiter
 
@@ -18,7 +19,7 @@ class HealthResponse(BaseModel):
     """Health check response model."""
 
     status: str
-    version: str = "0.5.1"
+    version: str
     checks: dict[str, str] | None = None
 
 
@@ -42,6 +43,9 @@ class CacheStatsResponse(BaseModel):
     tags: dict[str, int | float]
     posts: dict[str, int | float]
     feeds: dict[str, int | float]
+    series: dict[str, int | float]
+    search: dict[str, int | float]
+    upload_refs: dict[str, int | float]
 
 
 router = APIRouter(tags=["Health"])
@@ -55,7 +59,7 @@ router = APIRouter(tags=["Health"])
 )
 async def health_check() -> HealthResponse:
     """Basic health check - returns 200 if the service is running."""
-    return HealthResponse(status="healthy")
+    return HealthResponse(status="healthy", version=get_app_version())
 
 
 @router.get(
@@ -107,9 +111,4 @@ async def liveness_check() -> LivenessResponse:
 def cache_stats(request: Request) -> CacheStatsResponse:  # noqa: ARG001
     """Get cache statistics for monitoring and debugging."""
     cache_info = get_cache_info()
-    return CacheStatsResponse(
-        categories=cache_info["categories"],
-        tags=cache_info["tags"],
-        posts=cache_info["posts"],
-        feeds=cache_info["feeds"],
-    )
+    return CacheStatsResponse(**cache_info)

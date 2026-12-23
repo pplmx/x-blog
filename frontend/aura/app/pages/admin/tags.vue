@@ -14,12 +14,13 @@ import {
 import TaxonomyFeedback from "~~/components/TaxonomyFeedback.vue";
 import TaxonomyMergeModal from "~~/components/TaxonomyMergeModal.vue";
 import { useAdminTaxonomy } from "~~/composables/useAdminTaxonomy";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.tags.seoTitle")) });
+useAdminTitle("admin.tags.seoTitle");
 
 const { data: tags, pending, error, refresh } = await useAdminTags();
 const {

@@ -21,14 +21,30 @@ from app.core.exceptions import AppException, ErrorCode
 
 
 class TwoFactorAccount(Protocol):
+    id: int
     password: str
     two_factor_enabled: bool
     two_factor_secret: str | None
     two_factor_recovery_hashes: str | None
 
 
-def _verify_current_password(account: TwoFactorAccount, current_password: str, error: str) -> None:
-    if not auth.verify_password(current_password, account.password):
+async def complete_second_factor_login(
+    db: AsyncSession,
+    model: type[auth.User] | type[auth.ReaderAccount],
+    account: TwoFactorAccount,
+    code: str,
+) -> bool:
+    """Verify a login TOTP/recovery code and consume a recovery code atomically."""
+    valid, remaining = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)
+    if not valid:
+        return False
+    if remaining is None:
+        return True
+    return await auth.consume_recovery_code(db, model, account.id, account.two_factor_recovery_hashes or "", remaining)
+
+
+async def _verify_current_password(account: TwoFactorAccount, current_password: str, error: str) -> None:
+    if not await auth.verify_password_async(current_password, account.password):
         raise ValueError(error)
 
 
@@ -62,7 +78,7 @@ async def enable_totp[T: TwoFactorAccount](
     password_error: str,
 ) -> tuple[T, list[str]]:
     """Prove password + live TOTP code, enable 2FA, and issue recovery codes."""
-    _verify_current_password(account, current_password, password_error)
+    await _verify_current_password(account, current_password, password_error)
     if account.two_factor_enabled:
         raise AppException(
             ErrorCode.OPERATION_NOT_ALLOWED,
@@ -89,7 +105,7 @@ async def disable_totp[T: TwoFactorAccount](
     password_error: str,
 ) -> T:
     """Disable 2FA only with both the current password and a second factor."""
-    _verify_current_password(account, current_password, password_error)
+    await _verify_current_password(account, current_password, password_error)
     if not account.two_factor_enabled or not account.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
     valid, _ = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)
@@ -111,7 +127,7 @@ async def regenerate_recovery_codes_totp[T: TwoFactorAccount](
     password_error: str,
 ) -> list[str]:
     """Replace the recovery-code batch after proving password + second factor."""
-    _verify_current_password(account, current_password, password_error)
+    await _verify_current_password(account, current_password, password_error)
     if not account.two_factor_enabled or not account.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
     valid, _ = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)

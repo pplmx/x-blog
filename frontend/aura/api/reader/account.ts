@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerAuthHeaders, readerJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { ReaderLoginResponse } from "./auth";
 import type { Schema } from "../generated";
@@ -44,7 +44,7 @@ export function getReaderDataExport(): Promise<Record<string, unknown>> {
 export function updateReaderProfile(body: Schema<"ReaderProfileUpdate">): Promise<ReaderProfile> {
 	return command<ReaderProfile>("/api/reader/me", {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body,
 	});
 }
@@ -73,7 +73,7 @@ export function enableReader2FA(
 ): Promise<ReaderTwoFactorEnableResponse> {
 	return command<ReaderTwoFactorEnableResponse>("/api/reader/me/2fa/enable", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { current_password, code },
 	});
 }
@@ -84,7 +84,7 @@ export function regenerateReaderRecoveryCodes(
 ): Promise<Schema<"ReaderRecoveryCodesResponse">> {
 	return command<Schema<"ReaderRecoveryCodesResponse">>("/api/reader/me/2fa/recovery-codes", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { current_password, code },
 	});
 }
@@ -92,7 +92,7 @@ export function regenerateReaderRecoveryCodes(
 export function disableReader2FA(current_password: string, code: string): Promise<ReaderProfile> {
 	return command<ReaderProfile>("/api/reader/me/2fa/disable", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { current_password, code },
 	});
 }
@@ -103,7 +103,7 @@ export function disableReader2FA(current_password: string, code: string): Promis
 export function setReaderLocale(locale: "en" | "zh"): Promise<Schema<"ReaderLocaleUpdate">> {
 	return command<Schema<"ReaderLocaleUpdate">>("/api/reader/me/locale", {
 		method: "PUT",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { locale },
 	});
 }
@@ -116,7 +116,7 @@ export function changeReaderPassword(body: {
 }): Promise<ReaderLoginResponse> {
 	return command<ReaderLoginResponse>("/api/reader/me/password", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body,
 	});
 }
@@ -126,7 +126,7 @@ export function changeReaderPassword(body: {
 export function deleteReaderAccount(password: string): Promise<void> {
 	return command<void>("/api/reader/me/account", {
 		method: "DELETE",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { password },
 	});
 }

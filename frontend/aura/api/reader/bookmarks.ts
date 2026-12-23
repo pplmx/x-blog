@@ -1,4 +1,4 @@
-import { readerAuthHeaders } from "../auth";
+import { readerAuthHeaders, readerJsonHeaders } from "../auth";
 import { command, query } from "../transport";
 import type { Schema } from "../generated";
 
@@ -59,7 +59,7 @@ export function createReaderBookmarkFolder(
 ): Promise<Schema<"BookmarkFolderResponse">> {
 	return command<Schema<"BookmarkFolderResponse">>("/api/reader/me/bookmarks/folders", {
 		method: "POST",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { name },
 	});
 }
@@ -71,7 +71,7 @@ export function renameReaderBookmarkFolder(
 ): Promise<Schema<"BookmarkFolderResponse">> {
 	return command<Schema<"BookmarkFolderResponse">>(`/api/reader/me/bookmarks/folders/${folderId}`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { name },
 	});
 }
@@ -85,7 +85,7 @@ export function setReaderBookmarkFolderVisibility(
 		`/api/reader/me/bookmarks/folders/${folderId}/visibility`,
 		{
 			method: "PATCH",
-			headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+			headers: readerJsonHeaders(),
 			body: { is_public: isPublic },
 		},
 	);
@@ -106,7 +106,7 @@ export function assignBookmarkFolder(
 ): Promise<Schema<"AssignFolderResponse">> {
 	return command<Schema<"AssignFolderResponse">>(`/api/reader/me/bookmarks/${postId}/folder`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { folder_id: folderId },
 	});
 }
@@ -127,7 +127,7 @@ export function setBookmarkDone(
 ): Promise<Schema<"BookmarkDoneResponse">> {
 	return command<Schema<"BookmarkDoneResponse">>(`/api/reader/me/bookmarks/${postId}/done`, {
 		method: "PATCH",
-		headers: { ...readerAuthHeaders(), "Content-Type": "application/json" },
+		headers: readerJsonHeaders(),
 		body: { done },
 	});
 }

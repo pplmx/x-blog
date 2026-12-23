@@ -6,6 +6,8 @@ folder, and filter the bookmark list by folder. Ownership is scoped per reader
 throughout; public-visibility book-list invariants are preserved.
 """
 
+from tests.support import auth_header as _auth
+
 BOOKMARKS = "/api/reader/me/bookmarks"
 FOLDERS = f"{BOOKMARKS}/folders"
 
@@ -19,10 +21,6 @@ async def _register(client, email="folder@example.com", password="readerpass123"
 
 async def _token(client, email="folder@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 _slug_counter = 0

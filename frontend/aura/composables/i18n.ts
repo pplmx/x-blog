@@ -19,9 +19,35 @@ export const locales: LocaleOption[] = [
 
 export const DEFAULT_LOCALE: Locale = "zh";
 
+/** Admin namespace files, split per admin surface so an admin route loads only
+ *  its own dictionary instead of every admin page's strings. */
+export const ADMIN_LOCALE_NAMESPACES = [
+	"admin",
+	"admin.audit",
+	"admin.calendar",
+	"admin.categories",
+	"admin.comments",
+	"admin.contentHealth",
+	"admin.dashboard",
+	"admin.ledger",
+	"admin.login",
+	"admin.media",
+	"admin.postEdit",
+	"admin.postImport",
+	"admin.postsList",
+	"admin.redirects",
+	"admin.series",
+	"admin.tags",
+	"admin.templates",
+	"admin.translations",
+	"admin.users",
+	"admin.webmentionOutbox",
+	"admin.webmentions",
+] as const;
+
 /** Route-local namespaces: loaded on demand instead of in the entry chunk. */
 export const lazyLocaleNamespaces = [
-	"admin",
+	...ADMIN_LOCALE_NAMESPACES,
 	"account",
 	"notifications",
 	"history",
@@ -82,12 +108,12 @@ const lazyBundles = import.meta.glob(
 const lazyLoads = new Map<string, Promise<void>>();
 
 function lazyNamespace(path: string): string {
-	const file =
+	return (
 		path
 			.split("/")
 			.pop()
-			?.replace(/\.json$/, "") ?? "";
-	return file === "admin" || file.startsWith("admin.") ? "admin" : file;
+			?.replace(/\.json$/, "") ?? ""
+	);
 }
 
 /** Load and merge the requested route-local namespaces for both locales. */
@@ -113,9 +139,10 @@ export function loadLocaleBundles(namespaces: readonly string[]): Promise<void> 
 	).then(() => undefined);
 }
 
-/** Admin pages use the admin namespace and the account strings on /admin/security. */
+/** Test/bootstrap helper: load every admin sub-bundle plus account. Runtime
+ *  routes use `routeLocaleBundles` so only the current surface is loaded. */
 export function loadAdminLocaleBundles(): Promise<void> {
-	return loadLocaleBundles(["admin", "account"]);
+	return loadLocaleBundles([...ADMIN_LOCALE_NAMESPACES, "account"]);
 }
 
 function flatten(prefix: string, obj: Record<string, unknown>, out: Record<string, string>): void {

@@ -5,12 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 
-from ._base import utc_now_naive
+from ._base import public_post_clause, utc_now_naive
 
 
 async def get_blog_stats(db: AsyncSession) -> dict:
@@ -20,8 +20,7 @@ async def get_blog_stats(db: AsyncSession) -> dict:
     published_posts = (
         await db.execute(
             select(func.count(models.Post.id)).where(
-                models.Post.published.is_(True),
-                or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+                public_post_clause(now),
             )
         )
     ).scalar() or 0

@@ -23,6 +23,7 @@ from ._base import (
     _populate_post_metrics,
     escape_like_pattern,
     is_publicly_visible,
+    public_post_clause,
     utc_now_naive,
 )
 from .bookmarks import list_reader_bookmarks, list_reader_post_likes_for_export
@@ -217,8 +218,7 @@ async def list_reader_history(
     """
     filters = [
         models.ReadingHistory.reader_id == reader_id,
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= utc_now_naive()),
+        public_post_clause(),
     ]
     if q and q.strip():
         term = f"%{escape_like_pattern(q.strip())}%"
@@ -278,8 +278,7 @@ async def list_reader_in_progress(
         models.ReadingHistory.reader_id == reader_id,
         models.ReadingHistory.scroll_position.is_not(None),
         models.ReadingHistory.scroll_position > 0,
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= utc_now_naive()),
+        public_post_clause(),
     ]
     total = int(
         (
@@ -427,8 +426,7 @@ async def reader_history_stats(
     # published and, when scheduled, already published — matches
     # is_publicly_visible semantics so unpublished posts don't count or leak.
     visibility = [
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
     base = (
         select(models.ReadingHistory)
@@ -513,8 +511,7 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
     now = utc_now_naive()
     since_30 = now - timedelta(days=30)
     visibility = [
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
 
     base = (
@@ -677,8 +674,7 @@ async def reader_month_review(
     """
     now = utc_now_naive()
     visibility = [
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
     today = _local_today(tz)
     selected_year = year if year is not None else today.year
@@ -744,8 +740,7 @@ async def reader_year_review(
     """
     now = utc_now_naive()
     visibility = [
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     ]
     today = _local_today(tz)
     selected_year = year if year is not None else today.year
@@ -1161,8 +1156,7 @@ async def recommend_posts(db: AsyncSession, reader_id: int, limit: int = 6) -> l
         models.Post.publish_at,
         models.Post.created_at,
     ).where(
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
     )
     if known_ids:
         candidate_query = candidate_query.where(models.Post.id.notin_(list(known_ids)))

@@ -1,21 +1,19 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.auth import get_current_admin, get_current_superuser
-from app.content.comment_blocklist import normalize_block_rule_value
-from app.core.config import ContentLanguage, default_content_language, settings
+from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
-from app.core.exceptions import AppException
+from app.core.exceptions import value_error_status
 from app.infra.limiter import (
     RATE_LIMIT_AI,
     RATE_LIMIT_AUTH,
@@ -30,14 +28,61 @@ from app.media.image_metadata import image_metadata_for_content
 from app.media.image_validation import MAX_SIZE
 from app.repositories._base import POST_EAGER_WITH_SERIES
 from app.routers._markdown_upload import read_markdown_upload
+from app.routers.admin_schemas import (
+    AdminCalendarResponse,
+    AdminCommentBatchApproveResponse,
+    AdminCommentBatchDeleteResponse,
+    AdminCommentFlagsDismissResponse,
+    AdminCommentListResponse,
+    AdminDigestSendResponse,
+    AdminLogin2FA,
+    AdminPostBatchStatusResponse,
+    AdminPostBatchTaxonomyResponse,
+    AdminPostDetail,
+    AdminPostIdResponse,
+    AdminPostListResponse,
+    AdminPostTranslationsResponse,
+    AdminReaderListResponse,
+    AdminReaderStatusResponse,
+    AdminReaderSummary,
+    AdminRecoveryCodesResponse,
+    AdminReplyRequest,
+    AdminTwoFactorDisable,
+    AdminTwoFactorEnable,
+    AdminTwoFactorEnableResponse,
+    AdminTwoFactorSetupResponse,
+    AIReviewResponse,
+    AISummaryResponse,
+    BatchApproveRequest,
+    BatchDeleteRequest,
+    BatchPostStatusRequest,
+    BulkPostTaxonomyRequest,
+    CommentBlockRule,
+    CommentBlockRuleCreate,
+    CommentBlockRuleListResponse,
+    CommentFeatureRequest,
+    CreateTranslationDraftRequest,
+    LoginResponse,
+    NameRequest,
+    PasswordChangeRequest,
+    PostTranslationLinkRequest,
+    SettingRead,
+    SettingUpdate,
+    TaxonomyMergeRequest,
+    TranslationHealthResponse,
+    UserCreate,
+    UserResponse,
+    UserUpdate,
+)
 from app.schemas import (
+    AdminTaxonomyItem,
+    AdminTaxonomyListItem,
     AuthorBrief,
     Comment,
     IdInt,
     MessageResponse,
     NonNulStr,
     PageInt,
-    PaginationMeta,
     Post,
     PostCreate,
     PostImportPreview,
@@ -50,7 +95,6 @@ from app.schemas import (
     PostRevisionSummary,
     PostUpdate,
     TaxonomyMergeSummary,
-    UploadImageMetadata,
 )
 from app.services import admin as admin_service
 from app.services import ai_translation as ai_translation_service
@@ -62,116 +106,11 @@ from app.services import post_preview as post_preview_service
 from app.services import posts as posts_service
 from app.services import revision_diff as revision_diff_service
 from app.services import translations as translations_service
+from app.services import two_factor as two_factor_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
-
-
-class LoginResponse(BaseModel):
-    """Admin login result.
-
-    Password-only accounts get ``access_token``. A 2FA-enabled admin gets
-    ``two_factor_required`` plus a short-lived ``mfa_token`` instead; the code
-    step exchanges it for the real token.
-    """
-
-    access_token: str | None = None
-    token_type: str | None = None
-    two_factor_required: bool = False
-    mfa_token: str | None = None
-
-
-class AdminLogin2FA(BaseModel):
-    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
-
-
-class AdminTwoFactorSetupResponse(BaseModel):
-    secret: str
-    otpauth_uri: str
-
-
-class AdminTwoFactorEnable(BaseModel):
-    current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
-
-
-class AdminTwoFactorDisable(BaseModel):
-    current_password: str = Field(min_length=1, max_length=72)
-    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)]
-
-
-class UserCreate(BaseModel):
-    # max_length 50 matches the User.username VARCHAR(50) column (issue #20).
-    username: str = Field(
-        min_length=3,
-        max_length=50,
-        pattern=r"^[a-zA-Z0-9_.-]+$",
-        description="3-50 chars: letters, digits, underscore, dot, hyphen",
-    )
-    password: str = Field(min_length=8, description="Password must be at least 8 characters")
-    # Public pen name: the byline shown on published posts.
-    # NULL means no public identity — the username stays private (admin login
-    # is no-oracle) but the author gets no byline/archive until one is chosen.
-    display_name: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=50)] = None
-    # Public "about this writer": short plain-text bio rendered on
-    # the writer's /authors/{id} archive header. Same 500-char cap as the
-    # reader bio so one request cannot bloat the row unbounded.
-    bio: Annotated[NonNulStr | None, Field(default=None, max_length=500)] = None
-
-    @field_validator("display_name", mode="before")
-    @classmethod
-    def strip_display_name(cls, value: object) -> object:
-        # Whitespace-only display_name passes min_length=1 (Pydantic counts raw
-        # chars) and would become a blank public byline — strip before length
-        # validation so "   " becomes None (no public identity), the same
-        # boundary discipline as the reader profile name fields.
-        return (value.strip() or None) if isinstance(value, str) else value
-
-    @field_validator("bio", mode="before")
-    @classmethod
-    def strip_bio(cls, value: object) -> object:
-        # A whitespace-only bio is an empty bio: fold it to None (which under
-        # exclude_unset still counts as an explicit clear on save) — same
-        # boundary discipline as the reader bio validator.
-        stripped = (value.strip() or None) if isinstance(value, str) else value
-        return stripped or None
-
-
-class NameRequest(BaseModel):
-    """JSON body for category/tag create and rename (the admin UI sends a body)."""
-
-    # max_length 50 matches Category/Tag.name VARCHAR(50).
-    name: Annotated[NonNulStr, Field(max_length=50)]
-
-
-class TaxonomyMergeRequest(BaseModel):
-    """Target id for merging a duplicate category/tag into an existing row."""
-
-    target_id: IdInt
-
-
-class UserResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    username: str
-    role: str
-    is_superuser: bool
-    display_name: str | None = None
-    bio: str | None = None
-    avatar_url: str | None = None
-    two_factor_enabled: bool = False
-
-
-class AdminTwoFactorEnableResponse(BaseModel):
-    user: UserResponse
-    recovery_codes: list[str]
-
-
-class AdminRecoveryCodesResponse(BaseModel):
-    recovery_codes: list[str]
 
 
 # A valid bcrypt hash of a random throwaway password, at the same cost as a
@@ -201,9 +140,9 @@ async def login(
     if not user:
         # Time the miss like a real verification so a known username is not
         # distinguishable from an unknown one by response latency.
-        auth.verify_password(form_data.password, _FAKE_ADMIN_BCRYPT_HASH)
+        await auth.verify_password_async(form_data.password, _FAKE_ADMIN_BCRYPT_HASH)
         user = None
-    if not user or not auth.verify_password(form_data.password, user.password):
+    if not user or not await auth.verify_password_async(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -232,16 +171,7 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    valid, remaining = auth.verify_second_factor(user.two_factor_secret, user.two_factor_recovery_hashes, payload.code)
-    if not valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired login attempt",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    if remaining is not None and not await auth.consume_recovery_code(
-        db, auth.User, user.id, user.two_factor_recovery_hashes or "", remaining
-    ):
+    if not await two_factor_service.complete_second_factor_login(db, auth.User, user, payload.code):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired login attempt",
@@ -269,8 +199,6 @@ async def setup_two_factor(
 ):
     try:
         return await admin_service.setup_two_factor(db, current_user)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -288,8 +216,6 @@ async def enable_two_factor(
             db, current_user, payload.current_password, payload.code
         )
         return {"user": user, "recovery_codes": recovery_codes}
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -304,8 +230,6 @@ async def disable_two_factor(
 ):
     try:
         return await admin_service.disable_two_factor(db, current_user, payload.current_password, payload.code)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -324,8 +248,6 @@ async def regenerate_recovery_codes(
                 db, current_user, payload.current_password, payload.code
             )
         }
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -346,10 +268,8 @@ async def create_user(
             user_data.display_name,
             user_data.bio,
         )
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     await audit_service.record_audit_event(
         db,
         current_user,
@@ -358,32 +278,6 @@ async def create_user(
         {"user_id": user.id, "username": user.username, "role": user.role},
     )
     return user
-
-
-class UserUpdate(BaseModel):
-    """Editable admin-user fields (public identity + role).
-
-    ``display_name`` and ``bio`` distinguish "omitted" (don't change) from an
-    explicit null (clear the byline/bio / return to no public identity). The
-    login username and password have their own gates; ``role`` switches between
-    the editor and superuser tiers.
-    """
-
-    display_name: Annotated[NonNulStr, Field(min_length=1, max_length=50)] | None = Field(default=None)
-    bio: Annotated[NonNulStr | None, Field(default=None, max_length=500)] = None
-    role: Literal["superuser", "editor"] | None = Field(default=None)
-
-    @field_validator("display_name", mode="before")
-    @classmethod
-    def strip_display_name(cls, value: object) -> object:
-        return (value.strip() or None) if isinstance(value, str) else value
-
-    @field_validator("bio", mode="before")
-    @classmethod
-    def strip_bio(cls, value: object) -> object:
-        # A whitespace-only bio is an empty bio: fold to None (explicit clear).
-        stripped = (value.strip() or None) if isinstance(value, str) else value
-        return stripped or None
 
 
 @router.patch("/users/{user_id}", response_model=UserResponse)
@@ -408,10 +302,8 @@ async def update_user(
     previous_role = target.role if target is not None else None
     try:
         user = await admin_service.update_user(db, user_id, updates)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     role_changed = updates.get("role") is not None and previous_role != user.role
     action = audit_service.ACTION_ADMIN_USER_ROLE_CHANGE if role_changed else audit_service.ACTION_ADMIN_USER_UPDATE
     metadata: dict[str, object] = {
@@ -459,8 +351,6 @@ async def upload_user_avatar(
     contents = await file.read(MAX_SIZE + 1)
     try:
         user = await admin_service.upload_user_avatar(db, user_id, contents, file.content_type)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await audit_service.record_audit_event(
@@ -484,8 +374,6 @@ async def remove_user_avatar(
     """Remove an admin user's public profile picture (stored file + DB row)."""
     try:
         user = await admin_service.remove_user_avatar(db, user_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await audit_service.record_audit_event(
@@ -540,8 +428,6 @@ async def delete_user(
     target_role = target.role if target is not None else None
     try:
         await admin_service.delete_user(db, current_user.id, user_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await audit_service.record_audit_event(
@@ -551,232 +437,6 @@ async def delete_user(
         f"admin user {target_username or '#'} (#{user_id})",
         {"user_id": user_id, "username": target_username, "role": target_role},
     )
-
-
-class AISummaryResponse(BaseModel):
-    """Suggested excerpt returned to the editor for human review (never auto-saved)."""
-
-    excerpt: str
-
-
-class AIReviewSuggestionResponse(BaseModel):
-    category: str
-    priority: Literal["low", "medium", "high"]
-    issue: str
-    suggestion: str
-
-
-class AIReviewResponse(BaseModel):
-    """Editorial suggestions for the editor to review (never auto-applied)."""
-
-    summary: str
-    suggestions: list[AIReviewSuggestionResponse]
-
-
-class AdminPostIdResponse(BaseModel):
-    """The id and content language result of create/clone/update/import."""
-
-    id: int
-    language: ContentLanguage = Field(default_factory=default_content_language)
-
-
-class AdminPostListItem(BaseModel):
-    """One row in the admin post list (includes draft/scheduled metadata)."""
-
-    id: int
-    title: str
-    slug: str
-    language: ContentLanguage = Field(default_factory=default_content_language)
-    published: bool
-    pinned: bool
-    publish_at: str | None = None
-    views: int = 0
-    cover_image: str | None = None
-    category: str | None = None
-    category_id: int | None = None
-    comment_count: int = 0
-    tags: list[str]
-    series_id: int | None = None
-    series_order: int = 0
-    series_title: str | None = None
-    series_slug: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
-
-
-class AdminPostListPagination(BaseModel):
-    total: int
-    skip: int
-    limit: int
-
-
-class AdminPostListResponse(BaseModel):
-    items: list[AdminPostListItem]
-    pagination: AdminPostListPagination
-
-
-class AdminPostTranslationItem(BaseModel):
-    id: int
-    title: str
-    slug: str
-    language: ContentLanguage
-    status: Literal["draft", "scheduled", "published"]
-    ai_assisted: bool = False
-
-
-class AdminPostTranslationsResponse(BaseModel):
-    translation_group_key: str | None = None
-    translations: list[AdminPostTranslationItem] = []
-
-
-class TranslationHealthPost(BaseModel):
-    """One group member with the context the review UI renders and links to."""
-
-    id: int
-    title: str
-    slug: str
-    language: ContentLanguage
-    status: Literal["draft", "scheduled", "published"]
-    published: bool
-    publish_at: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
-    editor_path: str
-
-
-class TranslationHealthGroup(BaseModel):
-    """A translation group with at least one completeness/visibility/drift issue."""
-
-    group_key: str | None = None
-    issues: list[Literal["missing_counterpart", "visibility_mismatch", "drift"]]
-    missing_languages: list[ContentLanguage] = []
-    drift_seconds: int | None = None
-    posts: list[TranslationHealthPost]
-
-
-class TranslationHealthCoverage(BaseModel):
-    total_groups: int
-    total_posts: int
-    complete_groups: int
-    healthy_groups: int
-    flagged_groups: int
-    missing_counterpart_groups: int
-    visibility_mismatch_groups: int
-    drift_groups: int
-
-
-class TranslationHealthResponse(BaseModel):
-    drift_threshold_hours: int
-    coverage: TranslationHealthCoverage
-    findings: list[TranslationHealthGroup] = []
-
-
-class PostTranslationLinkRequest(BaseModel):
-    target_post_id: int | None = Field(default=None, ge=1)
-    target_slug: str | None = None
-
-    @model_validator(mode="after")
-    def exactly_one_target(self) -> PostTranslationLinkRequest:
-        has_id = self.target_post_id is not None
-        slug = self.target_slug.strip() if self.target_slug is not None else ""
-        has_slug = bool(slug)
-        if has_id == has_slug:
-            raise ValueError("Provide exactly one of target_post_id or target_slug")
-        if has_slug:
-            self.target_slug = slug
-        return self
-
-
-class CreateTranslationDraftRequest(BaseModel):
-    language: ContentLanguage | None = None
-
-
-class AdminPostDetail(BaseModel):
-    """The editor's full post payload."""
-
-    id: int
-    title: str
-    slug: str
-    language: ContentLanguage = Field(default_factory=default_content_language)
-    content: str
-    excerpt: str | None = None
-    published: bool
-    pinned: bool
-    comments_enabled: bool
-    publish_at: str | None = None
-    cover_image: str | None = None
-    audio_url: str | None = None
-    audio_transcript: str | None = None
-    audio_duration_seconds: int | None = None
-    category_id: int | None = None
-    series_id: int | None = None
-    series_order: int = 0
-    series_title: str | None = None
-    series_slug: str | None = None
-    author_id: int | None = None
-    tag_ids: list[int]
-    created_at: str | None = None
-    updated_at: str | None = None
-    translation_group_key: str | None = None
-    translations: list[AdminPostTranslationItem] = []
-    ai_assisted: bool = False
-    image_metadata: dict[str, UploadImageMetadata] = {}
-
-
-class AdminCalendarItem(BaseModel):
-    """One post on the editorial calendar (grid or unscheduled plan list)."""
-
-    id: int
-    title: str
-    slug: str
-    type: Literal["published", "scheduled", "draft"]
-    date: str | None = None
-    published: bool
-    publish_at: str | None = None
-    category: str | None = None
-
-
-class AdminCalendarResponse(BaseModel):
-    month: str
-    items: list[AdminCalendarItem]
-    unscheduled: list[AdminCalendarItem]
-
-
-class AdminCommentItem(BaseModel):
-    """One row in the moderation queue (includes admin-only identity fields)."""
-
-    id: int
-    post_id: int
-    post_title: str
-    nickname: str
-    email: str | None = None
-    reader_email: str | None = None
-    content: str
-    ip_address: str | None = None
-    is_approved: bool
-    is_author_reply: bool = False
-    is_featured: bool = False
-    created_at: str | None = None
-    flag_count: int = 0
-
-
-class AdminCommentListResponse(BaseModel):
-    items: list[AdminCommentItem]
-    pagination: PaginationMeta
-    pending_count: int = 0
-
-
-class AdminCommentBatchApproveResponse(BaseModel):
-    message: str
-
-
-class AdminCommentBatchDeleteResponse(BaseModel):
-    deleted: int
-
-
-class AdminCommentFlagsDismissResponse(BaseModel):
-    comment_id: int
-    removed: int
 
 
 @router.get("/posts", response_model=AdminPostListResponse)
@@ -847,7 +507,7 @@ async def admin_get_post(
         "ai_assisted": bool(post.ai_assisted or False),
         "content": post.content,
         "excerpt": post.excerpt,
-        "published": post.published,
+        "published": bool(post.published or False),
         # Coalesce raw-import NULLs parity: a pinned/views
         # NULL row is a real edge on import; the editor must see false/0 like
         # the public page, not null.
@@ -855,9 +515,6 @@ async def admin_get_post(
         "comments_enabled": post.comments_enabled,
         "publish_at": post.publish_at.isoformat() if post.publish_at else None,
         "cover_image": post.cover_image,
-        "audio_url": post.audio_url,
-        "audio_transcript": post.audio_transcript,
-        "audio_duration_seconds": post.audio_duration_seconds,
         "category_id": post.category_id,
         "series_id": post.series_id,
         "series_order": post.series_order,
@@ -1204,8 +861,6 @@ async def admin_update_post(
 ):
     try:
         return await admin_service.update_post(db, post_id, post_data.model_dump(exclude_unset=True), logger)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -1555,7 +1210,7 @@ async def admin_restore_post_revision(
         raise HTTPException(status_code=code, detail=msg) from e
 
 
-@router.get("/categories", response_model=list[dict])
+@router.get("/categories", response_model=list[AdminTaxonomyListItem])
 async def admin_list_categories(
     db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
 ):
@@ -1572,7 +1227,7 @@ async def admin_list_categories(
     return [{"id": c.id, "name": c.name, "post_count": counts.get(c.id, 0)} for c in categories]
 
 
-@router.post("/categories", response_model=dict)
+@router.post("/categories", response_model=AdminTaxonomyItem)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_create_category(
     request: Request,  # noqa: ARG001
@@ -1583,10 +1238,10 @@ async def admin_create_category(
     try:
         return await admin_service.create_category(db, body.name)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
-@router.put("/categories/{category_id}", response_model=dict)
+@router.put("/categories/{category_id}", response_model=AdminTaxonomyItem)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_update_category(
     request: Request,  # noqa: ARG001
@@ -1597,10 +1252,8 @@ async def admin_update_category(
 ):
     try:
         return await admin_service.update_category(db, category_id, body.name)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1613,8 +1266,6 @@ async def admin_delete_category(
 ):
     try:
         await admin_service.delete_category(db, category_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -1631,8 +1282,6 @@ async def admin_merge_category(
     """Merge one duplicate category into another, moving posts and follows."""
     try:
         result = await admin_service.merge_category(db, category_id, body.target_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await audit_service.record_audit_event(
@@ -1655,7 +1304,7 @@ async def admin_merge_category(
     return result
 
 
-@router.get("/tags", response_model=list[dict])
+@router.get("/tags", response_model=list[AdminTaxonomyListItem])
 async def admin_list_tags(
     db: Annotated[AsyncSession, Depends(get_db)], _current_user: Annotated[auth.User, Depends(get_current_admin)]
 ):
@@ -1672,7 +1321,7 @@ async def admin_list_tags(
     return [{"id": t.id, "name": t.name, "post_count": counts.get(t.id, 0)} for t in tags]
 
 
-@router.post("/tags", response_model=dict)
+@router.post("/tags", response_model=AdminTaxonomyItem)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_create_tag(
     request: Request,  # noqa: ARG001
@@ -1683,10 +1332,10 @@ async def admin_create_tag(
     try:
         return await admin_service.create_tag(db, body.name)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
-@router.put("/tags/{tag_id}", response_model=dict)
+@router.put("/tags/{tag_id}", response_model=AdminTaxonomyItem)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_update_tag(
     request: Request,  # noqa: ARG001
@@ -1697,10 +1346,8 @@ async def admin_update_tag(
 ):
     try:
         return await admin_service.update_tag(db, tag_id, body.name)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.delete("/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1713,8 +1360,6 @@ async def admin_delete_tag(
 ):
     try:
         await admin_service.delete_tag(db, tag_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -1731,8 +1376,6 @@ async def admin_merge_tag(
     """Merge one duplicate tag into another, moving posts and follows."""
     try:
         result = await admin_service.merge_tag(db, tag_id, body.target_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     await audit_service.record_audit_event(
@@ -1775,35 +1418,6 @@ async def admin_list_comments(
     return await admin_service.list_comments(db, post_id, is_approved, q, date_from, date_to, flagged, page, limit)
 
 
-class BatchPostStatusRequest(BaseModel):
-    ids: list[IdInt] = Field(min_length=1, max_length=100)
-    status: Literal["draft", "published"]
-
-
-class AdminPostBatchStatusResponse(BaseModel):
-    updated: int
-    published: int
-    drafted: int
-
-
-class BulkPostTaxonomyRequest(BaseModel):
-    ids: list[IdInt] = Field(min_length=1, max_length=100)
-    # Omitted = leave category unchanged; explicit null = clear category.
-    category_id: IdInt | None = None
-    add_tag_ids: list[IdInt] = Field(default_factory=list, max_length=100)
-    remove_tag_ids: list[IdInt] = Field(default_factory=list, max_length=100)
-
-
-class AdminPostBatchTaxonomyResponse(BaseModel):
-    updated: int
-
-
-class BatchApproveRequest(BaseModel):
-    # Cap the batch so one request cannot touch an unbounded number of rows.
-    ids: list[int] = Field(max_length=100)
-    approved: bool = True
-
-
 @router.post("/comments/batch-approve", response_model=AdminCommentBatchApproveResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_batch_approve_comments(
@@ -1816,11 +1430,6 @@ async def admin_batch_approve_comments(
     _current_user: Annotated[auth.User, Depends(get_current_superuser)],
 ):
     return await admin_service.batch_approve_comments(db, body.ids, body.approved)
-
-
-class BatchDeleteRequest(BaseModel):
-    # Cap the batch so one request cannot touch an unbounded number of rows.
-    ids: list[int] = Field(max_length=100)
 
 
 @router.post("/posts/bulk/status", response_model=AdminPostBatchStatusResponse)
@@ -1922,11 +1531,6 @@ async def admin_batch_delete_comments(
 
 
 # Password management
-class PasswordChangeRequest(BaseModel):
-    current_password: str
-    new_password: str = Field(min_length=8, description="New password must be at least 8 characters")
-
-
 @router.delete("/comments/{comment_id}/flags", response_model=AdminCommentFlagsDismissResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def dismiss_comment_flags(
@@ -1938,8 +1542,6 @@ async def dismiss_comment_flags(
     """Clear all reader flags on a comment (moderator dismissed the reports)."""
     try:
         return await admin_service.dismiss_comment_flags(db, comment_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -1968,16 +1570,8 @@ async def admin_delete_comment(
 ):
     try:
         await admin_service.delete_comment(db, comment_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-
-
-class CommentFeatureRequest(BaseModel):
-    """Body for PATCH /api/admin/comments/{id}/feature."""
-
-    featured: bool
 
 
 @router.patch("/comments/{comment_id}/feature", response_model=Comment)
@@ -1997,12 +1591,6 @@ async def admin_feature_comment(
     if comment is None:
         raise HTTPException(status_code=404, detail="Comment not found")
     return comment
-
-
-class AdminReplyRequest(BaseModel):
-    """Body for POST /api/admin/comments/{id}/reply."""
-
-    content: str = Field(min_length=1, max_length=5000)
 
 
 @router.post("/comments/{comment_id}/reply", response_model=Comment, status_code=status.HTTP_201_CREATED)
@@ -2029,8 +1617,6 @@ async def admin_reply_comment(
         return await admin_service.reply_comment(
             db, comment_id, body.content, client_rate_key(request), settings.author_reply_nickname
         )
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -2039,43 +1625,6 @@ async def admin_reply_comment(
 # A persisted value wins over the env fallback read by the comment-create path;
 # GET returns the effective value for display. Keys are whitelisted so clients
 # can't enumerate or write arbitrary rows (404 for unknown keys).
-class CommentBlockRuleCreate(BaseModel):
-    """Admin body for adding a normalized keyword/domain block rule."""
-
-    kind: Literal["keyword", "domain"]
-    value: Annotated[NonNulStr, Field(min_length=1, max_length=300)]
-
-    @model_validator(mode="after")
-    def _normalize(self) -> CommentBlockRuleCreate:
-        self.value = normalize_block_rule_value(self.kind, self.value)
-        return self
-
-
-class CommentBlockRule(BaseModel):
-    """One persisted comment blocklist rule."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    kind: Literal["keyword", "domain"]
-    value: str
-    created_at: datetime | None = None
-
-
-class CommentBlockRuleListResponse(BaseModel):
-    items: list[CommentBlockRule]
-    total: int
-
-
-class SettingRead(BaseModel):
-    key: str
-    value: str
-
-
-class SettingUpdate(BaseModel):
-    value: str
-
-
 async def _effective_boolean_setting(db: AsyncSession, key: str, env_default: bool) -> bool:
     return await admin_service.boolean_setting(db, key, env_default)
 
@@ -2118,8 +1667,6 @@ async def admin_create_comment_block_rule(
     """Add a keyword/domain rule; duplicates 409, invalid values 422."""
     try:
         return await comment_blocklist_service.create_rule(db, body.kind, body.value)
-    except AppException as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -2185,54 +1732,6 @@ async def put_site_setting_ep(
 # ---------------------------------------------------------------------------
 
 
-class AdminReaderSummary(BaseModel):
-    """One operator-facing reader row incl. moderation-relevant aggregates."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    email: str
-    display_name: str | None = None
-    is_active: bool = True
-    created_at: datetime | None = None
-    last_login_at: datetime | None = None
-    comment_count: int = 0
-    bookmark_count: int = 0
-
-
-class AdminReaderStatusResponse(BaseModel):
-    """Row returned by deactivate/activate so the UI can patch its list in place."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    email: str
-    is_active: bool
-    last_login_at: datetime | None = None
-
-
-class AdminReaderListResponse(BaseModel):
-    """Paginated operator-facing reader list."""
-
-    items: list[AdminReaderSummary]
-    pagination: PaginationMeta
-
-
-class AdminDigestSendResponse(BaseModel):
-    """Operator summary returned by the weekly-digest trigger (send or preview)."""
-
-    locked: bool = False
-    dry_run: bool | None = None
-    readers: int = 0
-    subscribers: int = 0
-    thread_subscribers: int = 0
-    thread_comments: int | None = None
-    emails_sent: int = 0
-    posts: int = 0
-    skipped: int = 0
-    reason: str | None = None
-
-
 @router.get("/readers", response_model=AdminReaderListResponse)
 async def admin_list_readers(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -2269,10 +1768,7 @@ async def admin_deactivate_reader(
     through a deactivated account. Idempotent: an already-inactive reader is
     not re-bumped.
     """
-    try:
-        reader = await admin_service.deactivate_reader(db, reader_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    reader = await admin_service.deactivate_reader(db, reader_id)
     return AdminReaderStatusResponse(
         id=reader.id,
         email=reader.email,
@@ -2295,10 +1791,7 @@ async def admin_activate_reader(
     deactivation, so the reader must obtain a fresh token (old ones remain
     revoked).
     """
-    try:
-        reader = await admin_service.activate_reader(db, reader_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message) from e
+    reader = await admin_service.activate_reader(db, reader_id)
     return AdminReaderStatusResponse(
         id=reader.id,
         email=reader.email,

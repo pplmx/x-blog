@@ -29,7 +29,8 @@ async def test_create_comment(client, post):
     assert response.status_code == 201
     data = response.json()
     assert data["nickname"] == "Test User"
-    assert data["email"] == "test@example.com"
+    assert "email" not in data
+    assert "ip_address" not in data
     assert data["content"] == "Test comment"
     assert data["post_id"] == post["id"]
 

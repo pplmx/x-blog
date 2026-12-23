@@ -51,6 +51,10 @@ COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup alembic.ini ./
 COPY --chown=appuser:appgroup migrations ./migrations
+COPY --chown=appuser:appgroup scripts ./scripts
+# Static media (uploads/avatars) must exist and be writable by the runtime
+# user; named volumes mounted here inherit this ownership on first creation.
+RUN mkdir -p static/uploads static/avatars && chown -R appuser:appgroup static
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \

@@ -12,13 +12,14 @@ import {
 	useAdminUsers,
 } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
+import { useAdminTitle } from "~~/composables/useSeo";
 import { readStoredValue } from "~~/utils/safeStorage";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.users.seoTitle")) });
+useAdminTitle("admin.users.seoTitle");
 
 // The admin users page is superuser-only (backend: get_current_superuser).
 // Hide its entire content for editors even on direct navigation (not just the

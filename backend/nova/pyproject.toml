@@ -61,5 +61,5 @@ entrypoint = "app.main:app"
 # Tool configuration lives in dedicated files, not here:
 #   pytest.toml        pytest (testpaths, asyncio mode, addopts)
 #   .coveragerc.toml   coverage.py (source, report, exclude_lines)
-#   ruff.toml          ruff lint/format (repo root; takes precedence)
+#   ruff.toml          ruff lint/format (backend project root; takes precedence)
 #   ty.toml            ty type checker (src scope, overrides)

@@ -5,11 +5,14 @@ import type { ReaderYearReview } from "~~/api/reader/history";
 import { getReaderYearReview } from "~~/api/reader/history";
 import { browserTimezone } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
+import { useHydrated } from "~~/composables/useHydrated";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
 const { isAuthenticated } = useReaderAuth();
+const { handleStaleSession } = useReaderStaleSession();
 const route = useRoute();
 
 useSeo(() => ({
@@ -20,7 +23,7 @@ useSeo(() => ({
 	noindex: true,
 }));
 
-const hydrated = ref(false);
+const hydrated = useHydrated();
 const review = ref<ReaderYearReview | null>(null);
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -43,7 +46,8 @@ async function loadYear(year?: number): Promise<void> {
 		if (seq !== requestSeq) return;
 		review.value = data;
 		activeYear.value = data.year;
-	} catch {
+	} catch (cause) {
+		if (handleStaleSession(cause)) return;
 		if (seq !== requestSeq) return;
 		loadFailed.value = true;
 	} finally {
@@ -52,7 +56,6 @@ async function loadYear(year?: number): Promise<void> {
 }
 
 onMounted(() => {
-	hydrated.value = true;
 	if (isAuthenticated.value) void loadYear(parseYearQuery(route.query.year));
 });
 

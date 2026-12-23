@@ -13,6 +13,7 @@ or `just --list` instead.
 | Document                                                           | Authority / owns                                                                        | Status                     |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | -------------------------- |
 | [architecture.md](./architecture.md)                               | System architecture, component/data flow, project structure, tech stack                 | Current (authoritative)    |
+| [engineering-consistency.md](./engineering-consistency.md)         | Global consistency audit and remediation ledger (P0/P1 tracks, evidence, acceptance)    | Current (active ledger)    |
 | [roadmap.md](./roadmap.md)                                         | Active product/technology roadmap, experiment gates, phases and non-goals               | Current (planning)         |
 | [experiments.md](./experiments.md)                                 | Experiment/feature flag convention, validation path, and experiment records             | Current (authoritative)    |
 | [deployment.md](./deployment.md)                                   | Deployment topology and options, server environment, rate limits, observability         | Current (authoritative)    |

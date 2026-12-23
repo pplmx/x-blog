@@ -12,6 +12,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app import auth
+from app.infra import rate_limit
 from app.infra.limiter import limiter
 from app.main import app
 
@@ -32,12 +33,14 @@ def _set_limit_amount(route: str, amount: int) -> int:
     previous = limits[0].limit.amount
     limits[0].limit.amount = amount
     limiter._storage.reset()
+    rate_limit.clear_local_rate_limit_store()
     return previous
 
 
 def _restore_limit_amount(route: str, previous: int) -> None:
     limiter._route_limits[route][0].limit.amount = previous
     limiter._storage.reset()
+    rate_limit.clear_local_rate_limit_store()
 
 
 async def _create_draft(client, auth_headers, slug: str) -> int:

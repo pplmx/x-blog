@@ -11,9 +11,10 @@ import type { SeriesProgress } from "~~/api/reader/history";
 import { getReaderSeriesProgress } from "~~/api/reader/history";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
+import { useHydrated } from "~~/composables/useHydrated";
+import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
-import { readStoredValue } from "~~/utils/safeStorage";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
 import SessionExpiredNotice from "~~/components/SessionExpiredNotice.vue";
 
@@ -71,7 +72,9 @@ useHead(() =>
 // Series reading progress: a signed-in reader sees how far
 // through the series they are (derived from their reading history) and can
 // continue from the first unread episode. Guests see no progress.
-const signedIn = computed(() => !!readStoredValue("reader_token"));
+const { isAuthenticated } = useReaderAuth();
+const hydrated = useHydrated();
+const signedIn = computed(() => hydrated.value && isAuthenticated.value);
 const progress = ref<SeriesProgress | null>(null);
 
 // Guard against stale responses across /series/a -> /series/b SPA navigation:

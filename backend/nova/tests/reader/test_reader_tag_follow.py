@@ -11,6 +11,7 @@ reader isolation, per-follow notify control, and the dispatch integration
 from unittest.mock import patch
 
 from app.core.encoding import b64url_encode
+from tests.support import auth_header as _auth
 
 ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/BBBBBBBBBBBBBBBBBBBB"
 
@@ -30,10 +31,6 @@ async def _register(client, email="tag@example.com", password="readerpass123"):
 
 async def _token(client, email="tag@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_tagged_post(client, auth_headers, slug, tag_names):

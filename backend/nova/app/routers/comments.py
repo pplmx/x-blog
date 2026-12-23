@@ -169,7 +169,7 @@ async def list_comments(
     )
 
 
-@router.post("/post/{post_id}", response_model=schemas.Comment, status_code=201)
+@router.post("/post/{post_id}", response_model=schemas.CommentPublic, status_code=201)
 @limiter.limit(f"{RATE_LIMIT_COMMENT}/minute")
 async def create_comment(
     post_id: IdInt,

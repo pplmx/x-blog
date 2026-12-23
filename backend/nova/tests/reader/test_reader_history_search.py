@@ -4,6 +4,8 @@ A signed-in reader can filter their past-read posts on /me/history by a term
 matching title or excerpt (case-insensitive), publicly-visible only.
 """
 
+from tests.support import auth_header as _auth
+
 _n = 0
 
 
@@ -13,10 +15,6 @@ async def _register(client, email="hist@example.com", password="readerpass123"):
 
 async def _token(client, email="hist@example.com"):
     return (await _register(client, email=email)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(client, auth_headers, title, slug, excerpt=None):

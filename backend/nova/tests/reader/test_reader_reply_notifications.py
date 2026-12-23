@@ -23,6 +23,7 @@ from unittest.mock import patch
 from sqlalchemy import select
 
 from app.schemas import PostCreate
+from tests.support import auth_header as _auth
 
 
 async def _create_post(db_session, slug="reply-notif-post"):
@@ -43,10 +44,6 @@ async def _register(client, email="replier@example.com", display_name="Replier")
 
 async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _subscribe(client, endpoint="https://fcm.example.com/abc", p256dh=None, auth_=None, headers=None):

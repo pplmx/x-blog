@@ -7,7 +7,6 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { ref } from "vue";
 
 vi.stubGlobal("definePageMeta", vi.fn());
 
@@ -26,10 +25,12 @@ vi.mock("~~/api/admin/taxonomy", () => ({
 }));
 vi.mock("~~/composables/useSeo", () => ({ useSeo: vi.fn() }));
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t: (k: string) => k, locale: ref("zh") }),
+	useLang: () => mockUseLang(),
 }));
 
 import PreviewPage from "~/pages/preview/posts/[id].vue";
+import { mockUseLang } from "../helpers/useLangMock";
+import { useSeo } from "~~/composables/useSeo";
 
 const stubs = {
 	Icon: { template: '<svg class="icon-stub" />' },
@@ -73,6 +74,17 @@ function stubRoute(id = "5") {
 }
 
 describe("Author preview page ", () => {
+	it("marks the preview noindex without a canonical URL", async () => {
+		vi.mocked(useSeo).mockClear();
+		stubRoute("5");
+		await mountPreview();
+		const first = vi.mocked(useSeo).mock.calls[0]?.[0];
+		if (typeof first !== "function") throw new Error("expected reactive SEO options");
+		const options = first();
+		expect(options.noindex).toBe(true);
+		expect(options.canonical).toBe(false);
+	});
+
 	it("renders a draft post's title, excerpt and content for an admin", async () => {
 		window.localStorage.setItem("admin_token", "admin");
 		stubRoute("5");

@@ -24,11 +24,6 @@ function initialLocale(cookie?: { value?: Locale }): Locale {
 	return detectBrowserLocale(hint);
 }
 
-const updateDomLang = (l: Locale): void => {
-	if (typeof document === "undefined") return;
-	document.documentElement.lang = l;
-};
-
 export function useLang(): {
 	locale: Ref<Locale>;
 	setLocale: (l: Locale) => void;
@@ -42,17 +37,11 @@ export function useLang(): {
 			? useState<Locale>(STATE_KEY, () => initialLocale(cookie as { value?: Locale }))
 			: ref<Locale>(initialLocale());
 
-	// Persist + sync DOM on change (in Nuxt the cookie is the persistence
-	// sink; in vitest there is none, so only the DOM sync applies here).
+	// Persist on change (in Nuxt the cookie is the persistence sink). The
+	// document's <html lang> is solely owned by app.vue's useHead htmlAttrs.
 	watch(locale, (l) => {
 		if (cookie) cookie.value = l;
-		updateDomLang(l);
 	});
-
-	// Ensure DOM lang matches on mount (covers first-visit no-cookie path).
-	if (typeof window !== "undefined") {
-		updateDomLang(locale.value);
-	}
 
 	function setLocale(l: Locale): void {
 		locale.value = l;

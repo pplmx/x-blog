@@ -6,12 +6,13 @@
 <script setup lang="ts">
 import ContentHealthPanel from "~~/components/ContentHealthPanel.vue";
 import { useAdminContentHealth } from "~~/api/admin/content-health";
+import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
 
 const { t } = useLang();
 
-useHead({ title: computed(() => t("admin.contentHealth.seoTitle")) });
+useAdminTitle("admin.contentHealth.seoTitle");
 
 const { data, pending, error, refresh } = await useAdminContentHealth();
 const refreshing = ref(false);

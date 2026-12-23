@@ -12,11 +12,9 @@ comments on drafts/scheduled posts, and never the email/ip columns.
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from tests.support import auth_header as _auth
+
 FEED = "/api/comments/feed"
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(client, auth_headers, *, title="Feed Post", published=True, publish_at=None, content="Body"):

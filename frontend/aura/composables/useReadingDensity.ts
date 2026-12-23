@@ -3,6 +3,7 @@
 import { computed, ref, watchEffect } from "vue";
 
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+import { whenClientReady } from "./useHydrated";
 
 export const DENSITY_STEPS = [0.9375, 1, 1.1875] as const;
 export type DensityStep = (typeof DENSITY_STEPS)[number];
@@ -17,7 +18,7 @@ function loadStep(): DensityStep {
 	return (DENSITY_STEPS as readonly number[]).includes(raw) ? (raw as DensityStep) : 1;
 }
 
-const step = ref<DensityStep>(loadStep());
+const step = ref<DensityStep>(1);
 
 function applyToRoot() {
 	if (typeof document !== "undefined") {
@@ -26,14 +27,16 @@ function applyToRoot() {
 }
 
 export function useReadingDensity() {
-	// Re-sync from the store on every call (mirrors useReaderAuth): a
-	// long-lived module instance (SSR → client hydration, or a test that
-	// cleared storage) picks up the persisted value instead of a stale ref.
-	step.value = loadStep();
 	// Imperatively push the current step onto <html>; SSR never runs this (no
 	// document), and post-hydration it applies the persisted value regardless
 	// of how the server rendered the page.
 	watchEffect(applyToRoot);
+	// Re-sync from the store on every call (mirrors useReaderAuth); initial
+	// client hydration defers until mount so the first render matches SSR.
+	whenClientReady(() => {
+		step.value = loadStep();
+		applyToRoot();
+	});
 
 	const save = (next: DensityStep) => {
 		step.value = next;

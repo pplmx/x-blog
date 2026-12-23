@@ -14,6 +14,8 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from tests.support import auth_header as _auth
+
 FOLLOW = "/api/reader/me/follows/readers/{reader_id}"
 LIST = "/api/reader/me/follows/readers"
 NOTIFS = "/api/reader/me/notifications"
@@ -39,10 +41,6 @@ async def _reader(client, email=None):
     """Register one reader and return (access_token, reader_id)."""
     reg = await _register(client, email=email)
     return reg["access_token"], reg["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(db_session, **overrides):

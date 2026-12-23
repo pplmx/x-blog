@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth, schemas
 from app.auth import get_current_admin
 from app.core.database import get_db
-from app.core.exceptions import AppException
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
 from app.schemas import IdInt
 from app.services import audit as audit_service
@@ -55,8 +54,6 @@ async def admin_create_post_template(
 ):
     try:
         template = await template_service.create_template(db, body)
-    except AppException as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await audit_service.record_audit_event(
@@ -80,8 +77,6 @@ async def admin_update_post_template(
 ):
     try:
         template = await template_service.update_template(db, template_id, body)
-    except AppException as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await audit_service.record_audit_event(
@@ -129,7 +124,5 @@ async def admin_apply_post_template(
     """Resolve defaults or apply explicitly confirmed fields (never publishes)."""
     try:
         return await template_service.apply_template(db, template_id, body)
-    except AppException as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

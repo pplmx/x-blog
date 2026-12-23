@@ -12,3 +12,13 @@ export function readerAuthHeaders(): HeadersInit {
 export function adminAuthHeaders(): HeadersInit {
 	return authHeaders("admin_token");
 }
+
+/** JSON command headers for authenticated admin endpoints. */
+export function adminJsonHeaders(): HeadersInit {
+	return { "Content-Type": "application/json", ...adminAuthHeaders() };
+}
+
+/** JSON command headers for authenticated reader endpoints. */
+export function readerJsonHeaders(): HeadersInit {
+	return { "Content-Type": "application/json", ...readerAuthHeaders() };
+}

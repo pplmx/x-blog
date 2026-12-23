@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from pydantic import field_validator
@@ -148,6 +149,53 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+DEFAULT_DIGEST_TIMEZONE = "Asia/Shanghai"
+
+
+def digest_timezone_name() -> str:
+    """Configured digest/archive timezone (env override, trimmed, non-empty)."""
+    raw = os.getenv("WEEKLY_DIGEST_TIMEZONE")
+    return raw if raw and raw.strip() else DEFAULT_DIGEST_TIMEZONE
+
+
+def digest_timezone() -> ZoneInfo:
+    """ZoneInfo for periodic jobs; invalid env values fall back to the default."""
+    try:
+        return ZoneInfo(digest_timezone_name())
+    except ZoneInfoNotFoundError:
+        return ZoneInfo(DEFAULT_DIGEST_TIMEZONE)
+
+
+def configured_site_language() -> str:
+    """Effective SITE_LANGUAGE (env override else Settings, default zh-CN)."""
+    env = os.getenv("SITE_LANGUAGE", "").strip()
+    return (env or settings.site_language or "zh-CN").strip() or "zh-CN"
+
+
+def site_is_english() -> bool:
+    """True when site-wide generated copy should be English."""
+    return configured_site_language().lower().startswith("en")
+
+
+def libpq_url(url: str | None = None) -> str:
+    """Normalize SQLAlchemy PostgreSQL URLs to the plain libpq form."""
+    raw = settings.database_url if url is None else url
+    for prefix in ("postgresql+asyncpg://", "postgresql+psycopg2://", "postgresql+psycopg://"):
+        if raw.startswith(prefix):
+            return "postgresql://" + raw.split("://", 1)[1]
+    return raw
+
+
+def async_database_url(url: str | None = None) -> str:
+    """Map a configured URL to the SQLAlchemy async driver URL."""
+    raw = settings.database_url if url is None else url
+    if raw.startswith("sqlite://"):
+        return raw.replace("sqlite://", "sqlite+aiosqlite://", 1)
+    for prefix in ("postgresql+psycopg2://", "postgresql://"):
+        if raw.startswith(prefix):
+            return "postgresql+asyncpg://" + raw.split("://", 1)[1]
+    return raw
 
 
 def default_content_language() -> ContentLanguage:

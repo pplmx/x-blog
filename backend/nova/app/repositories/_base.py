@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
+from sqlalchemy.sql.elements import ColumnElement
 
 from app import models, schemas
 from app.core.dates import utc_now_naive
@@ -86,6 +87,19 @@ _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
 # which would otherwise pin the post at the top of history forever — is always
 # caught.
 HISTORY_IMPORT_CLOCK_SKEW = timedelta(minutes=2)
+
+
+def public_post_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """SQL predicate matching ``is_publicly_visible`` for Post queries.
+
+    Single source for the published + publish_at gate used by public list,
+    search, taxonomy, reader and feed queries.
+    """
+    cutoff = now if now is not None else utc_now_naive()
+    return and_(
+        models.Post.published.is_(True),
+        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= cutoff),
+    )
 
 
 def is_publicly_visible(post: models.Post) -> bool:

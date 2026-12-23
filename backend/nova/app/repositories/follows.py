@@ -14,6 +14,7 @@ from ._base import (
     _effective_publish_col,
     _populate_post_metrics,
     is_publicly_visible,
+    public_post_clause,
     utc_now_naive,
 )
 
@@ -562,8 +563,7 @@ async def follows_feed_posts(
     query = (
         select(models.Post)
         .where(
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
             or_(*scope),
         )
         .options(*POST_EAGER_WITH_AUTHOR)
@@ -614,8 +614,7 @@ async def follows_reader_updates(
                 select(models.ReaderFollow.followed_id).where(models.ReaderFollow.reader_id == reader_id)
             ),
             models.Comment.is_approved.is_(True),
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
         .options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
         .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())

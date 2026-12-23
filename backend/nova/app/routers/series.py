@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-from hashlib import sha1
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
 from app.auth import User, get_current_admin
-from app.core.conditional import PUBLIC_CACHE_CONTROL, conditional_json, conditional_response
+from app.core.conditional import conditional_bytes, conditional_json, conditional_response
 from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
+from app.core.exceptions import value_error_status
 from app.infra import shared_cache
 from app.infra.cache import clear_posts_list_cache
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
@@ -136,16 +135,9 @@ async def get_series_epub(
         site_url=settings.site_url,
         site_title=settings.site_title,
     )
-    etag = f'"{sha1(body).hexdigest()}"'
-    headers = {
-        "ETag": etag,
-        "Cache-Control": PUBLIC_CACHE_CONTROL,
-        "Content-Disposition": f'attachment; filename="{series.slug}.epub"',
-    }
-    if_none_match = request.headers.get("if-none-match")
-    if if_none_match and etag in {tag.strip() for tag in if_none_match.split(",")}:
-        return Response(status_code=304, headers=headers)
-    return Response(content=body, media_type="application/epub+zip", headers=headers)
+    response = conditional_bytes(body, "application/epub+zip", request)
+    response.headers["Content-Disposition"] = f'attachment; filename="{series.slug}.epub"'
+    return response
 
 
 @router.post("", response_model=schemas.SeriesPublic, status_code=status.HTTP_201_CREATED)
@@ -158,11 +150,11 @@ async def create_series(
 ):
     existing = await series_service.get_series_by_slug(db, series.slug)
     if existing:
-        raise HTTPException(status_code=400, detail="Series already exists")
+        raise HTTPException(status_code=409, detail="Series already exists")
     try:
         return await series_service.create_series(db, series)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.put("/{series_id}", response_model=schemas.SeriesPublic)
@@ -177,7 +169,7 @@ async def update_series(
     try:
         db_series = await series_service.update_series(db, series_id, series)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     if not db_series:
         raise HTTPException(status_code=404, detail="Series not found")
     return db_series

@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from app.repositories._base import utc_now_naive
+from tests.support import auth_header as _auth
 
 BOOKMARKS = "/api/reader/me/bookmarks"
 FOLDERS = f"{BOOKMARKS}/folders"
@@ -34,10 +35,6 @@ async def _register(client, email=None, password="readerpass123"):
 async def _reader(client, email=None):
     reg = await _register(client, email=email)
     return reg["access_token"], reg["reader"]["id"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _create_post(db_session, *, published=True, draft=False, **overrides):

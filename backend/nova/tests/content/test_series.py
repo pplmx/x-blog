@@ -71,8 +71,8 @@ async def test_create_series_whitespace_title_rejected_422(client, auth_headers)
 async def test_create_series_duplicate_slug(client, auth_headers):
     await _create_series(client, auth_headers)
     resp = await _create_series(client, auth_headers)
-    assert resp.status_code == 400
-    assert resp.json()["error"]["code"] == "BAD_REQUEST"
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "CONFLICT"
 
 
 async def test_create_series_invalid_slug(client, auth_headers):

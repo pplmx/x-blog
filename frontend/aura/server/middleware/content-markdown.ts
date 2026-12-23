@@ -1,4 +1,4 @@
-import type { H3Event } from "h3";
+import { backendUrlForEvent, forwardResponseHeaders } from "~~/server/utils/backendProxy";
 
 /**
  * Pretty Markdown / e-book URLs for public content:
@@ -13,22 +13,9 @@ const MARKDOWN_ROUTES = [
 	{ prefix: "/series/", kind: "series" },
 ] as const;
 
-function querySuffix(event: H3Event): string {
-	const query = getQuery(event);
-	const qs = new URLSearchParams();
-	for (const [key, value] of Object.entries(query)) {
-		if (typeof value === "string") qs.append(key, value);
-	}
-	const rendered = qs.toString();
-	return rendered ? `?${rendered}` : "";
-}
-
 export default defineEventHandler(async (event) => {
 	if (getMethod(event) !== "GET") return;
 	const path = getRequestURL(event).pathname;
-	const suffix = querySuffix(event);
-	const apiUrl =
-		process.env.NUXT_PROXY_TARGET || process.env.NUXT_API_URL || "http://localhost:18888";
 	const ifNoneMatch = getRequestHeader(event, "if-none-match");
 
 	// Binary EPUB export needs arrayBuffer handling; keep it ahead of the text
@@ -43,7 +30,7 @@ export default defineEventHandler(async (event) => {
 		if (!slug || slug.includes("/") || slug.includes("\\") || slug.includes("\0")) return;
 		try {
 			const response = await $fetch.raw(
-				`${apiUrl}/api/series/${encodeURIComponent(slug)}/epub${suffix}`,
+				backendUrlForEvent(event, `/api/series/${encodeURIComponent(slug)}/epub`),
 				{
 					method: "GET",
 					responseType: "arrayBuffer",
@@ -55,16 +42,9 @@ export default defineEventHandler(async (event) => {
 				},
 			);
 			setResponseStatus(event, response.status);
-			for (const key of [
-				"etag",
-				"cache-control",
-				"content-type",
-				"content-disposition",
-				"x-redirect-to",
-			]) {
-				const value = response.headers.get(key);
-				if (value) setResponseHeader(event, key, value);
-			}
+			forwardResponseHeaders(event, response.headers, {
+				only: ["etag", "cache-control", "content-type", "content-disposition", "x-redirect-to"],
+			});
 			if (response.status === 304) return null;
 			if (response.status >= 400) return response._data;
 			return Buffer.from(response._data as ArrayBuffer);
@@ -87,7 +67,7 @@ export default defineEventHandler(async (event) => {
 	if (!slug || slug.includes("/") || slug.includes("\\") || slug.includes("\0")) return;
 	try {
 		const response = await $fetch.raw(
-			`${apiUrl}/api/${route.kind}/${encodeURIComponent(slug)}/markdown${suffix}`,
+			backendUrlForEvent(event, `/api/${route.kind}/${encodeURIComponent(slug)}/markdown`),
 			{
 				method: "GET",
 				responseType: "text",
@@ -99,18 +79,17 @@ export default defineEventHandler(async (event) => {
 			},
 		);
 		setResponseStatus(event, response.status);
-		for (const key of [
-			"etag",
-			"cache-control",
-			"content-type",
-			"content-disposition",
-			"link",
-			"x-robots-tag",
-			"x-redirect-to",
-		]) {
-			const value = response.headers.get(key);
-			if (value) setResponseHeader(event, key, value);
-		}
+		forwardResponseHeaders(event, response.headers, {
+			only: [
+				"etag",
+				"cache-control",
+				"content-type",
+				"content-disposition",
+				"link",
+				"x-robots-tag",
+				"x-redirect-to",
+			],
+		});
 		if (response.status === 304) return null;
 		return response._data as string;
 	} catch (error) {

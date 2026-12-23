@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
+	createAdminPage,
 	createAdminPagePreviewLink,
 	diffAdminPageRevision,
 	fetchAdminPageMarkdown,
@@ -11,6 +12,7 @@ import {
 	restoreAdminPageRevision,
 	revokeAdminPagePreviewLink,
 	revokeAllAdminPagePreviewLinks,
+	updateAdminPage,
 } from "~~/api/admin/pages";
 
 let fetchCalls: Array<{ url: string; options: Record<string, unknown> }>;
@@ -44,6 +46,31 @@ describe("admin pages API client", () => {
 		expect(fetchCalls[0].options).toMatchObject({
 			headers: { Authorization: "Bearer admin-jwt" },
 			responseType: "text",
+		});
+	});
+
+	it("sends JSON content type when creating and updating a page", async () => {
+		const input = {
+			title: "New page",
+			slug: "new-page",
+			language: "en" as const,
+			content: "Body",
+			published: false,
+		};
+		await createAdminPage(input);
+		expect(fetchCalls[0].url).toBe("/api/admin/pages");
+		expect(fetchCalls[0].options).toMatchObject({
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: "Bearer admin-jwt" },
+			body: JSON.stringify(input),
+		});
+
+		await updateAdminPage(5, { title: "Updated" });
+		expect(fetchCalls[1].url).toBe("/api/admin/pages/5");
+		expect(fetchCalls[1].options).toMatchObject({
+			method: "PATCH",
+			headers: { "Content-Type": "application/json", Authorization: "Bearer admin-jwt" },
+			body: JSON.stringify({ title: "Updated" }),
 		});
 	});
 

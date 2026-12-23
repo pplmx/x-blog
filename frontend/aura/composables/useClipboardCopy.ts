@@ -1,15 +1,15 @@
 import { onUnmounted, ref } from "vue";
 
+import { copyToClipboard } from "~~/utils/clipboard";
+
 /** Copy text to the clipboard with transient keyed feedback for multi-row UIs. */
 export function useClipboardCopy(resetMs = 2000) {
 	const copiedKey = ref<string | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	async function copy(key: string, text: string): Promise<boolean> {
-		try {
-			if (!navigator.clipboard) throw new Error("clipboard unavailable");
-			await navigator.clipboard.writeText(text);
-		} catch {
+		const copied = await copyToClipboard(text);
+		if (!copied) {
 			copiedKey.value = null;
 			return false;
 		}

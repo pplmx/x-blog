@@ -10,6 +10,7 @@ import {
 } from "~~/api/reader/savedSearches";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
+import { downloadText } from "~~/utils/download";
 import { buildSearchFeedHref } from "~~/utils/searchFeed";
 import { buildSavedSearchesOpml } from "~~/utils/searchOpml";
 
@@ -122,7 +123,7 @@ function applySavedSearch(item: ReaderSavedSearch): void {
 	if (item.tag) query.tag = item.tag;
 	if (item.series) query.series = item.series;
 	if (item.author_id != null) query.author_id = String(item.author_id);
-	if (item.language) query.language = item.language;
+	if (item.language) query.lang = item.language;
 	if (item.sort && item.sort !== "relevance") query.sort = item.sort;
 	if (item.date_from) query.date_from = item.date_from;
 	if (item.date_to) query.date_to = item.date_to;
@@ -145,26 +146,9 @@ async function toggleNotify(item: ReaderSavedSearch): Promise<void> {
 }
 
 function exportSavedSearchesOpml(): void {
-	if (!items.value.length || typeof window === "undefined" || typeof document === "undefined") {
-		return;
-	}
-	if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+	if (!items.value.length || typeof window === "undefined") return;
 	const opml = buildSavedSearchesOpml(items.value, window.location.origin);
-	const blob = new Blob([opml], { type: "text/x-opml;charset=utf-8" });
-	const url = URL.createObjectURL(blob);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = "x-blog-saved-searches.opml";
-	link.style.display = "none";
-	document.body.appendChild(link);
-	try {
-		link.click();
-	} finally {
-		link.remove();
-		if (typeof URL.revokeObjectURL === "function") {
-			window.setTimeout(() => URL.revokeObjectURL(url), 0);
-		}
-	}
+	downloadText(opml, "x-blog-saved-searches.opml", "text/x-opml;charset=utf-8");
 }
 
 async function removeSavedSearch(item: ReaderSavedSearch): Promise<void> {

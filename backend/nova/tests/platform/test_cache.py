@@ -106,8 +106,16 @@ def test_get_cache_info():
     """Test getting cache information."""
     info = get_cache_info()
 
-    # Check structure — only caches the app actually reads are reported
-    assert set(info.keys()) == {"categories", "tags", "posts", "feeds", "search"}
+    # Check structure — every cache the app reads is reported
+    assert set(info.keys()) == {
+        "categories",
+        "tags",
+        "posts",
+        "feeds",
+        "series",
+        "search",
+        "upload_refs",
+    }
 
     # Check each cache has required fields
     for _cache_name, cache_info in info.items():
@@ -174,6 +182,16 @@ def test_peer_malformed_messages_are_ignored(message):
     assert categories_cache == {"k": [{"id": 1, "name": "x"}]}
     assert posts_list_cache == {("p",): {"items": []}}
     assert before_versions == shared_cache._VERSIONS
+
+
+def test_peer_series_invalidation_clears_search_cache_too():
+    series_cache["s"] = {"slug": "s"}
+    search_cache[("python", 1)] = {"items": []}
+    posts_list_cache[("p",)] = {"items": []}
+    invalidate_from_peer(json.dumps({"scope": "series", "versions": {}}))
+    assert not series_cache
+    assert not search_cache
+    assert posts_list_cache
 
 
 def test_peer_upload_refs_versioned_empty_versions_clears_cache():

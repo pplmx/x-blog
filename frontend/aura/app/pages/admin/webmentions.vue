@@ -8,12 +8,13 @@ import { getAdminWebmentions, moderateAdminWebmention } from "~~/api/admin/webme
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useAdminTitle } from "~~/composables/useSeo";
 import { experimentEnabled } from "~~/utils/experiments";
 
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-useHead({ title: computed(() => t("admin.webmentions.seoTitle")) });
+useAdminTitle("admin.webmentions.seoTitle");
 
 const runtime = useRuntimeConfig();
 const enabled = experimentEnabled((runtime.public as Record<string, unknown>).webmentionEnabled);

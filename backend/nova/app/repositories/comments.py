@@ -6,7 +6,7 @@ import secrets
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +18,7 @@ from app.infra.cache import (
     clear_posts_list_cache,
 )
 
-from ._base import escape_like_pattern, utc_now_naive
+from ._base import escape_like_pattern, public_post_clause, utc_now_naive
 
 
 async def get_comments_paginated(
@@ -802,8 +802,7 @@ async def list_reader_participated_discussions(
         select(models.Post, my_agg.c.my_count, my_agg.c.my_latest)
         .join(my_agg, my_agg.c.post_id == models.Post.id)
         .where(
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
@@ -883,8 +882,7 @@ async def list_reader_public_comments(
         .where(
             models.Comment.reader_id == reader_id,
             models.Comment.is_approved == True,  # noqa: E712
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
@@ -924,8 +922,7 @@ async def list_public_comment_feed(
         .join(models.Post, models.Comment.post_id == models.Post.id)
         .where(
             models.Comment.is_approved.is_(True),
-            models.Post.published.is_(True),
-            or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+            public_post_clause(now),
         )
     )
     if post_id is not None:
@@ -973,8 +970,7 @@ async def search_comments(
     terms = [t for t in query.split() if t]
     query_where = (
         models.Comment.is_approved.is_(True),
-        models.Post.published.is_(True),
-        or_(models.Post.publish_at.is_(None), models.Post.publish_at <= now),
+        public_post_clause(now),
         *([models.Post.language == language] if language is not None else []),
         # Escape LIKE metacharacters per term (search_posts precedent):
         # a reader searching "%" or "_" must find them literally, not match

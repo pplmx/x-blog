@@ -95,23 +95,6 @@ describe("App Root", () => {
 			expect(jsonFeed?.type).toBe("application/feed+json");
 			expect(jsonFeed?.rel).toBe("alternate");
 			expect(jsonFeed?.title).toBe("JSON Feed");
-			const podcast = links.find((l) => l.href === "/rss/podcast.xml");
-			expect(podcast).toBeTruthy();
-			expect(podcast?.type).toBe("application/rss+xml");
-			expect(podcast?.title).toBe("Podcast RSS");
-			const podcastJson = links.find((l) => l.href === "/rss/podcast.json");
-			expect(podcastJson).toBeTruthy();
-			expect(podcastJson?.type).toBe("application/feed+json");
-			expect(podcastJson?.title).toBe("Podcast JSON Feed");
-
-			const scopedPodcast = links.find((l) => l.href === "/rss/podcast.xml?lang=zh");
-			const scopedPodcastJson = links.find((l) => l.href === "/rss/podcast.json?lang=zh");
-			expect(scopedPodcast).toBeTruthy();
-			expect(scopedPodcast?.type).toBe("application/rss+xml");
-			expect(scopedPodcast?.title).toBe("Podcast RSS（中文）");
-			expect(scopedPodcastJson).toBeTruthy();
-			expect(scopedPodcastJson?.type).toBe("application/feed+json");
-			expect(scopedPodcastJson?.title).toBe("Podcast JSON Feed（中文）");
 
 			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=zh");
 			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=zh");
@@ -135,18 +118,13 @@ describe("App Root", () => {
 			const scopedRss = links.find((l) => l.href === "/rss/feed.xml?lang=en");
 			const scopedAtom = links.find((l) => l.href === "/rss/atom.xml?lang=en");
 			const scopedJson = links.find((l) => l.href === "/rss/feed.json?lang=en");
-			const scopedPodcast = links.find((l) => l.href === "/rss/podcast.xml?lang=en");
-			const scopedPodcastJson = links.find((l) => l.href === "/rss/podcast.json?lang=en");
 			expect(scopedRss?.title).toBe("RSS (English)");
 			expect(scopedAtom?.title).toBe("Atom (English)");
 			expect(scopedJson?.title).toBe("JSON Feed (English)");
-			expect(scopedPodcast?.title).toBe("Podcast RSS (English)");
-			expect(scopedPodcastJson?.title).toBe("Podcast JSON Feed (English)");
 			// Global mixed feeds remain advertised alongside the scoped pair.
 			expect(links.some((l) => l.href === "/rss/feed.xml")).toBe(true);
 			expect(links.some((l) => l.href === "/rss/atom.xml")).toBe(true);
 			expect(links.some((l) => l.href === "/rss/feed.xml?lang=zh")).toBe(false);
-			expect(links.some((l) => l.href === "/rss/podcast.xml?lang=zh")).toBe(false);
 		});
 
 		it("does not advertise a Webmention endpoint by default", () => {
@@ -162,6 +140,29 @@ describe("App Root", () => {
 			const link = feedLinks().find((l) => l.rel === "webmention");
 			expect(link).toBeTruthy();
 			expect(link?.href).toBe("/api/webmentions");
+		});
+	});
+
+	describe("<html lang>", () => {
+		it("writes lang through useHead and follows the active locale", () => {
+			mountApp();
+			const calls = vi.mocked(useHead).mock.calls;
+			const call = calls.find(([arg]) => {
+				const resolved =
+					typeof arg === "function"
+						? (arg as () => Record<string, unknown>)()
+						: (arg as Record<string, unknown> | undefined);
+				return !!resolved && "htmlAttrs" in resolved;
+			});
+			expect(call).toBeTruthy();
+			const resolved =
+				typeof call?.[0] === "function"
+					? (call[0] as () => Record<string, unknown>)()
+					: (call?.[0] as Record<string, unknown>);
+			const attrs = resolved.htmlAttrs as { lang: () => string };
+			expect(attrs.lang()).toBe("zh");
+			useLang().setLocale("en");
+			expect(attrs.lang()).toBe("en");
 		});
 	});
 

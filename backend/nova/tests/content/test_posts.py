@@ -589,7 +589,7 @@ async def test_delete_post_with_conflicting_data_returns_error_not_500(client, a
         json={"slug": "post-a-slug"},
         headers=auth_headers,
     )
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert "already exists" in response.json()["error"]["message"]
 
 

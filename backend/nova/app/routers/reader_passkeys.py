@@ -80,8 +80,8 @@ class ReaderPasskeyLogin2FAVerify(BaseModel):
     credential: dict[str, Any]
 
 
-def _require_current_password(reader: auth.ReaderAccount, password: str) -> None:
-    if not auth.verify_password(password, reader.password):
+async def _require_current_password(reader: auth.ReaderAccount, password: str) -> None:
+    if not await auth.verify_password_async(password, reader.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect current password",
@@ -123,7 +123,7 @@ async def reader_register_options(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Begin passkey enrollment after proving the account password."""
-    _require_current_password(current_reader, payload.current_password)
+    await _require_current_password(current_reader, payload.current_password)
     try:
         challenge_id, options = await passkey_service.reader_begin_registration(db, current_reader)
     except PasskeyError as exc:
@@ -165,7 +165,7 @@ async def reader_delete_passkey(
     current_reader: CurrentReader,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    _require_current_password(current_reader, payload.current_password)
+    await _require_current_password(current_reader, payload.current_password)
     row = await passkey_service.reader_delete_credential(db, current_reader.id, passkey_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Passkey not found")

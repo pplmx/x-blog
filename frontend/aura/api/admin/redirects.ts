@@ -1,5 +1,5 @@
 import { type Ref, unref } from "vue";
-import { adminAuthHeaders } from "../auth";
+import { adminAuthHeaders, adminJsonHeaders } from "../auth";
 import type { Schema } from "../generated";
 import { command, type QueryParams, query, withQuery } from "../transport";
 
@@ -42,7 +42,7 @@ export function useAdminRedirects(params: MaybeGetter<AdminRedirectsQuery> = {})
 export function createAdminRedirect(input: AdminSlugRedirectCreate): Promise<AdminSlugRedirect> {
 	return command<AdminSlugRedirect>("/api/admin/redirects", {
 		method: "POST",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: input,
 	});
 }
@@ -53,7 +53,7 @@ export function updateAdminRedirect(
 ): Promise<AdminSlugRedirect> {
 	return command<AdminSlugRedirect>(`/api/admin/redirects/${id}`, {
 		method: "PATCH",
-		headers: { "Content-Type": "application/json", ...adminAuthHeaders() },
+		headers: adminJsonHeaders(),
 		body: patch,
 	});
 }

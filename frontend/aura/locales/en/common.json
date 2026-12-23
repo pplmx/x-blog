@@ -41,10 +41,6 @@
 			"rss": "RSS",
 			"atom": "Atom",
 			"json": "JSON Feed",
-			"podcast": "Podcast RSS",
-			"podcastJson": "Podcast JSON Feed",
-			"podcastLanguage": "Podcast RSS ({language})",
-			"podcastJsonLanguage": "Podcast JSON Feed ({language})",
 			"rssLanguage": "RSS ({language})",
 			"atomLanguage": "Atom ({language})",
 			"jsonLanguage": "JSON Feed ({language})",
@@ -59,7 +55,6 @@
 			"subscribeRss": "Subscribe",
 			"backToTop": "Back to top",
 			"discussion": "Discussion",
-			"podcast": "Podcast",
 			"newsletterArchive": "Newsletter archive",
 			"offline": "Offline"
 		},
