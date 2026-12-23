@@ -1320,16 +1320,20 @@ class TestCacheInteraction:
     """Tests for cache interaction in CRUD operations."""
 
     async def test_get_categories_uses_cache(self, db_session):
-        """Test get_categories checks cache before querying DB."""
-        with patch("app.repositories.categories.categories_cache", {"all_categories": ["cached"]}):
-            result = await get_categories(db_session)
-            assert result == ["cached"]
+        """Test get_categories checks the shared L1 cache before querying DB."""
+        from app.infra.cache import categories_cache
+
+        categories_cache["all_categories"] = ["cached"]
+        result = await get_categories(db_session)
+        assert result == ["cached"]
 
     async def test_get_tags_uses_cache(self, db_session):
-        """Test get_tags checks cache before querying DB."""
-        with patch("app.repositories.tags.tags_cache", {"all_tags": ["cached_tag"]}):
-            result = await get_tags(db_session)
-            assert result == ["cached_tag"]
+        """Test get_tags checks the shared L1 cache before querying DB."""
+        from app.infra.cache import tags_cache
+
+        tags_cache["all_tags"] = ["cached_tag"]
+        result = await get_tags(db_session)
+        assert result == ["cached_tag"]
 
     async def test_create_post_clears_cache(self, db_session):
         """Test create_post clears caches after creation."""
@@ -1458,18 +1462,25 @@ class TestIncrementViewsAndLikes:
         assert mock_db.commit.call_count == 2
         mock_db.rollback.assert_called_once()
 
-    async def test_increment_views_invalidates_posts_list_cache(self, db_session):
-        """A pageview must drop the cached list payloads (they embed views)."""
+    async def test_increment_views_keeps_short_ttl_caches_warm(self, db_session):
+        """Counter writes must not invalidate the whole public cache graph.
+
+        Routine pageviews are high-frequency; clearing posts/series/search and
+        publishing a Valkey invalidation on every view made the caches cold
+        under traffic. Counters are allowed to lag within the short TTL while
+        the live detail response still returns the incremented value.
+        """
         post = models.Post(title="Cache Views", slug="cache-views", content="Content")
         db_session.add(post)
         await db_session.commit()
 
         cache.posts_list_cache[(1, 10, None, None)] = {"items": [{"id": post.id, "views": 0}]}
+
+        result = await increment_views(db_session, post.id)
+
+        assert result is not None
+        assert result.views == 1
         assert len(cache.posts_list_cache) == 1
-
-        await increment_views(db_session, post.id)
-
-        assert len(cache.posts_list_cache) == 0
 
 
 class TestReaderUpsertIdempotency:

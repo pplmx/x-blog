@@ -392,6 +392,11 @@ async def send_webmention(
     row.updated_at = now
     row.last_error = None
     row.response_status = None
+    # Persist the pending attempt and release the transaction before the
+    # blocking outbound delivery; the result is recorded in a short follow-up
+    # transaction so a crash leaves an auditable pending/failed row instead of
+    # holding a pooled connection across DNS/HTTP.
+    await db.commit()
     try:
         result = await asyncio.to_thread(deliver_webmention, source_url, target.canonical)
     except WebmentionOutboxError as exc:

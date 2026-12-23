@@ -11,7 +11,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.infra.cache import upload_refs_cache
+from app.infra import shared_cache
 from app.media.media_paths import UPLOAD_URL_RE
 from app.services import audit as audit_service
 
@@ -61,11 +61,12 @@ async def get_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, s
     the reference check. The cached value is read-only to callers (built once,
     consumed via .get), so sharing the dict across requests is safe.
     """
-    cached = upload_refs_cache.get("all")
+    token = await shared_cache.version("upload_refs")
+    cached = await shared_cache.get("upload_refs", "all")
     if cached is not None:
         return cached
     refs = await collect_upload_references(db)
-    upload_refs_cache["all"] = refs
+    await shared_cache.set_value("upload_refs", "all", refs, expected_version=token)
     return refs
 
 

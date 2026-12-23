@@ -223,6 +223,28 @@ async def test_missing_smtp_skips_without_stamping(db_session, monkeypatch):
     assert refreshed.monthly_recap_sent_at is None
 
 
+async def test_connection_interrupted_after_partial_delivery_stamps_accepted(db_session, monkeypatch):
+    """Connection-level SMTP drops keep already-accepted recap flags."""
+    from app.infra.emailer import SMTPDeliveryInterrupted
+
+    first_sent = _fake_smtp(monkeypatch)
+    _acct_one, pref_one = await _reader_with_january_read(db_session, email="recap-int-a@example.com")
+    _acct_two, pref_two = await _reader_with_january_read(db_session, email="recap-int-b@example.com")
+
+    def interrupted(_messages):
+        raise SMTPDeliveryInterrupted(OSError("connection dropped"), [True])
+
+    monkeypatch.setattr(reading_recap, "send_messages_flags", interrupted)
+    summary = await send_monthly_reading_recap(db_session, now_naive=datetime(2026, 2, 10, 12))
+    assert summary["emails_sent"] == 1
+    stamps = []
+    for pref in (pref_one, pref_two):
+        refreshed = await db_session.get(models.ReaderNotificationPref, pref.reader_id)
+        stamps.append(refreshed.monthly_recap_sent_at is not None)
+    assert sorted(stamps) == [False, True]
+    assert first_sent == []
+
+
 async def test_partial_delivery_stamps_only_accepted_recipients(db_session, monkeypatch):
     _fake_smtp(monkeypatch, flags=[True, False])
     _acct_one, pref_one = await _reader_with_january_read(db_session, email="recap-a@example.com")

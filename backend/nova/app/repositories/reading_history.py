@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any, cast
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -514,18 +514,22 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
         public_post_clause(now),
     ]
 
-    base = (
-        select(models.Post)
-        .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
-        .where(models.ReadingHistory.reader_id == reader_id)
-        .where(*visibility)
-    )
-    grand_total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
-    last_30_days = (
+    totals = (
         await db.execute(
-            select(func.count()).select_from(base.where(models.ReadingHistory.viewed_at >= since_30).subquery())
+            select(
+                func.count(models.Post.id),
+                func.coalesce(
+                    func.sum(case((models.ReadingHistory.viewed_at >= since_30, 1), else_=0)),
+                    0,
+                ),
+            )
+            .select_from(models.ReadingHistory)
+            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
+            .where(models.ReadingHistory.reader_id == reader_id, *visibility)
         )
-    ).scalar() or 0
+    ).one()
+    grand_total = int(totals[0] or 0)
+    last_30_days = int(totals[1] or 0)
 
     cat_rows = (
         await db.execute(
@@ -904,22 +908,29 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
         )
 
     history = []
+    now = utc_now_naive()
     history_rows = (
         await db.execute(
-            select(models.Post, models.ReadingHistory.viewed_at)
+            select(
+                models.Post.id,
+                models.Post.title,
+                models.Post.slug,
+                models.ReadingHistory.viewed_at,
+            )
             .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
-            .where(models.ReadingHistory.reader_id == reader_id)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                public_post_clause(now),
+            )
             .order_by(models.ReadingHistory.viewed_at.desc())
         )
     ).all()
-    for post, viewed_at in history_rows:
-        if not is_publicly_visible(post):
-            continue
+    for post_id, title, slug, viewed_at in history_rows:
         history.append(
             {
-                "post_id": post.id,
-                "title": post.title,
-                "slug": post.slug,
+                "post_id": post_id,
+                "title": title,
+                "slug": slug,
                 "viewed_at": viewed_at.isoformat() if viewed_at else None,
             }
         )
@@ -1127,18 +1138,14 @@ async def recommend_posts(db: AsyncSession, reader_id: int, limit: int = 6) -> l
         known_id_list = list(known_ids)
         known_rows = (
             await db.execute(
-                select(
-                    models.Post.id,
-                    models.Post.category_id,
-                    models.Post.published,
-                    models.Post.publish_at,
-                ).where(models.Post.id.in_(known_id_list))
+                select(models.Post.id, models.Post.category_id).where(
+                    models.Post.id.in_(known_id_list),
+                    public_post_clause(now),
+                )
             )
         ).all()
         known_tags = await tag_ids_by_post(known_id_list)
         for row in known_rows:
-            if not row_visible(row.published, row.publish_at):
-                continue
             if row.category_id:
                 category_weight[row.category_id] = category_weight.get(row.category_id, 0) + 1
             for tag_id in known_tags.get(row.id, []):

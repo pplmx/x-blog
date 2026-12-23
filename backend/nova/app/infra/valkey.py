@@ -155,6 +155,7 @@ def publish_invalidation(message: str = "*") -> None:
 
 async def _listen(on_invalidate: Callable[[str], None]) -> None:
     """Reconnect-and-listen loop; survives a Valkey restart without app restart."""
+    resubscribed = False
     while True:
         client = _client
         if client is None:
@@ -162,12 +163,17 @@ async def _listen(on_invalidate: Callable[[str], None]) -> None:
         pubsub = client.pubsub()
         try:
             await pubsub.subscribe(INVALIDATION_CHANNEL)
+            if resubscribed:
+                # Messages published while disconnected were missed; clear local
+                # caches and force every worker-side worker to re-read versions.
+                on_invalidate("__resync__")
             async for message in pubsub.listen():
                 if message.get("type") == "message":
                     on_invalidate(str(message.get("data", "")))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — retry after a transient outage
+            resubscribed = True
             logger.warning("valkey_invalidation_listener_failed: %s", exc)
             await asyncio.sleep(_reconnect_seconds())
         finally:
@@ -195,8 +201,14 @@ async def close_valkey() -> None:
         with suppress(asyncio.CancelledError):
             await _listener
         _listener = None
-    for task in list(_CACHE_TASK_SET):
-        task.cancel()
+    pending = list(_CACHE_TASK_SET)
+    if pending:
+        try:
+            await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=2.0)
+        except TimeoutError:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
     _CACHE_TASK_SET.clear()
     client = _client
     _client = None

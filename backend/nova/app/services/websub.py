@@ -17,11 +17,12 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.core.config import settings
+from app.infra.advisory_lock import acquire_advisory_lock, release_advisory_lock
 from app.middleware.logging import get_logger
 from app.repositories._base import utc_now_naive
 
@@ -88,18 +89,6 @@ def _dialect_name(db: AsyncSession) -> str:
     return db.get_bind().dialect.name
 
 
-async def _acquire_lock(db: AsyncSession) -> bool:
-    if _dialect_name(db) != "postgresql":
-        return True
-    return bool((await db.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": _lock_key()})).scalar())
-
-
-async def _release_lock(db: AsyncSession) -> None:
-    if _dialect_name(db) != "postgresql":
-        return
-    await db.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _lock_key()})
-
-
 async def publish_websub(
     db: AsyncSession,
     *,
@@ -118,7 +107,8 @@ async def publish_websub(
     if not hub:
         return {"published": 0, "skipped": True, "reason": "not_configured"}
     now = now_naive or utc_now_naive()
-    if not await _acquire_lock(db):
+    lease = await acquire_advisory_lock(db, _lock_key())
+    if not lease.acquired:
         log.info("websub_publish_locked")
         return {"published": 0, "skipped": True, "reason": "locked"}
     try:
@@ -139,6 +129,8 @@ async def publish_websub(
         if not pending:
             return {"published": 0, "skipped": True, "reason": "no_posts"}
         topic = topic_url()
+        # End the read transaction before the external hub request.
+        await db.commit()
         try:
             await asyncio.to_thread(sender or send_publish_request, hub, topic)
         except Exception:  # best effort; retry next tick
@@ -149,4 +141,4 @@ async def publish_websub(
         await db.commit()
         return {"published": len(pending), "skipped": False, "topic": topic}
     finally:
-        await _release_lock(db)
+        await release_advisory_lock(lease, _lock_key())

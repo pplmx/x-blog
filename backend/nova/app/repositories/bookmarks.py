@@ -11,10 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.infra.cache import (
-    clear_counter_caches,
-    clear_feeds_cache,
-)
+from app.infra.cache import clear_feeds_cache
 
 from ._base import (
     POST_EAGER_CATEGORY_TAGS,
@@ -56,6 +53,7 @@ async def add_reader_bookmark(db: AsyncSession, reader_id: int, post_id: int) ->
     db.add(bookmark)
     if await _commit_reader_upsert(db):
         await db.refresh(bookmark)
+        clear_feeds_cache()
         return bookmark, True
     existing = await get_reader_bookmark(db, reader_id, post_id)
     if existing:
@@ -70,6 +68,7 @@ async def remove_reader_bookmark(db: AsyncSession, reader_id: int, post_id: int)
         return False
     await db.delete(bookmark)
     await db.commit()
+    clear_feeds_cache()
     return True
 
 
@@ -84,6 +83,8 @@ async def clear_reader_bookmarks(db: AsyncSession, reader_id: int) -> int:
         await db.execute(delete(models.ReaderBookmark).where(models.ReaderBookmark.reader_id == reader_id)),
     ).rowcount
     await db.commit()
+    if deleted:
+        clear_feeds_cache()
     return deleted
 
 
@@ -133,9 +134,6 @@ async def add_reader_post_like(db: AsyncSession, reader_id: int, post_id: int) -
     except Exception:
         await db.rollback()
         raise
-    # The counter is embedded in the cached post-list payloads;
-    # a brand-new like changes it, so drop those caches exactly once per commit.
-    clear_counter_caches()
     await db.refresh(like)
     return like, True
 
@@ -157,8 +155,6 @@ async def remove_reader_post_like(db: AsyncSession, reader_id: int, post_id: int
     except Exception:
         await db.rollback()
         raise
-    # Counter embeds in cached post-list payloads; drop them once.
-    clear_counter_caches()
     return True
 
 
@@ -520,6 +516,7 @@ async def set_bookmark_folder(
     db.add(bookmark)
     await db.commit()
     await db.refresh(bookmark)
+    clear_feeds_cache()
     return bookmark
 
 
@@ -539,4 +536,5 @@ async def set_reader_bookmark_done(
     db.add(bookmark)
     await db.commit()
     await db.refresh(bookmark)
+    clear_feeds_cache()
     return bookmark

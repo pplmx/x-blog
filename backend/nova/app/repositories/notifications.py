@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Collection, Iterable
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.core.config import settings
+from app.infra.cache import clear_categories_cache, clear_posts_list_cache, clear_tags_cache
 from app.infra.emailer import (
     EmailItem,
     dispatch_newsletter_new_post,
@@ -208,6 +210,32 @@ async def set_reader_locale(db: AsyncSession, reader_id: int, locale: str) -> st
     return locale
 
 
+# Public read paths run as the fire-on-read fallback when no worker is deployed.
+# A process-local throttle keeps high-traffic reads from issuing the due-posts
+# query on every request; the periodic worker calls the unthrottled helper.
+_READ_SWEEP_INTERVAL_SECONDS = 5.0
+_last_read_sweep_at: float | None = None
+
+
+def reset_read_sweep_throttle() -> None:
+    """Clear the read-path throttle (tests and maintenance hooks)."""
+    global _last_read_sweep_at
+    _last_read_sweep_at = None
+
+
+async def maybe_notify_due_scheduled_posts_throttled(
+    db: AsyncSession,
+    *,
+    limit: int | None = settings.scheduled_post_read_fanout_limit,
+) -> int:
+    global _last_read_sweep_at
+    now = time.monotonic()
+    if _last_read_sweep_at is not None and now - _last_read_sweep_at < _READ_SWEEP_INTERVAL_SECONDS:
+        return 0
+    _last_read_sweep_at = now
+    return await maybe_notify_due_scheduled_posts(db, limit=limit)
+
+
 async def maybe_notify_due_scheduled_posts(
     db: AsyncSession,
     *,
@@ -222,20 +250,19 @@ async def maybe_notify_due_scheduled_posts(
     publish_at and update_post only fires on a draft->visible transition, so
     the crossing itself has no write-time trigger. The Procrastinate worker's
     periodic sweep is the primary trigger; this helper remains the fire-on-read
-    fallback for deployments without a worker, called from the public
-    read paths that surface a post after its crossing (post list, post detail,
+    fallback for deployments without a worker, called from the public read
+    paths that surface a post after its crossing (post list, post detail,
     RSS/Atom feeds). The periodic worker passes ``limit=None`` and drains the
     full backlog; public reads leave the default bounded batch so a large
-    backlog cannot make one request fan out thousands of posts. Each claim is
-    atomic and the same batched fan-out runs as an immediate publish.
+    backlog cannot make one request fan out thousands of posts. A claim
+    invalidates the public caches so a crossed post appears immediately.
 
-    Exactly-once: the ``new_post_notified_at`` stamp is written with an atomic
-    conditional UPDATE (``... WHERE id = ? AND stamp IS NULL``), so concurrent
-    sweep calls across uvicorn workers cannot both claim the same
-    post; the stamp is committed before any dispatch, so even a crash mid-fan-
-    out cannot cause a duplicate. Best effort by construction — the fan-out
-    helpers never raise — and a claim already stamped is skipped. Returns the
-    number of posts newly claimed (0 when nothing crossed).
+    Each post is claimed and stamped before its own dispatch (not the whole
+    batch at once), so a crash mid-loop can lose at most the in-flight post's
+    fan-out instead of silently dropping the rest of the backlog. The stamp is
+    committed before dispatch so a best-effort send failure cannot be retried
+    as a duplicate; concurrent sweeps still use a conditional UPDATE to claim
+    each post at most once. Returns the number of posts newly claimed.
     """
     now = utc_now_naive()
     due_stmt = (
@@ -253,25 +280,33 @@ async def maybe_notify_due_scheduled_posts(
     due_ids = [pid for (pid,) in (await db.execute(due_stmt)).all()]
     if not due_ids:
         return 0
-    # One atomic conditional UPDATE claims every still-unstamped row in the
-    # batch (concurrent sweeps receive disjoint RETURNING sets), instead of one
-    # UPDATE round-trip per post.
-    claimed_rows = await db.execute(
-        update(models.Post)
-        .where(
-            models.Post.id.in_(due_ids),
-            models.Post.new_post_notified_at.is_(None),
-        )
-        .values({"new_post_notified_at": now})
-        .returning(models.Post.id)
-    )
-    claimed_set = set(claimed_rows.scalars())
-    claimed = [pid for pid in due_ids if pid in claimed_set]
-    if claimed:
+    claimed_count = 0
+    cleared = False
+    for pid in due_ids:
+        # Per-post conditional claim: two sweeps racing on the same id produce
+        # one non-null RETURNING row; the loser skips it.
+        claimed_id = (
+            await db.execute(
+                update(models.Post)
+                .where(
+                    models.Post.id == pid,
+                    models.Post.new_post_notified_at.is_(None),
+                )
+                .values({"new_post_notified_at": now})
+                .returning(models.Post.id)
+            )
+        ).scalar_one_or_none()
+        if claimed_id is None:
+            continue
         await db.commit()
-    # Dispatch after the stamp commit so a best-effort send failure can never
-    # be retried as a duplicate (the stamp already proves the claim happened).
-    for pid in claimed:
+        claimed_count += 1
+        if not cleared:
+            # Crossing publish_at makes a post public; evict the same public
+            # projections a write-time publish would, before dispatching.
+            clear_posts_list_cache()
+            clear_categories_cache()
+            clear_tags_cache()
+            cleared = True
         # Eager-load relationships (tags/series/category) for the fan-out —
         # async: post-commit lazy access raises MissingGreenlet.
         post = await _reload_post_eager(db, pid)
@@ -280,7 +315,7 @@ async def maybe_notify_due_scheduled_posts(
         await record_new_post_notifications(db, post)
         await dispatch_new_post(db, post, logger)
         await dispatch_newsletter_new_post(db, post, logger)
-    return len(claimed)
+    return claimed_count
 
 
 async def stamp_due_scheduled_posts_before(

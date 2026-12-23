@@ -9,6 +9,10 @@ Covers:
 - Unconfigured VAPID makes every push endpoint fail closed with 503.
 """
 
+import asyncio
+import logging
+import time
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -485,3 +489,37 @@ class TestSendPushTimeout:
                 payload={"title": "x"},
             )
         mock_webpush.assert_not_called()
+
+
+class TestDispatchEventLoop:
+    async def test_dispatch_runs_send_push_off_the_event_loop(self, monkeypatch):
+        """Slow push I/O must not freeze the asyncio loop shared by requests."""
+        keys = _valid_keys()
+        subscription = SimpleNamespace(
+            endpoint=ENDPOINT,
+            p256dh=keys["p256dh"],
+            auth=keys["auth"],
+        )
+        sent: list[dict] = []
+
+        def slow_send(**kwargs):
+            time.sleep(0.05)
+            sent.append(kwargs)
+
+        monkeypatch.setattr(webpush, "send_push", slow_send)
+        ticked = False
+
+        async def ticker() -> None:
+            nonlocal ticked
+            await asyncio.sleep(0.01)
+            ticked = True
+
+        task = asyncio.create_task(ticker())
+        result = await webpush.dispatch_to_subscriptions(
+            [subscription], {"title": "x"}, None, logging.getLogger("test-push")
+        )
+        await task
+
+        assert result["sent"] == 1
+        assert sent[0]["endpoint"] == ENDPOINT
+        assert ticked, "event loop was blocked while send_push was running"

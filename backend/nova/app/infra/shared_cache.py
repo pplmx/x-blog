@@ -34,6 +34,17 @@ _TASKS: set[asyncio.Task[Any]] = set()
 _FLIGHTS: dict[tuple[str, str], asyncio.Future[None]] = {}
 _DEAD_UNTIL = 0.0
 _REPORTED = False
+_VERSION_CHECKED: dict[str, float] = {}
+_VERSION_CHECK_INTERVAL = 5.0
+
+
+def reset_state() -> None:
+    """Reset version/outage bookkeeping (tests and full-cache flushes)."""
+    global _DEAD_UNTIL, _REPORTED
+    _VERSIONS.clear()
+    _VERSION_CHECKED.clear()
+    _DEAD_UNTIL = 0.0
+    _REPORTED = False
 
 
 def register(namespace: str, cache: TTLCache[Any, Any, float], ttl: int) -> None:
@@ -73,6 +84,19 @@ def _schedule(coro: Any) -> None:
     task.add_done_callback(_TASKS.discard)
 
 
+async def drain_tasks(timeout: float = 2.0) -> None:
+    """Flush pending L2 version writes before shutdown."""
+    pending = list(_TASKS)
+    if not pending:
+        return
+    try:
+        await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=timeout)
+    except TimeoutError:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 async def _write_versions(tokens: Mapping[str, str]) -> None:
     client = get_client()
     if client is None:
@@ -88,39 +112,84 @@ def bump(namespaces: list[str]) -> dict[str, str]:
     """Move local namespaces to new tokens and publish them to Valkey.
 
     Called from synchronous clear helpers; the remote SET is scheduled so the
-    request path never waits for it.
+    request path never waits for it. Tokens carry a nanosecond prefix so they
+    sort monotonically; peer messages carrying an older token can never regress
+    a namespace and reopen a previous L2 key.
     """
-    tokens = {namespace: uuid.uuid4().hex for namespace in namespaces}
+    now = time.monotonic()
+    prefix = f"{time.time_ns():020d}"
+    tokens = {namespace: f"{prefix}-{uuid.uuid4().hex}" for namespace in namespaces}
     _VERSIONS.update(tokens)
+    for namespace in namespaces:
+        _VERSION_CHECKED[namespace] = now
     if get_client() is not None:
         _schedule(_write_versions(tokens))
     return tokens
 
 
+def _token_timestamp(token: str) -> int | None:
+    head, sep, _rest = token.partition("-")
+    if sep and len(head) == 20 and head.isdigit():
+        return int(head)
+    return None
+
+
+def _is_newer_token(token: str, current: str) -> bool:
+    incoming_ts = _token_timestamp(token)
+    current_ts = _token_timestamp(current)
+    if incoming_ts is not None and current_ts is not None:
+        return incoming_ts > current_ts
+    # Legacy/test tokens without timestamps from peer invalidation are adopted
+    # as before; local in-flight reads handle that case separately.
+    return incoming_ts is not None or current_ts is None
+
+
 def set_versions(tokens: Mapping[str, str]) -> None:
-    """Adopt the versions carried by a peer's pub/sub message."""
-    _VERSIONS.update(tokens)
+    """Adopt peer tokens only when they are newer than the local namespace."""
+    now = time.monotonic()
+    for namespace, token in tokens.items():
+        current = _VERSIONS.get(namespace)
+        if current is None or _is_newer_token(token, current):
+            _VERSIONS[namespace] = token
+            _VERSION_CHECKED[namespace] = now
 
 
 async def _version(namespace: str) -> str:
-    if namespace in _VERSIONS:
-        return _VERSIONS[namespace]
+    now = time.monotonic()
+    current = _VERSIONS.get(namespace)
+    if current is not None and now - _VERSION_CHECKED.get(namespace, 0.0) < _VERSION_CHECK_INTERVAL:
+        return current
     client = get_client()
     if client is None or time.monotonic() < _DEAD_UNTIL:
-        return "0"
+        return current if current is not None else "0"
     try:
         token = await client.get(_version_key(namespace))
     except Exception as exc:  # noqa: BLE001 — L2 is best-effort
         _trip(exc)
-        return "0"
+        return current if current is not None else "0"
     version = str(token) if token else "0"
-    # A bump may have landed while the L2 GET was in flight. Never overwrite
-    # that newer local token with the older one we just read: doing so would
-    # reopen the previous namespace and could serve pre-invalidation data.
     current = _VERSIONS.get(namespace)
+    # A bump may have landed while the L2 GET was in flight, and a missed
+    # pub/sub message means L2 can be newer than this worker's memory. Keep
+    # the newer token and drop L1 values written under the old namespace.
     if current is not None:
-        return current
+        current_ts = _token_timestamp(current)
+        incoming_ts = _token_timestamp(version)
+        keep_current = (
+            (incoming_ts is None and current_ts is not None)
+            or (current_ts is None and version != current)
+            or (incoming_ts is not None and current_ts is not None and incoming_ts <= current_ts)
+            or version == current
+        )
+        if keep_current:
+            _VERSION_CHECKED[namespace] = now
+            return current
+    if current is not None and version != current:
+        entry = _L1.get(namespace)
+        if entry is not None:
+            entry[0].clear()
     _VERSIONS[namespace] = version
+    _VERSION_CHECKED[namespace] = now
     return version
 
 
@@ -154,16 +223,28 @@ async def acquire_lock(namespace: str, key: Any, ttl_ms: int = 5_000) -> str | N
 
 
 async def release_lock(namespace: str, key: Any, token: str | None) -> None:
-    """Release a fill lock only if this worker still owns it."""
+    """Release a fill lock atomically only if this worker still owns it."""
     if not token:
         return
     client = get_client()
     if client is None:
         return
     try:
+        from redis.exceptions import WatchError
+
         lock_key = _lock_key(namespace, key)
-        if await client.get(lock_key) == token:
-            await client.delete(lock_key)
+        async with client.pipeline(transaction=True) as pipe:
+            try:
+                await pipe.watch(lock_key)
+                owner = await pipe.get(lock_key)
+                if owner == token:
+                    pipe.multi()
+                    pipe.delete(lock_key)
+                    await pipe.execute()
+                else:
+                    await pipe.unwatch()
+            except WatchError:
+                pass
     except Exception as exc:  # noqa: BLE001 — lock expiry is the safety net
         _trip(exc)
 
@@ -203,7 +284,13 @@ async def get(namespace: str, key: Any) -> Any | None:
     cache, _ttl = entry
     cached = cache.get(key)
     if cached is not None:
-        return cached
+        # Periodically revalidate the namespace token on L1 hits so a worker
+        # that missed a pub/sub invalidation converges after the check window.
+        if time.monotonic() - _VERSION_CHECKED.get(namespace, 0.0) >= _VERSION_CHECK_INTERVAL:
+            await _version(namespace)
+            cached = cache.get(key)
+        if cached is not None:
+            return cached
     client = get_client()
     if client is None or time.monotonic() < _DEAD_UNTIL:
         record_l2(namespace, "disabled")

@@ -99,6 +99,11 @@ def _clear_public_caches():
     clear_tags_cache()
     clear_upload_refs_cache()
     rate_limit.clear_local_rate_limit_store()
+    from app.infra import shared_cache
+    from app.repositories.notifications import reset_read_sweep_throttle
+
+    shared_cache.reset_state()
+    reset_read_sweep_throttle()
     yield
 
 

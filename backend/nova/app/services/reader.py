@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from app import auth, models, schemas
 from app.core.exceptions import AppException, ErrorCode
 from app.infra import emailer
+from app.infra.cache import clear_feeds_cache
 from app.middleware.logging import get_logger
 from app.repositories._base import (
     effective_publish_ts,
@@ -98,12 +99,14 @@ from app.repositories.notifications import (
     list_reader_notifications,
     mark_all_reader_notifications_read,
     mark_reader_notification_read,
-    maybe_notify_due_scheduled_posts,
     set_reader_digest_language,
     set_reader_locale,
     set_reader_notification_kind,
     suggest_mention_readers,
     unread_notification_count,
+)
+from app.repositories.notifications import (
+    maybe_notify_due_scheduled_posts_throttled as maybe_notify_due_scheduled_posts,
 )
 from app.repositories.reader import (
     delete_reader_account,
@@ -235,6 +238,7 @@ async def update_my_profile(
         current_reader.public_bookmarks = bool(updates["public_bookmarks"])
     await db.commit()
     await db.refresh(current_reader)
+    clear_feeds_cache()
     return current_reader
 
 
@@ -261,6 +265,7 @@ async def upload_my_avatar(
     await db.commit()
     await db.refresh(current_reader)
     await run_in_threadpool(avatar_storage.delete_avatar_file, avatar_dir, previous)
+    clear_feeds_cache()
     return current_reader
 
 
@@ -276,6 +281,7 @@ async def remove_my_avatar(
         await db.commit()
         await db.refresh(current_reader)
         await run_in_threadpool(avatar_storage.delete_avatar_file, avatar_dir, previous)
+        clear_feeds_cache()
     return current_reader
 
 

@@ -20,7 +20,7 @@ from app.repositories._base import (
     _populate_post_metrics as populate_post_metrics,
 )
 from app.repositories.notifications import (
-    maybe_notify_due_scheduled_posts,
+    maybe_notify_due_scheduled_posts_throttled as maybe_notify_due_scheduled_posts,
 )
 from app.repositories.posts import (
     _snapshot_revision,

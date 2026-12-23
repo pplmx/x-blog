@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from app.core.database import AsyncSessionLocal
 from app.middleware.logging import get_logger
+from app.repositories.notifications import maybe_notify_due_scheduled_posts
 from app.services.digest import send_weekly_digest as _send_weekly_digest
-from app.services.posts import maybe_notify_due_scheduled_posts
 from app.services.reading_recap import send_monthly_reading_recap as _send_monthly_reading_recap
 from app.services.websub import publish_websub as _publish_websub
 

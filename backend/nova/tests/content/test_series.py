@@ -251,12 +251,16 @@ async def test_series_cache_invalidated_on_series_update(client, auth_headers):
     assert (await client.get("/api/series/tutorial-series")).status_code == 404
 
 
-async def test_series_cache_invalidated_on_counter_bump(client, auth_headers):
-    """A pageview/like must bust the cached SERIES detail, not just the posts
-    list: the detail embeds the same PostList views/likes (rendered per-episode
-    on series/[slug].vue), so without clearing series_cache a hot series served
-    pre-bump counters for the full 300s TTL while the feed updated instantly
-    (deep-dive review)."""
+async def test_series_cache_stays_warm_until_ttl_or_explicit_clear(client, auth_headers):
+    """Counter bumps keep the short-TTL series cache warm (eventual counters).
+
+    Pageviews used to invalidate the whole series cache on every bump, making
+    the cache cold under normal traffic. The detail response is live; cached
+    list/series projections may lag within TTL and refresh explicitly when the
+    series cache is cleared (the TTL safety net does the same automatically).
+    """
+    from app.infra.cache import clear_series_cache
+
     series = (await _create_series(client, auth_headers)).json()
     post = (await _create_post(client, auth_headers, "Part 1", "part-1", series["id"], 0)).json()
 
@@ -268,9 +272,14 @@ async def test_series_cache_invalidated_on_counter_bump(client, auth_headers):
     bumped = (await client.post(f"/api/posts/{post['id']}/view")).json()
     assert bumped["views"] == 1
 
-    # The series detail must recompute — not serve the cached pre-bump payload.
-    second = (await client.get(f"/api/series/{series['slug']}")).json()
-    assert second["posts"][0]["views"] == 1
+    # Counter-only writes leave the cache warm.
+    cached = (await client.get(f"/api/series/{series['slug']}")).json()
+    assert cached["posts"][0]["views"] == 0
+
+    # An explicit clear (or TTL expiry) recomputes the fresh counters.
+    clear_series_cache()
+    refreshed = (await client.get(f"/api/series/{series['slug']}")).json()
+    assert refreshed["posts"][0]["views"] == 1
 
 
 async def test_posts_list_has_no_series_n_plus_1(client, auth_headers, test_engine):

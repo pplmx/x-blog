@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
+from app.infra import shared_cache
 from app.infra.cache import (
     clear_posts_list_cache,
     clear_tags_cache,
-    tags_cache,
 )
 
 from ._base import ReferencedTaxonomyError, public_post_clause, utc_now_naive
@@ -20,39 +20,34 @@ async def get_tags(db: AsyncSession, language: str | None = None) -> list[dict]:
     # Check cache first. Unfiltered uses the historical key; language scopes
     # get distinct entries so filtered counts never bleed across filters.
     cache_key = "all_tags" if language is None else f"all_tags:{language}"
-    if cache_key in tags_cache:
-        return tags_cache[cache_key]
+    token = await shared_cache.version("tags")
+    cached = await shared_cache.get("tags", cache_key)
+    if cached is not None:
+        return cached
 
-    # Query database
-    tags = list((await db.execute(select(models.Tag))).scalars())
-
-    # Post count per tag through the many-to-many join, one grouped query.
-    # Counts only PUBLICLY VISIBLE posts (published + effective publish time
-    # passed) — the grouped query must JOIN Post to apply the guard, otherwise
-    # drafts/scheduled posts leak their existence into the unauthenticated
-    # /api/tags payload and the count can never match what listing the tag
-    # actually returns (deep-dive review; mirrors get_categories).
+    # One outer join over post_tags/posts produces names + public counts; the
+    # guard lives in the ON clause so unused tags survive with count 0.
     now = utc_now_naive()
     rows = (
         await db.execute(
-            select(models.post_tags.c.tag_id, func.count(models.post_tags.c.post_id))
-            .join(models.Post, models.Post.id == models.post_tags.c.post_id)
-            .where(
-                public_post_clause(now),
-                *([models.Post.language == language] if language else []),
+            select(models.Tag.id, models.Tag.name, func.count(models.Post.id))
+            .outerjoin(models.post_tags, models.post_tags.c.tag_id == models.Tag.id)
+            .outerjoin(
+                models.Post,
+                and_(
+                    models.Post.id == models.post_tags.c.post_id,
+                    public_post_clause(now),
+                    *([models.Post.language == language] if language else []),
+                ),
             )
-            .group_by(models.post_tags.c.tag_id)
+            .group_by(models.Tag.id, models.Tag.name)
+            .order_by(models.Tag.id.asc())
         )
     ).all()
-    counts = {tag_id: int(count) for tag_id, count in rows}
+    result = [{"id": tag_id, "name": name, "post_count": int(count or 0)} for tag_id, name, count in rows]
 
-    # Cache plain dicts, not live ORM objects, so values survive across
-    # per-request Sessions (invariant documented in cache.py). post_count is
-    # not a column; it is computed and baked into the dict here.
-    result = [{"id": tag.id, "name": tag.name, "post_count": counts.get(tag.id, 0)} for tag in tags]
-
-    # Cache the result
-    tags_cache[cache_key] = result
+    # Publish only if no invalidation raced the DB read.
+    await shared_cache.set_value("tags", cache_key, result, expected_version=token)
     return result
 
 
@@ -121,9 +116,7 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> bool:
     if db_tag:
         # Check for posts referencing this tag (proactive FK check)
         post_count = (
-            await db.execute(
-                select(func.count()).select_from(select(models.Post).where(models.Post.tags.any(id=tag_id)).subquery())
-            )
+            await db.execute(select(func.count(models.post_tags.c.post_id)).where(models.post_tags.c.tag_id == tag_id))
         ).scalar() or 0
         if post_count > 0:
             raise ReferencedTaxonomyError("tag", int(post_count))

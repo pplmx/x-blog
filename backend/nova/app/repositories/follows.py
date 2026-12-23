@@ -635,63 +635,40 @@ async def get_follow_stats(db: AsyncSession, limit: int = 5) -> dict:
     """
     series_rows = (
         await db.execute(
-            select(models.SeriesFollow.series_id, func.count(models.SeriesFollow.id))
-            .group_by(models.SeriesFollow.series_id)
-            .order_by(func.count(models.SeriesFollow.id).desc(), models.SeriesFollow.series_id.desc())
+            select(models.Series.id, models.Series.title, models.Series.slug, func.count(models.SeriesFollow.id))
+            .join(models.SeriesFollow, models.SeriesFollow.series_id == models.Series.id)
+            .group_by(models.Series.id, models.Series.title, models.Series.slug)
+            .order_by(func.count(models.SeriesFollow.id).desc(), models.Series.id.desc())
             .limit(limit)
         )
     ).all()
     category_rows = (
         await db.execute(
-            select(models.CategoryFollow.category_id, func.count(models.CategoryFollow.id))
-            .group_by(models.CategoryFollow.category_id)
+            select(
+                models.Category.id,
+                models.Category.name,
+                func.count(models.CategoryFollow.id),
+            )
+            .join(models.Category, models.Category.id == models.CategoryFollow.category_id)
+            .group_by(models.Category.id, models.Category.name)
             .order_by(func.count(models.CategoryFollow.id).desc(), models.CategoryFollow.category_id.desc())
             .limit(limit)
         )
     ).all()
-    total_series = (await db.execute(select(func.count(models.SeriesFollow.id)))).scalar() or 0
-    total_categories = (await db.execute(select(func.count(models.CategoryFollow.id)))).scalar() or 0
-
-    series_ids = [sid for sid, _ in series_rows]
-    series_map = (
-        {
-            s.id: s
-            for s in list((await db.execute(select(models.Series).where(models.Series.id.in_(series_ids)))).scalars())
-        }
-        if series_ids
-        else {}
-    )
-
-    category_ids = [cid for cid, _ in category_rows]
-    category_map = (
-        {
-            c.id: c
-            for c in list(
-                (await db.execute(select(models.Category).where(models.Category.id.in_(category_ids)))).scalars()
+    total_series, total_categories = (
+        await db.execute(
+            select(
+                select(func.count(models.SeriesFollow.id)).scalar_subquery(),
+                select(func.count(models.CategoryFollow.id)).scalar_subquery(),
             )
-        }
-        if category_ids
-        else {}
-    )
+        )
+    ).one()
 
     return {
-        "total_series_follows": total_series,
-        "total_category_follows": total_categories,
+        "total_series_follows": int(total_series or 0),
+        "total_category_follows": int(total_categories or 0),
         "top_series": [
-            {
-                "id": sid,
-                "title": series_map[sid].title if sid in series_map else str(sid),
-                "slug": series_map[sid].slug if sid in series_map else "",
-                "count": count,
-            }
-            for sid, count in series_rows
+            {"id": sid, "title": title, "slug": slug, "count": int(count)} for sid, title, slug, count in series_rows
         ],
-        "top_categories": [
-            {
-                "id": cid,
-                "name": category_map[cid].name if cid in category_map else str(cid),
-                "count": count,
-            }
-            for cid, count in category_rows
-        ],
+        "top_categories": [{"id": cid, "name": name, "count": int(count)} for cid, name, count in category_rows],
     }

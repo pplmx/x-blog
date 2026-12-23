@@ -268,12 +268,10 @@ async def increment_views(
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Increment the view count for a post."""
-    # Only count views for publicly visible posts (drafts are 404).
-    existing = await posts_service.get_post(db, post_id)
-    if not existing or not posts_service.is_publicly_visible(existing):
-        raise HTTPException(status_code=404, detail="Post not found")
-    post = await posts_service.increment_views(db, post_id)
+    """Increment the view count for a publicly visible post."""
+    # The visibility predicate is part of the conditional UPDATE: no separate
+    # full-post pre-read, and unknown/draft/scheduled ids uniformly 404.
+    post = await posts_service.increment_views(db, post_id, only_public=True)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     return post
@@ -286,11 +284,8 @@ async def increment_likes(
     post_id: IdInt,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Increment the like count for a post."""
-    existing = await posts_service.get_post(db, post_id)
-    if not existing or not posts_service.is_publicly_visible(existing):
-        raise HTTPException(status_code=404, detail="Post not found")
-    post = await posts_service.increment_likes(db, post_id)
+    """Increment the like count for a publicly visible post."""
+    post = await posts_service.increment_likes(db, post_id, only_public=True)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     return post

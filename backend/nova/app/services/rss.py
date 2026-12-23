@@ -6,6 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app import auth, models
 from app.repositories._base import (
@@ -21,7 +22,7 @@ from app.repositories.comments import (
     list_public_comment_feed,
 )
 from app.repositories.notifications import (
-    maybe_notify_due_scheduled_posts,
+    maybe_notify_due_scheduled_posts_throttled as maybe_notify_due_scheduled_posts,
 )
 from app.repositories.posts import (
     get_posts,
@@ -37,10 +38,20 @@ from app.repositories.tags import (
     get_tags,
 )
 
+_PUBLIC_USER_COLUMNS = (
+    auth.User.id,
+    auth.User.display_name,
+    auth.User.bio,
+    auth.User.avatar_url,
+    auth.User.created_at,
+)
+
 
 async def get_public_author(db: AsyncSession, author_id: int) -> auth.User | None:
     """Admin user by id for public author feeds (callers enforce pen-name visibility)."""
-    return (await db.execute(select(auth.User).where(auth.User.id == author_id))).scalar_one_or_none()
+    return (
+        await db.execute(select(auth.User).options(load_only(*_PUBLIC_USER_COLUMNS)).where(auth.User.id == author_id))
+    ).scalar_one_or_none()
 
 
 async def get_sitemap_author_data(db: AsyncSession) -> tuple[list[auth.User], dict[int, datetime]]:
@@ -48,7 +59,10 @@ async def get_sitemap_author_data(db: AsyncSession) -> tuple[list[auth.User], di
     writers = list(
         (
             await db.execute(
-                select(auth.User).where(auth.User.display_name.isnot(None)).order_by(auth.User.display_name.asc())
+                select(auth.User)
+                .options(load_only(*_PUBLIC_USER_COLUMNS))
+                .where(auth.User.display_name.isnot(None))
+                .order_by(auth.User.display_name.asc())
             )
         )
         .scalars()

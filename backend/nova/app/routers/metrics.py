@@ -37,15 +37,23 @@ async def metrics_endpoint(request: Request, db: Annotated[AsyncSession, Depends
     # PostgreSQL-only concern; SQLite returns the app series with no queue
     # section rather than failing the whole scrape.
     body = observability.render()
+    if not body.endswith("\n"):
+        body += "\n"
+    queue_failed = False
     try:
         body += await metrics.render_scheduled(db)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — metrics must not fail the scrape
         logger.warning("scheduled_post_metrics_unavailable", extra={"error": str(exc)})
-        raise HTTPException(status_code=503, detail="Scheduled post metrics unavailable") from exc
+        body += "# xblog_scheduled_post_metrics_error 1\n"
     if not is_sqlite:
         try:
             body += await metrics.render(db)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — metrics must not fail the scrape
             logger.warning("queue_metrics_unavailable", extra={"error": str(exc)})
-            raise HTTPException(status_code=503, detail="Queue metrics unavailable") from exc
+            queue_failed = True
+    body += _error_gauge("xblog_queue_metrics_error", queue_failed)
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")
+
+
+def _error_gauge(name: str, failed: bool) -> str:
+    return f"# HELP {name} Whether a metrics sub-collector failed.\n# TYPE {name} gauge\n{name} {1 if failed else 0}\n"

@@ -12,6 +12,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app import models
 from app.repositories._base import POST_EAGER_CATEGORY_TAGS
@@ -59,7 +60,8 @@ async def iter_post_csv_rows(
     end: datetime | None,
     limit: int,
 ) -> AsyncIterator[list[int | object | str]]:
-    stmt = select(models.Post)
+    # Never transfer full article bodies for a metadata-only CSV export.
+    stmt = select(models.Post).options(defer(models.Post.content))
     if status == "published":
         stmt = stmt.where(models.Post.published.is_(True))
     elif status == "draft":
@@ -122,7 +124,7 @@ async def iter_newsletter_csv_rows(
     end: datetime | None,
     limit: int,
 ) -> AsyncIterator[list[int | object | str]]:
-    stmt = select(models.NewsletterSubscriber)
+    stmt = select(models.NewsletterSubscriber).options(defer(models.NewsletterSubscriber.token))
     if status == "confirmed":
         stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(True))
     elif status == "pending":

@@ -25,11 +25,20 @@ build
 venv
 env
 
-# Test files
+# Test files and local caches/artifacts
 tests
 test
 *.test.py
 *.spec.py
+.pytest_cache
+.ruff_cache
+.hypothesis
+.coverage
+htmlcov
+coverage
+*.db
+_mig_check.db
+static
 
 # Documentation
 docs

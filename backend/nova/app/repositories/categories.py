@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, schemas
+from app.infra import shared_cache
 from app.infra.cache import (
-    categories_cache,
     clear_categories_cache,
     clear_posts_list_cache,
 )
@@ -20,41 +20,35 @@ async def get_categories(db: AsyncSession, language: str | None = None) -> list[
     # Unfiltered cache key; language-filtered views use their own key so counts
     # never bleed across filters.
     cache_key = "all_categories" if language is None else f"all_categories:{language}"
-    if cache_key in categories_cache:
-        return categories_cache[cache_key]
+    token = await shared_cache.version("categories")
+    cached = await shared_cache.get("categories", cache_key)
+    if cached is not None:
+        return cached
 
-    # Query database
-    categories = list((await db.execute(select(models.Category))).scalars())
-
-    # Post count per category in a single grouped query (no N+1). Counts only
-    # PUBLICLY VISIBLE posts (published + effective publish time passed), the
-    # same guard every public post-list path applies (compare
-    # visible_series_post_counts) — the previous query counted drafts and
-    # scheduled-future posts too, which (a) leaked their existence to
-    # anonymous visitors on this unauthenticated endpoint and (b) reported
-    # counts that could never match the posts actually listable under the
-    # category (deep-dive review).
+    # One outer join produces the enumeration and public post counts together;
+    # the visibility/language guard lives in the ON clause so empty categories
+    # survive. Cache plain dicts, not live ORM objects, so values survive
+    # across per-request Sessions (invariant documented in cache.py).
     now = utc_now_naive()
     rows = (
         await db.execute(
-            select(models.Post.category_id, func.count(models.Post.id))
-            .where(
-                models.Post.category_id.isnot(None),
-                public_post_clause(now),
-                *([models.Post.language == language] if language else []),
+            select(models.Category.id, models.Category.name, func.count(models.Post.id))
+            .outerjoin(
+                models.Post,
+                and_(
+                    models.Post.category_id == models.Category.id,
+                    public_post_clause(now),
+                    *([models.Post.language == language] if language else []),
+                ),
             )
-            .group_by(models.Post.category_id)
+            .group_by(models.Category.id, models.Category.name)
+            .order_by(models.Category.id.asc())
         )
     ).all()
-    counts = {cat_id: int(count) for cat_id, count in rows}
+    result = [{"id": cat_id, "name": name, "post_count": int(count or 0)} for cat_id, name, count in rows]
 
-    # Cache plain dicts, not live ORM objects, so values survive across
-    # per-request Sessions (invariant documented in cache.py). post_count is
-    # not a column; it is computed and baked into the dict here.
-    result = [{"id": cat.id, "name": cat.name, "post_count": counts.get(cat.id, 0)} for cat in categories]
-
-    # Cache the result
-    categories_cache[cache_key] = result
+    # Publish only if no invalidation raced the DB read.
+    await shared_cache.set_value("categories", cache_key, result, expected_version=token)
     return result
 
 
@@ -126,11 +120,7 @@ async def delete_category(db: AsyncSession, category_id: int) -> bool:
         return False
     # Check for posts referencing this category (proactive FK check)
     post_count = (
-        await db.execute(
-            select(func.count()).select_from(
-                select(models.Post).where(models.Post.category_id == category_id).subquery()
-            )
-        )
+        await db.execute(select(func.count(models.Post.id)).where(models.Post.category_id == category_id))
     ).scalar() or 0
     if post_count > 0:
         raise ReferencedTaxonomyError("category", int(post_count))

@@ -21,6 +21,7 @@ key.
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import os
@@ -260,7 +261,16 @@ async def dispatch_to_subscriptions(
             )
             continue
         try:
-            send_push(endpoint=sub.endpoint, p256dh=sub.p256dh, auth=sub.auth, payload=payload)
+            # pywebpush performs synchronous DNS + HTTPS I/O (bounded by its
+            # own timeout). Keep that off the event loop so a slow push vendor
+            # cannot stall every request or periodic job sharing this loop.
+            await asyncio.to_thread(
+                send_push,
+                endpoint=sub.endpoint,
+                p256dh=sub.p256dh,
+                auth=sub.auth,
+                payload=payload,
+            )
             sent += 1
         except Exception as exc:  # noqa: BLE001 — pywebpush raises typed+untyped per endpoint
             removed_status = push_removed_status(exc)

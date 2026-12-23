@@ -20,6 +20,7 @@ from app.core.database import engine
 from app.core.exceptions import AppException
 from app.core.migrations import run_migrations
 from app.core.version import get_app_version
+from app.infra import shared_cache
 from app.infra.cache import cache_clear, invalidate_from_peer
 from app.infra.limiter import limiter
 from app.infra.observability import MetricsMiddleware, mark_process_dead
@@ -120,8 +121,9 @@ async def lifespan(_app: FastAPI):
     # Register graceful shutdown handler
     async def shutdown_handler():
         logger.info("app_shutdown_started")
-        await close_valkey()
         cache_clear()
+        await shared_cache.drain_tasks()
+        await close_valkey()
         await engine.dispose()
         mark_process_dead()
         logger.info("app_shutdown_complete")

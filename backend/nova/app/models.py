@@ -169,6 +169,8 @@ class Post(Base):
             "language",
             unique=True,
         ),
+        Index("ix_posts_published_created_at", "published", "created_at"),
+        Index("ix_posts_series_order", "series_id", "series_order"),
     )
 
 
@@ -512,6 +514,17 @@ class Comment(Base):
         foreign_keys="CommentFlag.comment_id",
     )
 
+    __table_args__ = (
+        Index(
+            "ix_comments_post_approved_featured_created",
+            "post_id",
+            "is_approved",
+            "is_featured",
+            "created_at",
+        ),
+        Index("ix_comments_approved_created", "is_approved", "created_at"),
+    )
+
 
 class Webmention(Base):
     """A verified external mention awaiting or carrying moderation status.
@@ -721,7 +734,17 @@ class ReaderBookmark(Base):
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
 
-    __table_args__ = (UniqueConstraint("reader_id", "post_id", name="uq_reader_bookmarks_reader_post"),)
+    __table_args__ = (
+        UniqueConstraint("reader_id", "post_id", name="uq_reader_bookmarks_reader_post"),
+        Index("ix_reader_bookmarks_reader_created_post", "reader_id", "created_at", "post_id"),
+        Index(
+            "ix_reader_bookmarks_reader_folder_done_created",
+            "reader_id",
+            "folder_id",
+            "done",
+            "created_at",
+        ),
+    )
 
     # No DB-level FK on the columns (SQLite alembic can't add FK-carrying
     # columns to existing tables) — the join is declared explicitly,
@@ -759,7 +782,10 @@ class ReaderPostLike(Base):
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
 
-    __table_args__ = (UniqueConstraint("reader_id", "post_id", name="uq_reader_post_likes_reader_post"),)
+    __table_args__ = (
+        UniqueConstraint("reader_id", "post_id", name="uq_reader_post_likes_reader_post"),
+        Index("ix_reader_post_likes_reader_created_post", "reader_id", "created_at", "post_id"),
+    )
 
     post: Mapped[Post] = relationship(
         "Post",
@@ -964,6 +990,8 @@ class ReaderNotification(Base):
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
         index=True,
     )
+
+    __table_args__ = (Index("ix_reader_notifications_reader_id_id", "reader_id", "id"),)
 
 
 class ReaderNotificationPref(Base):
@@ -1308,7 +1336,10 @@ class PostViewsDaily(Base):
     day: Mapped[date] = mapped_column(Date, nullable=False)
     views: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    __table_args__ = (UniqueConstraint("post_id", "day", name="uq_post_views_daily_post_day"),)
+    __table_args__ = (
+        UniqueConstraint("post_id", "day", name="uq_post_views_daily_post_day"),
+        Index("ix_post_views_daily_day_post_views", "day", "post_id", "views"),
+    )
 
 
 class Series(Base):

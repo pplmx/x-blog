@@ -26,7 +26,7 @@ from app.repositories.comments import (
     search_comments,
 )
 from app.repositories.notifications import (
-    maybe_notify_due_scheduled_posts,
+    maybe_notify_due_scheduled_posts_throttled as maybe_notify_due_scheduled_posts,
 )
 from app.repositories.search import (
     _has_cjk,

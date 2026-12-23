@@ -16,7 +16,7 @@ from sqlalchemy.orm import joinedload
 
 from app import models, schemas
 from app.content.comment_blocklist import normalize_block_rule_value
-from app.content.search_index import replace_post_search_bigrams
+from app.content.search_index import replace_post_search_bigrams_many
 from app.core.config import SUPPORTED_CONTENT_LANGUAGES, default_content_language
 from app.core.encoding import b64url_decode, b64url_encode
 from app.infra.cache import clear_counter_caches
@@ -27,7 +27,7 @@ from app.media.media_metadata import (
     parse_media_original_url,
 )
 from app.repositories._base import POST_EAGER_TAGS, _from_iso, _iso, utc_now_naive
-from app.repositories.settings import canonical_boolean_setting, upsert_site_setting
+from app.repositories.settings import canonical_boolean_setting
 from app.services import page_translations, post_lifecycle
 from app.services import publication_manifest as manifest_service
 from app.services import translations as translations_service
@@ -1154,6 +1154,9 @@ class _RestorePlan:
     validated_webmention_outbox: list[_WEBMENTION_OUTBOX_RESTORE_VALUE]
     validated_post_manifests: list[_MANIFEST_RESTORE_VALUE]
     validated_ledger_entries: list[_LEDGER_ENTRY_RESTORE_VALUE]
+    existing_manifests: dict[tuple[str, int], models.PostManifest]
+    existing_ledger: dict[int, models.PublicationLedgerEntry]
+    existing_comment_keys: dict[int, set[str]]
     validated_post_templates: list[
         tuple[
             schemas.PostTemplateCreate,
@@ -1164,7 +1167,6 @@ class _RestorePlan:
     existing_templates_by_name: dict[str, models.PostTemplate]
     prepared_posts: list[tuple[dict, str, str | None]]
     post_by_slug: dict[str, models.Post]
-    snapshot_post_slugs: set[str]
     validated_redirects: list[_REDIRECT_RESTORE_VALUE]
     redirect_by_key: dict[tuple[str, str], models.SlugRedirect]
     affected_page_group_keys: set[str]
@@ -1451,7 +1453,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     if touched_existing_post_ids:
         rows = await db.execute(
             select(models.Comment.post_id, models.Comment.import_key).where(
-                models.Comment.post_id.in_(touched_existing_post_ids)
+                models.Comment.post_id.in_(touched_existing_post_ids),
+                models.Comment.import_key.isnot(None),
             )
         )
         for post_id, import_key in rows.all():
@@ -1491,11 +1494,13 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_webmention_outbox=validated_webmention_outbox,
         validated_post_manifests=validated_post_manifests,
         validated_ledger_entries=validated_ledger_entries,
+        existing_manifests=existing_manifests,
+        existing_ledger=existing_ledger,
+        existing_comment_keys=existing_comment_keys,
         validated_post_templates=validated_post_templates,
         existing_templates_by_name=existing_templates_by_name,
         prepared_posts=prepared_posts,
         post_by_slug=post_by_slug,
-        snapshot_post_slugs=snapshot_post_slugs,
         validated_redirects=validated_redirects,
         redirect_by_key=redirect_by_key,
         affected_page_group_keys=affected_page_group_keys,
@@ -1533,6 +1538,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     validated_webmention_outbox = plan.validated_webmention_outbox
     validated_post_manifests = plan.validated_post_manifests
     validated_ledger_entries = plan.validated_ledger_entries
+    existing_manifests = plan.existing_manifests
+    existing_ledger = plan.existing_ledger
     validated_post_templates = plan.validated_post_templates
     existing_templates_by_name = plan.existing_templates_by_name
     prepared_posts = plan.prepared_posts
@@ -1670,8 +1677,22 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if has_created:
                 redirect.created_at = created_at
 
-        for key, canonical_value in validated_settings:
-            await upsert_site_setting(db, key, canonical_value, commit=False)
+        if validated_settings:
+            setting_keys = [key for key, _value in validated_settings]
+            existing_settings = {
+                row.key: row
+                for row in list(
+                    (
+                        await db.execute(select(models.SiteSetting).where(models.SiteSetting.key.in_(setting_keys)))
+                    ).scalars()
+                )
+            }
+            for key, canonical_value in validated_settings:
+                row = existing_settings.get(key)
+                if row is None:
+                    db.add(models.SiteSetting(key=key, value=canonical_value))
+                else:
+                    row.value = canonical_value
 
         media_metadata_by_url = {
             row.url: row for row in list((await db.execute(select(models.MediaMetadata))).scalars())
@@ -1772,18 +1793,21 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         for post, _item in post_records:
             if post.id is not None:
                 restored_post_ids.add(post.id)
+        # One batch lookup for every restored post's existing comments replaces
+        # the per-comment SELECT that made restore scale with comment count.
+        existing_comments: dict[int, dict[str, models.Comment]] = {}
+        if restored_post_ids:
+            comment_rows = await db.execute(
+                select(models.Comment).where(
+                    models.Comment.post_id.in_(restored_post_ids),
+                    models.Comment.import_key.isnot(None),
+                )
+            )
+            for comment in comment_rows.scalars().all():
+                if comment.import_key is not None:
+                    existing_comments.setdefault(comment.post_id, {})[comment.import_key] = comment
         await translations_service.clear_singleton_groups(db, affected_group_keys)
 
-        existing_manifests = {
-            (post_slug, row.version): row
-            for row, post_slug in (
-                await db.execute(
-                    select(models.PostManifest, models.Post.slug).join(
-                        models.Post, models.PostManifest.post_id == models.Post.id
-                    )
-                )
-            ).all()
-        }
         for (
             post_slug,
             version,
@@ -1814,7 +1838,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             db.add(row)
             existing_manifests[key] = row
 
-        existing_ledger_sequences = set((await db.execute(select(models.PublicationLedgerEntry.sequence))).scalars())
+        existing_ledger_sequences = set(existing_ledger)
         for entry in validated_ledger_entries:
             sequence, entry_hash, canonical_json, signature, key_id, public_key, recorded_at = entry
             if sequence in existing_ledger_sequences:
@@ -1921,25 +1945,15 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         await db.flush()
 
         # Pass 2: search bigrams and comment threads, keyed by now-stable ids.
+        await replace_post_search_bigrams_many(db, [post for post, _item in post_records])
         for post, item in post_records:
-            await replace_post_search_bigrams(db, post)
-
             new_by_ordinal: dict[int, models.Comment] = {}
+            existing_by_key = dict(existing_comments.get(post.id, {}))
             metas = item.get("comments") or []
             for ordinal, cmeta in enumerate(metas):
                 key = cmeta.get("import_key")
                 if key is not None:
-                    existing = (
-                        (
-                            await db.execute(
-                                select(models.Comment).where(
-                                    models.Comment.import_key == key, models.Comment.post_id == post.id
-                                )
-                            )
-                        )
-                        .scalars()
-                        .first()
-                    )
+                    existing = existing_by_key.get(key)
                     if existing is not None:
                         new_by_ordinal[ordinal] = existing
                         continue
@@ -1960,6 +1974,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 )
                 db.add(comment)
                 new_by_ordinal[ordinal] = comment
+                if key is not None:
+                    existing_by_key[key] = comment
             await db.flush()  # comment ids for parent re-wiring
             for ordinal, cmeta in enumerate(metas):
                 parent_ordinal = cmeta.get("parent_ordinal")

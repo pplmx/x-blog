@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -14,38 +14,46 @@ from ._base import public_post_clause, utc_now_naive
 
 
 async def get_blog_stats(db: AsyncSession) -> dict:
-    """Aggregate counters for the public stats endpoint."""
-    total_posts = (await db.execute(select(func.count(models.Post.id)))).scalar() or 0
+    """Aggregate counters for the public stats endpoint in one query."""
     now = utc_now_naive()
-    published_posts = (
+    row = (
         await db.execute(
-            select(func.count(models.Post.id)).where(
-                public_post_clause(now),
+            select(
+                func.count(models.Post.id),
+                func.coalesce(func.sum(case((public_post_clause(now), 1), else_=0)), 0),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                and_(
+                                    models.Post.published.is_(True),
+                                    models.Post.publish_at.is_not(None),
+                                    models.Post.publish_at > now,
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(func.sum(models.Post.views), 0),
+                func.coalesce(func.sum(models.Post.likes), 0),
+                select(func.count(models.Category.id)).scalar_subquery(),
+                select(func.count(models.Tag.id)).scalar_subquery(),
+                select(func.count(models.Comment.id)).scalar_subquery(),
             )
         )
-    ).scalar() or 0
-    scheduled_posts = (
-        await db.execute(
-            select(func.count(models.Post.id)).where(
-                models.Post.published.is_(True),
-                models.Post.publish_at > now,
-            )
-        )
-    ).scalar() or 0
-    total_categories = (await db.execute(select(func.count(models.Category.id)))).scalar() or 0
-    total_tags = (await db.execute(select(func.count(models.Tag.id)))).scalar() or 0
-    total_comments = (await db.execute(select(func.count(models.Comment.id)))).scalar() or 0
-    total_views = (await db.execute(select(func.sum(models.Post.views)))).scalar() or 0
-    total_likes = (await db.execute(select(func.sum(models.Post.likes)))).scalar() or 0
+    ).one()
     return {
-        "total_posts": int(total_posts),
-        "published_posts": int(published_posts),
-        "scheduled_posts": int(scheduled_posts),
-        "total_categories": int(total_categories),
-        "total_tags": int(total_tags),
-        "total_comments": int(total_comments),
-        "total_views": int(total_views),
-        "total_likes": int(total_likes),
+        "total_posts": int(row[0] or 0),
+        "published_posts": int(row[1] or 0),
+        "scheduled_posts": int(row[2] or 0),
+        "total_views": int(row[3] or 0),
+        "total_likes": int(row[4] or 0),
+        "total_categories": int(row[5] or 0),
+        "total_tags": int(row[6] or 0),
+        "total_comments": int(row[7] or 0),
     }
 
 
@@ -140,86 +148,84 @@ async def get_content_decay_report(
     previous_start = recent_start - timedelta(days=days)
     previous_end = recent_start - timedelta(days=1)
 
-    daily_rows = (
+    daily = models.PostViewsDaily
+    recent_sum = func.coalesce(func.sum(case((daily.day >= recent_start, daily.views), else_=0)), 0).label("recent")
+    previous_sum = func.coalesce(
+        func.sum(case((and_(daily.day >= previous_start, daily.day <= previous_end), daily.views), else_=0)),
+        0,
+    ).label("previous")
+    aggregated = (
+        select(daily.post_id, recent_sum, previous_sum)
+        .where(daily.day >= previous_start, daily.day <= today)
+        .group_by(daily.post_id)
+        .subquery()
+    )
+    ratio = (aggregated.c.recent - aggregated.c.previous) * 1.0 / aggregated.c.previous
+    declining_rows = (
         await db.execute(
             select(
-                models.PostViewsDaily.post_id,
-                models.PostViewsDaily.day,
-                models.PostViewsDaily.views,
-            ).where(
-                models.PostViewsDaily.day >= previous_start,
-                models.PostViewsDaily.day <= today,
+                models.Post.id,
+                models.Post.title,
+                models.Post.slug,
+                aggregated.c.recent,
+                aggregated.c.previous,
             )
+            .join(aggregated, aggregated.c.post_id == models.Post.id)
+            .where(
+                public_post_clause(now),
+                aggregated.c.previous >= min_previous_views,
+                aggregated.c.recent < aggregated.c.previous,
+            )
+            .order_by(
+                ratio.asc(),
+                (aggregated.c.previous - aggregated.c.recent).desc(),
+                models.Post.id.asc(),
+            )
+            .limit(limit)
         )
     ).all()
-    previous: dict[int, int] = {}
-    recent: dict[int, int] = {}
-    for post_id, day, views in daily_rows:
-        if day >= recent_start:
-            recent[post_id] = recent.get(post_id, 0) + int(views)
-        elif previous_start <= day <= previous_end:
-            previous[post_id] = previous.get(post_id, 0) + int(views)
-
-    candidate_ids = [
-        post_id for post_id, prev in previous.items() if prev >= min_previous_views and recent.get(post_id, 0) < prev
-    ]
     declining: list[dict[str, Any]] = []
-    if candidate_ids:
-        post_rows = (
-            await db.execute(
-                select(
-                    models.Post.id,
-                    models.Post.title,
-                    models.Post.slug,
-                    models.Post.published,
-                    models.Post.publish_at,
-                    models.Post.created_at,
-                ).where(models.Post.id.in_(candidate_ids))
-            )
-        ).all()
-        by_id = {row[0]: row for row in post_rows}
-        for post_id in candidate_ids:
-            row = by_id.get(post_id)
-            if row is None or not _is_public_post(row[3], row[4], row[5], now):
-                continue
-            prev = previous[post_id]
-            current = recent.get(post_id, 0)
-            declining.append(
-                {
-                    "id": row[0],
-                    "title": row[1],
-                    "slug": row[2],
-                    "recent_views": current,
-                    "previous_views": prev,
-                    "change_pct": round((current - prev) / prev * 100, 1),
-                }
-            )
-    declining.sort(key=lambda item: (item["change_pct"], -(item["previous_views"] - item["recent_views"]), item["id"]))
-    declining = declining[:limit]
+    for post_id, title, slug, recent_value, previous_value in declining_rows:
+        prev = int(previous_value or 0)
+        current = int(recent_value or 0)
+        declining.append(
+            {
+                "id": post_id,
+                "title": title,
+                "slug": slug,
+                "recent_views": current,
+                "previous_views": prev,
+                "change_pct": round((current - prev) / prev * 100, 1),
+            }
+        )
 
-    post_rows = (
+    last_updated_expr = func.coalesce(models.Post.updated_at, models.Post.created_at)
+    stale_rows = (
         await db.execute(
             select(
                 models.Post.id,
                 models.Post.title,
                 models.Post.slug,
                 models.Post.views,
-                models.Post.published,
-                models.Post.publish_at,
-                models.Post.created_at,
-                models.Post.updated_at,
-            ).where(models.Post.published.is_(True))
+                last_updated_expr,
+            )
+            .where(
+                public_post_clause(now),
+                last_updated_expr.isnot(None),
+                last_updated_expr <= now - timedelta(days=stale_days),
+            )
+            .order_by(
+                func.coalesce(models.Post.views, 0).desc(),
+                last_updated_expr.asc(),
+                models.Post.id.asc(),
+            )
+            .limit(limit)
         )
     ).all()
     stale: list[dict[str, Any]] = []
-    for post_id, title, slug, views, published, publish_at, created_at, updated_at in post_rows:
-        if not _is_public_post(published, publish_at, created_at, now):
-            continue
-        last_updated = _naive_utc(updated_at) or _naive_utc(created_at)
+    for post_id, title, slug, views, last_updated_raw in stale_rows:
+        last_updated = _naive_utc(last_updated_raw)
         if last_updated is None:
-            continue
-        age_days = (now - last_updated).days
-        if age_days < stale_days:
             continue
         stale.append(
             {
@@ -228,11 +234,9 @@ async def get_content_decay_report(
                 "slug": slug,
                 "views": int(views or 0),
                 "last_updated_at": last_updated,
-                "days_since_update": age_days,
+                "days_since_update": (now - last_updated).days,
             }
         )
-    stale.sort(key=lambda item: (-item["views"], -item["days_since_update"], item["id"]))
-    stale = stale[:limit]
     return {
         "days": days,
         "stale_days": stale_days,

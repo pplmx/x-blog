@@ -213,6 +213,34 @@ class TestSend:
         assert second["emails_sent"] == 1
         assert {m["To"] for m in smtp_sink.sent[1:]} == {"full@example.com"}
 
+    async def test_connection_interrupted_after_partial_delivery_stamps_accepted(
+        self, db_session, smtp_sink, monkeypatch
+    ):
+        """A connection drop after accepted messages still stamps them.
+
+        Without carrying the accepted flags out of the SMTP exception, the next
+        cron run re-mails recipients whose messages already went out.
+        """
+        from app.infra.emailer import SMTPDeliveryInterrupted
+        from app.services import digest as digest_service
+
+        one = await _reader(db_session, "partial-one@example.com")
+        two = await _reader(db_session, "partial-two@example.com")
+        await _make_post(db_session, "Partial", "partial-post")
+        await db_session.commit()
+
+        def interrupted(_messages):
+            raise SMTPDeliveryInterrupted(OSError("connection dropped"), [True])
+
+        monkeypatch.setattr(digest_service, "send_messages_flags", interrupted)
+        summary = await send_weekly_digest(db_session)
+        assert summary["emails_sent"] == 1
+        stamps = []
+        for rid in (one, two):
+            pref = await db_session.get(models.ReaderNotificationPref, rid)
+            stamps.append(pref.digest_sent_at is not None)
+        assert sorted(stamps) == [False, True]
+
     async def test_dry_run_sends_nothing_and_stamps_nothing(self, db_session, smtp_sink):
         rid = await _reader(db_session, "preview@example.com")
         await _make_post(db_session, "Preview", "preview")

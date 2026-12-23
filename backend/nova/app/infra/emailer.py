@@ -41,6 +41,21 @@ from app.core.config import site_is_english
 
 logger = logging.getLogger(__name__)
 
+
+class SMTPDeliveryInterrupted(OSError):
+    """A batch SMTP session died after delivering some messages.
+
+    ``flags`` records which messages were accepted before the connection-level
+    error, so digest/recap callers can stamp exactly the delivered recipients
+    instead of re-mailing them on the next cron run.
+    """
+
+    def __init__(self, cause: BaseException, flags: list[bool]) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+        self.flags = flags
+
+
 # Event kind -> email-pref column. series_new_part is a label refinement of
 # new_post and shares its email pref, mirroring how the
 # push/inbox side gates both under the new_post opt-out.
@@ -153,6 +168,9 @@ async def dispatch_notification_emails(db: AsyncSession, items: Iterable[EmailIt
                     recipients.append((addr, item))
         if not recipients:
             return 0
+        # Release the read transaction before the external SMTP session so the
+        # pooled connection is not held open for the whole fan-out delivery.
+        await db.commit()
         return await asyncio.to_thread(_send_via_smtp, recipients)
     except Exception:  # best effort, never fail the caller
         logger.exception("notification email dispatch failed")
@@ -216,12 +234,13 @@ def send_messages_flags(messages: Iterable[EmailMessage]) -> list[bool]:
                 # rest of the batch (RFC 5321: RCPT TO failure is not fatal).
                 logger.warning("SMTP refused a recipient in send_messages_flags")
                 flags.append(False)
-            except OSError:
+            except OSError as exc:
                 # A connection-level failure (server dropped the session) can't
                 # be retried on this connection; stop rather than continue into
-                # a broken session, and let the caller's best-effort handling
-                # (digest idempotency / fan-out catch) decide.
-                raise
+                # a broken session. Carry the already-accepted flags so the
+                # digest/recap can stamp partial deliveries instead of
+                # re-mailing those recipients on the next run.
+                raise SMTPDeliveryInterrupted(exc, flags) from exc
         return flags
 
 

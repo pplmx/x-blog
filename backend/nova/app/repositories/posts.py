@@ -11,12 +11,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.infra.cache import clear_counter_caches
 
 from ._base import (
     MAX_REVISIONS_PER_POST,
     POST_EAGER_WITH_AUTHOR,
-    _bump_post_likes,
     _effective_publish_col,
     _populate_post_metrics,
     _reload_post_eager,
@@ -401,22 +399,31 @@ async def get_post_revision(
     )
 
 
-async def increment_views(db: AsyncSession, post_id: int) -> models.Post | None:
+async def increment_views(db: AsyncSession, post_id: int, *, only_public: bool = False) -> models.Post | None:
     """Increment the view count for a post using atomic SQL update.
 
     Also upserts today's row in ``post_views_daily`` so the admin
     dashboard's reading-trend series advances on the same write-on-read path.
-    One extra small statement per pageview rides the existing UPDATE+commit;
-    coalescing these writes is tracked separately. The cached list
-    payloads embed the view counter, so a pageview invalidates them.
+    ``only_public`` folds the public-visibility guard into the UPDATE, so the
+    public endpoint needs neither a pre-read of the full post graph nor a
+    separate oracle-prone check. Routinely failing/clearing the whole list and
+    series caches on every pageview made hot caches almost permanently cold;
+    counters are allowed to be eventual-consistent within those caches' short
+    TTL while the detail response stays live.
     """
+    now = utc_now_naive()
     # COALESCE the NULL out of the increment: Post.views is nullable with only
     # a Python-side default (a manual or raw-SQL insert can land a NULL), and
     # NULL+1 is NULL on both SQLite and Postgres — the counter would stay null
     # forever and rank FIRST on Postgres (NULLS FIRST default for DESC) in the
     # popular list. Coalescing makes the increment dialect-parity.
-    stmt = update(models.Post).where(models.Post.id == post_id).values(views=func.coalesce(models.Post.views, 0) + 1)
-    await db.execute(stmt)
+    stmt = update(models.Post).where(models.Post.id == post_id)
+    if only_public:
+        stmt = stmt.where(public_post_clause(now))
+    stmt = stmt.values(views=func.coalesce(models.Post.views, 0) + 1)
+    updated = cast(CursorResult[Any], await db.execute(stmt))
+    if updated.rowcount == 0:
+        return None
     # Atomic daily-row increment: the previous
     # SELECT-then-assign (`daily.views = (daily.views or 0) + 1`) raced — two
     # concurrent pageviews on the same post/day both read the same value, then
@@ -424,21 +431,19 @@ async def increment_views(db: AsyncSession, post_id: int) -> models.Post | None:
     # reading-trend series (the IntegrityError fallback below only covered the
     # INSERT race on the unique row, not the UPDATE race). Mirror the atomic
     # UPDATE used for Post.views; insert (views=1) only when no row exists yet.
-    today = utc_now_naive().date()
+    today = now.date()
     # rowcount distinguishes "incremented an existing row" from "no row yet".
     # CursorResult is what Session.execute returns for DML; cast past generic
     # Result[Any] (which has no rowcount) for ``ty``.
-    daily_updated = cast(
-        CursorResult[Any],
-        await db.execute(
-            update(models.PostViewsDaily)
-            .where(
-                models.PostViewsDaily.post_id == post_id,
-                models.PostViewsDaily.day == today,
-            )
-            .values(views=models.PostViewsDaily.views + 1)
-        ),
+    daily_stmt = (
+        update(models.PostViewsDaily)
+        .where(
+            models.PostViewsDaily.post_id == post_id,
+            models.PostViewsDaily.day == today,
+        )
+        .values(views=models.PostViewsDaily.views + 1)
     )
+    daily_updated = cast(CursorResult[Any], await db.execute(daily_stmt))
     if daily_updated.rowcount == 0:
         db.add(models.PostViewsDaily(post_id=post_id, day=today, views=1))
     try:
@@ -450,43 +455,37 @@ async def increment_views(db: AsyncSession, post_id: int) -> models.Post | None:
         # the now-visible rows, so the view is still counted and this request
         # does not 500 on the public view endpoint.
         await db.rollback()
-        await db.execute(
-            update(models.Post).where(models.Post.id == post_id).values(views=func.coalesce(models.Post.views, 0) + 1)
-        )
-        await db.execute(
-            update(models.PostViewsDaily)
-            .where(
-                models.PostViewsDaily.post_id == post_id,
-                models.PostViewsDaily.day == today,
-            )
-            .values(views=models.PostViewsDaily.views + 1)
-        )
+        await db.execute(stmt)
+        await db.execute(daily_stmt)
         await db.commit()
     except Exception:
         await db.rollback()
         raise
-    # The cached list payloads embed the view counter — invalidate so a public
-    # list never shows stale counts for up to the 5-min TTL. Only the
-    # list cache needs to drop; the RSS/Atom/sitemap feeds and series details
-    # don't carry views, so a pageview must not tear down the whole stack.
-    clear_counter_caches()
+    # Counter-only writes intentionally leave the short-TTL list/series/search
+    # caches warm instead of publishing a cache-wide invalidation per request.
     post = await _reload_post_eager(db, post_id)
     return post
 
 
-async def increment_likes(db: AsyncSession, post_id: int) -> models.Post | None:
+async def increment_likes(db: AsyncSession, post_id: int, *, only_public: bool = False) -> models.Post | None:
     """Increment the like count for a post using atomic SQL update.
 
-    Invalidates the cached list payloads, which embed the like counter;
-    feeds/series don't embed likes, so only the list cache is dropped.
+    Counter-only writes leave the short-TTL cached payloads warm; their
+    embedded likes may lag by at most the cache TTL, matching the view path.
     """
-    await _bump_post_likes(db, post_id, 1)
+    now = utc_now_naive()
+    stmt = update(models.Post).where(models.Post.id == post_id)
+    if only_public:
+        stmt = stmt.where(public_post_clause(now))
+    stmt = stmt.values(likes=func.coalesce(models.Post.likes, 0) + 1)
+    updated = cast(CursorResult[Any], await db.execute(stmt))
+    if updated.rowcount == 0:
+        return None
     try:
         await db.commit()
     except Exception:
         await db.rollback()
         raise
-    clear_counter_caches()
     post = await _reload_post_eager(db, post_id)
     return post
 

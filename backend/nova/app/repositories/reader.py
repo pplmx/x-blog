@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
-from app.infra.cache import clear_counter_caches
+from app.infra.cache import clear_counter_caches, clear_feeds_cache
 from app.repositories._base import utc_now_naive
 
 
@@ -110,6 +110,7 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     except IntegrityError as exc:
         await db.rollback()
         raise ValueError("Cannot delete account: it has dependent records") from exc
+    clear_feeds_cache()
     if like_counts:
         clear_counter_caches()
     return True

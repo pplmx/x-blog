@@ -23,13 +23,14 @@ from datetime import UTC, datetime
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount
 from app.core.config import digest_timezone
-from app.infra.emailer import _env, is_email_configured, send_messages_flags
+from app.infra.advisory_lock import acquire_advisory_lock, release_advisory_lock
+from app.infra.emailer import SMTPDeliveryInterrupted, _env, is_email_configured, send_messages_flags
 from app.middleware.logging import get_logger
 from app.repositories._base import utc_now_naive
 from app.repositories.reading_history import reader_month_review
@@ -52,10 +53,6 @@ class RecapPeriod:
 
 def _recap_lock_key() -> int:
     return int(os.environ.get(_RECAP_LOCK_KEY_ENV, str(_RECAP_LOCK_KEY)))
-
-
-def _dialect_name(db: AsyncSession) -> str:
-    return db.get_bind().dialect.name
 
 
 def _digest_timezone() -> ZoneInfo:
@@ -268,25 +265,6 @@ def build_reading_recap_message(
     return msg
 
 
-async def _acquire_recap_lock(db: AsyncSession) -> bool:
-    if _dialect_name(db) != "postgresql":
-        return True
-    return bool(
-        (
-            await db.execute(
-                text("SELECT pg_try_advisory_lock(:key)"),
-                {"key": _recap_lock_key()},
-            )
-        ).scalar()
-    )
-
-
-async def _release_recap_lock(db: AsyncSession) -> None:
-    if _dialect_name(db) != "postgresql":
-        return
-    await db.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _recap_lock_key()})
-
-
 async def send_monthly_reading_recap(
     db: AsyncSession,
     *,
@@ -305,7 +283,8 @@ async def send_monthly_reading_recap(
     now = now_naive or utc_now_naive()
     zone = _digest_timezone()
     period = previous_month_period(now, zone)
-    if not await _acquire_recap_lock(db):
+    lease = await acquire_advisory_lock(db, _recap_lock_key())
+    if not lease.acquired:
         log.info("monthly_reading_recap_locked")
         return {
             "locked": True,
@@ -378,10 +357,26 @@ async def send_monthly_reading_recap(
             )
             for _pref, acct, review in deliveries
         ]
+        # End the read transaction before the external SMTP call.
+        await db.commit()
+        smtp_interrupted = False
         try:
             delivered = await asyncio.to_thread(send_messages_flags, built)
+        except SMTPDeliveryInterrupted as exc:
+            delivered = [*exc.flags, *([False] * (len(built) - len(exc.flags)))]
+            smtp_interrupted = True
+            log.exception("monthly reading recap SMTP connection interrupted")
         except Exception:  # best effort; retryable on the next tick
             log.exception("monthly reading recap SMTP delivery failed")
+            return {
+                "locked": False,
+                "month": period.key,
+                "readers": 0,
+                "emails_sent": 0,
+                "skipped": skipped + len(deliveries),
+                "reason": "smtp_error",
+            }
+        if smtp_interrupted and not any(delivered):
             return {
                 "locked": False,
                 "month": period.key,
@@ -402,4 +397,4 @@ async def send_monthly_reading_recap(
             "skipped": skipped,
         }
     finally:
-        await _release_recap_lock(db)
+        await release_advisory_lock(lease, _recap_lock_key())

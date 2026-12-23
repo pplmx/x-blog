@@ -44,12 +44,14 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.auth import ReaderAccount
+from app.infra.advisory_lock import acquire_advisory_lock, release_advisory_lock
 from app.infra.emailer import (
+    SMTPDeliveryInterrupted,
     _env,
     _header_safe_title,
     _is_en_site,
@@ -533,27 +535,6 @@ def _digest_items(posts: Iterable[models.Post], now_naive: datetime, base: str) 
     return "\n".join(items)
 
 
-async def _acquire_digest_lock(db: AsyncSession) -> bool:
-    """True when this process may run the job. Non-Postgres backends (SQLite
-    tests) have no advisory locks and are single-process by construction."""
-    if _dialect_name(db) != "postgresql":
-        return True
-    return bool(
-        (
-            await db.execute(
-                text("SELECT pg_try_advisory_lock(:key)"),
-                {"key": _digest_lock_key()},
-            )
-        ).scalar()
-    )
-
-
-async def _release_digest_lock(db: AsyncSession) -> None:
-    if _dialect_name(db) != "postgresql":
-        return
-    await db.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _digest_lock_key()})
-
-
 async def send_weekly_digest(
     db: AsyncSession, *, now_naive: datetime | None = None, logger=None, dry_run: bool = False
 ) -> dict:
@@ -573,7 +554,8 @@ async def send_weekly_digest(
     absent on a normal empty-delivery)."""
     log = logger or get_logger("digest")
     now = now_naive or utc_now_naive()
-    if not await _acquire_digest_lock(db):
+    lease = await acquire_advisory_lock(db, _digest_lock_key())
+    if not lease.acquired:
         log.info("weekly_digest_locked")
         return {
             "locked": True,
@@ -728,14 +710,33 @@ async def send_weekly_digest(
                 "reason": "smtp_not_configured",
             }
 
+        # Release the read transaction before the external SMTP call so the
+        # pooled connection/snapshot is not held open for the whole batch.
+        await db.commit()
+        smtp_interrupted = False
         try:
             # Per-message flags: a mid-batch failure (one refused recipient)
             # must not stall the rest — and only messages the server accepted
             # stamp digest_sent_at, so a partial delivery never re-mails anyone
             # who already got theirs on the next run.
             delivered = await asyncio.to_thread(send_messages_flags, built)
+        except SMTPDeliveryInterrupted as exc:
+            delivered = [*exc.flags, *([False] * (len(built) - len(exc.flags)))]
+            smtp_interrupted = True
+            log.exception("weekly digest SMTP connection interrupted")
         except Exception:  # best effort, retryable
             log.exception("weekly digest SMTP delivery failed")
+            return {
+                "locked": False,
+                "readers": 0,
+                "subscribers": 0,
+                "thread_subscribers": 0,
+                "emails_sent": 0,
+                "posts": len(posts),
+                "skipped": skipped + len(deliveries) + len(guest_deliveries) + len(thread_deliveries),
+                "reason": "smtp_error",
+            }
+        if smtp_interrupted and not any(delivered):
             return {
                 "locked": False,
                 "readers": 0,
@@ -775,4 +776,4 @@ async def send_weekly_digest(
             "skipped": skipped,
         }
     finally:
-        await _release_digest_lock(db)
+        await release_advisory_lock(lease, _digest_lock_key())

@@ -6,10 +6,6 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     gcc \
-    && rm -rf /var/lib/apt/lists/*
-
-# The slim runtime can omit the IANA database used by /history stats.
-RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
@@ -48,7 +44,9 @@ COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup alembic.ini ./
 COPY --chown=appuser:appgroup migrations ./migrations
-COPY --chown=appuser:appgroup scripts ./scripts
+# Only runtime/ops scripts belong in the production image; perf/prototype
+# helpers stay out of the deployable artifact.
+COPY --chown=appuser:appgroup scripts/warm_search_cache.py ./scripts/warm_search_cache.py
 # Static media (uploads/avatars) must exist and be writable by the runtime
 # user; named volumes mounted here inherit this ownership on first creation.
 RUN mkdir -p static/uploads static/avatars && chown -R appuser:appgroup static
@@ -62,7 +60,7 @@ USER appuser
 
 EXPOSE 18888
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:18888/health')"
 
 # Migrations run once before workers fork; the dev create_all fallback never

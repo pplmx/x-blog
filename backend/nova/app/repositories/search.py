@@ -13,6 +13,7 @@ from sqlalchemy import and_, exists, func, or_, select, text, true, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app import auth, models
 from app.content.search_index import RouteDecision, decide_term_route, is_routeable_term
@@ -455,6 +456,15 @@ async def search_authors(
     terms = [t for t in query.split() if t] or [query]
     base = (
         select(auth.User)
+        .options(
+            load_only(
+                auth.User.id,
+                auth.User.display_name,
+                auth.User.bio,
+                auth.User.avatar_url,
+                auth.User.created_at,
+            )
+        )
         .where(auth.User.display_name.isnot(None))
         .where(*_term_substring_clauses(terms, auth.User.display_name, auth.User.bio))
     )

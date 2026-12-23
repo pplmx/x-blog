@@ -71,6 +71,27 @@ async def replace_post_search_bigrams(db: AsyncSession, post: models.Post) -> No
         await db.execute(insert(models.PostSearchBigram), rows)
 
 
+async def replace_post_search_bigrams_many(db: AsyncSession, posts: list[models.Post]) -> None:
+    """Replace bigram rows for many posts with one DELETE + one INSERT.
+
+    Backup restore otherwise pays two statements and a round trip per post in
+    an unbounded snapshot; the result is identical to calling the single-post
+    helper for each post.
+    """
+    post_ids = [post.id for post in posts if post.id is not None]
+    if not post_ids:
+        return
+    await db.execute(delete(models.PostSearchBigram).where(models.PostSearchBigram.post_id.in_(post_ids)))
+    rows: list[dict[str, object]] = []
+    for post in posts:
+        if post.id is None:
+            continue
+        for bigram in sorted(cjk_bigrams(" ".join((post.title or "", post.excerpt or "", post.content or "")))):
+            rows.append({"post_id": post.id, "bigram": bigram})
+    if rows:
+        await db.execute(insert(models.PostSearchBigram), rows)
+
+
 async def decide_term_route(
     db: AsyncSession,
     term: str,

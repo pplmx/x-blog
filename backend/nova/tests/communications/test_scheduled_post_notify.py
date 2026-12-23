@@ -61,10 +61,14 @@ async def _cross_now(db_session, post_id):
     """Fast-forward a scheduled post's publish_at into the past, as if the
     clock had crossed it (server clock is not controllable from the test)."""
     from app import models
+    from app.repositories.notifications import reset_read_sweep_throttle
 
     p = await db_session.get(models.Post, post_id)
     p.publish_at = (datetime.now(UTC) - timedelta(minutes=1)).replace(tzinfo=None)
     await db_session.commit()
+    # Crossing is simulated out-of-band (bypassing write-time hooks); expire the
+    # read-path throttle so the next public read acts like the first after it.
+    reset_read_sweep_throttle()
 
 
 async def _inbox_total(client, token):
@@ -110,6 +114,30 @@ class TestScheduledCrossing:
 
         assert (await client.get("/api/posts", params={"limit": 10})).status_code == 200
         assert await _inbox_total(client, token) == 1
+
+    async def test_crossing_invalidates_cached_post_list(self, client, db_session, auth_headers):
+        """A publish_at crossing must evict cached public projections.
+
+        The cached list was warmed while the scheduled post was still hidden;
+        the sweep that claims the crossing must drop the cache before serving
+        the next read, otherwise the now-public post stayed invisible for the
+        full cache TTL.
+        """
+        from datetime import UTC, datetime, timedelta
+
+        future = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None)
+        post = await _create_scheduled_post(client, auth_headers, "sched-cache", future)
+
+        warmed = await client.get("/api/posts", params={"limit": 10})
+        assert warmed.status_code == 200
+        assert post["slug"] not in [item["slug"] for item in warmed.json()["items"]]
+
+        await _cross_now(db_session, post["id"])
+        assert (await client.get(f"/api/posts/{post['slug']}")).status_code == 200
+
+        refreshed = await client.get("/api/posts", params={"limit": 10})
+        assert refreshed.status_code == 200
+        assert post["slug"] in [item["slug"] for item in refreshed.json()["items"]]
 
     async def test_follows_feed_path_also_fires_the_sweep(self, client, db_session, auth_headers):
         """The follower's own aggregation surface (/follows) is the most likely
@@ -363,6 +391,8 @@ async def test_read_sweep_claims_a_bounded_batch(db_session, monkeypatch):
     The periodic worker still passes limit=None and drains everything; the
     read fallback leaves the remaining due posts for later sweeps.
     """
+    from datetime import UTC, datetime, timedelta
+
     from app import models
     from app.repositories import notifications as notif
 

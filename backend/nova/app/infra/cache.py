@@ -80,6 +80,9 @@ shared_cache.register("posts", posts_list_cache, 300)
 shared_cache.register("series", series_cache, 300)
 shared_cache.register("feeds", feed_cache, 300)
 shared_cache.register("search", search_cache, 300)
+shared_cache.register("categories", categories_cache, int(categories_cache.ttl))
+shared_cache.register("tags", tags_cache, int(tags_cache.ttl))
+shared_cache.register("upload_refs", upload_refs_cache, int(upload_refs_cache.ttl))
 
 # Single source of truth for which local caches each invalidation scope drops.
 # Both local clear_* calls and cross-worker pub/sub messages use the same table
@@ -131,6 +134,10 @@ def invalidate_from_peer(message: str) -> None:
     {...}}`` (versions may be empty for local-only namespaces). Malformed or
     incomplete messages are ignored without touching caches or versions.
     """
+    if message == "__resync__":
+        shared_cache.reset_state()
+        clear_all_local()
+        return
     try:
         payload = json.loads(message)
     except ValueError, TypeError:
@@ -152,7 +159,7 @@ def invalidate_from_peer(message: str) -> None:
 
 def cache_clear():
     """Clear all caches."""
-    tokens = shared_cache.bump(["posts", "feeds", "series", "search"])
+    tokens = shared_cache.bump(["posts", "feeds", "series", "search", "upload_refs"])
     clear_all_local()
     _publish("*", tokens)
     logger.info("cache_cleared")
@@ -201,29 +208,26 @@ def clear_posts_list_cache():
     exactly the URL sources that map indexes, so any post write moves it
     .
     """
-    tokens = shared_cache.bump(["posts", "feeds", "series", "search"])
+    tokens = shared_cache.bump(["posts", "feeds", "series", "search", "upload_refs"])
     _clear_scope("posts")
     _publish("posts", tokens)
     logger.info("posts_list_cache_cleared")
 
 
 def clear_counter_caches():
-    """Clear the soon-stale counters from a views/likes bump.
+    """Explicitly drop caches that embed post-view/like counters.
 
-    Pageviews/likes embed in the cached list payloads, so those must drop. The
-    series DETAIL cache embeds the same PostList objects (per-episode views/likes
-    render on series/[slug].vue), so it must drop too — the old docstring's
-    claim that "series details don't contain views/likes" was wrong.
-    Only the rendered RSS/Atom/sitemap FEEDS are counter-free, so they stay warm
-    across pageviews: a popular post's view burst must not re-render them every
-    time. Series/count recalc is cheap (one series recompute on its next view).
-    A post write (publish/content/series membership) busts feeds via
-    clear_posts_list_cache.
+    Routine pageviews and likes intentionally leave the short-TTL posts/series/
+    search caches warm (counter fields may lag by at most their TTL); calling a
+    global invalidation per view made hot caches almost permanently cold and
+    fanned a Valkey publish out on every request. This helper remains for
+    occasional bulk counter rewrites (backup restore, account deletion, admin
+    maintenance) where waiting for the TTL would be surprising.
     """
     tokens = shared_cache.bump(["posts", "series", "search"])
     _clear_scope("counters")
     _publish("counters", tokens)
-    logger.info("posts_list_cache_cleared")
+    logger.info("counter_caches_cleared")
 
 
 def clear_series_cache():
@@ -240,8 +244,9 @@ def clear_upload_refs_cache():
     Called by clear_posts_list_cache on every post write, and by the test
     fixture so cross-test DB rollbacks never leak a stale reference map.
     """
+    tokens = shared_cache.bump(["upload_refs"])
     _clear_scope("upload_refs")
-    _publish("upload_refs")
+    _publish("upload_refs", tokens)
     logger.info("upload_refs_cache_cleared")
 
 
