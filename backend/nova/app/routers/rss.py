@@ -375,7 +375,7 @@ def generate_podcast_rss_feed(
     title: str,
     description: str,
     self_url: str,
-    language: str = "zh-CN",
+    language: str | None = None,
 ) -> str:
     """Generate a Podcast RSS 2.0 feed for published posts with audio."""
     items = []
@@ -398,13 +398,13 @@ def generate_podcast_rss_feed(
         <description>{_cdata(post.excerpt or post.content[:200])}</description>
         <enclosure url="{escape(enclosure_url)}" length="{size_bytes}" type="{escape(mime_type)}"/>{duration_tag}
     </item>""")
+    language_tag = f"\n    <language>{escape(language)}</language>" if language else ""
     rss = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
 <channel>
     <title>{escape(title)}</title>
     <link>{escape(site_url)}</link>
-    <description>{escape(description)}</description>
-    <language>{escape(language)}</language>
+    <description>{escape(description)}</description>{language_tag}
     <lastBuildDate>{datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")}</lastBuildDate>
     <atom:link href="{escape(self_url)}" rel="self" type="application/rss+xml"/>
     <itunes:author>{escape(title)}</itunes:author>
@@ -985,7 +985,7 @@ async def get_podcast_rss_feed(
             f"{site_title} Podcast",
             f"{site_description} · podcast episodes with audio",
             self_url,
-            language=lang or settings.site_language,
+            language=lang,
         )
 
     return await _serve_cached_feed(key, "application/rss+xml", request, build)
@@ -1012,7 +1012,7 @@ async def get_podcast_json_feed(
             f"{site_description} · podcast episodes with audio",
             full_content=False,
             self_url=self_url,
-            language=lang or settings.site_language,
+            language=lang,
         )
 
     return await _serve_cached_feed(key, "application/feed+json", request, build)

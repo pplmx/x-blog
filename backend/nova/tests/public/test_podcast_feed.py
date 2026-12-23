@@ -24,7 +24,8 @@ async def _create_post(client, auth_headers, slug, **extra):
     return response.json()
 
 
-async def test_podcast_feed_includes_only_public_posts_with_audio(client, auth_headers):
+async def test_podcast_feed_includes_only_public_posts_with_audio(client, auth_headers, monkeypatch):
+    monkeypatch.setattr("app.routers.rss.settings.site_language", "en-gb")
     slug = f"podcast-{uuid4().hex[:8]}"
     filename = f"{uuid4()}.mp3"
     audio_url = f"/static/audio/2026/12/{filename}"
@@ -79,6 +80,7 @@ async def test_podcast_feed_includes_only_public_posts_with_audio(client, auth_h
     explicit = root.find(f".//{{{ITUNES}}}explicit")
     assert explicit is not None
     assert explicit.text == "false"
+    assert "<language>" not in response.text
     assert post["id"] > 0
 
 
@@ -146,6 +148,7 @@ async def test_podcast_json_feed_only_includes_audio_posts_with_attachments(clie
     assert response.headers["content-type"].startswith("application/feed+json")
     document = json.loads(response.text)
     assert document["feed_url"].endswith("/rss/podcast.json")
+    assert "language" not in document
     assert len(document["items"]) == 1
     item = document["items"][0]
     assert item["url"].endswith(f"/posts/{slug}")
@@ -308,6 +311,13 @@ async def test_podcast_language_filters_api_and_feeds(client, auth_headers):
     invalid = await client.get("/api/podcast?language=fr")
     assert invalid.status_code == 422
 
+    mixed_rss = await client.get("/rss/podcast.xml")
+    assert mixed_rss.status_code == 200, mixed_rss.text
+    assert "<language>" not in mixed_rss.text
+    mixed_json = await client.get("/rss/podcast.json")
+    assert mixed_json.status_code == 200, mixed_json.text
+    assert "language" not in json.loads(mixed_json.text)
+
     rss_en = await client.get("/rss/podcast.xml?lang=en")
     assert rss_en.status_code == 200, rss_en.text
     root = ET.fromstring(rss_en.text)
@@ -315,12 +325,14 @@ async def test_podcast_language_filters_api_and_feeds(client, auth_headers):
     atom_link = root.find(f".//{{{ATOM}}}link")
     assert atom_link is not None
     assert atom_link.attrib["href"].endswith("/rss/podcast.xml?lang=en")
+    assert root.findtext("channel/language") == "en"
 
     json_zh = await client.get("/rss/podcast.json?lang=zh")
     assert json_zh.status_code == 200, json_zh.text
     document = json.loads(json_zh.text)
     assert [item["url"] for item in document["items"]] == [f"http://localhost:3000/posts/{slug}-zh"]
     assert document["feed_url"].endswith("/rss/podcast.json?lang=zh")
+    assert document["language"] == "zh"
 
     invalid_feed = await client.get("/rss/podcast.xml?lang=fr")
     assert invalid_feed.status_code == 422
