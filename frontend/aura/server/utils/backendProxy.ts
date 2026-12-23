@@ -85,6 +85,13 @@ export function forwardResponseHeaders(
 	}
 }
 
+/** Pipe a backend web ReadableStream to the client without buffering it.
+ *  Response status/headers must already have been forwarded onto the event. */
+export function sendStreamedResponse(event: H3Event, response: Response): Promise<void> | void {
+	if (!response.body) return;
+	return sendStream(event, response.body);
+}
+
 /** Reject oversized/chunked bodies before buffering them at the edge. */
 export function assertBodyWithinLimit(event: H3Event, maxBytes: number): void {
 	const contentLength = getRequestHeader(event, "content-length");

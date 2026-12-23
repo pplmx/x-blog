@@ -10,7 +10,12 @@
  * Authorization header must never leak to this unauthenticated proxy.
  */
 
-import { buildBackendUrl, forwardResponseHeaders } from "~~/server/utils/backendProxy";
+import {
+	buildBackendUrl,
+	forwardResponseHeaders,
+	responseHeaderValue,
+	sendStreamedResponse,
+} from "~~/server/utils/backendProxy";
 import { assertSafeProxyPath } from "~~/server/utils/proxyPath";
 
 // Headers that are safe to forward to the backend's static file handler
@@ -47,12 +52,19 @@ export default defineEventHandler(async (event) => {
 		});
 
 		setResponseStatus(event, response.status);
+		const encoded = responseHeaderValue(response.headers, "content-encoding") !== null;
 		forwardResponseHeaders(event, response.headers, {
-			skip: ["content-encoding", "transfer-encoding"],
+			skip: [
+				"content-encoding",
+				"transfer-encoding",
+				"connection",
+				...(encoded ? ["content-length"] : []),
+			],
 		});
-
-		const arrayBuffer = await response.arrayBuffer();
-		return Buffer.from(arrayBuffer);
+		if (response.status === 204 || response.status === 304 || !response.body) return;
+		// Stream the file (and 206 Range slices) straight through instead of
+		// buffering a potentially multi-megabyte image in the Nuxt process.
+		return sendStreamedResponse(event, response);
 	} catch {
 		throw createError({ statusCode: 502, message: "Backend unavailable" });
 	}

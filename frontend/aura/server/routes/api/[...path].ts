@@ -3,6 +3,8 @@ import {
 	assertBodyWithinLimit,
 	buildBackendUrl,
 	forwardResponseHeaders,
+	responseHeaderValue,
+	sendStreamedResponse,
 } from "~~/server/utils/backendProxy";
 import { resolveClientIp } from "~~/server/utils/clientIp";
 import { assertSafeProxyPath } from "~~/server/utils/proxyPath";
@@ -18,6 +20,15 @@ const MAX_PROXY_BODY = 6 * 1024 * 1024; // 6MB
 const MEDIA_RESTORE_PATH = "admin/backup/media/restore";
 const MAX_MEDIA_ARCHIVE_BODY = 130 * 1024 * 1024; // matches backend 128 MiB + framing
 const SLOW_PROXY_MS = 1000;
+// Admin downloads whose backend responses can be large (ZIP/CSV streams) are
+// proxied byte-for-byte instead of buffering through $fetch.raw. Keep this in
+// sync with backend streaming/file download routes.
+const STREAMING_API_PATHS = new Set([
+	"export/posts.csv",
+	"export/newsletter.csv",
+	"export/comments.csv",
+	"admin/backup/media",
+]);
 
 export default defineEventHandler(async (event) => {
 	const path = assertSafeProxyPath(
@@ -57,26 +68,17 @@ export default defineEventHandler(async (event) => {
 	}
 	headers["x-request-id"] = requestId;
 
-	// Pass bodies through as raw Buffers: h3's readBody breaks form POSTs and
-	// string-decodes corrupt binary uploads.
-	let body: Buffer | undefined;
-	if (method !== "get" && method !== "head" && getRequestHeader(event, "content-type") !== null) {
-		const maxBody = path === MEDIA_RESTORE_PATH ? MAX_MEDIA_ARCHIVE_BODY : MAX_PROXY_BODY;
-		assertBodyWithinLimit(event, maxBody);
-		body = await readRawBody(event, false);
-	}
-
-	/** Copy backend headers while letting h3/nitro own framing + request id. */
-	function forwardHeaders(event: H3Event, responseHeaders: unknown): void {
-		forwardResponseHeaders(event, responseHeaders, {
-			skip: [
-				"content-encoding",
-				"transfer-encoding",
-				"connection",
-				"content-length",
-				"x-request-id",
-			],
-		});
+	/** Copy backend headers while letting h3/nitro own framing + request id.
+	 *  Streamed downloads keep content-length unless the body was encoded. */
+	function forwardHeaders(
+		event: H3Event,
+		responseHeaders: unknown,
+		options: { streaming?: boolean } = {},
+	): void {
+		const skip = ["content-encoding", "transfer-encoding", "connection", "x-request-id"];
+		const encoded = responseHeaderValue(responseHeaders, "content-encoding") !== null;
+		if (!options.streaming || encoded) skip.push("content-length");
+		forwardResponseHeaders(event, responseHeaders, { skip });
 	}
 
 	function logSlowProxyRequest(status: number): void {
@@ -92,6 +94,48 @@ export default defineEventHandler(async (event) => {
 				durationMs,
 			}),
 		);
+	}
+
+	if (STREAMING_API_PATHS.has(path) && (method === "get" || method === "head")) {
+		try {
+			const response = await fetch(url, {
+				method: method.toUpperCase(),
+				headers,
+			});
+			setResponseStatus(event, response.status);
+			forwardHeaders(event, response.headers, { streaming: true });
+			logSlowProxyRequest(response.status);
+			if (
+				method === "head" ||
+				response.status === 204 ||
+				response.status === 304 ||
+				!response.body
+			) {
+				return;
+			}
+			return sendStreamedResponse(event, response);
+		} catch (err: any) {
+			console.error(
+				"[api-proxy] backend unavailable:",
+				JSON.stringify({
+					requestId,
+					method: method.toUpperCase(),
+					path: redactProxyPath(path),
+					durationMs: Math.round(performance.now() - startedAt),
+					error: err?.cause?.message || err?.message,
+				}),
+			);
+			throw createError({ statusCode: 502, message: "Backend unavailable" });
+		}
+	}
+
+	// Pass bodies through as raw Buffers: h3's readBody breaks form POSTs and
+	// string-decodes corrupt binary uploads.
+	let body: Buffer | undefined;
+	if (method !== "get" && method !== "head" && getRequestHeader(event, "content-type") !== null) {
+		const maxBody = path === MEDIA_RESTORE_PATH ? MAX_MEDIA_ARCHIVE_BODY : MAX_PROXY_BODY;
+		assertBodyWithinLimit(event, maxBody);
+		body = await readRawBody(event, false);
 	}
 
 	try {

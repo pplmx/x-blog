@@ -57,6 +57,7 @@ beforeEach(() => {
 		Object.assign(err, opts);
 		return err;
 	});
+	vi.stubGlobal("sendStream", vi.fn());
 });
 
 // Load the route handler after globals are stubbed
@@ -356,6 +357,140 @@ describe("API proxy", () => {
 				path: "posts",
 				error: "ECONNREFUSED",
 			});
+		} finally {
+			errorLog.mockRestore();
+		}
+	});
+});
+
+describe("API proxy streaming downloads", () => {
+	async function loadStreamHandler(path: string, method = "GET") {
+		const handler = await loadHandler();
+		vi.stubGlobal("getRouterParam", (_event: any, param: string) => (param === "path" ? path : ""));
+		vi.stubGlobal("getMethod", () => method);
+		return handler;
+	}
+
+	it("streams CSV exports byte-for-byte without buffering through $fetch", async () => {
+		const response = new Response("ID,Title\r\n1,Hello\r\n", {
+			status: 200,
+			headers: {
+				"content-type": "text/csv; charset=utf-8",
+				"content-disposition": 'attachment; filename="posts.csv"',
+				"x-content-type-options": "nosniff",
+				"content-length": "18",
+				"content-encoding": "identity",
+			},
+		});
+		const fetchMock = vi.fn().mockResolvedValue(response);
+		const sendStream = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("sendStream", sendStream);
+		const handler = await loadStreamHandler("export/posts.csv");
+		vi.stubGlobal("getQuery", () => ({ status: "draft" }));
+
+		const result = await handler({});
+
+		expect(mockFetchRaw).not.toHaveBeenCalled();
+		expect(fetchMock).toHaveBeenCalledWith(
+			`${backendUrl}/api/export/posts.csv?status=draft`,
+			expect.objectContaining({
+				method: "GET",
+				headers: expect.objectContaining({
+					"x-forwarded-for": "203.0.113.9",
+					"x-real-ip": "203.0.113.9",
+					"x-request-id": expect.stringMatching(/^[0-9a-f-]+$/),
+				}),
+			}),
+		);
+		expect(mockSetResponseStatus).toHaveBeenCalledWith({}, 200);
+		expect(mockSetResponseHeader).toHaveBeenCalledWith(
+			{},
+			"content-type",
+			"text/csv; charset=utf-8",
+		);
+		expect(mockSetResponseHeader).toHaveBeenCalledWith(
+			{},
+			"content-disposition",
+			'attachment; filename="posts.csv"',
+		);
+		// Node fetch exposes the body as a decoded stream; the compressed
+		// content-length must not be forwarded alongside it (content-encoding
+		// is stripped below; here encoding=identity is still truthy and skipped).
+		expect(sendStream).toHaveBeenCalledWith({}, response.body);
+		expect(result).toBeUndefined();
+	});
+
+	it("streams media ZIP archives and forwards content-length", async () => {
+		const response = new Response(new Uint8Array([1, 2, 3, 4]), {
+			status: 200,
+			headers: {
+				"content-type": "application/zip",
+				"content-disposition": 'attachment; filename="x-blog-media.zip"',
+				"content-length": "4",
+			},
+		});
+		const fetchMock = vi.fn().mockResolvedValue(response);
+		const sendStream = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("sendStream", sendStream);
+		const handler = await loadStreamHandler("admin/backup/media");
+
+		await handler({});
+
+		expect(mockFetchRaw).not.toHaveBeenCalled();
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "content-type", "application/zip");
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "content-length", "4");
+		expect(sendStream).toHaveBeenCalledWith({}, response.body);
+	});
+
+	it("drops content-length when the backend response was encoded", async () => {
+		const response = new Response("decoded", {
+			status: 200,
+			headers: {
+				"content-type": "text/csv",
+				"content-encoding": "gzip",
+				"content-length": "10",
+			},
+		});
+		const fetchMock = vi.fn().mockResolvedValue(response);
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("sendStream", vi.fn());
+		const handler = await loadStreamHandler("export/comments.csv");
+
+		await handler({});
+
+		const names = mockSetResponseHeader.mock.calls.map((call: any[]) => call[1]);
+		expect(names).not.toContain("content-encoding");
+		expect(names).not.toContain("content-length");
+	});
+
+	it("handles a bodyless 304 without invoking the stream helper", async () => {
+		const response = new Response(null, {
+			status: 304,
+			headers: { etag: '"export-v1"', "cache-control": "public, max-age=60" },
+		});
+		const fetchMock = vi.fn().mockResolvedValue(response);
+		const sendStream = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("sendStream", sendStream);
+		const handler = await loadStreamHandler("export/newsletter.csv");
+
+		const result = await handler({});
+
+		expect(mockSetResponseStatus).toHaveBeenCalledWith({}, 304);
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "etag", '"export-v1"');
+		expect(sendStream).not.toHaveBeenCalled();
+		expect(result).toBeUndefined();
+	});
+
+	it("returns 502 when the streaming backend request fails", async () => {
+		const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
+		const handler = await loadStreamHandler("admin/backup/media");
+		try {
+			await expect(handler({})).rejects.toThrow("Backend unavailable");
+			expect(errorLog).toHaveBeenCalled();
 		} finally {
 			errorLog.mockRestore();
 		}

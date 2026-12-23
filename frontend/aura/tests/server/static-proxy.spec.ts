@@ -21,6 +21,7 @@ interface MockResponse {
 	status: number;
 	headers: Map<string, string>;
 	arrayBuffer: Mock;
+	body?: ReadableStream<Uint8Array>;
 }
 
 interface FetchCall {
@@ -31,6 +32,7 @@ let fetchCalls: FetchCall[];
 let mockFetch: Mock;
 let mockSetResponseStatus: Mock;
 let mockSetResponseHeader: Mock;
+let mockSendStream: Mock;
 const backendUrl = "http://localhost:18888";
 
 beforeEach(() => {
@@ -54,8 +56,10 @@ beforeEach(() => {
 
 	mockSetResponseStatus = vi.fn();
 	mockSetResponseHeader = vi.fn();
+	mockSendStream = vi.fn();
 	vi.stubGlobal("setResponseStatus", mockSetResponseStatus);
 	vi.stubGlobal("setResponseHeader", mockSetResponseHeader);
+	vi.stubGlobal("sendStream", mockSendStream);
 
 	vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
 		if (param === "path") return "uploads/2024/07/test-image.jpg";
@@ -97,17 +101,72 @@ describe("Static file proxy", () => {
 		expect(fetchCalls[0].url).toBe(`${backendUrl}/static/uploads/2024/07/test-image.jpg`);
 	});
 
-	it("returns the response body as a Buffer", async () => {
+	it("streams the response body instead of buffering it", async () => {
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array([1, 2, 3]));
+				controller.close();
+			},
+		});
+		const arrayBuffer = vi.fn();
 		mockFetch.mockResolvedValue({
 			status: 200,
 			headers: new Map([["content-type", "image/png"]]),
-			arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(10)),
+			body: stream,
+			arrayBuffer,
 		});
 
 		const handler = await loadHandler();
 		const result = await handler({});
 
-		expect(Buffer.isBuffer(result)).toBe(true);
+		expect(arrayBuffer).not.toHaveBeenCalled();
+		expect(mockSendStream).toHaveBeenCalledWith({}, stream);
+		expect(result).toBeUndefined();
+	});
+
+	it("forwards content-length/range headers, but drops content-length when encoded", async () => {
+		mockFetch.mockResolvedValue({
+			status: 206,
+			headers: new Map([
+				["content-type", "image/jpeg"],
+				["content-length", "100"],
+				["content-range", "bytes 0-99/1000"],
+				["accept-ranges", "bytes"],
+			]),
+			body: new ReadableStream(),
+		});
+		const handler = await loadHandler();
+		await handler({});
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "content-length", "100");
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "content-range", "bytes 0-99/1000");
+		expect(mockSetResponseHeader).toHaveBeenCalledWith({}, "accept-ranges", "bytes");
+
+		mockSetResponseHeader.mockClear();
+		mockFetch.mockResolvedValue({
+			status: 200,
+			headers: new Map([
+				["content-type", "text/css"],
+				["content-encoding", "gzip"],
+				["content-length", "55"],
+			]),
+			body: new ReadableStream(),
+		});
+		await handler({});
+		const names = mockSetResponseHeader.mock.calls.map((call: any[]) => call[1]);
+		expect(names).not.toContain("content-encoding");
+		expect(names).not.toContain("content-length");
+	});
+
+	it("does not stream a bodyless 304 response", async () => {
+		mockFetch.mockResolvedValue({
+			status: 304,
+			headers: new Map([["etag", '"v1"']]),
+			arrayBuffer: vi.fn(),
+		});
+		const handler = await loadHandler();
+		await handler({});
+		expect(mockSetResponseStatus).toHaveBeenCalledWith({}, 304);
+		expect(mockSendStream).not.toHaveBeenCalled();
 	});
 
 	it("sets response status from backend response", async () => {

@@ -1,19 +1,6 @@
 <script setup lang="ts">
-import { onBeforeRouteLeave } from "vue-router";
-import type {
-	AdminPostDetail,
-	AdminPostTranslationItem,
-	PostCreate,
-	PostForm,
-	PostUpdate,
-} from "~~/api/admin/posts";
-import {
-	createAdminPost,
-	createPostPreviewLink,
-	fetchAdminPostMarkdown,
-	updateAdminPost,
-	useAdminPost,
-} from "~~/api/admin/posts";
+import type { AdminPostDetail, AdminPostTranslationItem, PostForm } from "~~/api/admin/posts";
+import { createPostPreviewLink, fetchAdminPostMarkdown, useAdminPost } from "~~/api/admin/posts";
 import { notifyPushSubscribers } from "~~/api/admin/push";
 import { apiErrorMessage } from "~~/api/errors";
 import { useAdminSeries } from "~~/api/admin/series";
@@ -22,11 +9,10 @@ import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
 import { parseApiDate } from "~~/composables/apiDate";
-import { localeTag } from "~~/composables/i18n";
+import { useAdminPostPersistence } from "~~/composables/useAdminPostPersistence";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { copyToClipboard } from "~~/utils/clipboard";
 import { downloadText } from "~~/utils/download";
-import { generateSlug } from "~~/utils/slug";
 import PostEditorContent from "~~/components/PostEditorContent.vue";
 import PostEditorHeadFields from "~~/components/PostEditorHeadFields.vue";
 import PostEditorPublishFields from "~~/components/PostEditorPublishFields.vue";
@@ -38,12 +24,6 @@ import PostRevisionPanel from "~~/components/PostRevisionPanel.vue";
 import PostTemplatesPanel from "~~/components/PostTemplatesPanel.vue";
 import PostTranslationsPanel from "~~/components/PostTranslationsPanel.vue";
 import { experimentEnabled } from "~~/utils/experiments";
-import {
-	clearOfflinePostDraft,
-	readOfflinePostDraft,
-	sanitizeOfflineDraftForm,
-	writeOfflinePostDraft,
-} from "~~/composables/useOfflinePostDraft";
 
 definePageMeta({ layout: "admin" });
 
@@ -114,14 +94,6 @@ const formData = ref<PostForm>({
 	// the writing admin and the postData watcher pre-selects an existing post.
 	author_id: undefined,
 });
-const isSubmitting = ref(false);
-const submitError = ref<string | null>(null);
-// Inline "saved" flash for a manual save of an EXISTING post: saving
-// no longer navigates away, so the operator needs an explicit confirmation the
-// save landed. Auto-clears after a few seconds.
-const saveSuccess = ref(false);
-let saveSuccessTimer: ReturnType<typeof setTimeout> | undefined;
-
 // Web Push notify-subscribers: only offered on published
 // posts; superuser-only on the backend, but the button simply surfaces the
 // backend's 403 if this account is an editor.
@@ -137,17 +109,6 @@ let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
 const previewLinksPanel = ref<InstanceType<typeof PostPreviewLinksPanel> | null>(null);
 const translations = ref<AdminPostTranslationItem[]>([]);
 const manifestPanel = ref<InstanceType<typeof PostPublicationManifestPanel> | null>(null);
-
-async function ensureSavedForPostAction(): Promise<boolean> {
-	if (isDirty.value) {
-		await waitForAutosaveIdle();
-		if (isDirty.value) {
-			await runAutosave();
-		}
-		if (isDirty.value) return false;
-	}
-	return true;
-}
 
 const previewable = computed(() => {
 	if (!currentPostId.value) return false;
@@ -203,167 +164,46 @@ async function copyPreviewLink() {
 // (deep-dive finding). True when the latest notify attempt failed.
 const notifyFailed = ref(false);
 
-// Draft auto-save: edits are auto-persisted to a
-// draft after a debounce, with a visible saving/saved state and no lost work
-// on leave. Reuses the same create/update admin endpoint as manual save.
-const AUTOSAVE_DEBOUNCE_MS = 800;
-type AutoSaveStatus = "idle" | "saving" | "saved" | "error";
-const autoSaveStatus = ref<AutoSaveStatus>("idle");
-const autoSaveError = ref<string | null>(null);
-let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-let autosaveInFlight = false;
-let autosaveQueued = false;
-/** True while a route-leave flush is running: the "point the address bar at
- * the created draft" redirect must then be skipped — we're already navigating
- * somewhere else, and calling navigateTo mid-leave fights the pending nav. */
-let isLeavingRoute = false;
-/** Id of the draft created from a /admin/posts/new session (postId is null). */
-let autosavedId: number | null = null;
-/** Manual-Save callers parked until the autosave pipeline drains. */
-let autosaveWaiters: Array<() => void> = [];
-/** Bounded wait cap for waitForAutosaveIdle: a hung in-flight autosave (fetch
- *  never settles) must not leave the Save button dead forever (deep-dive). */
-const AUTOSAVE_WAIT_TIMEOUT_MS = 3000;
-/** Resolve when no autosave is in flight and none is queued. handleSubmit
- *  awaits this when a manual Save lands while the first autosave-create of a
- *  /new session is still running: autosavedId isn't set yet, and the naive
- *  create-vs-update decision below would fire a SECOND create with the
- *  identical slug → backend 422 (deep-dive finding). Falls back to the create
- *  path after a cap if the autosave hangs, so the submit can't stall forever. */
-function waitForAutosaveIdle(): Promise<void> {
-	if (!autosaveInFlight && !autosaveQueued) return Promise.resolve();
-	return new Promise((resolve) => {
-		const waiter = () => resolve();
-		autosaveWaiters.push(waiter);
-		setTimeout(() => {
-			const i = autosaveWaiters.indexOf(waiter);
-			if (i >= 0) autosaveWaiters.splice(i, 1);
-			resolve();
-		}, AUTOSAVE_WAIT_TIMEOUT_MS);
-	});
-}
-
-// Unsaved-changes guard state. Declared before the postData
-// watch below, whose immediate:true callback needs loadedSnapshot at setup time.
-const isDirty = ref(false);
-let loadedSnapshot = "";
-function snapshot(): string {
-	return JSON.stringify(formData.value);
-}
-
-// Offline draft fallback: keep a local snapshot while dirty so losing the
-// network or closing the tab before autosave lands never drops edits. A
-// recoverable snapshot from an earlier visit is surfaced explicitly instead of
-// silently overwriting the server copy.
-const OFFLINE_DRAFT_DEBOUNCE_MS = 300;
-const offlineDraft = ref<{ savedAt: string; form: PostForm } | null>(null);
-const offlineDraftSavedAt = ref<string | null>(null);
-let offlineDraftTimer: ReturnType<typeof setTimeout> | null = null;
-let offlineDraftCheckedScope: string | null = null;
-let offlineDraftSuppressed = false;
-
-function draftScope(): string {
-	const id = currentPostId.value;
-	return id == null ? "new" : String(id);
-}
-
-function cancelOfflineDraftTimer(): void {
-	if (offlineDraftTimer) {
-		clearTimeout(offlineDraftTimer);
-		offlineDraftTimer = null;
-	}
-}
-
-function persistOfflineDraft(): void {
-	if (!isDirty.value || loadedSnapshot === "") return;
-	offlineDraftSavedAt.value = writeOfflinePostDraft(draftScope(), formData.value);
-}
-
-function scheduleOfflineDraft(): void {
-	cancelOfflineDraftTimer();
-	offlineDraftTimer = setTimeout(() => {
-		offlineDraftTimer = null;
-		persistOfflineDraft();
-	}, OFFLINE_DRAFT_DEBOUNCE_MS);
-}
-
-function clearCurrentOfflineDraft(): void {
-	cancelOfflineDraftTimer();
-	clearOfflinePostDraft(draftScope());
-	offlineDraftSavedAt.value = null;
-}
-
-function checkOfflineDraft(): void {
-	const scope = draftScope();
-	if (offlineDraftCheckedScope === scope) return;
-	offlineDraftCheckedScope = scope;
-	const draft = readOfflinePostDraft(scope);
-	if (!draft) return;
-	const restored = sanitizeOfflineDraftForm(draft.form, formData.value);
-	if (JSON.stringify(restored) === snapshot()) {
-		clearOfflinePostDraft(scope);
-		return;
-	}
-	offlineDraft.value = { savedAt: draft.savedAt, form: restored };
-	offlineDraftSavedAt.value = draft.savedAt;
-}
-
-function restoreOfflineDraft(): void {
-	if (!offlineDraft.value) return;
-	const restored = offlineDraft.value.form;
-	offlineDraft.value = null;
-	formData.value = restored;
-	offlineDraftSavedAt.value = writeOfflinePostDraft(draftScope(), restored);
-}
-
-function discardOfflineDraft(): void {
-	offlineDraft.value = null;
-	clearCurrentOfflineDraft();
-}
-
-function formatOfflineDraftTime(savedAt: string): string {
-	const parsed = parseApiDate(savedAt);
-	if (!parsed) return savedAt;
-	return parsed.toLocaleString(localeTag(locale.value), {
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-}
-
-/** Normalize form → wire payload: empty `publish_at` and unset category/series become explicit nulls for clearing fields. */
-function serializePayload(): PostUpdate {
-	// Spread of the Partial form needs no cast; the honest type keeps a future
-	// `payload.title.trim()` from compiling cleanly on a form that can be empty
-	// (review finding — the old `as PostCreate` over-claimed required fields).
-	const payload = { ...formData.value };
-	payload.publish_at = payload.publish_at ? toUtcNaiveIso(payload.publish_at) : null;
-	payload.category_id = payload.category_id ?? null;
-	payload.series_id = payload.series_id ?? null;
-	return payload;
-}
-
-/**
- * The backend CREATE schema takes tag names (`tags: list[str]`), while UPDATE
- * takes `tag_ids` (backend/app/schemas.py PostCreate vs PostUpdate). The tag
- * picker edits ids, so translate ids→names for a create — otherwise a fast
- * Save on a new post silently drops the just-selected tags (deep-dive finding).
- * The `as PostCreate` is the single boundary where the create contract asserts
- * completeness (title/slug/content guarded by the call sites).
- */
-function withCreateTags(payload: PostUpdate): PostCreate {
-	const tagIds = payload.tag_ids ?? [];
-	const { tag_ids: _tagIds, ...rest } = payload;
-	return {
-		...rest,
-		tags: tags.value.filter((tag) => tagIds.includes(tag.id)).map((tag) => tag.name),
-	} as PostCreate;
-}
 const categories = ref<Array<{ id: number; name: string }>>([]);
 const tags = ref<Array<{ id: number; name: string }>>([]);
 const series = ref<Array<{ id: number; title: string; slug: string }>>([]);
 const existingPost = ref<AdminPostDetail | null>(null);
+
+const {
+	autoSaveError,
+	autoSaveStatus,
+	discardOfflineDraft,
+	ensureSavedForPostAction,
+	formatOfflineDraftTime,
+	handleCancel,
+	handleSubmit,
+	isDirty,
+	isSubmitting,
+	markLoaded,
+	offlineDraft,
+	offlineDraftSavedAt,
+	restoreOfflineDraft,
+	runAutosave,
+	saveSuccess,
+	shouldWaitForAutosaveBeforeAction,
+	submitError,
+	waitForAutosaveIdle,
+} = useAdminPostPersistence({
+	isNew,
+	postId,
+	hydratedId,
+	currentPostId,
+	formData,
+	tags,
+	isNotifying,
+	t,
+	locale,
+	navigate: (path, opts) => navigateTo(path, opts as never),
+	onPersisted: (kind) => {
+		previewLinksPanel.value?.refresh();
+		if (kind !== "create") manifestPanel.value?.refresh();
+	},
+});
 
 const [
 	{ data: catsData, error: catsError, refresh: refreshCategories },
@@ -479,9 +319,7 @@ watch(
 				// writing admin for pre-attribution posts).
 				author_id: val.author_id ?? currentAdmin.value?.id ?? undefined,
 			};
-			loadedSnapshot = snapshot();
-			isDirty.value = false;
-			checkOfflineDraft();
+			markLoaded();
 		}
 	},
 	{ immediate: true },
@@ -502,16 +340,6 @@ function toLocalInputValue(utcIso: string | null): string {
 	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function toUtcNaiveIso(localValue: string): string {
-	if (!localValue) return "";
-	// datetime-local yields local wall-clock; Date interprets it as local and
-	// toISOString() converts to UTC. Truncate to minute precision to match the
-	// input granularity and keep the naive-UTC storage contract.
-	const d = new Date(localValue);
-	if (Number.isNaN(d.getTime())) return "";
-	return `${d.toISOString().slice(0, 16)}:00`;
-}
-
 // Clearing the series membership drops the order back to 0 (a standalone post
 // must not carry a stale position into the payload).
 watch(
@@ -520,357 +348,6 @@ watch(
 		if (val === undefined || val === null) formData.value.series_order = 0;
 	},
 );
-
-// Track edits against the loaded snapshot and warn on tab-close/reload
-// (beforeunload) and SPA navigation (route leave) so a long draft is never
-// lost silently. isDirty/loadedSnapshot/snapshot are declared
-// above with the other state.
-watch(
-	formData,
-	() => {
-		if (loadedSnapshot !== "" && snapshot() !== loadedSnapshot) {
-			isDirty.value = true;
-			scheduleAutosave();
-			scheduleOfflineDraft();
-		}
-	},
-	{ deep: true },
-);
-
-/** Debounce a pending auto-save so bursts of keystrokes coalesce into one. */
-function scheduleAutosave() {
-	if (autosaveTimer) clearTimeout(autosaveTimer);
-	autosaveTimer = setTimeout(() => {
-		autosaveTimer = null;
-		void runAutosave();
-	}, AUTOSAVE_DEBOUNCE_MS);
-}
-
-/**
- * Persist the current form to a draft without an explicit save. For a brand
- * new post (postId null) the first auto-save creates the draft via the normal
- * create endpoint; later auto-saves update it. Newer edits that arrive while a
- * save is in flight are queued and re-run so the latest state is never lost.
- */
-async function runAutosave() {
-	if (autosaveInFlight) {
-		autosaveQueued = true;
-		return;
-	}
-	if (isSubmitting.value || isNotifying.value) return;
-	if (!isDirty.value) return;
-
-	// Snapshot the form exactly as it's about to be persisted (all of this is
-	// synchronous, so the form cannot change between this capture and the
-	// payload spread below). On completion we reload from THIS capture, not the
-	// live form: keystrokes typed while the request was in flight were never
-	// persisted, and loading snapshot() would wrongly clear dirty and mark that
-	// lost tail as "saved" — disabling the beforeunload/route-leave guards too
-	// (regression found in the deep-dive re-audit).
-	const startedSnapshot = snapshot();
-	const draftScopeAtStart = draftScope();
-
-	const payload = serializePayload();
-	// Snapshot of exactly what we're about to persist, used below to decide
-	// whether it's safe to point the address bar at the created draft.
-	const savedSnapshot = JSON.stringify(payload);
-
-	let targetId: number | null = postId;
-	if (targetId === null) {
-		// First auto-save of a new post: need a draft to exist first. Skip
-		// until there's a title (so we can derive the required ASCII slug) —
-		// an empty new form has nothing worth persisting.
-		targetId = autosavedId;
-		if (targetId === null) {
-			if (!payload.title) return;
-			if (!payload.slug) payload.slug = generateSlug(payload.title);
-			if (!payload.slug) return;
-		}
-	}
-
-	autosaveInFlight = true;
-	autoSaveStatus.value = "saving";
-	autoSaveError.value = null;
-	try {
-		// These commands resolve to the created/updated post id on success and
-		// reject with a FetchError (whose .data.detail carries 422 messages) on
-		// failure, so no .data.value/.error.value ref reading is needed.
-		const created =
-			targetId === null
-				? await createAdminPost(withCreateTags(payload))
-				: await updateAdminPost(targetId, payload);
-		const createdId = created.id;
-		if (targetId === null && createdId !== null) {
-			autosavedId = createdId;
-			hydratedId.value = createdId;
-			// Point the address bar at the newly created draft so a manual
-			// refresh doesn't re-create a second draft — but only when the
-			// form still matches what we just saved, so a remount can't drop
-			// keystrokes that arrived while the request was in flight, and
-			// never during a route-leave flush (we're already navigating away;
-			// redirecting mid-leave would fight the pending navigation).
-			// Compare via serializePayload(), not snapshot(): the saved payload
-			// has publish_at normalized to UTC-naive, so the raw local string
-			// comparison never equaled once a publish_at was set and the
-			// address bar was never pointed at the draft (deep-dive finding).
-			if (JSON.stringify(serializePayload()) === savedSnapshot && !isLeavingRoute) {
-				navigateTo(`/admin/posts/${createdId}`, { replace: true });
-			}
-		}
-		loadedSnapshot = startedSnapshot;
-		// Recompute dirty against what was actually persisted: any edits that
-		// arrived mid-flight remain dirty so the debounce/queue flushes them and
-		// the unload guards stay armed. The queued re-run then flips the status.
-		isDirty.value = snapshot() !== startedSnapshot;
-		autoSaveStatus.value = isDirty.value ? "saving" : "saved";
-		if (draftScope() !== draftScopeAtStart) clearOfflinePostDraft(draftScopeAtStart);
-		if (isDirty.value) {
-			persistOfflineDraft();
-		} else {
-			clearCurrentOfflineDraft();
-		}
-		// A saved status/publish_at change revokes or re-scopes preview links;
-		// refresh the active-link list instead of leaving stale entries.
-		previewLinksPanel.value?.refresh();
-		manifestPanel.value?.refresh();
-	} catch (err) {
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		autoSaveError.value = typeof detail === "string" ? detail : t("admin.postEdit.autoSaveError");
-		autoSaveStatus.value = "error";
-		persistOfflineDraft();
-	} finally {
-		autosaveInFlight = false;
-		if (autosaveQueued) {
-			autosaveQueued = false;
-			if (autosaveTimer) clearTimeout(autosaveTimer);
-			void runAutosave();
-		}
-		// A queued re-run re-arms autosaveInFlight synchronously at its top, so
-		// this drain check is only true once the whole pipeline has truly
-		// settled — and only then are parked manual-Save waiters released.
-		if (!autosaveInFlight && !autosaveQueued && autosaveWaiters.length > 0) {
-			const waiters = autosaveWaiters;
-			autosaveWaiters = [];
-			for (const resolve of waiters) resolve();
-		}
-	}
-}
-
-function onBeforeUnload(e: BeforeUnloadEvent) {
-	// Best-effort flush on unload; the native prompt below still guards the
-	// (already-saved) state and lets the author choose not to lose anything.
-	if (isDirty.value) persistOfflineDraft();
-	if (isDirty.value) void runAutosave();
-	if (isDirty.value) {
-		e.preventDefault();
-		e.returnValue = "";
-	}
-}
-
-onMounted(() => {
-	// The native close/refresh guard MUST apply to every post, existing or new:
-	// hard-refreshing an edited, previously-saved draft is the highest-value
-	// save path and was previously unprotected (the guard only registered for
-	// new posts — deep-dive finding). Existing posts get their snapshot in the
-	// postData watch; new posts snapshot the empty form here.
-	if (!postId) {
-		loadedSnapshot = snapshot();
-		checkOfflineDraft();
-	}
-	window.addEventListener("beforeunload", onBeforeUnload);
-});
-
-onBeforeUnmount(() => {
-	if (autosaveTimer) clearTimeout(autosaveTimer);
-	cancelOfflineDraftTimer();
-	if (isDirty.value && !discardRequested.value && !offlineDraftSuppressed) {
-		persistOfflineDraft();
-	}
-	window.removeEventListener("beforeunload", onBeforeUnload);
-});
-
-onBeforeRouteLeave(async () => {
-	// Cancel explicitly discards in-memory edits: no flush, no prompt.
-	if (discardRequested.value) return true;
-	if (!isDirty.value) return true;
-	// Otherwise persist before leaving and AWAIT the result — a flush that fails
-	// (network blip / 422) must not silently drop the draft past the route
-	// change. Only when the save genuinely did not land do we ask.
-	isLeavingRoute = true;
-	if (autosaveTimer) clearTimeout(autosaveTimer);
-	await runAutosave();
-	if (isDirty.value) {
-		// The flush didn't clear dirty (it failed or couldn't run): surface the
-		// loss the fire-and-forget version hid. Fall back to allowing the
-		// departure when confirm is unavailable (non-browser / test harness).
-		const confirmed =
-			typeof window !== "undefined" && typeof window.confirm === "function"
-				? window.confirm(t("admin.postEdit.confirmDiscard"))
-				: true;
-		if (confirmed) {
-			offlineDraftSuppressed = true;
-			offlineDraft.value = null;
-			clearCurrentOfflineDraft();
-		}
-		return confirmed;
-	}
-	return true;
-});
-
-async function handleSubmit(e: Event) {
-	e.preventDefault();
-	// Re-entry guard for the handler itself: the Save button is disabled while
-	// isSubmitting, but Enter-in-form / a double click races the disabled
-	// attribute patch — same class as the taxonomy create forms (deep-dive).
-	// The flag is flipped BEFORE the autosave wait below: an awaits leaves a
-	// window where a second submit re-enters past a top-only guard (review
-	// finding on the race work).
-	if (isSubmitting.value) return;
-	isSubmitting.value = true;
-	submitError.value = null;
-
-	try {
-		// A manual Save landing while the first autosave-create of a /new
-		// session is still in flight must not race it: autosavedId isn't set
-		// yet, so the naive targetId below would be null → a SECOND create with
-		// the identical slug → backend 422. Let the autosave pipeline drain
-		// first (it sets autosavedId from the create's response), then target
-		// that draft.
-		if ((autosaveInFlight || autosaveQueued) && (postId ?? autosavedId) === null) {
-			await waitForAutosaveIdle();
-		}
-
-		// Snapshot the form exactly as this save is about to persist it, mirroring
-		// runAutosave: on success we recompute dirtiness against THIS capture, not
-		// the live form, so keystrokes that land while the request is in flight are
-		// never mislabeled "saved".
-		const startedSnapshot = snapshot();
-		const draftScopeAtStart = draftScope();
-		const payload = serializePayload();
-		// New posts start with an empty slug, which fails the backend schema
-		// pattern (^[a-z0-9]+(?:-[a-z0-9]+)*$) with a 422. Generate one from the
-		// title so a plain "fill title + content, save" flow always works.
-		if (isNew && !payload.slug && payload.title) {
-			payload.slug = generateSlug(payload.title);
-		}
-
-		// These commands reject with a FetchError on HTTP failure (422 detail
-		// lands in .data.detail); success resolves with the persisted post id.
-		// A new post whose auto-save already created the draft lives under
-		// `autosavedId` — isNew/postId are setup-time consts, so after the
-		// address bar was pointed at /admin/posts/{id} this instance still sees
-		// postId === null and a plain create would regenerate the identical slug
-		// and 400 "Slug already exists" (or duplicate the post with a different
-		// slug). Save INTO the autosaved draft instead. (CRITICAL deep-dive)
-		const targetId = postId ?? autosavedId;
-		if (targetId === null) {
-			const created = await createAdminPost(withCreateTags(payload));
-			// Stamp the created draft exactly like runAutosave does: a manual Save
-			// that beat the first autosave-create must not leave autosavedId null,
-			// or the next keystroke's autosave re-creates with the identical slug
-			// (backend 422) or — if the slug changed — silently duplicates a draft
-			//.
-			if (created.id !== null) {
-				autosavedId = created.id;
-				hydratedId.value = created.id;
-			}
-			previewLinksPanel.value?.refresh();
-			// New post saved → keep editing it rather than dropping back to the
-			// list page 1 (where a fresh draft isn't even visible under
-			// created_at-desc ordering). Landing on its editor (via /new's SPA
-			// form address) preserves the author's context.
-			navigateTo(`/admin/posts/${created.id}`, { replace: true });
-		} else {
-			await updateAdminPost(targetId, payload);
-			// A status/publish_at change revokes preview links server-side; refresh
-			// the list so no stale live-looking link remains on screen.
-			previewLinksPanel.value?.refresh();
-			manifestPanel.value?.refresh();
-			// Existing post saved → STAY in the editor. The old always-navigate
-			// dropped the operator on list page 1 with no confirmation the save
-			// landed, and an older post (created_at-desc) wasn't even visible
-			// there. Surface an inline success flash and let them keep working or
-			// hit Cancel/back explicitly.
-			//
-			// Clear any flash from an EARLIER save before arming this one (rapid
-			// successive saves would otherwise stack duplicate banners), then arm
-			// THIS save's timer. The timer must survive the handler's finally —
-			// before, the finally unconditionally cleared it, so the green
-			// "Saved" flash stayed on screen forever, claiming just-saved over
-			// subsequent unsaved edits.
-			if (saveSuccessTimer) {
-				clearTimeout(saveSuccessTimer);
-				saveSuccessTimer = undefined;
-			}
-			saveSuccess.value = true;
-			saveSuccessTimer = setTimeout(() => {
-				saveSuccess.value = false;
-				saveSuccessTimer = undefined;
-			}, 3000);
-		}
-		// Recompute dirtiness against what was actually persisted, mirroring
-		// runAutosave. A blanket isDirty=false here silently drops any keystrokes
-		// typed while the save was in flight (the debounce early-returns on a
-		// clean flag) AND disarms the beforeunload/route-leave guards for that
-		// unflushed tail. Flush the tail through the autosave pipeline, which now
-		// targets the known draft id.
-		loadedSnapshot = startedSnapshot;
-		isDirty.value = snapshot() !== startedSnapshot;
-		if (draftScope() !== draftScopeAtStart) clearOfflinePostDraft(draftScopeAtStart);
-		if (isDirty.value) {
-			autoSaveStatus.value = "saving";
-			persistOfflineDraft();
-			scheduleAutosave();
-		} else {
-			autoSaveStatus.value = "saved";
-			clearCurrentOfflineDraft();
-		}
-	} catch (err) {
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		submitError.value = typeof detail === "string" ? detail : t("admin.postEdit.saveError");
-		persistOfflineDraft();
-		// A FAILED save must not leave an earlier save's success flash on
-		// screen — it would claim "just saved" over the error. Clear any
-		// pending flash timer (the success path that armed it also cancelled
-		// its own old timer beforehand, so this only ever targets a timer from
-		// a *previous* successful save).
-		if (saveSuccessTimer) {
-			clearTimeout(saveSuccessTimer);
-			saveSuccessTimer = undefined;
-		}
-		saveSuccess.value = false;
-	} finally {
-		isSubmitting.value = false;
-		// NOTE: the finally deliberately does NOT clear saveSuccessTimer — the
-		// current save's success flash owns it and must auto-hide after ~3s
-		//. Only the catch (failed save) or a subsequent save's arming
-		// clears it.
-	}
-}
-
-// Cancel abandons in-memory edits (route-leave skips the flush when this is
-// set), so a mis-clicked save never silently persists accidental changes.
-const discardRequested = ref(false);
-function handleCancel() {
-	// Cancel now confirms before discarding unsaved edits, matching the
-	// restore-revision and route-leave guards on the same destructive class
-	// (deep-dive finding): the Cancel button sits directly beside Save, so a
-	// dirty form with autosave failing silently lost every keystroke on click.
-	if (isDirty.value && typeof window.confirm === "function") {
-		if (!window.confirm(t("admin.postEdit.confirmDiscard"))) return;
-	}
-	discardRequested.value = true;
-	// Mark the leave BEFORE navigating — same flag the autosave bridge checks.
-	// Without it, an in-flight autosave (create) that completes after Cancel's
-	// nav starts would redirect the address bar back to the created draft,
-	// fighting the cancel and stranding the operator on the editor (deep-dive
-	// finding).
-	isLeavingRoute = true;
-	offlineDraftSuppressed = true;
-	offlineDraft.value = null;
-	clearCurrentOfflineDraft();
-	navigateTo("/admin/posts", { replace: true });
-}
 
 /**
  * Broadcast a Web Push notification about this published post.
@@ -899,7 +376,7 @@ async function handleNotify() {
 	// subscriber, so it must never send the in-memory draft (unsaved title/body
 	// or a slug that has not been persisted — the push would deep-link to a 404).
 	if (isDirty.value) {
-		if ((autosaveInFlight || autosaveQueued) && (postId ?? autosavedId) === null) {
+		if (shouldWaitForAutosaveBeforeAction()) {
 			await waitForAutosaveIdle();
 		}
 		await runAutosave();
@@ -930,8 +407,7 @@ async function handleNotify() {
 
 /** Refresh the editor form and clear any local draft after a revision restore. */
 async function handleRevisionRestored() {
-	offlineDraft.value = null;
-	clearCurrentOfflineDraft();
+	discardOfflineDraft();
 	// Re-fetch the live post so the form reflects the restored state.
 	await postRefresh();
 }
