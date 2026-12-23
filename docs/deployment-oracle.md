@@ -246,21 +246,12 @@ docker compose logs --since=10m backend worker frontend
 
 Always Free 实例可能因长期低负载被回收，备份不是可选项。
 
+仓库提供崩溃安全的备份/恢复脚本（临时目录写入、校验归档、`flock` 防止重叠、
+按文件名清理 14 天前产物、校验和）：
+
 ```bash
-sudo tee /usr/local/bin/xblog-backup.sh >/dev/null <<'SH'
-#!/bin/sh
-set -eu
-cd /opt/x-blog
-dest=/var/backups/xblog
-install -d -m 700 "$dest"
-stamp=$(date +%Y-%m-%d)
-docker compose exec -T postgres pg_dump -U xblog -d xblog -Fc \
-  > "$dest/db-$stamp.dump"
-docker compose exec -T backend tar -C /app/static -czf - uploads avatars \
-  > "$dest/static-$stamp.tar.gz"
-find "$dest" -type f -mtime +14 -delete
-SH
-sudo chmod 700 /usr/local/bin/xblog-backup.sh
+sudo install -m 700 infra/backup.sh /usr/local/bin/xblog-backup.sh
+sudo install -m 700 infra/restore.sh /usr/local/bin/xblog-restore.sh
 ```
 
 `/etc/systemd/system/xblog-backup.service`：
@@ -297,16 +288,13 @@ sudo systemctl enable --now xblog-backup.timer
 S3 兼容接口 + `rclone`，或 `oci os object put`）。`.env` 也要单独保存到
 密码管理器或离线备份，否则重建时数据库密码与 JWT 密钥会丢失。
 
-至少每月做一次恢复演练：
+至少每月做一次恢复演练。脚本会先校验 `SHA256SUMS`，停止
+`frontend/backend/worker`，恢复数据库并用一次性后端容器解压静态文件，
+随后重新启动服务并检查 `/health`：
 
 ```bash
 cd /opt/x-blog
-docker compose stop backend worker
-docker compose exec -T postgres pg_restore -U xblog -d xblog \
-  --clean --if-exists < /var/backups/xblog/db-YYYY-MM-DD.dump
-docker compose exec -T backend sh -c \
-  'tar -C /app/static -xzf -' < /var/backups/xblog/static-YYYY-MM-DD.tar.gz
-docker compose start backend worker
+sudo /usr/local/bin/xblog-restore.sh YYYY-MM-DD
 ```
 
 ## 8. 闲置回收与日常运维

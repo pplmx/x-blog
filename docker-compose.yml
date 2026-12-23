@@ -1,5 +1,17 @@
+x-logging: &default-logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-backend-build: &backend-build
+  context: ./backend/nova
+  target: production
+
 services:
   postgres:
+    <<: *default-logging
     # PostgreSQL 18+ keeps PGDATA at /var/lib/postgresql/19/docker and declares
     # /var/lib/postgresql as the volume; mounting .../data would leave the real
     # data in the container layer. A 17 pgdata volume must still be dumped and
@@ -8,7 +20,7 @@ services:
     environment:
       POSTGRES_DB: xblog
       POSTGRES_USER: xblog
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-xblog}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -16,9 +28,12 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
+    stop_grace_period: 30s
     restart: unless-stopped
 
   valkey:
+    <<: *default-logging
     image: valkey/valkey:9-alpine
     # Runtime shared state only: rate-limit buckets and cache-invalidation
     # pub/sub rebuild from the DB after a restart, so persistence would only
@@ -29,13 +44,13 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
     restart: unless-stopped
 
   backend:
+    <<: *default-logging
     image: ${BACKEND_IMAGE:-x-blog-backend:local}
-    build:
-      context: ./backend/nova
-      target: production
+    build: *backend-build
     ports:
       # Loopback by default: the host Caddy (or local operator) is the only
       # intended client. Override BACKEND_BIND only if you also set
@@ -43,12 +58,12 @@ services:
       # direct clients forge X-Forwarded-For and rotate rate-limit buckets.
       - "${BACKEND_BIND:-127.0.0.1}:18888:18888"
     environment:
-      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD:-xblog}@postgres:5432/xblog
+      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD}@postgres:5432/xblog
       POOL_SIZE: ${POOL_SIZE:-10}
       POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
       APP_ENV: ${APP_ENV:-production}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:34567,http://frontend:3000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:34567,http://frontend:3000,${SITE_URL:-http://localhost:34567}}
       # Admin/reader session lifetimes and password/2FA/preview expiries.
       JWT_EXPIRE_DAYS: ${JWT_EXPIRE_DAYS:-1}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-}
@@ -190,17 +205,18 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 30s
+    stop_grace_period: 35s
 
   worker:
+    <<: *default-logging
     image: ${BACKEND_IMAGE:-x-blog-backend:local}
-    build:
-      context: ./backend/nova
-      target: production
+    build: *backend-build
     # Procrastinate owns the periodic fan-out + weekly digest. It applies its
     # own Postgres schema on start; this service is Postgres-only.
     command: ["python", "-m", "app.worker"]
     environment:
-      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD:-xblog}@postgres:5432/xblog
+      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD}@postgres:5432/xblog
       POOL_SIZE: ${POOL_SIZE:-10}
       POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
       APP_ENV: ${APP_ENV:-production}
@@ -254,6 +270,8 @@ services:
         condition: service_healthy
       valkey:
         condition: service_healthy
+      backend:
+        condition: service_healthy
     healthcheck:
       # Procrastinate writes a heartbeat every 10s; a running-but-stuck worker
       # must not make `docker compose up --wait` report a healthy deploy.
@@ -262,9 +280,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    stop_grace_period: 35s
     restart: unless-stopped
 
   frontend:
+    <<: *default-logging
     image: ${FRONTEND_IMAGE:-x-blog-frontend:local}
     build:
       context: ./frontend/aura
@@ -312,6 +332,8 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 15s
+    stop_grace_period: 35s
 
 volumes:
   pgdata:

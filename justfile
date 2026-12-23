@@ -128,6 +128,10 @@ openapi:
 gen-api: openapi
     cd frontend/aura && pnpm gen:api
 
+# Fail when the committed offline lucide subset drifts from source references.
+icon-check:
+    cd frontend/aura && node scripts/generate-lucide-icons.mjs --check
+
 # Fail when the committed OpenAPI schema or generated types drift from the app.
 api-check:
     #!/bin/sh
@@ -148,7 +152,7 @@ lock-check:
 
 # Hermetic local CI gate (pre-push): everything that can run without external
 # services. caddy-check needs the global `caddy` binary (mise u -g caddy).
-ci: lock-check fmt-check typecheck frontend-typecheck api-check migrate-check caddy-check test frontend-build
+ci: lock-check fmt-check typecheck frontend-typecheck icon-check api-check migrate-check caddy-check test frontend-build
 
 # Full local CI mirror: remote dependency audit + Playwright e2e. The audit
 # needs network and e2e needs the Playwright browser; CI runs both separately.
@@ -181,9 +185,10 @@ test-backend-seq:
 # Set TEST_DATABASE_URL to your PostgreSQL connection string; it is required
 # here because the SQLite entry is `just test-backend`.
 # Example: TEST_DATABASE_URL=postgresql://user:pass@host:port/dbname just test-backend-postgres
-# Workers default to 8 (not -n auto): auto spawns one per core and can exceed
-# the server's max_connections on many-core boxes, e.g. 128 workers × 8 pooled
-# connections vs a 100-connection PostgreSQL. Override: just test-backend-postgres 16
+# Workers default to 8 (not -n auto): each worker owns a schema and auto
+# spawns one process per core, causing resource spikes on many-core hosts
+# (the PG test engine uses NullPool, so connections are short-lived).
+# Override: just test-backend-postgres 16
 # Coverage is measured once by `just test-backend` (SQLite); this recipe is for
 # dialect parity, so --no-cov avoids tracing the same suite a second time.
 test-backend-postgres WORKERS='8':

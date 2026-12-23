@@ -5,8 +5,12 @@
 ## 内容
 
 - `caddy/Caddyfile`：宿主机反向代理（TLS/ACME、静态上传缓存、安全头、代理到后端/前端）。`/metrics` 默认仅允许回环，远程抓取需加入 Prometheus 来源 IP。
-- `prometheus/xblog-alerts.yml`：队列/worker、延迟、搜索路由、Web Vitals 告警规则，由外部 Prometheus 通过 `rule_files` 加载。
+- `prometheus/prometheus.yml`：外部 Prometheus 抓取示例（Bearer token 文件 + `rule_files`）。
+  将 token 写入 `/etc/prometheus/xblog-metrics-token`（权限 600）即可抓取回环
+  `127.0.0.1:18888/metrics`。
+- `prometheus/xblog-alerts.yml`：队列/worker、抓取中断、缓存错误、延迟、搜索路由、Web Vitals 告警规则。
 - `grafana/xblog-dashboard.json`：可导入的 Grafana 仪表盘（使用 Prometheus 数据源；Grafana 不在 compose 内）。
+- `backup.sh` / `restore.sh`：崩溃安全的数据库+静态文件备份与恢复演练脚本（部署到服务器 `/usr/local/bin/`）。
 
 远端部署脚本内联在 `.github/workflows/deploy.yml`，只有一个消费者，无需拆出文件。
 
@@ -14,7 +18,7 @@
 
 1. `test.yml` 在推送时运行全部门槛。
 2. 自动部署已暂停；`deploy.yml` 仅通过 `workflow_dispatch` 手动触发（通常从 `main`），在 GitHub arm64 runner 构建并推送镜像到 GHCR，再 SSH 到服务器按 digest 拉取并启动。
-3. 服务器上的内联脚本 fast-forward 到目标 SHA，在 `/opt/x-blog` 执行 `docker compose up -d --wait`。目标主机与所需 secrets 见 [docs/deployment-oracle.md](../docs/deployment-oracle.md)。
+3. 服务器上的内联脚本在 `/opt/x-blog` 校验目标 SHA 与 `main` 一致（提交过期则失败），detached checkout 后执行 `docker compose up -d --wait`；健康检查失败时回滚上一组镜像。目标主机与所需 secrets 见 [docs/deployment-oracle.md](../docs/deployment-oracle.md)。
 
 ## 检查
 

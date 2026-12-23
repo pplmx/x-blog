@@ -1,6 +1,15 @@
 groups:
   - name: xblog
     rules:
+      - alert: XBlogMetricsScrapeDown
+        expr: up{job="xblog"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "X-Blog metrics scrape is down"
+          description: "Prometheus cannot scrape /metrics; workers, queues, and cache health are unobservable."
+
       - alert: XBlogQueueBacklog
         expr: sum(xblog_queue_jobs{status="todo"}) > 100
         for: 15m
@@ -36,6 +45,24 @@ groups:
         annotations:
           summary: "X-Blog worker heartbeat is stale"
           description: "The newest worker heartbeat is older than the 120-second healthcheck window."
+
+      - alert: XBlogQueueMetricsError
+        expr: xblog_queue_metrics_error == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog queue metrics collection is failing"
+          description: "The metrics endpoint could not collect queue or scheduled-post gauges; check the database connection."
+
+      - alert: XBlogCacheL2Errors
+        expr: sum(rate(xblog_cache_l2_requests_total{result="error"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog Valkey L2 cache is erroring"
+          description: "Shared-cache L2 requests are failing; workers are running on L1 only."
 
       - alert: XBlogHigh5xxRate
         expr: |

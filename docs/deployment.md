@@ -42,7 +42,7 @@ TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" just test-backen
 cp .env.example .env
 # 必须设置至少 32 字节的随机 JWT_SECRET_KEY（python -c "import secrets; print(secrets.token_hex(32))"），否则 Compose 拒绝启动
 # 公开域名必须设置 SITE_URL 与 NUXT_PUBLIC_SITE_URL，且为同一 origin
-# 可选：POSTGRES_PASSWORD、SMTP_*、VAPID_*
+# 必须设置 POSTGRES_PASSWORD（Compose 不再提供默认值）；可选：SMTP_*、VAPID_*
 ```
 
 `docker compose` 从项目根目录的 `.env` 读取插值变量；本地直接运行后端
@@ -112,7 +112,7 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 
 ## 本地分离部署
 
-后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，图片/头像上传上限 5 MB（音频上传已移除）。Nuxt API 代理与 Caddy 通用路由同样按 6 MB 请求体上限拒绝超限请求；备份媒体归档恢复端点的后端上限另为 128 MiB，经代理部署时仍受代理上限约束。
+后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，图片/头像上传上限 5 MB（音频上传已移除）。Nuxt API 代理与 Caddy 通用路由同样按 6 MB 请求体上限拒绝超限请求；备份媒体归档恢复端点单独放宽到 130 MiB（后端上限 128 MiB + 分帧），Caddy 与 Nuxt 代理均按该路由放行。
 
 前端通过 Nuxt 同源代理转发 `/api/**`，默认 `http://localhost:18888`；异机时设置服务端变量：
 
@@ -124,7 +124,7 @@ echo "NUXT_PROXY_TARGET=http://<后端IP>:18888" > frontend/aura/.env
 
 ## 限流、信任代理与观测
 
-- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`、`RATE_LIMIT_WEBMENTION_PER_MINUTE`。默认值见 `docker-compose.yml`。
+- **限流**：按端点独立限流，环境变量为 `RATE_LIMIT_READ_PER_MINUTE`、`RATE_LIMIT_WRITE_PER_MINUTE`、`RATE_LIMIT_AUTH_PER_MINUTE`、`RATE_LIMIT_REGISTER_PER_MINUTE`、`RATE_LIMIT_NEWSLETTER_PER_MINUTE`、`RATE_LIMIT_SEARCH_PER_MINUTE`、`RATE_LIMIT_COMMENT_PER_MINUTE`、`RATE_LIMIT_EXPORT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_MINT_PER_MINUTE`、`RATE_LIMIT_PREVIEW_OPEN_PER_MINUTE`、`RATE_LIMIT_WEBMENTION_PER_MINUTE`、`RATE_LIMIT_AI_PER_MINUTE`。默认值见 `docker-compose.yml`。
 - **信任代理**：`TRUSTED_PROXIES` / `FRONTEND_TRUSTED_PROXIES` 接受逗号分隔的 IP/CIDR 或 `*`。compose 默认端口只绑定 `127.0.0.1`，因此默认 `*`；若放宽绑定到局域网/公网，必须同时改成实际代理 IP/CIDR，否则客户端可伪造 `X-Forwarded-For` 绕过限流。未设置时忽略 XFF，所有客户端按 TCP 对端共享一个桶。
 - **指标**：设置 `METRICS_TOKEN` 后暴露 `GET /metrics`（Bearer 鉴权，未设置返回 404）。多 worker 使用 `PROMETHEUS_MULTIPROC_DIR`（compose 已配置）；应用、队列、worker 心跳和 Web Vitals 指标定义见 `backend/nova/app/infra/metrics.py` 与 `backend/nova/app/infra/observability.py`，告警与仪表盘在 `infra/prometheus/`、`infra/grafana/`。
 - **负载测试**：`just load-test BASE=http://localhost:34567 DURATION=30 CONCURRENCY=20`。先测基线，再改缓存/索引；测试会触发限流，必要时在测试环境放宽 `RATE_LIMIT_*`。

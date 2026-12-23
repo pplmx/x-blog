@@ -9,9 +9,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -74,6 +79,7 @@ jobs:
   # Real deployment dialect; each xdist worker gets its own schema.
   backend-test-postgres:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:19-alpine
@@ -106,6 +112,7 @@ jobs:
 
   valkey-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       valkey:
         image: valkey/valkey:9-alpine
@@ -131,6 +138,7 @@ jobs:
 
   frontend-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -168,6 +176,7 @@ jobs:
           cd backend/nova
           uv sync --frozen
           cd ../..
+          just icon-check
           just api-check
 
       - name: Frontend dependency vulnerability audit
@@ -182,6 +191,7 @@ jobs:
 
   e2e-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:19-alpine
@@ -276,6 +286,12 @@ jobs:
           cd frontend/aura
           pnpm install --frozen-lockfile
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/aura/pnpm-lock.yaml') }}
+
       - name: Install Playwright browser
         run: |
           cd frontend/aura
@@ -297,13 +313,21 @@ jobs:
         with:
           name: playwright-artifacts
           path: frontend/aura/test-results/
+          retention-days: 7
           if-no-files-found: ignore
+
+      - name: Stop E2E background services
+        if: always()
+        run: |
+          pkill -f "uvicorn app.main:app" || true
+          pkill -f "scripts/smtp_sink.py" || true
 
   # Build, scan and smoke-test both images natively on GitHub's arm64 runner,
   # even without deploy credentials. The production target is Oracle Ampere
   # A1, and QEMU emulation crashes the Nuxt client build with SIGILL (exit 132).
   docker-build:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -368,6 +392,7 @@ jobs:
         env:
           BACKEND_IMAGE: x-blog-backend:ci
           FRONTEND_IMAGE: x-blog-frontend:ci
+          POSTGRES_PASSWORD: ci
           JWT_SECRET_KEY: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
         run: |
           set -euo pipefail
@@ -444,6 +469,7 @@ jobs:
   # Lockfile vulnerability scan and CycloneDX SBOM.
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -454,6 +480,7 @@ jobs:
 
       - name: Validate docker-compose configuration
         env:
+          POSTGRES_PASSWORD: ci
           JWT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: docker compose -f docker-compose.yml config -q
 
@@ -496,6 +523,7 @@ jobs:
           api = index("/api/*")
           assert index("/api/og*") < api, "/api/og* must precede /api/*"
           assert index("/api/cover*") < api, "/api/cover* must precede /api/*"
+          assert index("/api/admin/backup/media/restore") < api, "media restore must precede /api/*"
           doc_indices = [index(p) for p in ("/docs", "/redoc", "/openapi.json")]
           catch_all = max(
               i for i, route in enumerate(routes) if not paths(route) and route.get("handle")
@@ -547,4 +575,5 @@ jobs:
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
+          retention-days: 30
           if-no-files-found: error

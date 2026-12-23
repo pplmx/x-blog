@@ -98,7 +98,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(xblog_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(xblog_http_requests_total[5m])), 1)",
+          "expr": "sum(rate(xblog_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(xblog_http_requests_total[5m])), 1e-9)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -132,7 +132,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(xblog_cache_l2_requests_total{result=\"hit\"}[5m])) / clamp_min(sum(rate(xblog_cache_l2_requests_total{result=~\"hit|miss\"}[5m])), 1)",
+          "expr": "sum(rate(xblog_cache_l2_requests_total{result=\"hit\"}[5m])) / clamp_min(sum(rate(xblog_cache_l2_requests_total{result=~\"hit|miss\"}[5m])), 1e-9)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -469,6 +469,59 @@
         }
       ],
       "title": "MCP tool calls",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 64 },
+      "id": 15,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        {
+          "expr": "xblog_workers",
+          "legendFormat": "workers",
+          "refId": "A"
+        },
+        {
+          "expr": "xblog_worker_heartbeat_age_seconds",
+          "legendFormat": "heartbeat age",
+          "refId": "B"
+        }
+      ],
+      "title": "Worker liveness",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 64 },
+      "id": 16,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        {
+          "expr": "sum(xblog_queue_jobs) by (queue, status)",
+          "legendFormat": "{{queue}} {{status}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Queue jobs by status",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 72 },
+      "id": 17,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        {
+          "expr": "sum(rate(xblog_cache_l2_requests_total[5m])) by (result)",
+          "legendFormat": "{{result}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Valkey L2 cache requests",
       "type": "timeseries"
     }
   ],

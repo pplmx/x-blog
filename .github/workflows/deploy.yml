@@ -19,6 +19,7 @@ jobs:
   # `if`, so the check runs as a step.
   preflight:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check the deploy credentials are configured
         env:
@@ -38,6 +39,7 @@ jobs:
   build-and-push:
     needs: preflight
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -95,6 +97,7 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
     permissions:
       packages: read
@@ -125,13 +128,14 @@ jobs:
             cat <<'REMOTE_SCRIPT'
           set -eu
           cd /opt/x-blog
-          git fetch origin main
+          git fetch --prune origin main
           CURRENT_MAIN="$(git rev-parse FETCH_HEAD)"
           if [ "$DEPLOY_SHA" != "$CURRENT_MAIN" ]; then
-            echo "Skipping stale commit $DEPLOY_SHA; main is $CURRENT_MAIN"
-            exit 0
+            echo "::error::Stale commit $DEPLOY_SHA; main is $CURRENT_MAIN" >&2
+            exit 1
           fi
-          git checkout --detach "$DEPLOY_SHA"
+          git checkout --detach --force "$DEPLOY_SHA"
+          test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
           DOCKER_CONFIG="$(mktemp -d)"
           export DOCKER_CONFIG
           cleanup_docker() {
@@ -141,17 +145,29 @@ jobs:
           trap cleanup_docker EXIT
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           export BACKEND_IMAGE FRONTEND_IMAGE
-          docker compose pull backend frontend
-          docker compose up -d --no-build --remove-orphans --wait --wait-timeout 120
+          PREV_BACKEND="$(docker compose ps -q backend | xargs -r docker inspect -f '{{.Config.Image}}' || true)"
+          PREV_FRONTEND="$(docker compose ps -q frontend | xargs -r docker inspect -f '{{.Config.Image}}' || true)"
+          timeout 120 docker compose pull backend frontend
+          if ! timeout 300 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 300; then
+            echo "::error::deploy health check failed; rolling back images" >&2
+            if [ -n "$PREV_BACKEND" ] && [ -n "$PREV_FRONTEND" ]; then
+              BACKEND_IMAGE="$PREV_BACKEND" FRONTEND_IMAGE="$PREV_FRONTEND" \
+                timeout 300 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 300 || true
+            fi
+            exit 1
+          fi
           # Warm the shared search response cache after the stack is healthy.
           # This is best-effort: a cold first search must not fail a deploy.
-          docker compose run --rm --no-deps backend python scripts/warm_search_cache.py \
+          timeout 120 docker compose run --rm --no-deps backend python scripts/warm_search_cache.py \
             || echo "::warning::search cache prewarm failed; first searches may be cold"
           docker image prune -f
           REMOTE_SCRIPT
           } | ssh \
             -i "$SSH_DIR/key" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=3 \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$SSH_DIR/known_hosts" \

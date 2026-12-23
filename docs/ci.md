@@ -59,15 +59,18 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   so the configured worker count is safe and bounded. Coverage is enforced once
   by the SQLite `backend-test` job; this parity job runs `--no-cov` so the same
   backend suite is not traced and combined a second time.
-- The frontend job also runs `just api-check` after installing the frozen
-  backend/frontend environments, catching OpenAPI or generated-TypeScript
-  drift even when only backend code changed.
+- The frontend job also runs `just icon-check` and `just api-check` after
+  installing the frozen backend/frontend environments, catching offline icon
+  subset, OpenAPI, or generated-TypeScript drift even when only backend code
+  changed.
 - E2E matches `just e2e`: it starts `scripts/smtp_sink.py` in the background,
   generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
   read/write limits, sets `SITE_URL` to `http://localhost:34567` alongside the
   frontend `NUXT_SITE_URL`/`NUXT_PUBLIC_SITE_URL`, and polls `/health` after
-  starting uvicorn. The SMTP sink lets the password-reset journey run instead of
-  skipping; these are test-harness details, not production defaults.
+  starting uvicorn. CI runs the backend against the PostgreSQL service (local
+  `just e2e` defaults to SQLite); the SMTP sink lets the password-reset journey
+  run instead of skipping. These are test-harness details, not production
+  defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
   Both image builds use `pull: true` and `no-cache-filters` on the runtime stage

@@ -51,8 +51,8 @@ secrets.
    All of `backend-test`, `backend-test-postgres`, `valkey-integration`,
    `frontend-test`, `e2e-test`, `docker-build`, and `security` must pass for the
    target commit. Locally, `just ci` runs the hermetic gates (lock check,
-   format/lint including Markdown, typecheck, API/migration drift checks, Caddy
-   validation, SQLite tests with coverage ≥80%, and the frontend build).
+   format/lint including Markdown, typecheck, icon/API/migration drift checks,
+   Caddy validation, SQLite tests with coverage ≥80%, and the frontend build).
    PostgreSQL parity is a separate command, `just test-backend-postgres` with
    `TEST_DATABASE_URL` set; `just ci-full` adds the network-bound dependency
    audit and Playwright e2e.
