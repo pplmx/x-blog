@@ -18,7 +18,7 @@ export default defineNuxtPlugin(() => {
 		return;
 	}
 	void navigator.serviceWorker
-		.register("/sw.js")
+		.register("/sw.js", { updateViaCache: "none" })
 		.then((registration) => {
 			watchServiceWorkerRegistration(registration);
 		})

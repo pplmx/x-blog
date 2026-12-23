@@ -25785,7 +25785,7 @@
     },
     "/api/posts/{post_id}/like": {
       "post": {
-        "description": "Increment the like count for a post.",
+        "description": "Increment the like count for a publicly visible post.",
         "operationId": "increment_likes_api_posts__post_id__like_post",
         "parameters": [
           {
@@ -26030,7 +26030,7 @@
     },
     "/api/posts/{post_id}/view": {
       "post": {
-        "description": "Increment the view count for a post.",
+        "description": "Increment the view count for a publicly visible post.",
         "operationId": "increment_views_api_posts__post_id__view_post",
         "parameters": [
           {

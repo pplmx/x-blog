@@ -50,18 +50,17 @@ const postsFilters = computed(() => ({
 // gate and tags.vue's hasTag, deep-dive).
 const hasCategory = computed(() => !!categoryId.value);
 
-const {
-	data: categories,
-	pending: categoriesPending,
-	error: categoriesError,
-	refresh: refreshCategories,
-} = await useCategories(() => language.value);
-const {
-	data: posts,
-	pending: postsPending,
-	error: postsError,
-	refresh: refreshPosts,
-} = await usePosts(postsFilters, { enabled: hasCategory });
+const categoriesQuery = useCategories(() => language.value);
+const postsQuery = usePosts(postsFilters, { enabled: hasCategory });
+const [
+	{
+		data: categories,
+		pending: categoriesPending,
+		error: categoriesError,
+		refresh: refreshCategories,
+	},
+	{ data: posts, pending: postsPending, error: postsError, refresh: refreshPosts },
+] = await Promise.all([categoriesQuery, postsQuery]);
 // The category-cloud fetch and the posts fetch are independent. A
 // category→category SPA navigation refetches only the posts (the cloud URL
 // never changes), so the cloud view must NOT be gated on the combined pending —

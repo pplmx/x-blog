@@ -25,6 +25,7 @@ import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const rootDir = fileURLToPath(new URL("..", import.meta.url));
+const checkOnly = process.argv.includes("--check");
 const iconNames = new Set();
 
 // Source trees that render <Icon icon="lucide:…">.
@@ -86,9 +87,10 @@ for (const name of iconNames) add(name);
 
 if (missing.length) {
 	console.error(
-		`[generate-lucide-icons] WARNING: ${missing.length} icon(s) not found in @iconify-json/lucide:`,
+		`[generate-lucide-icons] ERROR: ${missing.length} icon(s) not found in @iconify-json/lucide:`,
 	);
 	for (const m of missing) console.error(`  - lucide:${m}`);
+	process.exit(1);
 }
 
 const usedSorted = [...resolved].sort((a, b) => a.localeCompare(b));
@@ -106,11 +108,30 @@ export default {
 `;
 
 const outFile = join(rootDir, "assets", "icons", "lucide.ts");
-writeFileSync(outFile, out);
-
 const raw = Buffer.byteLength(out);
 const gzip = gzipSync(out).length;
-console.log(
-	`Wrote ${relative(rootDir, outFile)} (${usedSorted.length} icons, ${raw} bytes, ~${gzip} gzipped).`,
-);
-console.log(`Used icons: ${usedSorted.join(", ")}`);
+if (checkOnly) {
+	let current = "";
+	try {
+		current = readFileSync(outFile, "utf8");
+	} catch {
+		console.error(`[generate-lucide-icons] missing ${relative(rootDir, outFile)}`);
+		process.exit(1);
+	}
+	if (current !== out) {
+		console.error(
+			`[generate-lucide-icons] ${relative(rootDir, outFile)} is out of date (${usedSorted.length} icons expected).`,
+		);
+		console.error("Run `node scripts/generate-lucide-icons.mjs` and commit the result.");
+		process.exit(1);
+	}
+	console.log(
+		`OK ${relative(rootDir, outFile)} (${usedSorted.length} icons, ${raw} bytes, ~${gzip} gzipped).`,
+	);
+} else {
+	writeFileSync(outFile, out);
+	console.log(
+		`Wrote ${relative(rootDir, outFile)} (${usedSorted.length} icons, ${raw} bytes, ~${gzip} gzipped).`,
+	);
+	console.log(`Used icons: ${usedSorted.join(", ")}`);
+}

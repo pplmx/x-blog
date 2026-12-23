@@ -1,6 +1,7 @@
 import { computed, type Ref, ref } from "vue";
 
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+import { whenClientReady } from "./useHydrated";
 
 export interface Bookmark {
 	id: number;
@@ -70,10 +71,14 @@ export function useBookmarks() {
 		: ref<Bookmark[]>(loadFromStorage());
 
 	// On a full page load the useState value arrives SSR-serialized (empty when
-	// window was undefined on the server); re-read localStorage once client-side.
-	if (canUseNuxt()) {
-		ensureClientHydration(bookmarks);
-	}
+	// window was undefined on the server); defer the storage re-read until after
+	// hydration so the first client render matches the server-markup bookmark
+	// buttons on public pages (same contract as useLikes/whenClientReady).
+	whenClientReady(() => {
+		if (canUseNuxt() && isClient()) {
+			ensureClientHydration(bookmarks);
+		}
+	});
 
 	function isBookmarked(id: number): boolean {
 		return bookmarks.value.some((b) => b.id === id);

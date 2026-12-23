@@ -1,4 +1,4 @@
-import { computed, toValue, watch } from "vue";
+import { computed, getCurrentInstance, onMounted, toValue, watch } from "vue";
 import type { ComputedRef, MaybeRefOrGetter } from "vue";
 
 import { paginationPages } from "./usePagination";
@@ -62,12 +62,19 @@ export function usePageClamp<TPagination extends PagePaginationLike>(
 	buildQuery: (lastPage: number) => Record<string, string | undefined>,
 	options: PageClampOptions = {},
 ) {
-	watch(pagination, (p) => {
+	let lastClamped: string | null = null;
+
+	function clamp(p: TPagination | null | undefined): void {
 		if (!p || (options.enabled && !options.enabled())) return;
 		const requested = toValue(page);
 		if (requested < 2) return;
 		const last = p.total_pages ?? 1;
 		if (requested > last && (last >= 1 || options.clampEmpty)) {
+			// Avoid duplicate navigations when both the initial mount check and
+			// the pagination watcher observe the same already-present payload.
+			const signature = `${requested}:${last}`;
+			if (signature === lastClamped) return;
+			lastClamped = signature;
 			const query = buildQuery(last);
 			if (options.replaceInQuery) {
 				void navigateTo({ query, replace: true });
@@ -75,5 +82,15 @@ export function usePageClamp<TPagination extends PagePaginationLike>(
 				void navigateTo({ query }, { replace: true });
 			}
 		}
-	});
+	}
+
+	watch(pagination, clamp);
+	// SSR already delivered pagination on first paint: the watch above never
+	// fires for initial data, so perform the clamp after client mount. Keeping
+	// this client-only avoids mutating navigation during SSR.
+	if (getCurrentInstance()) {
+		onMounted(() => clamp(pagination()));
+	} else if (typeof window !== "undefined") {
+		window.setTimeout(() => clamp(pagination()), 0);
+	}
 }

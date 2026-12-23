@@ -141,17 +141,22 @@ onMounted(async () => {
 	showContinueRow.value = true;
 	if (!recSignedIn.value) return;
 	recommending.value = true;
-	try {
-		const recs = await getReaderRecommendations(6);
-		recommendedPosts.value = recs ?? [];
-	} catch {
-		recommendedPosts.value = [];
-	} finally {
-		recommending.value = false;
+	async function loadRecommendations() {
+		try {
+			const recs = await getReaderRecommendations(6);
+			recommendedPosts.value = recs ?? [];
+		} catch {
+			recommendedPosts.value = [];
+		} finally {
+			recommending.value = false;
+		}
 	}
-	await loadFollowedSeries();
-	await loadFollowsFeed();
-	await loadInProgress();
+	await Promise.all([
+		loadRecommendations(),
+		loadFollowedSeries(),
+		loadFollowsFeed(),
+		loadInProgress(),
+	]);
 });
 
 // "Latest from your follows" (paginated):

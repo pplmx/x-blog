@@ -43,6 +43,23 @@ const PLAIN_LANGS: Record<string, true> = {
 	none: true,
 };
 
+/** Tokenize comment/preview code blocks under `root`, importing highlight.js
+ * only when at least one block is actually present. */
+export async function highlightElementCodeBlocks(
+	root: ParentNode | null | undefined,
+): Promise<void> {
+	if (!root) return;
+	const blocks = root.querySelectorAll<HTMLElement>(".comment-body pre code");
+	if (blocks.length === 0) return;
+	const h = await loadHighlighter();
+	if (!h) return;
+	if (root instanceof Node && !root.isConnected && !root.parentNode) return;
+	for (const el of blocks) {
+		const lang = (el.className.match(/language-([\w-]+)/)?.[1] ?? "").trim();
+		el.innerHTML = highlightCode(h, lang, el.textContent ?? "");
+	}
+}
+
 /**
  * Return safe highlight HTML for `code` in `lang`. Falls back to
  * HTML-escaped plain text for plaintext/unknown languages and for any

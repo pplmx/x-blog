@@ -3231,7 +3231,7 @@ export interface paths {
         put?: never;
         /**
          * Increment Likes
-         * @description Increment the like count for a post.
+         * @description Increment the like count for a publicly visible post.
          */
         post: operations["increment_likes_api_posts__post_id__like_post"];
         delete?: never;
@@ -3307,7 +3307,7 @@ export interface paths {
         put?: never;
         /**
          * Increment Views
-         * @description Increment the view count for a post.
+         * @description Increment the view count for a publicly visible post.
          */
         post: operations["increment_views_api_posts__post_id__view_post"];
         delete?: never;

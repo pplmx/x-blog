@@ -11,6 +11,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { flushPromises } from "@vue/test-utils";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 type EventHandler = (event: unknown) => void;
@@ -103,6 +105,18 @@ describe("service worker (public/sw.js)", () => {
 		const { handlers, registration } = loadServiceWorker();
 		handlers.push?.({
 			data: { text: () => JSON.stringify({ title: "x", url: "//evil.example.com" }) },
+			waitUntil,
+		});
+		expect(registration.showNotification).toHaveBeenCalledWith(
+			"x",
+			expect.objectContaining({ data: { url: "/" } }),
+		);
+	});
+
+	it("rejects backslash-smuggled notification click targets", () => {
+		const { handlers, registration } = loadServiceWorker();
+		handlers.push?.({
+			data: { text: () => JSON.stringify({ title: "x", url: "/\\evil.example.com" }) },
 			waitUntil,
 		});
 		expect(registration.showNotification).toHaveBeenCalledWith(
@@ -465,6 +479,102 @@ describe("service worker bookmarks offline cache (PWA slice)", () => {
 		});
 		await expect(served).resolves.toBe(cacheStore.get(postUrl));
 	});
+
+	it("caches same-origin no-cors image responses but refuses 206 partials", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(okResponse()));
+		const waits: Promise<unknown>[] = [];
+		let served: Promise<unknown> | undefined;
+		handlers.fetch?.({
+			request: {
+				method: "GET",
+				url: `${origin}/_nuxt/photo.png`,
+				mode: "no-cors",
+			} as unknown as Request,
+			respondWith: (p: Promise<unknown>) => (served = p),
+			waitUntil: (p: unknown) => waits.push(p as Promise<unknown>),
+		});
+		await Promise.all([served, ...waits]);
+		await vi.waitFor(() => expect(cacheStore.has(`${origin}/_nuxt/photo.png`)).toBe(true));
+
+		const partial = {
+			ok: true,
+			status: 206,
+			type: "basic",
+			clone: () => partial,
+		} as unknown as Response;
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(partial));
+		handlers.fetch?.({
+			request: request(`${origin}/_nuxt/partial.png`),
+			respondWith: vi.fn(),
+			waitUntil: vi.fn(),
+		});
+		await flushPromises();
+		expect(cacheStore.has(`${origin}/_nuxt/partial.png`)).toBe(false);
+	});
+
+	it("precaches srcset image variants without following anchors or canonical links", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const postUrl = `${origin}/posts/hello`;
+		const otherPost = `${origin}/posts/other`;
+		const canonical = `${origin}/canonical-page`;
+		const img1 = `${origin}/_nuxt/photo-1.webp`;
+		const img2 = `${origin}/static/uploads/photo-2.webp`;
+		const body =
+			`<html><head><link rel="canonical" href="${canonical}"></head>` +
+			`<body><a href="${otherPost}">other</a>` +
+			`<picture><source srcset="${img1} 1x, ${img2} 2x"></picture></body></html>`;
+		const docResponse = {
+			ok: true,
+			status: 200,
+			type: "basic",
+			text: async () => body,
+			clone: () => docResponse,
+		} as unknown as Response;
+		const fetchMock = vi.fn((url: string) => {
+			if (url === postUrl) {
+				return Promise.resolve(docResponse);
+			}
+			return Promise.resolve(okResponse());
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		await driveMessage(handlers, { type: "offline-precache", posts: ["/posts/hello"] });
+		expect(cacheStore.has(img1)).toBe(true);
+		expect(cacheStore.has(img2)).toBe(true);
+		expect(cacheStore.has(otherPost)).toBe(false);
+		expect(cacheStore.has(canonical)).toBe(false);
+	});
+
+	it("queues unbookmark behind an in-flight precache so removed posts stay gone", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const postUrl = `${origin}/posts/hello`;
+		const assetUrl = `${origin}/_nuxt/chunk.js`;
+		let releaseDocument: (() => void) | undefined;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((url: string) => {
+				if (url === postUrl) {
+					return new Promise((resolve) => {
+						releaseDocument = () => resolve(postHtml(assetUrl));
+					});
+				}
+				return Promise.resolve(okResponse());
+			}),
+		);
+		const waits: Promise<unknown>[] = [];
+		handlers.message?.({
+			data: { type: "offline-precache", posts: ["/posts/hello"] },
+			waitUntil: (p: Promise<unknown>) => waits.push(p),
+		});
+		handlers.message?.({
+			data: { type: "offline-unbookmark", posts: ["/posts/hello"] },
+			waitUntil: (p: Promise<unknown>) => waits.push(p),
+		});
+		await vi.waitFor(() => expect(releaseDocument).toBeDefined());
+		releaseDocument?.();
+		await Promise.all(waits);
+		expect(cacheStore.has(postUrl)).toBe(false);
+	});
 });
 
 describe("service worker explicit offline posts cache", () => {
@@ -585,7 +695,8 @@ describe("service worker explicit offline posts cache", () => {
 			respondWith: (p: Promise<unknown>) => (served = p),
 		});
 		await expect(served).resolves.toBeDefined();
-		expect(match).toHaveBeenCalledWith(expect.anything(), { cacheName: "xblog-offline-v1" });
+		// Post navigations prefer saved copies over a potentially stale visited
+		// runtime snapshot; the explicit offline cache is consulted before runtime.
 		expect(match).toHaveBeenCalledWith(expect.anything(), { cacheName: "xblog-bookmarks-v1" });
 		expect(match).toHaveBeenCalledWith(expect.anything(), {
 			cacheName: "xblog-offline-posts-v1",

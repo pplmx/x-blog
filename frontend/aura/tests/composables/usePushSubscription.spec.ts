@@ -137,7 +137,7 @@ describe("usePushSubscription", () => {
 
 		await subscribe();
 
-		expect(svc.register).toHaveBeenCalledWith("/sw.js");
+		expect(svc.register).toHaveBeenCalledWith("/sw.js", { updateViaCache: "none" });
 		expect(reg.pushManager.subscribe).toHaveBeenCalledWith(
 			expect.objectContaining({ userVisibleOnly: true }),
 		);
@@ -198,7 +198,7 @@ describe("usePushSubscription", () => {
 
 		await subscribe();
 
-		expect(svc.register).toHaveBeenCalledWith("/sw.js");
+		expect(svc.register).toHaveBeenCalledWith("/sw.js", { updateViaCache: "none" });
 		expect(status.value).toBe("subscribed");
 		expect(globalThis.fetch).toHaveBeenCalledWith(
 			"http://localhost:18888/api/push/subscribe",
@@ -456,7 +456,7 @@ describe("usePushSubscription", () => {
 		await subscribe();
 
 		expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
-		expect(svc.register).toHaveBeenCalledWith("/sw.js");
+		expect(svc.register).toHaveBeenCalledWith("/sw.js", { updateViaCache: "none" });
 		expect(status.value).toBe("subscribed");
 		expect(globalThis.fetch).toHaveBeenCalledWith(
 			expect.stringContaining("/api/push/subscribe"),

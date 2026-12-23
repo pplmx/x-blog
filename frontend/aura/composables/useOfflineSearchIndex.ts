@@ -40,17 +40,20 @@ export async function buildOfflineSearchIndex(
 		return index;
 	}
 	const origin = window.location.origin;
-	for (const bookmark of bookmarks) {
-		if (!bookmark.slug) continue;
-		try {
-			const response = await cache.match(new URL(`/posts/${bookmark.slug}`, origin).href);
-			if (!response || response.ok === false) continue;
-			const text = extractOfflineSearchText(await response.text());
-			if (text) index.set(bookmark.slug, text);
-		} catch {
-			// One unreadable cache entry must not drop the rest of the index.
-		}
-	}
+	await Promise.all(
+		bookmarks.map(async (bookmark) => {
+			if (!bookmark.slug) return;
+			try {
+				const url = new URL(`/posts/${bookmark.slug}`, origin).href;
+				const response = await cache.match(url);
+				if (!response || response.ok === false) return;
+				const text = extractOfflineSearchText(await response.text());
+				if (text) index.set(bookmark.slug, text);
+			} catch {
+				// One unreadable cache entry must not drop the rest of the index.
+			}
+		}),
+	);
 	return index;
 }
 

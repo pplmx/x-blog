@@ -18,7 +18,7 @@ import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useLatestRequest } from "~~/composables/useLatestRequest";
-import { sanitizeHtml } from "~~/composables/useMarkdown";
+import { sanitizeHtml } from "~~/composables/htmlSafety";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useRecentSearches } from "~~/composables/useRecentSearches";
 import { useSeo } from "~~/composables/useSeo";

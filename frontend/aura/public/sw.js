@@ -62,6 +62,12 @@ const BOOKMARKS_CACHE_MAX = 200;
 const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
 const OFFLINE_POSTS_CACHE_MAX = 200;
 
+/** Shared static assets (JS/CSS/images/fonts) referenced by cached documents.
+ *  Kept out of the post-document caps so a post with ten chunks does not
+ *  consume eleven document slots and evict ten saved posts. */
+const ASSETS_CACHE_NAME = "xblog-assets-v1";
+const ASSETS_CACHE_MAX = 300;
+
 /** Static fallback document for uncached offline navigations. */
 const OFFLINE_FALLBACK_CACHE_NAME = "xblog-offline-fallback-v1";
 const OFFLINE_FALLBACK_URL = "/offline.html";
@@ -75,10 +81,74 @@ function parsePushPayload(raw) {
 	}
 }
 
-/** Only allow same-site, non-protocol-relative paths as the click target. */
+/** Resolve a same-origin click target, rejecting protocol-relative, backslash,
+ *  control-split and cross-origin URLs. Returns a root-relative path. */
 function normalizeClickUrl(data) {
-	const url = data && typeof data.url === "string" ? data.url : "/";
-	return url.startsWith("/") && !url.startsWith("//") ? url : "/";
+	const raw = data && typeof data.url === "string" ? data.url : "/";
+	try {
+		const url = new URL(raw, self.location.origin);
+		if (url.origin !== self.location.origin) return "/";
+		const path = `${url.pathname}${url.search}${url.hash}`;
+		return path.startsWith("/") ? path : "/";
+	} catch {
+		return "/";
+	}
+}
+
+/** Canonical URL for a cached HTML document: no query/hash, no trailing slash. */
+function canonicalDocumentUrl(url) {
+	const canonical = new URL(url.href);
+	canonical.search = "";
+	canonical.hash = "";
+	if (canonical.pathname.length > 1 && canonical.pathname.endsWith("/")) {
+		canonical.pathname = canonical.pathname.replace(/\/+$/, "");
+	}
+	return canonical;
+}
+
+function isDocumentRequest(url) {
+	return url.pathname.startsWith("/posts/") || url.pathname === "/" || !isAssetUrl(url);
+}
+
+function isAssetUrl(url) {
+	if (
+		url.pathname.startsWith("/_nuxt/") ||
+		url.pathname.startsWith("/static/") ||
+		url.pathname.startsWith("/icons/") ||
+		url.pathname === "/logo.png"
+	) {
+		return true;
+	}
+	return /\.(?:js|mjs|css|woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)$/i.test(url.pathname);
+}
+
+/** Only cache complete, basic, non-private 200 responses. */
+function isCacheableResponse(response) {
+	if (!response || !response.ok) return false;
+	if (typeof response.status === "number" && response.status !== 200) return false;
+	if (response.type === "opaque" || response.type === "error") return false;
+	const headers = response.headers;
+	if (headers && typeof headers.get === "function") {
+		const cacheControl = headers.get("cache-control") ?? "";
+		if (/(?:^|,)\s*(?:no-store|private)\b/i.test(cacheControl)) return false;
+		if (headers.get("set-cookie")) return false;
+	}
+	return true;
+}
+
+// Per-cache mutation chains. Every put/delete for a cache runs through the
+// same queue so parallel precache assets and unbookmark/prune messages cannot
+// interleave a key snapshot with a concurrent write and leave the cache over
+// cap or resurrect a removed post.
+const cacheQueues = new Map();
+function runCacheTask(cacheName, task) {
+	const previous = cacheQueues.get(cacheName) ?? Promise.resolve();
+	const run = previous.catch(() => {}).then(task);
+	cacheQueues.set(
+		cacheName,
+		run.catch(() => {}),
+	);
+	return run;
 }
 
 /**
@@ -144,7 +214,7 @@ function isCacheableUrl(url) {
  * API JSON, admin console, RSS/sitemap) passes straight through untouched.
  */
 function isCacheableRequest(request) {
-	if (request.method !== "GET" || request.mode === "no-cors") return false;
+	if (request.method !== "GET") return false;
 	let url;
 	try {
 		url = new URL(request.url);
@@ -155,19 +225,75 @@ function isCacheableRequest(request) {
 	return isCacheableUrl(url);
 }
 
-/**
- * Store a successful response in the bounded offline cache, evicting the
- * oldest entry when the cap is reached (cache.keys() returns insertion order,
- * so the first key is the oldest).
- */
-async function cacheSuccessfulResponse(requestUrl, response) {
-	if (!response?.ok) return;
-	const cache = await self.caches.open(OFFLINE_CACHE_NAME);
-	await cache.put(requestUrl, response.clone());
+/** Store one response in a bounded cache without re-entering the cache queue.
+ *  Deleting before put refreshes key order (LRU-ish) and the loop evicts
+ *  however many stale entries are needed to return to the cap. */
+async function putBoundedLocked(cache, maxEntries, key, response) {
+	if (!isCacheableResponse(response)) return false;
+	const copy = response.clone();
+	await cache.delete(key).catch(() => {});
+	await cache.put(key, copy);
 	const keys = await cache.keys();
-	if (keys.length > OFFLINE_CACHE_MAX) {
-		await cache.delete(keys[0].url);
+	while (keys.length > maxEntries) {
+		const oldest = keys.shift();
+		if (!oldest) break;
+		await cache.delete(oldest.url);
 	}
+	return true;
+}
+
+async function putBounded(cacheName, maxEntries, url, response) {
+	if (!isCacheableResponse(response)) return false;
+	const key = typeof url === "string" ? url : url.href;
+	const copy = response.clone();
+	return runCacheTask(cacheName, async () => {
+		const cache = await self.caches.open(cacheName);
+		await cache.delete(key).catch(() => {});
+		await cache.put(key, copy);
+		const keys = await cache.keys();
+		while (keys.length > maxEntries) {
+			const oldest = keys.shift();
+			if (!oldest) break;
+			await cache.delete(oldest.url);
+		}
+		return true;
+	});
+}
+
+async function cacheSuccessfulResponse(requestUrl, response) {
+	if (!isCacheableResponse(response)) return;
+	let url;
+	try {
+		url = new URL(requestUrl);
+	} catch {
+		return;
+	}
+	if (isAssetUrl(url)) {
+		await putBounded(ASSETS_CACHE_NAME, ASSETS_CACHE_MAX, url.href, response);
+		return;
+	}
+	const key = canonicalDocumentUrl(url).href;
+	await putBounded(OFFLINE_CACHE_NAME, OFFLINE_CACHE_MAX, key, response);
+}
+
+/** Read one named cache with optional query/Vary ignoring, tolerating the
+ *  older test fake that only implements CacheStorage.match. */
+async function matchNamedCache(cacheName, request, options) {
+	try {
+		const cache = await self.caches.open(cacheName);
+		if (cache && typeof cache.match === "function") {
+			const exact = await cache.match(request);
+			if (exact) return exact;
+			if (options) return await cache.match(request, options);
+			return undefined;
+		}
+		if (typeof self.caches.match === "function") {
+			return await self.caches.match(request, { ...options, cacheName });
+		}
+	} catch {
+		/* try the next cache */
+	}
+	return undefined;
 }
 
 function offlineFallbackUrl() {
@@ -201,32 +327,61 @@ async function fetchWithOfflineFallback(event) {
 	const request = event.request;
 	try {
 		const networkResponse = await fetch(request);
-		if (isCacheableRequest(request) && networkResponse?.ok) {
+		if (isCacheableRequest(request) && isCacheableResponse(networkResponse)) {
 			event.waitUntil(cacheSuccessfulResponse(request.url, networkResponse.clone()));
 		}
 		return networkResponse;
-	} catch {
+	} catch (error) {
+		if (error && error.name === "AbortError") throw error;
 		if (isCacheableRequest(request)) {
-			// Runtime cache first (recently visited), then the bookmarks cache
-			// (proactively saved posts) — the latter is what serves a bookmarked
-			// post the reader never visited.
-			const cached =
-				(await self.caches.match(request, { cacheName: OFFLINE_CACHE_NAME })) ??
-				(await self.caches.match(request, { cacheName: BOOKMARKS_CACHE_NAME })) ??
-				(await self.caches.match(request, { cacheName: OFFLINE_POSTS_CACHE_NAME }));
-			if (cached) return cached;
+			let url;
+			try {
+				url = new URL(request.url);
+			} catch {
+				url = null;
+			}
+			const isPostDoc = url && isDocumentRequest(url);
+			const cacheOrder =
+				request.mode === "navigate" && isPostDoc
+					? [BOOKMARKS_CACHE_NAME, OFFLINE_POSTS_CACHE_NAME, OFFLINE_CACHE_NAME, ASSETS_CACHE_NAME]
+					: url && isAssetUrl(url)
+						? [
+								ASSETS_CACHE_NAME,
+								OFFLINE_CACHE_NAME,
+								BOOKMARKS_CACHE_NAME,
+								OFFLINE_POSTS_CACHE_NAME,
+							]
+						: [
+								OFFLINE_CACHE_NAME,
+								BOOKMARKS_CACHE_NAME,
+								OFFLINE_POSTS_CACHE_NAME,
+								ASSETS_CACHE_NAME,
+							];
+			for (const cacheName of cacheOrder) {
+				const cached = await matchNamedCache(cacheName, request);
+				if (cached) return cached;
+			}
+			// Query strings/trailing slashes and Vary: Accept must not hide a
+			// saved post document when the reader lands on a shared variant URL.
+			if (url && isDocumentRequest(url)) {
+				const canonical = canonicalDocumentUrl(url).href;
+				for (const cacheName of cacheOrder) {
+					const cached = await matchNamedCache(cacheName, canonical, {
+						ignoreSearch: true,
+						ignoreVary: true,
+					});
+					if (cached) return cached;
+				}
+			}
 		}
 		if (request.mode === "navigate") {
 			try {
-				const fallback = await self.caches.match(offlineFallbackUrl(), {
-					cacheName: OFFLINE_FALLBACK_CACHE_NAME,
-				});
+				const fallback = await matchNamedCache(OFFLINE_FALLBACK_CACHE_NAME, offlineFallbackUrl());
 				if (fallback) return fallback;
 			} catch {
 				/* fall through to the normal offline error */
 			}
 		}
-		// Nothing cached and offline: let the browser surface its usual error.
 		throw new Error("Unreachable and not cached");
 	}
 }
@@ -255,98 +410,135 @@ function toSafeCacheUrl(raw, baseUrl) {
 	return url;
 }
 
-/** Store one response in a bounded cache, evicting the oldest entry past cap. */
-async function putBounded(cache, maxEntries, url, response) {
-	if (!response?.ok) return;
-	const key = typeof url === "string" ? url : url.href;
-	await cache.put(key, response.clone());
-	const keys = await cache.keys();
-	if (keys.length > maxEntries) {
-		await cache.delete(keys[0].url);
+/** Parse attributes from an HTML tag body (quoted or unquoted). */
+function parseTagAttributes(source) {
+	const attrs = {};
+	const re = /\b(src|href|srcset|rel)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+	let match = re.exec(source);
+	while (match !== null) {
+		attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? "";
+		match = re.exec(source);
+	}
+	return attrs;
+}
+
+function collectSrcsetUrls(value, push) {
+	for (const candidate of value.split(",")) {
+		const first = candidate.trim().split(/\s+/)[0];
+		if (first) push(first);
 	}
 }
 
 /**
- * Fetch a bookmarked post document AND its render-critical assets (the /_nuxt
- * chunks, stylesheets and images its SSR HTML references) and store them in the
- * bookmarks cache. Fetching the sub-assets is what makes a bookmarked post that
- * was never visited fully renderable offline, not just a bare HTML shell.
- * Best-effort: any fetch failure (offline, 404) just skips that item.
+ * Discover render-critical same-origin assets from an SSR HTML document.
+ * Only real asset tags are consulted: anchors and canonical/alternate links
+ * are deliberately ignored so precaching one post never caches other pages.
  */
-async function precachePost(path, cacheName, maxEntries, { postsOnly = false } = {}) {
+function extractAssetUrls(html, baseUrl) {
+	const seen = new Set();
+	const out = [];
+	const push = (raw) => {
+		const url = toSafeCacheUrl(raw, baseUrl);
+		if (!url || seen.has(url.href)) return;
+		seen.add(url.href);
+		out.push(url);
+	};
+	const tagRe = /<(script|link|img|source)\b([^>]*)>/gi;
+	let match = tagRe.exec(html);
+	while (match !== null) {
+		const tag = match[1].toLowerCase();
+		const attrs = parseTagAttributes(match[2] ?? "");
+		if (tag === "script") {
+			if (attrs.src) push(attrs.src);
+		} else if (tag === "link") {
+			const rel = (attrs.rel ?? "").toLowerCase().split(/\s+/);
+			const assetRel = rel.some((token) =>
+				["stylesheet", "modulepreload", "preload", "prefetch", "icon", "apple-touch-icon"].includes(
+					token,
+				),
+			);
+			if (assetRel && attrs.href) push(attrs.href);
+		} else if (tag === "img") {
+			if (attrs.src) push(attrs.src);
+			if (attrs.srcset) collectSrcsetUrls(attrs.srcset, push);
+		} else if (tag === "source") {
+			if (attrs.src) push(attrs.src);
+			if (attrs.srcset) collectSrcsetUrls(attrs.srcset, push);
+		}
+		match = tagRe.exec(html);
+	}
+	return out;
+}
+
+/**
+ * Fetch a bookmarked post document AND its render-critical assets and store
+ * them in the bounded document/assets caches. Runs under the target cache's
+ * mutation queue so an unbookmark cannot interleave and resurrect the post.
+ */
+async function precachePostLocked(path, cacheName, maxEntries, { postsOnly = false } = {}) {
 	const url = toSafeCacheUrl(path, self.location.origin);
 	if (!url) return false;
 	if (postsOnly && !url.pathname.startsWith("/posts/")) return false;
+	const docUrl = canonicalDocumentUrl(url);
 	let resp;
 	try {
-		resp = await fetch(url.href, { credentials: "same-origin" });
+		resp = await fetch(docUrl.href, { credentials: "same-origin" });
 	} catch {
-		return false; // offline right now — nothing to precache
+		return false;
 	}
-	if (!resp?.ok) return false;
+	if (!isCacheableResponse(resp)) return false;
 	let cache;
 	try {
 		cache = await self.caches.open(cacheName);
 	} catch {
 		return false;
 	}
-
-	// Store the document first so the post itself is available even if the
-	// asset pass below is interrupted.
-	await putBounded(cache, maxEntries, url, resp.clone());
-
-	// Cache the assets the rendered document references. Read the body
-	// separately so the response above is never consumed by the asset pass.
+	try {
+		await putBoundedLocked(cache, maxEntries, docUrl.href, resp.clone());
+	} catch {
+		return false;
+	}
 	let text = "";
 	try {
 		text = await resp.clone().text();
 	} catch {
 		return true;
 	}
-	const seen = new Set();
-	const assetCandidates = [];
-	const attrRe = /(?:src|href)="([^"]+)"/g;
-	let m = attrRe.exec(text);
-	while (m !== null) {
-		const assetUrl = toSafeCacheUrl(m[1], url.href);
-		if (assetUrl && !seen.has(assetUrl.href)) {
-			seen.add(assetUrl.href);
-			assetCandidates.push(assetUrl);
-		}
-		m = attrRe.exec(text);
+	const assets = extractAssetUrls(text, docUrl.href);
+	// Bounded fan-out: four asset requests at a time, each isolated.
+	for (let i = 0; i < assets.length; i += 4) {
+		await Promise.all(
+			assets.slice(i, i + 4).map(async (assetUrl) => {
+				try {
+					const assetResp = await fetch(assetUrl.href, { credentials: "same-origin" });
+					if (isCacheableResponse(assetResp)) {
+						await putBounded(ASSETS_CACHE_NAME, ASSETS_CACHE_MAX, assetUrl.href, assetResp);
+					}
+				} catch {
+					/* skip un-fetchable asset */
+				}
+			}),
+		);
 	}
-	// Parallel, but each guarded independently so one failure can't drop the rest.
-	await Promise.all(
-		assetCandidates.map(async (assetUrl) => {
-			try {
-				const assetResp = await fetch(assetUrl.href, { credentials: "same-origin" });
-				if (assetResp?.ok) await putBounded(cache, maxEntries, assetUrl, assetResp);
-			} catch {
-				/* skip un-fetchable asset */
-			}
-		}),
-	);
 	return true;
 }
 
-/**
- * Precache every bookmarked post path. Iterates serially to avoid stampeding
- * the network when a reader has a large library; the cache write is what
- * matters, so walls of parallel fetches would only add churn.
- */
+/** Precache every requested post path, serialized per target cache. */
 async function precachePostList(paths, cacheName, maxEntries, options) {
 	const result = { cached: [], failed: [] };
 	if (!Array.isArray(paths)) return result;
-	for (const path of paths) {
-		const ok = await precachePost(path, cacheName, maxEntries, options);
-		if (ok) result.cached.push(path);
-		else result.failed.push(path);
-	}
+	await runCacheTask(cacheName, async () => {
+		for (const path of paths) {
+			const ok = await precachePostLocked(path, cacheName, maxEntries, options);
+			if (ok) result.cached.push(path);
+			else result.failed.push(path);
+		}
+	});
 	return result;
 }
 
 async function precacheBookmarks(paths) {
-	return precachePostList(paths, BOOKMARKS_CACHE_NAME, BOOKMARKS_CACHE_MAX);
+	return precachePostList(paths, BOOKMARKS_CACHE_NAME, BOOKMARKS_CACHE_MAX, { postsOnly: true });
 }
 
 async function saveOfflinePosts(paths) {
@@ -355,29 +547,36 @@ async function saveOfflinePosts(paths) {
 	});
 }
 
-/** Remove the un-bookmarked post paths (and their cached assets) from the
- *  bookmarks cache so a saved set never lingers after a reader unsaves it. */
+/** Remove unsaved post documents, matching canonical query/trailing-slash variants. */
 async function removePostsFromCache(paths, cacheName) {
 	const removed = [];
 	if (!Array.isArray(paths)) return removed;
-	const cache = await self.caches.open(cacheName);
-	const keys = await cache.keys();
-	// Build the set of absolute URLs we should drop.
 	const drop = new Set();
 	for (const path of paths) {
 		const url = toSafeCacheUrl(path, self.location.origin);
-		if (url) drop.add(url.href);
+		if (url) drop.add(canonicalDocumentUrl(url).href);
 	}
-	// A post's assets live under /_nuxt with content-hashed names — we can't
-	// map them back to a post path. Rather than guess, drop only the post
-	// documents here; shared /_nuxt chunks are harmless to keep (they're also
-	// needed by other cached posts), and bounded by the cache cap.
-	for (const key of keys) {
-		if (drop.has(key.url)) {
-			await cache.delete(key.url);
-			removed.push(new URL(key.url).pathname);
+	await runCacheTask(cacheName, async () => {
+		let cache;
+		try {
+			cache = await self.caches.open(cacheName);
+		} catch {
+			return;
 		}
-	}
+		const keys = await cache.keys();
+		for (const key of keys) {
+			let keyUrl;
+			try {
+				keyUrl = new URL(key.url);
+			} catch {
+				continue;
+			}
+			if (drop.has(canonicalDocumentUrl(keyUrl).href)) {
+				await cache.delete(key.url);
+				removed.push(keyUrl.pathname);
+			}
+		}
+	});
 	return removed;
 }
 
@@ -448,23 +647,29 @@ if (typeof self !== "undefined") {
 	});
 
 	self.addEventListener("activate", (event) => {
-		// Delete stale bookmarks caches from an older schema, if any (the
-		// versioned name already prevents collisions; this is for a schema
-		// bump, keeping the origin tidy).
+		// Delete any stale xblog-* cache (including old runtime/asset schema
+		// versions) while retaining the current set. Guarded so an unavailable
+		// CacheStorage cannot fail activation and strand an update.
 		event.waitUntil(
 			(async () => {
-				const names = await self.caches?.keys?.();
-				if (!names) return;
-				await Promise.all(
-					names
-						.filter(
-							(n) =>
-								(n.startsWith("xblog-bookmarks-") && n !== BOOKMARKS_CACHE_NAME) ||
-								(n.startsWith("xblog-offline-posts-") && n !== OFFLINE_POSTS_CACHE_NAME) ||
-								(n.startsWith("xblog-offline-fallback-") && n !== OFFLINE_FALLBACK_CACHE_NAME),
-						)
-						.map((n) => self.caches.delete(n)),
-				);
+				try {
+					const names = await self.caches?.keys?.();
+					if (!names) return;
+					const current = new Set([
+						OFFLINE_CACHE_NAME,
+						BOOKMARKS_CACHE_NAME,
+						OFFLINE_POSTS_CACHE_NAME,
+						ASSETS_CACHE_NAME,
+						OFFLINE_FALLBACK_CACHE_NAME,
+					]);
+					await Promise.all(
+						names
+							.filter((name) => name.startsWith("xblog-") && !current.has(name))
+							.map((name) => self.caches.delete(name)),
+					);
+				} catch {
+					/* cleanup is best-effort; activation must still complete */
+				}
 			})(),
 		);
 		event.waitUntil(self.clients.claim());
@@ -490,7 +695,17 @@ if (typeof self !== "undefined") {
 		event.waitUntil(
 			self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
 				for (const client of clientList) {
-					if (new URL(client.url).pathname === url) return client.focus();
+					try {
+						const clientUrl = new URL(client.url);
+						if (
+							clientUrl.origin === self.location.origin &&
+							`${clientUrl.pathname}${clientUrl.search}${clientUrl.hash}` === url
+						) {
+							return client.focus();
+						}
+					} catch {
+						/* malformed client URL */
+					}
 				}
 				return self.clients.openWindow(url);
 			}),

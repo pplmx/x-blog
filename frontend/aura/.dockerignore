@@ -16,12 +16,16 @@ node_modules
 dist
 .nuxt-ignore
 
-# Test artifacts
+# Test artifacts and dev-only tooling
 tests
 e2e
+tools
 coverage
 test-results
 playwright-report
+playwright.config.ts
+vitest*.config.*
+vite*.config.*
 *.spec.ts
 *.test.ts
 

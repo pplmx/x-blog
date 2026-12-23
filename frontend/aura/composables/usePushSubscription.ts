@@ -65,7 +65,7 @@ export async function getActiveSubscription(): Promise<PushSubscription | null> 
  * denied; throws on registration/subscription failures.
  */
 export async function ensurePushSubscription(publicKey: string): Promise<PushSubscription | null> {
-	const registration = await navigator.serviceWorker.register("/sw.js");
+	const registration = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
 	await navigator.serviceWorker.ready;
 	if (Notification.permission !== "granted") {
 		const permission = await Notification.requestPermission();

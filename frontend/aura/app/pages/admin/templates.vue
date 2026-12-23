@@ -23,10 +23,17 @@ const { t } = useLang();
 
 useAdminTitle("admin.templates.seoTitle");
 
-const { data: templates, pending, error, refresh } = await useAdminPostTemplates();
-const { data: categoriesData } = await useAdminCategories();
-const { data: tagsData } = await useAdminTags();
-const { data: seriesData } = await useAdminSeries();
+const [
+	{ data: templates, pending, error, refresh },
+	{ data: categoriesData },
+	{ data: tagsData },
+	{ data: seriesData },
+] = await Promise.all([
+	useAdminPostTemplates(),
+	useAdminCategories(),
+	useAdminTags(),
+	useAdminSeries(),
+]);
 
 const categories = computed(() => categoriesData.value ?? []);
 const tags = computed(() => tagsData.value ?? []);

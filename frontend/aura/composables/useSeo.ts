@@ -186,7 +186,7 @@ export function buildOgImageUrl(title: string, siteUrl?: string): string {
  * @param category  Optional category name (used for color scheme selection)
  * @param siteUrl  The base site URL (defaults to localhost)
  */
-function buildCoverImageUrl(title: string, category?: string, siteUrl?: string): string {
+export function buildCoverImageUrl(title: string, category?: string, siteUrl?: string): string {
 	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
 	const encodedTitle = encodeURIComponent(title);
 	const params = category
@@ -210,7 +210,7 @@ export function buildCanonicalLink(url: string): { rel: string; href: string } {
  */
 export function buildArticleJsonLd(
 	post: SeoPostData,
-	options: { url: string; siteName: string; locale?: string },
+	options: { url: string; siteName: string; locale?: string; siteUrl?: string },
 ): Record<string, unknown> {
 	return {
 		"@context": "https://schema.org",
@@ -219,7 +219,7 @@ export function buildArticleJsonLd(
 		description: post.excerpt || "",
 		// JSON-LD requires absolute image URLs; uploaded covers and the OG
 		// endpoint return site-relative paths that Google would reject.
-		image: post.cover_image ? buildAbsoluteImageUrl(post.cover_image) : undefined,
+		image: post.cover_image ? buildAbsoluteImageUrl(post.cover_image, options.siteUrl) : undefined,
 		author: {
 			"@type": "Person",
 			name: options.siteName,
@@ -229,7 +229,7 @@ export function buildArticleJsonLd(
 			name: options.siteName,
 			logo: {
 				"@type": "ImageObject",
-				url: buildAbsoluteImageUrl(siteConfig.image),
+				url: buildAbsoluteImageUrl(siteConfig.image, options.siteUrl),
 			},
 		},
 		// schema.org needs an explicit-zone instant; naive-UTC wire timestamps
@@ -435,6 +435,7 @@ function buildHead(
 							url: canonicalUrl,
 							siteName: siteConfig.name,
 							locale: siteConfig.locale,
+							siteUrl,
 						},
 					),
 				),

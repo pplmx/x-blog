@@ -47,18 +47,12 @@ const postsFilters = computed(() => ({
 // archive.vue's hasPeriod gate, deep-dive).
 const hasTag = computed(() => !!tagId.value);
 
-const {
-	data: tags,
-	pending: tagsPending,
-	error: tagsError,
-	refresh: refreshTags,
-} = await useTags(() => language.value);
-const {
-	data: posts,
-	pending: postsPending,
-	error: postsError,
-	refresh: refreshPosts,
-} = await usePosts(postsFilters, { enabled: hasTag });
+const tagsQuery = useTags(() => language.value);
+const postsQuery = usePosts(postsFilters, { enabled: hasTag });
+const [
+	{ data: tags, pending: tagsPending, error: tagsError, refresh: refreshTags },
+	{ data: posts, pending: postsPending, error: postsError, refresh: refreshPosts },
+] = await Promise.all([tagsQuery, postsQuery]);
 // The tag-cloud fetch and the posts fetch are independent. A tag→tag SPA
 // navigation refetches only the posts (the cloud URL never changes), so the
 // cloud view must NOT be gated on the combined pending — it would flash a

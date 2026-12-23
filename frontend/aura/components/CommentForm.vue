@@ -304,7 +304,7 @@ import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import type { Comment } from "~~/api/contracts/shared";
 import { createComment } from "~~/api/public/comments";
 import { type ReaderMentionSuggestion, suggestMentionReaders } from "~~/api/public/readers";
-import { highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
+import { highlightElementCodeBlocks } from "~~/composables/useCodeHighlight";
 import { commentMarkdownToHtml } from "~~/composables/useMarkdown";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { onTablistKeydown } from "~~/utils/tablist";
@@ -470,12 +470,7 @@ const previewHtml = computed(() => commentMarkdownToHtml(form.value.content));
 watch([previewing, () => form.value.content], async () => {
 	if (!previewing.value || !previewEl.value) return;
 	await nextTick();
-	const h = await loadHighlighter();
-	const blocks = previewEl.value.querySelectorAll<HTMLElement>(".comment-body pre code");
-	for (const el of blocks) {
-		const lang = (el.className.match(/language-([\w-]+)/)?.[1] ?? "").trim();
-		el.innerHTML = highlightCode(h, lang, el.textContent ?? "");
-	}
+	await highlightElementCodeBlocks(previewEl.value);
 });
 
 // --- '@'-mention picker ---

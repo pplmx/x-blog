@@ -59,20 +59,14 @@ const postsFilters = computed(() => ({
 }));
 const archiveFilters = computed(() => ({ language: language.value }));
 
-const {
-	data: archive,
-	pending: archivePending,
-	error: archiveError,
-	refresh: refreshArchive,
-} = await usePostArchive(archiveFilters);
-const {
-	data: posts,
-	pending: postsPending,
-	error: postsError,
-	refresh: refreshPosts,
-} = await usePosts(postsFilters, {
+const archiveDataQuery = usePostArchive(archiveFilters);
+const postsQuery = usePosts(postsFilters, {
 	enabled: computed(() => hasPeriod.value && periodIsValid.value),
 });
+const [
+	{ data: archive, pending: archivePending, error: archiveError, refresh: refreshArchive },
+	{ data: posts, pending: postsPending, error: postsError, refresh: refreshPosts },
+] = await Promise.all([archiveDataQuery, postsQuery]);
 // The archive-index fetch and the posts fetch are independent. A year→month SPA
 // navigation refetches only the posts (the archive URL never changes), so the
 // index view must NOT be gated on the combined pending — it would flash a

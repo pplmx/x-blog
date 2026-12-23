@@ -39,7 +39,7 @@ export default defineConfig({
 		// and tests should exercise the same artifact users get.
 		command: "pnpm build && pnpm preview --port 34567",
 		url: "http://localhost:34567",
-		reuseExistingServer: true,
+		reuseExistingServer: !process.env.CI,
 		timeout: 300_000,
 	},
 	projects: [

@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
-import { commentMarkdownToHtml, markdownToHtml, sanitizeHtml } from "~~/composables/useMarkdown";
+import { sanitizeHtml } from "~~/composables/htmlSafety";
+import { commentMarkdownToHtml, markdownToHtml } from "~~/composables/useMarkdown";
 import {
 	addNonceToInlineScripts,
 	buildCspPolicy,

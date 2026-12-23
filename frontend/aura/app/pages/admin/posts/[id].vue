@@ -48,7 +48,21 @@ import {
 definePageMeta({ layout: "admin" });
 
 const { t, locale } = useLang();
-const { data: siteInfo } = await useSiteInfo();
+const route = useRoute();
+const isNew = route.params.id === "new";
+const postId = isNew ? null : Number.parseInt(route.params.id as string, 10);
+
+// Every independent editor dependency starts before the first await so the
+// client-only /admin editor loads taxonomy, authors, current admin, site
+// metadata and the post concurrently instead of serially.
+const siteInfoQuery = useSiteInfo();
+const categoriesQuery = useAdminCategories();
+const tagsQuery = useAdminTags();
+const seriesQuery = useAdminSeries();
+const authorsQuery = useAdminAuthors();
+const currentAdminQuery = useCurrentAdmin();
+const adminPostQuery = postId ? useAdminPost(postId) : null;
+const { data: siteInfo } = await siteInfoQuery;
 const aiTranslationEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).aiTranslationEnabled,
 );
@@ -67,9 +81,6 @@ const defaultLanguage = computed<ContentLanguage>(
 
 useAdminTitle("admin.postEdit.seoTitle");
 
-const route = useRoute();
-const isNew = route.params.id === "new";
-const postId = isNew ? null : Number.parseInt(route.params.id as string, 10);
 // Post identity is a setup-time snapshot (route.params.id). After the first
 // auto-save of a /admin/posts/new session the address bar is pointed at the
 // created draft (navigateTo replace), but isNew/postId stay frozen — so the
@@ -354,12 +365,14 @@ const tags = ref<Array<{ id: number; name: string }>>([]);
 const series = ref<Array<{ id: number; title: string; slug: string }>>([]);
 const existingPost = ref<AdminPostDetail | null>(null);
 
-const { data: catsData, error: catsError, refresh: refreshCategories } = await useAdminCategories();
-const { data: tagsData, error: tagsError, refresh: refreshTags } = await useAdminTags();
+const [
+	{ data: catsData, error: catsError, refresh: refreshCategories },
+	{ data: tagsData, error: tagsError, refresh: refreshTags },
+	{ data: seriesData, error: seriesError, refresh: refreshSeries },
+] = await Promise.all([categoriesQuery, tagsQuery, seriesQuery]);
 // Series list for the membership dropdown. The admin keeps
 // the option to create series on the /admin/series page; here a post is simply
 // assigned into an existing series with a 0-based position.
-const { data: seriesData, error: seriesError, refresh: refreshSeries } = await useAdminSeries();
 
 // A failed taxonomy fetch must NOT silently leave empty pickers (the author
 // would assign nothing believing the lists were empty) — surface it + retry.
@@ -379,12 +392,10 @@ function retryTaxonomy() {
 // superuser-only like /users, so editors can attribute posts); the current
 // account is offered as "me" — its own pen name, or a neutral label when it
 // has none, and never the login username (no-oracle posture).
-const {
-	data: adminAuthors,
-	error: authorsError,
-	refresh: refreshAuthors,
-} = await useAdminAuthors();
-const { data: currentAdmin } = await useCurrentAdmin();
+const [
+	{ data: adminAuthors, error: authorsError, refresh: refreshAuthors },
+	{ data: currentAdmin },
+] = await Promise.all([authorsQuery, currentAdminQuery]);
 const authorOptions = computed<{ id: number; label: string }[]>(() => {
 	const list = adminAuthors.value ?? [];
 	const self = currentAdmin.value;
@@ -434,8 +445,8 @@ const {
 	pending: postPending,
 	error: postError,
 	refresh: postRefresh,
-} = postId
-	? await useAdminPost(postId)
+} = adminPostQuery
+	? await adminPostQuery
 	: {
 			data: ref(null) as any,
 			pending: ref(false) as any,

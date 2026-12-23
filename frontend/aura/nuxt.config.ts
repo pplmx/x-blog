@@ -62,21 +62,24 @@ export default defineNuxtConfig({
 	// Private/auth-scoped surfaces read localStorage-backed auth/preferences in
 	// setup, so render them client-only instead of SSR-ing a guest shell that
 	// mismatches the signed-in client hydration. Public pages stay SSR/SEO.
+	// Client-only route setup cannot inject a <meta name="robots"> into the
+	// SSR shell, so send X-Robots-Tag from the server for every private route.
 	routeRules: {
-		"/admin/**": { ssr: false },
-		"/preview/posts/**": { ssr: false },
-		"/account": { ssr: false },
-		"/notifications": { ssr: false },
-		"/bookmarks": { ssr: false },
-		"/history": { ssr: false },
-		"/comments": { ssr: false },
-		"/liked": { ssr: false },
-		"/follows": { ssr: false },
-		"/highlights": { ssr: false },
-		"/highlights/**": { ssr: false },
-		"/email-change": { ssr: false },
-		"/year-review": { ssr: false },
-		"/month-review": { ssr: false },
+		"/admin/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/preview/posts/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/preview/pages/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/account": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/notifications": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/bookmarks": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/history": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/comments": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/liked": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/follows": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/highlights": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/highlights/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/email-change": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/year-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/month-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 	},
 	nitro: {
 		preset: "node-server",
@@ -85,10 +88,9 @@ export default defineNuxtConfig({
 		// (and Lighthouse against it) on the same transfer budget.
 		compressPublicAssets: { gzip: true, brotli: true },
 	},
-	// MarkdownContent imports katex.min.css itself. Keeping it out of the
-	// global css array makes the stylesheet route-local to post/print pages
-	// instead of loading it on every home/search render. Vite still processes
-	// the CSS's relative font URLs and emits the KaTeX webfonts with the chunk.
+	// KaTeX (module + stylesheet) is dynamically imported by MarkdownContent
+	// only when a formula is actually rendered, so home/search/non-math posts
+	// never load the stylesheet or webfonts. Keep the global entry CSS minimal.
 	css: ["~~/assets/css/main.css"],
 	app: {
 		head: {

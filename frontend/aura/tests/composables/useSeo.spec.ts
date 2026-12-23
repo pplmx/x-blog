@@ -159,6 +159,7 @@ describe("buildArticleJsonLd", () => {
 		url: "https://example.com/posts/test-article-post",
 		siteName: "X-Blog",
 		locale: "zh_CN",
+		siteUrl: "https://example.com",
 	};
 
 	it("produces BlogPosting JSON-LD with all required fields", () => {
@@ -185,16 +186,16 @@ describe("buildArticleJsonLd", () => {
 			name: "X-Blog",
 			logo: {
 				"@type": "ImageObject",
-				url: buildAbsoluteImageUrl(siteConfig.image),
+				url: buildAbsoluteImageUrl(siteConfig.image, options.siteUrl),
 			},
 		});
 	});
 
-	it("absolutizes relative cover images in JSON-LD", () => {
+	it("absolutizes relative cover images against the production site URL", () => {
 		const relativePost = { ...mockPost, cover_image: "/static/uploads/2024/07/cover.jpg" };
 		const jsonLd = buildArticleJsonLd(relativePost, options);
 
-		expect(jsonLd.image).toBe("http://localhost:3000/static/uploads/2024/07/cover.jpg");
+		expect(jsonLd.image).toBe("https://example.com/static/uploads/2024/07/cover.jpg");
 	});
 
 	it("includes mainEntityOfPage with the provided URL", () => {

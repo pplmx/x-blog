@@ -82,7 +82,9 @@ export function useAdminDashboardData() {
 
 	async function loadViewsTrend(): Promise<void> {
 		try {
-			viewsTrend.value = await getAdminViewsTrend(30);
+			const data = await getAdminViewsTrend(30);
+			if (!data || !Array.isArray(data.series)) throw new Error("invalid views trend");
+			viewsTrend.value = data;
 			setAnalyticsFailed("views", false);
 		} catch {
 			viewsTrend.value = null;
@@ -91,7 +93,11 @@ export function useAdminDashboardData() {
 	}
 	async function loadFollowStats(): Promise<void> {
 		try {
-			followStats.value = await getAdminFollowStats();
+			const data = await getAdminFollowStats();
+			if (!data || !Array.isArray(data.top_series) || !Array.isArray(data.top_categories)) {
+				throw new Error("invalid follow stats");
+			}
+			followStats.value = data;
 			setAnalyticsFailed("follows", false);
 		} catch {
 			followStats.value = null;
@@ -100,7 +106,11 @@ export function useAdminDashboardData() {
 	}
 	async function loadSearchStats(): Promise<void> {
 		try {
-			searchStats.value = await getAdminSearchStats();
+			const data = await getAdminSearchStats();
+			if (!data || !Array.isArray(data.top_terms) || !Array.isArray(data.zero_result_terms)) {
+				throw new Error("invalid search stats");
+			}
+			searchStats.value = data;
 			setAnalyticsFailed("searches", false);
 		} catch {
 			searchStats.value = null;
@@ -109,7 +119,9 @@ export function useAdminDashboardData() {
 	}
 	async function loadFeedbackStats(): Promise<void> {
 		try {
-			feedbackStats.value = await getAdminFeedbackStats();
+			const data = await getAdminFeedbackStats();
+			if (!data || !Array.isArray(data.low_rated)) throw new Error("invalid feedback stats");
+			feedbackStats.value = data;
 			setAnalyticsFailed("feedback", false);
 		} catch {
 			feedbackStats.value = null;
@@ -118,7 +130,11 @@ export function useAdminDashboardData() {
 	}
 	async function loadDecayStats(): Promise<void> {
 		try {
-			decayStats.value = await getAdminDecayStats();
+			const data = await getAdminDecayStats();
+			if (!data || !Array.isArray(data.declining) || !Array.isArray(data.stale)) {
+				throw new Error("invalid decay stats");
+			}
+			decayStats.value = data;
 			setAnalyticsFailed("decay", false);
 		} catch {
 			decayStats.value = null;
@@ -127,7 +143,11 @@ export function useAdminDashboardData() {
 	}
 	async function loadCommentActivity(): Promise<void> {
 		try {
-			commentActivity.value = await getAdminCommentActivity();
+			const data = await getAdminCommentActivity();
+			if (!data || !Array.isArray(data.series) || !Array.isArray(data.top_posts)) {
+				throw new Error("invalid comment activity");
+			}
+			commentActivity.value = data;
 			setAnalyticsFailed("comments", false);
 		} catch {
 			commentActivity.value = null;
@@ -167,18 +187,7 @@ export function useAdminDashboardData() {
 	async function loadDashboard(): Promise<void> {
 		loadError.value = false;
 		try {
-			// Paginate the admin posts endpoint (skip/limit, all statuses) to load
-			// every post for dashboard rankings.
-			const batchSize = 100;
-			const postsPage: AdminPost[] = [];
-			let skip = 0;
-			for (;;) {
-				const res = await getAdminPosts({ skip, limit: batchSize });
-				postsPage.push(...res.items);
-				if (postsPage.length >= res.pagination.total || res.items.length < batchSize) break;
-				skip += batchSize;
-			}
-			const [catData, tagData, commentsData, statsData] = await Promise.all([
+			const supportingData = Promise.all([
 				getAdminCategories(),
 				getAdminTags(),
 				// The pending quick-card derives from these items, so request the
@@ -194,6 +203,19 @@ export function useAdminDashboardData() {
 				loadDecayStats(),
 				loadCommentActivity(),
 			]);
+			// Paginate the admin posts endpoint (skip/limit, all statuses) to load
+			// every post for dashboard rankings while the independent supporting
+			// requests are already in flight.
+			const batchSize = 100;
+			const postsPage: AdminPost[] = [];
+			let skip = 0;
+			for (;;) {
+				const res = await getAdminPosts({ skip, limit: batchSize });
+				postsPage.push(...res.items);
+				if (postsPage.length >= res.pagination.total || res.items.length < batchSize) break;
+				skip += batchSize;
+			}
+			const [catData, tagData, commentsData, statsData] = await supportingData;
 			posts.value = postsPage;
 			categories.value = catData;
 			tags.value = tagData;

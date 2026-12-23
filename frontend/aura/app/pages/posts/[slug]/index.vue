@@ -32,7 +32,7 @@ import { useSeriesBySlug } from "~~/api/public/series";
 import { recordReaderHistory } from "~~/api/reader/history";
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
-import { markdownToHtml } from "~~/composables/useMarkdown";
+import { markdownTocFromSegments, useMarkdown } from "~~/composables/useMarkdown";
 import { siteConfig, useSiteUrl } from "~~/composables/useSeo";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { readingMinutes } from "~~/composables/useReadingTime";
@@ -42,12 +42,14 @@ import { useArticleHighlights } from "~~/composables/useArticleHighlights";
 import { usePostBilingual } from "~~/composables/usePostBilingual";
 import { usePostSeo } from "~~/composables/useSeo";
 import { usePostTocChrome } from "~~/composables/usePostTocChrome";
-import { extractToc } from "~~/composables/useToc";
 import { experimentEnabled } from "~~/utils/experiments";
 import { extractExternalReferences } from "~~/utils/references";
 
 const { t, locale } = useLang();
 const route = useRoute();
+// Start the site metadata read before awaiting the post itself; the two
+// reads are independent (same pattern as the home page).
+const siteInfoQuery = useSiteInfo();
 // Pass a reactive getter (not a static string) so useFetch refetches when the
 // slug changes via SPA navigation between posts.
 const {
@@ -56,7 +58,7 @@ const {
 	error,
 	refresh: refreshPost,
 } = await usePost(() => route.params.slug as string);
-const { data: siteInfo } = await useSiteInfo();
+const { data: siteInfo } = await siteInfoQuery;
 const defaultPostLanguage = computed(() => siteInfo.value?.default_post_language ?? "zh");
 
 // Slug-change redirect: a re-slugged post's old shared/indexed
@@ -90,21 +92,17 @@ watch(
 	{ immediate: true },
 );
 
-// Extract TOC from the RENDERED markdown HTML — not the raw markdown. The
-// post content is Markdown (`# Heading`), but extractToc only recognises HTML
-// `<h1>` tags; feeding it raw Markdown always yielded an empty TOC on real
-// posts (tests masked this by mocking content as HTML). markdownToHtml uses
-// the same heading renderer/MarkdownContent uses, so the emitted ids match
-// what extractToc computes.
-const toc = computed(() =>
-	post.value?.content
-		? extractToc(
-				markdownToHtml(post.value.content, {
-					idPrefix: bilingualEnabled.value ? "bilingual-main:" : "",
-				}),
-			)
-		: [],
-);
+// Parse the article Markdown ONCE; MarkdownContent consumes the same cached
+// parse, and the TOC is derived from its rendered HTML segments so heading ids
+// match exactly without a second full marked pass during SSR.
+const parsedMarkdown = computed(() => {
+	const content = post.value?.content;
+	if (!content) return { segments: [] };
+	return useMarkdown(content, {
+		idPrefix: bilingualEnabled.value ? "bilingual-main:" : "",
+	});
+});
+const toc = computed(() => markdownTocFromSegments(parsedMarkdown.value.segments));
 const references = computed(() => extractExternalReferences(post.value?.content ?? ""));
 const siteUrl = useSiteUrl();
 const citationUrl = computed(
@@ -139,31 +137,55 @@ const updatedAt = computed(() => {
 // PREVIOUS post's data, and without the gate the reader would see the old
 // post's "Related Posts"/prev-next/series cards under the new article.
 const postId = computed(() => post.value?.id);
-const { data: relatedPosts, pending: relatedPending } = await useRelatedPosts(() => postId.value);
 const webmentionEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).webmentionEnabled,
 );
-const webmentionState = webmentionEnabled ? await usePostWebmentions(() => postId.value) : null;
-const webmentions = computed(() => webmentionState?.data.value?.items ?? []);
-const webmentionPending = computed(() => webmentionState?.pending.value ?? false);
-
 const publicationManifestEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
 );
-const publicationManifestState = publicationManifestEnabled
-	? await useLatestPostManifest(() => post.value?.slug ?? null)
-	: null;
-const publicationManifestPending = computed(() => publicationManifestState?.pending.value ?? false);
-
 // Public update summaries (default-off experiment): field names and content
 // line deltas only. The backend already excludes draft/pre-publication
 // revisions; hidden failed/empty states keep the article reading path intact.
 const postUpdatesEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).postUpdatesEnabled,
 );
-const postUpdatesState = postUpdatesEnabled
-	? await usePostUpdates(() => post.value?.slug ?? null)
+// "More from this author": the person-shaped discovery strip. The author
+// archive endpoint is public + paginated newest-first; we fetch the first page
+// and drop the post being read so the strip never re-links the article itself.
+const authorIdForStrip = computed(() => post.value?.author?.id ?? null);
+
+// Start every independent post-scoped read before awaiting any of them. Each
+// useFetch begins its request when called; top-level awaits would otherwise
+// serialize up to eight backend round-trips into the article's SSR TTFB.
+const relatedQuery = useRelatedPosts(() => postId.value);
+const adjacentQuery = useAdjacentPosts(() => postId.value);
+const authorArchiveQuery = useAuthorPosts(() => authorIdForStrip.value, { limit: 6 });
+const seriesQuery = useSeriesBySlug(() => post.value?.series?.slug ?? null);
+const webmentionQuery = webmentionEnabled ? usePostWebmentions(() => postId.value) : null;
+const publicationManifestQuery = publicationManifestEnabled
+	? useLatestPostManifest(() => post.value?.slug ?? null)
 	: null;
+const postUpdatesQuery = postUpdatesEnabled ? usePostUpdates(() => post.value?.slug ?? null) : null;
+
+const [
+	[
+		{ data: relatedPosts, pending: relatedPending },
+		{ data: adjacent, pending: adjacentPending },
+		{ data: authorArchive, pending: authorArchivePending },
+		{ data: seriesDetail, pending: seriesPending },
+	],
+	[webmentionState, publicationManifestState, postUpdatesState],
+] = await Promise.all([
+	Promise.all([relatedQuery, adjacentQuery, authorArchiveQuery, seriesQuery]),
+	Promise.all([
+		webmentionQuery ?? Promise.resolve(null),
+		publicationManifestQuery ?? Promise.resolve(null),
+		postUpdatesQuery ?? Promise.resolve(null),
+	]),
+]);
+const webmentions = computed(() => webmentionState?.data.value?.items ?? []);
+const webmentionPending = computed(() => webmentionState?.pending.value ?? false);
+const publicationManifestPending = computed(() => publicationManifestState?.pending.value ?? false);
 const postUpdateEntries = computed(() => {
 	const state = postUpdatesState;
 	if (!state || state.pending.value || state.error.value) return [];
@@ -197,18 +219,6 @@ function setProseEl(el: HTMLElement | null) {
 	proseEl.value = el;
 }
 const highlight = useArticleHighlights(proseEl, postId, isAuthenticated);
-const { data: adjacent, pending: adjacentPending } = await useAdjacentPosts(() => postId.value);
-
-// "More from this author": the person-shaped discovery strip.
-// The author archive endpoint is public + paginated newest-first; we fetch the
-// first page and drop the post being read so the strip never re-links the
-// article under itself. Refetches on SPA nav like related/adjacent (the
-// getter follows post.author → a new post by a different writer swaps the set).
-const authorIdForStrip = computed(() => post.value?.author?.id ?? null);
-const { data: authorArchive, pending: authorArchivePending } = await useAuthorPosts(
-	() => authorIdForStrip.value,
-	{ limit: 6 },
-);
 const moreByAuthor = computed(() =>
 	(authorArchive.value?.items ?? []).filter((p) => p.id !== postId.value).slice(0, 4),
 );
@@ -216,13 +226,8 @@ const moreByAuthorVisible = computed(
 	() => authorArchivePending.value !== true && moreByAuthor.value.length > 0,
 );
 
-// In-series navigation: when this post belongs to a series, load the
-// series' ordered posts and locate this post so we can render a series chip and
-// next/previous-in-series links. The getter returns null when the post has no
-// series, which makes useFetch skip the request entirely.
-const { data: seriesDetail, pending: seriesPending } = await useSeriesBySlug(
-	() => post.value?.series?.slug ?? null,
-);
+// In-series navigation metadata is derived from the series query started
+// above; the getter skipped the request when the post has no series.
 const translations = computed(() => post.value?.translations ?? []);
 const missingTranslationLanguages = computed(() => post.value?.missing_translation_languages ?? []);
 const missingTranslationLabel = computed(() =>

@@ -18,7 +18,6 @@
   component dispatch instead of placeholder post-processing).
 -->
 <script setup lang="ts">
-import "katex/dist/katex.min.css";
 import {
 	type ComponentPublicInstance,
 	computed,
@@ -29,11 +28,10 @@ import {
 	watch,
 } from "vue";
 import { escapeHtml, highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
+import { sanitizeHtml, sanitizeUrl } from "~~/composables/htmlSafety";
 import {
 	type ImageMetadataMap,
 	resolveResponsiveImage,
-	sanitizeHtml,
-	sanitizeUrl,
 	useMarkdown,
 } from "~~/composables/useMarkdown";
 import { copyToClipboard } from "~~/utils/clipboard";
@@ -603,9 +601,10 @@ function renderKatex(
 	if (!el || renderedMathKeys.value.has(segKey)) return;
 	renderedMathKeys.value.add(segKey);
 	const epoch = contentEpoch;
-	// Lazy-load KaTeX
-	import("katex")
-		.then(({ default: katex }) => {
+	// KaTeX and its stylesheet are both lazy: prose-only posts (and pages that
+	// never render math) must not pay for the ~80 KB base CSS + webfonts.
+	Promise.all([import("katex"), import("katex/dist/katex.min.css")])
+		.then(([{ default: katex }]) => {
 			// Same stale-swap guard as mermaid: a content change mid-import must
 			// not paint the old post's formula into a reused element.
 			if (!el.isConnected || epoch !== contentEpoch) return;

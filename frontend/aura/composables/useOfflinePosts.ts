@@ -2,6 +2,7 @@
 import { ref } from "vue";
 
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
+import { getServiceWorkerClient, sendServiceWorkerMessage } from "~~/utils/serviceWorkerClient";
 
 /** Must match OFFLINE_POSTS_CACHE_NAME in public/sw.js. */
 export const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
@@ -107,6 +108,11 @@ export function offlinePostPath(slug: string): string {
 	return `/posts/${slug}`;
 }
 
+/** Backend post slugs are lowercase alphanumerics joined by single hyphens. */
+export function isSafeOfflineSlug(slug: string): boolean {
+	return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+}
+
 function parseStored(raw: string): OfflinePost[] {
 	try {
 		const parsed: unknown = JSON.parse(raw);
@@ -119,8 +125,7 @@ function parseStored(raw: string): OfflinePost[] {
 			const { slug, title, path, saved_at } = candidate;
 			if (
 				typeof slug !== "string" ||
-				!slug ||
-				slug.includes("/") ||
+				!isSafeOfflineSlug(slug) ||
 				typeof title !== "string" ||
 				!title ||
 				typeof path !== "string" ||
@@ -157,53 +162,32 @@ function reloadStored(): void {
 	savedPosts.value = readStored();
 }
 
-async function getSwClient(): Promise<ServiceWorker | null> {
-	if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
-	if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
-	try {
-		const reg = await navigator.serviceWorker.ready;
-		return reg.active ?? null;
-	} catch {
-		return null;
-	}
+// Serialize save/remove metadata read-modify-write cycles so concurrent saves
+// from two components cannot drop each other's row.
+let metadataQueue: Promise<void> = Promise.resolve();
+function enqueueMetadata<T>(task: () => Promise<T>): Promise<T> {
+	const run = metadataQueue.then(task, task);
+	metadataQueue = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
 }
 
-/** Send a message to the SW and resolve with the ack it posts on the transferred port. */
-async function sendSwMessage(
-	message: Record<string, unknown>,
-	timeoutMs = 20_000,
-): Promise<Record<string, unknown> | null> {
-	const sw = await getSwClient();
-	if (!sw) return null;
-	if (typeof MessageChannel === "undefined") return null;
-	return new Promise((resolve) => {
-		const channel = new MessageChannel();
-		let settled = false;
-		const timer = setTimeout(() => finish(null), timeoutMs);
-		function finish(value: Record<string, unknown> | null) {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			try {
-				channel.port1.close();
-			} catch {
-				// already closed
-			}
-			resolve(value);
-		}
-		channel.port1.onmessage = (event) => {
-			const data = event?.data;
-			finish(data && typeof data === "object" ? (data as Record<string, unknown>) : null);
-		};
-		try {
-			sw.postMessage(message, [channel.port2]);
-		} catch {
-			finish(null);
-		}
+// Cross-tab sync: another tab's save/remove updates the shared localStorage;
+// reload the in-memory list and let callers re-check availability.
+let storageListenerInstalled = false;
+function installStorageListener(): void {
+	if (storageListenerInstalled || typeof window === "undefined") return;
+	storageListenerInstalled = true;
+	window.addEventListener("storage", (event) => {
+		if (event.key === OFFLINE_POSTS_STORAGE_KEY) reloadStored();
 	});
 }
 
 export function useOfflinePosts() {
+	if (isClient()) installStorageListener();
+
 	async function refreshOfflineStatus(): Promise<void> {
 		reloadStored();
 		const seq = ++refreshSeq;
@@ -211,10 +195,14 @@ export function useOfflinePosts() {
 		if (isClient() && "caches" in window) {
 			try {
 				const cache = await window.caches.open(OFFLINE_POSTS_CACHE_NAME);
+				const origin = window.location.origin;
 				await Promise.all(
 					savedPosts.value.map(async (post) => {
 						try {
-							const cached = await cache.match(new URL(post.path, window.location.origin).href);
+							const url = new URL(post.path, origin).href;
+							const cached =
+								(await cache.match(url)) ??
+								(await cache.match(url, { ignoreSearch: true, ignoreVary: true }));
 							if (cached) available.add(post.slug);
 						} catch {
 							// One unreadable lookup must not drop the rest.
@@ -232,24 +220,37 @@ export function useOfflinePosts() {
 		if (!isClient()) return false;
 		const slug = input.slug.trim();
 		const title = input.title.trim();
-		if (!slug || slug.includes("/") || !title) return false;
+		if (!isSafeOfflineSlug(slug) || !title) return false;
 		if (!offlineSaveSupported() || pendingSlugs.value.has(slug)) return false;
 		const path = offlinePostPath(slug);
 		pendingSlugs.value.add(slug);
 		try {
-			const ack = await sendSwMessage({ type: "offline-save-posts", posts: [path] });
+			const sw = await getServiceWorkerClient();
+			const result = await sendServiceWorkerMessage(sw, {
+				type: "offline-save-posts",
+				posts: [path],
+			});
+			const ack = result.ack;
 			const cached =
 				ack && Array.isArray(ack.cached)
 					? ack.cached.filter((value): value is string => typeof value === "string")
 					: [];
 			if (!ack || ack.ok !== true || !cached.includes(path)) return false;
-			reloadStored();
-			const next: OfflinePost[] = [
-				{ slug, title, path, saved_at: new Date().toISOString() },
-				...savedPosts.value.filter((post) => post.slug !== slug),
-			].slice(0, MAX_SAVED_POSTS);
-			savedPosts.value = next;
-			writeStored(next);
+			const dropped = await enqueueMetadata(async () => {
+				reloadStored();
+				const next: OfflinePost[] = [
+					{ slug, title, path, saved_at: new Date().toISOString() },
+					...savedPosts.value.filter((post) => post.slug !== slug),
+				];
+				const kept = next.slice(0, MAX_SAVED_POSTS);
+				const droppedPosts = next.slice(MAX_SAVED_POSTS);
+				savedPosts.value = kept;
+				writeStored(kept);
+				return droppedPosts.map((post) => post.path);
+			});
+			if (dropped.length > 0 && sw) {
+				void sendServiceWorkerMessage(sw, { type: "offline-remove-posts", posts: dropped });
+			}
 			await refreshOfflineStatus();
 			return true;
 		} finally {
@@ -258,14 +259,33 @@ export function useOfflinePosts() {
 	}
 
 	async function removePost(slug: string): Promise<void> {
-		if (!isClient() || !slug) return;
-		reloadStored();
-		const next = savedPosts.value.filter((post) => post.slug !== slug);
-		savedPosts.value = next;
-		writeStored(next);
+		if (!isClient() || !isSafeOfflineSlug(slug)) return;
 		pendingSlugs.value.add(slug);
 		try {
-			await sendSwMessage({ type: "offline-remove-posts", posts: [offlinePostPath(slug)] });
+			const sw = await getServiceWorkerClient();
+			if (!sw) {
+				await enqueueMetadata(async () => {
+					reloadStored();
+					const next = savedPosts.value.filter((post) => post.slug !== slug);
+					savedPosts.value = next;
+					writeStored(next);
+				});
+				return;
+			}
+			const result = await sendServiceWorkerMessage(sw, {
+				type: "offline-remove-posts",
+				posts: [offlinePostPath(slug)],
+			});
+			// Only commit metadata removal after the cache delete is acked (or on
+			// legacy no-port workers), so a failed remove leaves a retryable row
+			// instead of an orphaned cached document claiming to be gone.
+			if (result.viaPort && (!result.ack || result.ack.ok !== true)) return;
+			await enqueueMetadata(async () => {
+				reloadStored();
+				const next = savedPosts.value.filter((post) => post.slug !== slug);
+				savedPosts.value = next;
+				writeStored(next);
+			});
 		} finally {
 			pendingSlugs.value.delete(slug);
 			await refreshOfflineStatus();

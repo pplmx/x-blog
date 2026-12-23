@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
+import { addSafeLinkAttrs, sanitizeHtml, sanitizeUrl } from "~/composables/htmlSafety";
 import {
-	addSafeLinkAttrs,
 	commentMarkdownToHtml,
 	type ImageMetadataMap,
 	markdownToHtml,
 	RESPONSIVE_IMAGE_SIZES,
 	resolveResponsiveImage,
 	type Segment,
-	sanitizeHtml,
-	sanitizeUrl,
 	useMarkdown,
 } from "~/composables/useMarkdown";
 import { extractToc } from "~/composables/useToc";

@@ -16,13 +16,10 @@ const slug = computed(() => {
 	return raw === "" || raw === "undefined" ? null : raw;
 });
 
-const {
-	data: page,
-	pending,
-	error,
-	refresh: refreshPage,
-} = await usePage(() => (slug.value ? slug.value : null));
-const { data: siteInfo } = await useSiteInfo();
+const pageQuery = usePage(() => (slug.value ? slug.value : null));
+const siteInfoQuery = useSiteInfo();
+const [{ data: page, pending, error, refresh: refreshPage }, { data: siteInfo }] =
+	await Promise.all([pageQuery, siteInfoQuery]);
 const defaultPageLanguage = computed(() => siteInfo.value?.default_post_language ?? "zh");
 
 const translations = computed(() => page.value?.translations ?? []);

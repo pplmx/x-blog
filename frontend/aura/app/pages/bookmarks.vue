@@ -201,6 +201,7 @@ onUnmounted(() => {
 // offline reading (PWA slice) and reflect which of them are actually available
 // offline. This is the moment the saved set is authoritative, so it is the right
 // place to warm the offline cache rather than doing it per-interaction.
+let offlineIndexReady = false;
 onMounted(async () => {
 	// Folder counts load synchronously on mount for a signed-in reader (kept
 	// before the merge await so the baseline is deterministic).
@@ -217,10 +218,13 @@ onMounted(async () => {
 	}
 	await refreshOfflineStatus();
 	await refreshOfflineIndex(bookmarks.value);
+	offlineIndexReady = true;
 });
 
 watch([offlineSlugs, () => bookmarks.value.map((bookmark) => bookmark.slug).join("|")], () => {
-	void refreshOfflineIndex(bookmarks.value);
+	// Skip the watcher firing during initial mount; the explicit refresh above
+	// already built the index once for the initial bookmark set.
+	if (offlineIndexReady) void refreshOfflineIndex(bookmarks.value);
 });
 
 // --- Folders ------------------------------------------

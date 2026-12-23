@@ -15,6 +15,8 @@ import { redactProxyPath, resolveRequestId } from "~~/server/utils/requestId";
 // request in memory (readRawBody reads the whole stream) before the backend's
 // upload cap ever sees it.
 const MAX_PROXY_BODY = 6 * 1024 * 1024; // 6MB
+const MEDIA_RESTORE_PATH = "admin/backup/media/restore";
+const MAX_MEDIA_ARCHIVE_BODY = 130 * 1024 * 1024; // matches backend 128 MiB + framing
 const SLOW_PROXY_MS = 1000;
 
 export default defineEventHandler(async (event) => {
@@ -59,7 +61,8 @@ export default defineEventHandler(async (event) => {
 	// string-decodes corrupt binary uploads.
 	let body: Buffer | undefined;
 	if (method !== "get" && method !== "head" && getRequestHeader(event, "content-type") !== null) {
-		assertBodyWithinLimit(event, MAX_PROXY_BODY);
+		const maxBody = path === MEDIA_RESTORE_PATH ? MAX_MEDIA_ARCHIVE_BODY : MAX_PROXY_BODY;
+		assertBodyWithinLimit(event, maxBody);
 		body = await readRawBody(event, false);
 	}
 

@@ -30,7 +30,7 @@ export default defineConfig({
 	fmt: {
 		// Playwright owns these generated baselines; Oxfmt would rewrite the
 		// serialized strings and turn a passing visual test into a false diff.
-		ignorePatterns: ["e2e/**/*-snapshots/**"],
+		ignorePatterns: ["e2e/**/*-snapshots/**", "assets/icons/lucide.ts"],
 		useTabs: true,
 		tabWidth: 2,
 		printWidth: 100,

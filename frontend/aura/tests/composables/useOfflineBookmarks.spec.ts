@@ -32,20 +32,42 @@ function installCaches(available: Set<string>) {
 	return { open, match };
 }
 
+interface FakePort {
+	onmessage: ((event: { data: unknown }) => void) | null;
+	close: () => void;
+}
+let lastPort: FakePort | undefined;
+class FakeMessageChannel {
+	port1: FakePort;
+	port2 = { id: "port2" };
+	constructor() {
+		this.port1 = { onmessage: null, close: vi.fn() };
+		lastPort = this.port1;
+	}
+}
+
 function installServiceWorker(
-	controller: { postMessage: ReturnType<typeof vi.fn> } | null,
-	active = controller,
+	hasController: boolean,
+	respond?: (message: Record<string, unknown>, port: FakePort) => void,
 ) {
-	const ready = Promise.resolve({ active });
+	const postMessage = vi.fn((message: Record<string, unknown>, _transfer?: unknown[]) => {
+		if (respond && lastPort) respond(message, lastPort);
+	});
+	const worker = { postMessage };
 	Object.defineProperty(navigator, "serviceWorker", {
-		value: { controller, ready },
+		value: {
+			controller: hasController ? worker : null,
+			ready: Promise.resolve({ active: worker }),
+		},
 		configurable: true,
 	});
-	return ready;
+	return postMessage;
 }
 
 beforeEach(() => {
 	bookmarkState.value = [];
+	lastPort = undefined;
+	vi.stubGlobal("MessageChannel", FakeMessageChannel);
 	vi.useRealTimers();
 });
 
@@ -54,6 +76,7 @@ afterEach(() => {
 	vi.useRealTimers();
 	Reflect.deleteProperty(window, "caches");
 	Reflect.deleteProperty(navigator, "serviceWorker");
+	vi.unstubAllGlobals();
 });
 
 describe("useOfflineBookmarks", () => {
@@ -119,8 +142,7 @@ describe("useOfflineBookmarks", () => {
 	});
 
 	it("does nothing for an empty precache list", async () => {
-		const postMessage = vi.fn();
-		installServiceWorker({ postMessage });
+		const postMessage = installServiceWorker(true);
 		const offline = useOfflineBookmarks();
 
 		await offline.precache([]);
@@ -128,56 +150,68 @@ describe("useOfflineBookmarks", () => {
 		expect(postMessage).not.toHaveBeenCalled();
 	});
 
-	it("posts precache paths and refreshes after the SW fetch window", async () => {
-		vi.useFakeTimers();
+	it("posts precache paths and refreshes when the SW acks completion", async () => {
 		bookmarkState.value = [{ slug: "a" }];
 		installCaches(new Set(["/posts/a"]));
-		const postMessage = vi.fn();
-		installServiceWorker({ postMessage });
+		const postMessage = installServiceWorker(true, (_message, port) =>
+			port.onmessage?.({ data: { ok: true, cached: [], failed: [] } }),
+		);
 		const offline = useOfflineBookmarks();
 
 		await offline.precache(["/posts/a", "/posts/b"]);
 
-		expect(postMessage).toHaveBeenCalledWith({
-			type: "offline-precache",
-			posts: ["/posts/a", "/posts/b"],
-		});
-		await vi.advanceTimersByTimeAsync(1500);
+		expect(postMessage).toHaveBeenCalledWith(
+			{
+				type: "offline-precache",
+				posts: ["/posts/a", "/posts/b"],
+			},
+			[expect.anything()],
+		);
 		await flushPromises();
 		expect(offline.isAvailable("a")).toBe(true);
 	});
 
 	it("falls back to the ready registration when the page has no controller", async () => {
-		const postMessage = vi.fn();
-		installServiceWorker(null, { postMessage });
+		const postMessage = installServiceWorker(false, (_message, port) =>
+			port.onmessage?.({ data: { ok: true } }),
+		);
 		const offline = useOfflineBookmarks();
 
 		await offline.precache(["/posts/a"]);
 
-		expect(postMessage).toHaveBeenCalledWith({
-			type: "offline-precache",
-			posts: ["/posts/a"],
-		});
+		expect(postMessage).toHaveBeenCalledWith(
+			{
+				type: "offline-precache",
+				posts: ["/posts/a"],
+			},
+			[expect.anything()],
+		);
 	});
 
-	it("prunes the SW cache and immediately refreshes availability", async () => {
+	it("prunes the SW cache and refreshes after the unbookmark ack", async () => {
 		bookmarkState.value = [{ slug: "a" }];
 		const available = new Set(["/posts/a"]);
 		const { match } = installCaches(available);
-		const postMessage = vi.fn();
-		installServiceWorker({ postMessage });
+		const postMessage = installServiceWorker(true, (message, port) => {
+			if (message.type === "offline-unbookmark") {
+				available.delete("/posts/a");
+				port.onmessage?.({ data: { ok: true, removed: ["/posts/a"] } });
+			}
+		});
 		const offline = useOfflineBookmarks();
 		await offline.refreshOfflineStatus();
 		expect(offline.isAvailable("a")).toBe(true);
 
 		match.mockImplementation(async () => undefined);
-		available.clear();
 		await offline.prune(["/posts/a"]);
 
-		expect(postMessage).toHaveBeenCalledWith({
-			type: "offline-unbookmark",
-			posts: ["/posts/a"],
-		});
+		expect(postMessage).toHaveBeenCalledWith(
+			{
+				type: "offline-unbookmark",
+				posts: ["/posts/a"],
+			},
+			[expect.anything()],
+		);
 		expect(offline.isAvailable("a")).toBe(false);
 	});
 });

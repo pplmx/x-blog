@@ -685,8 +685,9 @@ import {
 import { deleteMyComment, updateMyComment } from "~~/api/reader/comments";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
-import { highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
-import { commentMarkdownToHtml, sanitizeUrl } from "~~/composables/useMarkdown";
+import { highlightElementCodeBlocks } from "~~/composables/useCodeHighlight";
+import { sanitizeUrl } from "~~/composables/htmlSafety";
+import { commentMarkdownToHtml } from "~~/composables/useMarkdown";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
@@ -713,19 +714,9 @@ function commentBodyHtml(content: string): string {
 const listEl = ref<HTMLElement | null>(null);
 
 async function highlightCommentCode(): Promise<void> {
-	if (!listEl.value) return;
-	// Capture the root BEFORE the await: the list can unmount while the
-	// highlighter bundle loads (SPA navigation), nulling the ref — a second
-	// read after the await would throw on .querySelectorAll (post-teardown
-	// race, same hygiene as the cleared queryTimer below).
-	const root = listEl.value;
-	const h = await loadHighlighter();
-	if (!root.isConnected && !root.parentNode) return;
-	const blocks = root.querySelectorAll<HTMLElement>(".comment-body pre code");
-	for (const el of blocks) {
-		const lang = (el.className.match(/language-([\w-]+)/)?.[1] ?? "").trim();
-		el.innerHTML = highlightCode(h, lang, el.textContent ?? "");
-	}
+	// Capture the root before the async helper: the list can unmount while the
+	// highlighter bundle loads (SPA navigation), so never re-read the ref.
+	await highlightElementCodeBlocks(listEl.value);
 }
 
 // --- Comment-image lightbox ---

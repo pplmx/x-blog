@@ -45,12 +45,14 @@ const queryParams = computed(() => {
 // snapshot): useFetch watches the path, so changing q/status/skip re-fetches
 // with the new params. snapshotting at setup locked every later refresh() to
 // the original URL and search/status/pagination did nothing.
-const { data, pending, error, refresh } = await useAdminPosts(queryParams);
+const postsQuery = useAdminPosts(queryParams);
+const categoriesQuery = useAdminCategories();
+const tagsQuery = useAdminTags();
+const [{ data, pending, error, refresh }, { data: categoriesData }, { data: tagsData }] =
+	await Promise.all([postsQuery, categoriesQuery, tagsQuery]);
 const posts = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.pagination?.total ?? 0);
 const totalPages = computed(() => Math.ceil(total.value / pageSize));
-const { data: categoriesData } = await useAdminCategories();
-const { data: tagsData } = await useAdminTags();
 const categories = computed(() => categoriesData.value ?? []);
 const tags = computed(() => tagsData.value ?? []);
 
