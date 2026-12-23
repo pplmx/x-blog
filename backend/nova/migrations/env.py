@@ -1,7 +1,10 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, pool, text
+from sqlalchemy.engine import make_url
 
 import app.auth  # ensures User model is in metadata
 import app.models  # noqa: F401
@@ -21,6 +24,29 @@ url = config.get_main_option("sqlalchemy.url") or settings.database_url
 config.set_main_option("sqlalchemy.url", url)
 
 target_metadata = Base.metadata
+
+# PostgreSQL session-level advisory lock key shared by every migrator (backend
+# startup, worker startup, CLI). Concurrent containers must not race the same
+# Alembic version table; the lock is released when the migration process ends.
+_MIGRATION_LOCK_KEY = 0x58424C4F47  # "XBLOG"
+
+
+@contextmanager
+def _serialized_migrations(url: str) -> Iterator[None]:
+    if make_url(url).get_backend_name() != "postgresql":
+        yield
+        return
+    lock_engine = create_engine(url, poolclass=pool.NullPool)
+    try:
+        with lock_engine.connect() as lock_connection:
+            connection = lock_connection.execution_options(isolation_level="AUTOCOMMIT")
+            connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": _MIGRATION_LOCK_KEY})
+            try:
+                yield
+            finally:
+                connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": _MIGRATION_LOCK_KEY})
+    finally:
+        lock_engine.dispose()
 
 
 def run_migrations_offline() -> None:
@@ -42,11 +68,15 @@ def run_migrations_online() -> None:
     # to an empty "sqlite:///" would make every online migration fail with
     # "unable to open database file".
     url = config.get_main_option("sqlalchemy.url") or settings.database_url
-    connectable = create_engine(url, poolclass=pool.NullPool)
-    with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+    with _serialized_migrations(url):
+        connectable = create_engine(url, poolclass=pool.NullPool)
+        try:
+            with connectable.connect() as connection:
+                context.configure(connection=connection, target_metadata=target_metadata)
+                with context.begin_transaction():
+                    context.run_migrations()
+        finally:
+            connectable.dispose()
 
 
 if context.is_offline_mode():
