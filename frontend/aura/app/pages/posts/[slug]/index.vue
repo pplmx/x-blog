@@ -1293,6 +1293,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 					:audio-url="post.audio_url"
 					:transcript="post.audio_transcript"
 					:duration-seconds="post.audio_duration_seconds"
+					:language="post.language"
 				/>
 
 				<!-- Markdown content (density: the em-based body font/leading in

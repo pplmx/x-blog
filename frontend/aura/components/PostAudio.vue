@@ -6,11 +6,15 @@ const props = defineProps<{
 	audioUrl: string;
 	transcript?: string | null;
 	durationSeconds?: number | null;
+	language?: string | null;
 }>();
 
 const { t } = useLang();
 
 const durationLabel = computed(() => formatAudioDuration(props.durationSeconds));
+const podcastHref = computed(() =>
+	props.language ? `/rss/podcast.xml?lang=${props.language}` : "/rss/podcast.xml",
+);
 </script>
 
 <template>
@@ -31,7 +35,7 @@ const durationLabel = computed(() => formatAudioDuration(props.durationSeconds))
 				</span>
 			</h2>
 			<a
-				href="/rss/podcast.xml"
+				:href="podcastHref"
 				type="application/rss+xml"
 				class="inline-flex items-center gap-1.5 text-xs text-gray-500 transition-colors hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"
 				:title="t('post.audio.podcast')"

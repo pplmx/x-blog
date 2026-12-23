@@ -2609,7 +2609,18 @@ describe("Post Detail Page", () => {
 			expect(wrapper.find('[data-testid="post-audio-transcript"]').text()).toContain(
 				"Spoken transcript",
 			);
-			expect(wrapper.find('a[href="/rss/podcast.xml"]').exists()).toBe(true);
+			expect(wrapper.find('a[href="/rss/podcast.xml?lang=zh"]').exists()).toBe(true);
+		});
+
+		it("scopes the podcast feed link to the article language", async () => {
+			const wrapper = await mountPostPage({
+				post: {
+					...mockPost,
+					language: "en",
+					audio_url: "/static/audio/2026/12/episode-en.mp3",
+				},
+			});
+			expect(wrapper.find('a[href="/rss/podcast.xml?lang=en"]').exists()).toBe(true);
 		});
 
 		it("does not render the audio section for ordinary posts", async () => {
