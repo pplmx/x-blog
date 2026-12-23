@@ -170,6 +170,31 @@ describe("Author archive page (/authors/[id])", () => {
 		expect(enButton?.attributes("aria-pressed")).toBe("true");
 	});
 
+	it("emits language-aware canonical and prev/next pagination links", async () => {
+		await mountAuthorsPage({
+			routeQuery: { lang: "en", page: "2" },
+			archive: {
+				...archiveWithPosts,
+				pagination: { total: 30, page: 2, limit: 10, total_pages: 3 },
+			},
+		});
+		const useHeadMock = (
+			globalThis as unknown as { useHead: { mock: { calls: Array<[unknown]> } } }
+		).useHead;
+		const seo = useHeadMock.mock.calls
+			.map(([arg]) => arg)
+			.find(
+				(arg): arg is { value?: { link?: Array<{ rel: string; href: string }> } } =>
+					!!arg && typeof arg === "object" && "value" in arg,
+			)?.value;
+		const links = seo?.link ?? [];
+		expect(links.find((link) => link.rel === "canonical")?.href).toContain(
+			"/authors/7?lang=en&page=2",
+		);
+		expect(links.find((link) => link.rel === "prev")?.href).toContain("/authors/7?lang=en");
+		expect(links.find((link) => link.rel === "next")?.href).toContain("/authors/7?lang=en&page=3");
+	});
+
 	it("renders a paginated grid's posts with an author page of posts", async () => {
 		const wrapper = await mountAuthorsPage({
 			archive: {

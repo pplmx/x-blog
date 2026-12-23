@@ -8,7 +8,7 @@ import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilte
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
 
-const { t } = useLang();
+const { t, locale } = useLang();
 const route = useRoute();
 const { language } = useContentLanguageFilter();
 
@@ -52,9 +52,13 @@ function retry() {
 // title itself correctly for an empty-but-public author.
 const authorName = computed(() => archive.value?.author?.display_name ?? "");
 
-function authorPath(): string {
+function authorPath(pg: number = page.value): string {
+	const params = new URLSearchParams();
+	if (language.value) params.set("lang", language.value);
+	if (pg > 1) params.set("page", String(pg));
+	const query = params.toString();
 	const base = `/authors/${authorId.value ?? ""}`;
-	return language.value ? `${base}?lang=${language.value}` : base;
+	return query ? `${base}?${query}` : base;
 }
 
 useSeo(() => ({
@@ -62,7 +66,15 @@ useSeo(() => ({
 	description: authorName.value
 		? t("authors.desc", { name: authorName.value })
 		: t("authors.seoDesc"),
-	path: authorPath(),
+	path: authorPath(archive.value?.pagination?.page ?? page.value),
+	locale: locale.value,
+	pagination: authorId.value
+		? {
+				page: archive.value?.pagination?.page ?? page.value,
+				totalPages: archive.value?.pagination?.total_pages ?? 1,
+				pagePath: authorPath,
+			}
+		: undefined,
 }));
 
 // Scoped RSS feed: subscribe to just this writer's published
@@ -112,7 +124,10 @@ useHead(() =>
 		: {},
 );
 
-const { paginationTokens } = usePaginationMeta(() => archive.value?.pagination, page);
+const { paginationTokens, pageAnnouncement } = usePaginationMeta(
+	() => archive.value?.pagination,
+	page,
+);
 
 // Paging swaps the list in place; return the reader to the top so the new page
 // is visible above the fold (same behaviour the home feed established).
@@ -257,6 +272,7 @@ usePageClamp(
 				</div>
 			</div>
 
+			<span role="status" aria-live="polite" class="sr-only">{{ pageAnnouncement }}</span>
 			<div v-if="archive?.items?.length" class="space-y-5">
 				<PostCard v-for="post in archive.items" :key="post.id" :post="post" />
 
