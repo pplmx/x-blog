@@ -158,9 +158,9 @@ describe("Default Layout", () => {
 			expect(wrapper.text()).toMatch(/为开发者打造/);
 		});
 
-		it("renders an RSS subscribe link to the feed", () => {
+		it("renders a language-scoped RSS subscribe link to the feed", () => {
 			const wrapper = mountLayout();
-			const rssLink = wrapper.find('a[href="/rss/feed.xml"]');
+			const rssLink = wrapper.find('a[href="/rss/feed.xml?lang=zh"]');
 			expect(rssLink.exists()).toBe(true);
 			expect(rssLink.attributes("type")).toBe("application/rss+xml");
 		});

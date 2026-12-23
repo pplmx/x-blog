@@ -291,7 +291,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **播客页浏览器回归**：`/podcast` 纳入 320/390px 移动端无横向溢出、公共页 axe 明暗主题扫描，并新增带音频节目的 Playwright 播放器/文字稿/订阅入口测试与音频文章明暗主题 axe 回归。
 - **音频文章 SEO 元数据**：音频文章页面输出 `og:audio`/`og:audio:type` 与 `BlogPosting.audio`（`AudioObject`，含内容 URL、MIME 与 ISO 8601 时长），普通文章输出保持不变。
 - **音频文字稿搜索**：关键词同时匹配文章标题/摘要/正文与 `audio_transcript`，CJK bigram sidecar 同步收录并以替换语义维护；PostgreSQL 为文字稿新增独立 tsvector GIN 索引（迁移）与分段 OR 查询，搜索摘要可定位并安全高亮文字稿命中。
-- **播客语言筛选**：`GET /api/podcast` 与 Podcast RSS/JSON Feed 支持按 `zh`/`en` 内容语言筛选（缓存键、self URL 与 feed 语言标签同步；未筛选的混合语言 feed 不声明单一 language 标签，与主 feed 契约一致），播客页增加语言筛选器、空态提示与按当前语言收窄的订阅链接；全站 head 自动发现按 UI 语言收窄的 Podcast feeds，`llms.txt` 与 MCP `get_site_info` 同步暴露 Podcast RSS/JSON Feed；文章内音频组件的订阅链接按文章内容语言收窄。
+- **播客语言筛选**：`GET /api/podcast` 与 Podcast RSS/JSON Feed 支持按 `zh`/`en` 内容语言筛选（缓存键、self URL 与 feed 语言标签同步；未筛选的混合语言 feed 不声明单一 language 标签，与主 feed 契约一致），播客页增加语言筛选器、空态提示与按当前语言收窄的订阅链接；全站 head 自动发现按 UI 语言收窄的 Podcast feeds，`llms.txt` 与 MCP `get_site_info` 同步暴露 Podcast RSS/JSON Feed；文章内音频组件的订阅链接按文章内容语言收窄，页脚 RSS 订阅入口按 UI 语言收窄。
 - **作者归档语言筛选**：`GET /api/authors/{id}/posts` 支持 `language` 查询过滤（非法语言 422），作者归档页接入共享语言筛选器并同步 canonical、空态提示、分页与作者 RSS/JSON Feed 的 `lang` 链接；作者 RSS 语言过滤补充回归测试。
 
 ## 明确暂不做

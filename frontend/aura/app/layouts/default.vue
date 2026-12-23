@@ -4,8 +4,9 @@ import { useReaderAuth } from "~~/composables/useReaderAuth";
 import PwaInstallButton from "~~/components/PwaInstallButton.vue";
 
 const route = useRoute();
-const { t } = useLang();
+const { t, locale } = useLang();
 const isHome = computed(() => route.path === "/");
+const footerRssHref = computed(() => `/rss/feed.xml?lang=${locale.value}`);
 // `reader` drives the mobile "我的" group's public-profile link;
 // `logout` signs out from the same group.
 const { isAuthenticated, reader, logout } = useReaderAuth();
@@ -484,7 +485,7 @@ onMounted(initTheme);
 						>
 						<PwaInstallButton />
 						<a
-							href="/rss/feed.xml"
+							:href="footerRssHref"
 							type="application/rss+xml"
 							class="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
 							:title="t('common.footer.subscribeRss')"
