@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 
 import { getAdminPostViewsTrend, type PostViewsTrend } from "~~/api/admin/posts";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useLang } from "~~/composables/useLang";
 
 const props = defineProps<{ postId: number | null }>();
@@ -10,17 +11,23 @@ const { t } = useLang();
 
 const viewsTrend = ref<PostViewsTrend | null>(null);
 const viewsTrendFailed = ref(false);
+const latestRequest = useLatestRequest();
 
 async function loadViewsTrend() {
 	const id = props.postId;
+	const token = latestRequest.start();
 	if (id == null) {
 		viewsTrend.value = null;
+		viewsTrendFailed.value = false;
 		return;
 	}
 	viewsTrendFailed.value = false;
 	try {
-		viewsTrend.value = await getAdminPostViewsTrend(id, 30);
+		const trend = await getAdminPostViewsTrend(id, 30);
+		if (!latestRequest.isCurrent(token)) return;
+		viewsTrend.value = trend;
 	} catch {
+		if (!latestRequest.isCurrent(token)) return;
 		viewsTrend.value = null;
 		viewsTrendFailed.value = true;
 	}

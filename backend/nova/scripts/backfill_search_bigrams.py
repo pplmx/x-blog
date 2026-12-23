@@ -20,7 +20,7 @@ sys.path.insert(0, ".")
 
 # Keep the script self-contained; it never reads an ambient test URL.
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "search-bigram-backfill")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from app import auth, models  # noqa: F401
 from app.content.search_index import replace_post_search_bigrams

@@ -138,7 +138,15 @@ class ContentSanitizer(HTMLParser):
             self.out.append(f"<{tag}{attr_str}/>")
 
     def handle_data(self, data: str) -> None:
-        self.out.append(_xml_escape(_xml_safe_text(data), {"&": "&amp;"}) if self._xhtml else data)
+        # HTMLParser reports <script>/<style> CDATA bodies through handle_data
+        # rather than as tags. Data from those dropped elements (or any literal
+        # '<' text) must be escaped in HTML mode too, otherwise stripping the
+        # wrapper tag would splice raw attacker-controlled tags into the feed.
+        safe = _xml_safe_text(data)
+        if self._xhtml:
+            self.out.append(_xml_escape(safe, {"&": "&amp;"}))
+        else:
+            self.out.append(_html_escape(safe, quote=False))
 
     def handle_entityref(self, name: str) -> None:
         if self._xhtml:

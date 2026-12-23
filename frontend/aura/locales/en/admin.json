@@ -260,6 +260,9 @@
 			"passkeys": {
 				"title": "Passkeys",
 				"description": "Sign in without a password using a passkey stored on this device or a password manager. Passkeys require user verification (biometric or device PIN).",
+				"passwordLabel": "Current password",
+				"codeLabel": "Authenticator or recovery code (required when 2FA is enabled)",
+				"stepUpRequired": "Enter your current password and 2FA code.",
 				"loading": "Loading passkeys…",
 				"empty": "No passkeys registered yet.",
 				"unsupported": "This browser does not support passkeys.",

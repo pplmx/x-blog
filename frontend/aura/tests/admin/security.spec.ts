@@ -137,10 +137,11 @@ describe("admin security page", () => {
 		const wrapper = mount(SecurityPage, { global: { stubs } });
 		await flushPromises();
 		expect(wrapper.text()).toContain("Laptop");
+		await wrapper.find('[data-testid="passkey-password"]').setValue("testpass123");
 		const remove = wrapper.findAll("button").find((button) => button.text() === "移除");
 		await remove!.trigger("click");
 		await flushPromises();
-		expect(mockDeletePasskey).toHaveBeenCalledWith(7);
+		expect(mockDeletePasskey).toHaveBeenCalledWith(7, "testpass123", undefined);
 		expect(mockGetPasskeys).toHaveBeenCalledTimes(2);
 		expect(confirmMock).toHaveBeenCalled();
 		Reflect.deleteProperty(window, "confirm");
@@ -160,13 +161,40 @@ describe("admin security page", () => {
 		await flushPromises();
 		const input = wrapper.find('input[placeholder="例如：笔记本或 YubiKey"]');
 		await input.setValue("YubiKey");
+		await wrapper.find('[data-testid="passkey-password"]').setValue("testpass123");
 		const form = input.element.closest("form")!;
 		await wrapper
 			.findAll("form")
 			.find((candidate) => candidate.element === form)!
 			.trigger("submit");
 		await flushPromises();
-		expect(mockRegisterPasskey).toHaveBeenCalledWith("YubiKey");
+		expect(mockRegisterPasskey).toHaveBeenCalledWith("YubiKey", "testpass123", undefined);
 		expect(wrapper.text()).toContain("Passkey 已添加。");
+	});
+
+	it("passes the 2FA code when registering with TOTP enabled", async () => {
+		state.enabled = true;
+		mockPasskeysSupported.mockReturnValue(true);
+		mockGetPasskeys.mockResolvedValue([]);
+		mockRegisterPasskey.mockResolvedValue({
+			id: 9,
+			name: "2FA key",
+			created_at: "2026-01-02T03:04:05",
+			last_used_at: null,
+			transports: ["internal"],
+		});
+		const wrapper = mount(SecurityPage, { global: { stubs } });
+		await flushPromises();
+		const nameInput = wrapper.find('input[placeholder="例如：笔记本或 YubiKey"]');
+		await nameInput.setValue("2FA key");
+		await wrapper.find('[data-testid="passkey-password"]').setValue("testpass123");
+		await wrapper.find('[data-testid="passkey-code"]').setValue("123456");
+		const form = nameInput.element.closest("form")!;
+		await wrapper
+			.findAll("form")
+			.find((candidate) => candidate.element === form)!
+			.trigger("submit");
+		await flushPromises();
+		expect(mockRegisterPasskey).toHaveBeenCalledWith("2FA key", "testpass123", "123456");
 	});
 });

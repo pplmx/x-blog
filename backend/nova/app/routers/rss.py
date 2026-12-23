@@ -407,6 +407,8 @@ async def _serve_search_feed(
         params["author_id"],
         params["date_from"],
         params["date_to"],
+        params["date_from_raw"],
+        params["date_to_raw"],
         params["sort"],
         params["language"],
         params["full"],

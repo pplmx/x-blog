@@ -41,6 +41,8 @@ const passkeysLoading = ref(true);
 const passkeySupported = ref(false);
 const passkeyBusy = ref(false);
 const passkeyName = ref("");
+const passkeyPassword = ref("");
+const passkeyCode = ref("");
 const passkeyError = ref<string | null>(null);
 const passkeyNotice = ref<string | null>(null);
 
@@ -66,13 +68,17 @@ async function loadPasskeys() {
 
 async function handleRegisterPasskey() {
 	const name = passkeyName.value.trim();
-	if (passkeyBusy.value || !name) return;
+	const currentPassword = passkeyPassword.value;
+	const code = enabled.value ? passkeyCode.value.trim() : undefined;
+	if (passkeyBusy.value || !name || !currentPassword || (enabled.value && !code)) return;
 	passkeyBusy.value = true;
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
-		await registerAdminPasskey(name);
+		await registerAdminPasskey(name, currentPassword, code);
 		passkeyName.value = "";
+		passkeyPassword.value = "";
+		passkeyCode.value = "";
 		passkeyNotice.value = t("admin.security.passkeys.added");
 		await loadPasskeys();
 	} catch (err) {
@@ -86,6 +92,12 @@ async function handleRegisterPasskey() {
 
 async function handleDeletePasskey(passkey: AdminPasskey) {
 	if (passkeyBusy.value) return;
+	const currentPassword = passkeyPassword.value;
+	const code = enabled.value ? passkeyCode.value.trim() : undefined;
+	if (!currentPassword || (enabled.value && !code)) {
+		passkeyError.value = t("admin.security.passkeys.stepUpRequired");
+		return;
+	}
 	if (
 		typeof window !== "undefined" &&
 		typeof window.confirm === "function" &&
@@ -97,7 +109,9 @@ async function handleDeletePasskey(passkey: AdminPasskey) {
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
-		await deleteAdminPasskey(passkey.id);
+		await deleteAdminPasskey(passkey.id, currentPassword, code);
+		passkeyPassword.value = "";
+		passkeyCode.value = "";
 		passkeyNotice.value = t("admin.security.passkeys.deleted");
 		await loadPasskeys();
 	} catch {
@@ -433,6 +447,31 @@ async function submitDisable() {
 				{{ t("admin.security.passkeys.unsupported") }}
 			</p>
 			<template v-else>
+				<div class="mb-4 grid max-w-md gap-3 sm:grid-cols-2">
+					<label class="flex flex-col gap-1 text-sm">
+						<span>{{ t("admin.security.passkeys.passwordLabel") }}</span>
+						<input
+							v-model="passkeyPassword"
+							data-testid="passkey-password"
+							type="password"
+							autocomplete="current-password"
+							required
+							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+						/>
+					</label>
+					<label v-if="enabled" class="flex flex-col gap-1 text-sm">
+						<span>{{ t("admin.security.passkeys.codeLabel") }}</span>
+						<input
+							v-model="passkeyCode"
+							data-testid="passkey-code"
+							type="text"
+							inputmode="text"
+							autocomplete="one-time-code"
+							required
+							class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+						/>
+					</label>
+				</div>
 				<p v-if="passkeysLoading" class="text-sm text-gray-500 dark:text-gray-400">
 					{{ t("admin.security.passkeys.loading") }}
 				</p>
@@ -458,7 +497,7 @@ async function submitDisable() {
 						</div>
 						<button
 							type="button"
-							:disabled="passkeyBusy"
+							:disabled="passkeyBusy || !passkeyPassword || (enabled && !passkeyCode.trim())"
 							class="text-xs text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
 							@click="handleDeletePasskey(passkey)"
 						>
@@ -483,7 +522,12 @@ async function submitDisable() {
 					</label>
 					<button
 						type="submit"
-						:disabled="passkeyBusy || !passkeyName.trim()"
+						:disabled="
+							passkeyBusy ||
+							!passkeyName.trim() ||
+							!passkeyPassword ||
+							(enabled && !passkeyCode.trim())
+						"
 						class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
 					>
 						<span v-if="passkeyBusy" class="flex items-center gap-1.5">

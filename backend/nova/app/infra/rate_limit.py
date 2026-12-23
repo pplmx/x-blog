@@ -102,7 +102,22 @@ async def _hit(limit: RateLimitItem, scope: str, client_key: str) -> tuple[bool,
     return _local_hit(scope, client_key, limit.amount, window)
 
 
-_DEFAULT_READ_EXEMPT_PREFIXES = ("/health", "/metrics", "/docs", "/redoc", "/openapi.json")
+_DEFAULT_READ_EXEMPT_PREFIXES = (
+    "/health",
+    "/metrics",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+    # Authenticated admin/reader surfaces are not public browsing traffic:
+    # letting a public burst exhaust their shared IP bucket can 429 admins.
+    "/api/admin",
+    "/api/reader",
+)
+
+
+def is_default_read_exempt(path: str) -> bool:
+    """True when an undecorated GET/HEAD is outside the public read bucket."""
+    return path.startswith(_DEFAULT_READ_EXEMPT_PREFIXES)
 
 
 def _default_read_limit(amount: int) -> Limit:
@@ -135,7 +150,7 @@ async def enforce_shared_rate_limit(request: Request) -> None:
     if not route_limits:
         if request.method.upper() not in {"GET", "HEAD"}:
             return
-        if request.url.path.startswith(_DEFAULT_READ_EXEMPT_PREFIXES):
+        if is_default_read_exempt(request.url.path):
             return
         try:
             amount = int(os.getenv("RATE_LIMIT_READ_PER_MINUTE", RATE_LIMIT_READ))

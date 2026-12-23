@@ -25,10 +25,16 @@ export function verifyAdminPasskeyLogin(
 	});
 }
 
-export function beginAdminPasskeyRegistration(): Promise<PasskeyOptionsResponse> {
+export function beginAdminPasskeyRegistration(
+	currentPassword: string,
+	code?: string,
+): Promise<PasskeyOptionsResponse> {
+	const body: { current_password: string; code?: string } = { current_password: currentPassword };
+	if (code?.trim()) body.code = code.trim();
 	return command<PasskeyOptionsResponse>("/api/admin/passkeys/register/options", {
 		method: "POST",
-		headers: adminAuthHeaders(),
+		headers: adminJsonHeaders(),
+		body,
 	});
 }
 
@@ -51,9 +57,16 @@ export function getAdminPasskeys(): Promise<AdminPasskey[]> {
 	});
 }
 
-export function deleteAdminPasskey(id: number): Promise<void> {
+export function deleteAdminPasskey(
+	id: number,
+	currentPassword: string,
+	code?: string,
+): Promise<void> {
+	const body: { current_password: string; code?: string } = { current_password: currentPassword };
+	if (code?.trim()) body.code = code.trim();
 	return command<void>(`/api/admin/passkeys/${id}`, {
 		method: "DELETE",
-		headers: adminAuthHeaders(),
+		headers: adminJsonHeaders(),
+		body,
 	});
 }

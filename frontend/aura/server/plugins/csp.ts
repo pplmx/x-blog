@@ -1,7 +1,12 @@
 /** Set the per-request nonce CSP header and patch inline scripts in SSR HTML fragments. */
 import { randomBytes } from "node:crypto";
 
-import { addNonceToInlineScripts, buildCspPolicy, securityHeadersForPath } from "../utils/csp";
+import {
+	addNonceToInlineScripts,
+	buildCspPolicy,
+	createNonceRenderState,
+	securityHeadersForPath,
+} from "../utils/csp";
 
 function makeNonce(): string {
 	return randomBytes(18).toString("base64url");
@@ -39,8 +44,10 @@ export default defineNitroPlugin((nitroApp) => {
 	nitroApp.hooks.hook("render:html:chunk", (chunkContext, { event }) => {
 		const nonce = (event.context.cspNonce ?? makeNonce()) as string;
 		event.context.cspNonce = nonce;
+		const context = event.context as { cspNonceState?: ReturnType<typeof createNonceRenderState> };
+		context.cspNonceState ??= createNonceRenderState();
 		const text = Buffer.from(chunkContext.chunk).toString("utf8");
-		const updated = addNonceToInlineScripts(text, nonce);
+		const updated = addNonceToInlineScripts(text, nonce, context.cspNonceState);
 		if (updated !== text) chunkContext.chunk = Buffer.from(updated);
 	});
 });

@@ -245,6 +245,7 @@
                  pipeline as post content, with line breaks preserved. -->
 						<div
 							class="comment-body text-sm text-gray-700 dark:text-gray-300"
+							data-user-content
 							v-html="commentBodyHtml(comment.content)"
 						/>
 
@@ -492,6 +493,7 @@
 						</blockquote>
 						<div
 							class="comment-body text-sm text-gray-700 dark:text-gray-300"
+							data-user-content
 							v-html="commentBodyHtml(reply.content)"
 						/>
 
@@ -684,7 +686,7 @@ import { deleteMyComment, updateMyComment } from "~~/api/reader/comments";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
-import { commentMarkdownToHtml, loadPurify, sanitizeUrl } from "~~/composables/useMarkdown";
+import { commentMarkdownToHtml, sanitizeUrl } from "~~/composables/useMarkdown";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
@@ -692,23 +694,13 @@ import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 import CommentForm from "./CommentForm.vue";
 import MarkdownLightbox, { type LightboxImage } from "./MarkdownLightbox.vue";
 
-// Upgrade the comments already on screen to DOMPurify once it finishes loading
-// (same pattern as MarkdownContent): the regex fallback guarantees XSS-safety
-// from the very first paint, and flipping purifyReady recomputes every body
-// through the stronger sanitizer.
-const purifyReady = ref(false);
 onMounted(async () => {
-	await loadPurify();
-	purifyReady.value = true;
-	// The purifyReady recompute replaces comment-body HTML, wiping any earlier
-	// tokens — so highlight only after that patch has applied.
 	await nextTick();
 	void highlightCommentCode();
 });
 
-/** Comment body HTML; recomputed per comment when DOMPurify is ready. */
+/** Sanitized comment body HTML (parser-based allowlist, SSR + client). */
 function commentBodyHtml(content: string): string {
-	void purifyReady.value;
 	return commentMarkdownToHtml(content);
 }
 

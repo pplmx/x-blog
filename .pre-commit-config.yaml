@@ -34,7 +34,6 @@ repos:
       hooks:
           - id: rumdl
             args: [--fix]
-          - id: rumdl-fmt
 
     - repo: https://github.com/astral-sh/ty-pre-commit
       rev: v1.5.0

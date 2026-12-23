@@ -114,6 +114,35 @@ class TestBucketing:
         assert "cal-next" in [i["slug"] for i in data["unscheduled"]]
         assert not any(i["slug"] == "cal-next" for i in data["items"])
 
+    async def test_null_published_post_does_not_break_calendar(self, client, auth_headers, db_session):
+        """Legacy raw-import published=None must serialize as false, not 500."""
+        post = models.Post(
+            title="Null published",
+            slug="cal-null-published",
+            content="x",
+            published=False,
+            created_at=utc_now_naive(),
+        )
+        db_session.add(post)
+        await db_session.commit()
+        await db_session.execute(
+            models.Post.__table__.update()
+            .where(models.Post.__table__.c.slug == "cal-null-published")
+            .values(published=None)
+        )
+        await db_session.commit()
+
+        listed = await client.get("/api/admin/posts", headers=auth_headers)
+        assert listed.status_code == 200, listed.text
+        row = next(item for item in listed.json()["items"] if item["slug"] == "cal-null-published")
+        assert row["published"] is False
+
+        calendar = await client.get(CAL, params={"month": _month_of(utc_now_naive())}, headers=auth_headers)
+        assert calendar.status_code == 200, calendar.text
+        entries = calendar.json()["items"] + calendar.json()["unscheduled"]
+        entry = next(item for item in entries if item["slug"] == "cal-null-published")
+        assert entry["published"] is False
+
     async def test_old_post_excluded_from_current_month(self, client, auth_headers, db_session):
         long_ago = utc_now_naive() - timedelta(days=90)
         db_session.add(

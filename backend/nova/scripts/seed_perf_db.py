@@ -24,7 +24,7 @@ sys.path.insert(0, ".")
 
 # The seed imports auth/models; make the local-only run self-contained.
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "perf-seed-secret")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from app.auth import ReaderAccount, User
 from app.models import (

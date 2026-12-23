@@ -8,7 +8,7 @@
     - Mermaid diagrams
     - KaTeX math (inline + display)
     - Images (lazy-loaded + lightbox-ready)
-    - All other HTML, sanitised with DOMPurify
+    - All other HTML, sanitised with the parser-based allowlist sanitizer
 
   Usage:
     <MarkdownContent :content="post.content" />
@@ -31,7 +31,6 @@ import {
 import { escapeHtml, highlightCode, loadHighlighter } from "~~/composables/useCodeHighlight";
 import {
 	type ImageMetadataMap,
-	loadPurify,
 	resolveResponsiveImage,
 	sanitizeHtml,
 	sanitizeUrl,
@@ -52,23 +51,21 @@ interface MarkdownContentProps {
 	baseUrl?: string;
 	/** Responsive metadata for local uploaded images, keyed by original URL. */
 	imageMetadata?: ImageMetadataMap;
+	/** Prefix for heading ids, used to isolate side-by-side documents. */
+	idPrefix?: string;
 }
 
 const props = withDefaults(defineProps<MarkdownContentProps>(), {
 	baseUrl: "",
 	imageMetadata: () => ({}),
+	idPrefix: "",
 });
 
-// Re-process whenever content changes.
-// HTML segments are ALWAYS sanitized: the regex fallback is active from the
-// first synchronous render (SSR + first client paint), and DOMPurify upgrades
-// it once loaded. purifyReady forces a recompute after the upgrade so the
-// stronger sanitizer applies to what is already on screen.
+// Re-process whenever content changes. HTML segments are ALWAYS sanitized
+// with the parser-based allowlist sanitizer, on SSR and client alike.
 const rootEl = ref<HTMLElement | null>(null);
-const purifyReady = ref(false);
 const segments = computed(() => {
-	void purifyReady.value;
-	const { segments: raw } = useMarkdown(props.content);
+	const { segments: raw } = useMarkdown(props.content, { idPrefix: props.idPrefix });
 	return raw.map((s) => {
 		if (s.type === "html") return { ...s, html: sanitizeHtml(s.html) };
 		if (s.type === "image") {
@@ -86,8 +83,6 @@ const segments = computed(() => {
 onMounted(async () => {
 	window.addEventListener("scroll", hideNotePreviews, { passive: true });
 	window.addEventListener("resize", hideNotePreviews);
-	await loadPurify();
-	purifyReady.value = true;
 	await nextTick();
 	injectHeadingAnchors();
 	decorateTables();
@@ -125,6 +120,7 @@ watch(
 // input, so the produced HTML (and the plain-text fallback) is safe for v-html.
 const highlighted = ref<Record<string, string>>({});
 let highlightPromise: Promise<void> | null = null;
+let unmounted = false;
 let codeObserver: IntersectionObserver | null = null;
 const pendingCode = new Map<string, HTMLElement>();
 
@@ -167,7 +163,7 @@ async function ensureHighlighting(): Promise<void> {
 	const epoch = contentEpoch;
 	highlightPromise = (async () => {
 		const h = await loadHighlighter();
-		if (epoch !== contentEpoch) return;
+		if (unmounted || epoch !== contentEpoch) return;
 		const map: Record<string, string> = {};
 		for (const seg of segments.value) {
 			if (seg.type === "code") {
@@ -266,6 +262,7 @@ const copyFailedKeys = ref<Set<string>>(new Set());
 // leaked real timers also break later fake-timer tests).
 const copyTimers = new Set<ReturnType<typeof setTimeout>>();
 onBeforeUnmount(() => {
+	unmounted = true;
 	for (const timer of copyTimers) clearTimeout(timer);
 	copyTimers.clear();
 	mermaidObserver?.disconnect();
@@ -651,7 +648,7 @@ function lineNumbers(code: string): number[] {
 	>
 		<template v-for="seg in segments" :key="seg.key">
 			<!-- Plain HTML (sanitised) -->
-			<div v-if="seg.type === 'html'" v-html="seg.html" class="contents" />
+			<div v-if="seg.type === 'html'" v-html="seg.html" class="contents" data-user-content />
 
 			<!-- Code block with line numbers + copy button -->
 			<div
@@ -713,7 +710,11 @@ function lineNumbers(code: string): number[] {
 					<div class="flex-1 overflow-x-auto">
 						<pre
 							class="m-0 p-4 pl-6 text-sm leading-6 font-mono text-gray-200 whitespace-pre-wrap break-words"
-						><code :data-lang="seg.lang" v-html="highlighted[seg.key] ?? escapeHtml(seg.code)"></code></pre>
+						><code
+							:data-lang="seg.lang"
+							data-user-content
+							v-html="highlighted[seg.key] ?? escapeHtml(seg.code)"
+						></code></pre>
 					</div>
 				</div>
 			</div>

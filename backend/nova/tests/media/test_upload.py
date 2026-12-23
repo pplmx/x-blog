@@ -118,6 +118,23 @@ async def test_upload_fake_image_content_rejected(client, auth_headers):
     assert "does not match" in data["error"]["message"]
 
 
+def test_verify_image_rejects_pixel_bomb_from_header_only():
+    """A tiny PNG that declares >40 MP is rejected before decoding pixels."""
+    import struct
+    import zlib
+
+    from app.media.image_validation import verify_image_decodes
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    png = (
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 9000, 5000, 8, 2, 0, 0, 0)) + chunk(b"IEND", b"")
+    )
+    with pytest.raises(ValueError):
+        verify_image_decodes(png)
+
+
 async def test_upload_corrupt_image_with_valid_magic_rejected(client, auth_headers):
     """Valid PNG magic bytes but corrupt content must be rejected.
 

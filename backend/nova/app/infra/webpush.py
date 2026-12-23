@@ -94,6 +94,8 @@ def send_push(
     # failed and never dials an internal address.
     if _endpoint_targets_internal(endpoint):
         raise ValueError("push endpoint resolves to a non-public address")
+    if not endpoint_host_is_supported_provider(endpoint):
+        raise ValueError("push endpoint is not a supported browser push service")
     webpush(
         subscription_info={"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
         data=json.dumps(payload, ensure_ascii=False),
@@ -152,6 +154,33 @@ def _endpoint_host_is_internal_literal(endpoint: str) -> bool:
     except ValueError:
         return False  # a hostname — DNS-free check can't classify it
     return _addr_is_non_public(addr)
+
+
+# Browser push subscriptions are issued only by these vendor push services.
+# An allowlist (plus HTTPS) removes the attacker-controlled-hostname DNS
+# rebinding surface entirely: even a DNS TOCTOU inside the HTTP client cannot
+# reach an internal address when the host itself must be a trusted provider.
+_ALLOWED_PUSH_HOSTS = frozenset(
+    {
+        "fcm.googleapis.com",
+        "updates.push.services.mozilla.com",
+        "web.push.apple.com",
+    }
+)
+_ALLOWED_PUSH_HOST_SUFFIX = ".notify.windows.com"
+
+
+def endpoint_host_is_supported_provider(endpoint: str) -> bool:
+    """True for HTTPS browser push-service endpoints on known vendor hosts."""
+    parsed = urlparse(endpoint)
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    if host in _ALLOWED_PUSH_HOSTS:
+        return True
+    return host.startswith("wns") and host.endswith(_ALLOWED_PUSH_HOST_SUFFIX)
 
 
 def _endpoint_targets_internal(endpoint: str) -> bool:

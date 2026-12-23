@@ -66,7 +66,6 @@ from app.repositories.notifications import (
 )
 
 # is approved immediately instead of waiting for a moderator, while
-from app.repositories.posts import get_post
 from app.repositories.settings import (
     boolean_setting,
 )
@@ -124,14 +123,16 @@ __all__ = [
 
 async def get_public_post(db: AsyncSession, post_id: int) -> models.Post | None:
     """Post by id only when it is publicly visible, else ``None``."""
-    post = await get_post(db, post_id)
+    # Visibility only needs published/publish_at; avoid the eager category/
+    # tags/series/author joins on these hot public comment paths.
+    post = await db.get(models.Post, post_id)
     if post is None or not is_publicly_visible(post):
         return None
     return post
 
 
 async def get_comment_post(db: AsyncSession, post_id: int) -> models.Post | None:
-    return await get_post(db, post_id)
+    return await db.get(models.Post, post_id)
 
 
 async def get_visible_comment(db: AsyncSession, comment_id: int) -> models.Comment | None:
@@ -139,7 +140,7 @@ async def get_visible_comment(db: AsyncSession, comment_id: int) -> models.Comme
     comment = await get_comment(db, comment_id)
     if comment is None:
         return None
-    post = await get_post(db, comment.post_id)
+    post = await db.get(models.Post, comment.post_id)
     if post is None or not is_publicly_visible(post):
         return None
     return comment

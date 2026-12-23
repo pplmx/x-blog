@@ -272,6 +272,14 @@ class TestEnvFileVisibility:
         assert result.stdout.split() == ["False"], result.stdout
 
 
+def test_digest_timezone_name_strips_whitespace(monkeypatch):
+    from app.core.config import digest_timezone, digest_timezone_name
+
+    monkeypatch.setenv("WEEKLY_DIGEST_TIMEZONE", "  UTC  ")
+    assert digest_timezone_name() == "UTC"
+    assert str(digest_timezone()) == "UTC"
+
+
 class TestSettingsEdgeCases:
     """Tests for edge cases in settings."""
 

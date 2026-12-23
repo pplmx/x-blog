@@ -191,6 +191,34 @@ describe("Static file proxy security", () => {
 		expect(fetchCalls).toHaveLength(0);
 	});
 
+	it("rejects raw %2e%2e, double-encoded and backslash paths", async () => {
+		for (const payload of [
+			"%2e%2e/api/categories",
+			"%252e%252e%252fapi%252fcategories",
+			"uploads\\..\\..\\admin",
+			"uploads/2024/%00.jpg",
+			"uploads/http%3A%2F%2Fevil.example",
+		]) {
+			const handler = await loadHandler();
+			vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
+				if (param === "path") return payload;
+				return "";
+			});
+			await expect(handler({}), payload).rejects.toThrow("Invalid static path");
+		}
+		expect(fetchCalls).toHaveLength(0);
+	});
+
+	it("preserves legitimate percent-encoded static paths", async () => {
+		const handler = await loadHandler();
+		vi.stubGlobal("getRouterParam", (_event: any, param: string) => {
+			if (param === "path") return "uploads/2024/07/a%20b.jpg";
+			return "";
+		});
+		await handler({});
+		expect(fetchCalls[0]?.url).toBe(`${backendUrl}/static/uploads/2024/07/a%20b.jpg`);
+	});
+
 	it("does not forward authorization headers", async () => {
 		const handler = await loadHandler();
 		vi.stubGlobal("getHeaders", () => ({

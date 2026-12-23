@@ -71,10 +71,12 @@ format:
     cd backend/nova && uv run ruff format .
     cd frontend/aura && pnpm format
 
-# Format check (CI style). The frontend half is `vp check`: Oxfmt and Oxlint in
-# one pass, which is the Vite+ gate command, so `just fmt-check` cannot check
-# formatting without also linting.
+# Lint + format check (CI style). The backend halves are both `ruff check` and
+# `ruff format --check`; the frontend half is `vp check`: Oxfmt and Oxlint in
+# one pass, which is the Vite+ gate command, so this cannot check formatting
+# without also linting.
 fmt-check:
+    cd backend/nova && ruff check .
     cd backend/nova && ruff format --check .
     cd frontend/aura && pnpm check
     rumdl check .
@@ -93,8 +95,10 @@ typecheck:
 
 # Audit Python dependencies for known vulnerabilities (mirrors CI's `uv audit`).
 # Requires network access to api.osv.dev; keep it out of the hermetic `ci` gate.
+# GHSA-rr9w-vmjp-9cg9 has no released Pillow fix yet; --ignore-until-fixed
+# automatically re-enables the check once 13.1.0 ships.
 audit:
-    cd backend/nova && uv audit
+    cd backend/nova && uv audit --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
     # The local npm mirror does not implement the audit endpoint; query the
     # public registry for advisories while installs keep using the mirror.
     cd frontend/aura && pnpm audit --audit-level high --registry https://registry.npmjs.org
@@ -244,6 +248,15 @@ e2e-fresh:
 e2e:
     #!/bin/sh
     set -eu
+    port_busy() {
+        python3 -c 'import socket,sys; s=socket.socket(); s.settimeout(0.2); sys.exit(0 if s.connect_ex(("127.0.0.1", int(sys.argv[1]))) == 0 else 1)' "$1"
+    }
+    for port in 18888 34567; do
+        if port_busy "$port"; then
+            echo "Port $port is already in use; stop the existing server before running just e2e" >&2
+            exit 1
+        fi
+    done
     echo "Seeding database (dev admin: admin/admin123)..."
     (cd backend/nova && APP_ENV=development ADMIN_PASSWORD=admin123 uv run python scripts/init_db.py)
     echo "Starting backend..."
@@ -263,14 +276,14 @@ e2e:
     SMTP_PID=""
     BACKEND_PID=""
     cleanup() {
-        if [ -n "$SMTP_PID" ]; then
-            kill "$SMTP_PID" 2>/dev/null || true
-        fi
         if [ -n "$BACKEND_PID" ]; then
             kill "$BACKEND_PID" 2>/dev/null || true
+            wait "$BACKEND_PID" 2>/dev/null || true
         fi
-        pkill -f "uvicorn app.main:app" 2>/dev/null || true
-        pkill -f "scripts/smtp_sink.py" 2>/dev/null || true
+        if [ -n "$SMTP_PID" ]; then
+            kill "$SMTP_PID" 2>/dev/null || true
+            wait "$SMTP_PID" 2>/dev/null || true
+        fi
     }
     trap cleanup EXIT INT TERM
     rm -f /tmp/x-blog-smtp-sink.jsonl
@@ -298,7 +311,7 @@ e2e:
             VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
             VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
             VAPID_SUBJECT="mailto:e2e@example.com" \
-            uv run uvicorn app.main:app --host 0.0.0.0 --port 18888
+            .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 18888
     ) &
     BACKEND_PID=$!
     i=0
@@ -346,7 +359,7 @@ migrate:
 # exactly-once `trap ... EXIT` guarantee (EXIT fires even on command failure,
 # unlike a trailing `rm`) means no scratch DB is ever left behind.
 migrate-check:
-    cd backend/nova && db="$(mktemp ._xblog_mig_check.XXXXXX.db)" && trap 'rm -f "$db"' EXIT && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=ci uv run alembic upgrade head && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=ci uv run alembic check
+    cd backend/nova && db="$(mktemp ._xblog_mig_check.XXXXXX.db)" && trap 'rm -f "$db"' EXIT && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef uv run alembic upgrade head && DATABASE_URL="sqlite:///$db" JWT_SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef uv run alembic check
 
 # Show migration history
 migration-history:

@@ -71,6 +71,32 @@ class TestSearchFeedValidation:
 
 
 class TestSearchFeedContent:
+    async def test_raw_date_bounds_isolated_in_cache_and_self_link(self, client, auth_headers, monkeypatch):
+        """Equivalent parsed dates with different raw spelling must not share a cached self URL."""
+        monkeypatch.setattr("app.routers.rss.settings.site_url", "https://blog.example")
+        await _seed_posts(client, auth_headers)
+
+        bare = await client.get(
+            "/rss/search.xml",
+            params={"q": "rust", "date_from": "2026-01-01", "date_to": "2026-01-02"},
+        )
+        full = await client.get(
+            "/rss/search.xml",
+            params={
+                "q": "rust",
+                "date_from": "2026-01-01T00:00:00",
+                "date_to": "2026-01-02T23:59:59",
+            },
+        )
+        assert bare.status_code == 200, bare.text
+        assert full.status_code == 200, full.text
+        atom = "{http://www.w3.org/2005/Atom}"
+        bare_self = ElementTree.fromstring(bare.text).find(f".//{atom}link[@rel='self']")
+        full_self = ElementTree.fromstring(full.text).find(f".//{atom}link[@rel='self']")
+        assert bare_self is not None and full_self is not None
+        assert parse_qs(urlparse(bare_self.attrib["href"]).query)["date_from"] == ["2026-01-01"]
+        assert parse_qs(urlparse(full_self.attrib["href"]).query)["date_from"] == ["2026-01-01T00:00:00"]
+
     async def test_rss_feed_filters_by_query_and_language_and_self_links(self, client, auth_headers, monkeypatch):
         monkeypatch.setattr("app.routers.rss.settings.site_url", "https://blog.example")
         rust, _ = await _seed_posts(client, auth_headers)

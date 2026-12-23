@@ -18,7 +18,7 @@ import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useLatestRequest } from "~~/composables/useLatestRequest";
-import { loadPurify, sanitizeHtml } from "~~/composables/useMarkdown";
+import { sanitizeHtml } from "~~/composables/useMarkdown";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useRecentSearches } from "~~/composables/useRecentSearches";
 import { useSeo } from "~~/composables/useSeo";
@@ -548,9 +548,7 @@ usePageClamp(
 	{ replaceInQuery: true },
 );
 
-// Upgrade snippet sanitization to DOMPurify as soon as it loads (results that
-// arrive later re-render through the stronger sanitizer), and preload the
-// category/tag/series/author lists for the filter selects.
+// Preload the category/tag/series/author lists for the filter selects.
 const categories = ref<{ id: number; name: string }[]>([]);
 const tags = ref<{ id: number; name: string }[]>([]);
 const seriesOptions = ref<{ id: number; title: string; slug: string }[]>([]);
@@ -593,7 +591,6 @@ async function loadTaxonomy() {
 	]);
 }
 onMounted(() => {
-	void loadPurify();
 	void loadTaxonomy();
 });
 
@@ -1240,6 +1237,7 @@ function goToPage(pg: number | string) {
 						<p
 							v-if="post.snippet"
 							class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-3"
+							data-user-content
 							v-html="sanitizeHtml(post.snippet)"
 						/>
 						<p v-else-if="post.excerpt" class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-2">
@@ -1277,6 +1275,7 @@ function goToPage(pg: number | string) {
 						<p
 							v-if="comment.snippet"
 							class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-3"
+							data-user-content
 							v-html="sanitizeHtml(comment.snippet)"
 						/>
 						<p v-else class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-3">
@@ -1326,6 +1325,7 @@ function goToPage(pg: number | string) {
 						<p
 							v-if="item.snippet"
 							class="text-gray-600 dark:text-gray-300 mt-2 line-clamp-3"
+							data-user-content
 							v-html="sanitizeHtml(item.snippet)"
 						/>
 					</div>

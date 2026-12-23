@@ -2,8 +2,15 @@
 
 import type { TokenizerAndRendererExtension, Tokens } from "marked";
 import { marked } from "marked";
+import DOMPurify from "dompurify";
 
-import { beginHeadingIds, uniqueHeadingId } from "./useToc";
+import { getHtmlSanitizer, setHtmlSanitizer } from "./htmlSanitizer";
+import { DOMPURIFY_OPTIONS } from "./sanitizeHtmlConfig";
+import { createHeadingIdAllocator, type HeadingIdAllocator, normalizeHeadingIds } from "./useToc";
+
+if (typeof window !== "undefined" && !getHtmlSanitizer()) {
+	setHtmlSanitizer((html) => DOMPurify.sanitize(html, DOMPURIFY_OPTIONS));
+}
 
 export type Segment =
 	| { type: "html"; html: string; key: string }
@@ -348,9 +355,7 @@ function extractImages(
 	return { segments, processed };
 }
 
-// --- DOMPurify (lazy-loaded so SSR doesn't break) ---
-
-let purify: ((html: string) => string) | null = null;
+// --- Parser-based HTML sanitization (SSR + client) ---
 
 /** URL-typed attribute schemes no sanitizer may ever pass through. */
 const UNSAFE_URL_SCHEMES = /^(javascript|vbscript|data):/i;
@@ -414,10 +419,8 @@ function isUnsafeUrl(value: string): boolean {
 
 /**
  * Empty out href/src/action/xlink:href attributes whose value starts with an
- * unsafe scheme (``javascript:``, ``vbscript:``, ``data:``). Runs ALWAYS (even
- * after DOMPurify) because some DOM harnesses fail to enforce DOMPurify's URI
- * whitelist — a ``[x](javascript:...)`` comment must never become a clickable
- * script link in any renderer.
+ * unsafe scheme (``javascript:``, ``vbscript:``, ``data:``). Runs ALWAYS as a
+ * second line of defence after the parser allowlist.
  */
 export function stripUnsafeUrlAttrs(html: string): string {
 	return html.replace(
@@ -430,48 +433,22 @@ export function stripUnsafeUrlAttrs(html: string): string {
 }
 
 /**
- * Minimal synchronous sanitizer used until DOMPurify finishes loading (and as
- * the permanent fallback in environments where DOMPurify cannot run).
- *
- * Strips script/style/iframe/object/embed/form elements, all on* event-handler
- * attributes, and nulls href/src/action attributes with an unsafe scheme (via
- * the always-on ``stripUnsafeUrlAttrs``). Still NOT as strong as DOMPurify
- * (e.g. SVG payloads), so DOMPurify is always preferred — but the fallback
- * must never be identity.
+ * Allowlist sanitizer for BOTH SSR (installed by the Nitro plugin using
+ * sanitize-html) and the client (installed above using DOMPurify). The HTML is
+ * parsed and re-serialized from the allowlist, so malformed end tags,
+ * SVG/MathML tricks, event handlers, unsafe URL schemes and script/style
+ * content cannot survive. Fail closed if no runtime sanitizer is installed.
  */
-export function regexSanitize(html: string): string {
-	return stripUnsafeUrlAttrs(
-		html
-			.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-			.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-			.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-			.replace(/<(script|style|iframe|object|embed|form)[^>]*>.*?<\/\1>/gi, ""),
-	);
-}
-
-/** Load DOMPurify (client-side) and verify it actually strips XSS payloads. */
-export async function loadPurify(): Promise<void> {
-	if (purify) return;
+export function sanitizeHtml(html: string): string {
+	const sanitizer = getHtmlSanitizer();
+	if (!sanitizer) return "";
+	let cleaned = "";
 	try {
-		const mod = await import("dompurify");
-		const DomPurify = mod.default || mod;
-		// Verify DOMPurify actually sanitizes by testing with a known XSS payload.
-		// In environments like happy-dom (test runner), isSupported may be true
-		// but sanitize silently fails to strip <script> tags.
-		if (typeof DomPurify?.sanitize === "function") {
-			const testResult = DomPurify.sanitize("<script>alert(1)</script>");
-			if (typeof testResult === "string" && !testResult.includes("<script>")) {
-				// Chain stripUnsafeUrlAttrs even after DOMPurify: some DOM
-				// harnesses pass DOMPurify's script/element checks but fail to
-				// enforce its URI whitelist, leaving a live javascript: href.
-				purify = (html: string) => stripUnsafeUrlAttrs(DomPurify.sanitize(html));
-				return;
-			}
-		}
+		cleaned = sanitizer(html);
 	} catch {
-		// DOMPurify unavailable (SSR / no DOM) — the regex fallback stays active.
+		return "";
 	}
-	purify = regexSanitize;
+	return addSafeLinkAttrs(stripUnsafeUrlAttrs(cleaned));
 }
 
 // --- Link/image attribute hardening (runs AFTER sanitization) ---
@@ -502,29 +479,16 @@ export function addSafeLinkAttrs(html: string): string {
 		});
 }
 
-/**
- * Synchronous sanitization: DOMPurify when loaded, otherwise the always-active
- * regex fallback. Never identity — v-html consumers rely on this guarantee.
- * Sanitized output then gets the link/image hardening pass.
- */
-export function sanitizeHtml(html: string): string {
-	try {
-		return purify ? addSafeLinkAttrs(purify(html)) : addSafeLinkAttrs(regexSanitize(html));
-	} catch {
-		return addSafeLinkAttrs(regexSanitize(html));
-	}
-}
-
 // --- Markdown-to-HTML conversion (marked) ---
 
-// Markdown heading renderer: emit the same id that useToc.extractToc computes
-// (with GitHub-style -1/-2 disambiguation for repeated heading text), so TOC
-// anchor links resolve to real, unique heading elements.
+// Markdown heading renderer: inner HTML only; heading ids are assigned in a
+// per-document post-pass (normalizeHeadingIds) so raw HTML headings and
+// Markdown headings share one allocator, each document is isolated, and TOC
+// extraction reads the exact emitted ids.
 const headingRenderer = new marked.Renderer();
 headingRenderer.heading = function (token: { tokens: unknown[]; depth: number }) {
 	const html = String(this.parser.parseInline(token.tokens as never));
-	const text = html.replace(/<[^>]+>/g, "").trim();
-	return `<h${token.depth} id="${uniqueHeadingId(text)}">${html}</h${token.depth}>`;
+	return `<h${token.depth}>${html}</h${token.depth}>`;
 };
 
 // GFM footnotes: `[^label]` references and `[^label]: ...` definitions rendered
@@ -661,10 +625,10 @@ marked.use({
 	extensions: [inlineGlossaryExtension, inlineFootnoteExtension, blockFootnoteExtension],
 });
 
-/** Convert remaining Markdown to HTML; the caller owns heading id state. */
-function convertMarkdownToHtml(md: string): string {
+/** Convert remaining Markdown to HTML and assign heading ids from `allocator`. */
+function convertMarkdownToHtml(md: string, allocator: HeadingIdAllocator): string {
 	try {
-		return wrapTables(String(marked.parse(md)));
+		return normalizeHeadingIds(wrapTables(String(marked.parse(md))), allocator);
 	} catch {
 		return md;
 	}
@@ -679,12 +643,9 @@ function wrapTables(html: string): string {
 }
 
 /** Whole-document Markdown→HTML with fresh heading ids matching `extractToc`. */
-export function markdownToHtml(md: string): string {
-	// Standalone whole-document conversion: reset the shared heading counter so
-	// the emitted ids are unique across the entire document (previous document's
-	// counters can't leak in either).
-	beginHeadingIds();
-	return convertMarkdownToHtml(md);
+export function markdownToHtml(md: string, options: { idPrefix?: string } = {}): string {
+	const allocator = createHeadingIdAllocator(options.idPrefix ?? "");
+	return convertMarkdownToHtml(md, allocator);
 }
 
 /** Render comment Markdown (GFM line breaks) through the always-on sanitizer. */
@@ -693,7 +654,7 @@ const COMMENT_HTML_CACHE_LIMIT = 256;
 const commentHtmlCache = new Map<string, string>();
 
 function commentCacheKey(md: string): string {
-	return `${purify ? "purify" : "regex"}\u0000${md}`;
+	return md;
 }
 
 export function commentMarkdownToHtml(md: string): string {
@@ -705,10 +666,14 @@ export function commentMarkdownToHtml(md: string): string {
 		commentHtmlCache.set(key, cached);
 		return cached;
 	}
-	beginHeadingIds(); // per-document duplicate-heading counter (see convertMarkdownToHtml)
+	const allocator = createHeadingIdAllocator();
 	let html: string;
 	try {
-		html = sanitizeHtml(wrapTables(String(marked.parse(md || "", { breaks: true }))));
+		const rendered = normalizeHeadingIds(
+			wrapTables(String(marked.parse(md || "", { breaks: true }))),
+			allocator,
+		);
+		html = sanitizeHtml(rendered);
 	} catch {
 		html = sanitizeHtml(md || "");
 	}
@@ -722,17 +687,16 @@ export function commentMarkdownToHtml(md: string): string {
 
 // --- Main composable ---
 
-export function useMarkdown(content: string): UseMarkdownResult {
+export function useMarkdown(
+	content: string,
+	options: { idPrefix?: string } = {},
+): UseMarkdownResult {
 	if (!content) return { segments: [] };
 
-	// Per-document reset of the duplicate-heading counter BEFORE segmenting:
-	// the same heading text appearing before and after an extracted
-	// mermaid/math/code/image block sits in two different html segments, and
-	// each segment is rendered independently — a per-segment reset would give
-	// both occurrences the SAME bare id (duplicate DOM ids, and the TOC's
-	// `-1`-suffixed anchor would point at nothing). Resetting once per document
-	// keeps the ids globally unique and in lockstep with extractToc.
-	beginHeadingIds();
+	// One allocator per document: headings split across html segments (around
+	// mermaid/math/code/image blocks) stay unique in document order, and two
+	// MarkdownContent instances (bilingual view) never share state.
+	const allocator = createHeadingIdAllocator(options.idPrefix ?? "");
 
 	const keygen = { v: 0 };
 
@@ -769,7 +733,7 @@ export function useMarkdown(content: string): UseMarkdownResult {
 			if (htmlChunk.trim()) {
 				segments.push({
 					type: "html",
-					html: convertMarkdownToHtml(htmlChunk),
+					html: convertMarkdownToHtml(htmlChunk, allocator),
 					key: makeKey("html", keygen),
 				});
 			}
@@ -789,21 +753,11 @@ export function useMarkdown(content: string): UseMarkdownResult {
 		if (htmlChunk.trim()) {
 			segments.push({
 				type: "html",
-				html: convertMarkdownToHtml(htmlChunk),
+				html: convertMarkdownToHtml(htmlChunk, allocator),
 				key: makeKey("html", keygen),
 			});
 		}
 	}
 
-	return { segments };
-}
-
-/** Asynchronously sanitise all HTML segments. Call in onBeforeMount for SSR safety. */
-export async function useMarkdownSanitised(content: string): Promise<UseMarkdownResult> {
-	const result = useMarkdown(content);
-	await loadPurify();
-	const segments = result.segments.map((s) =>
-		s.type === "html" ? { ...s, html: sanitizeHtml(s.html) } : s,
-	);
 	return { segments };
 }

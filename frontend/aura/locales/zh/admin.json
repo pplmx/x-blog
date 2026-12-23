@@ -260,6 +260,9 @@
 			"passkeys": {
 				"title": "Passkey",
 				"description": "使用保存在本设备或密码管理器中的 Passkey 免密登录后台。Passkey 需要验证用户（生物识别或设备 PIN）。",
+				"passwordLabel": "当前密码",
+				"codeLabel": "身份验证器或恢复码（已开启两步验证时必填）",
+				"stepUpRequired": "请输入当前密码和两步验证码。",
 				"loading": "正在加载 Passkey…",
 				"empty": "还没有注册 Passkey。",
 				"unsupported": "当前浏览器不支持 Passkey。",

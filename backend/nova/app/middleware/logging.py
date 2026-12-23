@@ -11,7 +11,7 @@ from collections.abc import Callable
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
-_PREVIEW_TOKEN_PATH = re.compile(r"(/api/preview/posts/|/preview/)([^/?#]+)")
+_PREVIEW_TOKEN_PATH = re.compile(r"(/api/preview/(?:posts|pages)/|/preview/(?:posts|pages)/|/preview/)([^/?#]+)")
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 # Module-level logger so tests can inject a dedicated logger through

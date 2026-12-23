@@ -5,6 +5,7 @@ import {
 	forwardResponseHeaders,
 } from "~~/server/utils/backendProxy";
 import { resolveClientIp } from "~~/server/utils/clientIp";
+import { assertSafeProxyPath } from "~~/server/utils/proxyPath";
 import { redactProxyPath, resolveRequestId } from "~~/server/utils/requestId";
 
 // Largest legitimate proxied body is a 5MB image upload (backend MAX_SIZE)
@@ -17,7 +18,11 @@ const MAX_PROXY_BODY = 6 * 1024 * 1024; // 6MB
 const SLOW_PROXY_MS = 1000;
 
 export default defineEventHandler(async (event) => {
-	const path = getRouterParam(event, "path") || "";
+	const path = assertSafeProxyPath(
+		getRouterParam(event, "path") || "",
+		"/api/",
+		"Invalid API path",
+	);
 	const contextRequestId = (event.context as { requestId?: string } | undefined)?.requestId;
 	const headerRequestId = getRequestHeader(event, "x-request-id");
 	const requestId = resolveRequestId(
@@ -25,15 +30,6 @@ export default defineEventHandler(async (event) => {
 	);
 	const startedAt = performance.now();
 	setResponseHeader(event, "X-Request-ID", requestId);
-	// Defense-in-depth (same class as the scoped-feed proxy): the path is
-	// concatenated into `${BACKEND_URL}/api/${path}`, and the HTTP client
-	// resolves `..`/dot-segments when it parses the constructed URL. A crafted
-	// `..`/backslash here would escape the `/api/` prefix. Legitimate proxied
-	// paths (`reader/me/history`, `admin/posts`) only ever contain `/`, never
-	// `..`, `\`, or NUL, so rejecting those changes nothing valid.
-	if (path.includes("..") || path.includes("\\") || path.includes("\0")) {
-		throw createError({ statusCode: 400, message: "Invalid API path" });
-	}
 	const method = getMethod(event).toLowerCase();
 	// Forward the incoming query string — without it, ?page=2&q=... never
 	// reached the backend, silently breaking pagination/search/filters for

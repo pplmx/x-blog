@@ -7191,6 +7191,26 @@ export interface components {
              */
             translations: components["schemas"]["AdminPageTranslationItem"][];
         };
+        /** AdminPasskeyDeleteRequest */
+        AdminPasskeyDeleteRequest: {
+            /** Code */
+            code?: string | null;
+            /** Current Password */
+            current_password: string;
+        };
+        /**
+         * AdminPasskeyRegistrationOptionsRequest
+         * @description Step-up proof required before minting a passkey enrollment challenge.
+         *
+         *     Password is always required. If the admin has TOTP enabled, ``code`` must
+         *     also carry a live TOTP or single-use recovery code (consumed atomically).
+         */
+        AdminPasskeyRegistrationOptionsRequest: {
+            /** Code */
+            code?: string | null;
+            /** Current Password */
+            current_password: string;
+        };
         /** AdminPostBatchStatusResponse */
         AdminPostBatchStatusResponse: {
             /** Drafted */
@@ -15583,7 +15603,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasskeyRegistrationOptionsRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -15592,6 +15616,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasskeyChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -15638,7 +15671,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasskeyDeleteRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

@@ -260,6 +260,8 @@ class TestSubscribeHardening:
             "https://localhost/push",
             "https://db.internal/push",
             "https://printer.local/push",
+            "http://updates.push.services.mozilla.com/wpush/v2/x",
+            "https://attacker.example/push",
         ],
     )
     async def test_rejects_internal_literal_hosts(self, client, endpoint):
@@ -308,13 +310,13 @@ class TestSubscribeHardening:
         for i in range(cap):
             r = await client.post(
                 "/api/push/subscribe",
-                json=_subscribe_body(endpoint=f"https://push.example.com/push-{i}", prefix=i),
+                json=_subscribe_body(endpoint=f"https://updates.push.services.mozilla.com/wpush/v2/push-{i}", prefix=i),
             )
             assert r.status_code == 200, r.text
         # At the cap, one more anonymous endpoint is denied.
         over = await client.post(
             "/api/push/subscribe",
-            json=_subscribe_body(endpoint=f"https://push.example.com/push-{cap}", prefix=99),
+            json=_subscribe_body(endpoint=f"https://updates.push.services.mozilla.com/wpush/v2/push-{cap}", prefix=99),
         )
         assert over.status_code == 429
 
@@ -457,6 +459,20 @@ class TestSendPushTimeout:
         assert kwargs["vapid_claims"] == {"sub": "mailto:test@example.com"}
         assert kwargs["data"] == '{"title": "x"}'
         assert kwargs["vapid_private_key"]  # lazy env read present in tests
+
+    def test_send_push_refuses_unsupported_provider(self):
+        with (
+            patch("app.infra.webpush._endpoint_targets_internal", return_value=False),
+            patch("app.infra.webpush.webpush") as mock_webpush,
+            pytest.raises(ValueError, match="supported"),
+        ):
+            webpush.send_push(
+                endpoint="https://attacker.example/push",
+                p256dh=_valid_keys()["p256dh"],
+                auth=_valid_keys()["auth"],
+                payload={"title": "x"},
+            )
+        mock_webpush.assert_not_called()
 
     def test_send_push_refuses_a_non_public_endpoint(self):
         """The authoritative SSRF guard resolves the host now and refuses an

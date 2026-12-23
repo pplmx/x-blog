@@ -106,6 +106,24 @@ class TestPostCommentFeeds:
         assert f"#comment-{first}" in after.text and f"#comment-{second}" in after.text
 
 
+class TestCommentFeedSanitization:
+    async def test_rss_and_atom_comment_content_is_sanitized(self, client, auth_headers, admin_token):
+        post = await _create_post(client, auth_headers, title="Sanitize Post")
+        await _comment(
+            client,
+            admin_token,
+            post["id"],
+            "<script><img src=x onerror=alert(1)></script>",
+        )
+        for path in (RSS, ATOM):
+            response = await client.get(path)
+            assert response.status_code == 200, response.text
+            assert "<script" not in response.text.lower()
+            assert "<img" not in response.text.lower()
+            xml = ET.fromstring(response.text)
+            assert xml is not None
+
+
 class TestRssFeed:
     async def test_returns_newest_approved_comments_with_deep_links(self, client, auth_headers, admin_token):
         post = await _create_post(client, auth_headers, title="Sub Post")

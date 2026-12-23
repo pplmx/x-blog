@@ -236,7 +236,7 @@ class TestExportCompleteness:
         sub = await client.post(
             "/api/push/subscribe",
             json={
-                "endpoint": f"https://fcm.exp-{unique}.invalid/abc",
+                "endpoint": f"https://fcm.googleapis.com/fcm/send/exp-{unique}",
                 "keys": {
                     "p256dh": base64.urlsafe_b64encode(b"\x04" + bytes(range(64))).rstrip(b"=").decode(),
                     "auth": base64.urlsafe_b64encode(bytes(range(16))).rstrip(b"=").decode(),
@@ -281,7 +281,7 @@ class TestExportCompleteness:
 
         subs = body["push_subscriptions"]
         assert len(subs) == 1
-        assert subs[0]["endpoint"].startswith("https://fcm.exp-")
+        assert subs[0]["endpoint"].startswith("https://fcm.googleapis.com/fcm/send/exp-")
         # Cryptographic keys must never ride a data export (PII-adjacent secret
         # material, same bar as the comment reply-notify token).
         assert "p256dh" not in subs[0]

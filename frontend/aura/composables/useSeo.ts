@@ -147,7 +147,7 @@ export const DEFAULT_SITE_URL = "http://localhost:3000";
  * Strips trailing slashes (except for the root path).
  */
 export function buildCanonicalUrl(path: string, siteUrl?: string): string {
-	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
+	const base = (siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL).replace(/\/+$/, "");
 	const cleanPath = path.startsWith("/") ? path : `/${path}`;
 	const normalized =
 		cleanPath !== "/" && cleanPath.endsWith("/") ? cleanPath.slice(0, -1) : cleanPath;

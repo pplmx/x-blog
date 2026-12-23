@@ -1,17 +1,15 @@
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import {
 	addSafeLinkAttrs,
 	commentMarkdownToHtml,
 	type ImageMetadataMap,
 	markdownToHtml,
-	regexSanitize,
 	RESPONSIVE_IMAGE_SIZES,
 	resolveResponsiveImage,
 	type Segment,
 	sanitizeHtml,
 	sanitizeUrl,
 	useMarkdown,
-	useMarkdownSanitised,
 } from "~/composables/useMarkdown";
 import { extractToc } from "~/composables/useToc";
 
@@ -301,11 +299,6 @@ describe("sanitizeUrl", () => {
 });
 
 describe("sanitizeHtml", () => {
-	// Trigger loadPurify so the purify variable is set and sanitizeHtml actually sanitizes
-	beforeAll(async () => {
-		await useMarkdownSanitised("");
-	});
-
 	it("strips script tags", () => {
 		const result = sanitizeHtml("<p>Hello</p><script>alert(1)</script>");
 		expect(result).not.toContain("<script>");
@@ -383,49 +376,66 @@ describe("addSafeLinkAttrs ", () => {
 	});
 });
 
-describe("useMarkdownSanitised", () => {
-	it("sanitizes HTML segments and preserves other types", async () => {
-		const content = "<p>Safe</p><script>bad()</script><p>More safe</p>";
-		const result = await useMarkdownSanitised(content);
-		expect(result.segments.length).toBeGreaterThanOrEqual(1);
-		expect(result.segments[0].type).toBe("html");
-		expect(result.segments[0].html).not.toContain("<script>");
+describe("SSR parser sanitizer regressions", () => {
+	it("strips malformed/uppercase/attributed script tags and their content", () => {
+		const payloads = [
+			"<script>alert(1)</script >",
+			"<SCRIPT>alert(1)</SCRIPT>",
+			'<script type="text/javascript">alert(1)</script>',
+			'<script src="https://evil.example/x.js"></script>',
+			"<script><img src=x onerror=alert(1)></script>",
+		];
+		for (const payload of payloads) {
+			const out = sanitizeHtml(`<p>before</p>${payload}<p>after</p>`);
+			expect(out, payload).not.toMatch(/<script/i);
+			expect(out, payload).not.toContain("alert(1)");
+			expect(out, payload).toContain("before");
+			expect(out, payload).toContain("after");
+		}
 	});
 
-	it("preserves code and image segments unchanged", async () => {
-		const content = '<img src="img.png" alt="img" />\n```ts\ncode\n```';
-		const result = await useMarkdownSanitised(content);
-		expect(result.segments.some((s) => s.type === "image")).toBe(true);
-		expect(result.segments.some((s) => s.type === "code")).toBe(true);
+	it("drops style/iframe/object/embed/form content and event handlers", () => {
+		const payloads = [
+			"<style>.x{background:url(javascript:alert(1))}<img src=x onerror=alert(1)></style>",
+			"<iframe src=https://evil.example></iframe>",
+			"<object data=javascript:alert(1)></object>",
+			"<embed src=javascript:alert(1)>",
+			"<form action=https://evil.example><input name=x></form>",
+			'<img src=x onerror="alert(1)">',
+			'<div onclick="alert(1)" onmouseover=alert(2)>click</div>',
+		];
+		for (const payload of payloads) {
+			const out = sanitizeHtml(payload);
+			expect(out, payload).not.toMatch(/<(script|style|iframe|object|embed|form)\b/i);
+			expect(out, payload).not.toMatch(/\son\w+\s*=/i);
+			expect(out, payload).not.toMatch(/javascript:/i);
+		}
 	});
 
-	it("handles empty content", async () => {
-		const result = await useMarkdownSanitised("");
-		expect(result.segments).toEqual([]);
-	});
-});
-
-describe("regexSanitize (always-active fallback)", () => {
-	it("strips script tags without DOMPurify loaded", () => {
-		const result = regexSanitize("<p>Hello</p><script>alert(1)</script>");
-		expect(result).not.toContain("<script>");
-		expect(result).toContain("<p>Hello</p>");
-	});
-
-	it("strips event handler attributes", () => {
-		const result = regexSanitize('<img src=x onerror="alert(1)">');
-		expect(result).not.toContain("onerror");
+	it("neutralizes unsafe URL schemes and entity/control-obfuscated schemes", () => {
+		const payloads = [
+			'<a href="javascript:alert(1)">x</a>',
+			'<a href="JaVaScRiPt:alert(1)">x</a>',
+			'<a href="java&#9;script:alert(1)">x</a>',
+			'<a href="&#106;avascript:alert(1)">x</a>',
+			'<img src="data:text/html,<script>alert(1)</script>">',
+			'<a href="vbscript:msgbox(1)">x</a>',
+		];
+		for (const payload of payloads) {
+			const out = sanitizeHtml(payload);
+			expect(out, payload).not.toMatch(/javascript:|vbscript:|data:/i);
+			expect(out, payload).not.toContain("<script");
+		}
 	});
 
-	it("strips iframe/object/embed/form elements", () => {
-		const result = regexSanitize('<iframe src="https://evil.example"></iframe><p>ok</p>');
-		expect(result).not.toContain("<iframe");
-	});
-
-	it("preserves mark/em tags used by search snippets", () => {
-		const result = regexSanitize("<mark>hello</mark> <em>world</em>");
-		expect(result).toContain("<mark>hello</mark>");
-		expect(result).toContain("<em>world</em>");
+	it("sanitizes comment markdown to safe SSR output", () => {
+		const out = commentMarkdownToHtml(
+			"hi <script>alert(1)</script > <style>body{}</style><img src=x onerror=alert(1)> [x](javascript:alert(1))",
+		);
+		expect(out).not.toMatch(/<script/i);
+		expect(out).not.toMatch(/<style/i);
+		expect(out).not.toMatch(/\son\w+\s*=/i);
+		expect(out).not.toMatch(/javascript:/i);
 	});
 });
 
@@ -499,6 +509,48 @@ describe("heading ids for TOC anchors", () => {
 		// feeds markdownToHtml output, not raw markdown) agrees with it.
 		const toc = extractToc(html);
 		expect(toc.map((t) => t.id)).toEqual(["前言", "前言-1", "安装"]);
+	});
+
+	it("normalizes raw HTML headings so TOC links resolve, preserving explicit ids", () => {
+		const md =
+			'## Setup\n\n<h2>Raw Heading</h2>\n\n<h2 id="custom-id">Custom</h2>\n\n<h2>Setup</h2>';
+		const html = markdownToHtml(md);
+		expect(html).toContain('<h2 id="setup">Setup</h2>');
+		expect(html).toContain('<h2 id="raw-heading">Raw Heading</h2>');
+		expect(html).toContain('<h2 id="custom-id">Custom</h2>');
+		expect(html).toContain('<h2 id="setup-1">Setup</h2>');
+		const toc = extractToc(html);
+		expect(toc.map((t) => ({ id: t.id, text: t.text }))).toEqual([
+			{ id: "setup", text: "Setup" },
+			{ id: "raw-heading", text: "Raw Heading" },
+			{ id: "custom-id", text: "Custom" },
+			{ id: "setup-1", text: "Setup" },
+		]);
+	});
+
+	it("preserves explicit ids when extractToc walks rendered HTML", () => {
+		const html = '<h2 id="custom">Custom</h2><h2 id="custom">Custom</h2><h2>Auto</h2>';
+		const toc = extractToc(html);
+		expect(toc.map((t) => t.id)).toEqual(["custom", "custom-1", "auto"]);
+		expect(extractToc(markdownToHtml('## Hello World\n\n<h2 id="keep-me">Keep</h2>'))).toEqual([
+			{ id: "hello-world", level: 2, text: "Hello World" },
+			{ id: "keep-me", level: 2, text: "Keep" },
+		]);
+	});
+
+	it("isolates headings per document/prefix (bilingual panes never collide)", () => {
+		const md = '# Shared\n\n# Shared\n\n<h2 id="explicit">Explicit</h2>';
+		const main = markdownToHtml(md, { idPrefix: "bilingual-main:" });
+		const peer = markdownToHtml(md, { idPrefix: "bilingual-peer:" });
+		expect(main).toContain('id="bilingual-main:shared"');
+		expect(main).toContain('id="bilingual-main:shared-1"');
+		expect(main).toContain('id="bilingual-main:explicit"');
+		expect(peer).toContain('id="bilingual-peer:shared"');
+		expect(peer).toContain('id="bilingual-peer:shared-1"');
+		expect(peer).toContain('id="bilingual-peer:explicit"');
+		const mainIds = new Set(extractToc(main).map((t) => t.id));
+		const peerIds = extractToc(peer).map((t) => t.id);
+		expect(peerIds.every((id) => !mainIds.has(id))).toBe(true);
 	});
 });
 
@@ -665,7 +717,7 @@ describe("commentMarkdownToHtml ", () => {
 		expect(out).toContain("<strong>hi</strong>");
 		// breaks:true turns a single newline into <br> (comment prose is
 		// line-broken like the old whitespace-pre-wrap text).
-		expect(out).toContain("<br>");
+		expect(out).toContain("<br />");
 	});
 
 	it("falls back to an empty string for empty input", () => {

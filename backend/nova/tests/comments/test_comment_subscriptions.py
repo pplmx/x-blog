@@ -46,7 +46,7 @@ async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
 
 
-async def _subscribe(client, endpoint="https://fcm.example.com/abc", headers=None):
+async def _subscribe(client, endpoint="https://fcm.googleapis.com/fcm/send/abc", headers=None):
     import base64
 
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -166,8 +166,12 @@ class TestThreadFanout:
         post = await self._post(client, db_session)
         token_a = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
         token_b = await _token(client, email=f"fan-b{self._COUNTER}@example.com", display_name="B")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token_a))
-        await _subscribe(client, endpoint=f"https://fcm.example.com/b{self._COUNTER}", headers=_auth(token_b))
+        await _subscribe(
+            client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token_a)
+        )
+        await _subscribe(
+            client, endpoint=f"https://fcm.googleapis.com/fcm/send/b{self._COUNTER}", headers=_auth(token_b)
+        )
         await _follow(client, post.id, token_a)
         await _follow(client, post.id, token_b)
         created = await _comment(client, post.id)  # anonymous author, no self-notify to worry about
@@ -186,7 +190,7 @@ class TestThreadFanout:
     async def test_pending_comment_sends_nothing(self, client, db_session, auth_headers):
         post = await self._post(client, db_session)
         token = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token))
+        await _subscribe(client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token))
         await _follow(client, post.id, token)
         with patch("app.infra.webpush.send_push") as mock_send:
             created = await _comment(client, post.id)
@@ -196,7 +200,7 @@ class TestThreadFanout:
     async def test_rejecting_comment_sends_nothing(self, client, db_session, auth_headers):
         post = await self._post(client, db_session)
         token = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token))
+        await _subscribe(client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token))
         await _follow(client, post.id, token)
         created = await _comment(client, post.id)
         with patch("app.infra.webpush.send_push") as mock_send:
@@ -209,7 +213,9 @@ class TestThreadFanout:
         comment, even if they are subscribed (no self-notification)."""
         post = await self._post(client, db_session)
         token_a = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token_a))
+        await _subscribe(
+            client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token_a)
+        )
         await _follow(client, post.id, token_a)
         created = await _comment(client, post.id, token=token_a)
         assert created.status_code == 201, created.text
@@ -227,7 +233,9 @@ class TestThreadFanout:
 
         post = await self._post(client, db_session)
         token_a = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token_a))
+        await _subscribe(
+            client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token_a)
+        )
         await _follow(client, post.id, token_a)
         created = await _comment(client, post.id)
         comment_id = created.json()["id"]
@@ -255,8 +263,8 @@ class TestThreadFanout:
         token_a = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
         token_b = await _token(client, email=f"fan-b{self._COUNTER}@example.com", display_name="B")
         token_c = await _token(client, email=f"fan-c{self._COUNTER}@example.com", display_name="C")
-        a_endpoint = f"https://fcm.example.com/a{self._COUNTER}"
-        c_endpoint = f"https://fcm.example.com/c{self._COUNTER}"
+        a_endpoint = f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}"
+        c_endpoint = f"https://fcm.googleapis.com/fcm/send/c{self._COUNTER}"
         await _subscribe(client, endpoint=a_endpoint, headers=_auth(token_a))
         await _subscribe(client, endpoint=c_endpoint, headers=_auth(token_c))
         # A (parent) and C both follow the thread.
@@ -283,7 +291,7 @@ class TestThreadFanout:
     async def test_unconfigured_vapid_is_silent_noop(self, client, db_session, auth_headers):
         post = await self._post(client, db_session)
         token = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        await _subscribe(client, endpoint=f"https://fcm.example.com/a{self._COUNTER}", headers=_auth(token))
+        await _subscribe(client, endpoint=f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}", headers=_auth(token))
         await _follow(client, post.id, token)
         created = await _comment(client, post.id)
         # _notify_thread_subscribers calls the by-name import in the comments
@@ -304,7 +312,7 @@ class TestThreadFanout:
 
         post = await self._post(client, db_session)
         token = await _token(client, email=f"fan-a{self._COUNTER}@example.com", display_name="A")
-        endpoint = f"https://fcm.example.com/a{self._COUNTER}"
+        endpoint = f"https://fcm.googleapis.com/fcm/send/a{self._COUNTER}"
         await _subscribe(client, endpoint=endpoint, headers=_auth(token))
         await _follow(client, post.id, token)
         created = await _comment(client, post.id)

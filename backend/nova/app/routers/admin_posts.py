@@ -13,6 +13,7 @@ from app import auth
 from app.auth import get_current_admin
 from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
+from app.core.exceptions import value_error_status
 from app.infra.limiter import (
     RATE_LIMIT_AI,
     RATE_LIMIT_EXPORT,
@@ -93,7 +94,7 @@ async def admin_calendar(
     try:
         return await admin_service.calendar_posts(db, month)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.get("/translations/health", response_model=TranslationHealthResponse)
@@ -437,7 +438,7 @@ async def admin_create_post(
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     return {"id": post.id, "language": post.language}
 
 
@@ -463,7 +464,7 @@ async def admin_clone_post(
     try:
         post = await admin_service.clone_post(db, source)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     return {"id": post.id, "language": post.language}
 
 
@@ -479,7 +480,7 @@ async def admin_update_post(
     try:
         return await admin_service.update_post(db, post_id, post_data.model_dump(exclude_unset=True), logger)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
 
 
 @router.post(
@@ -527,7 +528,7 @@ async def admin_create_translation_draft(
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     return {"id": post.id, "language": post.language}
 
 
@@ -665,7 +666,7 @@ async def admin_create_ai_translation_draft(
     except translations_service.TranslationError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     await audit_service.record_audit_event(
         db,
         current_user,
@@ -736,7 +737,7 @@ async def admin_delete_post(
     try:
         success = await admin_service.delete_post(db, post_id)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=value_error_status(e), detail=str(e)) from e
     if not success:
         raise HTTPException(status_code=404, detail="Post not found")
     await audit_service.record_audit_event(
@@ -823,5 +824,5 @@ async def admin_restore_post_revision(
         raise HTTPException(status_code=e.status_code, detail=str(e)) from e
     except ValueError as e:
         msg = str(e)
-        code = 404 if "not found" in msg else 400
+        code = 404 if "not found" in msg else value_error_status(e)
         raise HTTPException(status_code=code, detail=msg) from e

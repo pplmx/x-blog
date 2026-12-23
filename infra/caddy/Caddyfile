@@ -40,8 +40,12 @@ x-blog.example.com {
 	# FastAPI's auto-generated docs (/docs, /redoc, /openapi.json) expose the
 	# whole admin schema. They are dev aids: never serve them at the public
 	# edge (the backend's own 127.0.0.1:18888 bind keeps them usable there).
+	# Keep this inside the `handle` group so Caddy's path ordering can route it
+	# instead of the catch-all handle swallowing the request first.
 	@apiDocs path /docs /redoc /openapi.json
-	respond @apiDocs 404
+	handle @apiDocs {
+		respond 404
+	}
 
 	# Nuxt emits content-hashed bundles under /_nuxt/. They are immutable;
 	# cache them for a year and let a new deploy serve new hashes. Nuxt normally

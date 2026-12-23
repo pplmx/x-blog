@@ -48,7 +48,7 @@ def _valid_p256dh():
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-async def _subscribe(client, headers, endpoint="https://fcm.example.com/self"):
+async def _subscribe(client, headers, endpoint="https://fcm.googleapis.com/fcm/send/self"):
     return await client.post(
         "/api/push/subscribe",
         json={
@@ -179,8 +179,8 @@ class TestReaderPasswordChange:
 class TestPushSubscriptionManagement:
     async def test_list_own_subscriptions_sanitized(self, client, db_session):
         token = (await _register(client)).json()["access_token"]
-        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.example.com/dev1")
-        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.example.com/dev2")
+        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.googleapis.com/fcm/send/dev1")
+        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.googleapis.com/fcm/send/dev2")
 
         resp = await client.get("/api/reader/me/push-subscriptions", headers=_auth(token))
         assert resp.status_code == 200, resp.text
@@ -195,7 +195,7 @@ class TestPushSubscriptionManagement:
     async def test_subscriptions_isolated_per_reader(self, client, db_session):
         token_a = (await _register(client, email="a@example.com")).json()["access_token"]
         token_b = (await _register(client, email="b@example.com")).json()["access_token"]
-        await _subscribe(client, headers=_auth(token_a), endpoint="https://fcm.example.com/aa")
+        await _subscribe(client, headers=_auth(token_a), endpoint="https://fcm.googleapis.com/fcm/send/aa")
         assert (await client.get("/api/reader/me/push-subscriptions", headers=_auth(token_a))).json()["total"] == 1
         assert (await client.get("/api/reader/me/push-subscriptions", headers=_auth(token_b))).json()["total"] == 0
 
@@ -203,12 +203,12 @@ class TestPushSubscriptionManagement:
         from app import models
 
         token = (await _register(client)).json()["access_token"]
-        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.example.com/dev")
+        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.googleapis.com/fcm/send/dev")
         sub = (
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/dev"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/dev"
                     )
                 )
             )
@@ -226,12 +226,12 @@ class TestPushSubscriptionManagement:
 
         token_a = (await _register(client, email="a@example.com")).json()["access_token"]
         token_b = (await _register(client, email="b@example.com")).json()["access_token"]
-        await _subscribe(client, headers=_auth(token_a), endpoint="https://fcm.example.com/other")
+        await _subscribe(client, headers=_auth(token_a), endpoint="https://fcm.googleapis.com/fcm/send/other")
         sub = (
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/other"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/other"
                     )
                 )
             )

@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend-test:
     runs-on: ubuntu-latest
@@ -23,6 +26,7 @@ jobs:
         name: Setup uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: backend/nova/uv.lock
 
@@ -48,13 +52,15 @@ jobs:
       - name: Backend dependency vulnerability audit
         run: |
           cd backend/nova
-          uv audit
+          # GHSA-rr9w-vmjp-9cg9 has no released Pillow fix yet (13.1.0
+          # unreleased); --ignore-until-fixed re-enables the gate when fixed.
+          uv audit --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
 
       - name: Verify alembic baseline builds a fresh DB (no model drift)
         run: |
           cd backend/nova
-          DATABASE_URL=sqlite:///./_mig_check.db JWT_SECRET_KEY=ci uv run alembic upgrade head
-          DATABASE_URL=sqlite:///./_mig_check.db JWT_SECRET_KEY=ci uv run alembic check
+          DATABASE_URL=sqlite:///./_mig_check.db JWT_SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef uv run alembic upgrade head
+          DATABASE_URL=sqlite:///./_mig_check.db JWT_SECRET_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef uv run alembic check
           rm -f _mig_check.db
 
       - name: Backend tests with coverage
@@ -304,14 +310,20 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
+      # Refresh the runtime stages on every run: a GHA cache hit would otherwise
+      # reuse the stale `apt-get upgrade`/`apk upgrade` layer even when upstream
+      # patched packages (trivy scans the runtime image). Builder/dependency
+      # layers stay cached; pull: true also refreshes the mutable base tags.
       - name: Build the backend image
         uses: docker/build-push-action@v7.4.0
         with:
           context: ./backend/nova
           platforms: linux/arm64
+          pull: true
           push: false
           load: true
           tags: x-blog-backend:ci
+          no-cache-filter: production
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -330,9 +342,11 @@ jobs:
         with:
           context: ./frontend/aura
           platforms: linux/arm64
+          pull: true
           push: false
           load: true
           tags: x-blog-frontend:ci
+          no-cache-filter: runner
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 
@@ -354,7 +368,7 @@ jobs:
         env:
           BACKEND_IMAGE: x-blog-backend:ci
           FRONTEND_IMAGE: x-blog-frontend:ci
-          JWT_SECRET_KEY: ci-smoke-secret
+          JWT_SECRET_KEY: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
         run: |
           set -euo pipefail
           cleanup() { docker compose down -v --remove-orphans >/dev/null 2>&1 || true; }
@@ -408,12 +422,17 @@ jobs:
             "${base}/api/admin/users/${admin_id}/avatar" | python3 -c 'import json,sys; print(json.load(sys.stdin)["avatar_url"])')"
           curl -fsS -o /dev/null "${base}${admin_avatar_url}"
 
-          # Log one real search so the warm script has a term to process and
-          # must actually populate its Valkey entry (not merely exit 0 on 0 rows).
+          # Log one real search so the warm script has a term to process, then
+          # flush Valkey so the preliminary request's L2 entry cannot mask a
+          # warm script that fails to populate L2 (the script exits nonzero on
+          # that failure; DBSIZE proves a key actually landed).
           curl -fsS -o /dev/null "${base}/api/search?q=warm-smoke"
+          docker compose exec -T valkey valkey-cli FLUSHALL >/dev/null
           warm_output="$(docker compose exec -T backend python scripts/warm_search_cache.py --limit 1)"
           echo "${warm_output}"
           printf '%s\n' "${warm_output}" | grep -q "warmed [1-9] search response"
+          cache_keys="$(docker compose exec -T valkey valkey-cli DBSIZE | tr -d '\r')"
+          test "${cache_keys}" -gt 0
 
           # Container replacement must keep uploads/avatars on the named volumes.
           docker compose up -d --no-build --force-recreate --wait --wait-timeout 180 backend
@@ -435,7 +454,7 @@ jobs:
 
       - name: Validate docker-compose configuration
         env:
-          JWT_SECRET_KEY: ci-compose-validation
+          JWT_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: docker compose -f docker-compose.yml config -q
 
       - name: Validate Caddyfile
@@ -443,6 +462,58 @@ jobs:
           docker run --rm \
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Verify Caddy route precedence
+        run: |
+          docker run --rm \
+            -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
+            2>/dev/null > /tmp/caddy.json
+          python3 - <<'PY'
+          import json
+
+          cfg = json.load(open("/tmp/caddy.json"))
+          routes = []
+          for server in cfg["apps"]["http"]["servers"].values():
+              for route in server.get("routes", []):
+                  for handler in route.get("handle", []):
+                      if handler.get("handler") == "subroute":
+                          routes = handler["routes"]
+                          break
+
+          def paths(route):
+              result = set()
+              for matcher in route.get("match", []):
+                  result.update(matcher.get("path", []))
+              return result
+
+          def index(path):
+              for i, route in enumerate(routes):
+                  if path in paths(route):
+                      return i
+              raise SystemExit(f"missing Caddy route for {path}")
+
+          api = index("/api/*")
+          assert index("/api/og*") < api, "/api/og* must precede /api/*"
+          assert index("/api/cover*") < api, "/api/cover* must precede /api/*"
+          doc_indices = [index(p) for p in ("/docs", "/redoc", "/openapi.json")]
+          catch_all = max(
+              i for i, route in enumerate(routes) if not paths(route) and route.get("handle")
+          )
+          assert max(doc_indices) < catch_all, "API docs 404 must precede the catch-all"
+          docs_route = routes[doc_indices[0]]
+          doc_handlers = [
+              handler
+              for sub in docs_route.get("handle", [])
+              for handler in sub.get("routes", [{}])[0].get("handle", [])
+          ]
+          assert any(
+              handler.get("handler") == "static_response"
+              and handler.get("status_code") == 404
+              for handler in doc_handlers
+          ), "API docs route must respond 404"
+          print("Caddy route precedence OK")
+          PY
 
       - name: Validate Renovate configuration
         run: |

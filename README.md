@@ -151,6 +151,8 @@ tech stack.
 ```bash
 git clone https://github.com/pplmx/x-blog.git && cd x-blog
 cp .env.example .env
+# Edit .env and set JWT_SECRET_KEY to a unique random value, e.g.:
+# python -c "import secrets; print(secrets.token_hex(32))"
 docker compose up -d
 ```
 

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.content.comment_blocklist import normalize_block_rule_value
 from app.core.config import ContentLanguage, default_content_language
 from app.schemas import (
+    BcryptPassword,
     IdInt,
     NonNulStr,
     PaginationMeta,
@@ -59,7 +60,7 @@ class UserCreate(BaseModel):
         pattern=r"^[a-zA-Z0-9_.-]+$",
         description="3-50 chars: letters, digits, underscore, dot, hyphen",
     )
-    password: str = Field(min_length=8, description="Password must be at least 8 characters")
+    password: BcryptPassword = Field(min_length=8, max_length=72, description="Password must be at least 8 characters")
     # Public pen name: the byline shown on published posts.
     # NULL means no public identity — the username stays private (admin login
     # is no-oracle) but the author gets no byline/archive until one is chosen.
@@ -408,7 +409,11 @@ class BatchDeleteRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=8, description="New password must be at least 8 characters")
+    new_password: BcryptPassword = Field(
+        min_length=8,
+        max_length=72,
+        description="New password must be at least 8 characters",
+    )
 
 
 class CommentFeatureRequest(BaseModel):

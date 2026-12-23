@@ -29,13 +29,20 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   `packageManager`, and `setup-node` reads `engines.node`. Both manifests are
   inside their Docker build contexts, so the same pnpm version also drives the
   frontend image.
-- uv deliberately tracks the latest release: `setup-uv` has no `version` input
-  (it falls back to latest when no root `required-version` is declared), and
-  the backend image uses the official curl installer. `uv.lock` is the
-  dependency contract; this accepts resolver drift for always-current tooling.
+- uv is pinned to 0.14.0 in both CI (`setup-uv`'s `version` input) and the
+  backend image (`ghcr.io/astral-sh/uv:0.14.0`), so local and CI resolution use
+  the same tool version; `uv.lock` remains the dependency contract.
 - CI installs frozen (`uv sync --frozen`, `pnpm install --frozen-lockfile`);
   `just ci` starts with `lock-check` so a manifest/lock mismatch cannot pass
   locally while the runner silently re-resolves it.
+- `uv audit` in CI and `just audit` pass
+  `--ignore-until-fixed GHSA-rr9w-vmjp-9cg9` because Pillow 13.1.0 (the
+  ImageMath fix) is not released yet; the flag automatically re-enables the
+  advisory gate once a fixed release exists, while any other advisory still
+  fails. The backend never imports ImageMath and rejects TIFF uploads.
+- `just fmt-check` (and the `just ci` gate) runs backend `ruff check .` plus
+  `ruff format --check .`, frontend `pnpm check`, and `rumdl check .`; this
+  matches CI's combined lint/format step without duplicating it.
 - The Docker base image tags track floating `node:26-alpine` and
   `python:3.15-slim-trixie` lines because `FROM` cannot read a project
   manifest; rebuilds pick up patch releases without manifest churn.
@@ -63,16 +70,26 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   skipping; these are test-harness details, not production defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
+  Both image builds use `pull: true` and `no-cache-filter` on the runtime stage
+  (`production` backend, `runner` frontend) while keeping GHA cache for the
+  builder/dependency stages, so a cached OS `apt-get upgrade`/`apk upgrade`
+  layer cannot hide newer base-image security updates from Trivy. `deploy.yml`
+  uses the same settings and cache scopes (`backend`/`frontend`) so production
+  images refresh the same way.
   It then boots the composed stack with the freshly loaded images and probes
   backend health/root, the frontend root, Nuxt-served `/api/og` and `/api/cover`
   images, and then runs the real authenticated flows through the Nuxt proxy:
   seeds an admin with `app.init_admin`, registers a reader, uploads a valid PNG
   via media upload plus reader/admin avatar endpoints, fetches every stored URL,
-  logs a real search and runs `scripts/warm_search_cache.py` against Valkey
-  (asserting at least one term was warmed), force-recreates the backend
-  container, and re-fetches uploads/avatars to prove named-volume persistence. This catches runtime/CMD/volume/dependency failures that an image
-  scan cannot see. The `security` job validates `docker-compose.yml` and
-  `infra/caddy/Caddyfile`, scans lockfiles, and uploads a CycloneDX SBOM.
+  logs a real search, flushes Valkey so the preliminary request cannot mask a
+  failed L2 warm, runs `scripts/warm_search_cache.py` against Valkey (asserting
+  at least one term was warmed and keys exist), force-recreates the backend
+  container, and re-fetches uploads/avatars to prove named-volume persistence.
+  This catches runtime/CMD/volume/dependency failures that an image scan cannot
+  see. The `security` job validates `docker-compose.yml` and
+  `infra/caddy/Caddyfile`, adapts the Caddyfile to assert `/api/og*` and
+  `/api/cover*` precede `/api/*` and the `/docs`/`/redoc`/`/openapi.json` 404
+  route precedes the catch-all, scans lockfiles, and uploads a CycloneDX SBOM.
 - `deploy` builds the arm64 backend/frontend images with `provenance: true` and
   `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
   alongside each pushed digest; the deploy job runs the digest outputs rather
@@ -97,8 +114,10 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   prevents prek from launching one full CI run per changed-file batch.
 - The frontend pre-commit hook runs `pnpm check` (vp check: Oxfmt + Oxlint), so
   formatting drift is caught before commit just like `just fmt-check`.
-- `just rumdl` and `just fix` use `rumdl check --fix .` rather than `rumdl fmt`,
-  so unfixable lint violations fail the auto-fix path instead of being hidden.
+- The rumdl pre-commit hook runs `rumdl` (check with `--fix`) only; the
+  redundant `rumdl-fmt` hook was removed so unfixable lint violations fail the
+  hook instead of being formatted over. `just rumdl` and `just fix` likewise
+  use `rumdl check --fix .`.
 - Tool versions are pinned in three places and kept in sync: pre-commit `rev`s
   (ruff `v0.17.8`, ty `v1.5.0`, rumdl `v0.4.3`), CI `uvx pkg==version`
   invocations, and `just hooks` (`uv tool install pkg==version`). Bump all three
@@ -111,9 +130,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   bootstrap pip/setuptools/wheel: the app runs from `/app/.venv`, so those
   packages are unused and only add CVE surface. Trivy scans the resulting image
   in CI.
-- The backend image installs the latest uv with the official curl installer,
-  then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
-  reproducibility boundary; the resolver is intentionally unpinned.
+- The backend image copies a pinned `uv` 0.14.0 from the official multi-arch
+  image, then installs runtime dependencies only (`--no-dev`). `uv.lock` is the
+  dependency contract and the resolver version no longer floats.
 - The frontend image installs pnpm explicitly because Node no longer ships
   corepack. `pnpm-workspace.yaml` is copied for the catalog/overrides config
   that the frozen lockfile validates. The runner starts from `node:26-alpine`,
@@ -130,3 +149,6 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - The runner copies Nitro's self-contained `.output`; copying `public/` again
   would duplicate assets. The font file is needed at runtime for OG routes.
 - Containers run as non-root users and expose health checks.
+- The worker service receives the same `POOL_SIZE`, `POOL_OVERFLOW`, and
+  `PUSH_DISPATCH_TIME_BUDGET_SECONDS` settings as the backend so scheduled
+  fan-out cannot drift from the web process configuration.

@@ -49,7 +49,6 @@ def _comment_status(c: models.Comment) -> Literal["pending", "approved", "reject
 
 # Statuses accepted by GET /api/reader/me/comments.
 VALID_READER_COMMENT_STATUSES = ("all", "pending", "approved", "rejected")
-NotificationKind = Literal["new_post", "series_new_part", "reply", "thread_comment", "mention", "reader_comment"]
 
 
 @router.get("/me/comments", response_model=ReaderCommentListResponse)

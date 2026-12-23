@@ -22,10 +22,13 @@ X-Blog follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 The version lives in the backend only (the frontend is a private Nuxt package
 that does not carry its own version):
 
-- `backend/nova/pyproject.toml` → `[project] version`
-- `backend/nova/app/main.py` → `version="x.y.z"` (startup log + FastAPI)
-- `backend/nova/app/routers/health.py` → `HealthResponse.version` default
-  (returned by `GET /health`)
+- `backend/nova/pyproject.toml` → `[project] version` (release metadata)
+- `backend/nova/app/core/version.py` → `APP_VERSION` (single runtime source
+  used by FastAPI/OpenAPI, `/health`, and MCP `serverInfo`)
+
+`backend/nova/tests/contracts/test_version.py` enforces that `APP_VERSION`
+matches `[project] version`; the app's other surfaces read `get_app_version()`
+from `app.core.version` instead of duplicating the string.
 
 > **Tip:** add a matching `version` field to `frontend/aura/package.json` only
 > if the UI ever needs to display its own version; today the health endpoint is
@@ -57,8 +60,8 @@ secrets.
 2. **Choose a version** per the policy above (for example, `vx.y.z`).
 
 3. **Update the version** (read the current version from
-   `backend/nova/pyproject.toml`, then replace it with the chosen `x.y.z`
-   everywhere):
+   `backend/nova/pyproject.toml`, then replace it with the chosen `x.y.z` in
+   both places — the contract test rejects drift):
 
    ```bash
    OLD=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/nova/pyproject.toml)
@@ -66,14 +69,19 @@ secrets.
 
    # backend/nova/pyproject.toml
    sed -i "s/^version = \"$OLD\"/version = \"$NEW\"/" backend/nova/pyproject.toml
-   # backend/nova/app/main.py (FastAPI app + the startup log literal)
-   sed -i "s/version=\"$OLD\"/version=\"$NEW\"/" backend/nova/app/main.py
-   sed -i "s/\"version\": \"$OLD\"/\"version\": \"$NEW\"/" backend/nova/app/main.py
-   # backend/nova/app/routers/health.py
-   sed -i "s/version: str = \"$OLD\"/version: str = \"$NEW\"/" backend/nova/app/routers/health.py
+   # backend/nova/app/core/version.py
+   sed -i "s/^APP_VERSION = \"$OLD\"/APP_VERSION = \"$NEW\"/" backend/nova/app/core/version.py
    ```
 
-4. **Update `CHANGELOG.md`** (Keep a Changelog format):
+4. **Regenerate the OpenAPI contract and frontend types** because FastAPI
+   publishes the app version in `info.version`:
+
+   ```bash
+   just gen-api   # runs `just openapi`, then the frontend schema generator
+   just api-check # confirms committed schema/types match the app
+   ```
+
+5. **Update `CHANGELOG.md`** (Keep a Changelog format):
     - Move the unreleased notes under a new `## [x.y.z] - YYYY-MM-DD` heading.
     - Add a comparison link at the bottom:
    `[x.y.z]: https://github.com/pplmx/x-blog/releases/tag/vx.y.z`
@@ -83,12 +91,12 @@ secrets.
    release log stays bilingual — the same English/中文 pairing as the READMEs.
    Both files must pass `rumdl`.
 
-5. **Land the release preparation on `main`.** Maintainers can commit and push
+6. **Land the release preparation on `main`.** Maintainers can commit and push
    directly; the pre-push hook runs `just ci`. External contributions must open
    a PR and pass the `Test` workflow. Only rebase or squash merges are allowed —
    merge commits are disabled and `main` requires a linear history.
 
-6. **Tag and push.**
+7. **Tag and push.**
 
    ```bash
    VERSION=vx.y.z   # replace x.y.z with the chosen version
@@ -97,7 +105,7 @@ secrets.
    git push origin "$VERSION"
    ```
 
-7. **Create the GitHub Release** with **bilingual notes** (English section +
+8. **Create the GitHub Release** with **bilingual notes** (English section +
    Chinese section) from `CHANGELOG.md` and `CHANGELOG.zh-CN.md`. Follow the
    Astral release-note style (`uv`/`ruff`): open with `## Release Notes` and
    `Released on YYYY-MM-DD.`, then a short summary paragraph and grouped

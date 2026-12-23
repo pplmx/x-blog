@@ -79,6 +79,19 @@ describe("buildCanonicalUrl", () => {
 		expect(buildCanonicalUrl("/", "https://example.com")).toBe("https://example.com/");
 	});
 
+	it("strips trailing slashes from the configured site URL", () => {
+		expect(buildCanonicalUrl("/posts/my-post", "https://example.com/")).toBe(
+			"https://example.com/posts/my-post",
+		);
+		expect(buildCanonicalUrl("/posts/my-post", "https://example.com///")).toBe(
+			"https://example.com/posts/my-post",
+		);
+		expect(buildCanonicalUrl("/", "https://example.com/")).toBe("https://example.com/");
+		expect(buildCanonicalUrl("/posts/my-post", "https://example.com/blog/")).toBe(
+			"https://example.com/blog/posts/my-post",
+		);
+	});
+
 	it("uses DEFAULT_SITE_URL when siteUrl is not provided", () => {
 		expect(buildCanonicalUrl("/about")).toBe(`${DEFAULT_SITE_URL}/about`);
 	});

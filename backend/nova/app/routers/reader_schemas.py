@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app import models, schemas
 from app.core.config import ContentLanguage
 from app.schemas import (
+    BcryptPassword,
     IdInt,
     NonNulStr,
     ReaderProfile,
@@ -82,7 +83,7 @@ class ReaderRegister(BaseModel):
     # bcrypt only hashes the first 72 bytes of a password; capping input at 72
     # keeps the effective credential equal to the stored credential (a longer
     # password would silently truncate). (security review)
-    password: str = Field(min_length=8, max_length=72)
+    password: BcryptPassword = Field(min_length=8, max_length=72)
     display_name: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=50)] = None
 
     @field_validator("display_name", mode="before")
@@ -728,7 +729,7 @@ class ReaderPasswordChange(BaseModel):
     cap on both ends, security review)."""
 
     current_password: str = Field(min_length=1, max_length=72)
-    new_password: str = Field(min_length=8, max_length=72)
+    new_password: BcryptPassword = Field(min_length=8, max_length=72)
 
 
 class ReaderEmailChangeRequest(BaseModel):
@@ -781,7 +782,7 @@ class ReaderPasswordResetConfirm(BaseModel):
     the same cap on both ends, security review)."""
 
     token: str = Field(min_length=1, max_length=2048)
-    new_password: str = Field(min_length=8, max_length=72)
+    new_password: BcryptPassword = Field(min_length=8, max_length=72)
 
 
 class ReaderPushSubscriptionItem(BaseModel):

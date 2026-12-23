@@ -220,7 +220,19 @@ def test_preview_token_paths_are_redacted_in_logs():
 
     assert redact_sensitive_path("/preview/secret.jwt.token") == "/preview/<redacted>"
     assert redact_sensitive_path("/api/preview/posts/secret.jwt.token") == "/api/preview/posts/<redacted>"
+    assert redact_sensitive_path("/api/preview/pages/secret.jwt.token") == "/api/preview/pages/<redacted>"
+    assert redact_sensitive_path("/preview/pages/secret.jwt.token") == "/preview/pages/<redacted>"
     assert redact_sensitive_path("/posts/hello-world") == "/posts/hello-world"
+
+
+def test_default_read_bucket_exempts_admin_and_reader_paths():
+    from app.infra.rate_limit import is_default_read_exempt
+
+    assert is_default_read_exempt("/api/admin/posts")
+    assert is_default_read_exempt("/api/reader/me/bookmarks")
+    assert is_default_read_exempt("/health")
+    assert not is_default_read_exempt("/api/posts")
+    assert not is_default_read_exempt("/api/categories")
 
 
 class TestReaderWriteEndpointsRateLimited:

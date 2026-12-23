@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import jwt
+import pytest
 
 from app.auth import (
     SECRET_KEY,
@@ -25,6 +26,21 @@ class TestAuth:
         hashed = get_password_hash(password)
         assert hashed != password
         assert len(hashed) > 0
+
+    def test_bcrypt_password_byte_limit(self):
+        """bcrypt 5 rejects >72 UTF-8 bytes; verify fails closed instead of raising."""
+        long_password = "密" * 25  # 75 UTF-8 bytes
+        assert verify_password(long_password, get_password_hash("shortpass")) is False
+        with pytest.raises(ValueError, match="72"):
+            get_password_hash(long_password)
+
+    def test_reader_register_schema_rejects_long_utf8_password(self):
+        from pydantic import ValidationError
+
+        from app.routers.reader_schemas import ReaderRegister
+
+        with pytest.raises(ValidationError):
+            ReaderRegister(email="long@example.com", password="密" * 25)
 
     def test_create_access_token(self):
         token = create_access_token({"sub": 1})
@@ -105,6 +121,32 @@ class TestFailClosedSecret:
         import sys
 
         code = "import os;os.environ.pop('JWT_SECRET_KEY', None);os.environ['APP_ENV'] = 'production';import app.auth"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            cwd=Path(__file__).resolve().parents[2],
+        )
+        assert result.returncode != 0
+        assert "JWT_SECRET_KEY" in result.stderr
+
+    @pytest.mark.parametrize(
+        "secret",
+        [
+            "change-me-in-production",
+            "your-super-secret-key-change-this-in-production",
+            "short-key",
+            "   short-key   ",
+        ],
+    )
+    def test_import_rejects_placeholder_or_short_secret_in_production(self, secret):
+        """Known-placeholder and short secrets must fail closed outside development."""
+        import subprocess
+        import sys
+
+        code = (
+            f"import os;os.environ['JWT_SECRET_KEY'] = {secret!r};os.environ['APP_ENV'] = 'production';import app.auth"
+        )
         result = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,

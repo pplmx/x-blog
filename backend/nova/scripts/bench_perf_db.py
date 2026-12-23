@@ -29,7 +29,7 @@ sys.path.insert(0, ".")
 
 # The benchmark imports auth/models; make the local-only run self-contained.
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "perf-bench-secret")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from app import models
 from app.repositories._base import _effective_publish_col

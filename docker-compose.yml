@@ -201,6 +201,8 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD:-xblog}@postgres:5432/xblog
+      POOL_SIZE: ${POOL_SIZE:-10}
+      POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
       APP_ENV: ${APP_ENV:-production}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
       VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
@@ -234,6 +236,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      PUSH_DISPATCH_TIME_BUDGET_SECONDS: ${PUSH_DISPATCH_TIME_BUDGET_SECONDS:-20}
       # Scheduled-post fan-out also dispatches Web Push, so the worker needs
       # the same VAPID credentials as the backend.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}

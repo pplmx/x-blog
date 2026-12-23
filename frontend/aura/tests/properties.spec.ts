@@ -1,7 +1,7 @@
 /**
  * Seeded property tests for pure frontend helpers whose invariants were
  * established by past fixes: heading ids stay unique and URL-safe, URL
- * sanitisation rejects scriptable schemes, and the regex sanitizer never
+ * sanitisation rejects scriptable schemes, and the parser sanitizer never
  * leaves an active script/handler behind.
  *
  * No new fuzzing dependency: a deterministic PRNG gives reproducible inputs,
@@ -13,11 +13,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { withQuery } from "~~/api/transport";
 import { parseApiDate, toIsoUtc } from "~~/composables/apiDate";
 import { escapeHtml } from "~~/composables/useCodeHighlight";
-import { regexSanitize, sanitizeUrl, stripUnsafeUrlAttrs } from "~~/composables/useMarkdown";
+import { sanitizeHtml, sanitizeUrl, stripUnsafeUrlAttrs } from "~~/composables/useMarkdown";
 import { lazyLocaleNamespaces } from "~~/composables/i18n";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { localeBundlesForPath, routeLocaleBundles } from "~~/composables/routeLocaleBundles";
-import { beginHeadingIds, slugify, uniqueHeadingId } from "~~/composables/useToc";
+import { createHeadingIdAllocator, slugify } from "~~/composables/useToc";
 import { isScopedFeedPath } from "~~/server/utils/scopedFeedPath";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
 
@@ -57,11 +57,11 @@ describe("slugify / heading ids (property)", () => {
 
 	it("gives every heading in one document a distinct id", () => {
 		const rand = mulberry32(0x1d0c);
-		beginHeadingIds();
+		const allocator = createHeadingIdAllocator();
 		const ids = new Set<string>();
 		for (let index = 0; index < 300; index += 1) {
 			const text = randomText(rand, 12);
-			const id = uniqueHeadingId(text);
+			const id = allocator.forText(text);
 			if (!id) continue;
 			expect(id.startsWith(slugify(text))).toBe(true);
 			expect(ids.has(id)).toBe(false);
@@ -73,20 +73,20 @@ describe("slugify / heading ids (property)", () => {
 	it("keeps a literal suffix-shaped slug distinct from a generated suffix", () => {
 		// The old counter mapped only base slugs: x, x, x-1 produced x, x-1,
 		// then a literal "x-1" heading collided with the generated one.
-		beginHeadingIds();
-		expect(uniqueHeadingId("x")).toBe("x");
-		expect(uniqueHeadingId("x")).toBe("x-1");
-		expect(uniqueHeadingId("x-1")).not.toBe("x-1");
+		const allocator = createHeadingIdAllocator();
+		expect(allocator.forText("x")).toBe("x");
+		expect(allocator.forText("x")).toBe("x-1");
+		expect(allocator.forText("x-1")).not.toBe("x-1");
 	});
 
 	it("never reuses an id across repeated bases and suffix-shaped headings", () => {
 		const rand = mulberry32(0x5eed);
-		beginHeadingIds();
+		const allocator = createHeadingIdAllocator();
 		const ids = new Set<string>();
 		for (let index = 0; index < 800; index += 1) {
 			const base = `h${Math.floor(rand() * 5)}`;
 			const text = rand() < 0.5 ? base : `${base}-${1 + Math.floor(rand() * 5)}`;
-			const id = uniqueHeadingId(text);
+			const id = allocator.forText(text);
 			expect(ids.has(id)).toBe(false);
 			ids.add(id);
 		}
@@ -299,7 +299,7 @@ describe("URL and HTML sanitisation (property)", () => {
 		const rand = mulberry32(0xbad);
 		for (let index = 0; index < 300; index += 1) {
 			const payload = randomText(rand, 80);
-			const html = regexSanitize(payload);
+			const html = sanitizeHtml(payload);
 			expect(html.toLowerCase()).not.toContain("<script");
 			expect(html).not.toMatch(/\son\w+\s*=/i);
 			expect(html).not.toMatch(

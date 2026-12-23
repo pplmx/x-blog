@@ -236,12 +236,13 @@ def generate_comments_rss_feed(
         link = _comment_permalink(site_url, c)
         post_title = c.post.title if c.post else "Comment"
         who = _comment_display_name(c)
+        rendered = render_content_html(c.content or "", site_url)
         items.append(f"""<item>
         <title>{_cdata(f"{who} · {post_title}")}</title>
         <link>{escape(link)}</link>
         <guid isPermaLink="true">{escape(link)}</guid>
         <pubDate>{pub_date}</pubDate>
-        <description>{_cdata(c.content or "")}</description>
+        <description>{_cdata(rendered)}</description>
     </item>""")
     rss = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
@@ -274,14 +275,15 @@ def generate_comments_atom_feed(
         link = _comment_permalink(site_url, c)
         post_title = c.post.title if c.post else "Comment"
         who = _comment_display_name(c)
+        rendered = render_content_html(c.content or "", site_url)
         items.append(f"""<entry>
         <title>{escape(f"{who} · {post_title}")}</title>
         <link href="{escape(link)}"/>
         <id>{escape(link)}</id>
         <updated>{updated}</updated>
         <published>{updated}</published>
-        <summary>{_cdata(c.content or "")}</summary>
-        <content type="html">{_cdata(c.content or "")}</content>
+        <summary>{_cdata(rendered)}</summary>
+        <content type="html">{_cdata(rendered)}</content>
     </entry>""")
     atom = f"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{escape(language)}">

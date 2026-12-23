@@ -15,6 +15,7 @@ points.
 
 from __future__ import annotations
 
+import warnings
 from io import BytesIO
 
 from PIL import Image
@@ -31,6 +32,7 @@ ALLOWED_TYPES_MAP = {
 }
 
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp"}
+_PIL_FORMATS = ("JPEG", "PNG", "GIF", "WEBP")
 
 MAX_SIZE = 5 * 1024 * 1024  # 5MB
 
@@ -72,20 +74,19 @@ def verify_image_decodes(contents: bytes) -> None:
     would otherwise be stored and break rendering).
     """
     try:
-        with Image.open(BytesIO(contents)) as image:
-            image.load()
-    except Image.DecompressionBombError:
+        with warnings.catch_warnings():
+            # Pillow warns above MAX_IMAGE_PIXELS and only raises above 2x that
+            # limit; promote the warning to an error so the advertised 40 MP cap
+            # is real instead of silently decoding up to 80 MP.
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(contents), formats=_PIL_FORMATS) as image:
+                if image.width * image.height > MAX_IMAGE_PIXELS:
+                    raise ValueError
+                image.load()
+    except Image.DecompressionBombError, Image.DecompressionBombWarning:
         # A small file declaring a huge pixel grid: reject it rather than
-        # decoding the bomb (Image.MAX_IMAGE_PIXELS caps us well below Pillow's
-        # default). DecompressionBombError is NOT an OSError subclass, so the
-        # pre-existing handler missed it and let the 400 path become a 500.
-        #
+        # decoding the bomb. DecompressionBombError is NOT an OSError subclass.
         raise ValueError from None
-    except Image.DecompressionBombWarning:
-        # Between the warning threshold and the hard cap, PIL still decodes but
-        # warns; our explicit cap keeps that window small, and this stays a
-        # pass-through (the warning is deprecation-safe to ignore).
-        pass
 
 
 def optimize_image(image_bytes: bytes, content_type: str) -> bytes:
@@ -109,7 +110,7 @@ def optimize_image(image_bytes: bytes, content_type: str) -> bytes:
     quality = 85 if content_type in {"image/jpeg", "image/webp"} else None
     try:
         out = BytesIO()
-        with Image.open(BytesIO(image_bytes)) as image:
+        with Image.open(BytesIO(image_bytes), formats=_PIL_FORMATS) as image:
             if getattr(image, "is_animated", False):
                 # Animated WebP (and APNG) must keep every frame: the
                 # single-frame re-encode below would flatten it. Preserve the

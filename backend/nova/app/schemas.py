@@ -56,6 +56,16 @@ IdInt = Annotated[int, Field(ge=1, le=2_147_483_647)]
 PageInt = Annotated[int, Field(ge=1, le=1_000_000)]
 
 
+def _validate_bcrypt_password_bytes(value: str) -> str:
+    """bcrypt only accepts up to 72 UTF-8 bytes; reject oversized new passwords."""
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("password must be at most 72 UTF-8 bytes")
+    return value
+
+
+BcryptPassword = Annotated[str, AfterValidator(_validate_bcrypt_password_bytes)]
+
+
 def _reject_nul(value: object) -> object:
     """Reject NUL (0x00) bytes in any string that will reach a SQL bind.
 

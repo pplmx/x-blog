@@ -46,6 +46,7 @@ test.describe("Admin passkeys", () => {
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		const name = `E2E key ${Date.now()}`;
 		await page.getByPlaceholder("例如：笔记本或 YubiKey").fill(name);
+		await page.locator('[data-testid="passkey-password"]').fill("admin123");
 		await page.getByRole("button", { name: "添加 Passkey" }).click();
 		await expect(page.getByText("Passkey 已添加。")).toBeVisible({ timeout: 10000 });
 		await expect(page.getByText(name)).toBeVisible();

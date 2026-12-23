@@ -151,6 +151,20 @@ class TestAdminPosts:
         body = detail.json()
         assert body["pinned"] is False, body
 
+    async def test_create_post_duplicate_slug_returns_409(self, client, auth_headers):
+        first = await client.post(
+            "/api/admin/posts",
+            json={"title": "First", "slug": "admin-duplicate-slug", "content": "body"},
+            headers=auth_headers,
+        )
+        assert first.status_code == 201, first.text
+        duplicate = await client.post(
+            "/api/admin/posts",
+            json={"title": "Second", "slug": "admin-duplicate-slug", "content": "body"},
+            headers=auth_headers,
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
     async def test_create_post(self, client, auth_headers):
         response = await client.post(
             "/api/admin/posts",

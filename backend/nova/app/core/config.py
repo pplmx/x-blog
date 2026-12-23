@@ -155,8 +155,8 @@ DEFAULT_DIGEST_TIMEZONE = "Asia/Shanghai"
 
 def digest_timezone_name() -> str:
     """Configured digest/archive timezone (env override, trimmed, non-empty)."""
-    raw = os.getenv("WEEKLY_DIGEST_TIMEZONE")
-    return raw if raw and raw.strip() else DEFAULT_DIGEST_TIMEZONE
+    raw = (os.getenv("WEEKLY_DIGEST_TIMEZONE") or "").strip()
+    return raw or DEFAULT_DIGEST_TIMEZONE
 
 
 def digest_timezone() -> ZoneInfo:

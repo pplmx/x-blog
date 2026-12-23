@@ -17,7 +17,7 @@ export function resolveRequestId(incoming: string | null | undefined): string {
 /** Mask preview tokens before logging a proxied API path. */
 export function redactProxyPath(path: string): string {
 	return path.replace(
-		/(^|\/)(preview\/posts\/)([^/?#]+)/gi,
+		/(^|\/)(preview\/(?:posts|pages)\/)([^/?#]+)/gi,
 		(_match, prefix: string, marker: string) => `${prefix}${marker}<redacted>`,
 	);
 }

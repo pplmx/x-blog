@@ -19,6 +19,7 @@ from app.infra.webpush import (
     _b64url_decode,
     _endpoint_host_is_internal_literal,
     dispatch_to_subscriptions,
+    endpoint_host_is_supported_provider,
     vapid_configured,
 )
 from app.middleware.logging import get_logger
@@ -53,19 +54,20 @@ class PushError(Exception):
 
 
 def validate_push_endpoint(value: str) -> str:
-    """Validate an absolute public http(s) push endpoint (pydantic validator)."""
+    """Validate an absolute HTTPS browser push endpoint (pydantic validator)."""
     parsed = urlparse(value)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("endpoint must be an absolute http(s) URL")
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError("endpoint must be an absolute https URL")
     # SSRF guard, DNS-free layer (security review): reject hosts that are
     # inherently internal literals — localhost, mDNS (.local), private suffixes,
-    # and bare private/loopback/link-local IPs. A bespoke push endpoint pointing
-    # at cloud metadata (http://169.254.169.254/) or an internal service must
-    # never be stored, or the server would later be made to dial it. (Hostnames
-    # resolving internally are blocked at dispatch in
-    # webpush._endpoint_targets_internal where DNS is real.)
+    # and bare private/loopback/link-local IPs — and require a known browser
+    # push-service host. Restricting the host to vendor services removes the
+    # attacker-controlled DNS rebinding surface rather than relying on a
+    # check-then-connect race in pywebpush.
     if _endpoint_host_is_internal_literal(value):
         raise ValueError("endpoint must be a public push-service URL")
+    if not endpoint_host_is_supported_provider(value):
+        raise ValueError("endpoint must be a supported browser push-service URL")
     return value
 
 

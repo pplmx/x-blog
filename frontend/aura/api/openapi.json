@@ -697,6 +697,63 @@
         "title": "AdminPageTranslationsResponse",
         "type": "object"
       },
+      "AdminPasskeyDeleteRequest": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "title": "AdminPasskeyDeleteRequest",
+        "type": "object"
+      },
+      "AdminPasskeyRegistrationOptionsRequest": {
+        "description": "Step-up proof required before minting a passkey enrollment challenge.\n\nPassword is always required. If the admin has TOTP enabled, ``code`` must\nalso carry a live TOTP or single-use recovery code (consumed atomically).",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "current_password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "title": "AdminPasskeyRegistrationOptionsRequest",
+        "type": "object"
+      },
       "AdminPostBatchStatusResponse": {
         "properties": {
           "drafted": {
@@ -7904,6 +7961,7 @@
           },
           "new_password": {
             "description": "New password must be at least 8 characters",
+            "maxLength": 72,
             "minLength": 8,
             "title": "New Password",
             "type": "string"
@@ -15029,6 +15087,7 @@
           },
           "password": {
             "description": "Password must be at least 8 characters",
+            "maxLength": 72,
             "minLength": 8,
             "title": "Password",
             "type": "string"
@@ -18922,6 +18981,16 @@
     "/api/admin/passkeys/register/options": {
       "post": {
         "operationId": "register_options_api_admin_passkeys_register_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasskeyRegistrationOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -18932,6 +19001,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -19007,6 +19086,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasskeyDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "Successful Response"

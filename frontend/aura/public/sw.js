@@ -88,13 +88,43 @@ function normalizeClickUrl(data) {
  * the admin console, and RSS/sitemap (auth-heavy, volatile, or cheap) are
  * never cached.
  */
+const TOKEN_PATHS = [
+	"/reset-password",
+	"/email-change",
+	"/newsletter/confirm",
+	"/newsletter/unsubscribe",
+	"/comment-subscribe/confirm",
+	"/comment-subscribe/unsubscribe",
+	"/comment-manage",
+	"/comment-reply-unsubscribe",
+];
+
+function isTokenBearingPath(pathname) {
+	const lower = pathname.toLowerCase();
+	if (TOKEN_PATHS.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`))) {
+		return true;
+	}
+	return false;
+}
+
+/** Any request carrying a `token` query parameter is never cacheable. */
+function hasTokenQuery(url) {
+	for (const key of url.searchParams.keys()) {
+		if (key.toLowerCase().includes("token")) return true;
+	}
+	return false;
+}
+
 function isCacheablePath(pathname) {
 	if (
 		pathname.startsWith("/api/") ||
 		pathname.startsWith("/admin") ||
 		// Preview URLs contain a bearer-like token and render unpublished draft
-		// bodies; a revoked/expired link must never be served from Cache Storage.
-		pathname.startsWith("/preview")
+		// bodies; revoked/expired links must never be served from Cache Storage.
+		pathname.startsWith("/preview") ||
+		// Password reset, email change, newsletter/comment confirmation,
+		// management and unsubscribe routes carry bearer tokens in the path.
+		isTokenBearingPath(pathname)
 	) {
 		return false;
 	}
@@ -102,6 +132,10 @@ function isCacheablePath(pathname) {
 		return false;
 	}
 	return true;
+}
+
+function isCacheableUrl(url) {
+	return !hasTokenQuery(url) && isCacheablePath(url.pathname);
 }
 
 /**
@@ -118,7 +152,7 @@ function isCacheableRequest(request) {
 		return false;
 	}
 	if (url.origin !== self.location.origin) return false;
-	return isCacheablePath(url.pathname);
+	return isCacheableUrl(url);
 }
 
 /**
@@ -217,7 +251,7 @@ function toSafeCacheUrl(raw, baseUrl) {
 		return null;
 	}
 	if (url.origin !== self.location.origin) return null;
-	if (!isCacheablePath(url.pathname)) return null;
+	if (!isCacheableUrl(url)) return null;
 	return url;
 }
 

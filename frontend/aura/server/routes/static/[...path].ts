@@ -11,6 +11,7 @@
  */
 
 import { buildBackendUrl, forwardResponseHeaders } from "~~/server/utils/backendProxy";
+import { assertSafeProxyPath } from "~~/server/utils/proxyPath";
 
 // Headers that are safe to forward to the backend's static file handler
 const FORWARD_HEADERS = new Set([
@@ -23,19 +24,11 @@ const FORWARD_HEADERS = new Set([
 ]);
 
 export default defineEventHandler(async (event) => {
-	const path = getRouterParam(event, "path") || "";
-
-	// Path validation: reject traversal attempts (%2e%2e%2f is already decoded
-	// by Nitro) and anything that would escape the /static/ sandbox.
-	if (
-		path.includes("..") ||
-		path.startsWith("/") ||
-		path.startsWith("\\") ||
-		path.includes(":") ||
-		path.includes("\0")
-	) {
-		throw createError({ statusCode: 400, message: "Invalid static path" });
-	}
+	const path = assertSafeProxyPath(
+		getRouterParam(event, "path") || "",
+		"/static/",
+		"Invalid static path",
+	);
 
 	const url = buildBackendUrl(`/static/${path}`);
 

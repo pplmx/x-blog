@@ -168,9 +168,13 @@ export async function getPasskeyAssertion(
 	return serializeAssertionCredential(assertion as PublicKeyCredential);
 }
 
-export async function registerAdminPasskey(name: string): Promise<AdminPasskey> {
+export async function registerAdminPasskey(
+	name: string,
+	currentPassword: string,
+	code?: string,
+): Promise<AdminPasskey> {
 	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
-	const { challenge_id, options } = await beginAdminPasskeyRegistration();
+	const { challenge_id, options } = await beginAdminPasskeyRegistration(currentPassword, code);
 	const credential = await createPasskeyCredential(options);
 	return verifyAdminPasskeyRegistration(challenge_id, name, credential);
 }

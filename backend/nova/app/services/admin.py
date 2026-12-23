@@ -755,7 +755,7 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     await db.execute(delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == user_id))
     await db.delete(user)
     await db.commit()
-    avatar_storage.delete_avatar_file(AUTHOR_AVATAR_DIR, avatar_url)
+    await run_in_threadpool(avatar_storage.delete_avatar_file, AUTHOR_AVATAR_DIR, avatar_url)
     clear_posts_list_cache()
 
 
@@ -853,6 +853,16 @@ async def change_password(
             models.PagePreviewLink.revoked_at.is_(None),
         )
         .values(revoked_at=utc_now_naive())
+    )
+    # A password rotation must revoke persistent authenticators too: a stolen
+    # admin session that enrolled a passkey would otherwise survive the reset
+    # and still pass passwordless login. Drop pending enrollment challenges in
+    # the same transaction so a half-finished ceremony cannot be completed.
+    await db.execute(
+        delete(models.AdminPasskeyCredential).where(models.AdminPasskeyCredential.user_id == current_user.id)
+    )
+    await db.execute(
+        delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == current_user.id)
     )
     await db.commit()
     return {"message": "Password updated"}
@@ -1270,7 +1280,7 @@ async def list_posts(
                 "title": p.title,
                 "slug": p.slug,
                 "language": p.language,
-                "published": p.published,
+                "published": bool(p.published or False),
                 # Coalesce raw-import NULLs parity: the
                 # public API reads these as false/0, so the admin list must not
                 # show null for the same rows.
@@ -1448,7 +1458,7 @@ async def calendar_posts(db: AsyncSession, month: str) -> dict:
             "slug": p.slug,
             "type": ptype,
             "date": when.isoformat() if when else None,
-            "published": p.published,
+            "published": bool(p.published or False),
             "publish_at": p.publish_at.isoformat() if p.publish_at else None,
             "category": p.category.name if p.category else None,
         }

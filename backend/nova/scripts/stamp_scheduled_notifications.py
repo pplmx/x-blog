@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 sys.path.insert(0, ".")
 
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "scheduled-notification-cutover")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from app.core.database import AsyncSessionLocal
 from app.repositories.notifications import stamp_due_scheduled_posts_before

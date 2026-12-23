@@ -6,6 +6,9 @@ name: Deploy
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: production
   cancel-in-progress: false
@@ -56,17 +59,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Match the test workflow: reuse builder/dependency layers from GHA cache
+      # but always pull the mutable base tags and rebuild the runtime stage so
+      # OS security updates are picked up instead of a stale upgrade layer.
       - name: Build and push backend
         id: backend
         uses: docker/build-push-action@v7.4.0
         with:
           context: ./backend/nova
           platforms: linux/arm64
+          pull: true
           push: true
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           provenance: true
           sbom: true
+          no-cache-filter: production
           cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
 
       - name: Build and push frontend
         id: frontend
@@ -74,10 +83,14 @@ jobs:
         with:
           context: ./frontend/aura
           platforms: linux/arm64
+          pull: true
           push: true
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
           provenance: true
           sbom: true
+          no-cache-filter: runner
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
 
   deploy:
     needs: build-and-push

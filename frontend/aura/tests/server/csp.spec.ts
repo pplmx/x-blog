@@ -5,9 +5,11 @@
 
 import { describe, expect, it } from "vite-plus/test";
 
+import { commentMarkdownToHtml, markdownToHtml, sanitizeHtml } from "~~/composables/useMarkdown";
 import {
 	addNonceToInlineScripts,
 	buildCspPolicy,
+	createNonceRenderState,
 	HTML_SECURITY_HEADERS,
 	securityHeadersForPath,
 } from "~~/server/utils/csp";
@@ -42,6 +44,33 @@ describe("addNonceToInlineScripts", () => {
 	it("leaves an already-nonced script untouched", () => {
 		const tag = `<script nonce="${NONCE}">code()</script>`;
 		expect(addNonceToInlineScripts(tag, "different-nonce")).toBe(tag);
+	});
+
+	it("never adds a nonce to scripts inside user-rendered v-html content", () => {
+		const fragment =
+			"<div data-user-content><p>hi</p><script>alert(1)</script ></div>" +
+			'<div><div data-user-content><script type="text/javascript">evil()</script></div></div>' +
+			"<script>framework()</script>";
+		const out = addNonceToInlineScripts(fragment, NONCE);
+		expect(out).toContain("<script>alert(1)</script >");
+		expect(out).toContain('<script type="text/javascript">evil()</script>');
+		expect(out).not.toMatch(/<script[^>]*nonce="[^"]*"[^>]*>alert\(1\)/);
+		expect(out).not.toMatch(/<script[^>]*nonce="[^"]*"[^>]*>evil\(\)/);
+		expect(out).toContain(`<script nonce="${NONCE}">framework()</script>`);
+	});
+
+	it("keeps user-content state across streaming chunks", () => {
+		const state = createNonceRenderState();
+		const first = addNonceToInlineScripts(
+			"<div data-user-content><script>evil()</script>",
+			NONCE,
+			state,
+		);
+		const second = addNonceToInlineScripts("</div><script>framework()</script>", NONCE, state);
+		expect(first).not.toContain("nonce=");
+		expect(second).toContain(
+			"<script>framework()</script>".replace("<script>", `<script nonce="${NONCE}">`),
+		);
 	});
 
 	it("handles a whole document fragment with mixed tags", () => {
@@ -140,6 +169,33 @@ describe("buildCspPolicy", () => {
 		expect(csp).toContain("base-uri 'self'");
 		expect(csp).toContain("frame-ancestors 'none'");
 		expect(csp).toContain("form-action 'self'");
+	});
+});
+
+describe("SSR markdown + nonce pipeline", () => {
+	it("no nonce-bearing attacker script can survive into SSR HTML", () => {
+		const payloads = [
+			"<script>alert(1)</script >",
+			'<SCRIPT type="text/javascript">alert(1)</SCRIPT>',
+			"<script><img src=x onerror=alert(1)></script>",
+			"<style>.x{}<img src=x onerror=alert(1)></style>",
+			'<a href="javascript:alert(1)">click</a>',
+			'<img src="data:text/html,<script>alert(1)</script>">',
+		];
+		for (const payload of payloads) {
+			const post = sanitizeHtml(markdownToHtml(`# Title\n\n${payload}`));
+			const comment = commentMarkdownToHtml(payload);
+			for (const body of [post, comment]) {
+				const ssr = addNonceToInlineScripts(
+					`<div data-user-content>${body}</div>`,
+					"attacker-nonce-check",
+				);
+				expect(ssr, payload).not.toMatch(/<script[^>]*nonce=/i);
+				expect(ssr, payload).not.toMatch(/<script\b/i);
+				expect(ssr, payload).not.toMatch(/onerror\s*=/i);
+				expect(ssr, payload).not.toMatch(/javascript:/i);
+			}
+		}
 	});
 });
 

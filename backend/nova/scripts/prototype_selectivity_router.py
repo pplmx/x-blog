@@ -25,7 +25,7 @@ from sqlalchemy.engine import make_url
 sys.path.insert(0, ".")
 
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "selectivity-router-secret")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from prototype_cjk_search import _bigrams, _sync_url, _timed, build_bigrams
 

@@ -5,7 +5,6 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    curl \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
@@ -14,11 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     && rm -rf /var/lib/apt/lists/*
 
-# uv is intentionally installed from the latest release with the official
-# standalone installer; the lockfile, not the resolver version, is the
-# dependency contract.
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-ENV PATH="/root/.local/bin:${PATH}"
+# Pin uv (the resolver) via the official multi-arch image; the lockfile remains
+# the dependency contract, but the installer itself is no longer floating.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1

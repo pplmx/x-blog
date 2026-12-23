@@ -46,7 +46,7 @@ async def _token(client, **kw):
     return (await _register(client, **kw)).json()["access_token"]
 
 
-async def _subscribe(client, endpoint="https://fcm.example.com/abc", p256dh=None, auth_=None, headers=None):
+async def _subscribe(client, endpoint="https://fcm.googleapis.com/fcm/send/abc", p256dh=None, auth_=None, headers=None):
     body = {
         "endpoint": endpoint,
         "keys": {
@@ -87,7 +87,7 @@ class TestSubscribeBindsReader:
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/abc"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/abc"
                     )
                 )
             )
@@ -107,7 +107,7 @@ class TestSubscribeBindsReader:
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/abc"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/abc"
                     )
                 )
             )
@@ -138,7 +138,7 @@ class TestSubscribeBindsReader:
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/abc"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/abc"
                     )
                 )
             )
@@ -313,7 +313,7 @@ class TestReplyNotification:
             (
                 await db_session.execute(
                     select(models.PushSubscription).where(
-                        models.PushSubscription.endpoint == "https://fcm.example.com/abc"
+                        models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/abc"
                     )
                 )
             )

@@ -41,6 +41,11 @@ describe("request ID utilities", () => {
 		expect(redactProxyPath("admin/preview/posts/secret-token/comments")).toBe(
 			"admin/preview/posts/<redacted>/comments",
 		);
+		expect(redactProxyPath("preview/pages/secret-token")).toBe("preview/pages/<redacted>");
+		expect(redactProxyPath("admin/preview/pages/secret-token")).toBe(
+			"admin/preview/pages/<redacted>",
+		);
+		expect(redactProxyPath("preview/pages/token/extra")).toBe("preview/pages/<redacted>/extra");
 		expect(redactProxyPath("admin/posts/1")).toBe("admin/posts/1");
 	});
 });

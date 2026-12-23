@@ -40,7 +40,8 @@ TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" just test-backen
 
 ```bash
 cp .env.example .env
-# 至少设置 JWT_SECRET_KEY；公开域名必须设置 SITE_URL 与 NUXT_PUBLIC_SITE_URL，且为同一 origin
+# 必须设置至少 32 字节的随机 JWT_SECRET_KEY（python -c "import secrets; print(secrets.token_hex(32))"），否则 Compose 拒绝启动
+# 公开域名必须设置 SITE_URL 与 NUXT_PUBLIC_SITE_URL，且为同一 origin
 # 可选：POSTGRES_PASSWORD、SMTP_*、VAPID_*
 ```
 

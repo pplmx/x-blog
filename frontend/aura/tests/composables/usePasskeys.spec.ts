@@ -164,7 +164,8 @@ describe("passkey helpers", () => {
 		mockVerifyRegister.mockResolvedValue({ id: 1, name: "Laptop" });
 
 		expect(passkeysSupported()).toBe(true);
-		const result = await registerAdminPasskey("Laptop");
+		const result = await registerAdminPasskey("Laptop", "testpass123");
+		expect(mockBeginRegister).toHaveBeenCalledWith("testpass123", undefined);
 		expect(result).toEqual({ id: 1, name: "Laptop" });
 		expect(create).toHaveBeenCalledOnce();
 		const argument = create.mock.calls[0]?.[0] as { publicKey: PublicKeyCredentialCreationOptions };
@@ -217,7 +218,9 @@ describe("passkey helpers", () => {
 	it("reports unsupported browsers", async () => {
 		vi.stubGlobal("PublicKeyCredential", undefined);
 		expect(passkeysSupported()).toBe(false);
-		await expect(registerAdminPasskey("Laptop")).rejects.toThrow("PASSKEYS_UNSUPPORTED");
+		await expect(registerAdminPasskey("Laptop", "testpass123")).rejects.toThrow(
+			"PASSKEYS_UNSUPPORTED",
+		);
 	});
 
 	it("detects conditional mediation support safely", async () => {

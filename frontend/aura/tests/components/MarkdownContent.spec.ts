@@ -3,16 +3,15 @@
  *
  * Tests the Vue 3 MarkdownContent.vue component which renders raw HTML content
  * into rich output with dedicated handling for:
- *   - Plain HTML (sanitised via DOMPurify)
+ *   - Plain HTML (sanitised via the parser-based allowlist)
  *   - Fenced code blocks (with line numbers)
  *   - Mermaid diagrams (lazy-loaded)
  *   - KaTeX math (lazy-loaded)
  *   - Images (lazy-loaded)
  *
  * Since mermaid and katex are dynamically imported, we mock them with vi.mock
- * so tests run without heavy client-side dependencies. DOMPurify is mocked
- * to return content unchanged (we test sanitisation separately in the
- * useMarkdown composable tests).
+ * so tests run without heavy client-side dependencies. Sanitization is covered
+ * separately in the useMarkdown composable tests.
  *
  * The component uses `useMarkdown` from ~/composables/useMarkdown which we
  * also mock to control segment output and verify the rendering pipeline.
@@ -20,19 +19,6 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
-// --- Mock DOMPurify (lazy-loaded in useMarkdown) ---
-// vi.hoisted ensures the mock factory runs before vi.mock (which is hoisted to top).
-const { dompurifyModule } = vi.hoisted(() => ({
-	dompurifyModule: {
-		default: {
-			sanitize: (html: string) => html, // identity for testing
-		},
-		sanitize: (html: string) => html,
-	},
-}));
-
-vi.mock("dompurify", () => dompurifyModule);
 
 // --- Mock mermaid (dynamically imported in MarkdownContent) ---
 const mermaidRender = vi.fn().mockResolvedValue({
@@ -74,10 +60,12 @@ vi.mock("~/components/Icon.vue", () => ({
 }));
 
 import MarkdownContent from "~~/components/MarkdownContent.vue";
+import { loadHighlighter } from "~~/composables/useCodeHighlight";
 
 // --- Helper: mount component with given content ---
+const mountedWrappers: Array<ReturnType<typeof mount>> = [];
 function mountMarkdown(content: string, props: Record<string, unknown> = {}) {
-	return mount(MarkdownContent, {
+	const wrapper = mount(MarkdownContent, {
 		props: { content, ...props },
 		global: {
 			stubs: {
@@ -88,6 +76,15 @@ function mountMarkdown(content: string, props: Record<string, unknown> = {}) {
 			},
 		},
 	});
+	mountedWrappers.push(wrapper);
+	return wrapper;
+}
+
+/** Flush the real lazy highlighter import + component's highlight pass. */
+async function settleHighlighting() {
+	await loadHighlighter();
+	await flushPromises();
+	await flushPromises();
 }
 
 describe("MarkdownContent", () => {
@@ -102,6 +99,7 @@ describe("MarkdownContent", () => {
 	});
 
 	afterEach(() => {
+		for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount();
 		vi.clearAllMocks();
 		vi.useRealTimers();
 	});
@@ -151,14 +149,29 @@ describe("MarkdownContent", () => {
 			);
 			await flushPromises();
 			const anchors = wrapper.findAll(".heading-anchor");
-			expect(anchors).toHaveLength(2);
+			expect(anchors).toHaveLength(3);
 			expect(anchors[0].attributes("href")).toBe("#intro");
 			expect(anchors[1].attributes("href")).toBe("#setup");
+			expect(anchors[2].attributes("href")).toBe("#no-anchor");
 			// The "#" glyph is CSS-generated, so the heading text stays clean.
 			expect(wrapper.find("h2").text()).toBe("Intro");
 			// Focus can land on the section when its permalink is followed.
 			expect(wrapper.find("h2").attributes("tabindex")).toBe("-1");
-			expect(wrapper.find("h4").find(".heading-anchor").exists()).toBe(false);
+			// Raw HTML headings are normalized with generated ids too.
+			expect(wrapper.find("h4").attributes("id")).toBe("no-anchor");
+		});
+
+		it("isolates heading ids between side-by-side bilingual documents", async () => {
+			const content = '# Shared\n\n<h2 id="explicit">Explicit</h2>';
+			const main = mountMarkdown(content, { idPrefix: "bilingual-main:" });
+			const peer = mountMarkdown(content, { idPrefix: "bilingual-peer:" });
+			await flushPromises();
+			expect(main.find("h1").attributes("id")).toBe("bilingual-main:shared");
+			expect(peer.find("h1").attributes("id")).toBe("bilingual-peer:shared");
+			expect(main.find("h2").attributes("id")).toBe("bilingual-main:explicit");
+			expect(peer.find("h2").attributes("id")).toBe("bilingual-peer:explicit");
+			expect(main.find("h1 .heading-anchor").attributes("href")).toBe("#bilingual-main:shared");
+			expect(peer.find("h1 .heading-anchor").attributes("href")).toBe("#bilingual-peer:shared");
 		});
 
 		it("re-injects heading anchors when the content swaps", async () => {
@@ -322,10 +335,7 @@ describe("MarkdownContent", () => {
 	describe("Syntax highlighting", () => {
 		it("highlights recognized-language code blocks with hljs tokens", async () => {
 			const wrapper = mountMarkdown("```ts\nconst x = 42;\n```");
-			await flushPromises();
-			// Wait for the lazy highlight.js import + re-render.
-			await new Promise((r) => setTimeout(r, 10));
-			await flushPromises();
+			await settleHighlighting();
 
 			const code = wrapper.find("code[data-lang='ts']");
 			expect(code.exists()).toBe(true);
@@ -335,27 +345,21 @@ describe("MarkdownContent", () => {
 
 		it("does not call the highlighter for plaintext code blocks", async () => {
 			mountMarkdown("```\nplain code\n```");
-			await flushPromises();
-			await new Promise((r) => setTimeout(r, 10));
-			await flushPromises();
+			await settleHighlighting();
 
 			expect(highlightJsMock.highlight).not.toHaveBeenCalled();
 		});
 
 		it("does not call the highlighter for unknown/plain language aliases", async () => {
 			mountMarkdown("```text\nhello\n```");
-			await flushPromises();
-			await new Promise((r) => setTimeout(r, 10));
-			await flushPromises();
+			await settleHighlighting();
 
 			expect(highlightJsMock.highlight).not.toHaveBeenCalled();
 		});
 
 		it("highlights each code block independently via its language", async () => {
 			const wrapper = mountMarkdown('```ts\nconst a = 1;\n```\n\n```py\nprint("x")\n```');
-			await flushPromises();
-			await new Promise((r) => setTimeout(r, 10));
-			await flushPromises();
+			await settleHighlighting();
 
 			// highlight() is called once per fenced block with its language.
 			expect(highlightJsMock.highlight).toHaveBeenCalledTimes(2);
@@ -368,9 +372,7 @@ describe("MarkdownContent", () => {
 
 		it("keeps line numbers intact after highlighting", async () => {
 			const wrapper = mountMarkdown("```ts\nconst a = 1;\nconst b = 2;\n```");
-			await flushPromises();
-			await new Promise((r) => setTimeout(r, 10));
-			await flushPromises();
+			await settleHighlighting();
 
 			const lineNumberDivs = wrapper.find(".select-none").findAll("div");
 			expect(lineNumberDivs.length).toBe(2);

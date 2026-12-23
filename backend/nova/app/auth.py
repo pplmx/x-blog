@@ -31,6 +31,13 @@ from app.core.database import NaiveUTCDateTime as DateTime
 # silent in dev; the key itself is still a well-known, development-only value.
 DEV_SECRET_KEY = "x-blog-secret-key-dev-only-32-bytes-min"
 ALGORITHM = "HS256"
+_MIN_JWT_SECRET_BYTES = 32
+_KNOWN_PLACEHOLDER_SECRETS = frozenset(
+    {
+        "change-me-in-production",
+        "your-super-secret-key-change-this-in-production",
+    }
+)
 
 
 def admin_token_expire_days() -> float:
@@ -72,11 +79,24 @@ def _load_secret_key() -> str:
     """JWT signing key: env var, or the development-only fallback, or refuse to start.
 
     Returns a ``str`` (never ``None``) so ``jwt.encode``/``decode`` receive a real
-    key: outside development a missing JWT_SECRET_KEY is a hard startup error, and
-    in development the well-known default is used with a warning.
+    key: outside development a missing, placeholder, or short JWT_SECRET_KEY is a
+    hard startup error, and in development the well-known default is used with a
+    warning.
     """
-    key = os.getenv("JWT_SECRET_KEY")
+    raw = os.getenv("JWT_SECRET_KEY")
+    key = raw.strip() if raw else ""
     if key:
+        if not is_development():
+            if key.lower() in _KNOWN_PLACEHOLDER_SECRETS:
+                raise RuntimeError(
+                    "JWT_SECRET_KEY is a publicly known placeholder. Refusing to start "
+                    "outside development — set a unique random value of at least 32 bytes."
+                )
+            if len(key.encode("utf-8")) < _MIN_JWT_SECRET_BYTES:
+                raise RuntimeError(
+                    "JWT_SECRET_KEY is too short. Use at least 32 random bytes outside "
+                    'development (e.g. `python -c "import secrets; print(secrets.token_hex(32))"`).'
+                )
         return key
     if not is_development():
         raise RuntimeError(
@@ -228,7 +248,13 @@ class TokenData(BaseModel):
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except ValueError, TypeError:
+        # bcrypt 5 rejects inputs longer than 72 bytes (or malformed hashes)
+        # with ValueError. Treat every verification failure as a non-match so
+        # login returns 401 instead of an uncaught 500.
+        return False
 
 
 # Production keeps bcrypt's default cost (12). Tests lower it (see
@@ -240,7 +266,10 @@ _BCRYPT_COST = max(4, min(31, int(os.environ.get("PASSWORD_HASH_COST", "12"))))
 
 
 def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=_BCRYPT_COST)).decode()
+    encoded = password.encode("utf-8")
+    if len(encoded) > 72:
+        raise ValueError("password must be at most 72 UTF-8 bytes")
+    return bcrypt.hashpw(encoded, bcrypt.gensalt(rounds=_BCRYPT_COST)).decode()
 
 
 async def verify_password_async(plain_password: str, hashed_password: str) -> bool:

@@ -16,6 +16,7 @@ from app.schemas import IdInt, NonNulStr
 from app.services import admin as admin_service
 from app.services import audit as audit_service
 from app.services import passkeys as passkey_service
+from app.services import two_factor as two_factor_service
 from app.services.passkeys import PasskeyError
 
 router = APIRouter(prefix="/api/admin/passkeys", tags=["admin-passkeys"])
@@ -45,6 +46,22 @@ class PasskeyCredentialView(BaseModel):
             last_used_at=row.last_used_at,
             transports=transports,
         )
+
+
+class AdminPasskeyRegistrationOptionsRequest(BaseModel):
+    """Step-up proof required before minting a passkey enrollment challenge.
+
+    Password is always required. If the admin has TOTP enabled, ``code`` must
+    also carry a live TOTP or single-use recovery code (consumed atomically).
+    """
+
+    current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+
+
+class AdminPasskeyDeleteRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
 
 
 class PasskeyRegistrationVerify(BaseModel):
@@ -77,13 +94,43 @@ async def list_passkeys(
     return [PasskeyCredentialView.from_credential(row) for row in rows]
 
 
+async def _require_admin_step_up(
+    db: AsyncSession,
+    current_user: auth.User,
+    current_password: str,
+    code: str | None,
+) -> None:
+    """Require fresh credential proof for persistent passkey management.
+
+    A stolen admin JWT alone must not be able to enroll a passkey that survives
+    password rotation. Password is always required; TOTP-enabled admins must
+    also present a valid second-factor/recovery code.
+    """
+    if not await auth.verify_password_async(current_password, current_user.password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect current password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if current_user.two_factor_enabled and (
+        not code or not await two_factor_service.complete_second_factor_login(db, auth.User, current_user, code)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication code",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
 @router.post("/register/options", response_model=PasskeyChallengeResponse)
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def register_options(
     request: Request,  # noqa: ARG001
+    payload: AdminPasskeyRegistrationOptionsRequest,
     current_user: CurrentAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    await _require_admin_step_up(db, current_user, payload.current_password, payload.code)
     try:
         challenge_id, options = await passkey_service.begin_registration(db, current_user)
     except PasskeyError as exc:
@@ -124,9 +171,11 @@ async def register_verify(
 async def delete_passkey(
     request: Request,  # noqa: ARG001
     passkey_id: IdInt,
+    payload: AdminPasskeyDeleteRequest,
     current_user: CurrentAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    await _require_admin_step_up(db, current_user, payload.current_password, payload.code)
     row = await passkey_service.delete_credential(db, current_user.id, passkey_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Passkey not found")

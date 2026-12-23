@@ -9,6 +9,7 @@ import os
 from datetime import timedelta
 
 import cbor2
+import pyotp
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -113,8 +114,19 @@ class VirtualAuthenticator:
         }
 
 
-async def _register(client, headers: dict, authenticator: VirtualAuthenticator, name: str = "Laptop") -> dict:
-    options_response = await client.post(REGISTER_OPTIONS, headers=headers)
+async def _register(
+    client,
+    headers: dict,
+    authenticator: VirtualAuthenticator,
+    name: str = "Laptop",
+    *,
+    current_password: str = "testpass123",
+    code: str | None = None,
+) -> dict:
+    payload: dict = {"current_password": current_password}
+    if code is not None:
+        payload["code"] = code
+    options_response = await client.post(REGISTER_OPTIONS, headers=headers, json=payload)
     assert options_response.status_code == 200, options_response.text
     body = options_response.json()
     credential = authenticator.registration_credential(body["options"])
@@ -125,6 +137,20 @@ async def _register(client, headers: dict, authenticator: VirtualAuthenticator, 
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+async def _delete_passkey(
+    client,
+    headers: dict | None,
+    passkey_id: int,
+    *,
+    current_password: str = "testpass123",
+    code: str | None = None,
+):
+    payload: dict = {"current_password": current_password}
+    if code is not None:
+        payload["code"] = code
+    return await client.request("DELETE", f"{LIST}/{passkey_id}", headers=headers, json=payload)
 
 
 async def _login_with_passkey(client, authenticator: VirtualAuthenticator):
@@ -140,7 +166,9 @@ async def _login_with_passkey(client, authenticator: VirtualAuthenticator):
 
 async def test_register_options_and_passwordless_login(client, auth_headers, db_session):
     authenticator = VirtualAuthenticator()
-    options_response = await client.post(REGISTER_OPTIONS, headers=auth_headers)
+    options_response = await client.post(
+        REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"}
+    )
     assert options_response.status_code == 200, options_response.text
     options_body = options_response.json()
     assert options_body["options"]["rp"]["id"] == RP_ID
@@ -166,7 +194,9 @@ async def test_register_options_and_passwordless_login(client, auth_headers, db_
     assert [item["id"] for item in listed.json()] == [row["id"]]
 
     # The second registration advertises the first credential to exclude it.
-    second_options = (await client.post(REGISTER_OPTIONS, headers=auth_headers)).json()["options"]
+    second_options = (
+        await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    ).json()["options"]
     assert second_options["excludeCredentials"][0]["id"] == authenticator.credential_id_b64
 
     login = await _login_with_passkey(client, authenticator)
@@ -193,7 +223,9 @@ async def test_register_options_and_passwordless_login(client, auth_headers, db_
 
 async def test_registration_challenge_is_single_use_and_origin_checked(client, auth_headers, db_session):
     authenticator = VirtualAuthenticator(origin="https://evil.example")
-    options_response = await client.post(REGISTER_OPTIONS, headers=auth_headers)
+    options_response = await client.post(
+        REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"}
+    )
     body = options_response.json()
     bad_credential = authenticator.registration_credential(body["options"])
     rejected = await client.post(
@@ -213,7 +245,7 @@ async def test_registration_challenge_is_single_use_and_origin_checked(client, a
     )
     assert replay.status_code == 400
 
-    fresh = (await client.post(REGISTER_OPTIONS, headers=auth_headers)).json()
+    fresh = (await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})).json()
     await db_session.execute(
         update(models.AdminPasskeyChallenge)
         .where(models.AdminPasskeyChallenge.id == fresh["challenge_id"])
@@ -261,10 +293,10 @@ async def test_login_rejects_bad_assertions_replay_and_deleted_credentials(clien
     )
     assert unknown_login.status_code == 401
 
-    deleted = await client.delete(f"{LIST}/{registered['id']}", headers=auth_headers)
+    deleted = await _delete_passkey(client, auth_headers, registered["id"])
     assert deleted.status_code == 204
     assert (await client.get(LIST, headers=auth_headers)).json() == []
-    assert (await client.delete(f"{LIST}/{registered['id']}", headers=auth_headers)).status_code == 404
+    assert (await _delete_passkey(client, auth_headers, registered["id"])).status_code == 404
     assert (await _login_with_passkey(client, authenticator)).status_code == 401
 
 
@@ -274,12 +306,20 @@ async def test_passkeys_are_scoped_to_owner_and_deleted_with_admin(client, auth_
 
     # Editor cannot see or delete another admin's passkey.
     assert (await client.get(LIST, headers=editor_headers)).json() == []
-    assert (await client.delete(f"{LIST}/{registered['id']}", headers=editor_headers)).status_code == 404
-    assert (await client.delete(f"{LIST}/{registered['id']}")).status_code == 401
+    assert (
+        await _delete_passkey(client, editor_headers, registered["id"], current_password="editorpass123")
+    ).status_code == 404
+    assert (await _delete_passkey(client, None, registered["id"], current_password="testpass123")).status_code == 401
 
     # Register an editor passkey, then delete that admin via the superuser API.
     editor_authenticator = VirtualAuthenticator()
-    await _register(client, editor_headers, editor_authenticator, name="Editor key")
+    await _register(
+        client,
+        editor_headers,
+        editor_authenticator,
+        name="Editor key",
+        current_password="editorpass123",
+    )
     me = await client.get(ME, headers=editor_headers)
     editor_id = me.json()["id"]
     removal = await client.delete(f"/api/admin/users/{editor_id}", headers=auth_headers)
@@ -295,3 +335,101 @@ async def test_passkeys_are_scoped_to_owner_and_deleted_with_admin(client, auth_
     )
     assert leftovers == []
     assert (await _login_with_passkey(client, editor_authenticator)).status_code == 401
+
+
+async def test_registration_and_deletion_require_password_step_up(client, auth_headers):
+    authenticator = VirtualAuthenticator()
+
+    # Missing or wrong current password never yields a registration challenge.
+    assert (await client.post(REGISTER_OPTIONS, headers=auth_headers)).status_code == 422
+    wrong = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "wrong-password"})
+    assert wrong.status_code == 401
+
+    options = (
+        await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    ).json()
+    credential = authenticator.registration_credential(options["options"])
+    registered = await client.post(
+        REGISTER_VERIFY,
+        headers=auth_headers,
+        json={"challenge_id": options["challenge_id"], "name": "Step-up key", "credential": credential},
+    )
+    assert registered.status_code == 201, registered.text
+    passkey_id = registered.json()["id"]
+
+    wrong_delete = await _delete_passkey(client, auth_headers, passkey_id, current_password="wrong-password")
+    assert wrong_delete.status_code == 401
+    assert [item["id"] for item in (await client.get(LIST, headers=auth_headers)).json()] == [passkey_id]
+
+    deleted = await _delete_passkey(client, auth_headers, passkey_id)
+    assert deleted.status_code == 204
+
+
+async def test_two_factor_enabled_admin_requires_live_code_for_passkey_step_up(client, auth_headers):
+    setup = (await client.post("/api/admin/me/2fa/setup", headers=auth_headers)).json()
+    enabled = await client.post(
+        "/api/admin/me/2fa/enable",
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    missing_code = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    assert missing_code.status_code == 401
+    wrong_code = await client.post(
+        REGISTER_OPTIONS,
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": "000000"},
+    )
+    assert wrong_code.status_code == 401
+
+    authenticator = VirtualAuthenticator()
+    options = (
+        await client.post(
+            REGISTER_OPTIONS,
+            headers=auth_headers,
+            json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
+        )
+    ).json()
+    registered = await client.post(
+        REGISTER_VERIFY,
+        headers=auth_headers,
+        json={
+            "challenge_id": options["challenge_id"],
+            "name": "2FA admin key",
+            "credential": authenticator.registration_credential(options["options"]),
+        },
+    )
+    assert registered.status_code == 201, registered.text
+
+    no_code_delete = await _delete_passkey(client, auth_headers, registered.json()["id"])
+    assert no_code_delete.status_code == 401
+    deleted = await _delete_passkey(
+        client,
+        auth_headers,
+        registered.json()["id"],
+        code=pyotp.TOTP(setup["secret"]).now(),
+    )
+    assert deleted.status_code == 204
+
+
+async def test_password_change_revokes_admin_passkeys_and_pending_challenges(client, auth_headers, db_session):
+    authenticator = VirtualAuthenticator()
+    registered = await _register(client, auth_headers, authenticator)
+    # Leave a pending enrollment challenge to prove password rotation clears it.
+    pending = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    assert pending.status_code == 200
+
+    changed = await client.post(
+        "/api/admin/password",
+        headers=auth_headers,
+        json={"current_password": "testpass123", "new_password": "newpass456"},
+    )
+    assert changed.status_code == 200, changed.text
+
+    credentials = (await db_session.execute(select(models.AdminPasskeyCredential))).scalars().all()
+    challenges = (await db_session.execute(select(models.AdminPasskeyChallenge))).scalars().all()
+    assert credentials == []
+    assert challenges == []
+    assert registered["id"] is not None
+    assert (await _login_with_passkey(client, authenticator)).status_code == 401

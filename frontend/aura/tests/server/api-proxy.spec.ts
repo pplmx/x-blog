@@ -101,6 +101,24 @@ describe("API proxy", () => {
 		expect(mockFetchRaw).not.toHaveBeenCalled();
 	});
 
+	it("rejects raw %2e%2e, double-encoded, NUL and scheme paths", async () => {
+		for (const payload of [
+			"%2e%2e/admin/security",
+			"%252e%252e%252fadmin",
+			"posts%00/x",
+			"posts%3Ffoo=bar",
+			"http%3A%2F%2Fevil.example/x",
+			"..%2F..%2Fadmin",
+		]) {
+			const handler = await loadHandler();
+			vi.stubGlobal("getRouterParam", (_event: unknown, param: string) =>
+				param === "path" ? payload : "",
+			);
+			await expect(handler({}), payload).rejects.toThrow(/Invalid API path/);
+		}
+		expect(mockFetchRaw).not.toHaveBeenCalled();
+	});
+
 	it("forwards requests to the backend with correct URL", async () => {
 		const handler = await loadHandler();
 		await handler({});

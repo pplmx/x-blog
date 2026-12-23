@@ -67,4 +67,4 @@ sentry-release.yml
 **/static/uploads/
 
 # Local dev utilities
-frontend/aura/scripts/
+frontend/aura/scripts/shot.mjs

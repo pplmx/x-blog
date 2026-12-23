@@ -12,9 +12,11 @@ import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("APP_ENV", "development")
+# Schema export is a hermetic, local build step; ignore ambient deployment
+# env so `just openapi` cannot import the app under production secret policy.
+os.environ["APP_ENV"] = "development"
 os.environ.setdefault("DATABASE_URL", "sqlite:///./_openapi_export.db")
-os.environ.setdefault("JWT_SECRET_KEY", "openapi-export")
+os.environ.setdefault("JWT_SECRET_KEY", "openapi-export-secret-32-bytes-min")
 
 # The script lives in scripts/, so make the backend project importable when it is
 # invoked as `python scripts/export_openapi.py`.

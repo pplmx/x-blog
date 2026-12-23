@@ -260,7 +260,7 @@
 					<p v-if="!form.content.trim()" class="text-gray-600 dark:text-gray-300">
 						{{ t("components.commentForm.previewEmpty") }}
 					</p>
-					<div v-else v-html="previewHtml"></div>
+					<div v-else data-user-content v-html="previewHtml"></div>
 				</div>
 
 				<div class="mt-1 flex flex-wrap items-center justify-between gap-2">

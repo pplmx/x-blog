@@ -42,7 +42,11 @@ function setProseRef(el: Element | { $el?: unknown } | null) {
 				</span>
 			</div>
 			<div :ref="setProseRef" class="prose-config" @mouseup="onMouseUp">
-				<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
+				<MarkdownContent
+					:content="post.content"
+					:image-metadata="post.image_metadata"
+					id-prefix="bilingual-main:"
+				/>
 			</div>
 		</section>
 		<section
@@ -75,7 +79,11 @@ function setProseRef(el: Element | { $el?: unknown } | null) {
 				</NuxtLink>
 			</div>
 			<div class="prose-config">
-				<MarkdownContent :content="peer.content" :image-metadata="peer.image_metadata" />
+				<MarkdownContent
+					:content="peer.content"
+					:image-metadata="peer.image_metadata"
+					id-prefix="bilingual-peer:"
+				/>
 			</div>
 		</section>
 		<div

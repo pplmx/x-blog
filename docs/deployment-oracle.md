@@ -187,8 +187,9 @@ unset ADMIN_PASSWORD
 登录 `/admin` 后立即修改密码。`ADMIN_PASSWORD` 只用于这条命令，不需要
 写进 `.env`。
 
-上传文件存放在后端容器的 `uploads` 命名卷中，Caddy 把
-`/static/uploads/*` 反向代理给后端，因此不需要在宿主机准备上传目录。
+上传文件与头像分别存放在后端容器的 `uploads`、`avatars` 命名卷中（挂载到
+`/app/static/uploads`、`/app/static/avatars`），Caddy 把 `/static/uploads/*`
+反向代理给后端，因此不需要在宿主机准备上传目录。备份与恢复必须同时覆盖这两个卷。
 
 ## 6. GitHub Actions 手动部署
 
@@ -255,8 +256,8 @@ install -d -m 700 "$dest"
 stamp=$(date +%Y-%m-%d)
 docker compose exec -T postgres pg_dump -U xblog -d xblog -Fc \
   > "$dest/db-$stamp.dump"
-docker compose exec -T backend tar -C /app/static -czf - uploads \
-  > "$dest/uploads-$stamp.tar.gz"
+docker compose exec -T backend tar -C /app/static -czf - uploads avatars \
+  > "$dest/static-$stamp.tar.gz"
 find "$dest" -type f -mtime +14 -delete
 SH
 sudo chmod 700 /usr/local/bin/xblog-backup.sh
@@ -304,7 +305,7 @@ docker compose stop backend worker
 docker compose exec -T postgres pg_restore -U xblog -d xblog \
   --clean --if-exists < /var/backups/xblog/db-YYYY-MM-DD.dump
 docker compose exec -T backend sh -c \
-  'tar -C /app/static -xzf -' < /var/backups/xblog/uploads-YYYY-MM-DD.tar.gz
+  'tar -C /app/static -xzf -' < /var/backups/xblog/static-YYYY-MM-DD.tar.gz
 docker compose start backend worker
 ```
 

@@ -27,7 +27,12 @@ from app.infra.rate_limit import enforce_shared_rate_limit
 from app.infra.sentry import setup_sentry
 from app.infra.valkey import close_valkey, init_valkey, start_invalidation_listener
 from app.middleware.cache import add_cache_policy
-from app.middleware.logging import RequestLoggingMiddleware, get_logger, setup_logging
+from app.middleware.logging import (
+    RequestLoggingMiddleware,
+    get_logger,
+    redact_sensitive_path,
+    setup_logging,
+)
 from app.middleware.security import add_security_headers
 from app.routers import (
     admin,
@@ -191,7 +196,11 @@ async def timeout_middleware(request: Request, call_next):
         )
         return response
     except TimeoutError:
-        logger.warning("request_timeout path=%s timeout=%s", request.url.path, REQUEST_TIMEOUT)
+        logger.warning(
+            "request_timeout path=%s timeout=%s",
+            redact_sensitive_path(request.url.path),
+            REQUEST_TIMEOUT,
+        )
         return JSONResponse(
             status_code=504,
             content={
@@ -298,11 +307,14 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     if isinstance(exc, ClientDisconnect):
         # Client aborted mid-request: nothing to respond to, and a full
         # traceback per aborted connection would just flood the error log.
-        logger.debug("client_disconnected", extra={"path": request.url.path})
+        logger.debug("client_disconnected", extra={"path": redact_sensitive_path(request.url.path)})
         return Response(status_code=499)
     logger.exception(
         "unhandled_exception",
-        extra={"path": request.url.path, "error_type": type(exc).__name__},
+        extra={
+            "path": redact_sensitive_path(request.url.path),
+            "error_type": type(exc).__name__,
+        },
     )
     return JSONResponse(
         status_code=500,

@@ -97,7 +97,13 @@ watch(
 // the same heading renderer/MarkdownContent uses, so the emitted ids match
 // what extractToc computes.
 const toc = computed(() =>
-	post.value?.content ? extractToc(markdownToHtml(post.value.content)) : [],
+	post.value?.content
+		? extractToc(
+				markdownToHtml(post.value.content, {
+					idPrefix: bilingualEnabled.value ? "bilingual-main:" : "",
+				}),
+			)
+		: [],
 );
 const references = computed(() => extractExternalReferences(post.value?.content ?? ""));
 const siteUrl = useSiteUrl();

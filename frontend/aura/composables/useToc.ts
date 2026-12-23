@@ -24,76 +24,116 @@ export function slugify(text: string): string {
 	);
 }
 
-// Per-document running count so repeated heading text gets GitHub-style -1/-2
-// suffixes instead of duplicate id="" anchors (invalid HTML, and every later
-// TOC entry would scroll to the FIRST occurrence). Shared with useMarkdown.ts
-// so the id the renderer writes into the HTML and the id extractToc derives
-// stay in lockstep.
-const seenHeadingIds = new Map<string, number>();
-// Every id handed out so far. The counter alone is not enough: a literal
-// heading "x-1" slugifies to the same id that a duplicate "x" generates
-// ("x-1"), so the generated suffix must be checked against assigned ids too.
-const assignedHeadingIds = new Set<string>();
+/**
+ * Per-document heading id allocator. Held by each conversion call so two
+ * MarkdownContent instances (the bilingual view) never share counters, and
+ * SSR requests cannot race on module-global state.
+ */
+export interface HeadingIdAllocator {
+	/** Unique id for a heading's text (slugified, with `-1`/`-2` repeats). */
+	forText(text: string): string;
+	/** Preserve an explicit id, suffixing only on an actual collision. */
+	claim(explicitId: string): string;
+}
 
-/** Reset the duplicate-heading counter at the start of a document. */
-export function beginHeadingIds(): void {
-	seenHeadingIds.clear();
-	assignedHeadingIds.clear();
+export function createHeadingIdAllocator(prefix = ""): HeadingIdAllocator {
+	const used = new Set<string>();
+	function unique(base: string): string {
+		let candidate = base;
+		let suffix = 1;
+		while (used.has(candidate)) {
+			candidate = `${base}-${suffix}`;
+			suffix += 1;
+		}
+		used.add(candidate);
+		return candidate;
+	}
+	return {
+		forText(text: string): string {
+			const base = slugify(text);
+			if (!base) return "";
+			return unique(`${prefix}${base}`);
+		},
+		claim(explicitId: string): string {
+			const trimmed = explicitId.trim();
+			if (!trimmed) return "";
+			return unique(`${prefix}${trimmed}`);
+		},
+	};
+}
+
+const HEADING_RE = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1\s*>/gi;
+const ID_ATTR_RE = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+
+function headingText(inner: string): string {
+	return inner.replace(/<[^>]*>/g, "").trim();
+}
+
+function explicitHeadingId(attrs: string): string | null {
+	const match = ID_ATTR_RE.exec(attrs);
+	if (!match) return null;
+	return match[1] ?? match[2] ?? match[3] ?? "";
+}
+
+function escapeAttr(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/"/g, "&quot;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function setHeadingId(attrs: string, id: string): string {
+	const escaped = escapeAttr(id);
+	if (ID_ATTR_RE.test(attrs)) {
+		return attrs.replace(ID_ATTR_RE, `id="${escaped}"`);
+	}
+	return `${attrs} id="${escaped}"`;
 }
 
 /**
- * Unique per-document heading id for raw heading text.
- *
- * First occurrence of a slug keeps its bare form; repeats get ``-1``, ``-2``,
- * ... in document order (GitHub behavior). A purely-symbol heading that
- * slugifies to "" is left empty (as before) and never collides.
+ * Assign ids to every heading in an HTML fragment using the document's
+ * allocator. Covers both Markdown-rendered headings and raw HTML headings;
+ * explicit ids are preserved (and namespaced only by the allocator prefix).
  */
-export function uniqueHeadingId(text: string): string {
-	const base = slugify(text);
-	if (!base) return base;
-	let used = seenHeadingIds.get(base) ?? 0;
-	let id = used === 0 ? base : `${base}-${used}`;
-	// A generated "-N" suffix can equal another heading's literal slug (for
-	// example "x", "x", "x-1"). Skip any id already assigned so every heading
-	// in the document keeps a unique anchor.
-	while (assignedHeadingIds.has(id)) {
-		used += 1;
-		id = `${base}-${used}`;
-	}
-	seenHeadingIds.set(base, used + 1);
-	assignedHeadingIds.add(id);
-	return id;
+export function normalizeHeadingIds(html: string, allocator: HeadingIdAllocator): string {
+	if (!/<h[1-6]\b/i.test(html)) return html;
+	return html.replace(HEADING_RE, (match, level: string, attrs: string, inner: string) => {
+		const text = headingText(inner);
+		if (!text) return match;
+		const existing = explicitHeadingId(attrs);
+		const id = existing ? allocator.claim(existing) : allocator.forText(text);
+		if (!id) return match;
+		return `<h${level}${setHeadingId(attrs, id)}>${inner}</h${level}>`;
+	});
 }
 
 /**
  * Extract TOC items from HTML content.
  * Returns an array of { id, level, text } for each heading found.
+ *
+ * Uses each heading's already-emitted id when present (raw HTML headings,
+ * Markdown renderer output) and only derives one for bare headings, so TOC
+ * links always target a real element id.
  */
 export function extractToc(html: string): TocItem[] {
 	if (!html) return [];
 
-	// Use a simple regex to find all heading tags. Using String.replace
-	// with a callback avoids both manual RegExp.exec loop state and the
-	// esbuild 0.28.1 transpilation bug with exec+while patterns.
-	// duplicate(-1/-2) suffixing is per-document: reset before walking so a
-	// fresh page never inherits counters from the previous post.
-	beginHeadingIds();
+	const allocator = createHeadingIdAllocator();
 	const toc: TocItem[] = [];
 
-	html.replace(
-		/<h([1-6])[^>]*>(.*?)<\/h([1-6])>/gi,
-		(_fullMatch, openLevel: string, rawText: string) => {
-			const level = Number.parseInt(openLevel, 10);
-			// Strip HTML tags from the heading text
-			const text = rawText.replace(/<[^>]+>/g, "").trim();
+	html.replace(HEADING_RE, (_fullMatch, openLevel: string, attrs: string, rawText: string) => {
+		const level = Number.parseInt(openLevel, 10);
+		// Strip HTML tags from the heading text
+		const text = headingText(rawText);
 
-			if (text) {
-				const id = uniqueHeadingId(text);
-				toc.push({ id, level, text });
-			}
-			return _fullMatch;
-		},
-	);
+		if (text) {
+			const existing = explicitHeadingId(attrs);
+			const id = existing ? allocator.claim(existing) : allocator.forText(text);
+			if (id) toc.push({ id, level, text });
+		}
+		return _fullMatch;
+	});
 
 	return toc;
 }

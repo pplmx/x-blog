@@ -22,7 +22,7 @@ import time
 sys.path.insert(0, ".")
 
 os.environ.setdefault("APP_ENV", "development")
-os.environ.setdefault("JWT_SECRET_KEY", "search-cache-warm")
+os.environ.setdefault("JWT_SECRET_KEY", "x-blog-local-tool-secret-32-bytes-min")
 
 from app.core.database import AsyncSessionLocal
 from app.infra import (
@@ -40,11 +40,13 @@ SEARCH_PAGE_SIZE = 10
 
 async def warm(limit: int, page_size: int) -> int:
     await init_valkey()
-    if get_client() is None:
+    client = get_client()
+    if client is None:
         print("VALKEY_URL is unavailable; refusing to warm a process-local cache", file=sys.stderr)
         await close_valkey()
         return 1
     warmed = 0
+    failed = 0
     try:
         async with AsyncSessionLocal() as db:
             terms = (await get_search_stats(db, limit=limit))["top_terms"]
@@ -53,6 +55,7 @@ async def warm(limit: int, page_size: int) -> int:
                 q = str(row["query"])
                 if not q.strip():
                     continue
+                expected_version = await shared_cache.version("search")
                 payload = await _build_search_response(
                     db,
                     q=q,
@@ -81,17 +84,30 @@ async def warm(limit: int, page_size: int) -> int:
                     "relevance",
                     None,
                 )
-                await shared_cache.set_value(
+                published = await shared_cache.set_value(
                     "search",
                     cache_key,
                     {"payload": payload, "stored_at": time.time()},
+                    expected_version=expected_version,
                 )
+                verified = False
+                if published:
+                    try:
+                        verified = bool(
+                            await client.exists(shared_cache._l2_key("search", expected_version, cache_key))
+                        )
+                    except Exception as exc:  # noqa: BLE001 — report as warm failure
+                        print(f"failed to verify L2 cache write for {q!r}: {exc}", file=sys.stderr)
+                if not verified:
+                    failed += 1
+                    print(f"failed to warm {q!r} into L2 cache", file=sys.stderr, flush=True)
+                    continue
                 warmed += 1
                 print(f"warmed {q!r} ({row['count']} searches)", flush=True)
     finally:
         await close_valkey()
     print(f"warmed {warmed} search response(s)")
-    return 0
+    return 1 if failed else 0
 
 
 def main() -> None:

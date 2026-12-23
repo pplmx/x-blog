@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import delete, select
@@ -233,6 +234,25 @@ def test_feed_html_never_carries_active_content(payload):
         assert not name.lower().startswith("on")
         if name.lower() in {"href", "src"}:
             assert not value.lower().startswith(("javascript:", "data:", "vbscript:"))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "<script><img src=x onerror=alert(1)></script>",
+        "<style><img src=x onerror=alert(1)></style>",
+        "<SCRIPT><IMG SRC=x ONERROR=alert(1)></SCRIPT >",
+    ],
+)
+def test_feed_html_escapes_dropped_tag_cdata(payload):
+    """Script/style CDATA bodies are text, never spliced back as live markup."""
+    rendered = _feed_content_html(payload)
+    assert "<script" not in rendered.lower()
+    assert "<style" not in rendered.lower()
+    assert "<img" not in rendered.lower()
+    parser = _Attrs()
+    parser.feed(rendered)
+    assert not any(tag.lower() == "img" and name.lower().startswith("on") for tag, name, _value in parser.attrs)
 
 
 def _request(peer: str, xff: str | None) -> Request:
