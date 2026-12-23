@@ -26,22 +26,34 @@ const { data: archive, pending, error, refresh } = await useNewsletterArchive(pa
 const issues = computed(() => archive.value?.issues ?? []);
 const pagination = computed(() => archive.value?.pagination);
 
+function archivePagePath(pg: number): string {
+	const params: string[] = [];
+	if (language.value) params.push(`lang=${language.value}`);
+	if (pg > 1) params.push(`page=${pg}`);
+	return params.length > 0 ? `/newsletter/archive?${params.join("&")}` : "/newsletter/archive";
+}
+
 useSeo(() => ({
 	title: t("newsletter.archive.seoTitle"),
 	description: t("newsletter.archive.seoSubtitle"),
-	path: page.value > 1 ? `/newsletter/archive?page=${page.value}` : "/newsletter/archive",
+	path: archivePagePath(page.value || 1),
 	locale: locale.value,
 	pagination: {
 		page: page.value || 1,
 		totalPages: pagination.value?.total_pages ?? 1,
-		pagePath: (pg: number) => (pg > 1 ? `/newsletter/archive?page=${pg}` : "/newsletter/archive"),
+		pagePath: archivePagePath,
 	},
 }));
 
 usePageClamp(
 	() => pagination.value,
 	page,
-	(last): Record<string, string> => (last >= 1 ? { page: String(last) } : {}),
+	(last): Record<string, string> => {
+		const query: Record<string, string> = {};
+		if (last >= 1) query.page = String(last);
+		if (language.value) query.lang = language.value;
+		return query;
+	},
 	{ clampEmpty: true },
 );
 const { paginationTokens, pageAnnouncement } = usePaginationMeta(() => pagination.value, page);
@@ -129,7 +141,7 @@ function languageLabel(languageCode: string): string {
 		>
 			<Icon icon="lucide:archive" class="w-10 h-10 text-gray-300 dark:text-gray-600 mb-4" />
 			<p class="text-gray-700 dark:text-gray-300 font-medium">
-				{{ t("newsletter.archive.empty") }}
+				{{ language ? t(`languageFilter.empty.${language}`) : t("newsletter.archive.empty") }}
 			</p>
 		</div>
 

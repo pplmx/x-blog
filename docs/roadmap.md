@@ -293,6 +293,7 @@ Update 通知（仅限当前已成功目标、需显式确认），均保持前�
 - **音频文字稿搜索**：关键词同时匹配文章标题/摘要/正文与 `audio_transcript`，CJK bigram sidecar 同步收录并以替换语义维护；PostgreSQL 为文字稿新增独立 tsvector GIN 索引（迁移）与分段 OR 查询，搜索摘要可定位并安全高亮文字稿命中。
 - **播客语言筛选**：`GET /api/podcast` 与 Podcast RSS/JSON Feed 支持按 `zh`/`en` 内容语言筛选（缓存键、self URL 与 feed 语言标签同步；未筛选的混合语言 feed 不声明单一 language 标签，与主 feed 契约一致），播客页增加语言筛选器、空态提示与按当前语言收窄的订阅链接；全站 head 自动发现按 UI 语言收窄的 Podcast feeds，`llms.txt` 与 MCP `get_site_info` 同步暴露 Podcast RSS/JSON Feed；文章内音频组件的订阅链接按文章内容语言收窄，页脚 RSS 订阅入口按 UI 语言收窄。
 - **作者归档语言筛选**：`GET /api/authors/{id}/posts` 支持 `language` 查询过滤（非法语言 422），作者归档页接入共享语言筛选器并同步 canonical、空态提示、分页与作者 RSS/JSON Feed 的 `lang` 链接，补齐 `useSeo` 的 locale/分页 prev-next 元数据与页内 `aria-live` 分页公告；作者 RSS 语言过滤补充回归测试。
+- **周刊归档语言与 SEO 同步**：周刊归档页的 canonical、prev/next 分页链接、页码 clamp 与空态提示均保留当前内容语言筛选，避免筛选页被合并到无 `lang` 的 canonical。
 
 ## 明确暂不做
 

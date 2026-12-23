@@ -153,6 +153,38 @@ describe("Newsletter archive page", () => {
 		expect(mockScrollToPageTop).toHaveBeenCalled();
 	});
 
+	it("keeps the language filter in SEO canonical and pagination paths", async () => {
+		mockState.language = "en";
+		await mountArchivePage({
+			archive: {
+				...sampleArchive,
+				pagination: { total: 30, page: 2, limit: 10, total_pages: 3 },
+			},
+			query: { lang: "en", page: "2" },
+		});
+		const { useSeo } = await import("~~/composables/useSeo");
+		const useSeoMock = useSeo as unknown as {
+			mock: {
+				calls: Array<[() => { path: string; pagination: { pagePath: (pg: number) => string } }]>;
+			};
+		};
+		const options = useSeoMock.mock.calls.at(-1)?.[0]();
+		expect(options?.path).toBe("/newsletter/archive?lang=en&page=2");
+		expect(options?.pagination.pagePath(1)).toBe("/newsletter/archive?lang=en");
+		expect(options?.pagination.pagePath(3)).toBe("/newsletter/archive?lang=en&page=3");
+	});
+
+	it("shows a language-specific empty message when filtered", async () => {
+		mockState.language = "en";
+		const wrapper = await mountArchivePage({
+			archive: { issues: [], pagination: { total: 0, page: 1, limit: 10, total_pages: 0 } },
+			query: { lang: "en" },
+		});
+		expect(wrapper.find('[data-testid="newsletter-archive-empty"]').text()).toContain(
+			"暂无英文文章",
+		);
+	});
+
 	it("renders empty and loading states", async () => {
 		const empty = await mountArchivePage({
 			archive: { issues: [], pagination: { total: 0, page: 1, limit: 10, total_pages: 0 } },
