@@ -19,6 +19,7 @@ import {
 } from "~~/api/admin/translations";
 import { apiErrorMessage } from "~~/api/errors";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
@@ -44,22 +45,22 @@ const filter = ref<FilterKey>("all");
 const busyGroups = ref<Set<string>>(new Set());
 const actionError = ref<string | null>(null);
 
-let requestSeq = 0;
+const healthRequest = useLatestRequest();
 async function load(): Promise<void> {
-	const seq = ++requestSeq;
+	const seq = healthRequest.start();
 	loading.value = true;
 	error.value = false;
 	actionError.value = null;
 	try {
 		const result = await getTranslationHealth();
-		if (seq !== requestSeq) return;
+		if (!healthRequest.isCurrent(seq)) return;
 		data.value = result;
 	} catch {
-		if (seq !== requestSeq) return;
+		if (!healthRequest.isCurrent(seq)) return;
 		data.value = null;
 		error.value = true;
 	} finally {
-		if (seq === requestSeq) loading.value = false;
+		if (healthRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 

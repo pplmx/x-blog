@@ -6,6 +6,7 @@ import { getReaderYearReview } from "~~/api/reader/history";
 import { browserTimezone } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { useHydrated } from "~~/composables/useHydrated";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
@@ -28,7 +29,7 @@ const review = ref<ReaderYearReview | null>(null);
 const loading = ref(false);
 const loadFailed = ref(false);
 const activeYear = ref<number | null>(null);
-let requestSeq = 0;
+const reviewRequest = useLatestRequest();
 
 function parseYearQuery(value: unknown): number | undefined {
 	if (typeof value !== "string") return undefined;
@@ -38,20 +39,20 @@ function parseYearQuery(value: unknown): number | undefined {
 
 async function loadYear(year?: number): Promise<void> {
 	if (!isAuthenticated.value) return;
-	const seq = ++requestSeq;
+	const seq = reviewRequest.start();
 	loading.value = true;
 	loadFailed.value = false;
 	try {
 		const data = await getReaderYearReview(year, browserTimezone());
-		if (seq !== requestSeq) return;
+		if (!reviewRequest.isCurrent(seq)) return;
 		review.value = data;
 		activeYear.value = data.year;
 	} catch (cause) {
 		if (handleStaleSession(cause)) return;
-		if (seq !== requestSeq) return;
+		if (!reviewRequest.isCurrent(seq)) return;
 		loadFailed.value = true;
 	} finally {
-		if (seq === requestSeq) loading.value = false;
+		if (reviewRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 
@@ -64,7 +65,7 @@ watch(isAuthenticated, (authed) => {
 	if (authed) {
 		if (!review.value && !loading.value) void loadYear(parseYearQuery(route.query.year));
 	} else {
-		requestSeq += 1;
+		reviewRequest.invalidate();
 		review.value = null;
 		loading.value = false;
 		loadFailed.value = false;

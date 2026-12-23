@@ -40,6 +40,7 @@ import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
 import DiffLine from "~~/components/DiffLine.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { copyToClipboard } from "~~/utils/clipboard";
 import { downloadText } from "~~/utils/download";
@@ -99,7 +100,7 @@ const diffError = ref<string | null>(null);
 const diffRevisionId = ref<number | null>(null);
 const revisionDiff = ref<AdminPageRevisionDiff | null>(null);
 const restoringId = ref<number | null>(null);
-let diffRequestSeq = 0;
+const diffRequest = useLatestRequest();
 
 const previewLinks = ref<AdminPagePreviewLinkSummary[]>([]);
 const previewLinksLoading = ref(false);
@@ -110,7 +111,7 @@ const previewLinkLoading = ref(false);
 const previewLinkMessage = ref<string | null>(null);
 const previewLinkFailed = ref(false);
 let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
-let previewLinksRequestSeq = 0;
+const previewLinksRequest = useLatestRequest();
 
 const editingPage = computed(
 	() => pages.value?.find((page) => page.id === editingId.value) ?? null,
@@ -144,7 +145,7 @@ function translationStatusLabel(status: string): string {
 }
 
 function resetRevisionState() {
-	diffRequestSeq += 1;
+	diffRequest.invalidate();
 	revisionsOpen.value = false;
 	revisionsLoading.value = false;
 	revisionsError.value = null;
@@ -156,7 +157,7 @@ function resetRevisionState() {
 }
 
 function closeRevisionDiff() {
-	diffRequestSeq += 1;
+	diffRequest.invalidate();
 	diffOpen.value = false;
 	diffLoading.value = false;
 	diffError.value = null;
@@ -169,7 +170,7 @@ function formatRevisionTime(iso: string): string {
 }
 
 function resetPreviewLinkState() {
-	previewLinksRequestSeq += 1;
+	previewLinksRequest.invalidate();
 	previewLinks.value = [];
 	previewLinksLoading.value = false;
 	previewLinksError.value = null;
@@ -191,19 +192,19 @@ async function loadPreviewLinks(pageId = editingId.value) {
 		previewLinksError.value = null;
 		return;
 	}
-	const seq = ++previewLinksRequestSeq;
+	const seq = previewLinksRequest.start();
 	previewLinksLoading.value = true;
 	previewLinksError.value = null;
 	try {
 		const response = await listAdminPagePreviewLinks(pageId);
-		if (seq !== previewLinksRequestSeq || editingId.value !== pageId) return;
+		if (!previewLinksRequest.isCurrent(seq) || editingId.value !== pageId) return;
 		previewLinks.value = response.items ?? [];
 	} catch {
-		if (seq !== previewLinksRequestSeq || editingId.value !== pageId) return;
+		if (!previewLinksRequest.isCurrent(seq) || editingId.value !== pageId) return;
 		previewLinks.value = [];
 		previewLinksError.value = t("admin.pages.previewLinksLoadFailed");
 	} finally {
-		if (seq === previewLinksRequestSeq) previewLinksLoading.value = false;
+		if (previewLinksRequest.isCurrent(seq)) previewLinksLoading.value = false;
 	}
 }
 
@@ -298,7 +299,7 @@ async function toggleRevisions() {
 async function handleCompareRevision(revId: number) {
 	const pageId = editingId.value;
 	if (pageId === null) return;
-	const seq = ++diffRequestSeq;
+	const seq = diffRequest.start();
 	diffOpen.value = true;
 	diffRevisionId.value = revId;
 	diffLoading.value = true;
@@ -306,13 +307,13 @@ async function handleCompareRevision(revId: number) {
 	revisionDiff.value = null;
 	try {
 		const result = await diffAdminPageRevision(pageId, revId);
-		if (seq !== diffRequestSeq) return;
+		if (!diffRequest.isCurrent(seq)) return;
 		revisionDiff.value = result;
 	} catch (e) {
-		if (seq !== diffRequestSeq) return;
+		if (!diffRequest.isCurrent(seq)) return;
 		diffError.value = apiErrorMessage(e, t("admin.pages.revisionDiffError"));
 	} finally {
-		if (seq === diffRequestSeq) diffLoading.value = false;
+		if (diffRequest.isCurrent(seq)) diffLoading.value = false;
 	}
 }
 
@@ -344,7 +345,7 @@ async function handleRestoreRevision(revId: number) {
 		await refresh();
 		await loadRevisions();
 		if (restored.published) {
-			previewLinksRequestSeq += 1;
+			previewLinksRequest.invalidate();
 			previewLinks.value = [];
 			previewLinksLoading.value = false;
 			previewLinksError.value = null;

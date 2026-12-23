@@ -65,10 +65,14 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   are absent; the Dockerfile and its OS packages are part of the change surface.
   It then boots the composed stack with the freshly loaded images and probes
   backend health/root, the frontend root, Nuxt-served `/api/og` and `/api/cover`
-  images, and the upload/avatar routes (expecting an auth response rather than a
-  404), catching runtime/CMD/volume failures that an image scan cannot see. The
-  `security` job validates `docker-compose.yml` and `infra/caddy/Caddyfile`,
-  scans lockfiles, and uploads a CycloneDX SBOM.
+  images, and then runs the real authenticated flows through the Nuxt proxy:
+  seeds an admin with `app.init_admin`, registers a reader, uploads a valid PNG
+  via media upload plus reader/admin avatar endpoints, fetches every stored URL,
+  logs a real search and runs `scripts/warm_search_cache.py` against Valkey
+  (asserting at least one term was warmed), force-recreates the backend
+  container, and re-fetches uploads/avatars to prove named-volume persistence. This catches runtime/CMD/volume/dependency failures that an image
+  scan cannot see. The `security` job validates `docker-compose.yml` and
+  `infra/caddy/Caddyfile`, scans lockfiles, and uploads a CycloneDX SBOM.
 - `deploy` builds the arm64 backend/frontend images with `provenance: true` and
   `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
   alongside each pushed digest; the deploy job runs the digest outputs rather

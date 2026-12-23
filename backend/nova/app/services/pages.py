@@ -20,11 +20,13 @@ from app.services import series as series_service
 
 __all__ = [
     "PageError",
+    "count_published_pages",
     "create_imported_page",
     "create_page",
     "create_translation_draft",
     "delete_page",
     "get_public_page",
+    "get_published_page",
     "list_admin_pages_with_translations",
     "list_public_pages",
     "require_page",
@@ -52,6 +54,15 @@ async def list_public_pages(
     language: ContentLanguage | None = None,
 ) -> list[models.Page]:
     return await pages_repo.list_published_pages(db, language)
+
+
+async def count_published_pages(db: AsyncSession) -> int:
+    return await pages_repo.count_published_pages(db)
+
+
+async def get_published_page(db: AsyncSession, slug: str) -> models.Page | None:
+    """Published static page by exact slug, or ``None`` (no redirect check)."""
+    return await pages_repo.get_published_page_by_slug(db, slug)
 
 
 async def get_public_page(db: AsyncSession, slug: str) -> models.Page:

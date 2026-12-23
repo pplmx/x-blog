@@ -104,10 +104,16 @@ __all__ = [
     "dismiss_comment_flags",
     "enable_two_factor",
     "escape_like_pattern",
+    "find_user_by_username",
+    "get_admin_post",
     "get_category",
     "get_post_revision",
     "get_post_revisions",
+    "get_post_slugs",
+    "get_site_setting",
+    "get_user_by_id",
     "list_comments",
+    "list_pennamed_authors",
     "list_posts",
     "list_readers",
     "list_users",
@@ -756,6 +762,62 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
 async def list_users(db: AsyncSession) -> Sequence[models.User]:
     """All admin user accounts (superuser surface)."""
     return (await db.execute(select(auth.User))).scalars().all()
+
+
+async def find_user_by_username(db: AsyncSession, username: str) -> auth.User | None:
+    """Look up an admin account by login username (None when unknown)."""
+    return (await db.execute(select(auth.User).where(auth.User.username == username))).scalar_one_or_none()
+
+
+async def get_user_by_id(db: AsyncSession, user_id: int) -> auth.User | None:
+    """Fetch an admin user by id for audit metadata."""
+    return await db.get(auth.User, user_id)
+
+
+async def get_site_setting(db: AsyncSession, key: str) -> models.SiteSetting | None:
+    """Fetch a stored runtime site-setting row."""
+    return await db.get(models.SiteSetting, key)
+
+
+async def list_pennamed_authors(db: AsyncSession) -> Sequence[auth.User]:
+    """Every admin with a public pen name, sorted by display name."""
+    return (
+        (await db.execute(select(auth.User).where(auth.User.display_name.isnot(None)).order_by(auth.User.display_name)))
+        .scalars()
+        .all()
+    )
+
+
+async def get_admin_post(
+    db: AsyncSession,
+    post_id: int,
+    *,
+    eager_series: bool = True,
+) -> models.Post | None:
+    """Load a post for admin edit/clone, eager-loading the relationship graph."""
+    options = POST_EAGER_WITH_SERIES if eager_series else ()
+    stmt = select(models.Post).where(models.Post.id == post_id)
+    if options:
+        stmt = stmt.options(*options)
+    result = await db.execute(stmt)
+    if options:
+        result = result.unique()
+    return result.scalar_one_or_none()
+
+
+async def get_post_slugs(db: AsyncSession, post_ids: Sequence[int]) -> list[str]:
+    """Sorted slugs for a batch of post ids (audit summaries)."""
+    if not post_ids:
+        return []
+    return list(
+        (
+            await db.execute(
+                select(models.Post.slug).where(models.Post.id.in_(list(post_ids))).order_by(models.Post.slug)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 async def change_password(

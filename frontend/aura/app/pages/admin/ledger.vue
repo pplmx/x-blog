@@ -16,6 +16,7 @@ import {
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { experimentEnabled } from "~~/utils/experiments";
 
@@ -72,7 +73,7 @@ const coverageError = ref<string | null>(null);
 const keyring = ref<PublicationKeyringResponse | null>(null);
 const keyringLoading = ref(false);
 const keyringError = ref<string | null>(null);
-let loadSeq = 0;
+const ledgerRequest = useLatestRequest();
 
 const rows = computed<LedgerRow[]>(() => (data.value?.entries ?? []).map(toRow));
 const total = computed(() => data.value?.total ?? 0);
@@ -137,11 +138,11 @@ async function loadLedger(page = currentPage.value) {
 		loading.value = false;
 		return;
 	}
-	const seq = ++loadSeq;
+	const seq = ledgerRequest.start();
 	loading.value = true;
 	try {
 		const result = await getPublicationLedger({ page, limit: PAGE_SIZE });
-		if (seq !== loadSeq) return;
+		if (!ledgerRequest.isCurrent(seq)) return;
 		if (result.total_pages > 0 && page > result.total_pages) {
 			currentPage.value = result.total_pages;
 			await loadLedger(result.total_pages);
@@ -155,7 +156,7 @@ async function loadLedger(page = currentPage.value) {
 		void loadCoverage();
 		void loadKeyring();
 	} catch (err) {
-		if (seq !== loadSeq) return;
+		if (!ledgerRequest.isCurrent(seq)) return;
 		verification.value = null;
 		verificationError.value = null;
 		coverage.value = null;
@@ -166,7 +167,7 @@ async function loadLedger(page = currentPage.value) {
 			? t("admin.ledger.disabled")
 			: apiErrorMessage(err, t("admin.ledger.loadFailed"));
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (ledgerRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 

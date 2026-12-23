@@ -7,10 +7,9 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models
+from app import models
 from app.core.conditional import PUBLIC_CACHE_CONTROL, conditional_response
 from app.core.config import ContentLanguage, settings
 from app.core.database import get_db
@@ -883,7 +882,7 @@ async def _serve_author_post_feed(
     admin answer the SAME 404, so the feed cannot enumerate admins or reveal
     which usernames exist. Cached under a scoped key.
     """
-    author = (await db.execute(select(auth.User).where(auth.User.id == author_id))).scalar_one_or_none()
+    author = await rss_service.get_public_author(db, author_id)
     if author is None or not author.display_name:
         raise HTTPException(status_code=404, detail="Author not found")
     # Scheduled-post publish-time fan-out: a scoped feed is
@@ -1139,28 +1138,8 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     <changefreq>weekly</changefreq>
     <priority>0.4</priority>
 </url>""")
-    writers = (
-        (
-            await db.execute(
-                select(auth.User).where(auth.User.display_name.isnot(None)).order_by(auth.User.display_name.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
+    writers, author_lastmod = await rss_service.get_sitemap_author_data(db)
     if writers:
-        author_lastmod_rows = (
-            await db.execute(
-                select(models.Post.author_id, func.max(models.Post.updated_at))
-                .where(
-                    models.Post.author_id.isnot(None),
-                    models.Post.published.is_(True),
-                    models.Post.author_id.in_([w.id for w in writers]),
-                )
-                .group_by(models.Post.author_id)
-            )
-        ).all()
-        author_lastmod = {author_id: lastmod for author_id, lastmod in author_lastmod_rows if author_id is not None}
         for writer in writers:
             # The admin User has no updated_at column; a writer with no published
             # post yet falls back to "now" (their archive is still a real page).
@@ -1176,7 +1155,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     # page (privacy policy / terms / contact), so it belongs in the sitemap;
     # drafts are unpublished and must stay out. Published translation groups
     # carry the same hreflang set as posts (draft peers never leak).
-    published_pages = (await db.execute(select(models.Page).where(models.Page.published.is_(True)))).scalars().all()
+    published_pages = await rss_service.list_published_pages(db)
     published_page_groups: dict[str, list[models.Page]] = {}
     for page in published_pages:
         if page.translation_group_key:

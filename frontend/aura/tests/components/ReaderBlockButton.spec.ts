@@ -8,10 +8,10 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { mockUseLang } from "../helpers/useLangMock";
 
-const t = vi.fn((key: string) => key);
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t }),
+	useLang: () => mockUseLang(),
 }));
 
 const { mockBlockReader, mockUnblockReader } = vi.hoisted(() => ({

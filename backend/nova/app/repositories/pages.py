@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -15,8 +15,14 @@ async def list_published_pages(
     stmt = select(models.Page).where(models.Page.published.is_(True))
     if language:
         stmt = stmt.where(models.Page.language == language)
-    result = await db.execute(stmt.order_by(models.Page.title.asc()))
+    result = await db.execute(stmt.order_by(models.Page.title.asc(), models.Page.id.asc()))
     return list(result.scalars().all())
+
+
+async def count_published_pages(db: AsyncSession) -> int:
+    return int(
+        (await db.execute(select(func.count(models.Page.id)).where(models.Page.published.is_(True)))).scalar() or 0
+    )
 
 
 async def get_published_page_by_slug(

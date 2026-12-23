@@ -7,6 +7,7 @@ import { getReaderMonthReview } from "~~/api/reader/history";
 import { browserTimezone } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { useHydrated } from "~~/composables/useHydrated";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
@@ -29,7 +30,7 @@ const review = ref<ReaderMonthReview | null>(null);
 const loading = ref(false);
 const loadFailed = ref(false);
 const activeKey = ref<string | null>(null);
-let requestSeq = 0;
+const reviewRequest = useLatestRequest();
 
 function monthKey(year: number, month: number): string {
 	return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
@@ -46,7 +47,7 @@ function parseMonthQuery(value: unknown): string | undefined {
 
 async function loadMonth(key?: string): Promise<void> {
 	if (!isAuthenticated.value) return;
-	const seq = ++requestSeq;
+	const seq = reviewRequest.start();
 	loading.value = true;
 	loadFailed.value = false;
 	try {
@@ -58,15 +59,15 @@ async function loadMonth(key?: string): Promise<void> {
 			month = Number(rawMonth);
 		}
 		const data = await getReaderMonthReview(year, month, browserTimezone());
-		if (seq !== requestSeq) return;
+		if (!reviewRequest.isCurrent(seq)) return;
 		review.value = data;
 		activeKey.value = monthKey(data.year, data.month);
 	} catch (cause) {
 		if (handleStaleSession(cause)) return;
-		if (seq !== requestSeq) return;
+		if (!reviewRequest.isCurrent(seq)) return;
 		loadFailed.value = true;
 	} finally {
-		if (seq === requestSeq) loading.value = false;
+		if (reviewRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 
@@ -79,7 +80,7 @@ watch(isAuthenticated, (authed) => {
 	if (authed) {
 		if (!review.value && !loading.value) void loadMonth(parseMonthQuery(route.query.month));
 	} else {
-		requestSeq += 1;
+		reviewRequest.invalidate();
 		review.value = null;
 		loading.value = false;
 		loadFailed.value = false;

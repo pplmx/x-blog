@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, schemas
+from app import auth, models, schemas
 from app.core.exceptions import AppException, ErrorCode
 from app.infra import emailer
 from app.middleware.logging import get_logger
@@ -132,6 +132,7 @@ from app.repositories.saved_searches import (
     set_reader_saved_search_notify,
 )
 from app.repositories.series import (
+    get_series,
     get_series_by_slug,
 )
 from app.repositories.settings import (
@@ -139,6 +140,9 @@ from app.repositories.settings import (
 )
 from app.repositories.subscriptions import (
     list_reader_comment_subscriptions,
+)
+from app.repositories.tags import (
+    get_tag,
 )
 from app.services import avatar_storage, two_factor
 
@@ -174,6 +178,30 @@ async def issue_reader_session(db: AsyncSession, reader: auth.ReaderAccount) -> 
     reader.last_login_at = utc_now_naive()
     await db.commit()
     return build_reader_login_response(reader, _create_reader_token(reader))
+
+
+async def register_reader_account(
+    db: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    display_name: str | None,
+) -> auth.ReaderAccount:
+    """Insert a normalized reader account; ValueError on duplicate email."""
+    reader = auth.ReaderAccount(
+        email=email.lower().strip(),
+        password=await auth.get_password_hash_async(password),
+        display_name=display_name,
+        token_version=0,
+    )
+    db.add(reader)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ValueError("Email already registered") from exc
+    await db.refresh(reader)
+    return reader
 
 
 # Reader avatar storage lives in a dedicated static/avatars/ namespace, NOT the
@@ -640,6 +668,143 @@ async def confirm_password_reset(
     return reader, access_token
 
 
+# A valid bcrypt hash of a random throwaway password, at the same cost as a
+# real account hash. When the email is unknown we still run bcrypt against this
+# so the login endpoint's response *timing* does not reveal whether an email
+# exists (unknown email must not short-circuit faster than a wrong password).
+_FAKE_BCRYPT_HASH = "$2b$12$K7LqkVaQ1OiOsahF1P17/uM5UQi7QkS5d8ZqS3mDzW0yPj2k9VxG"
+
+
+async def get_post_by_id(db: AsyncSession, post_id: int) -> models.Post | None:
+    """Fetch a post by id without visibility filtering."""
+    return await db.get(models.Post, post_id)
+
+
+async def get_public_post(db: AsyncSession, post_id: int) -> models.Post | None:
+    """Fetch a public post or None (draft/scheduled/unknown are uniformly hidden)."""
+    post = await db.get(models.Post, post_id)
+    if post is None or not is_publicly_visible(post):
+        return None
+    return post
+
+
+async def get_reader_notification(db: AsyncSession, notification_id: int) -> models.ReaderNotification | None:
+    """Fetch one reader notification row by id."""
+    return await db.get(models.ReaderNotification, notification_id)
+
+
+async def get_followable_author(db: AsyncSession, author_id: int) -> auth.User | None:
+    """A pen-named admin who can be followed, else None."""
+    author = await db.get(auth.User, author_id)
+    if author is None or not author.display_name:
+        return None
+    return author
+
+
+async def authenticate_reader(db: AsyncSession, email: str, password: str) -> auth.ReaderAccount | None:
+    """Return the reader account for valid credentials, else None.
+
+    Runs bcrypt against a dummy hash for unknown emails so timing does not
+    leak account existence (login is a reusable abuse surface even though
+    registration is an existence oracle with a stricter rate limit).
+    """
+    reader = (
+        await db.execute(select(auth.ReaderAccount).where(func.lower(auth.ReaderAccount.email) == email.lower()))
+    ).scalar_one_or_none()
+    if not reader:
+        await auth.verify_password_async(password, _FAKE_BCRYPT_HASH)
+        return None
+    if not await auth.verify_password_async(password, reader.password):
+        return None
+    return reader
+
+
+async def list_reader_push_subscriptions(db: AsyncSession, reader_id: int) -> list[models.PushSubscription]:
+    """The reader's account-bound push subscriptions, newest first."""
+    return list(
+        (
+            await db.execute(
+                select(models.PushSubscription)
+                .where(models.PushSubscription.reader_id == reader_id)
+                .order_by(models.PushSubscription.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def get_reader_push_subscription(
+    db: AsyncSession, reader_id: int, subscription_id: int
+) -> models.PushSubscription | None:
+    """One push subscription scoped to the owning reader, or None."""
+    return (
+        await db.execute(
+            select(models.PushSubscription).where(
+                models.PushSubscription.id == subscription_id,
+                models.PushSubscription.reader_id == reader_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def update_reader_push_subscription_prefs(
+    db: AsyncSession,
+    subscription: models.PushSubscription,
+    *,
+    want_new_posts: bool,
+    new_post_category_id: int | None,
+) -> models.PushSubscription:
+    """Persist new-post notification preferences for one reader device."""
+    subscription.want_new_posts = want_new_posts
+    subscription.new_post_category_id = new_post_category_id
+    await db.commit()
+    await db.refresh(subscription)
+    return subscription
+
+
+async def revoke_reader_push_subscription(db: AsyncSession, reader_id: int, subscription_id: int) -> bool:
+    """Delete one reader-owned push subscription; False when absent/foreign."""
+    subscription = await get_reader_push_subscription(db, reader_id, subscription_id)
+    if subscription is None:
+        return False
+    await db.delete(subscription)
+    await db.commit()
+    return True
+
+
+async def get_followable_reader(db: AsyncSession, reader_id: int) -> auth.ReaderAccount | None:
+    """An active reader that can be followed (not-deleted, exists), else None."""
+    return (await db.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id == reader_id))).scalar_one_or_none()
+
+
+async def get_reader_accounts_by_ids(db: AsyncSession, reader_ids: set[int] | list[int]) -> list[auth.ReaderAccount]:
+    """Batch-load reader accounts for an id set in one query (no N+1)."""
+    ids = list(reader_ids)
+    if not ids:
+        return []
+    return list((await db.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id.in_(ids)))).scalars().all())
+
+
+async def get_reader_comments_with_posts(
+    db: AsyncSession,
+    reader_id: int,
+    *,
+    status: str = "all",
+    page: int = 1,
+    limit: int = 20,
+    q: str | None = None,
+) -> tuple[list[models.Comment], int, dict[int, models.Post]]:
+    """Reader comment page plus its referenced posts loaded in one batch."""
+    comments, total = await get_reader_comments(db, reader_id, status=status, page=page, limit=limit, q=q)
+    post_ids = {comment.post_id for comment in comments}
+    posts_by_id: dict[int, models.Post] = {}
+    if post_ids:
+        rows = (await db.execute(select(models.Post).where(models.Post.id.in_(post_ids)))).scalars().all()
+        posts_by_id = {post.id: post for post in rows}
+    return comments, total, posts_by_id
+
+
 __all__ = [
     "add_author_follow",
     "add_category_follow",
@@ -651,6 +816,7 @@ __all__ = [
     "add_series_follow",
     "add_tag_follow",
     "approve_comment",
+    "authenticate_reader",
     "boolean_setting",
     "build_reader_login_response",
     "change_my_password",
@@ -677,13 +843,23 @@ __all__ = [
     "get_bookmark_folder",
     "get_bookmark_folder_by_id",
     "get_category",
+    "get_followable_author",
+    "get_followable_reader",
+    "get_post_by_id",
+    "get_public_post",
     "get_public_reader_highlight",
+    "get_reader_accounts_by_ids",
     "get_reader_block",
     "get_reader_comments",
+    "get_reader_comments_with_posts",
+    "get_reader_notification",
     "get_reader_notification_prefs",
     "get_reader_public_profile",
+    "get_reader_push_subscription",
     "get_reading_history",
+    "get_series",
     "get_series_by_slug",
+    "get_tag",
     "import_reader_history",
     "is_following_reader",
     "is_publicly_visible",
@@ -704,6 +880,7 @@ __all__ = [
     "list_reader_post_likes",
     "list_reader_public_bookmarks",
     "list_reader_public_comments",
+    "list_reader_push_subscriptions",
     "list_reader_saved_searches",
     "list_reader_series_follows",
     "list_reader_tag_follows",
@@ -719,6 +896,7 @@ __all__ = [
     "recommend_posts",
     "record_reading_history",
     "regenerate_recovery_codes",
+    "register_reader_account",
     "remove_author_follow",
     "remove_category_follow",
     "remove_my_avatar",
@@ -731,6 +909,7 @@ __all__ = [
     "rename_bookmark_folder",
     "request_email_change",
     "request_password_reset",
+    "revoke_reader_push_subscription",
     "set_author_follow_notify",
     "set_bookmark_folder",
     "set_bookmark_folder_visibility",
@@ -748,6 +927,7 @@ __all__ = [
     "update_my_profile",
     "update_reader_comment",
     "update_reader_highlight",
+    "update_reader_push_subscription_prefs",
     "upload_my_avatar",
     "utc_now_naive",
 ]

@@ -15,6 +15,30 @@ export interface RegisteredReader {
 	reader: { id: number; email: string } & Record<string, unknown>;
 }
 
+export interface PublishedPostSummary {
+	id: number;
+	slug: string;
+}
+
+/** Fetch the first seeded published post, or null when none is seeded. */
+export async function findFirstPublishedPost(
+	request: APIRequestContext,
+): Promise<PublishedPostSummary | null> {
+	const resp = await request.get("/api/posts?limit=1");
+	expect(resp.status()).toBe(200);
+	const body = (await resp.json()) as { items?: PublishedPostSummary[] };
+	return body.items?.[0] ?? null;
+}
+
+/** Fetch the first seeded published post (used to plant comments/bookmarks). */
+export async function firstPublishedPost(
+	request: APIRequestContext,
+): Promise<PublishedPostSummary> {
+	const post = await findFirstPublishedPost(request);
+	if (!post) throw new Error("expected at least one seeded published post");
+	return post;
+}
+
 /** Register a reader account and return its registration payload. */
 export async function registerReader(
 	request: APIRequestContext,
@@ -31,6 +55,53 @@ export async function registerReader(
 	expect(resp.status()).toBe(201);
 	const body = (await resp.json()) as RegisteredReader;
 	return { access_token: body.access_token, email, reader: body.reader };
+}
+
+/** Sign an admin in through the /admin/login form and wait for the dashboard. */
+export async function loginAdminViaUi(
+	page: Page,
+	username = "admin",
+	password = "admin123",
+): Promise<void> {
+	await page.goto("/admin/login");
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
+	await page.fill("#admin-username", username);
+	await page.fill("#admin-password", password);
+	await page.click('button[type="submit"]');
+	await page.waitForURL("**/admin/posts");
+}
+
+/** Seed a reader session before the next navigation (addInitScript). */
+export async function seedReaderSession(
+	page: Page,
+	session: { access_token: string; reader?: unknown },
+): Promise<void> {
+	await page.addInitScript((payload) => {
+		localStorage.setItem("reader_token", payload.access_token);
+		if (payload.reader !== undefined) {
+			localStorage.setItem("reader_profile", JSON.stringify(payload.reader));
+		}
+	}, session);
+}
+
+/** Set/clear a reader session on the currently loaded origin. */
+export async function setReaderSession(
+	page: Page,
+	session: { access_token: string; reader?: unknown },
+): Promise<void> {
+	await page.evaluate((payload) => {
+		localStorage.setItem("reader_token", payload.access_token);
+		if (payload.reader !== undefined) {
+			localStorage.setItem("reader_profile", JSON.stringify(payload.reader));
+		}
+	}, session);
+}
+
+export async function clearReaderSession(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		localStorage.removeItem("reader_token");
+		localStorage.removeItem("reader_profile");
+	});
 }
 
 /** Sign in through the reader login API and return the access token. */

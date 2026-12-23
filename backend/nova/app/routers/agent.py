@@ -16,7 +16,6 @@ from typing import Annotated, Any, cast
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -28,6 +27,7 @@ from app.infra import observability, shared_cache
 from app.infra.limiter import RATE_LIMIT_READ, limiter
 from app.services import authors as authors_service
 from app.services import categories as categories_service
+from app.services import pages as pages_service
 from app.services import posts as posts_service
 from app.services import publication_manifest as manifest_service
 from app.services import search as search_service
@@ -110,19 +110,14 @@ def _page_metadata(page: models.Page) -> dict[str, Any]:
 
 
 async def _get_public_page(db: AsyncSession, slug: str) -> models.Page | None:
-    result = await db.execute(select(models.Page).where(models.Page.slug == slug, models.Page.published.is_(True)))
-    return result.scalar_one_or_none()
+    return await pages_service.get_published_page(db, slug)
 
 
 async def _public_pages(
     db: AsyncSession,
     language: ContentLanguage | None = None,
 ) -> list[models.Page]:
-    stmt = select(models.Page).where(models.Page.published.is_(True))
-    if language:
-        stmt = stmt.where(models.Page.language == language)
-    result = await db.execute(stmt.order_by(models.Page.title.asc(), models.Page.id.asc()))
-    return list(result.scalars().all())
+    return await pages_service.list_public_pages(db, language)
 
 
 async def _all_public_posts(db: AsyncSession) -> list[models.Post]:
@@ -822,9 +817,7 @@ async def _tool_get_site_info(db: AsyncSession, _args: GetSiteInfoArgs) -> dict[
         published=True,
         pinned_first=False,
     )
-    total_pages = int(
-        (await db.execute(select(func.count(models.Page.id)).where(models.Page.published.is_(True)))).scalar() or 0
-    )
+    total_pages = await pages_service.count_published_pages(db)
     total_series = len(await series_service.list_series(db))
     site_url = _site_url()
     payload = {

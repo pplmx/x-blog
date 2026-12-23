@@ -13,7 +13,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-// Interpolate {count} so tests can assert the visible follower number.
+// Custom (not mockUseLang): interpolates {count} so tests can assert the
+// visible follower number rather than only the raw key.
 const t = vi.fn((key: string, params?: Record<string, string | number>) =>
 	params ? `${key}:${String(params.count ?? params.date ?? "")}` : key,
 );

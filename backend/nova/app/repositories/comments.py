@@ -188,6 +188,26 @@ async def create_comment(
     return db_comment
 
 
+async def get_comment(db: AsyncSession, comment_id: int) -> models.Comment | None:
+    return await db.get(models.Comment, comment_id)
+
+
+async def get_comment_approval_state(db: AsyncSession, comment_id: int) -> bool | None:
+    return (await db.execute(select(models.Comment.is_approved).filter(models.Comment.id == comment_id))).scalar()
+
+
+async def unsubscribe_reply_notify(db: AsyncSession, token: str) -> bool:
+    """Flip a guest comment's reply-email consent off by its emailed token."""
+    comment = (
+        (await db.execute(select(models.Comment).filter(models.Comment.reply_notify_token == token))).scalars().first()
+    )
+    if comment is None:
+        return False
+    comment.reply_notify_email = False
+    await db.commit()
+    return True
+
+
 async def get_guest_comment_by_token(db: AsyncSession, token: str) -> models.Comment | None:
     """Fetch an ANONYMOUS comment by its per-comment management token.
 

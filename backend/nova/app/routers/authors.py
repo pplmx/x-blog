@@ -13,10 +13,9 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, schemas
+from app import schemas
 from app.core.conditional import conditional_json
 from app.core.config import ContentLanguage
 from app.core.database import get_db
@@ -61,9 +60,8 @@ async def get_author_posts(
     # sweep: every surface that can show a crossed scheduled post
     # announces it exactly once).
     await posts_service.maybe_notify_due_scheduled_posts(db)
-    author_result = await db.execute(select(auth.User).where(auth.User.id == author_id))
-    author = author_result.scalar_one_or_none()
-    if author is None or not author.display_name:
+    author = await authors_service.get_public_author(db, author_id)
+    if author is None:
         raise HTTPException(status_code=404, detail="Author not found")
 
     posts, total = await posts_service.get_posts(

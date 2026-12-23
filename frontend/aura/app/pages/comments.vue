@@ -17,6 +17,7 @@ import type {
 import { deleteMyComment, getMyComments, getMyDiscussions } from "~~/api/reader/comments";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useHydrated } from "~~/composables/useHydrated";
@@ -59,8 +60,8 @@ const currentPage = ref(1);
 // Keyword search over the reader's own comment history:
 // server-side `q` filter so a long history is searched in full, not just the
 // loaded page. Debounced by the shared composable so fast typing doesn't fire
-// a server call per keystroke; the loadSeq guard below drops out-of-order
-// responses, and unmount cleanup lives in the composable.
+// a server call per keystroke; the shared latest-request guards below drop
+// out-of-order responses, and unmount cleanup lives in the composable.
 const searchQuery = ref("");
 const searching = computed(() => searchQuery.value.trim() !== "");
 const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(searchQuery, () => {
@@ -76,11 +77,10 @@ function clearSearch() {
 	void load();
 }
 
-// Monotonic request sequence so a slow earlier response (e.g. a page-2 fetch)
-// cannot overwrite a newer filter tab's data after a fast response landed. Same
-// guard as useReadingHistory's recall-search and HeaderSearch.
-let loadSeq = 0;
-let discussionSeq = 0;
+// Monotonic request guards so a slow earlier response (e.g. a page-2 fetch)
+// cannot overwrite a newer filter tab's data after a fast response landed.
+const commentsRequest = useLatestRequest();
+const discussionsRequest = useLatestRequest();
 
 async function load() {
 	// Guests see the in-page sign-in prompt — do not fire an authenticated
@@ -88,14 +88,14 @@ async function load() {
 	// redirect to /login, stealing the reader's intended post-login landing;
 	// mirror notifications/account).
 	if (!isAuthenticated.value) return;
-	const seq = ++loadSeq; // invalidate any in-flight older request
+	const seq = commentsRequest.start(); // invalidate any in-flight older request
 	// Re-enter loading on refetch (tab/page change) so the swap is visible, and
 	// keep errors distinct from a genuinely empty list.
 	loading.value = true;
 	loadFailed.value = false;
 	try {
 		const data = await getMyComments(statusFilter.value, currentPage.value, 20, searchQuery.value);
-		if (seq !== loadSeq) return; // stale response — a newer filter/page is in flight
+		if (!commentsRequest.isCurrent(seq)) return; // stale response — a newer filter/page is in flight
 		// Deleting the last comment of the last page drains it: an empty page
 		// under a non-zero total must clamp back to the last valid page instead
 		// of showing a fake "You haven't commented yet" under a stale count
@@ -109,7 +109,7 @@ async function load() {
 		}
 		commentData.value = data;
 	} catch (err) {
-		if (seq !== loadSeq) return;
+		if (!commentsRequest.isCurrent(seq)) return;
 		// A dead session must not present as "network error": log out and go to
 		// /login. Missing token, offline, etc — signal failure instead of
 		// pretending the list is empty.
@@ -118,17 +118,17 @@ async function load() {
 			loadFailed.value = true;
 		});
 	}
-	if (seq === loadSeq) loading.value = false;
+	if (commentsRequest.isCurrent(seq)) loading.value = false;
 }
 
 async function loadDiscussions() {
 	if (!isAuthenticated.value) return;
-	const seq = ++discussionSeq;
+	const seq = discussionsRequest.start();
 	discussionLoading.value = true;
 	discussionFailed.value = false;
 	try {
 		const data = await getMyDiscussions(discussionPage.value, 20);
-		if (seq !== discussionSeq) return;
+		if (!discussionsRequest.isCurrent(seq)) return;
 		if (data.items.length === 0 && data.total > 0) {
 			const last = Math.max(1, data.total_pages || 1);
 			if (discussionPage.value !== last) {
@@ -138,13 +138,13 @@ async function loadDiscussions() {
 		}
 		discussionData.value = data;
 	} catch (err) {
-		if (seq !== discussionSeq) return;
+		if (!discussionsRequest.isCurrent(seq)) return;
 		discussionData.value = null;
 		handleFailure(err, () => {
 			discussionFailed.value = true;
 		});
 	} finally {
-		if (seq === discussionSeq) discussionLoading.value = false;
+		if (discussionsRequest.isCurrent(seq)) discussionLoading.value = false;
 	}
 }
 

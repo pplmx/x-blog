@@ -16,6 +16,7 @@ from app.repositories.posts import (
 from app.repositories.series import (
     create_series,
     delete_series,
+    get_series,
     get_series_by_slug,
     get_series_visible_posts,
     list_series,
@@ -29,6 +30,7 @@ __all__ = [
     "clear_stale_slug_redirect",
     "create_series",
     "delete_series",
+    "get_series",
     "get_series_by_slug",
     "get_series_visible_posts",
     "list_series",

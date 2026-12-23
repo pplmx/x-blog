@@ -8,9 +8,14 @@
  */
 
 import { expect, test } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
 
-import { freshEmail, loginAdmin, loginReaderViaUi, registerReader } from "./helpers";
+import {
+	adminHeaders,
+	findFirstPublishedPost,
+	freshEmail,
+	loginReaderViaUi,
+	registerReader,
+} from "./helpers";
 
 // A tiny, genuinely decodable 1x1 PNG (so Playwright can attach it regardless
 // of whether the file lives on disk; uploads are validated by content, not by
@@ -20,19 +25,12 @@ const PNG_BYTES = Buffer.from(
 	"base64",
 );
 
-async function pickPost(request: APIRequestContext): Promise<{ id: number; slug: string } | null> {
-	const posts = await request.get("/api/posts?limit=1");
-	expect(posts.status()).toBe(200);
-	const data = (await posts.json()) as { items: Array<{ id: number; slug: string }> };
-	return data.items?.[0] ?? null;
-}
-
 test.describe("Reader avatar ", () => {
 	test("upload shows the picture on the profile page and next to a comment; removal clears it", async ({
 		page,
 		request,
 	}) => {
-		const post = await pickPost(request);
+		const post = await findFirstPublishedPost(request);
 		if (!post) {
 			test.skip();
 			return;
@@ -75,7 +73,7 @@ test.describe("Reader avatar ", () => {
 		const commentId = ((await comment.json()) as { id: number }).id;
 		const approved = await request.patch(`/api/comments/${commentId}/approve`, {
 			data: { approved: true },
-			headers: { Authorization: `Bearer ${await loginAdmin(request)}` },
+			headers: await adminHeaders(request),
 		});
 		expect(approved.status()).toBe(200);
 

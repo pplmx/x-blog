@@ -15,7 +15,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { freshEmail, registerReader, swControls } from "./helpers";
+import { freshEmail, registerReader, seedReaderSession, swControls } from "./helpers";
 
 interface Manifest {
 	name?: string;
@@ -68,7 +68,7 @@ test("a signed-in reader can read a bookmarked post offline", async ({
 	});
 
 	// Sign the app in (useReaderAuth reads "reader_token" from localStorage).
-	await page.addInitScript((tk) => localStorage.setItem("reader_token", tk), token);
+	await seedReaderSession(page, { access_token: token });
 	await swControls(page);
 
 	// Bookmark the first published post.

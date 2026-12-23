@@ -16,9 +16,6 @@ import {
 	changeReaderPassword,
 	deleteReaderAccount,
 	getReaderDataExport,
-	removeReaderAvatar,
-	updateReaderProfile,
-	uploadReaderAvatar,
 } from "~~/api/reader/account";
 import { requestEmailChange } from "~~/api/reader/auth";
 import { type BlockedReaderItem, getBlockedReaders, unblockReader } from "~~/api/reader/blocks";
@@ -58,9 +55,9 @@ import {
 } from "~~/api/reader/subscriptions";
 import AccountFollowSection from "~~/components/AccountFollowSection.vue";
 import AccountPasskeysPanel from "~~/components/AccountPasskeysPanel.vue";
+import AccountProfileSection from "~~/components/AccountProfileSection.vue";
 import AccountTwoFactorPanel from "~~/components/AccountTwoFactorPanel.vue";
 import { useAccountFollowSection } from "~~/composables/useAccountFollowSection";
-import { useClipboardCopy } from "~~/composables/useClipboardCopy";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
@@ -69,7 +66,7 @@ import { useHydrated } from "~~/composables/useHydrated";
 import { downloadText } from "~~/utils/download";
 
 const { t, locale } = useLang();
-const { isAuthenticated, reader, setProfile, updateToken, logout } = useReaderAuth();
+const { isAuthenticated, reader, updateToken, logout } = useReaderAuth();
 const { handleStaleSession } = useReaderStaleSession();
 
 // The reader token lives in localStorage (client-only): during SSR + the first
@@ -88,173 +85,6 @@ useSeo(() => ({
 	// Account settings are private — never index them.
 	noindex: true,
 }));
-
-/* Profile --------------------------------------------------------------- */
-const displayName = ref(reader.value?.display_name ?? "");
-// Short "about me": a one-paragraph bio saved with the profile
-// and shown on the reader's public page. Empty text saves as a clear.
-const bio = ref(reader.value?.bio ?? "");
-// Opt-in public "Liked posts" tab: saved with the
-// profile; off by default so a reader who never touches it stays private.
-const publicLikes = ref(reader.value?.public_likes ?? false);
-// Opt-in public "Saved posts" tab: saved with the
-// profile; off by default (the curated bookmark list stays private too).
-const publicBookmarks = ref(reader.value?.public_bookmarks ?? false);
-const { copiedKey, copy } = useClipboardCopy();
-const savingProfile = ref(false);
-const profileSaved = ref(false);
-const profileFailed = ref(false);
-// The backend's specific reason (e.g. a rate-limit "try again in 60s") shown
-// instead of the generic fallback — statusOf() alone discards it.
-const profileFailedMessage = ref("");
-// Monotonic profile-save sequence (see saveProfileName — the latest-wins guard).
-let profileSaveSeq = 0;
-
-// An empty-name submit: the Save button is disabled on an empty
-// field, but Enter in a text input still submits the form regardless — so the
-// form must never swallow that submit as a silent no-op. Flag it inline.
-const nameError = ref(false);
-// Clear the inline error as soon as the reader types something back, so it
-// doesn't nag over a name that is now presentable.
-watch(displayName, () => {
-	if (displayName.value.trim()) nameError.value = false;
-});
-
-async function copyPublicReadingList() {
-	const id = reader.value?.id;
-	if (!id) return;
-	const url = new URL(`/readers/${id}?view=saved`, window.location.origin).toString();
-	await copy("reading-list", url);
-}
-
-async function saveProfileName() {
-	const name = displayName.value.trim();
-	if (!name) {
-		nameError.value = true;
-		return; // guard before touching state so Save never sticks disabled
-	}
-	// Re-entry guard + monotonic sequence: a second Enter while the first
-	// request is in flight must not double-submit, and a slow first response
-	// must not overwrite the reader's newer edit with the server snapshot taken
-	// before it (deep-dive finding).
-	if (savingProfile.value) return;
-	const seq = ++profileSaveSeq;
-	nameError.value = false;
-	savingProfile.value = true;
-	profileSaved.value = false;
-	profileFailed.value = false;
-	profileFailedMessage.value = "";
-	try {
-		const trimmedBio = bio.value.trim();
-		const updated = await updateReaderProfile({
-			display_name: name,
-			bio: trimmedBio,
-			public_likes: publicLikes.value,
-			public_bookmarks: publicBookmarks.value,
-		});
-		if (seq !== profileSaveSeq) return; // a newer save wins
-		setProfile(updated);
-		displayName.value = updated.display_name ?? "";
-		bio.value = updated.bio ?? "";
-		publicLikes.value = updated.public_likes ?? false;
-		publicBookmarks.value = updated.public_bookmarks ?? false;
-		profileSaved.value = true;
-	} catch (err) {
-		if (seq !== profileSaveSeq) return;
-		// Surface the backend's reason (e.g. a rate-limit wait) over the generic
-		// fallback — the reader can act on "try again in 60s", not just retry
-		// blind and deepen the lockout.
-		profileFailed.value = true;
-		profileFailedMessage.value = apiErrorMessage(err, t("account.profile.saveFailed"));
-	} finally {
-		if (seq === profileSaveSeq) savingProfile.value = false;
-	}
-}
-
-/* Avatar ---------------------------------------------------------------- */
-// Profile picture: upload raw via a hidden <input type=file>
-// (no client-side resizing — the backend re-encodes), preview the chosen file
-// with a local object URL, and replace/remove against /api/reader/me/avatar.
-const avatarPreview = ref<string | null>(null);
-const avatarInput = ref<HTMLInputElement | null>(null);
-const avatarState = ref<"idle" | "busy" | "success" | "error">("idle");
-const avatarMessage = ref(false);
-
-function pickAvatar() {
-	avatarInput.value?.click();
-}
-
-function previewAvatar(event: Event) {
-	const input = event.target as HTMLInputElement;
-	const file = input.files?.[0];
-	if (!file) return;
-	// Client-side type hint (server enforces authoritatively) so a wrong pick
-	// is surfaced immediately rather than after a round-trip.
-	if (!file.type.startsWith("image/")) {
-		avatarMessage.value = true;
-		avatarState.value = "error";
-		input.value = "";
-		return;
-	}
-	avatarMessage.value = false;
-	if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value);
-	avatarPreview.value = URL.createObjectURL(file);
-	void uploadAvatar(file);
-}
-
-async function uploadAvatar(file: File) {
-	// Handler-level re-entry guard: the buttons are
-	// :disabled while busy, but a rapid second action queued in the same tick
-	// beats Vue patching disabled next render — two overlapping upload
-	// responses could then setProfile out of order (the older landing last
-	// shows the old avatar). Mirror the sibling mutation guards on this page.
-	if (avatarState.value === "busy") return;
-	avatarState.value = "busy";
-	try {
-		const updated = await uploadReaderAvatar(file);
-		setProfile(updated);
-		avatarState.value = "success";
-		avatarMessage.value = true;
-	} catch {
-		avatarState.value = "error";
-		avatarMessage.value = true;
-	} finally {
-		// The input must reset so re-selecting the SAME file after a failed
-		// upload re-fires change (a stale .files won't retrigger). The preview
-		// stays on failure so the reader sees what came back wrong.
-		if (avatarInput.value) avatarInput.value.value = "";
-	}
-}
-
-async function removeAvatar() {
-	// Re-entry guard + confirm: without the handler guard a
-	// fast double-click fired two DELETE /me/avatar requests (two responses,
-	// the last one wins, but the first could still error into "error" state on
-	// a 404); and unlike the other destructive actions on this page
-	// (revoke device / delete account / unfollow), removing the avatar is
-	// irreversible with no confirm.
-	if (avatarState.value === "busy") return;
-	if (!window.confirm(t("account.profile.avatarRemoveConfirm"))) return;
-	avatarState.value = "busy";
-	avatarMessage.value = false;
-	try {
-		const updated = await removeReaderAvatar();
-		setProfile(updated);
-		avatarState.value = "success";
-	} catch {
-		avatarState.value = "error";
-		avatarMessage.value = true;
-	} finally {
-		if (avatarPreview.value) {
-			URL.revokeObjectURL(avatarPreview.value);
-			avatarPreview.value = null;
-		}
-	}
-}
-
-onBeforeUnmount(() => {
-	if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value);
-});
 
 /* Password -------------------------------------------------------------- */
 const pw = ref({ current: "", next: "", confirm: "" });
@@ -726,10 +556,6 @@ onMounted(() => {
 	loadAuthorFollows();
 	loadReaderFollows();
 	loadReaderBlocks();
-	// Keep the name/bio inputs in sync if the header "reader" profile loads
-	// after us.
-	displayName.value = reader.value?.display_name ?? displayName.value;
-	bio.value = reader.value?.bio ?? bio.value;
 });
 
 function shortEndpoint(endpoint: string): string {
@@ -772,180 +598,7 @@ function shortEndpoint(endpoint: string): string {
 
 		<div v-else class="space-y-6">
 			<!-- Profile -->
-			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">
-				<h2 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-					{{ t("account.profile.title") }}
-				</h2>
-				<!-- Profile picture: the reader's public face,
-             shown on their profile page and beside their comments. A hidden
-             file input uploads straight to /api/reader/me/avatar; the preview
-             shows the chosen file before the server re-encode round-trip. -->
-				<div class="flex items-center gap-4">
-					<img
-						v-if="avatarPreview ?? reader?.avatar_url"
-						:src="avatarPreview ?? reader?.avatar_url ?? ''"
-						alt=""
-						class="w-14 h-14 rounded-full object-cover border border-gray-200 dark:border-gray-700"
-					/>
-					<div
-						v-else
-						class="flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-xl font-bold"
-					>
-						{{ (reader?.display_name || "R").charAt(0).toUpperCase() }}
-					</div>
-					<div class="flex flex-col gap-1.5">
-						<div class="flex items-center gap-2">
-							<button
-								type="button"
-								:disabled="avatarState === 'busy'"
-								class="px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
-								@click="pickAvatar"
-							>
-								{{ t("account.profile.avatarUpload") }}
-							</button>
-							<button
-								v-if="reader?.avatar_url || avatarPreview"
-								type="button"
-								:disabled="avatarState === 'busy'"
-								class="px-3 py-1.5 rounded-lg text-sm font-medium text-red-500 dark:text-red-400 border border-gray-200 dark:border-gray-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
-								@click="removeAvatar"
-							>
-								{{ t("account.profile.avatarRemove") }}
-							</button>
-							<span v-if="avatarState === 'busy'" class="text-sm text-gray-500" role="status">
-								{{ t("account.profile.avatarUploading") }}
-							</span>
-						</div>
-						<span
-							v-if="avatarMessage && avatarState === 'success'"
-							class="text-sm text-emerald-600 dark:text-emerald-400"
-							role="status"
-						>
-							{{ t("account.profile.avatarSaved") }}
-						</span>
-						<span
-							v-if="avatarState === 'error'"
-							class="text-sm text-red-500 dark:text-red-400"
-							role="alert"
-						>
-							{{ t("account.profile.avatarFailed") }}
-						</span>
-						<span class="text-xs text-gray-400">{{ t("account.profile.avatarHint") }}</span>
-						<input
-							ref="avatarInput"
-							type="file"
-							accept="image/jpeg,image/png,image/gif,image/webp"
-							class="hidden"
-							@change="previewAvatar"
-						/>
-					</div>
-				</div>
-
-				<!-- A real <form> so Enter in the display-name field saves (was a bare
-             div — Enter did nothing and the form relied on mouse-only buttons). -->
-				<form class="flex flex-col gap-4" @submit.prevent="saveProfileName">
-					<label class="flex flex-col gap-1.5 text-sm">
-						<span class="text-gray-600 dark:text-gray-400">{{
-							t("account.profile.displayNameLabel")
-						}}</span>
-						<input
-							v-model="displayName"
-							type="text"
-							maxlength="50"
-							class="max-w-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-						/>
-						<!-- Save stays enabled on an empty name (never a stuck-
-                 disabled control), so submitting nothing must be explained, not
-                 silently swallowed. Click or Enter on the empty field shows the
-                 reason inline. -->
-						<span v-if="nameError" role="alert" class="text-sm text-red-500 dark:text-red-400">
-							{{ t("account.profile.nameRequired") }}
-						</span>
-					</label>
-					<label class="flex flex-col gap-1.5 text-sm">
-						<span class="text-gray-600 dark:text-gray-400">{{
-							t("account.profile.bioLabel")
-						}}</span>
-						<textarea
-							v-model="bio"
-							rows="3"
-							maxlength="500"
-							:placeholder="t('account.profile.bioPlaceholder')"
-							class="max-w-md rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-						/>
-						<span class="text-xs text-gray-400">{{ t("account.profile.bioHint") }}</span>
-					</label>
-					<!-- Public liked-posts opt-in: the first
-               reader-to-reader discovery surface — but only when the reader
-               chooses it. A checkbox saved with the profile, off by default. -->
-					<label class="flex items-start gap-3 text-sm cursor-pointer">
-						<input v-model="publicLikes" type="checkbox" class="mt-0.5 w-4 h-4 accent-pink-600" />
-						<span class="flex flex-col gap-1">
-							<span class="text-gray-700 dark:text-gray-300 font-medium">
-								{{ t("account.profile.publicLikesLabel") }}
-							</span>
-							<span class="text-xs text-gray-400">{{ t("account.profile.publicLikesHint") }}</span>
-						</span>
-					</label>
-					<label class="flex items-start gap-3 text-sm cursor-pointer">
-						<input
-							v-model="publicBookmarks"
-							type="checkbox"
-							class="mt-0.5 w-4 h-4 accent-fuchsia-600"
-						/>
-						<span class="flex flex-col gap-1">
-							<span class="text-gray-700 dark:text-gray-300 font-medium">
-								{{ t("account.profile.publicBmarksLabel") }}
-							</span>
-							<span class="text-xs text-gray-400">{{ t("account.profile.publicBmarksHint") }}</span>
-						</span>
-					</label>
-					<div
-						v-if="reader?.public_bookmarks"
-						data-testid="public-reading-list-link"
-						class="flex flex-wrap items-center gap-2 text-xs"
-					>
-						<NuxtLink
-							:to="`/readers/${reader.id}?view=saved`"
-							class="inline-flex items-center gap-1 font-medium text-fuchsia-600 hover:underline dark:text-fuchsia-400"
-						>
-							<Icon icon="lucide:bookmark" class="w-3.5 h-3.5" />
-							{{ t("account.profile.publicBmarksLink") }}
-						</NuxtLink>
-						<button
-							type="button"
-							class="inline-flex items-center gap-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-							@click="copyPublicReadingList"
-						>
-							<Icon icon="lucide:link" class="w-3.5 h-3.5" />
-							{{
-								copiedKey === "reading-list"
-									? t("account.profile.publicListCopied")
-									: t("account.profile.copyPublicList")
-							}}
-						</button>
-					</div>
-					<span class="text-xs text-gray-400"
-						>{{ t("account.profile.emailNote") }} {{ reader?.email }} —
-						{{ t("account.profile.emailChangeHint") }}</span
-					>
-					<div class="flex items-center gap-3">
-						<button
-							type="submit"
-							:disabled="savingProfile"
-							class="px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors disabled:opacity-50"
-						>
-							{{ t("account.profile.save") }}
-						</button>
-						<span v-if="profileSaved" class="text-sm text-emerald-600 dark:text-emerald-400">
-							{{ t("account.profile.saved") }}
-						</span>
-						<span v-if="profileFailed" class="text-sm text-red-500 dark:text-red-400">
-							{{ profileFailedMessage || t("account.profile.saveFailed") }}
-						</span>
-					</div>
-				</form>
-			</section>
+			<AccountProfileSection />
 
 			<!-- Sign-in email: changing it is proven by a link mailed to the NEW
            address, mirroring password reset — the old address keeps

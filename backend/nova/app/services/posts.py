@@ -68,6 +68,7 @@ __all__ = [
     "get_post",
     "get_post_by_slug",
     "get_posts",
+    "get_public_post",
     "get_related_posts",
     "get_trending_posts",
     "increment_likes",
@@ -85,6 +86,14 @@ __all__ = [
     "unsubscribe_guest_comment_subscription",
     "update_post",
 ]
+
+
+async def get_public_post(db: AsyncSession, post_id: int) -> models.Post | None:
+    """Post by id only when it is publicly visible, else ``None``."""
+    post = await get_post(db, post_id)
+    if post is None or not is_publicly_visible(post):
+        return None
+    return post
 
 
 async def create_post(

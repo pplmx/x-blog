@@ -1,0 +1,244 @@
+"""Media-library data access: reference scans, metadata and audit mutations.
+
+The upload router keeps filesystem/Pillow work and HTTP validation; post/page
+reference scans and ``media_metadata`` reads/writes live here so the router
+stays a thin shell.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import delete, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import auth, models
+from app.infra.cache import upload_refs_cache
+from app.media.media_paths import UPLOAD_URL_RE
+from app.services import audit as audit_service
+
+__all__ = [
+    "batch_delete_uploaded_metadata",
+    "cleanup_uploaded_metadata",
+    "collect_upload_references",
+    "delete_uploaded_metadata",
+    "get_metadata",
+    "get_upload_references",
+    "list_metadata_by_urls",
+    "referenced_upload_urls",
+    "referencing_posts",
+    "referencing_posts_batch",
+    "update_metadata",
+]
+
+
+async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
+    """Map `/static/uploads/...` URL -> [(post id, post title)] for every post
+    whose content or cover_image embeds that URL.
+
+    One pass over the posts table (substring scan of the stored markdown), so a
+    media query never turns into an N+1 walk over the uploads directory. The
+    scan is over the exact upload URL form, so a post counts as referencing an
+    image whether it appears inline (content) or as the cover.
+    """
+    result = await db.execute(select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image))
+    refs: dict[str, list[tuple[int, str]]] = {}
+    for post_id, title, content, cover_image in result.all():
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for url in UPLOAD_URL_RE.findall(joined):
+            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((post_id, title))
+    return refs
+
+
+async def get_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
+    """Cached media-library reference map.
+
+    The listing used to run the full collect_upload_references scan — a regex
+    pass streaming every post's stored markdown — for EACH list render, filename
+    search, and page turn. The map is stable between post writes, so serve it
+    from a short-TTL cache: 30s as a safety net, and every post write already
+    clears it via clear_posts_list_cache (content/cover_image are its sources).
+    Display-only decoration — the delete/batch-delete guards probe the DB live
+    through referencing_posts, so a transiently stale badge can never bypass
+    the reference check. The cached value is read-only to callers (built once,
+    consumed via .get), so sharing the dict across requests is safe.
+    """
+    cached = upload_refs_cache.get("all")
+    if cached is not None:
+        return cached
+    refs = await collect_upload_references(db)
+    upload_refs_cache["all"] = refs
+    return refs
+
+
+async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]:
+    """Posts whose content or cover_image embed ``url`` (targeted, bounded).
+
+    The delete guards used to share the media-listing scan
+    (``collect_upload_references``) — a regex pass over EVERY post's stored
+    markdown, run just to check one file (single delete) or a handful (batch).
+    On a big content table each delete action paid the same O(total content)
+    cost as the whole listing. A delete only cares about its own URL(s), so a
+    targeted contains() probe streams just the matching rows instead of
+    loading every body into Python. Every caller validates the URL against the
+    exact upload shape (4-digit year / zero-padded month / uuid.ext), so it
+    cannot contain LIKE wildcards and needs no escaping.
+    """
+    result = await db.execute(
+        select(models.Post.id, models.Post.title).filter(
+            or_(
+                models.Post.content.contains(url),
+                models.Post.cover_image.contains(url),
+            )
+        )
+    )
+    return [(post_id, title) for post_id, title in result.all()]
+
+
+async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str, list[tuple[int, str]]]:
+    """One targeted query for a bounded batch of upload URLs (no per-URL N+1)."""
+    if not urls:
+        return {}
+    conditions = [or_(models.Post.content.contains(url), models.Post.cover_image.contains(url)) for url in urls]
+    result = await db.execute(
+        select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image).where(or_(*conditions))
+    )
+    referenced: dict[str, list[tuple[int, str]]] = {}
+    for post_id, title, content, cover_image in result.all():
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for url in urls:
+            if url in joined:
+                referenced.setdefault(url, []).append((post_id, title))
+    return referenced
+
+
+async def referenced_upload_urls(db: AsyncSession) -> set[str]:
+    """Every upload URL referenced by post content/cover or page content.
+
+    Cleanup uses the same reference sources as the content-health audit so a
+    page-embedded image is never swept up as unreferenced.
+    """
+    referenced: set[str] = set()
+    post_rows = (await db.execute(select(models.Post.content, models.Post.cover_image))).all()
+    for content, cover_image in post_rows:
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for year, month, filename in UPLOAD_URL_RE.findall(joined):
+            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+    page_rows = (await db.execute(select(models.Page.content))).all()
+    for (content,) in page_rows:
+        if not content:
+            continue
+        for year, month, filename in UPLOAD_URL_RE.findall(content):
+            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+    return referenced
+
+
+async def list_metadata_by_urls(db: AsyncSession, urls: list[str]) -> dict[str, tuple[str, str]]:
+    if not urls:
+        return {}
+    result = await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url.in_(urls)))
+    return {row.url: (row.alt_text, row.caption) for row in result.scalars()}
+
+
+async def get_metadata(db: AsyncSession, url: str) -> tuple[str, str]:
+    """Stored (alt_text, caption) for one upload URL, empty when absent."""
+    row = (await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url == url))).scalars().first()
+    if row is None:
+        return "", ""
+    return row.alt_text, row.caption
+
+
+async def update_metadata(
+    db: AsyncSession,
+    url: str,
+    *,
+    fields_set: set[str],
+    alt_text: str | None,
+    caption: str | None,
+) -> tuple[str, str]:
+    """Apply a partial metadata update and return the stored values.
+
+    Omitted fields keep their stored value; trimmed empty text clears a field.
+    A row with both fields blank is removed so the table only holds metadata.
+    """
+    row = (await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url == url))).scalars().first()
+    if not fields_set:
+        if row is None:
+            return "", ""
+        return row.alt_text, row.caption
+    new_alt_text = row.alt_text if row is not None else ""
+    new_caption = row.caption if row is not None else ""
+    if "alt_text" in fields_set:
+        new_alt_text = alt_text or ""
+    if "caption" in fields_set:
+        new_caption = caption or ""
+    if not new_alt_text and not new_caption:
+        if row is not None:
+            await db.delete(row)
+            await db.commit()
+        return "", ""
+    if row is None:
+        db.add(models.MediaMetadata(url=url, alt_text=new_alt_text, caption=new_caption))
+    else:
+        row.alt_text = new_alt_text
+        row.caption = new_caption
+    await db.commit()
+    return new_alt_text, new_caption
+
+
+async def delete_uploaded_metadata(
+    db: AsyncSession,
+    *,
+    url: str,
+    current_user: auth.User | None,
+    year: str,
+    month: str,
+    filename: str,
+) -> None:
+    await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url == url))
+    await db.commit()
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_MEDIA_DELETE,
+        url,
+        {"year": year, "month": month, "filename": filename},
+    )
+
+
+async def batch_delete_uploaded_metadata(
+    db: AsyncSession,
+    *,
+    urls: list[str],
+    deleted_urls: list[str],
+    current_user: auth.User | None,
+) -> None:
+    await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(urls)))
+    if deleted_urls:
+        await audit_service.record_audit_event(
+            db,
+            current_user,
+            audit_service.ACTION_MEDIA_BATCH_DELETE,
+            ", ".join(deleted_urls),
+            {"deleted": len(deleted_urls), "urls": deleted_urls},
+            commit=False,
+        )
+    await db.commit()
+
+
+async def cleanup_uploaded_metadata(
+    db: AsyncSession,
+    *,
+    deleted_urls: list[str],
+    summary: str,
+    current_user: auth.User | None,
+) -> None:
+    if deleted_urls:
+        await db.execute(delete(models.MediaMetadata).where(models.MediaMetadata.url.in_(deleted_urls)))
+    await audit_service.record_audit_event(
+        db,
+        current_user,
+        audit_service.ACTION_MEDIA_CLEANUP,
+        summary or "no unreferenced media files",
+        {"deleted": len(deleted_urls), "urls": deleted_urls},
+        commit=False,
+    )
+    await db.commit()

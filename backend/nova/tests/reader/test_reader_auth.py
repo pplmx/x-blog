@@ -110,7 +110,7 @@ class TestLogin:
     async def test_login_unknown_email_still_runs_bcrypt(self, client, monkeypatch):
         """Timing guard: unknown emails must not short-circuit before bcrypt,
         or response timing would leak whether an email exists."""
-        from app.routers import reader as reader_module
+        from app.services import reader as reader_service
 
         calls: list[tuple[str, str]] = []
 
@@ -118,12 +118,12 @@ class TestLogin:
             calls.append((plain, hashed))
             return True
 
-        monkeypatch.setattr(reader_module.auth, "verify_password", spy)
+        monkeypatch.setattr(reader_service.auth, "verify_password", spy)
         resp = await client.post(LOGIN, json={"email": "nobody@example.com", "password": "readerpass123"})
         assert resp.status_code == 401
         # bcrypt was called with the fake dummy hash, not skipped entirely
         assert len(calls) == 1
-        assert calls[0][1] == reader_module._FAKE_BCRYPT_HASH
+        assert calls[0][1] == reader_service._FAKE_BCRYPT_HASH
 
 
 class TestMe:

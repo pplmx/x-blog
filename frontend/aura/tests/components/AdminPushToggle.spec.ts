@@ -11,10 +11,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
-const t = vi.fn((key: string) => key);
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t }),
+	useLang: () => mockUseLang(),
 }));
 
 const status = ref("idle");

@@ -7,24 +7,24 @@
  */
 
 import { expect, test } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
 
-import { freshEmail, loginAdmin, loginReader, loginReaderViaUi, registerReader } from "./helpers";
+import {
+	adminHeaders,
+	firstPublishedPost,
+	freshEmail,
+	loginReader,
+	loginReaderViaUi,
+	registerReader,
+} from "./helpers";
 
 const PASSWORD = "readerpass123";
-
-async function firstPost(request: APIRequestContext): Promise<{ id: number; slug: string }> {
-	const resp = await request.get("/api/posts?limit=1");
-	expect(resp.status()).toBe(200);
-	return ((await resp.json()) as { items: Array<{ id: number; slug: string }> }).items[0];
-}
 
 test.describe("Reader account deletion ", () => {
 	test("deleting the account anonymizes the reader's comment and removes login", async ({
 		page,
 		request,
 	}) => {
-		const post = await firstPost(request);
+		const post = await firstPublishedPost(request);
 		const email = freshEmail("delacct");
 		await registerReader(request, email, { password: PASSWORD, displayName: "Delete E2E" });
 		const token = await loginReader(request, email, PASSWORD);
@@ -38,7 +38,7 @@ test.describe("Reader account deletion ", () => {
 		const commentId = (await created.json()).id as number;
 		await request.patch(`/api/comments/${commentId}/approve`, {
 			data: { approved: true },
-			headers: { Authorization: `Bearer ${await loginAdmin(request)}` },
+			headers: await adminHeaders(request),
 		});
 
 		// Sign in and open the account page.

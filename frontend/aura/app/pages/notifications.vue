@@ -24,6 +24,7 @@ import {
 	updateReaderNotificationPref,
 } from "~~/api/reader/notifications";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import LoadMoreButton from "~~/components/LoadMoreButton.vue";
 import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuthPage } from "~~/composables/useReaderAuthPage";
@@ -122,7 +123,7 @@ const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notification
 		void loadPrefs();
 	},
 	onSignedOut: () => {
-		loadSeq++;
+		inboxRequestGuard.invalidate();
 		items.value = [];
 		unread.value = 0;
 		page.value = 1;
@@ -140,24 +141,24 @@ const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notification
 	},
 });
 
-let loadSeq = 0;
+const inboxRequestGuard = useLatestRequest();
 
 async function load() {
 	if (!isAuthenticated.value) return;
-	const seq = ++loadSeq;
+	const seq = inboxRequestGuard.start();
 	const filterKey = currentFilterKey();
 	loading.value = true;
 	error.value = false;
 	try {
 		const data = await inboxRequest(1);
-		if (seq !== loadSeq || filterKey !== currentFilterKey()) return;
+		if (!inboxRequestGuard.isCurrent(seq) || filterKey !== currentFilterKey()) return;
 		items.value = data.items;
 		unread.value = data.unread;
 		page.value = data.page || 1;
 		totalPages.value = data.total_pages || 1;
 		void refreshBadge();
 	} catch (cause) {
-		if (seq !== loadSeq || filterKey !== currentFilterKey()) return;
+		if (!inboxRequestGuard.isCurrent(seq) || filterKey !== currentFilterKey()) return;
 		// The inbox is auth-scoped: a 401 means the stored reader token is
 		// expired/invalid, not a transient outage. Drop the stale session and
 		// send the reader back to sign-in (same route as the guest redirect)
@@ -165,7 +166,7 @@ async function load() {
 		if (handleStaleSession(cause)) return;
 		error.value = true;
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (inboxRequestGuard.isCurrent(seq)) loading.value = false;
 	}
 }
 

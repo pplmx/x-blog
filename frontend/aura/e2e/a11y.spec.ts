@@ -9,7 +9,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { freshEmail, loginReaderViaUi, registerReader } from "./helpers";
+import { freshEmail, loginAdminViaUi, loginReaderViaUi, registerReader } from "./helpers";
 
 type Theme = "light" | "dark";
 type PageSpec = { name: string; path: string };
@@ -115,15 +115,6 @@ async function scanWithReadingPalette(
 	await expectAxeClean(page, `${spec.name} (${palette} palette, ${theme})`);
 }
 
-async function loginAdmin(page: Page) {
-	await page.goto("/admin/login");
-	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
-	await page.fill("#admin-username", "admin");
-	await page.fill("#admin-password", "admin123");
-	await page.click('button[type="submit"]');
-	await page.waitForURL("**/admin/posts");
-}
-
 for (const pageSpec of PUBLIC_PAGES) {
 	for (const theme of ["light", "dark"] as const) {
 		test(`${pageSpec.name} has no serious/critical axe violations (${theme})`, async ({ page }) => {
@@ -214,7 +205,7 @@ for (const pageSpec of MOBILE_PAGES) {
 
 for (const theme of ["light", "dark"] as const) {
 	test(`admin surfaces have no serious/critical axe violations (${theme})`, async ({ page }) => {
-		await loginAdmin(page);
+		await loginAdminViaUi(page);
 		for (const pageSpec of ADMIN_PAGES) {
 			await scan(page, pageSpec, theme);
 		}
@@ -223,7 +214,7 @@ for (const theme of ["light", "dark"] as const) {
 
 for (const theme of ["light", "dark"] as const) {
 	test(`admin password dialog is focus-safe and axe-clean (${theme})`, async ({ page }) => {
-		await loginAdmin(page);
+		await loginAdminViaUi(page);
 		await page.setViewportSize(DESKTOP_VIEWPORT);
 		await setTheme(page, theme);
 		await page.goto("/admin");
@@ -260,7 +251,7 @@ for (const theme of ["light", "dark"] as const) {
 
 for (const theme of ["light", "dark"] as const) {
 	test(`admin mobile drawer keeps focus and axe semantics (${theme})`, async ({ page }) => {
-		await loginAdmin(page);
+		await loginAdminViaUi(page);
 		await page.setViewportSize(MOBILE_VIEWPORT);
 		await setTheme(page, theme);
 		await page.goto("/admin");

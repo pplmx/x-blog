@@ -1,30 +1,35 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
-import type { Comment, PostList } from "~~/api/contracts/shared";
+import type { Comment } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import ArticleCitation from "~~/components/ArticleCitation.vue";
 import OfflineSaveButton from "~~/components/OfflineSaveButton.vue";
+import PostAuthorMoreSection from "~~/components/PostAuthorMoreSection.vue";
+import PostBilingualView from "~~/components/PostBilingualView.vue";
 import PostFeedback from "~~/components/PostFeedback.vue";
+import PostManifestSection from "~~/components/PostManifestSection.vue";
+import PostNeighborNav from "~~/components/PostNeighborNav.vue";
+import PostRecommendedForYou from "~~/components/PostRecommendedForYou.vue";
 import PostReferences from "~~/components/PostReferences.vue";
+import PostUpdateHistory from "~~/components/PostUpdateHistory.vue";
+import PostWebmentionsSection from "~~/components/PostWebmentionsSection.vue";
 import ShareButtons from "~~/components/ShareButtons.vue";
 import PostReadingControls from "~~/components/PostReadingControls.vue";
 import PostTocSidebar from "~~/components/PostTocSidebar.vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import { useSiteInfo } from "~~/api/site";
 import {
-	getPostTranslation,
 	likePost,
 	recordPostView,
 	useAdjacentPosts,
 	usePost,
 	useRelatedPosts,
-	type PostTranslationPair,
 } from "~~/api/public/posts";
 import { usePostWebmentions } from "~~/api/public/webmentions";
 import { useLatestPostManifest } from "~~/api/public/manifests";
 import { usePostUpdates } from "~~/api/public/postUpdates";
 import { useSeriesBySlug } from "~~/api/public/series";
-import { getReaderRecommendations, recordReaderHistory } from "~~/api/reader/history";
+import { recordReaderHistory } from "~~/api/reader/history";
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { markdownToHtml } from "~~/composables/useMarkdown";
@@ -34,7 +39,9 @@ import { readingMinutes } from "~~/composables/useReadingTime";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useResumeReading } from "~~/composables/useResumeReading";
 import { useArticleHighlights } from "~~/composables/useArticleHighlights";
+import { usePostBilingual } from "~~/composables/usePostBilingual";
 import { usePostSeo } from "~~/composables/useSeo";
+import { usePostTocChrome } from "~~/composables/usePostTocChrome";
 import { extractToc } from "~~/composables/useToc";
 import { experimentEnabled } from "~~/utils/experiments";
 import { extractExternalReferences } from "~~/utils/references";
@@ -134,14 +141,6 @@ const webmentionState = webmentionEnabled ? await usePostWebmentions(() => postI
 const webmentions = computed(() => webmentionState?.data.value?.items ?? []);
 const webmentionPending = computed(() => webmentionState?.pending.value ?? false);
 
-function webmentionSourceHost(url: string): string {
-	try {
-		return new URL(url).host;
-	} catch {
-		return url;
-	}
-}
-
 const publicationManifestEnabled = experimentEnabled(
 	(useRuntimeConfig().public as Record<string, unknown>).publicationManifestEnabled,
 );
@@ -166,9 +165,6 @@ const postUpdateEntries = computed(() => {
 	if (!data || data.slug !== post.value?.slug) return [];
 	return data.entries.filter((entry) => entry.changed_fields.length > 0);
 });
-function postUpdateFieldLabel(field: string): string {
-	return t(`post.updates.fields.${field}`);
-}
 const publicationManifestView = computed(() => {
 	const state = publicationManifestState;
 	if (!state || publicationManifestPending.value || state.error.value) return null;
@@ -187,14 +183,13 @@ const publicationManifestSignedDate = computed(() =>
 		? formatPostDate(publicationManifestView.value.signedAt, locale.value)
 		: "",
 );
-function shortHash(value: string): string {
-	return value.length <= 16 ? value : `${value.slice(0, 12)}…`;
-}
-
 // Reader passage highlights: select-to-save
 // inside the article for signed-in readers, plus best-effort re-render of the
 // reader's saved passages. Non-fatal — reading never depends on it.
 const proseEl = ref<HTMLElement | null>(null);
+function setProseEl(el: HTMLElement | null) {
+	proseEl.value = el;
+}
 const highlight = useArticleHighlights(proseEl, postId, isAuthenticated);
 const { data: adjacent, pending: adjacentPending } = await useAdjacentPosts(() => postId.value);
 
@@ -236,69 +231,19 @@ function translationLanguageLabel(language: string | undefined): string {
 // Side-by-side bilingual reading: the pair endpoint returns only a public
 // translation peer (never draft/scheduled content). The query param makes the
 // mode shareable/SSR-rendered; failures fall back to the current article.
-const bilingual = ref(route.query?.bilingual === "1" && translations.value.length > 0);
-const bilingualEnabled = computed(() => bilingual.value && translations.value.length > 0);
-const translationPair = ref<PostTranslationPair | null>(null);
-const translationPairLoading = ref(false);
-const translationPairError = ref(false);
-const bilingualPeer = computed(() => translationPair.value?.post ?? null);
-let translationPairSeq = 0;
-
-async function loadTranslationPair() {
-	if (!bilingualEnabled.value || !post.value?.slug) return;
-	const seq = ++translationPairSeq;
-	translationPairLoading.value = true;
-	translationPairError.value = false;
-	try {
-		const pair = await getPostTranslation(post.value.slug);
-		if (seq !== translationPairSeq) return;
-		translationPair.value = pair;
-	} catch {
-		if (seq !== translationPairSeq) return;
-		translationPair.value = null;
-		translationPairError.value = true;
-	} finally {
-		if (seq === translationPairSeq) translationPairLoading.value = false;
-	}
-}
+const {
+	bilingual,
+	bilingualEnabled,
+	translationPairLoading,
+	translationPairError,
+	bilingualPeer,
+	loadTranslationPair,
+	toggleBilingual,
+} = usePostBilingual(post, translations);
 
 if (bilingualEnabled.value) {
 	await loadTranslationPair();
 }
-
-function toggleBilingual() {
-	if (!translations.value.length) return;
-	bilingual.value = !bilingual.value;
-	if (bilingualEnabled.value) void loadTranslationPair();
-	else translationPair.value = null;
-	void navigateTo({
-		query: {
-			...route.query,
-			bilingual: bilingual.value ? "1" : undefined,
-		},
-		replace: true,
-	});
-}
-
-watch(
-	() => route.query?.bilingual,
-	(value) => {
-		const next = translations.value.length > 0 && value === "1";
-		if (next === bilingual.value) return;
-		bilingual.value = next;
-		if (bilingualEnabled.value) void loadTranslationPair();
-		else translationPair.value = null;
-	},
-);
-
-watch(
-	() => post.value?.slug,
-	() => {
-		bilingual.value = translations.value.length > 0 && route.query?.bilingual === "1";
-		translationPair.value = null;
-		if (bilingualEnabled.value) void loadTranslationPair();
-	},
-);
 
 const seriesNav = computed(() => {
 	if (!post.value?.series || !seriesDetail.value?.posts) return null;
@@ -473,108 +418,22 @@ function handleUnlike() {
 	void flipLike("unlike");
 }
 
-const scrollProgress = ref(0);
-const activeTocId = ref("");
-// Mobile/tablet TOC: the sticky sidebar is xl+ only, so below that
-// width a floating trigger opens a slide-up sheet with the same outline. The
-// trigger appears once the reader scrolls past the header so it never covers
-// the cover image; the sheet locks background scroll and shares the desktop
-// scroll-spy so the active heading stays in sync while reading.
-const tocOpen = ref(false);
-const tocFabVisible = ref(false);
-const tocFabEl = ref<HTMLButtonElement | null>(null);
-const tocSheetEl = ref<HTMLElement | null>(null);
-const TOC_FAB_SCROLL_PX = 160;
-
-function openToc() {
-	tocOpen.value = true;
-	// Lock the article behind the sheet so it neither scrolls nor jumps while
-	// the reader picks a section (restored in closeToc / onUnmounted).
-	document.body.style.overflow = "hidden";
-	nextTick(() => tocSheetEl.value?.focus());
-}
-
-function closeToc(restoreFocus = true) {
-	if (!tocOpen.value) return;
-	tocOpen.value = false;
-	document.body.style.overflow = "";
-	// Return focus to the trigger so keyboard users resume where they left off.
-	// Selecting a section instead hands focus to that heading (see
-	// handleSheetTocSelect), so the sheet must not pull it back to the trigger.
-	if (restoreFocus) tocFabEl.value?.focus();
-}
-
-// Keep Tab inside the sheet (aria-modal dialog): without a trap, a keyboard
-// user tabs out of the outline into the article that is supposed to be inert
-// behind the backdrop. Wraps between the first and last focusable inside the
-// panel (the backdrop is deliberately non-focusable, see template).
-function onSheetKeydown(event: KeyboardEvent) {
-	if (event.key !== "Tab") return;
-	const panel = tocSheetEl.value;
-	if (!panel) return;
-	const focusables = panel.querySelectorAll<HTMLElement>(
-		'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-	);
-	const first = focusables[0];
-	const last = focusables[focusables.length - 1];
-	if (!first || !last) return;
-	const active = document.activeElement;
-	// The panel root carries tabindex="-1" (programmatic focus on open) and is
-	// not in the focusable list, so a bare Tab from it also leaks past the
-	// backdrop — wrap it to first/last (same guard as the image lightbox).
-	const atRoot = active === panel;
-	if (event.shiftKey && (atRoot || active === first)) {
-		event.preventDefault();
-		last.focus();
-	} else if (!event.shiftKey && (atRoot || active === last)) {
-		event.preventDefault();
-		first.focus();
-	}
-}
-
-// Re-created per post so SPA navigation between posts re-observes the new
-// article's headings (era deep-dive finding): the old single-shot
-// onMounted observer stayed pinned to the first post's headings and the TOC
-// highlight froze on SPA nav.
-let tocObserver: IntersectionObserver | null = null;
-// The settle timer that defers the heading scan until the article renders
-//: tracked so SPA navigation between posts and unmount clear it —
-// an untracked timer fired against the NEXT post's DOM (double-observing its
-// headings) or scanned a dismantled document after teardown.
-let tocSettleTimer: ReturnType<typeof setTimeout> | null = null;
-function setupTocObserver() {
-	tocObserver?.disconnect();
-	// A re-setup (SPA nav within the settle window) must cancel the previous
-	// post's pending scan, or both passes would race on the same headings.
-	if (tocSettleTimer) {
-		clearTimeout(tocSettleTimer);
-		tocSettleTimer = null;
-	}
-	activeTocId.value = "";
-	tocObserver = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) {
-				if (entry.isIntersecting) {
-					activeTocId.value = entry.target.id;
-					break;
-				}
-			}
-		},
-		{ rootMargin: "-80px 0px -60% 0px" },
-	);
-	// Headings render with the content; a short settle lets the new post's
-	// article fully replace the previous one before we query for them.
-	tocSettleTimer = setTimeout(() => {
-		tocSettleTimer = null;
-		// Guard the post-teardown race: an unmount can clear the timer between
-		// its dispatch and this callback's turn; if the observer was already
-		// disconnected, skip the (pointless) scan entirely.
-		if (!tocObserver) return;
-		document.querySelectorAll("h1[id], h2[id], h3[id]").forEach((el) => {
-			tocObserver?.observe(el);
-		});
-	}, 500);
-}
+const {
+	scrollProgress,
+	activeTocId,
+	tocOpen,
+	tocFabVisible,
+	tocFabEl,
+	tocSheetEl,
+	updateScroll,
+	openToc,
+	closeToc,
+	onSheetKeydown,
+	setupTocObserver,
+	scrollToHeadingHash,
+	scrollToHeading,
+	handleSheetTocSelect,
+} = usePostTocChrome();
 // Per-post resume reading: restore a signed-in reader's
 // saved scroll offset when the post opens, and save it (debounced) while they
 // scroll. Only active client-side for authenticated readers (the server trail
@@ -626,39 +485,6 @@ function beginReadingSession(postId: number) {
 	}
 }
 
-// Personalized "Recommended for you": the homepage has
-// the affinity-based strip but the post page — the
-// highest-intent "what should I read next?" moment — only offered topic-similar
-// Related Posts and person-shaped More-from-this-author. A signed-in reader who
-// finishes an article now gets posts scored from THEIR history/bookmark
-// affinity, reusing the same /api/reader/me/recommendations endpoint the
-// homepage calls. Guests and signed-out readers see nothing. Recommendations
-// are reader-affinity (not post-specific), so they load once on mount and clear
-// on sign-out — no per-post refetch.
-const personalRecs = ref<PostList[]>([]);
-const personalRecsLoading = ref(false);
-async function loadPersonalRecs() {
-	if (!isAuthenticated.value) {
-		personalRecs.value = [];
-		return;
-	}
-	personalRecsLoading.value = true;
-	try {
-		const recs = await getReaderRecommendations(6);
-		personalRecs.value = recs ?? [];
-	} catch {
-		personalRecs.value = [];
-	} finally {
-		personalRecsLoading.value = false;
-	}
-}
-watch(isAuthenticated, (authed) => {
-	if (!authed) {
-		personalRecs.value = [];
-		personalRecsLoading.value = false;
-	}
-});
-
 // SPA navigation between posts (prev/next, related, TOC) reuses this component
 // instance, so onMounted never re-fires for the new post. Watch the loaded id:
 // reset the previous post's resume state (stale chip included) and start a
@@ -690,9 +516,6 @@ onMounted(() => {
 	if (postId) {
 		beginReadingSession(postId);
 	}
-	// Personalized recommendations: affinity-based strip
-	// at the article end for signed-in readers; loads once per mount.
-	void loadPersonalRecs();
 	// A heading deep link (#section-id, as opposed to CommentList's
 	// #comment-<id>) must land the reader ON the section, not at the article
 	// top with a dead hash in the address bar.
@@ -700,10 +523,7 @@ onMounted(() => {
 	const updateProgress = () => {
 		const scrolled = window.scrollY;
 		const maxScroll = document.body.scrollHeight - window.innerHeight;
-		scrollProgress.value = maxScroll > 0 ? (scrolled / maxScroll) * 100 : 0;
-		// Reveal the mobile TOC trigger once the reader scrolls past the header
-		// (safe to read here on the shared scroll handler — one listener for both).
-		tocFabVisible.value = scrolled > TOC_FAB_SCROLL_PX;
+		updateScroll(scrolled, maxScroll);
 		// Best-effort, debounced in the composable; no-ops for guests.
 		resume.save(scrolled);
 	};
@@ -712,19 +532,6 @@ onMounted(() => {
 	setupTocObserver();
 	onUnmounted(() => {
 		window.removeEventListener("scroll", updateProgress);
-		tocObserver?.disconnect();
-		tocObserver = null;
-		// Cancel the pending heading scan when the reader leaves before the
-		// article settles: an untracked timer would fire against a
-		// dismantled document — or the NEXT post's DOM after an SPA nav —
-		// and re-observe headings nobody is looking at.
-		if (tocSettleTimer) {
-			clearTimeout(tocSettleTimer);
-			tocSettleTimer = null;
-		}
-		// Never leave the background scroll locked if the reader navigates away
-		// while the mobile TOC sheet is open (SPA nav / unmount).
-		document.body.style.overflow = "";
 		if (resumeChipTimer) {
 			clearTimeout(resumeChipTimer);
 			resumeChipTimer = null;
@@ -736,63 +543,6 @@ onMounted(() => {
 		clearLikeError();
 	});
 });
-
-// Mount-time heading deep link: #section-id in the URL (opened in a new tab
-// via a TOC anchor's middle/cmd-click, a shared link, or a manual edit) must
-// scroll to that section instead of leaving the reader at the top with a dead
-// hash. comment-* hashes belong to CommentList's own deep-link
-// handling below the article.
-function scrollToHeadingHash(): void {
-	if (typeof window === "undefined") return;
-	const id = window.location.hash.slice(1);
-	if (!id || id.startsWith("comment-")) return;
-	// Headings render after the async content fetch; give it a beat before
-	// looking them up, then scroll. Only the ANCHOR is a hard requirement —
-	// heading ids are machine-generated from the markdown.
-	requestAnimationFrame(() => {
-		const el = document.getElementById(id);
-		if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-	});
-}
-
-// Native anchor scrolling moves the viewport but leaves DOM focus on the TOC
-// link, so screen readers keep announcing the navigation instead of the
-// section. Give the target heading programmatic focus (tabindex -1 keeps it
-// out of the tab order) once the browser has scrolled it into view.
-function focusHeading(id: string): void {
-	const el = document.getElementById(id);
-	if (!el) return;
-	if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
-	el.focus({ preventScroll: true });
-}
-
-function scrollToHeading(event: MouseEvent): boolean {
-	// A real <a href="#id"> must behave like a link: Ctrl/Cmd/Shift/middle-
-	// click opens the heading URL in a new tab instead of only smooth-scrolling
-	// the current page. Let the browser's default action run for modified/
-	// auxiliary clicks; only plain left-clicks get the SPA scroll.
-	if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-		return false;
-	}
-	event.preventDefault();
-	const href = (event.currentTarget as HTMLAnchorElement)?.getAttribute("href");
-	if (!href?.startsWith("#")) return false;
-	const id = href.slice(1);
-	const el = document.getElementById(id);
-	if (!el) return false;
-	el.scrollIntoView({ behavior: "smooth", block: "start" });
-	history.replaceState(null, "", `#${id}`);
-	focusHeading(id);
-	return true;
-}
-
-// Tapping a section in the mobile sheet scrolls to it (shared smooth-scroll
-// logic with the desktop sidebar) then dismisses the sheet. Focus moves to the
-// chosen heading rather than back to the floating trigger.
-function handleSheetTocSelect(event: MouseEvent) {
-	const focused = scrollToHeading(event);
-	closeToc(!focused);
-}
 
 // Reading time (shared with the print/PDF view so they agree). The CJK-aware
 // logic lives in composables/useReadingTime to keep the detail page and the
@@ -1228,93 +978,16 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				>
 					<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
 				</div>
-				<div
+				<PostBilingualView
 					v-else-if="post.content && bilingualEnabled"
-					data-testid="bilingual-view"
-					class="grid gap-8 lg:grid-cols-2"
-				>
-					<section class="min-w-0" :lang="post.language">
-						<div class="mb-3 flex flex-wrap items-center gap-2">
-							<span
-								class="inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-							>
-								{{ translationLanguageLabel(post.language) }}
-							</span>
-							<span
-								v-if="post.ai_assisted"
-								data-testid="bilingual-current-ai"
-								class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
-							>
-								<Icon icon="lucide:sparkles" class="w-3 h-3" />
-								{{ t("post.aiAssisted") }}
-							</span>
-						</div>
-						<div ref="proseEl" class="prose-config" @mouseup="highlight.onMouseUp">
-							<MarkdownContent :content="post.content" :image-metadata="post.image_metadata" />
-						</div>
-					</section>
-					<section
-						v-if="bilingualPeer"
-						data-testid="bilingual-peer"
-						class="min-w-0 border-t border-gray-100 pt-8 dark:border-gray-800 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
-						:lang="bilingualPeer.language"
-					>
-						<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-							<span class="inline-flex flex-wrap items-center gap-2">
-								<span
-									class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-								>
-									{{ translationLanguageLabel(bilingualPeer.language) }}
-								</span>
-								<span
-									v-if="bilingualPeer.ai_assisted"
-									data-testid="bilingual-peer-ai"
-									class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
-								>
-									<Icon icon="lucide:sparkles" class="w-3 h-3" />
-									{{ t("post.aiAssisted") }}
-								</span>
-							</span>
-							<NuxtLink
-								:to="`/posts/${bilingualPeer.slug}`"
-								class="text-xs text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"
-							>
-								{{ t("post.bilingual.openTranslation") }}
-							</NuxtLink>
-						</div>
-						<div class="prose-config">
-							<MarkdownContent
-								:content="bilingualPeer.content"
-								:image-metadata="bilingualPeer.image_metadata"
-							/>
-						</div>
-					</section>
-					<div
-						v-else-if="translationPairLoading"
-						data-testid="bilingual-loading"
-						class="space-y-3"
-						role="status"
-						aria-busy="true"
-					>
-						<div class="h-4 w-2/3 rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
-						<div class="h-4 w-full rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
-						<div class="h-4 w-5/6 rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
-					</div>
-					<div
-						v-else-if="translationPairError"
-						data-testid="bilingual-error"
-						class="rounded-xl border border-dashed border-gray-200 p-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
-					>
-						<p>{{ t("post.bilingual.loadFailed") }}</p>
-						<button
-							type="button"
-							class="mt-2 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-							@click="void loadTranslationPair()"
-						>
-							{{ t("post.bilingual.retry") }}
-						</button>
-					</div>
-				</div>
+					:post="post"
+					:peer="bilingualPeer"
+					:loading="translationPairLoading"
+					:error="translationPairError"
+					:on-retry="() => void loadTranslationPair()"
+					:on-mouse-up="highlight.onMouseUp"
+					:on-prose-element="setProseEl"
+				/>
 
 				<!-- Select-to-highlight toolbar: appears at the
              selection while a signed-in reader selects text in the article. -->
@@ -1453,56 +1126,10 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 				<!-- Public update history (default-off experiment): summarizes what
              changed between published versions without exposing old content. -->
-				<section
+				<PostUpdateHistory
 					v-if="postUpdatesEnabled && postUpdateEntries.length"
-					data-testid="post-update-history"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-				>
-					<h2 class="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-						<Icon icon="lucide:history" class="w-5 h-5 text-amber-500" />
-						{{ t("post.updates.title") }}
-					</h2>
-					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-						{{ t("post.updates.hint") }}
-					</p>
-					<ol class="mt-4 space-y-3">
-						<li
-							v-for="entry in postUpdateEntries"
-							:key="`${entry.updated_at}-${entry.changed_fields.join(',')}`"
-							class="flex flex-wrap items-start gap-x-3 gap-y-1.5 text-sm"
-						>
-							<time
-								:datetime="entry.updated_at"
-								class="text-gray-500 dark:text-gray-400 tabular-nums shrink-0"
-							>
-								{{ formatPostDate(entry.updated_at, locale) }}
-							</time>
-							<ul class="flex flex-wrap items-center gap-1.5">
-								<li
-									v-for="field in entry.changed_fields"
-									:key="field"
-									class="inline-flex items-center rounded-full border border-gray-200 dark:border-gray-700 px-2 py-0.5 text-xs text-gray-600 dark:text-gray-300"
-								>
-									{{ postUpdateFieldLabel(field) }}
-									<span
-										v-if="
-											field === 'content' &&
-											(entry.content_added_lines || entry.content_removed_lines)
-										"
-										class="ml-1 font-mono text-[11px] text-gray-500 dark:text-gray-400"
-									>
-										{{
-											t("post.updates.contentDelta", {
-												added: entry.content_added_lines,
-												removed: entry.content_removed_lines,
-											})
-										}}
-									</span>
-								</li>
-							</ul>
-						</li>
-					</ol>
-				</section>
+					:entries="postUpdateEntries"
+				/>
 
 				<PostReferences v-if="references.length" :references="references" />
 
@@ -1602,151 +1229,30 @@ function handleCommentSubmitted(created: Comment | undefined) {
 				</section>
 
 				<!-- Approved external mentions (Webmention), server-rendered when enabled. -->
-				<section
+				<PostWebmentionsSection
 					v-if="webmentionEnabled && !webmentionPending && webmentions.length"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-				>
-					<h2
-						class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2"
-					>
-						<Icon icon="lucide:at-sign" class="w-5 h-5 text-emerald-500" />
-						{{ t("post.webmentions") }}
-					</h2>
-					<ul class="grid gap-3 sm:grid-cols-2">
-						<li v-for="mention in webmentions" :key="mention.id">
-							<a
-								:href="mention.source_url"
-								target="_blank"
-								rel="noopener noreferrer nofollow ugc"
-								class="block p-4 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-sm transition-all duration-200"
-							>
-								<span
-									class="block font-medium text-gray-900 dark:text-gray-100 line-clamp-2 break-words"
-								>
-									{{ mention.source_title || webmentionSourceHost(mention.source_url) }}
-								</span>
-								<span class="mt-1 block text-xs text-gray-500 dark:text-gray-400 break-all">
-									{{ webmentionSourceHost(mention.source_url) }}
-								</span>
-							</a>
-						</li>
-					</ul>
-				</section>
+					:items="webmentions"
+				/>
 
 				<!-- Latest signed publication manifest (default-off experiment).
              Renders only when the frontend flag is enabled and the post has
              a signed version; hidden while an SPA refetch is pending. -->
-				<section
+				<PostManifestSection
 					v-if="publicationManifestEnabled && publicationManifestView"
-					data-testid="post-publication-manifest"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-				>
-					<div class="flex flex-wrap items-start justify-between gap-4">
-						<div class="min-w-0">
-							<h2
-								class="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2"
-							>
-								<Icon icon="lucide:badge-check" class="w-5 h-5 text-emerald-500" />
-								{{ t("post.manifest.title") }}
-							</h2>
-							<p class="mt-2 text-sm text-gray-600 dark:text-gray-400 flex flex-wrap gap-x-2">
-								<span v-if="publicationManifestView.version != null">
-									{{ t("post.manifest.version", { version: publicationManifestView.version }) }}
-								</span>
-								<span v-if="publicationManifestSignedDate">
-									{{ t("post.manifest.signedAt", { date: publicationManifestSignedDate }) }}
-								</span>
-								<span v-if="publicationManifestView.keyId">{{
-									publicationManifestView.keyId
-								}}</span>
-							</p>
-							<p class="mt-1 text-xs text-gray-500 dark:text-gray-400 font-mono break-all">
-								{{ t("post.manifest.canonicalHash") }}:
-								<span :title="publicationManifestView.canonicalSha256">
-									{{ shortHash(publicationManifestView.canonicalSha256) }}
-								</span>
-							</p>
-							<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-								{{ t("post.manifest.hint") }}
-							</p>
-						</div>
-						<div class="flex flex-wrap items-center gap-2 shrink-0">
-							<a
-								:href="`/api/posts/${encodeURIComponent(post.slug)}/manifests/latest`"
-								target="_blank"
-								rel="noopener noreferrer"
-								data-testid="public-manifest-json"
-								class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-4 py-2 text-xs font-medium text-gray-600 hover:border-emerald-200 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-emerald-800 dark:hover:text-emerald-400 transition-colors"
-							>
-								<Icon icon="lucide:file-json" class="w-3.5 h-3.5" />
-								{{ t("post.manifest.json") }}
-							</a>
-							<a
-								href="/api/publication-manifests/bundle"
-								target="_blank"
-								rel="noopener noreferrer"
-								data-testid="public-manifest-bundle"
-								class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-4 py-2 text-xs font-medium text-gray-600 hover:border-emerald-200 hover:text-emerald-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-emerald-800 dark:hover:text-emerald-400 transition-colors"
-							>
-								<Icon icon="lucide:package" class="w-3.5 h-3.5" />
-								{{ t("post.manifest.bundle") }}
-							</a>
-						</div>
-					</div>
-				</section>
+					:view="publicationManifestView"
+					:slug="post.slug"
+					:signed-date="publicationManifestSignedDate"
+				/>
 
 				<!-- More from this author: the person-shaped discovery strip.
              Related Posts is topic-shaped; this is the writer's own recent work,
              so a reader who just enjoyed one post can browse the author in place.
              Hidden when the writer has nothing else public (or no pen name). -->
-				<section
+				<PostAuthorMoreSection
 					v-if="post.author && moreByAuthorVisible"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-				>
-					<h2
-						class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2"
-					>
-						<img
-							v-if="post.author.avatar_url"
-							:src="post.author.avatar_url"
-							alt=""
-							class="w-6 h-6 rounded-full object-cover"
-						/>
-						<Icon v-else icon="lucide:user" class="w-5 h-5 text-fuchsia-500" />
-						{{ t("post.moreFromAuthor", { author: post.author.display_name }) }}
-						<NuxtLink
-							:to="`/authors/${post.author.id}`"
-							class="ml-auto inline-flex items-center gap-1 text-xs font-medium text-fuchsia-600 dark:text-fuchsia-400 hover:text-fuchsia-700 dark:hover:text-fuchsia-300 transition-colors"
-						>
-							{{ t("post.moreFromAuthorAll") }}
-							<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
-						</NuxtLink>
-					</h2>
-					<div class="grid gap-4 sm:grid-cols-2">
-						<NuxtLink
-							v-for="ap in moreByAuthor"
-							:key="ap.id"
-							:to="`/posts/${ap.slug}`"
-							class="group relative p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-fuchsia-200 dark:hover:border-fuchsia-800 hover:shadow-lg transition-all duration-200"
-						>
-							<h3
-								class="font-semibold text-gray-900 dark:text-gray-100 group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-400 transition-colors line-clamp-2"
-							>
-								{{ ap.title }}
-							</h3>
-							<p
-								v-if="ap.excerpt"
-								class="text-sm text-gray-600 dark:text-gray-400 mt-2 line-clamp-2"
-							>
-								{{ ap.excerpt }}
-							</p>
-							<div class="flex items-center gap-3 mt-3 text-xs text-gray-600 dark:text-gray-300">
-								<span v-if="ap.category">{{ ap.category.name }}</span>
-								<span>{{ t("post.views", { count: ap.views }) }}</span>
-							</div>
-						</NuxtLink>
-					</div>
-				</section>
+					:author="post.author"
+					:posts="moreByAuthor"
+				/>
 
 				<!-- Recommended for you: personalized, signed-in
              only, affinity-scored from this reader's history/bookmarks. Related
@@ -1754,163 +1260,16 @@ function handleCommentSubmitted(created: Comment | undefined) {
              the reader actually likes across the whole site — the article-end
              "what should I read next?" moment. Hidden for guests and when the
              response is empty/loading (no orphaned heading pattern). -->
-				<section
-					v-if="isAuthenticated && (personalRecsLoading || personalRecs.length)"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-				>
-					<h2
-						class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-6 flex items-center gap-2"
-					>
-						<Icon icon="lucide:sparkles" class="w-5 h-5 text-fuchsia-500" />
-						{{ t("post.recommendedForYou") }}
-					</h2>
-					<div v-if="personalRecsLoading" class="grid gap-4 sm:grid-cols-2">
-						<div
-							v-for="i in 2"
-							:key="i"
-							class="h-28 rounded-2xl border border-gray-100 dark:border-gray-800 animate-pulse"
-						/>
-					</div>
-					<div v-else class="grid gap-4 sm:grid-cols-2">
-						<NuxtLink
-							v-for="rp in personalRecs.slice(0, 6)"
-							:key="rp.id"
-							:to="`/posts/${rp.slug}`"
-							class="group relative p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-fuchsia-200 dark:hover:border-fuchsia-800 hover:shadow-lg transition-all duration-200"
-						>
-							<h3
-								class="font-semibold text-gray-900 dark:text-gray-100 group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-400 transition-colors line-clamp-2"
-							>
-								{{ rp.title }}
-							</h3>
-							<p
-								v-if="rp.excerpt"
-								class="text-sm text-gray-600 dark:text-gray-400 mt-2 line-clamp-2"
-							>
-								{{ rp.excerpt }}
-							</p>
-							<div class="flex items-center gap-3 mt-3 text-xs text-gray-600 dark:text-gray-300">
-								<span>{{ rp.category?.name }}</span>
-								<span>{{ t("post.views", { count: rp.views }) }}</span>
-							</div>
-						</NuxtLink>
-					</div>
-				</section>
+				<PostRecommendedForYou />
 
 				<!-- Prev / Next linear navigation (public feed order); gated on its
              pending like Related so the old post's neighbors vanish on SPA nav -->
-				<nav
-					v-if="!adjacentPending && (adjacent?.previous || adjacent?.next)"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800 grid gap-4 sm:grid-cols-2"
-					:aria-label="t('post.navigation')"
-				>
-					<NuxtLink
-						v-if="adjacent?.previous"
-						:to="`/posts/${adjacent.previous.slug}`"
-						class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-lg transition-all duration-200"
-					>
-						<span
-							class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-blue-600 transition-colors"
-						>
-							<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
-							{{ t("post.previousPost") }}
-						</span>
-						<h3
-							class="mt-2 font-semibold text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2"
-						>
-							{{ adjacent.previous.title }}
-						</h3>
-					</NuxtLink>
-
-					<NuxtLink
-						v-if="adjacent?.next"
-						:to="`/posts/${adjacent.next.slug}`"
-						class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-lg transition-all duration-200 sm:text-right"
-					>
-						<span
-							class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-blue-600 transition-colors sm:flex-row-reverse"
-						>
-							{{ t("post.nextPost") }}
-							<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
-						</span>
-						<h3
-							class="mt-2 font-semibold text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2"
-						>
-							{{ adjacent.next.title }}
-						</h3>
-					</NuxtLink>
-				</nav>
-
-				<!-- In-series navigation: prev/next within the series order,
-             shown only when the post belongs to a series with a resolved
-             position. Gated on seriesPending so an SPA switch to a post from a
-             DIFFERENT series never shows the old series' next/prev links. -->
-				<nav
-					v-if="!seriesPending && seriesNav"
-					class="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800"
-					:aria-label="t('series.serialLabel')"
-				>
-					<div class="flex items-center justify-between gap-4 mb-4">
-						<NuxtLink
-							:to="`/series/${seriesNav.series.slug}`"
-							class="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
-						>
-							<Icon icon="lucide:layers" class="w-4 h-4" />
-							<span>{{ t("series.serialLabel") }} — {{ seriesNav.series.title }}</span>
-						</NuxtLink>
-						<span class="flex items-center gap-3 shrink-0">
-							<!-- In-place series-follow: a signed-in reader
-                   reading part N can subscribe to future parts without leaving
-                   the post — the identical discoverability gap closed
-                   for tags. Renders nothing for guests. -->
-							<SeriesFollowButton
-								:series-id="seriesNav.series.id"
-								:series-title="seriesNav.series.title"
-							/>
-							<span class="text-xs text-gray-600 dark:text-gray-300">
-								{{
-									t("series.partLabel", { position: seriesNav.position, count: seriesNav.total })
-								}}
-							</span>
-						</span>
-					</div>
-					<div class="grid gap-4 sm:grid-cols-2">
-						<NuxtLink
-							v-if="seriesNav.previous"
-							:to="`/posts/${seriesNav.previous.slug}`"
-							class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:shadow-lg transition-all duration-200"
-						>
-							<span
-								class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-indigo-600 transition-colors"
-							>
-								<Icon icon="lucide:arrow-left" class="w-3.5 h-3.5" />
-								{{ t("series.previousPart") }}
-							</span>
-							<h3
-								class="mt-2 font-semibold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-2"
-							>
-								{{ seriesNav.previous.title }}
-							</h3>
-						</NuxtLink>
-						<NuxtLink
-							v-if="seriesNav.next"
-							:to="`/posts/${seriesNav.next.slug}`"
-							class="group p-5 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:shadow-lg transition-all duration-200 sm:text-right"
-						>
-							<span
-								class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 group-hover:text-indigo-600 transition-colors sm:flex-row-reverse"
-							>
-								{{ t("series.nextPart") }}
-								<Icon icon="lucide:arrow-right" class="w-3.5 h-3.5" />
-							</span>
-							<h3
-								class="mt-2 font-semibold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-2"
-							>
-								{{ seriesNav.next.title }}
-							</h3>
-						</NuxtLink>
-					</div>
-				</nav>
+				<PostNeighborNav
+					:adjacent="adjacent"
+					:adjacent-pending="adjacentPending"
+					:series-nav="seriesNav"
+					:series-pending="seriesPending"
+				/>
 			</article>
 		</div>
 	</div>

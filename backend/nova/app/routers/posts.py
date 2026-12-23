@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas
+from app import auth, schemas
 from app.auth import User, get_current_admin
 from app.core.conditional import conditional_json
 from app.core.config import ContentLanguage, settings
@@ -388,8 +388,8 @@ async def get_post_subscription_status(
     posts are uniformly 404 (no draft-existence oracle, same guard as the
     public comment-create/bookmark paths).
     """
-    post = await db.get(models.Post, post_id)
-    if not post or not posts_service.is_publicly_visible(post):
+    post = await posts_service.get_public_post(db, post_id)
+    if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     subscribed = (
         reader is not None and (await posts_service.get_comment_subscription(db, reader.id, post_id)) is not None
@@ -410,8 +410,8 @@ async def subscribe_to_post_thread(
     a re-subscribe returns 200 (mirrors the bookmark PUT contract). Readers can
     only follow posts they can see — private/scheduled/unknown are uniformly
     404."""
-    post = await db.get(models.Post, post_id)
-    if not post or not posts_service.is_publicly_visible(post):
+    post = await posts_service.get_public_post(db, post_id)
+    if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     _, created = await posts_service.add_comment_subscription(db, reader.id, post_id)
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
@@ -496,8 +496,8 @@ async def guest_subscribe_to_post_thread(
     is on the dedicated tight per-IP bucket (``RATE_LIMIT_NEWSLETTER``).
     """
     email = body.email.strip().lower()
-    post = await db.get(models.Post, post_id)
-    if not post or not posts_service.is_publicly_visible(post):
+    post = await posts_service.get_public_post(db, post_id)
+    if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     row, _created, needs_opt_in = await posts_service.add_guest_comment_subscription(
         db, email, post_id, digest_weekly=body.digest_weekly

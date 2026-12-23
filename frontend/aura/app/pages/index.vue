@@ -21,6 +21,7 @@ import {
 } from "~~/api/reader/history";
 import { localeTag } from "~~/composables/i18n";
 import { useHydrated } from "~~/composables/useHydrated";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
@@ -177,26 +178,26 @@ const followsFeedVisible = computed(
 			followsReaderUpdates.value.length > 0),
 );
 
-let followsFeedSeq = 0;
+const followsFeedRequest = useLatestRequest();
 
 async function loadFollowsFeed() {
 	if (!recSignedIn.value) return;
-	const seq = ++followsFeedSeq;
+	const seq = followsFeedRequest.start();
 	followsFeedLoading.value = true;
 	try {
 		const res = await getReaderFollowsFeed(12, 1, language.value);
-		if (seq !== followsFeedSeq) return;
+		if (!followsFeedRequest.isCurrent(seq)) return;
 		followsFeed.value = res?.items ?? [];
 		followsReaderUpdates.value = res?.reader_updates ?? [];
 		// Best-effort cursor advance after the snapshot is in hand; a transient
 		// failure keeps the previous cursor so new markers are not lost.
 		void markReaderFollowsFeedSeen().catch(() => {});
 	} catch {
-		if (seq !== followsFeedSeq) return;
+		if (!followsFeedRequest.isCurrent(seq)) return;
 		followsFeed.value = [];
 		followsReaderUpdates.value = [];
 	} finally {
-		if (seq === followsFeedSeq) followsFeedLoading.value = false;
+		if (followsFeedRequest.isCurrent(seq)) followsFeedLoading.value = false;
 	}
 }
 

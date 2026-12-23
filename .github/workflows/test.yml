@@ -369,15 +369,56 @@ jobs:
           # Nuxt-served dynamic images (must not fall through to backend /api/*).
           curl -fsS -o /dev/null "http://127.0.0.1:34567/api/og?title=smoke"
           curl -fsS -o /dev/null "http://127.0.0.1:34567/api/cover?title=smoke"
-          # Upload/avatar routes require auth; fail the smoke on a missing route.
-          for path in /api/upload /api/reader/me/avatar; do
-            code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:34567${path}")"
-            case "$code" in
-              000|404)
-                echo "Smoke check failed: ${path} returned ${code}" >&2
-                exit 1
-                ;;
-            esac
+
+          # Seed an admin without demo content, then exercise the real
+          # authenticated upload/avatar paths through the Nuxt proxy.
+          docker compose exec -T -e ADMIN_PASSWORD=ci-smoke-admin backend \
+            python -m app.init_admin
+          base="http://127.0.0.1:34567"
+          admin_token="$(curl -fsS -X POST \
+            -d 'username=admin&password=ci-smoke-admin' \
+            "${base}/api/admin/login" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+          admin_id="$(curl -fsS -H "Authorization: Bearer ${admin_token}" \
+            "${base}/api/admin/me" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+          reader_email="smoke-$(date +%s)@example.com"
+          reader_token="$(curl -fsS -X POST -H 'Content-Type: application/json' \
+            -d "{\"email\":\"${reader_email}\",\"password\":\"smokepass123\",\"display_name\":\"Smoke\"}" \
+            "${base}/api/reader/register" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+
+          # A genuine 1x1 PNG so Pillow/magic-byte validation and derivative
+          # generation run in the composed environment.
+          printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' \
+            | base64 -d > /tmp/smoke.png
+
+          upload_url="$(curl -fsS -X POST \
+            -H "Authorization: Bearer ${admin_token}" \
+            -F 'file=@/tmp/smoke.png;type=image/png' \
+            "${base}/api/upload" | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
+          curl -fsS -o /dev/null "${base}${upload_url}"
+
+          reader_avatar_url="$(curl -fsS -X POST \
+            -H "Authorization: Bearer ${reader_token}" \
+            -F 'file=@/tmp/smoke.png;type=image/png' \
+            "${base}/api/reader/me/avatar" | python3 -c 'import json,sys; print(json.load(sys.stdin)["avatar_url"])')"
+          curl -fsS -o /dev/null "${base}${reader_avatar_url}"
+
+          admin_avatar_url="$(curl -fsS -X POST \
+            -H "Authorization: Bearer ${admin_token}" \
+            -F 'file=@/tmp/smoke.png;type=image/png' \
+            "${base}/api/admin/users/${admin_id}/avatar" | python3 -c 'import json,sys; print(json.load(sys.stdin)["avatar_url"])')"
+          curl -fsS -o /dev/null "${base}${admin_avatar_url}"
+
+          # Log one real search so the warm script has a term to process and
+          # must actually populate its Valkey entry (not merely exit 0 on 0 rows).
+          curl -fsS -o /dev/null "${base}/api/search?q=warm-smoke"
+          warm_output="$(docker compose exec -T backend python scripts/warm_search_cache.py --limit 1)"
+          echo "${warm_output}"
+          printf '%s\n' "${warm_output}" | grep -q "warmed [1-9] search response"
+
+          # Container replacement must keep uploads/avatars on the named volumes.
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 180 backend
+          for uploaded in "${upload_url}" "${reader_avatar_url}" "${admin_avatar_url}"; do
+            curl -fsS -o /dev/null "${base}${uploaded}"
           done
           docker compose ps
 

@@ -38,11 +38,14 @@ from app.repositories.comments import (
     delete_comment,
     delete_guest_comment,
     flag_comment,
+    get_comment,
+    get_comment_approval_state,
     get_comments_paginated,
     get_guest_comment_by_token,
     like_comment,
     list_public_comment_feed,
     set_comment_featured,
+    unsubscribe_reply_notify,
     update_guest_comment,
 )
 from app.repositories.follows import (
@@ -50,8 +53,6 @@ from app.repositories.follows import (
     list_reader_follower_ids,
     readers_who_block,
 )
-
-# is approved immediately instead of waiting for a moderator, while
 from app.repositories.notifications import (
     notification_copy,
     notification_kind_enabled,
@@ -63,6 +64,9 @@ from app.repositories.notifications import (
     record_thread_comment_notifications,
     resolve_mention_reader_ids,
 )
+
+# is approved immediately instead of waiting for a moderator, while
+from app.repositories.posts import get_post
 from app.repositories.settings import (
     boolean_setting,
 )
@@ -89,9 +93,13 @@ __all__ = [
     "delete_comment",
     "delete_guest_comment",
     "flag_comment",
+    "get_comment_approval_state",
+    "get_comment_post",
     "get_comments_paginated",
     "get_guest_comment_by_token",
+    "get_public_post",
     "get_reader_block",
+    "get_visible_comment",
     "is_publicly_visible",
     "like_comment",
     "list_confirmed_guest_comment_subscribers",
@@ -108,9 +116,33 @@ __all__ = [
     "record_thread_comment_notifications",
     "resolve_mention_reader_ids",
     "set_comment_featured",
+    "unsubscribe_reply_notify",
     "update_guest_comment",
     "utc_now_naive",
 ]
+
+
+async def get_public_post(db: AsyncSession, post_id: int) -> models.Post | None:
+    """Post by id only when it is publicly visible, else ``None``."""
+    post = await get_post(db, post_id)
+    if post is None or not is_publicly_visible(post):
+        return None
+    return post
+
+
+async def get_comment_post(db: AsyncSession, post_id: int) -> models.Post | None:
+    return await get_post(db, post_id)
+
+
+async def get_visible_comment(db: AsyncSession, comment_id: int) -> models.Comment | None:
+    """Comment by id only when it sits on a publicly visible post, else ``None``."""
+    comment = await get_comment(db, comment_id)
+    if comment is None:
+        return None
+    post = await get_post(db, comment.post_id)
+    if post is None or not is_publicly_visible(post):
+        return None
+    return comment
 
 
 async def _notify_thread_subscribers(

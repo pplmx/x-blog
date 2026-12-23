@@ -17,6 +17,7 @@ import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { loadPurify, sanitizeHtml } from "~~/composables/useMarkdown";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useRecentSearches } from "~~/composables/useRecentSearches";
@@ -412,7 +413,7 @@ const shouldSuggest = computed(
 		(activeResult.value?.pagination.total ?? 1) === 0,
 );
 const suggestions = ref<SearchSuggestion[]>([]);
-let suggestSeq = 0;
+const suggestRequest = useLatestRequest();
 watch(
 	// Both sources: a zero-hit→zero-hit term change keeps shouldSuggest true
 	// (Nuxt useFetch PRESERVES the previous zero-hit payload during the refetch),
@@ -422,7 +423,7 @@ watch(
 	// the state stays zero-hit.
 	[shouldSuggest, () => query.value, () => filterLanguage.value],
 	async ([now]) => {
-		const seq = ++suggestSeq;
+		const seq = suggestRequest.start();
 		if (!now) {
 			// Leaving the zero-hit state (new term landed with results, or the
 			// reader cleared the query) clears the chips.
@@ -435,12 +436,12 @@ watch(
 				limit: SUGGEST_LIMIT,
 				language: filterLanguage.value,
 			});
-			if (seq !== suggestSeq) return; // a newer watch fired; drop the stale reply
+			if (!suggestRequest.isCurrent(seq)) return; // a newer watch fired; drop the stale reply
 			// `?? []` guards a malformed/empty payload — the render reads
 			// `suggestions.length`, so an undefined here would crash it.
 			suggestions.value = resp?.suggestions ?? [];
 		} catch {
-			if (seq === suggestSeq) suggestions.value = [];
+			if (suggestRequest.isCurrent(seq)) suggestions.value = [];
 		}
 	},
 	// immediate is REQUIRED, not an optimization: landing on /search?q=tyop is

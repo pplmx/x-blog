@@ -4,10 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import auth, models, schemas
+from app import auth, schemas
 from app.auth import User, get_current_admin
 from app.core.config import settings
 from app.core.database import get_db
@@ -154,8 +153,8 @@ async def list_comments(
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
     if sort not in VALID_COMMENT_SORTS:
         raise HTTPException(status_code=422, detail=f"sort must be one of {list(VALID_COMMENT_SORTS)}")
-    post = await db.get(models.Post, post_id)
-    if not post or not comments_service.is_publicly_visible(post):
+    post = await comments_service.get_public_post(db, post_id)
+    if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     comments, total = await comments_service.get_comments_paginated(
         db, post_id, page=page, limit=limit, sort=sort, q=q or ""
@@ -182,8 +181,8 @@ async def create_comment(
     # (same rule as the read paths). Without this guard the endpoint became a
     # draft-existence oracle (201 here vs 400 "Post not found" for unknown ids)
     # and let visitors queue comments on drafts that surface once public.
-    post = await db.get(models.Post, post_id)
-    if not post or not comments_service.is_publicly_visible(post):
+    post = await comments_service.get_public_post(db, post_id)
+    if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
     # Per-post comment control: a closed post still renders its
@@ -241,7 +240,7 @@ async def approve_comment(
     """Approve or reject a comment. Admin only. Idempotent: re-approving an
     already-approved comment (double click / retry) is a no-op that must not
     fan out duplicate reply + thread notifications."""
-    before = (await db.execute(select(models.Comment.is_approved).filter(models.Comment.id == comment_id))).scalar()
+    before = await comments_service.get_comment_approval_state(db, comment_id)
     comment = await comments_service.approve_comment(db, comment_id, approved=approval.approved)
     if not comment:
         raise HTTPException(status_code=404, detail="Comment not found")
@@ -283,17 +282,10 @@ async def reply_notify_unsubscribe(
     unknown token is 404 — indistinguishable from "already unsubscribed" for a
     random guess, so this never reveals which comments opted in.
     """
-    comment = (
-        (await db.execute(select(models.Comment).filter(models.Comment.reply_notify_token == body.token)))
-        .scalars()
-        .first()
-    )
-    if comment is None:
+    if not await comments_service.unsubscribe_reply_notify(db, body.token):
         raise HTTPException(status_code=404, detail="Invalid unsubscribe token")
     # The consent flips off; the token stays (a second click stays idempotent,
     # and unlistening once does not make a stale email link start 404ing).
-    comment.reply_notify_email = False
-    await db.commit()
     return {"unsubscribed": True}
 
 
@@ -323,11 +315,8 @@ async def like_comment(
     unknown id — so the endpoint never answers existence questions about drafts.
     """
     del body
-    comment = await db.get(models.Comment, comment_id)
+    comment = await comments_service.get_visible_comment(db, comment_id)
     if not comment:
-        raise HTTPException(status_code=404, detail="Comment not found")
-    post = await db.get(models.Post, comment.post_id)
-    if not post or not comments_service.is_publicly_visible(post):
         raise HTTPException(status_code=404, detail="Comment not found")
     is_new, updated = await comments_service.like_comment(db, comment_id, client_rate_key(request))
     if not updated:
@@ -393,7 +382,7 @@ async def get_guest_comment_manage(
     comment = await comments_service.get_guest_comment_by_token(db, token)
     if comment is None:
         raise HTTPException(status_code=404, detail="Comment not found")
-    post_obj = await db.get(models.Post, comment.post_id)
+    post_obj = await comments_service.get_comment_post(db, comment.post_id)
     post_brief = (
         schemas.CommentPostBrief(id=post_obj.id, title=post_obj.title or "", slug=post_obj.slug)
         if post_obj is not None
@@ -469,11 +458,8 @@ async def flag_comment(
     unknown id) so the endpoint never answers existence questions about drafts.
     Returns the distinct-flag count (not exposed on the public schema).
     """
-    comment = await db.get(models.Comment, comment_id)
+    comment = await comments_service.get_visible_comment(db, comment_id)
     if not comment:
-        raise HTTPException(status_code=404, detail="Comment not found")
-    post = await db.get(models.Post, comment.post_id)
-    if not post or not comments_service.is_publicly_visible(post):
         raise HTTPException(status_code=404, detail="Comment not found")
     reason = (body.reason if body is not None else None) or None
     created, total = await comments_service.flag_comment(db, comment_id, client_rate_key(request), reason=reason)

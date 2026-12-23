@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import html
-import re
 import time
 from contextlib import suppress
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import ContentLanguage, settings
@@ -20,18 +17,21 @@ from app.middleware.logging import get_logger
 from app.services import posts as posts_service
 from app.services import search as search_service
 from app.services.search import (
+    _build_postgres_snippets,
+    _build_snippet,
+    _fallback_snippet,
     _has_cjk,
     _has_searchable_token,
+    _highlight_sqlite,
     log_search_query,
     search_posts,
     suggest_terms,
 )
+from app.services.search import is_postgres as _is_postgres
 
-from .. import models
 from ..content.suggest import SUGGEST_LIMIT
 from ..core.dates import inclusive_end_of_day, parse_bound
 from ..infra.limiter import RATE_LIMIT_SEARCH, limiter
-from ..models import Post
 from ..schemas import CommentPostBrief, CommentPublic, IdInt, NonNulStr, PageInt, PaginationMeta, PostList
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -64,11 +64,6 @@ def _reject_single_cjk(q: str) -> None:
     stripped = q.strip()
     if len(stripped) == 1 and _has_cjk(stripped):
         raise HTTPException(status_code=422, detail="CJK search needs at least two characters")
-
-
-# Snippet output budget (chars) and the context window around the first match.
-SNIPPET_MAX = 500
-SNIPPET_CONTEXT = 120
 
 
 class SearchPostItem(PostList):
@@ -131,125 +126,6 @@ class SearchSuggestResponse(BaseModel):
     suggestions: list[SearchSuggestion]
 
 
-def _highlight_sqlite(content: str, query: str) -> str:
-    """Build an HTML snippet around the first matched term, highlighting matches.
-
-    Dialect-agnostic (works for CJK and ASCII alike — the CJK/Postgres snippet
-    path ). Windows around the first occurrence of any
-    query term in the FULL content, so hits deep in long posts surface context
-    instead of an arbitrary content[:300] prefix. Content is HTML-escaped
-    *before* highlighting so the ``<mark>`` tags we inject are the only markup
-    present in the result — article text can never smuggle raw HTML into the
-    snippet.
-    """
-    terms = [t for t in query.split() if t]
-    if not terms:
-        return html.escape(content[:SNIPPET_MAX])
-
-    # Window around the earliest match so the term is visible even mid-body.
-    lower = content.lower()
-    positions = [lower.find(t.lower()) for t in terms]
-    positions = [p for p in positions if p != -1]
-    if positions:
-        start = max(0, min(positions) - SNIPPET_CONTEXT)
-        content = content[start:]
-
-    pattern = f"({'|'.join(re.escape(w) for w in terms)})"
-    escaped = html.escape(content)
-    highlighted = re.sub(pattern, r"<mark>\1</mark>", escaped, flags=re.IGNORECASE)
-    if len(highlighted) <= SNIPPET_MAX:
-        return highlighted
-    # Truncate to a balanced snippet: never emit an unclosed <mark>. Scan from
-    # the longest valid prefix that leaves equal <mark> and </mark> counts so we
-    # keep as much highlighted context as possible.
-    best = 0
-    for cut in range(min(SNIPPET_MAX, len(highlighted)), 0, -1):
-        prefix = highlighted[:cut]
-        if prefix.count("<mark>") == prefix.count("</mark>"):
-            best = cut
-            break
-    return highlighted[:best]
-
-
-def _contains_any_term(text: str, query: str) -> bool:
-    lower = text.lower()
-    return any(t.lower() in lower for t in query.split() if t)
-
-
-def _fallback_snippet(post: Post, query: str) -> str:
-    """Escaped excerpt/content snippet when ts_headline has no result."""
-    for text in (post.excerpt, post.content):
-        if text and _contains_any_term(text, query):
-            return _highlight_sqlite(text, query)
-    return html.escape(post.excerpt or post.content[:200])
-
-
-async def _build_snippet(post: Post, query: str, is_postgres: bool, db: AsyncSession) -> str | None:
-    """Generate a search snippet with highlighted matches.
-
-    Routing mirrors search_posts: CJK/mixed queries use the
-    dialect-agnostic highlighter on every backend (ts_headline('english')
-    cannot reliably highlight CJK on Postgres); only pure-ASCII Postgres
-    queries keep ts_headline."""
-    if not query.strip():
-        return None
-    if is_postgres and not _has_cjk(query) and _has_searchable_token(query):
-        ts_query = func.plainto_tsquery("english", query)
-        document = post.content or ""
-        headline = func.ts_headline(
-            "english",
-            document,
-            ts_query,
-            "StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3",
-        )
-        result = (await db.execute(headline)).scalar()
-        if not result:
-            # Raw excerpt/content fallback: same escaping guarantee as the
-            # ts_headline branch (the module's snippet-XSS contract holds for
-            # every path, not only the highlighted one).
-            return _fallback_snippet(post, query)
-        # ts_headline output is NOT guaranteed HTML-safe (see PostgreSQL docs
-        # "Cross-site Scripting (XSS) Safety"): escape it, then restore only
-        # the <mark> highlight delimiters we configured above.
-        escaped = html.escape(result)
-        return escaped.replace("&lt;mark&gt;", "<mark>").replace("&lt;/mark&gt;", "</mark>")
-    # Prefer the first matching field; otherwise window the full content so a
-    # match deep in a long post still surfaces.
-    for text in (post.excerpt, post.content):
-        if text and _contains_any_term(text, query):
-            return _highlight_sqlite(text, query)
-    return _highlight_sqlite(post.content or "", query)
-
-
-async def _build_postgres_snippets(db: AsyncSession, posts: list[Post], query: str) -> dict[int, str | None]:
-    """Compute ts_headline for a page of posts in ONE query (avoids N+1).
-
-    Each per-post ts_headline call was a round-trip; a 50-post page meant up to
-    51 queries. Batch with a single GROUP BY result of headline per post id.
-    """
-    if not posts or not query.strip():
-        return {}
-    ts_query = func.plainto_tsquery("english", query)
-    document = func.coalesce(models.Post.content, "")
-    q = func.ts_headline(
-        "english",
-        document,
-        ts_query,
-        "StartSel=<mark>, StopSel=</mark>, MaxWords=40, MinWords=20, ShortWord=3",
-    )
-    post_ids = [p.id for p in posts]
-    stmt = select(models.Post.id, q).where(models.Post.id.in_(post_ids)).group_by(models.Post.id, q)
-    rows = (await db.execute(stmt)).all()
-    out: dict[int, str | None] = dict.fromkeys(post_ids)
-    for pid, headline in rows:
-        if not headline:
-            continue
-        # Escape, then restore only our <mark> delimiters (XSS-safe).
-        escaped = html.escape(headline)
-        out[pid] = escaped.replace("&lt;mark&gt;", "<mark>").replace("&lt;/mark&gt;", "</mark>")
-    return out
-
-
 # Sort orders accepted by /api/search. "relevance" is the
 # only one that needs the tsvector rank (and degrades to newest on the CJK
 # substring path); the rest are plain column orders.
@@ -298,7 +174,7 @@ async def search(
     # trigger the same exactly-once announce. Cheap indexed no-op when nothing
     # crossed; the durable stamp prevents duplicates.
     await search_service.maybe_notify_due_scheduled_posts(db)
-    is_postgres = db.get_bind().dialect.name == "postgresql"
+    is_postgres = _is_postgres(db)
     # date-only "to" bounds are inclusive of the picked day (see
     # dates.inclusive_end_of_day); parse both raw strings back to naive-UTC
     # datetimes, widening a bare-date date_to to end-of-day first.
@@ -529,7 +405,7 @@ async def search_all(
     # Scheduled-post fan-out: a crossed scheduled post is a public surface and
     # must announce exactly once (same rule as the other public surfaces).
     await search_service.maybe_notify_due_scheduled_posts(db)
-    is_postgres = db.get_bind().dialect.name == "postgresql"
+    is_postgres = _is_postgres(db)
 
     offset = (page - 1) * limit
     window = offset + limit

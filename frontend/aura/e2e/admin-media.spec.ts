@@ -8,28 +8,20 @@
  */
 
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+
+import { loginAdminViaUi } from "./helpers";
 
 const stamp = Date.now();
 // A 1×1 PNG (valid Pillow-decodable image).
 const PNG_BASE64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-async function login(page: Page) {
-	await page.goto("/admin/login");
-	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
-	await page.fill('input[type="text"]', "admin");
-	await page.fill('input[type="password"]', "admin123");
-	await page.click('button[type="submit"]');
-	await page.waitForURL("**/admin/posts");
-}
-
 test.describe("Admin media library", () => {
 	test("uploads an image through the real file input and embeds it in the editor", async ({
 		page,
 		request,
 	}) => {
-		await login(page);
+		await loginAdminViaUi(page);
 		await page.goto("/admin/posts/new");
 
 		const fileInput = page.locator("#image-upload-input");

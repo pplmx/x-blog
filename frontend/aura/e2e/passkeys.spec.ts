@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { freshEmail, registerReader } from "./helpers";
+import {
+	clearReaderSession,
+	freshEmail,
+	loginAdminViaUi,
+	registerReader,
+	setReaderSession,
+} from "./helpers";
 
 async function disableConditionalMediation(page: Page) {
 	await page.addInitScript(() => {
@@ -34,12 +40,7 @@ test.describe("Admin passkeys", () => {
 		});
 		expect(authenticatorId).toBeTruthy();
 
-		await page.goto("/admin/login");
-		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
-		await page.fill('input[type="text"]', "admin");
-		await page.fill('input[type="password"]', "admin123");
-		await page.click('button[type="submit"]');
-		await page.waitForURL("**/admin/posts");
+		await loginAdminViaUi(page);
 
 		await page.goto("/admin/security");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
@@ -81,13 +82,7 @@ test.describe("Admin passkeys", () => {
 		const email = freshEmail("reader-passkey");
 		const session = await registerReader(request, email, { password: "readerpass123" });
 		await page.goto("/");
-		await page.evaluate(
-			({ token, profile }) => {
-				localStorage.setItem("reader_token", token);
-				localStorage.setItem("reader_profile", JSON.stringify(profile));
-			},
-			{ token: session.access_token, profile: session.reader },
-		);
+		await setReaderSession(page, session);
 		await page.goto("/account");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		const passkeysSection = page.locator("section", {
@@ -100,10 +95,7 @@ test.describe("Admin passkeys", () => {
 		await expect(passkeysSection.getByText("Passkey 已添加。")).toBeVisible({ timeout: 10000 });
 		await expect(passkeysSection.getByText("Reader laptop")).toBeVisible();
 
-		await page.evaluate(() => {
-			localStorage.removeItem("reader_token");
-			localStorage.removeItem("reader_profile");
-		});
+		await clearReaderSession(page);
 		await page.goto("/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		// With conditional mediation available and the virtual authenticator
@@ -112,10 +104,7 @@ test.describe("Admin passkeys", () => {
 		await page.waitForURL("**/bookmarks", { timeout: 15000 });
 		expect(await page.evaluate(() => localStorage.getItem("reader_token"))).toBeTruthy();
 
-		await page.evaluate(() => {
-			localStorage.removeItem("reader_token");
-			localStorage.removeItem("reader_profile");
-		});
+		await clearReaderSession(page);
 		await disableConditionalMediation(page);
 		await page.goto("/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
@@ -125,10 +114,7 @@ test.describe("Admin passkeys", () => {
 		await page.waitForURL("**/bookmarks", { timeout: 15000 });
 		expect(await page.evaluate(() => localStorage.getItem("reader_token"))).toBeTruthy();
 
-		await page.evaluate(() => {
-			localStorage.removeItem("reader_token");
-			localStorage.removeItem("reader_profile");
-		});
+		await clearReaderSession(page);
 		await page.goto("/login");
 		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 		await page.fill("#reader-email", email);

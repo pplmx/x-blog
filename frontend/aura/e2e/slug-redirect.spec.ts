@@ -17,7 +17,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { loginAdmin } from "./helpers";
+import { adminHeaders } from "./helpers";
 
 test.describe("Slug-change redirects ", () => {
 	test.skip(
@@ -36,8 +36,7 @@ test.describe("Slug-change redirects ", () => {
 
 		// Seed a published post through the API, then re-slug it exactly as the
 		// admin editor would (the capture happens in admin_update_post).
-		const token = await loginAdmin(request);
-		const adminH = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+		const adminH = await adminHeaders(request);
 		const created = await request.post("/api/admin/posts", {
 			headers: adminH,
 			data: { title, slug: oldSlug, content: "old slug content", published: true },

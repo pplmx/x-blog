@@ -12,6 +12,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { nextTick, ref } from "vue";
+import { mockUseLang } from "../helpers/useLangMock";
 
 // A stale in-flight follow-state GET must not overwrite a follow the reader
 // just made (sibling-page guard). The follow PUT commits and flips the
@@ -25,9 +26,8 @@ function deferred<T>() {
 	return { promise, resolve };
 }
 
-const t = vi.fn((key: string) => key);
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t }),
+	useLang: () => mockUseLang(),
 }));
 
 const status = ref("idle");

@@ -12,6 +12,7 @@ import { getReaderSeriesProgress } from "~~/api/reader/history";
 import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { useHydrated } from "~~/composables/useHydrated";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderEntityFollow } from "~~/composables/useReaderEntityFollow";
 import { useSeo } from "~~/composables/useSeo";
@@ -79,16 +80,10 @@ const progress = ref<SeriesProgress | null>(null);
 
 // Guard against stale responses across /series/a -> /series/b SPA navigation:
 // a slow response for the previous series must not overwrite the new series'
-// progress once its own (faster) response lands. Same monotonic-seq pattern as
-// comments.vue loadSeq / admin comments listRequestSeq (deep-dive).
+// progress once its own (faster) response lands.
 // Declared above the keyed watch so the immediate callback (which calls
 // loadProgress) never touches a TDZ binding.
-let progressSeq = 0;
-// Follow-state gets the same guard (deep-dive): without it, a slow
-// in-flight GET can overwrite a follow toggle the reader just made — the PUT
-// commits and flips the button to "following", then the stale pre-follow GET
-// resolver flips it back to not-following and resets the notify flag.
-let followSeq = 0;
+const progressRequest = useLatestRequest();
 
 const progressPercent = computed(() => {
 	if (!progress.value || progress.value.total <= 0) return 0;
@@ -197,13 +192,13 @@ watch(
 /** Load the reader's progress through this series ($fetch seam). */
 async function loadProgress() {
 	if (!signedIn.value || !series.value?.slug) return;
-	const seq = ++progressSeq; // invalidate any in-flight older series' request
+	const seq = progressRequest.start(); // invalidate any in-flight older series' request
 	try {
 		const res = await getReaderSeriesProgress(series.value.slug);
-		if (seq !== progressSeq) return; // stale — a newer series is in flight
+		if (!progressRequest.isCurrent(seq)) return; // stale — a newer series is in flight
 		progress.value = res;
 	} catch (cause) {
-		if (seq === progressSeq) progress.value = null;
+		if (progressRequest.isCurrent(seq)) progress.value = null;
 		// The progress endpoint is auth-scoped too: a dead session hides the
 		// progress box for the same reason as the follow state, so route it
 		// through the same sign-in prompt (guard is idempotent).

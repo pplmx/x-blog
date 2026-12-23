@@ -5,6 +5,7 @@ import { computed, ref, watch } from "vue";
 import { apiErrorStatus } from "~~/api/errors";
 import { getPublicReadingList, type PublicReadingListPage } from "~~/api/public/readingLists";
 import { useClipboardCopy } from "~~/composables/useClipboardCopy";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
@@ -57,10 +58,10 @@ useSeo(() => {
 	};
 });
 
-let loadSeq = 0;
+const listRequest = useLatestRequest();
 
 async function load() {
-	const seq = ++loadSeq;
+	const seq = listRequest.start();
 	loading.value = true;
 	loadFailed.value = false;
 	notFound.value = false;
@@ -72,10 +73,10 @@ async function load() {
 	}
 	try {
 		const res = await getPublicReadingList(listId.value, page.value, 20);
-		if (seq !== loadSeq) return;
+		if (!listRequest.isCurrent(seq)) return;
 		data.value = res;
 	} catch (cause) {
-		if (seq !== loadSeq) return;
+		if (!listRequest.isCurrent(seq)) return;
 		if (apiErrorStatus(cause) === 404) {
 			notFound.value = true;
 			data.value = null;
@@ -83,7 +84,7 @@ async function load() {
 			loadFailed.value = true;
 		}
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (listRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 

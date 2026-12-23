@@ -1,34 +1,16 @@
 <script setup lang="ts">
 import { onBeforeRouteLeave } from "vue-router";
 import type {
-	AdminAIReviewResponse,
 	AdminPostDetail,
 	AdminPostTranslationItem,
 	PostCreate,
 	PostForm,
-	PostPreviewLinkSummary,
-	PostRevisionDiff,
-	PostRevisionSummary,
 	PostUpdate,
-	PostViewsTrend,
 } from "~~/api/admin/posts";
 import {
 	createAdminPost,
-	createAITranslationDraft,
-	generateAIReview,
-	generateAISummary,
 	createPostPreviewLink,
-	createTranslationDraft,
 	fetchAdminPostMarkdown,
-	getAdminPostViewsTrend,
-	getPostRevisionDiff,
-	getPostRevisions,
-	linkPostTranslation,
-	listPostPreviewLinks,
-	restorePostRevision,
-	revokeAllPostPreviewLinks,
-	revokePostPreviewLink,
-	unlinkPostTranslation,
 	updateAdminPost,
 	useAdminPost,
 } from "~~/api/admin/posts";
@@ -39,15 +21,22 @@ import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
-import { formatDateTime, parseApiDate } from "~~/composables/apiDate";
+import { parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { copyToClipboard } from "~~/utils/clipboard";
 import { downloadText } from "~~/utils/download";
 import { generateSlug } from "~~/utils/slug";
-import DiffLine from "~~/components/DiffLine.vue";
+import PostEditorContent from "~~/components/PostEditorContent.vue";
+import PostEditorHeadFields from "~~/components/PostEditorHeadFields.vue";
+import PostEditorPublishFields from "~~/components/PostEditorPublishFields.vue";
+import PostEditorTaxonomyFields from "~~/components/PostEditorTaxonomyFields.vue";
+import PostPreviewLinksPanel from "~~/components/PostPreviewLinksPanel.vue";
 import PostPublicationManifestPanel from "~~/components/PostPublicationManifestPanel.vue";
+import PostReadingTrend from "~~/components/PostReadingTrend.vue";
+import PostRevisionPanel from "~~/components/PostRevisionPanel.vue";
 import PostTemplatesPanel from "~~/components/PostTemplatesPanel.vue";
+import PostTranslationsPanel from "~~/components/PostTranslationsPanel.vue";
 import { experimentEnabled } from "~~/utils/experiments";
 import {
 	clearOfflinePostDraft,
@@ -93,32 +82,6 @@ const currentPostId = computed<number | null>(() =>
 	effIsNew.value ? null : (postId ?? hydratedId.value),
 );
 
-// Per-post reading trend: the last 30 days of views for
-// THIS post, shown as a compact CSS-bar sparkline in the editor sidebar so the
-// operator sees whether the post is gaining or decaying readership. Fetched
-// for existing posts only (a new draft has no views yet). Buy-time research
-// confirmed the dashboard's custom-bar pattern (no chart dependency).
-const viewsTrend = ref<PostViewsTrend | null>(null);
-const viewsTrendFailed = ref(false);
-async function loadViewsTrend() {
-	const id = currentPostId.value;
-	if (id == null) {
-		viewsTrend.value = null;
-		return;
-	}
-	viewsTrendFailed.value = false;
-	try {
-		viewsTrend.value = await getAdminPostViewsTrend(id, 30);
-	} catch {
-		viewsTrend.value = null;
-		viewsTrendFailed.value = true;
-	}
-}
-watch(currentPostId, () => void loadViewsTrend(), { immediate: true });
-const trendMax = computed(() =>
-	Math.max(1, ...(viewsTrend.value?.series.map((d) => d.views) ?? [])),
-);
-
 const formData = ref<PostForm>({
 	title: "",
 	slug: "",
@@ -160,109 +123,9 @@ const markdownExporting = ref(false);
 const markdownExportError = ref<string | null>(null);
 let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
 
-const previewLinks = ref<PostPreviewLinkSummary[]>([]);
-const previewLinksLoading = ref(false);
-const previewLinksError = ref<string | null>(null);
-const previewLinksMessage = ref<string | null>(null);
-const previewLinksBusy = ref(false);
-// Guards stale list responses when the post switch or a newer load overlaps.
-let previewLinksRequestSeq = 0;
-
+const previewLinksPanel = ref<InstanceType<typeof PostPreviewLinksPanel> | null>(null);
 const translations = ref<AdminPostTranslationItem[]>([]);
-const translationGroupKey = ref<string | null>(null);
-const translationBusy = ref(false);
-const aiTranslationPending = ref(false);
-const translationError = ref<string | null>(null);
-const aiSummaryBusy = ref(false);
-const aiSummarySuggestion = ref<string | null>(null);
-const aiSummaryError = ref<string | null>(null);
-const aiReviewBusy = ref(false);
-const aiReviewResult = ref<AdminAIReviewResponse | null>(null);
-const aiReviewError = ref<string | null>(null);
 const manifestPanel = ref<InstanceType<typeof PostPublicationManifestPanel> | null>(null);
-const linkTranslationSlug = ref("");
-
-function translationLanguageLabel(language: string): string {
-	return language === "zh" ? t("admin.postEdit.languageZh") : t("admin.postEdit.languageEn");
-}
-
-function translationStatusLabel(status: string): string {
-	if (status === "published") return t("admin.postEdit.translationStatusPublished");
-	if (status === "scheduled") return t("admin.postEdit.translationStatusScheduled");
-	return t("admin.postEdit.translationStatusDraft");
-}
-
-const targetTranslationLanguage = computed<ContentLanguage>(() =>
-	(formData.value.language ?? defaultLanguage.value) === "zh" ? "en" : "zh",
-);
-
-const hasTargetTranslation = computed(() =>
-	translations.value.some((item) => item.language === targetTranslationLanguage.value),
-);
-
-async function linkTranslationAction() {
-	const id = currentPostId.value;
-	const slug = linkTranslationSlug.value.trim();
-	if (!id || !slug || translationBusy.value) return;
-	translationBusy.value = true;
-	translationError.value = null;
-	try {
-		const result = await linkPostTranslation(id, slug);
-		translationGroupKey.value = result.translation_group_key ?? null;
-		translations.value = result.translations ?? [];
-		linkTranslationSlug.value = "";
-	} catch (err) {
-		translationError.value = apiErrorMessage(err, t("admin.postEdit.translationLinkFailed"));
-	} finally {
-		translationBusy.value = false;
-	}
-}
-
-async function unlinkTranslationAction() {
-	const id = currentPostId.value;
-	if (!id || translationBusy.value) return;
-	translationBusy.value = true;
-	translationError.value = null;
-	try {
-		await unlinkPostTranslation(id);
-		translations.value = [];
-		translationGroupKey.value = null;
-	} catch (err) {
-		translationError.value = apiErrorMessage(err, t("admin.postEdit.translationUnlinkFailed"));
-	} finally {
-		translationBusy.value = false;
-	}
-}
-
-async function ensureSavedForTranslation(): Promise<boolean> {
-	if (isDirty.value) {
-		await waitForAutosaveIdle();
-		if (isDirty.value) {
-			await runAutosave();
-		}
-		if (isDirty.value) {
-			translationError.value = t("admin.postEdit.translationSaveFirst");
-			return false;
-		}
-	}
-	return true;
-}
-
-async function createTranslationAction() {
-	const id = currentPostId.value;
-	if (!id || translationBusy.value || hasTargetTranslation.value) return;
-	translationBusy.value = true;
-	translationError.value = null;
-	try {
-		if (!(await ensureSavedForTranslation())) return;
-		const created = await createTranslationDraft(id, targetTranslationLanguage.value);
-		await navigateTo(`/admin/posts/${created.id}`);
-	} catch (err) {
-		translationError.value = apiErrorMessage(err, t("admin.postEdit.createTranslationFailed"));
-	} finally {
-		translationBusy.value = false;
-	}
-}
 
 async function ensureSavedForPostAction(): Promise<boolean> {
 	if (isDirty.value) {
@@ -275,179 +138,12 @@ async function ensureSavedForPostAction(): Promise<boolean> {
 	return true;
 }
 
-async function generateAISummaryAction() {
-	const id = currentPostId.value;
-	if (!id || aiSummaryBusy.value || !aiSummaryEnabled) return;
-	if (typeof window !== "undefined" && typeof window.confirm === "function") {
-		if (!window.confirm(t("admin.postEdit.aiSummaryConfirm"))) return;
-	}
-	aiSummaryBusy.value = true;
-	aiSummaryError.value = null;
-	aiSummarySuggestion.value = null;
-	try {
-		if (!(await ensureSavedForPostAction())) {
-			aiSummaryError.value = t("admin.postEdit.aiSummarySaveFirst");
-			return;
-		}
-		const result = await generateAISummary(id);
-		aiSummarySuggestion.value = result.excerpt;
-	} catch (err) {
-		aiSummaryError.value = apiErrorMessage(err, t("admin.postEdit.aiSummaryFailed"));
-	} finally {
-		aiSummaryBusy.value = false;
-	}
-}
-
-function applyAISummarySuggestion() {
-	const suggestion = aiSummarySuggestion.value;
-	if (!suggestion) return;
-	formData.value.excerpt = suggestion;
-	aiSummarySuggestion.value = null;
-	aiSummaryError.value = null;
-}
-
-function discardAISummarySuggestion() {
-	aiSummarySuggestion.value = null;
-	aiSummaryError.value = null;
-}
-
-function aiReviewPriorityLabel(priority: string): string {
-	if (priority === "high") return t("admin.postEdit.aiReviewPriorityHigh");
-	if (priority === "medium") return t("admin.postEdit.aiReviewPriorityMedium");
-	return t("admin.postEdit.aiReviewPriorityLow");
-}
-
-function aiReviewPriorityClass(priority: string): string {
-	if (priority === "high") {
-		return "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300";
-	}
-	if (priority === "medium") {
-		return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
-	}
-	return "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300";
-}
-
-async function generateAIReviewAction() {
-	const id = currentPostId.value;
-	if (!id || aiReviewBusy.value || !aiReviewEnabled) return;
-	if (typeof window !== "undefined" && typeof window.confirm === "function") {
-		if (!window.confirm(t("admin.postEdit.aiReviewConfirm"))) return;
-	}
-	aiReviewBusy.value = true;
-	aiReviewError.value = null;
-	aiReviewResult.value = null;
-	try {
-		if (!(await ensureSavedForPostAction())) {
-			aiReviewError.value = t("admin.postEdit.aiReviewSaveFirst");
-			return;
-		}
-		aiReviewResult.value = await generateAIReview(id);
-	} catch (err) {
-		aiReviewError.value = apiErrorMessage(err, t("admin.postEdit.aiReviewFailed"));
-	} finally {
-		aiReviewBusy.value = false;
-	}
-}
-
-function clearAIReview() {
-	aiReviewResult.value = null;
-	aiReviewError.value = null;
-}
-
-async function createAITranslationAction() {
-	const id = currentPostId.value;
-	if (!id || translationBusy.value || hasTargetTranslation.value || !aiTranslationEnabled) return;
-	const targetLanguageLabel = translationLanguageLabel(targetTranslationLanguage.value);
-	if (typeof window !== "undefined" && typeof window.confirm === "function") {
-		if (
-			!window.confirm(t("admin.postEdit.aiTranslationConfirm", { language: targetLanguageLabel }))
-		) {
-			return;
-		}
-	}
-	translationBusy.value = true;
-	aiTranslationPending.value = true;
-	translationError.value = null;
-	try {
-		if (!(await ensureSavedForTranslation())) return;
-		const created = await createAITranslationDraft(id, targetTranslationLanguage.value);
-		await navigateTo(`/admin/posts/${created.id}`);
-	} catch (err) {
-		translationError.value = apiErrorMessage(err, t("admin.postEdit.createAiTranslationFailed"));
-	} finally {
-		translationBusy.value = false;
-		aiTranslationPending.value = false;
-	}
-}
-
 const previewable = computed(() => {
 	if (!currentPostId.value) return false;
 	if (!formData.value.published) return true;
 	const at = parseApiDate(formData.value.publish_at ?? null);
 	return !!at && at.getTime() > Date.now();
 });
-
-async function loadPreviewLinks() {
-	const seq = ++previewLinksRequestSeq;
-	const id = currentPostId.value;
-	if (id == null) {
-		previewLinks.value = [];
-		previewLinksLoading.value = false;
-		previewLinksError.value = null;
-		return;
-	}
-	previewLinksLoading.value = true;
-	previewLinksError.value = null;
-	try {
-		const response = await listPostPreviewLinks(id);
-		if (seq !== previewLinksRequestSeq || currentPostId.value !== id) return;
-		previewLinks.value = response.items ?? [];
-	} catch {
-		if (seq !== previewLinksRequestSeq || currentPostId.value !== id) return;
-		previewLinks.value = [];
-		previewLinksError.value = t("admin.postEdit.previewLinksLoadFailed");
-	} finally {
-		if (seq === previewLinksRequestSeq) previewLinksLoading.value = false;
-	}
-}
-
-watch(currentPostId, () => void loadPreviewLinks(), { immediate: true });
-
-async function revokePreviewLink(linkId: number) {
-	const id = currentPostId.value;
-	if (!id || previewLinksBusy.value) return;
-	previewLinksBusy.value = true;
-	previewLinksError.value = null;
-	previewLinksMessage.value = null;
-	try {
-		await revokePostPreviewLink(id, linkId);
-		previewLinksMessage.value = t("admin.postEdit.previewLinkRevoked");
-		await loadPreviewLinks();
-	} catch {
-		previewLinksError.value = t("admin.postEdit.previewLinksRevokeFailed");
-	} finally {
-		previewLinksBusy.value = false;
-	}
-}
-
-async function revokeAllPreviewLinks() {
-	const id = currentPostId.value;
-	if (!id || previewLinksBusy.value || previewLinks.value.length === 0) return;
-	previewLinksBusy.value = true;
-	previewLinksError.value = null;
-	previewLinksMessage.value = null;
-	try {
-		const result = await revokeAllPostPreviewLinks(id);
-		previewLinksMessage.value = t("admin.postEdit.previewLinksRevoked", {
-			n: result.revoked,
-		});
-		await loadPreviewLinks();
-	} catch {
-		previewLinksError.value = t("admin.postEdit.previewLinksRevokeFailed");
-	} finally {
-		previewLinksBusy.value = false;
-	}
-}
 
 async function exportMarkdown() {
 	const id = currentPostId.value;
@@ -483,7 +179,7 @@ async function copyPreviewLink() {
 		previewLinkTimer = setTimeout(() => {
 			previewLinkMessage.value = null;
 		}, 4000);
-		void loadPreviewLinks();
+		previewLinksPanel.value?.refresh();
 	} catch {
 		previewLinkFailed.value = true;
 		previewLinkMessage.value = t("admin.postEdit.previewLinkFailed");
@@ -535,27 +231,6 @@ function waitForAutosaveIdle(): Promise<void> {
 		}, AUTOSAVE_WAIT_TIMEOUT_MS);
 	});
 }
-
-// Version history: per-post saved snapshots, list +
-// restore. Only meaningful for an existing post.
-const revisions = ref<PostRevisionSummary[]>([]);
-const revisionsOpen = ref(false);
-const revisionsLoading = ref(false);
-const revisionsError = ref<string | null>(null);
-const restoringId = ref<number | null>(null);
-const revisionMessage = ref<string | null>(null);
-// Mirrors notifyFailed: green for restore success, red for a failed restore.
-const revisionFailed = ref(false);
-const diffOpen = ref(false);
-const diffLoading = ref(false);
-const diffError = ref<string | null>(null);
-const diffRevisionId = ref<number | null>(null);
-const revisionDiff = ref<PostRevisionDiff | null>(null);
-// Guards stale compare responses when the admin closes or switches revisions
-// before an earlier request settles.
-let diffRequestSeq = 0;
-// Guards stale history responses when the panel closes or the post switches.
-let revisionsRequestSeq = 0;
 
 // Unsaved-changes guard state. Declared before the postData
 // watch below, whose immediate:true callback needs loadedSnapshot at setup time.
@@ -677,14 +352,6 @@ function withCreateTags(payload: PostUpdate): PostCreate {
 const categories = ref<Array<{ id: number; name: string }>>([]);
 const tags = ref<Array<{ id: number; name: string }>>([]);
 const series = ref<Array<{ id: number; title: string; slug: string }>>([]);
-// Filter for the tag picker: with many tags the bounded-height scroll is still
-// an unbounded guess-the-name jog (part 3).
-const tagSearch = ref("");
-const visibleEditorTags = computed(() => {
-	const q = tagSearch.value.trim().toLowerCase();
-	if (!q) return tags.value;
-	return tags.value.filter((tag: { name: string }) => tag.name.toLowerCase().includes(q));
-});
 const existingPost = ref<AdminPostDetail | null>(null);
 
 const { data: catsData, error: catsError, refresh: refreshCategories } = await useAdminCategories();
@@ -782,7 +449,6 @@ watch(
 		if (val) {
 			existingPost.value = val;
 			translations.value = val.translations ?? [];
-			translationGroupKey.value = val.translation_group_key ?? null;
 			formData.value = {
 				title: val.title || "",
 				slug: val.slug || "",
@@ -954,7 +620,7 @@ async function runAutosave() {
 		}
 		// A saved status/publish_at change revokes or re-scopes preview links;
 		// refresh the active-link list instead of leaving stale entries.
-		void loadPreviewLinks();
+		previewLinksPanel.value?.refresh();
 		manifestPanel.value?.refresh();
 	} catch (err) {
 		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
@@ -1097,7 +763,7 @@ async function handleSubmit(e: Event) {
 				autosavedId = created.id;
 				hydratedId.value = created.id;
 			}
-			void loadPreviewLinks();
+			previewLinksPanel.value?.refresh();
 			// New post saved → keep editing it rather than dropping back to the
 			// list page 1 (where a fresh draft isn't even visible under
 			// created_at-desc ordering). Landing on its editor (via /new's SPA
@@ -1107,7 +773,7 @@ async function handleSubmit(e: Event) {
 			await updateAdminPost(targetId, payload);
 			// A status/publish_at change revokes preview links server-side; refresh
 			// the list so no stale live-looking link remains on screen.
-			void loadPreviewLinks();
+			previewLinksPanel.value?.refresh();
 			manifestPanel.value?.refresh();
 			// Existing post saved → STAY in the editor. The old always-navigate
 			// dropped the operator on list page 1 with no confirmation the save
@@ -1195,14 +861,6 @@ function handleCancel() {
 	navigateTo("/admin/posts", { replace: true });
 }
 
-// A published+future publish_at post is "scheduled", matching the list page's
-// Scheduled chip — don't let the editor's "Published on" text contradict it.
-const isScheduledFuture = computed(() => {
-	if (!formData.value.published || !formData.value.publish_at) return false;
-	const d = new Date(formData.value.publish_at);
-	return !Number.isNaN(d.getTime()) && d.getTime() > Date.now();
-});
-
 /**
  * Broadcast a Web Push notification about this published post.
  *
@@ -1259,119 +917,12 @@ async function handleNotify() {
 	}
 }
 
-/** Load the saved revision history for the current (existing) post. */
-async function loadRevisions() {
-	const seq = ++revisionsRequestSeq;
-	const id = currentPostId.value;
-	if (id === null) {
-		revisions.value = [];
-		revisionsLoading.value = false;
-		revisionsError.value = null;
-		return;
-	}
-	revisionsLoading.value = true;
-	revisionsError.value = null;
-	try {
-		const response = await getPostRevisions(id);
-		if (seq !== revisionsRequestSeq || currentPostId.value !== id) return;
-		revisions.value = response;
-	} catch {
-		if (seq !== revisionsRequestSeq || currentPostId.value !== id) return;
-		revisionsError.value = t("admin.postEdit.revisionLoadError");
-	} finally {
-		if (seq === revisionsRequestSeq) revisionsLoading.value = false;
-	}
-}
-
-function formatApiTime(iso: string): string {
-	// Revision/preview-link timestamps are naive-UTC; render through the shared
-	// helper in the selected site language rather than the browser default.
-	return formatDateTime(iso, locale.value, { fallback: iso });
-}
-
-/** Close the revision diff view and invalidate any in-flight compare. */
-function closeRevisionDiff() {
-	diffRequestSeq += 1;
-	diffOpen.value = false;
-	diffLoading.value = false;
-	diffError.value = null;
-	diffRevisionId.value = null;
-	revisionDiff.value = null;
-}
-
-/** Open/close the version-history panel (lazily loads on first open). */
-async function toggleRevisions() {
-	if (revisionsOpen.value) {
-		revisionsOpen.value = false;
-		revisionsRequestSeq += 1;
-		revisionsLoading.value = false;
-		closeRevisionDiff();
-		return;
-	}
-	revisionsOpen.value = true;
-	revisionMessage.value = null;
-	await loadRevisions();
-}
-
-/** Compare a saved revision against the live post's saved content. */
-async function handleCompareRevision(revId: number) {
-	const id = currentPostId.value;
-	if (id === null) return;
-	const seq = ++diffRequestSeq;
-	diffOpen.value = true;
-	diffRevisionId.value = revId;
-	diffLoading.value = true;
-	diffError.value = null;
-	revisionDiff.value = null;
-	try {
-		const result = await getPostRevisionDiff(id, revId);
-		if (seq !== diffRequestSeq) return;
-		revisionDiff.value = result;
-	} catch (err) {
-		if (seq !== diffRequestSeq) return;
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		diffError.value = typeof detail === "string" ? detail : t("admin.postEdit.revisionDiffError");
-	} finally {
-		if (seq === diffRequestSeq) diffLoading.value = false;
-	}
-}
-
-/** Restore a saved revision as the live post, then reload the form. */
-async function handleRestoreRevision(revId: number) {
-	const id = currentPostId.value;
-	if (id === null || restoringId.value !== null) return;
-	// Restoring immediately replaces the form with the revision's state, wiping
-	// any in-progress edits — same destructive class as cancel/route-leave, so
-	// ask when dirty (deep-dive re-audit finding).
-	if (
-		isDirty.value &&
-		typeof window !== "undefined" &&
-		typeof window.confirm === "function" &&
-		!window.confirm(t("admin.postEdit.confirmDiscard"))
-	) {
-		return;
-	}
-	restoringId.value = revId;
-	revisionMessage.value = null;
-	try {
-		await restorePostRevision(id, revId);
-		revisionMessage.value = t("admin.postEdit.revisionRestored");
-		revisionFailed.value = false;
-		closeRevisionDiff();
-		offlineDraft.value = null;
-		clearCurrentOfflineDraft();
-		// Re-fetch the live post so the form reflects the restored state.
-		await postRefresh();
-		// Refresh the history list (restore also snapshots the pre-restore state).
-		await loadRevisions();
-	} catch (err) {
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		revisionMessage.value =
-			typeof detail === "string" ? detail : t("admin.postEdit.revisionRestoreError");
-		revisionFailed.value = true;
-	} finally {
-		restoringId.value = null;
-	}
+/** Refresh the editor form and clear any local draft after a revision restore. */
+async function handleRevisionRestored() {
+	offlineDraft.value = null;
+	clearCurrentOfflineDraft();
+	// Re-fetch the live post so the form reflects the restored state.
+	await postRefresh();
 }
 
 // Reusable post templates: list/edit via /admin/templates, apply from the
@@ -1380,120 +931,6 @@ async function handleRestoreRevision(revId: number) {
 // operator. Applying never changes the published state.
 function applyTemplatePatch(patch: Partial<PostForm>) {
 	Object.assign(formData.value, patch);
-}
-
-function toggleTag(tagId: number) {
-	const current = formData.value.tag_ids || [];
-	if (current.includes(tagId)) {
-		formData.value.tag_ids = current.filter((id) => id !== tagId);
-	} else {
-		formData.value.tag_ids = [...current, tagId];
-	}
-}
-
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
-const showPreview = ref(false);
-const { uploadImage, isUploading, error: uploadError } = useUpload();
-const showMediaPicker = ref(false);
-const showCoverPicker = ref(false);
-
-function insertFromLibrary(url: string) {
-	insertMarkdown(`![image](${url})`);
-}
-
-function insertCoverFromLibrary(url: string) {
-	formData.value.cover_image = url;
-}
-
-function insertMarkdown(before: string, after = "") {
-	const ta = textareaRef.value;
-	if (!ta) return;
-	const start = ta.selectionStart;
-	const end = ta.selectionEnd;
-	const text = formData.value.content || "";
-	const selected = text.slice(start, end);
-	const replacement = `${before}${selected}${after}`;
-	formData.value.content = text.slice(0, start) + replacement + text.slice(end);
-	requestAnimationFrame(() => {
-		ta.focus();
-		ta.selectionStart = ta.selectionEnd = start + replacement.length - after.length;
-	});
-}
-
-function wrapSelection(prefix: string, suffix: string) {
-	insertMarkdown(prefix, suffix);
-}
-
-function insertHeading(level: number) {
-	const prefix = `${"#".repeat(level)} `;
-	insertMarkdown(prefix);
-}
-
-function insertLink() {
-	const ta = textareaRef.value;
-	if (!ta) return;
-	const start = ta.selectionStart;
-	const end = ta.selectionEnd;
-	const text = formData.value.content || "";
-	const selected = text.slice(start, end);
-	if (selected) {
-		formData.value.content = `${text.slice(0, start)}[${selected}](url)${text.slice(end)}`;
-		requestAnimationFrame(() => {
-			ta.focus();
-			ta.selectionStart = start + selected.length + 3;
-			ta.selectionEnd = start + selected.length + 6;
-		});
-	} else {
-		insertMarkdown("[", "](url)");
-	}
-}
-
-async function handleImageUpload(file: File) {
-	const url = await uploadImage(file);
-	if (url) {
-		insertMarkdown(`![image](${url})`);
-	}
-}
-
-function onPaste(e: ClipboardEvent) {
-	const items = e.clipboardData?.items;
-	if (!items) return;
-	for (const item of items) {
-		if (item.type.startsWith("image/")) {
-			e.preventDefault();
-			const file = item.getAsFile();
-			if (file) handleImageUpload(file);
-			return;
-		}
-	}
-}
-
-function onDrop(e: DragEvent) {
-	const files = e.dataTransfer?.files;
-	if (!files || files.length === 0) return;
-	for (const file of Array.from(files)) {
-		if (file.type.startsWith("image/")) {
-			e.preventDefault();
-			handleImageUpload(file);
-			return;
-		}
-	}
-}
-
-function onDragOver(e: DragEvent) {
-	e.preventDefault();
-}
-
-function triggerImagePicker() {
-	const input = document.getElementById("image-upload-input") as HTMLInputElement | null;
-	if (input) input.click();
-}
-
-function handleFileInput(e: Event) {
-	const input = e.target as HTMLInputElement;
-	const file = input.files?.[0];
-	if (file) handleImageUpload(file);
-	input.value = "";
 }
 </script>
 
@@ -1691,178 +1128,12 @@ function handleFileInput(e: Event) {
 			/>
 
 			<!-- Version history -->
-			<div
+			<PostRevisionPanel
 				v-if="!effIsNew"
-				data-testid="revision-history"
-				class="border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden"
-			>
-				<button
-					type="button"
-					data-testid="revision-toggle"
-					@click="toggleRevisions"
-					class="w-full flex items-center justify-between px-5 py-3 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-				>
-					<span class="flex items-center gap-2">
-						<Icon icon="lucide:history" class="w-4 h-4 text-amber-500" />
-						{{ t("admin.postEdit.revisionHistory") }}
-					</span>
-					<Icon
-						:icon="revisionsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-						class="w-4 h-4 text-gray-400"
-					/>
-				</button>
-				<div
-					v-if="revisionsOpen"
-					class="border-t border-gray-100 dark:border-gray-800 p-4 space-y-3 bg-gray-50/50 dark:bg-gray-800/40"
-				>
-					<div
-						v-if="revisionMessage"
-						data-testid="revision-message"
-						:role="revisionFailed ? 'alert' : 'status'"
-						:class="
-							revisionFailed
-								? 'text-sm text-red-600 dark:text-red-400'
-								: 'text-sm text-green-600 dark:text-green-400'
-						"
-					>
-						{{ revisionMessage }}
-					</div>
-					<div v-if="revisionsError" role="alert" class="text-sm text-red-600 dark:text-red-400">
-						{{ revisionsError }}
-					</div>
-					<div v-if="revisionsLoading" class="flex items-center gap-2 text-sm text-gray-500">
-						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-						{{ t("admin.postEdit.revisionLoading") }}
-					</div>
-					<ul v-else-if="revisions.length > 0" class="space-y-2">
-						<li
-							v-for="rev in revisions"
-							:key="rev.id"
-							data-testid="revision-row"
-							class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800"
-						>
-							<div class="min-w-0">
-								<p class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-									{{ rev.title }}
-								</p>
-								<p class="text-xs text-gray-500 dark:text-gray-400">
-									{{ formatApiTime(rev.created_at) }}
-								</p>
-							</div>
-							<div class="flex shrink-0 items-center gap-1">
-								<button
-									type="button"
-									data-testid="revision-compare"
-									:disabled="diffLoading && diffRevisionId === rev.id"
-									class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50"
-									@click="handleCompareRevision(rev.id)"
-								>
-									<Icon icon="lucide:git-compare" class="w-3.5 h-3.5" />
-									{{ t("admin.postEdit.revisionCompare") }}
-								</button>
-								<button
-									type="button"
-									:disabled="restoringId !== null"
-									class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium transition-colors disabled:opacity-50"
-									:class="
-										restoringId === rev.id
-											? 'text-gray-400'
-											: 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20'
-									"
-									@click="handleRestoreRevision(rev.id)"
-								>
-									<Icon
-										:icon="restoringId === rev.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
-										class="w-3.5 h-3.5"
-										:class="{ 'animate-spin': restoringId === rev.id }"
-									/>
-									{{ t("admin.postEdit.revisionRestore") }}
-								</button>
-							</div>
-						</li>
-					</ul>
-					<p v-else class="text-sm text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.revisionEmpty") }}
-					</p>
-
-					<div
-						v-if="diffOpen"
-						data-testid="revision-diff"
-						class="mt-3 overflow-hidden rounded-xl border border-blue-100 bg-white dark:border-blue-900/40 dark:bg-gray-900"
-					>
-						<div
-							class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800"
-						>
-							<div class="min-w-0">
-								<p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
-									{{ t("admin.postEdit.revisionDiffTitle") }}
-								</p>
-								<div
-									v-if="revisionDiff"
-									data-testid="revision-diff-summary"
-									class="mt-0.5 flex items-center gap-3 text-xs font-medium"
-								>
-									<span class="text-green-600 dark:text-green-400">
-										{{ t("admin.postEdit.revisionDiffAdded", { n: revisionDiff.added }) }}
-									</span>
-									<span class="text-red-600 dark:text-red-400">
-										{{ t("admin.postEdit.revisionDiffRemoved", { n: revisionDiff.removed }) }}
-									</span>
-								</div>
-							</div>
-							<button
-								type="button"
-								data-testid="revision-diff-close"
-								class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
-								@click="closeRevisionDiff"
-							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("common.action.close") }}
-							</button>
-						</div>
-						<div
-							v-if="diffLoading"
-							data-testid="revision-diff-loading"
-							class="flex items-center gap-2 px-4 py-3 text-sm text-gray-500"
-						>
-							<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-							{{ t("admin.postEdit.revisionDiffLoading") }}
-						</div>
-						<div
-							v-else-if="diffError"
-							data-testid="revision-diff-error"
-							role="alert"
-							class="px-4 py-3 text-sm text-red-600 dark:text-red-400"
-						>
-							{{ diffError }}
-						</div>
-						<template v-else-if="revisionDiff">
-							<p
-								v-if="revisionDiff.truncated"
-								data-testid="revision-diff-truncated"
-								class="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
-							>
-								{{ t("admin.postEdit.revisionDiffTruncated") }}
-							</p>
-							<p
-								v-if="revisionDiff.lines.length === 0"
-								data-testid="revision-diff-empty"
-								class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-							>
-								{{ t("admin.postEdit.revisionDiffEmpty") }}
-							</p>
-							<div v-else class="overflow-x-auto font-mono text-xs leading-5">
-								<DiffLine
-									v-for="(line, index) in revisionDiff.lines"
-									:key="index"
-									:line="line"
-									data-testid="revision-diff-line"
-								/>
-							</div>
-						</template>
-					</div>
-				</div>
-			</div>
+				:post-id="currentPostId"
+				:dirty="isDirty"
+				:after-restore="handleRevisionRestored"
+			/>
 
 			<!-- Reusable post templates: editorial scaffolding, never publishes. -->
 			<PostTemplatesPanel
@@ -1873,757 +1144,40 @@ function handleFileInput(e: Event) {
 				@apply="applyTemplatePatch"
 			/>
 
-			<div
-				class="bg-gradient-to-br from-gray-50 dark:from-gray-800/50 to-white dark:to-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 space-y-5"
-			>
-				<div>
-					<label
-						for="post-title"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2"
-					>
-						<Icon icon="lucide:file-text" class="w-4 h-4 text-blue-500" />
-						{{ t("admin.postEdit.title") }} <span class="text-red-500">*</span>
-					</label>
-					<input
-						id="post-title"
-						v-model="formData.title"
-						type="text"
-						required
-						:placeholder="t('admin.postEdit.titlePlaceholder')"
-						class="w-full text-lg h-12 px-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					/>
-					<button
-						v-if="!isNew || !formData.slug"
-						type="button"
-						@click="formData.slug = generateSlug(formData.title || '')"
-						class="mt-2 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400"
-					>
-						{{ t("admin.postEdit.autoSlug") }}
-					</button>
-				</div>
+			<PostEditorHeadFields
+				v-model="formData"
+				:is-new="isNew"
+				:post-id="currentPostId"
+				:ai-summary-enabled="aiSummaryEnabled"
+				:ensure-saved="ensureSavedForPostAction"
+			/>
 
-				<div>
-					<label
-						for="post-slug"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2"
-					>
-						<Icon icon="lucide:link" class="w-4 h-4 text-gray-400" />
-						{{ t("admin.postEdit.slug") }}
-					</label>
-					<input
-						id="post-slug"
-						v-model="formData.slug"
-						type="text"
-						:placeholder="t('admin.postEdit.slugPlaceholder')"
-						class="w-full font-mono px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					/>
-					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
-						{{ t("admin.postEdit.urlPreview", { slug: formData.slug || "slug" }) }}
-					</p>
-				</div>
+			<PostEditorTaxonomyFields
+				v-model="formData"
+				:categories="categories"
+				:tags="tags"
+				:series="series"
+				:author-options="authorOptions"
+				:authors-error="authorsError"
+				:refresh-authors="refreshAuthors"
+			/>
 
-				<div>
-					<label
-						for="post-language"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2"
-					>
-						<Icon icon="lucide:languages" class="w-4 h-4 text-emerald-500" />
-						{{ t("admin.postEdit.language") }}
-					</label>
-					<select
-						id="post-language"
-						v-model="formData.language"
-						name="language"
-						required
-						aria-required="true"
-						class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2.5 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-					>
-						<option value="zh">{{ t("admin.postEdit.languageZh") }}</option>
-						<option value="en">{{ t("admin.postEdit.languageEn") }}</option>
-					</select>
-					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
-						{{ t("admin.postEdit.languageHint") }}
-					</p>
-				</div>
+			<PostEditorContent
+				v-model="formData.content"
+				:post-id="currentPostId"
+				:ai-review-enabled="aiReviewEnabled"
+				:image-metadata="existingPost?.image_metadata"
+				:ensure-saved="ensureSavedForPostAction"
+			/>
 
-				<div>
-					<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-						<label
-							for="post-excerpt"
-							class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"
-						>
-							<Icon icon="lucide:align-left" class="w-4 h-4 text-gray-400" />
-							{{ t("admin.postEdit.excerpt") }}
-						</label>
-						<button
-							v-if="aiSummaryEnabled && currentPostId"
-							type="button"
-							data-testid="generate-ai-summary"
-							class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-violet-900/40 dark:bg-violet-900/20 dark:text-violet-300 dark:hover:bg-violet-900/40 transition-colors"
-							:disabled="aiSummaryBusy"
-							@click="generateAISummaryAction"
-						>
-							<Icon
-								:icon="aiSummaryBusy ? 'lucide:loader-2' : 'lucide:sparkles'"
-								class="w-3.5 h-3.5"
-								:class="{ 'animate-spin': aiSummaryBusy }"
-							/>
-							{{
-								aiSummaryBusy
-									? t("admin.postEdit.aiSummaryGenerating")
-									: t("admin.postEdit.aiSummaryGenerate")
-							}}
-						</button>
-					</div>
-					<textarea
-						id="post-excerpt"
-						v-model="formData.excerpt"
-						rows="2"
-						:placeholder="t('admin.postEdit.excerptPlaceholder')"
-						class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
-					/>
-					<div
-						v-if="aiSummarySuggestion"
-						data-testid="ai-summary-suggestion"
-						class="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900/40 dark:bg-violet-900/20"
-					>
-						<p class="text-xs font-medium text-violet-700 dark:text-violet-300">
-							{{ t("admin.postEdit.aiSummarySuggested") }}
-						</p>
-						<p
-							class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200"
-						>
-							{{ aiSummarySuggestion }}
-						</p>
-						<div class="mt-2 flex gap-2">
-							<button
-								type="button"
-								data-testid="apply-ai-summary"
-								class="inline-flex items-center rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-violet-700 transition-colors"
-								@click="applyAISummarySuggestion"
-							>
-								{{ t("admin.postEdit.aiSummaryApply") }}
-							</button>
-							<button
-								type="button"
-								data-testid="discard-ai-summary"
-								class="inline-flex items-center rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
-								@click="discardAISummarySuggestion"
-							>
-								{{ t("admin.postEdit.aiSummaryDiscard") }}
-							</button>
-						</div>
-					</div>
-					<p
-						v-if="aiSummaryError"
-						data-testid="ai-summary-error"
-						role="alert"
-						class="mt-2 text-xs text-red-600 dark:text-red-400"
-					>
-						{{ aiSummaryError }}
-					</p>
-				</div>
-			</div>
-
-			<div class="grid gap-4 sm:grid-cols-2">
-				<div
-					class="bg-gradient-to-br from-amber-50 dark:from-amber-900/20 to-white dark:to-gray-900 border border-amber-100 dark:border-amber-900/30 rounded-2xl p-5"
-				>
-					<label
-						for="post-author"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"
-					>
-						<Icon icon="lucide:user" class="w-4 h-4 text-amber-500" />
-						{{ t("admin.postEdit.author") }}
-					</label>
-					<select
-						id="post-author"
-						v-model="formData.author_id"
-						class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm disabled:opacity-50 disabled:cursor-not-allowed focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
-						:disabled="!!authorsError || !authorOptions.length"
-					>
-						<!-- Only pen-named admins are assignable (the only public writers);
-                 "me" is always the default. -->
-						<option v-for="a in authorOptions" :key="a.id" :value="a.id">
-							{{ a.label }}
-						</option>
-					</select>
-					<button
-						v-if="authorsError"
-						type="button"
-						class="mt-2 text-xs text-red-500 hover:underline"
-						@click="refreshAuthors()"
-					>
-						{{ t("admin.postEdit.authorLoadFailed") }}
-					</button>
-					<p v-else class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.authorHint") }}
-					</p>
-				</div>
-
-				<div
-					class="bg-gradient-to-br from-purple-50 dark:from-purple-900/20 to-white dark:to-gray-900 border border-purple-100 dark:border-purple-900/30 rounded-2xl p-5"
-				>
-					<label
-						for="post-category"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"
-					>
-						<Icon icon="lucide:folder" class="w-4 h-4 text-purple-500" />
-						{{ t("admin.postEdit.category") }}
-					</label>
-					<select
-						id="post-category"
-						v-model="formData.category_id"
-						class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-					>
-						<option :value="undefined">{{ t("admin.postEdit.selectCategory") }}</option>
-						<option v-for="cat in categories" :key="cat.id" :value="cat.id">
-							{{ cat.name }}
-						</option>
-					</select>
-				</div>
-
-				<div
-					class="bg-gradient-to-br from-pink-50 dark:from-pink-900/20 to-white dark:to-gray-900 border border-pink-100 dark:border-pink-900/30 rounded-2xl p-5"
-				>
-					<!-- Section heading for the tag multi-select; the per-tag labels
-               below are the accessible names for the checkboxes, so this
-               heading stays a plain <p>, not a <label> with no target. -->
-					<p
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"
-					>
-						<Icon icon="lucide:tag" class="w-4 h-4 text-pink-500" />
-						{{ t("admin.postEdit.tags") }}
-					</p>
-					<div v-if="tags.length > 0">
-						<div class="relative mb-2">
-							<Icon
-								icon="lucide:search"
-								class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400"
-							/>
-							<input
-								v-model="tagSearch"
-								type="text"
-								:placeholder="t('admin.postEdit.searchTags')"
-								:aria-label="t('admin.postEdit.searchTags')"
-								class="w-full pl-8 pr-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 focus:ring-2 focus:ring-pink-500 focus:border-transparent transition-all"
-							/>
-						</div>
-						<div
-							v-if="visibleEditorTags.length === 0"
-							class="text-sm text-gray-600 dark:text-gray-300 mb-2"
-						>
-							{{ t("admin.postEdit.noMatchingTags") }}
-						</div>
-						<div v-else class="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-							<label
-								v-for="tag in visibleEditorTags"
-								:key="tag.id"
-								class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm cursor-pointer transition-all"
-								:class="
-									formData.tag_ids?.includes(tag.id)
-										? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-										: 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-pink-100 dark:hover:bg-pink-900/50'
-								"
-							>
-								<input
-									type="checkbox"
-									class="sr-only"
-									:checked="formData.tag_ids?.includes(tag.id) ?? false"
-									@change="toggleTag(tag.id)"
-								/>
-								#{{ tag.name }}
-							</label>
-						</div>
-					</div>
-					<p v-else class="text-sm text-gray-500 dark:text-gray-400">
-						{{ t("admin.postEdit.noTags") }}
-					</p>
-				</div>
-
-				<div
-					class="bg-gradient-to-br from-indigo-50 dark:from-indigo-900/20 to-white dark:to-gray-900 border border-indigo-100 dark:border-indigo-900/30 rounded-2xl p-5"
-				>
-					<label
-						for="post-series"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3"
-					>
-						<Icon icon="lucide:layers" class="w-4 h-4 text-indigo-500" />
-						{{ t("admin.postEdit.series") }}
-					</label>
-					<div class="space-y-3">
-						<select
-							id="post-series"
-							v-model="formData.series_id"
-							class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-						>
-							<option :value="undefined">{{ t("admin.postEdit.seriesNone") }}</option>
-							<option v-for="s in series" :key="s.id" :value="s.id">
-								{{ s.title }}
-							</option>
-						</select>
-						<!-- series_order is only meaningful inside a series; when the admin
-                 clears the membership, drop the order back to 0 so a standalone
-                 post never carries a stray position -->
-						<div class="flex items-center gap-3">
-							<label
-								for="post-series-order"
-								class="text-sm text-gray-600 dark:text-gray-400 shrink-0"
-							>
-								{{ t("admin.postEdit.seriesOrder") }}
-							</label>
-							<input
-								id="post-series-order"
-								v-model.number="formData.series_order"
-								type="number"
-								min="0"
-								:disabled="!formData.series_id"
-								class="w-28 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm disabled:opacity-50 disabled:cursor-not-allowed focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-							/>
-						</div>
-					</div>
-				</div>
-			</div>
-
-			<div
-				class="bg-gradient-to-br from-gray-50 dark:from-gray-800/50 to-white dark:to-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5"
-			>
-				<div class="flex items-center justify-between mb-3">
-					<label
-						for="post-content"
-						class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300"
-					>
-						<Icon icon="lucide:edit-3" class="w-4 h-4 text-blue-500" />
-						{{ t("admin.postEdit.contentLabel") }} <span class="text-red-500">*</span>
-					</label>
-					<div class="flex items-center gap-2">
-						<button
-							v-if="aiReviewEnabled && currentPostId"
-							type="button"
-							data-testid="generate-ai-review"
-							class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-sky-900/40 dark:bg-sky-900/20 dark:text-sky-300 dark:hover:bg-sky-900/40 transition-colors"
-							:disabled="aiReviewBusy"
-							@click="generateAIReviewAction"
-						>
-							<Icon
-								:icon="aiReviewBusy ? 'lucide:loader-2' : 'lucide:scan-search'"
-								class="w-3.5 h-3.5"
-								:class="{ 'animate-spin': aiReviewBusy }"
-							/>
-							{{
-								aiReviewBusy
-									? t("admin.postEdit.aiReviewGenerating")
-									: t("admin.postEdit.aiReviewGenerate")
-							}}
-						</button>
-						<button
-							type="button"
-							@click="showPreview = !showPreview"
-							class="text-xs px-3 py-1 rounded-lg transition-colors"
-							:class="
-								showPreview
-									? 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'
-									: 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
-							"
-						>
-							<Icon
-								:icon="showPreview ? 'lucide:edit-3' : 'lucide:eye'"
-								class="w-3.5 h-3.5 inline mr-1"
-							/>
-							{{ showPreview ? t("admin.postEdit.edit") : t("admin.postEdit.preview") }}
-						</button>
-					</div>
-				</div>
-
-				<div class="flex items-center gap-1 mb-3 flex-wrap">
-					<button
-						type="button"
-						@click="wrapSelection('**', '**')"
-						:title="t('admin.postEdit.toolbar.bold')"
-						:aria-label="t('admin.postEdit.toolbar.bold')"
-						class="toolbar-btn"
-					>
-						<b>B</b>
-					</button>
-					<button
-						type="button"
-						@click="wrapSelection('*', '*')"
-						:title="t('admin.postEdit.toolbar.italic')"
-						:aria-label="t('admin.postEdit.toolbar.italic')"
-						class="toolbar-btn italic"
-					>
-						<i>I</i>
-					</button>
-					<span class="w-px h-5 bg-gray-200 dark:bg-gray-700 mx-1" />
-					<button
-						type="button"
-						@click="insertHeading(1)"
-						:title="t('admin.postEdit.toolbar.heading1')"
-						:aria-label="t('admin.postEdit.toolbar.heading1')"
-						class="toolbar-btn"
-					>
-						H1
-					</button>
-					<button
-						type="button"
-						@click="insertHeading(2)"
-						:title="t('admin.postEdit.toolbar.heading2')"
-						:aria-label="t('admin.postEdit.toolbar.heading2')"
-						class="toolbar-btn"
-					>
-						H2
-					</button>
-					<button
-						type="button"
-						@click="insertHeading(3)"
-						:title="t('admin.postEdit.toolbar.heading3')"
-						:aria-label="t('admin.postEdit.toolbar.heading3')"
-						class="toolbar-btn"
-					>
-						H3
-					</button>
-					<span class="w-px h-5 bg-gray-200 dark:bg-gray-700 mx-1" />
-					<button
-						type="button"
-						@click="insertLink()"
-						:title="t('admin.postEdit.toolbar.link')"
-						:aria-label="t('admin.postEdit.toolbar.link')"
-						class="toolbar-btn"
-					>
-						<Icon icon="lucide:link" class="w-3.5 h-3.5" />
-					</button>
-					<button
-						type="button"
-						@click="triggerImagePicker"
-						:disabled="isUploading"
-						:title="t('admin.postEdit.toolbar.uploadImage')"
-						:aria-label="t('admin.postEdit.toolbar.uploadImage')"
-						class="toolbar-btn"
-					>
-						<Icon
-							:icon="isUploading ? 'lucide:loader-2' : 'lucide:image'"
-							:class="{ 'animate-spin': isUploading }"
-							class="w-3.5 h-3.5"
-						/>
-					</button>
-					<button
-						type="button"
-						@click="showMediaPicker = true"
-						:title="t('admin.postEdit.toolbar.mediaLibrary')"
-						:aria-label="t('admin.postEdit.toolbar.mediaLibrary')"
-						class="toolbar-btn"
-					>
-						<Icon icon="lucide:images" class="w-3.5 h-3.5" />
-					</button>
-					<input
-						id="image-upload-input"
-						type="file"
-						accept="image/*"
-						class="hidden"
-						@change="handleFileInput"
-					/>
-					<MediaPickerModal
-						:open="showMediaPicker"
-						@close="showMediaPicker = false"
-						@select="insertFromLibrary"
-					/>
-				</div>
-
-				<div class="relative" @dragover="onDragOver" @drop="onDrop">
-					<div v-if="showPreview" class="grid grid-cols-2 gap-4">
-						<textarea
-							id="post-content"
-							ref="textareaRef"
-							v-model="formData.content"
-							rows="15"
-							required
-							:placeholder="t('admin.postEdit.contentPlaceholder')"
-							class="w-full font-mono text-sm px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
-							@paste="onPaste"
-						/>
-						<div
-							class="prose prose-sm dark:prose-invert max-w-none overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4"
-						>
-							<!-- Preview must render the SAME way the public article does
-                   (markdown -> segments -> sanitized HTML), otherwise the
-                   editor shows raw markdown source and misleads the author.
-                   MarkdownContent (auto-imported) is exactly the component
-                   /posts/[slug] uses. -->
-							<MarkdownContent
-								:content="formData.content || ''"
-								:image-metadata="existingPost?.image_metadata"
-							/>
-						</div>
-					</div>
-					<textarea
-						v-else
-						id="post-content"
-						ref="textareaRef"
-						v-model="formData.content"
-						rows="15"
-						required
-						:placeholder="t('admin.postEdit.contentPlaceholder')"
-						class="w-full font-mono text-sm px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
-						@paste="onPaste"
-					/>
-					<div
-						v-if="isUploading"
-						class="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-gray-900/80 rounded-xl"
-					>
-						<div class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-							<Icon icon="lucide:loader-2" class="w-5 h-5 animate-spin" />
-							{{ t("admin.postEdit.uploading") }}
-						</div>
-					</div>
-					<div v-if="uploadError" role="alert" class="mt-2 text-xs text-red-500">
-						{{ uploadError }}
-					</div>
-				</div>
-
-				<p class="text-xs text-gray-600 dark:text-gray-300 mt-2">
-					{{ t("admin.postEdit.contentHint") }}
-				</p>
-				<div
-					v-if="aiReviewResult"
-					data-testid="ai-review-result"
-					class="mt-3 rounded-xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-900/40 dark:bg-sky-900/20"
-				>
-					<div class="flex items-start justify-between gap-3">
-						<div class="min-w-0">
-							<p class="text-xs font-semibold text-sky-700 dark:text-sky-300">
-								{{ t("admin.postEdit.aiReviewTitle") }}
-							</p>
-							<p
-								class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200"
-							>
-								{{ aiReviewResult.summary }}
-							</p>
-						</div>
-						<button
-							type="button"
-							data-testid="close-ai-review"
-							class="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-gray-500 hover:bg-white/70 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800/70 dark:hover:text-gray-200 transition-colors"
-							@click="clearAIReview"
-						>
-							{{ t("admin.postEdit.aiReviewClose") }}
-						</button>
-					</div>
-					<p
-						v-if="!aiReviewResult.suggestions.length"
-						class="mt-2 text-sm text-gray-600 dark:text-gray-300"
-					>
-						{{ t("admin.postEdit.aiReviewEmpty") }}
-					</p>
-					<ul v-else class="mt-3 space-y-2">
-						<li
-							v-for="(item, index) in aiReviewResult.suggestions"
-							:key="index"
-							class="rounded-lg border border-sky-100 bg-white/70 p-3 dark:border-sky-900/30 dark:bg-gray-900/40"
-						>
-							<div class="flex flex-wrap items-center gap-2 text-xs">
-								<span
-									:class="[
-										'rounded-full px-2 py-0.5 font-medium',
-										aiReviewPriorityClass(item.priority),
-									]"
-								>
-									{{ aiReviewPriorityLabel(item.priority) }}
-								</span>
-								<span class="text-gray-500 dark:text-gray-400">{{ item.category }}</span>
-							</div>
-							<p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">
-								{{ item.issue }}
-							</p>
-							<p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
-								{{ item.suggestion }}
-							</p>
-						</li>
-					</ul>
-				</div>
-				<p
-					v-if="aiReviewError"
-					data-testid="ai-review-error"
-					role="alert"
-					class="mt-2 text-xs text-red-600 dark:text-red-400"
-				>
-					{{ aiReviewError }}
-				</p>
-			</div>
-
-			<div
-				class="bg-gradient-to-br from-gray-50 dark:from-gray-800/50 to-white dark:to-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 space-y-4"
-			>
-				<div class="flex items-start gap-3">
-					<input
-						id="published"
-						v-model="formData.published"
-						type="checkbox"
-						class="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 mt-0.5"
-					/>
-					<label for="published" class="cursor-pointer">
-						<span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-							{{
-								formData.published
-									? t("admin.postEdit.publishedOn")
-									: t("admin.postEdit.saveAsDraft")
-							}}
-						</span>
-						<!-- A published post with a future publish_at is scheduled — mirror
-                 the list page's Scheduled chip so the two surfaces agree. -->
-						<span
-							v-if="isScheduledFuture"
-							class="ml-2 text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300"
-						>
-							{{ t("admin.postEdit.scheduledBadge") }}
-						</span>
-					</label>
-				</div>
-
-				<div class="flex items-start gap-3">
-					<input
-						id="pinned"
-						v-model="formData.pinned"
-						type="checkbox"
-						class="w-5 h-5 rounded border-gray-300 text-amber-600 focus:ring-amber-500 mt-0.5"
-					/>
-					<label for="pinned" class="cursor-pointer">
-						<span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-							{{ formData.pinned ? t("admin.postEdit.pinned") : t("admin.postEdit.pin") }}
-						</span>
-					</label>
-				</div>
-
-				<!-- Per-post comments toggle: closing the door keeps the
-             existing conversation visible but stops new comments on this post
-             (privacy, stale content, high-noise threads). -->
-				<div class="flex items-start gap-3">
-					<input
-						id="comments-enabled"
-						v-model="formData.comments_enabled"
-						type="checkbox"
-						class="w-5 h-5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 mt-0.5"
-					/>
-					<label for="comments-enabled" class="cursor-pointer">
-						<span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-							{{
-								formData.comments_enabled
-									? t("admin.postEdit.commentsEnabled")
-									: t("admin.postEdit.commentsDisabled")
-							}}
-						</span>
-					</label>
-				</div>
-
-				<div class="flex items-start gap-3">
-					<input
-						id="publish_at"
-						v-model="formData.publish_at"
-						type="datetime-local"
-						class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					/>
-					<label
-						for="publish_at"
-						class="text-sm font-medium text-gray-700 dark:text-gray-300 pt-1.5 whitespace-nowrap"
-					>
-						{{ t("admin.postEdit.schedulePublish") }}
-					</label>
-				</div>
-
-				<!-- Scheduled-publish notification note: the blog has
-             no background scheduler, so a scheduled post goes live silently —
-             followers/Web Push subscribers are NOT notified when publish_at
-             crosses. Tell the operator up front so they can notify manually
-             (the editor's notify button) instead of discovering the gap after
-             the fact. -->
-				<p
-					v-if="formData.published && formData.publish_at"
-					class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400"
-					role="note"
-				>
-					<Icon
-						icon="lucide:info"
-						class="w-3.5 h-3.5 mt-0.5 shrink-0"
-						aria-hidden="true"
-						role="presentation"
-					/>
-					{{ t("admin.postEdit.scheduledNoNotifyHint") }}
-				</p>
-
-				<div class="flex items-start gap-3">
-					<input
-						id="cover_image"
-						v-model="formData.cover_image"
-						type="text"
-						:placeholder="t('admin.postEdit.coverImagePlaceholder')"
-						class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-					/>
-					<button
-						type="button"
-						class="shrink-0 px-2.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-						:title="t('admin.postEdit.toolbar.coverFromLibrary')"
-						:aria-label="t('admin.postEdit.toolbar.coverFromLibrary')"
-						@click="showCoverPicker = true"
-					>
-						<Icon icon="lucide:images" class="w-4 h-4" />
-					</button>
-					<label
-						for="cover_image"
-						class="text-sm font-medium text-gray-700 dark:text-gray-300 pt-1.5 whitespace-nowrap"
-					>
-						{{ t("admin.postEdit.coverImage") }}
-					</label>
-					<MediaPickerModal
-						:open="showCoverPicker"
-						@close="showCoverPicker = false"
-						@select="insertCoverFromLibrary"
-					/>
-				</div>
-			</div>
+			<PostEditorPublishFields v-model="formData" />
 
 			<!-- Per-post reading trend: a compact 30-day
            sparkline so the operator can tell a gaining post from a decaying
            one at a glance. The card renders only for existing posts (new
            drafts have no views); a failed fetch shows an inline retry instead
            of blocking editing — analytics is garnish, not a gate. -->
-			<div
-				v-if="currentPostId"
-				class="mt-6 border border-gray-200 dark:border-gray-700 rounded-xl p-4"
-			>
-				<template v-if="viewsTrend && !viewsTrendFailed">
-					<div class="flex items-baseline justify-between mb-2">
-						<span class="text-sm font-medium text-gray-900 dark:text-gray-100">
-							{{ t("admin.postEdit.readingTrend.title") }}
-						</span>
-						<span class="text-xs text-gray-500 dark:text-gray-400">
-							{{ t("admin.postEdit.readingTrend.total", { total: viewsTrend.total }) }}
-						</span>
-					</div>
-					<div class="flex items-end gap-[2px] h-12" aria-hidden="true">
-						<div
-							v-for="point in viewsTrend.series"
-							:key="point.day"
-							class="flex-1 rounded-sm bg-blue-500/70 dark:bg-blue-400/60"
-							:title="`${point.day}: ${point.views}`"
-							:style="{ height: `${Math.max(2, (point.views / trendMax) * 100)}%` }"
-						/>
-					</div>
-					<p class="mt-1 text-[10px] text-gray-600 dark:text-gray-300">
-						{{ t("admin.postEdit.readingTrend.hint") }}
-					</p>
-				</template>
-				<div v-else-if="viewsTrendFailed" class="flex items-center justify-between">
-					<span class="text-sm text-red-600 dark:text-red-400">
-						{{ t("admin.postEdit.readingTrend.failed") }}
-					</span>
-					<button
-						type="button"
-						class="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-						@click="loadViewsTrend"
-					>
-						{{ t("common.action.retry") }}
-					</button>
-				</div>
-			</div>
+			<PostReadingTrend :post-id="currentPostId" />
 
 			<div class="flex items-center gap-3 pt-4">
 				<button
@@ -2715,186 +1269,18 @@ function handleFileInput(e: Event) {
 			</p>
 		</form>
 
-		<section
-			v-if="currentPostId && previewable"
-			class="mt-6 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
-		>
-			<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-				<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
-					{{ t("admin.postEdit.previewLinksTitle") }}
-				</h2>
-				<button
-					v-if="previewLinks.length > 0"
-					type="button"
-					:disabled="previewLinksBusy"
-					class="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
-					@click="revokeAllPreviewLinks"
-				>
-					{{ t("admin.postEdit.revokeAllPreviewLinks") }}
-				</button>
-			</div>
+		<PostPreviewLinksPanel
+			ref="previewLinksPanel"
+			:post-id="currentPostId"
+			:previewable="previewable"
+		/>
 
-			<p v-if="previewLinksLoading" class="text-sm text-gray-500 dark:text-gray-400">
-				{{ t("admin.postEdit.previewLinksLoading") }}
-			</p>
-			<template v-else>
-				<p v-if="previewLinksError" role="alert" class="text-sm text-red-600 dark:text-red-400">
-					{{ previewLinksError }}
-				</p>
-				<p v-else-if="previewLinks.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
-					{{ t("admin.postEdit.previewLinksEmpty") }}
-				</p>
-				<ul v-if="previewLinks.length > 0" class="space-y-2">
-					<li
-						v-for="link in previewLinks"
-						:key="link.id"
-						class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
-					>
-						<div class="text-xs text-gray-600 dark:text-gray-400">
-							<span>{{
-								t("admin.postEdit.previewLinkCreatedAt", {
-									time: formatApiTime(link.created_at),
-								})
-							}}</span>
-							<span class="mx-1">·</span>
-							<span>{{
-								t("admin.postEdit.previewLinkExpiresAt", {
-									time: formatApiTime(link.expires_at),
-								})
-							}}</span>
-						</div>
-						<button
-							type="button"
-							:disabled="previewLinksBusy"
-							class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
-							@click="revokePreviewLink(link.id)"
-						>
-							{{ t("admin.postEdit.revokePreviewLink") }}
-						</button>
-					</li>
-				</ul>
-				<p
-					v-if="previewLinksMessage"
-					role="status"
-					class="mt-2 text-xs text-green-600 dark:text-green-400"
-				>
-					{{ previewLinksMessage }}
-				</p>
-			</template>
-		</section>
-
-		<section
-			v-if="currentPostId"
-			class="mt-6 rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
-		>
-			<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-				<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
-					{{ t("admin.postEdit.translationsTitle") }}
-				</h2>
-			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
-				{{ t("admin.postEdit.translationsHint") }}
-			</p>
-			<p v-if="translations.length === 0" class="text-sm text-gray-500 dark:text-gray-400 mb-3">
-				{{ t("admin.postEdit.translationsEmpty") }}
-			</p>
-			<ul v-else class="space-y-2 mb-3">
-				<li
-					v-for="translation in translations"
-					:key="translation.id"
-					class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
-				>
-					<div class="flex flex-wrap items-center gap-2 text-sm">
-						<NuxtLink
-							:to="`/admin/posts/${translation.id}`"
-							class="font-medium text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400"
-						>
-							{{ translation.title }}
-						</NuxtLink>
-						<span
-							class="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
-						>
-							{{ translationLanguageLabel(translation.language) }}
-						</span>
-						<span class="text-xs text-gray-500 dark:text-gray-400">
-							{{ translationStatusLabel(translation.status) }}
-						</span>
-						<span
-							v-if="translation.ai_assisted"
-							class="text-xs px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300"
-						>
-							{{ t("admin.postEdit.aiAssistedBadge") }}
-						</span>
-					</div>
-					<button
-						type="button"
-						:disabled="translationBusy"
-						class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
-						@click="unlinkTranslationAction"
-					>
-						{{ t("admin.postEdit.translationUnlink") }}
-					</button>
-				</li>
-			</ul>
-			<div class="flex flex-wrap items-center gap-2">
-				<label for="translation-link-slug" class="sr-only">
-					{{ t("admin.postEdit.translationSlugPlaceholder") }}
-				</label>
-				<input
-					id="translation-link-slug"
-					v-model="linkTranslationSlug"
-					type="text"
-					:placeholder="t('admin.postEdit.translationSlugPlaceholder')"
-					class="flex-1 min-w-48 px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-				/>
-				<button
-					type="button"
-					:disabled="translationBusy || !linkTranslationSlug.trim()"
-					class="px-4 py-2 text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50"
-					@click="linkTranslationAction"
-				>
-					{{ t("admin.postEdit.linkTranslation") }}
-				</button>
-			</div>
-			<div v-if="!hasTargetTranslation" class="mt-3 flex flex-wrap items-center gap-2">
-				<button
-					type="button"
-					:disabled="translationBusy"
-					class="px-4 py-2 text-sm font-medium rounded-xl bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50"
-					@click="createTranslationAction"
-				>
-					{{
-						t("admin.postEdit.createTranslation", {
-							language: translationLanguageLabel(targetTranslationLanguage),
-						})
-					}}
-				</button>
-				<button
-					v-if="aiTranslationEnabled"
-					type="button"
-					data-testid="create-ai-translation"
-					:disabled="translationBusy"
-					class="px-4 py-2 text-sm font-medium rounded-xl border border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 disabled:opacity-50"
-					@click="createAITranslationAction"
-				>
-					{{
-						aiTranslationPending
-							? t("admin.postEdit.creatingAiTranslation")
-							: t("admin.postEdit.createAiTranslation", {
-									language: translationLanguageLabel(targetTranslationLanguage),
-								})
-					}}
-				</button>
-			</div>
-			<p
-				v-if="aiTranslationEnabled && !hasTargetTranslation"
-				class="mt-2 text-xs text-gray-500 dark:text-gray-400"
-			>
-				{{ t("admin.postEdit.aiTranslationHint") }}
-			</p>
-			<p v-if="translationError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
-				{{ translationError }}
-			</p>
-		</section>
+		<PostTranslationsPanel
+			:post-id="currentPostId"
+			:language="formData.language ?? defaultLanguage"
+			:ai-translation-enabled="aiTranslationEnabled"
+			:translations="translations"
+			:ensure-saved="ensureSavedForPostAction"
+		/>
 	</div>
 </template>

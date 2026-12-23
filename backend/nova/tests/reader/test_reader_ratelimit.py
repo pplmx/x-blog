@@ -25,7 +25,24 @@ from slowapi.errors import RateLimitExceeded
 from app.core.database import get_db
 from app.infra import limiter as app_limiter
 from app.routers import reader as reader_module
+from app.routers import (
+    reader_account,
+    reader_activity,
+    reader_engagement,
+    reader_follows,
+    reader_highlights,
+    reader_history,
+)
 from tests.support import auth_header as _auth
+
+_READER_MODULES = (
+    reader_account,
+    reader_engagement,
+    reader_follows,
+    reader_history,
+    reader_activity,
+    reader_highlights,
+)
 
 WRITE_LIMIT_ENV = "RATE_LIMIT_WRITE_PER_MINUTE"
 
@@ -83,6 +100,8 @@ def _reload_with_write_limit(db_session) -> AsyncClient:
     shared ``AsyncSession`` like the main ``client`` fixture does.
     """
     importlib.reload(app_limiter)
+    for module in _READER_MODULES:
+        importlib.reload(module)
     importlib.reload(reader_module)
 
     mini = FastAPI()
@@ -123,6 +142,8 @@ class TestReaderWritesAreRateLimited:
         finally:
             os.environ[WRITE_LIMIT_ENV] = "9999"
             importlib.reload(app_limiter)
+            for module in _READER_MODULES:
+                importlib.reload(module)
             importlib.reload(reader_module)
 
 
@@ -143,4 +164,6 @@ class TestReaderReadsStayUnlimited:
         finally:
             os.environ[WRITE_LIMIT_ENV] = "9999"
             importlib.reload(app_limiter)
+            for module in _READER_MODULES:
+                importlib.reload(module)
             importlib.reload(reader_module)

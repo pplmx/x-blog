@@ -9,7 +9,13 @@
 
 import { expect, test } from "@playwright/test";
 
-import { freshEmail, loginAdmin, loginReaderViaUi, registerReader } from "./helpers";
+import {
+	adminHeaders,
+	firstPublishedPost,
+	freshEmail,
+	loginReaderViaUi,
+	registerReader,
+} from "./helpers";
 
 test.describe("Reader-attributed comments", () => {
 	test("signed-in reader comments under their verified identity", async ({ page, request }) => {
@@ -48,9 +54,7 @@ test.describe("Reader-attributed comments", () => {
 
 	test("reply deep-link lands the reader on the comment ", async ({ page, request }) => {
 		// Plant an approved comment so it appears on the public list.
-		const posts = await request.get("/api/posts?limit=1");
-		const postLink = ((await posts.json()) as { items: Array<{ id: number; slug: string }> })
-			.items[0];
+		const postLink = await firstPublishedPost(request);
 		const created = await request.post(`/api/comments/post/${postLink.id}`, {
 			data: {
 				nickname: "DeepLink",
@@ -60,10 +64,9 @@ test.describe("Reader-attributed comments", () => {
 		});
 		expect(created.status()).toBe(201);
 		const commentId = (await created.json()).id as number;
-		const token = await loginAdmin(request);
 		const approved = await request.patch(`/api/comments/${commentId}/approve`, {
 			data: { approved: true },
-			headers: { Authorization: `Bearer ${token}` },
+			headers: await adminHeaders(request),
 		});
 		expect(approved.status()).toBe(200);
 

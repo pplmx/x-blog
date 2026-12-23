@@ -15,7 +15,7 @@ import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { E2E_PASSWORD, freshEmail, registerReader } from "./helpers";
+import { E2E_PASSWORD, freshEmail, registerReader, seedReaderSession } from "./helpers";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -54,16 +54,6 @@ function currentTotp(secret: string): string {
 	return totpAt(secret, Date.now() / 1000 / 30);
 }
 
-async function signIn(
-	page: Page,
-	session: { access_token: string; reader: Record<string, unknown> },
-) {
-	await page.addInitScript((s) => {
-		localStorage.setItem("reader_token", s.access_token);
-		localStorage.setItem("reader_profile", JSON.stringify(s.reader));
-	}, session);
-}
-
 /** Fill the login form and submit (password step, and then the code step). */
 async function loginWithPassword(page: Page, email: string, password: string) {
 	await page.goto("/login");
@@ -88,7 +78,7 @@ test.describe("TOTP two-factor authentication ", () => {
 
 		// Enroll through the UI: the QR + backup secret render, and entering the
 		// current authenticator code flips the flag on.
-		await signIn(page, session);
+		await seedReaderSession(page, session);
 		await page.goto("/account");
 		await page.getByRole("button", { name: "开启两步验证" }).first().click();
 		// The enrollment view shows the base32 backup secret as readable text
@@ -99,7 +89,7 @@ test.describe("TOTP two-factor authentication ", () => {
 		// not be able to register a factor — the scope is the 2FA section, as
 		// the password-change section above has its own password input).
 		const twoFactorSection = page.locator("section").filter({ hasText: "两步验证" });
-		await twoFactorSection.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+		await twoFactorSection.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
 		await twoFactorSection.locator('input[inputmode="numeric"]').fill(currentTotp(secret));
 		await page.getByRole("button", { name: "确认开启" }).click();
 		await expect(page.getByText("已开启")).toBeVisible({ timeout: 5000 });

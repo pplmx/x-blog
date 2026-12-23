@@ -1,14 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+import { adminHeaders, firstPublishedPost, loginAdminViaUi } from "./helpers";
+
 test.describe("Admin comment management", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/admin/login");
-		await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
-		await page.fill('input[type="text"]', "admin");
-		await page.fill('input[type="password"]', "admin123");
-		await page.click('button[type="submit"]');
+		await loginAdminViaUi(page);
 		// Login redirects to /admin/posts; navigate to the page under test.
-		await page.waitForURL("**/admin/posts");
 		await page.goto("/admin/comments");
 	});
 
@@ -16,16 +13,11 @@ test.describe("Admin comment management", () => {
 		page,
 		request,
 	}) => {
-		// Derive the token for API seeding/approve calls (approval is what makes
+		// Derive admin API auth for seeding/approve calls (approval is what makes
 		// the reply action available — the same rule as the create path).
-		const token = (await page.evaluate(() => localStorage.getItem("admin_token"))) ?? "";
-		const headers = { Authorization: `Bearer ${token}` };
+		const headers = await adminHeaders(request);
 		const marker = `Follow-up planned? ${Date.now()}`;
-		const post = (
-			(await (await request.get("/api/posts?limit=1")).json()) as {
-				items: Array<{ id: number; slug: string }>;
-			}
-		).items[0];
+		const post = await firstPublishedPost(request);
 
 		// Plant a comment via the public API and approve it via the admin API.
 		const created = await request.post(`/api/comments/post/${post.id}`, {

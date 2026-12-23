@@ -39,6 +39,8 @@ vi.mock("~~/composables/useReaderAuth", () => ({
 
 vi.mock("~~/api/reader/account", () => ({ setReaderLocale }));
 
+// Custom (not mockUseLang): the switcher test drives locale switching through
+// this shared ref and asserts the full five-language locale list.
 vi.mock("~~/composables/useLang", () => ({
 	useLang: () => ({
 		locale,

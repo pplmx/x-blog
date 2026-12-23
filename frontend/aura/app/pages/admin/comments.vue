@@ -14,6 +14,7 @@ import { getCurrentAdmin } from "~~/api/admin/users";
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
@@ -96,15 +97,15 @@ const actionError = ref<string | null>(null);
 const actionSuccess = ref<string | null>(null);
 const deletedMessage = ref<string>("");
 
-let listRequestSeq = 0;
+const commentsRequest = useLatestRequest();
 
 /** Fetch one page of comments; only the most recently issued request wins. */
 async function loadComments(filters: ReturnType<typeof activeFilters>, page: number) {
-	const seq = ++listRequestSeq;
+	const seq = commentsRequest.start();
 	loading.value = true;
 	try {
 		const data = await getAdminComments(filters, page, PAGE_SIZE);
-		if (seq === listRequestSeq) {
+		if (commentsRequest.isCurrent(seq)) {
 			// Close the reply box ONLY when its target row left the page — a
 			// reload that keeps the row (e.g. approving/revoking a DIFFERENT
 			// comment while the moderator is still typing) must not silently drop
@@ -118,11 +119,11 @@ async function loadComments(filters: ReturnType<typeof activeFilters>, page: num
 			error.value = null;
 		}
 	} catch (e) {
-		if (seq === listRequestSeq) {
+		if (commentsRequest.isCurrent(seq)) {
 			error.value = getErrorMessage(e);
 		}
 	} finally {
-		if (seq === listRequestSeq) {
+		if (commentsRequest.isCurrent(seq)) {
 			loading.value = false;
 		}
 	}

@@ -17,6 +17,7 @@ import {
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { experimentEnabled } from "~~/utils/experiments";
 
@@ -60,8 +61,8 @@ const candidatesLoading = ref(false);
 const candidatesError = ref<string | null>(null);
 const candidatesPostId = ref<number | null>(null);
 const candidatesPostSlug = ref("");
-let candidateSeq = 0;
-let loadSeq = 0;
+const candidatesRequest = useLatestRequest();
+const historyRequest = useLatestRequest();
 
 const items = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.total ?? 0);
@@ -72,7 +73,7 @@ async function loadHistory(page = currentPage.value) {
 		loading.value = false;
 		return;
 	}
-	const seq = ++loadSeq;
+	const seq = historyRequest.start();
 	loading.value = true;
 	try {
 		const postId = parsePostFilter();
@@ -83,7 +84,7 @@ async function loadHistory(page = currentPage.value) {
 		};
 		if (postId !== undefined) filters.post_id = postId;
 		const result = await getAdminWebmentionOutbox(filters);
-		if (seq !== loadSeq) return;
+		if (!historyRequest.isCurrent(seq)) return;
 		if (result.total_pages > 0 && page > result.total_pages) {
 			currentPage.value = result.total_pages;
 			await loadHistory(result.total_pages);
@@ -92,10 +93,10 @@ async function loadHistory(page = currentPage.value) {
 		data.value = result;
 		error.value = null;
 	} catch (err) {
-		if (seq !== loadSeq) return;
+		if (!historyRequest.isCurrent(seq)) return;
 		error.value = apiErrorMessage(err, t("admin.webmentionOutbox.loadFailed"));
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (historyRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 
@@ -205,7 +206,7 @@ async function loadCandidates() {
 		actionError.value = t("admin.webmentionOutbox.invalidPostId");
 		return;
 	}
-	const seq = ++candidateSeq;
+	const seq = candidatesRequest.start();
 	candidatesLoading.value = true;
 	candidatesError.value = null;
 	candidates.value = [];
@@ -213,15 +214,15 @@ async function loadCandidates() {
 	candidatesPostSlug.value = "";
 	try {
 		const result = await getAdminWebmentionCandidates(postId);
-		if (seq !== candidateSeq) return;
+		if (!candidatesRequest.isCurrent(seq)) return;
 		candidates.value = result.items;
 		candidatesPostId.value = result.post_id;
 		candidatesPostSlug.value = result.post_slug;
 	} catch (err) {
-		if (seq !== candidateSeq) return;
+		if (!candidatesRequest.isCurrent(seq)) return;
 		candidatesError.value = apiErrorMessage(err, t("admin.webmentionOutbox.candidatesFailed"));
 	} finally {
-		if (seq === candidateSeq) candidatesLoading.value = false;
+		if (candidatesRequest.isCurrent(seq)) candidatesLoading.value = false;
 	}
 }
 
@@ -236,7 +237,7 @@ watch(postIdInput, () => {
 		!Number.isInteger(current) ||
 		current <= 0
 	) {
-		candidateSeq += 1;
+		candidatesRequest.invalidate();
 		candidates.value = [];
 		candidatesError.value = null;
 		candidatesPostId.value = null;

@@ -165,8 +165,17 @@ class TestAdminWriteEndpointsRateLimited:
             name.rsplit(".", 1)[-1] for name in limiter._route_limits if name.startswith("app.routers.admin.")
         }
         assert admin_names, "admin routes should be registered with the limiter"
+
+        def iter_routes(router):
+            for route in router.routes:
+                included = getattr(route, "original_router", None)
+                if included is not None:
+                    yield from iter_routes(included)
+                else:
+                    yield route
+
         for router, names in ((admin_router, admin_names), (push.router, {"unsubscribe"})):
-            routes = {getattr(route, "name", None): route for route in router.routes}
+            routes = {getattr(route, "name", None): route for route in iter_routes(router)}
             for name in sorted(names):
                 route = routes.get(name)
                 assert route is not None, f"missing route for {name}"
@@ -185,11 +194,11 @@ class TestAdminWriteEndpointsRateLimited:
         digest send) was unthrottled.
         """
         from app.infra.limiter import limiter
-        from app.routers.admin import (
+        from app.routers.admin_comments import dismiss_comment_flags
+        from app.routers.admin_settings import (
             admin_activate_reader,
             admin_deactivate_reader,
             admin_send_weekly_digest,
-            dismiss_comment_flags,
             put_site_setting_ep,
         )
 

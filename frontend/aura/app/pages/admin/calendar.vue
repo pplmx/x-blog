@@ -18,6 +18,7 @@ import {
 	getAdminCalendar,
 } from "~~/api/admin/calendar";
 import { localeTag } from "~~/composables/i18n";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
@@ -120,23 +121,22 @@ function isToday(key: string): boolean {
 
 // Sequence the loader: rapid next/prev navigation fires several month fetches,
 // and without a stale-response guard the OLD month can resolve last and paint
-// its posts under the NEW month's header (deep-dive re-audit; mirrors the
-// comments page's listRequestSeq).
-let calendarRequestSeq = 0;
+// its posts under the NEW month's header.
+const calendarRequest = useLatestRequest();
 async function load() {
-	const seq = ++calendarRequestSeq;
+	const seq = calendarRequest.start();
 	loading.value = true;
 	error.value = false;
 	try {
 		const res = await getAdminCalendar(monthKey.value);
-		if (seq !== calendarRequestSeq) return; // stale response, drop it
+		if (!calendarRequest.isCurrent(seq)) return; // stale response, drop it
 		data.value = res;
 	} catch {
-		if (seq !== calendarRequestSeq) return;
+		if (!calendarRequest.isCurrent(seq)) return;
 		data.value = null;
 		error.value = true;
 	} finally {
-		if (seq === calendarRequestSeq) loading.value = false;
+		if (calendarRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 watch(monthKey, () => void load(), { immediate: true });

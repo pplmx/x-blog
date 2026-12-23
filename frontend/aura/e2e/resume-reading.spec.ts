@@ -14,7 +14,7 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
-import { adminHeaders, freshEmail, registerReader } from "./helpers";
+import { adminHeaders, freshEmail, registerReader, seedReaderSession } from "./helpers";
 
 /** Poll GET /me/history/{post_id} until the saved position satisfies
  * ``predicate`` (the debounced save lags the scroll, so a fixed sleep is
@@ -62,6 +62,7 @@ test.describe("Per-post resume reading ", () => {
 	}) => {
 		// 1. Seed a long published post.
 		const headers = await adminHeaders(request);
+		const stamp = Date.now();
 		const title = `Resume Long Post ${stamp}`;
 		const slug = `resume-long-${stamp}`;
 		const created = await request.post("/api/admin/posts", {
@@ -75,9 +76,7 @@ test.describe("Per-post resume reading ", () => {
 		const { access_token: token } = await registerReader(request, freshEmail("resume"), {
 			displayName: "Resume E2E",
 		});
-		await page.addInitScript((tk) => {
-			localStorage.setItem("reader_token", tk);
-		}, token);
+		await seedReaderSession(page, { access_token: token });
 
 		// 3. First visit: open the post, wait for the article to reach its full
 		// height (content renders client-side), then scroll partway down.

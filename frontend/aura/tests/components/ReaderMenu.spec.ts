@@ -12,12 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { nextTick, ref } from "vue";
 
 import type { ReaderProfile } from "~~/api/reader/auth";
+import { mockUseLang } from "../helpers/useLangMock";
 
-// t returns the key so assertions pin labels to their source key; the layout
-// test (untampered useLang, zh) covers the real locale strings.
-const t = vi.fn((key: string) => key);
+// Key-echo mock so assertions pin labels to their source key; the layout test
+// (untampered useLang, zh) covers the real locale strings.
 vi.mock("~~/composables/useLang", () => ({
-	useLang: () => ({ t }),
+	useLang: () => mockUseLang(),
 }));
 
 const unreadCount = ref(0);

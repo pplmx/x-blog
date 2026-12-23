@@ -30,7 +30,7 @@ from app.infra import (
     shared_cache,
 )
 from app.infra.valkey import close_valkey, get_client, init_valkey
-from app.repositories.search import get_top_searches
+from app.repositories.search import get_search_stats
 from app.routers.search import _build_search_response
 
 DEFAULT_LIMIT = 20
@@ -47,7 +47,7 @@ async def warm(limit: int, page_size: int) -> int:
     warmed = 0
     try:
         async with AsyncSessionLocal() as db:
-            terms = await get_top_searches(db, limit=limit)
+            terms = (await get_search_stats(db, limit=limit))["top_terms"]
             is_postgres = db.get_bind().dialect.name == "postgresql"
             for row in terms:
                 q = str(row["query"])
@@ -60,12 +60,27 @@ async def warm(limit: int, page_size: int) -> int:
                     limit=page_size,
                     category=None,
                     tag=None,
+                    series=None,
+                    author_id=None,
                     parsed_from=None,
                     parsed_to=None,
                     sort="relevance",
                     is_postgres=is_postgres,
+                    language=None,
                 )
-                cache_key = (q, SEARCH_PAGE, page_size, None, None, None, None, "relevance")
+                cache_key = (
+                    q,
+                    SEARCH_PAGE,
+                    page_size,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    "relevance",
+                    None,
+                )
                 await shared_cache.set_value(
                     "search",
                     cache_key,

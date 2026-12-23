@@ -900,17 +900,18 @@ class TestMediaReferenceCache:
         route to reach the reference computation at all.
         """
         from app.routers import upload as upload_module
+        from app.services import media_library as media_library_service
 
         (upload_module.STATIC_DIR / "uploads").mkdir(parents=True, exist_ok=False)
         calls = 0
-        original = upload_module._collect_upload_references
+        original = media_library_service.collect_upload_references
 
         def counting_scan(db):
             nonlocal calls
             calls += 1
             return original(db)
 
-        monkeypatch.setattr(upload_module, "_collect_upload_references", counting_scan)
+        monkeypatch.setattr(media_library_service, "collect_upload_references", counting_scan)
 
         first = await client.get("/api/upload/files", headers=auth_headers)
         assert first.status_code == 200, first.text
@@ -965,7 +966,7 @@ async def test_referencing_posts_matches_content_and_cover_only(db_session):
     in content OR cover_image, and ignores posts that reference neither —
     replacing the full _collect_upload_references regex pass over every body
     with a per-URL contains() probe on the delete paths."""
-    from app.routers.upload import _referencing_posts
+    from app.services.media_library import referencing_posts
 
     url = "/static/uploads/2026/07/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png"
     db_session.add_all(
@@ -977,12 +978,10 @@ async def test_referencing_posts_matches_content_and_cover_only(db_session):
     )
     await db_session.commit()
 
-    result = {title for _, title in await _referencing_posts(db_session, url)}
+    result = {title for _, title in await referencing_posts(db_session, url)}
     assert result == {"Inline", "Cover"}
     # A URL nothing references resolves to no rows, not a full scan answer.
-    assert (
-        await _referencing_posts(db_session, "/static/uploads/2026/07/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png") == []
-    )
+    assert await referencing_posts(db_session, "/static/uploads/2026/07/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png") == []
 
 
 # ---------------------------------------------------------------------------

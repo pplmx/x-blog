@@ -18,42 +18,20 @@ import type {
 	AdminBackupSnapshot,
 	AdminMediaArchiveRestoreCounts,
 } from "~~/api/admin/backup";
-import type { AdminComment } from "~~/api/admin/comments";
-import { approveAdminComment, getAdminComments } from "~~/api/admin/comments";
 import { getAdminExportCsv } from "~~/api/admin/export";
 import type { AdminExportKind } from "~~/api/admin/export";
-import type { AdminPost } from "~~/api/admin/posts";
-import { getAdminPosts } from "~~/api/admin/posts";
-import {
-	getAdminCommentActivity,
-	getAdminDecayStats,
-	getAdminFeedbackStats,
-	getAdminFollowStats,
-	getAdminSearchStats,
-	getAdminViewsTrend,
-} from "~~/api/admin/stats";
-import type {
-	AdminCommentActivity,
-	AdminDecayStats,
-	AdminFeedbackStats,
-	AdminFollowStats,
-	AdminSearchStats,
-	AdminViewsTrend,
-} from "~~/api/admin/stats";
-import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
 import { getCurrentAdmin } from "~~/api/admin/users";
+import AdminAnalyticsFailedCard from "~~/components/AdminAnalyticsFailedCard.vue";
+import AdminCommentActivityCard from "~~/components/AdminCommentActivityCard.vue";
+import AdminDecayStatsCard from "~~/components/AdminDecayStatsCard.vue";
+import AdminFeedbackStatsCard from "~~/components/AdminFeedbackStatsCard.vue";
 import AdminFollowStatsCard from "~~/components/AdminFollowStatsCard.vue";
 import AdminSearchStatsCard from "~~/components/AdminSearchStatsCard.vue";
-import type { Category, Tag } from "~~/api/contracts/shared";
+import AdminViewsTrendCard from "~~/components/AdminViewsTrendCard.vue";
 import { apiErrorMessage } from "~~/api/errors";
-import type { BlogStats } from "~~/api/public/stats";
-import { getBlogStats } from "~~/api/public/stats";
-import {
-	effectivePublishTs,
-	formatDateTime,
-	formatPostDate,
-	parseApiDate,
-} from "~~/composables/apiDate";
+import { effectivePublishTs, formatPostDate } from "~~/composables/apiDate";
+import { useAdminDashboardData } from "~~/composables/useAdminDashboardData";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { downloadBlob, downloadText } from "~~/utils/download";
 
@@ -63,225 +41,36 @@ const { t, locale } = useLang();
 
 useAdminTitle("admin.dashboard.seoTitle");
 
-// Client-side data load. The admin layout hides this page's slot on the server
-// (auth is localStorage-only), so the page mounts client-side after hydration;
-// Nuxt's top-level `await useFetch` does not populate data in that client-only
-// mount (the in-flight request is aborted during the hydration recount). Load
-// imperatively after mount to fix the hard-reload empty dashboard,
-// while keeping SSR gating so admin payload never reaches SSR HTML.
-const posts = ref<AdminPost[]>([]);
-const categories = ref<Category[] | null>(null);
-const tags = ref<Tag[] | null>(null);
-const allComments = ref<AdminComment[]>([]);
-const blogStats = ref<BlogStats | null>(null);
-const loading = ref(true);
-// A failed load (expired admin token → 401, transient network, a post page
-// error) must be surfaced as an explicit error branch with a retry, not
-// silently render all-zero stat cards that look like an empty installation.
-const loadError = ref(false);
+const {
+	posts,
+	categories,
+	tags,
+	loading,
+	loadError,
+	viewsTrend,
+	followStats,
+	searchStats,
+	decayStats,
+	feedbackStats,
+	commentActivity,
+	isAnalyticsFailed,
+	retryAnalyticsCard,
+	loadDashboard,
+	pendingCommentsCount,
+	recentPosts,
+	topPostsTop,
+	topViewsPct,
+	recentPendingComments,
+	postsInCategory,
+	approveError,
+	approvingIds,
+	handleApprove,
+	loadedAt,
+	stats,
+} = useAdminDashboardData();
 
-// Reading-trend analytics: per-day view totals + top posts by
-// in-period views. Null when the endpoint failed — the card then hides.
-const viewsTrend = ref<AdminViewsTrend | null>(null);
-// Follow analytics: per-series/category reader follow
-// counts + totals (tracking-based, notify-independent). Null on failure.
-const followStats = ref<AdminFollowStats | null>(null);
-// Search analytics: top terms plus zero-result content gaps.
-const searchStats = ref<AdminSearchStats | null>(null);
-// Content decay: declining readership + stale published posts.
-const decayStats = ref<AdminDecayStats | null>(null);
-// Helpfulness feedback: aggregate totals and posts needing attention.
-const feedbackStats = ref<AdminFeedbackStats | null>(null);
-const feedbackHelpfulRate = computed(() => {
-	const total = feedbackStats.value?.total_votes ?? 0;
-	return total > 0 ? Math.round(((feedbackStats.value?.helpful_count ?? 0) / total) * 100) : 0;
-});
-// Comment activity analytics: engagement axis.
-// pending_count is the authoritative moderation-queue depth: it
-// moved from the public /api/stats (a moderation-state oracle any visitor
-// could poll) onto this admin-scoped endpoint, so the dashboard's pending
-// stat reads it here instead of blogStats.pending_comments.
-const commentActivity = ref<AdminCommentActivity | null>(null);
-const commentMax = computed(() =>
-	Math.max(1, ...(commentActivity.value?.series.map((d) => d.count) ?? [])),
-);
-function commentPct(count: number): number {
-	return Math.round((count / commentMax.value) * 100);
-}
-
-// Per-analytics failure state: a failing axis used to hide its
-// card with no message and no recovery except a full reload — the global
-// loadError/retry only fires when the WHOLE dashboard load fails, so a single
-// endpoint 500 silently orphaned that card. Each axis now records its own
-// failure and the card renders an inline "failed — retry" affordance that
-// re-runs just that fetch.
-type AnalyticsKey = "views" | "follows" | "searches" | "feedback" | "decay" | "comments";
-const analyticsFailed = ref<Set<AnalyticsKey>>(new Set());
-function setAnalyticsFailed(key: AnalyticsKey, failed: boolean): void {
-	const next = new Set(analyticsFailed.value);
-	if (failed) next.add(key);
-	else next.delete(key);
-	analyticsFailed.value = next;
-}
-function isAnalyticsFailed(key: AnalyticsKey): boolean {
-	return analyticsFailed.value.has(key);
-}
-
-async function loadViewsTrend(): Promise<void> {
-	try {
-		viewsTrend.value = await getAdminViewsTrend(30);
-		setAnalyticsFailed("views", false);
-	} catch {
-		viewsTrend.value = null;
-		setAnalyticsFailed("views", true);
-	}
-}
-async function loadFollowStats(): Promise<void> {
-	try {
-		followStats.value = await getAdminFollowStats();
-		setAnalyticsFailed("follows", false);
-	} catch {
-		followStats.value = null;
-		setAnalyticsFailed("follows", true);
-	}
-}
-async function loadSearchStats(): Promise<void> {
-	try {
-		searchStats.value = await getAdminSearchStats();
-		setAnalyticsFailed("searches", false);
-	} catch {
-		searchStats.value = null;
-		setAnalyticsFailed("searches", true);
-	}
-}
-async function loadFeedbackStats(): Promise<void> {
-	try {
-		feedbackStats.value = await getAdminFeedbackStats();
-		setAnalyticsFailed("feedback", false);
-	} catch {
-		feedbackStats.value = null;
-		setAnalyticsFailed("feedback", true);
-	}
-}
-async function loadDecayStats(): Promise<void> {
-	try {
-		decayStats.value = await getAdminDecayStats();
-		setAnalyticsFailed("decay", false);
-	} catch {
-		decayStats.value = null;
-		setAnalyticsFailed("decay", true);
-	}
-}
-async function loadCommentActivity(): Promise<void> {
-	try {
-		commentActivity.value = await getAdminCommentActivity();
-		setAnalyticsFailed("comments", false);
-	} catch {
-		commentActivity.value = null;
-		setAnalyticsFailed("comments", true);
-	}
-}
-const analyticsLoaders: Record<AnalyticsKey, () => Promise<void>> = {
-	views: loadViewsTrend,
-	follows: loadFollowStats,
-	searches: loadSearchStats,
-	feedback: loadFeedbackStats,
-	decay: loadDecayStats,
-	comments: loadCommentActivity,
-};
-function retryAnalyticsCard(key: AnalyticsKey): void {
-	void analyticsLoaders[key]();
-}
-function commentDayShort(iso: string): string {
-	const [, m, d] = iso.split("-");
-	return `${Number(m)}/${Number(d)}`;
-}
-const trendMax = computed(() =>
-	Math.max(1, ...(viewsTrend.value?.series.map((s) => s.views) ?? [])),
-);
-function trendPct(views: number): number {
-	return Math.round((views / trendMax.value) * 100);
-}
-function trendDayShort(iso: string): string {
-	// "2026-08-22" → "8/22" (locale-agnostic compact axis label).
-	const [, m, d] = iso.split("-");
-	return `${Number(m)}/${Number(d)}`;
-}
-
-async function loadDashboard(): Promise<void> {
-	loadError.value = false;
-	try {
-		// Paginate the admin posts endpoint (skip/limit, all statuses) to load
-		// every post for dashboard rankings.
-		const batchSize = 100;
-		const postsPage: AdminPost[] = [];
-		let skip = 0;
-		for (;;) {
-			const res = await getAdminPosts({ skip, limit: batchSize });
-			postsPage.push(...res.items);
-			// Stop when we've read the whole set: either the server's total is
-			// reached (exact-multiple batches) or a page came back short (last
-			// partial page / rows deleted mid-walk). Both avoid a pointless
-			// extra request and keep the walk correct when rows change during
-			// it.
-			if (postsPage.length >= res.pagination.total || res.items.length < batchSize) break;
-			skip += batchSize;
-		}
-		const [catData, tagData, commentsData, statsData] = await Promise.all([
-			getAdminCategories(),
-			getAdminTags(),
-			// The pending quick-card derives from these items, so request the
-			// moderation queue itself (is_approved=false) instead of the newest
-			// 100 comments and slicing — on a blog with >100 approved comments,
-			// a pending item parked behind them was invisible on the dashboard
-			// while the count badge said pending ≥1 (deep-dive finding). limit 5
-			// matches the newest-5 the card renders.
-			getAdminComments({ isApproved: false }, 1, 5),
-			getBlogStats(),
-			// Analytics axes: best-effort loads that fill
-			// their own refs and record per-axis failure — a single 500 hides
-			// that card WITH an inline retry instead of silently vanishing or
-			// blocking the whole dashboard.
-			loadViewsTrend(),
-			loadFollowStats(),
-			loadSearchStats(),
-			loadFeedbackStats(),
-			loadDecayStats(),
-			loadCommentActivity(),
-		]);
-		posts.value = postsPage;
-		categories.value = catData;
-		tags.value = tagData;
-		allComments.value = commentsData.items;
-		blogStats.value = statsData;
-	} catch (cause) {
-		// An expired/revoked admin session makes every admin call 401 — that is
-		// not a transient failure: the shared transport has already dropped the
-		// stale token and hard-redirected to /admin/login, so skip the load-error
-		// branch that would flash a misleading outage dashboard behind the redirect.
-		const status =
-			(cause as { statusCode?: number } | undefined)?.statusCode ??
-			(cause as { response?: { status?: number } } | undefined)?.response?.status;
-		if (status === 401) return;
-		// Keep every list empty and flag the failure — the error branch below
-		// explains what happened and offers a retry instead of presenting zeros
-		// as a real (empty) install (deep-dive finding).
-		posts.value = [];
-		categories.value = null;
-		tags.value = null;
-		allComments.value = [];
-		blogStats.value = null;
-		loadError.value = true;
-	} finally {
-		loading.value = false;
-		// Stamp the data-freshness time when the load actually completes (deep-dive
-		// finding): the previous const captured setup-time once, so a
-		// post-action reload showed a stale "Updated at" despite fresh numbers.
-		loadedAt.value = formatDateTime(new Date(), locale.value);
-	}
-}
 onMounted(() => {
-	loadDashboard();
+	void loadDashboard();
 });
 
 // Data export is a superuser-only capability — hidden for editors. The API itself enforces this (get_current_superuser); this is a
@@ -348,7 +137,7 @@ const restoreSummary = ref("");
 const restorePreview = ref<AdminBackupRestorePreview | null>(null);
 const pendingRestoreSnapshot = ref<AdminBackupSnapshot | null>(null);
 const restoreFileInput = ref<HTMLInputElement | null>(null);
-let restorePreviewRequest = 0;
+const restorePreviewRequest = useLatestRequest();
 const mediaArchiveState = ref<"idle" | "downloading" | "restoring">("idle");
 const mediaArchiveError = ref("");
 const mediaRestoreSummary = ref("");
@@ -479,7 +268,7 @@ async function onRestoreFileChange(event: Event): Promise<void> {
 	const input = event.target as HTMLInputElement;
 	const file = input.files?.[0];
 	if (!file) return;
-	const requestId = ++restorePreviewRequest;
+	const requestId = restorePreviewRequest.start();
 	backupState.value = "previewing";
 	backupError.value = "";
 	restoreSummary.value = "";
@@ -492,18 +281,18 @@ async function onRestoreFileChange(event: Event): Promise<void> {
 		} catch {
 			throw new Error(t("admin.dashboard.backup.parseError"));
 		}
-		if (requestId !== restorePreviewRequest) return;
+		if (!restorePreviewRequest.isCurrent(requestId)) return;
 		const preview = await previewAdminBackup(snap as AdminBackupSnapshot);
-		if (requestId !== restorePreviewRequest) return;
+		if (!restorePreviewRequest.isCurrent(requestId)) return;
 		restorePreview.value = preview;
 		pendingRestoreSnapshot.value = snap as AdminBackupSnapshot;
 	} catch (e) {
-		if (requestId !== restorePreviewRequest) return;
+		if (!restorePreviewRequest.isCurrent(requestId)) return;
 		// apiErrorMessage surfaces the backend validation envelope inline; the
 		// localized fallback covers network/parse failures.
 		backupError.value = apiErrorMessage(e, t("admin.dashboard.backup.previewFailed"));
 	} finally {
-		if (requestId === restorePreviewRequest) {
+		if (restorePreviewRequest.isCurrent(requestId)) {
 			backupState.value = "idle";
 			input.value = "";
 		}
@@ -530,192 +319,13 @@ async function confirmRestore(): Promise<void> {
 }
 
 function cancelRestorePreview(): void {
-	restorePreviewRequest += 1;
+	restorePreviewRequest.invalidate();
 	if (backupState.value === "previewing") backupState.value = "idle";
 	restorePreview.value = null;
 	pendingRestoreSnapshot.value = null;
 	backupError.value = "";
 	if (restoreFileInput.value) restoreFileInput.value.value = "";
 }
-
-const publishedCount = computed(
-	() => blogStats.value?.published_posts ?? posts.value.filter((p) => p.published).length,
-);
-// Draft = total minus published minus scheduled. The backend only excludes
-// future-publish_at posts from published_posts, so subtracting it alone would
-// fold scheduled posts into the draft bucket (they're a distinct third status).
-const draftCount = computed(
-	() =>
-		(blogStats.value?.total_posts ?? posts.value.length) -
-		publishedCount.value -
-		(blogStats.value?.scheduled_posts ?? 0),
-);
-const totalViews = computed(
-	() => blogStats.value?.total_views ?? posts.value.reduce((sum, p) => sum + (p.views || 0), 0),
-);
-const pendingComments = computed(() => allComments.value.filter((c) => !c.is_approved));
-// Authoritative pending count comes from admin comment-activity stats;
-// page-1 comment rows are only a loading fallback.
-const pendingCommentsCount = computed(
-	() => commentActivity.value?.pending_count ?? pendingComments.value.length,
-);
-
-// Recent 5 published posts sorted by effective publish time (publish_at ??
-// created_at, newest first) — a scheduled post reaches this card when it
-// actually goes live, not when it was drafted (matches the public feed,
-//). A future-scheduled post (publish_at still ahead) is NOT live
-// and is excluded, exactly as the public feed hides it (the previously
-// published-only filter surfaced a not-yet-live post as "newest published").
-// The sort uses the same line the card's date will show.
-const recentPosts = computed(() =>
-	posts.value
-		.filter(
-			(p) =>
-				p.published &&
-				(!p.publish_at || (parseApiDate(p.publish_at)?.getTime() ?? 0) <= Date.now()),
-		)
-		.sort(
-			(a, b) =>
-				(parseApiDate(effectivePublishTs(b))?.getTime() ?? 0) -
-				(parseApiDate(effectivePublishTs(a))?.getTime() ?? 0),
-		)
-		.slice(0, 5),
-);
-
-// Top 5 posts by view count
-const topPosts = computed(() => [...posts.value].sort((a, b) => (b.views || 0) - (a.views || 0)));
-const topPostsTop = computed(() => topPosts.value.slice(0, 5));
-// Max views among the shown top posts — the bar scale (guard divide-by-zero).
-const maxTopViews = computed(() => Math.max(1, ...topPostsTop.value.map((p) => p.views || 0)));
-function topViewsPct(views: number): number {
-	return Math.round((views / maxTopViews.value) * 100);
-}
-
-// Top 5 pending comments (newest first)
-const recentPendingComments = computed(() => pendingComments.value.slice(0, 5));
-
-// Helper: count published posts per category (matches Next.js CategoryPieChart)
-function postsInCategory(catId: number): number {
-	return posts.value.filter((p) => p.category_id === catId && p.published).length;
-}
-
-const approveError = ref<string | null>(null);
-// Per-comment in-flight set so an approve/reject click disables THAT row's
-// buttons while the request runs (prevents double-submit) without freezing the
-// whole dashboard (deep-dive finding).
-const approvingIds = ref<Set<number>>(new Set());
-
-async function handleApprove(commentId: number, approved: boolean) {
-	if (approvingIds.value.has(commentId)) return;
-	const comment = allComments.value.find((c) => c.id === commentId);
-	const previous = comment?.is_approved;
-	approvingIds.value = new Set(approvingIds.value).add(commentId);
-	approveError.value = null;
-	try {
-		await approveAdminComment(commentId, approved);
-		if (comment) comment.is_approved = approved;
-		// Keep the stat card's pending count in sync with the toggle: the
-		// authoritative count was loaded once from the comment-activity stats,
-		// so approving/rejecting must adjust it in place (approve removes a
-		// pending comment, reject re-adds one) or the big stat card and the
-		// quick card contradict each other until a full reload (deep-dive).
-		if (commentActivity.value) {
-			commentActivity.value.pending_count = Math.max(
-				0,
-				commentActivity.value.pending_count + (approved ? -1 : 1),
-			);
-		}
-		// The quick card only ever fetched the newest-5 pending slice at load;
-		// once every row in that slice is decided but pending comments remain
-		// server-side, refetch to surface the next rows — otherwise the card
-		// shows "empty" while the server still holds moderation backlog.
-		if (
-			approved &&
-			comment &&
-			recentPendingComments.value.length === 0 &&
-			commentActivity.value?.pending_count
-		) {
-			await loadPendingComments();
-		}
-	} catch (e) {
-		// Roll the row back to its prior state so a failed toggle doesn't leave
-		// the UI claiming a moderation change the server rejected.
-		if (comment && typeof previous === "boolean") comment.is_approved = previous;
-		// apiErrorMessage: an HTTP failure's e.message is only ofetch's technical
-		// string (leaks the API URL in a wrong-language line) — backend envelope
-		// when readable, else the localized fallback.
-		approveError.value = apiErrorMessage(e, t("admin.dashboard.operationFailed"));
-	} finally {
-		const next = new Set(approvingIds.value);
-		next.delete(commentId);
-		approvingIds.value = next;
-	}
-}
-
-/** Refresh the pending-comments quick-card slice (newest-5, same as the load). */
-async function loadPendingComments() {
-	try {
-		const res = await getAdminComments({ isApproved: false }, 1, 5);
-		allComments.value = res.items;
-	} catch {
-		// Best-effort: a failed refetch leaves the already-decided slice in place;
-		// a full reload will eventually reconcile the card.
-	}
-}
-
-const loadedAt = ref(formatDateTime(new Date(), locale.value));
-
-const stats = computed(() => [
-	{
-		labelKey: "admin.dashboard.stats.posts",
-		value: blogStats.value?.total_posts ?? posts.value.length,
-		icon: "lucide:file-text",
-		color: "text-blue-600",
-		bg: "bg-blue-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.published",
-		value: publishedCount.value,
-		icon: "lucide:check-circle",
-		color: "text-green-600",
-		bg: "bg-green-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.draft",
-		value: draftCount.value,
-		icon: "lucide:clock",
-		color: "text-yellow-600",
-		bg: "bg-yellow-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.categories",
-		value: categories.value?.length || 0,
-		icon: "lucide:folder",
-		color: "text-purple-600",
-		bg: "bg-purple-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.tags",
-		value: tags.value?.length || 0,
-		icon: "lucide:tag",
-		color: "text-pink-600",
-		bg: "bg-pink-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.pendingComments",
-		value: pendingCommentsCount.value,
-		icon: "lucide:message-square",
-		color: "text-red-600",
-		bg: "bg-red-50",
-	},
-	{
-		labelKey: "admin.dashboard.stats.views",
-		value: totalViews.value,
-		icon: "lucide:eye",
-		color: "text-orange-600",
-		bg: "bg-orange-50",
-	},
-]);
 </script>
 
 <template>
@@ -906,345 +516,37 @@ const stats = computed(() => [
 		</div>
 
 		<!-- Reader feedback: anonymous helpfulness totals and low-rated posts -->
-		<div
-			v-if="feedbackStats"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
-			>
-				<Icon icon="lucide:thumbs-up" class="w-5 h-5 text-indigo-500" />
-				{{ t("admin.dashboard.feedback.title") }}
-			</h3>
-			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
-				{{ t("admin.dashboard.feedback.note") }}
-			</p>
-			<div
-				v-if="feedbackStats.total_votes > 0"
-				class="flex flex-wrap items-center gap-4 mb-4 text-sm text-gray-700 dark:text-gray-300"
-			>
-				<span class="font-semibold text-gray-900 dark:text-gray-100">
-					{{ t("admin.dashboard.feedback.rate", { n: feedbackHelpfulRate }) }}
-				</span>
-				<span>
-					{{
-						t("admin.dashboard.feedback.counts", {
-							helpful: feedbackStats.helpful_count,
-							unhelpful: feedbackStats.unhelpful_count,
-						})
-					}}
-				</span>
-			</div>
-			<div v-if="feedbackStats.low_rated.length" class="space-y-3">
-				<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200">
-					{{ t("admin.dashboard.feedback.lowRated") }}
-				</h4>
-				<div
-					v-for="item in feedbackStats.low_rated"
-					:key="item.id"
-					class="flex items-center justify-between gap-3"
-				>
-					<NuxtLink
-						:to="`/admin/posts/${item.id}`"
-						class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
-					>
-						{{ item.title }}
-					</NuxtLink>
-					<span class="text-xs text-gray-600 dark:text-gray-300 shrink-0">
-						{{
-							t("admin.dashboard.feedback.voteCounts", {
-								helpful: item.helpful_count,
-								unhelpful: item.unhelpful_count,
-							})
-						}}
-					</span>
-				</div>
-			</div>
-			<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-				{{ t("admin.dashboard.feedback.empty") }}
-			</p>
-		</div>
-		<div
+		<AdminFeedbackStatsCard v-if="feedbackStats" :stats="feedbackStats" />
+		<AdminAnalyticsFailedCard
 			v-else-if="isAnalyticsFailed('feedback')"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
-		>
-			<div>
-				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("admin.dashboard.feedback.title") }}
-				</h3>
-				<p class="text-xs text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.analyticsFailed") }}
-				</p>
-			</div>
-			<button
-				type="button"
-				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-				@click="retryAnalyticsCard('feedback')"
-			>
-				{{ t("common.action.retry") }}
-			</button>
-		</div>
+			title-key="admin.dashboard.feedback.title"
+			@retry="retryAnalyticsCard('feedback')"
+		/>
 
 		<!-- Content decay: articles losing readership or overdue for an update -->
-		<div
-			v-if="decayStats"
-			data-testid="decay-card"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1 flex items-center gap-2"
-			>
-				<Icon icon="lucide:trending-down" class="w-5 h-5 text-rose-500" />
-				{{ t("admin.dashboard.decay.title") }}
-			</h3>
-			<p class="text-xs text-gray-600 dark:text-gray-300 mb-4">
-				{{ t("admin.dashboard.decay.note") }}
-			</p>
-			<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-				<div>
-					<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
-						{{ t("admin.dashboard.decay.decliningTitle") }}
-					</h4>
-					<div v-if="decayStats.declining.length" class="space-y-2">
-						<div
-							v-for="item in decayStats.declining"
-							:key="item.id"
-							class="flex items-center justify-between gap-3"
-						>
-							<NuxtLink
-								:to="`/admin/posts/${item.id}`"
-								class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
-							>
-								{{ item.title }}
-							</NuxtLink>
-							<span class="text-xs text-rose-600 dark:text-rose-400 shrink-0">
-								{{ t("admin.dashboard.decay.changePct", { n: item.change_pct }) }} ·
-								{{
-									t("admin.dashboard.decay.viewsTransition", {
-										recent: item.recent_views,
-										previous: item.previous_views,
-									})
-								}}
-							</span>
-						</div>
-					</div>
-					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-						{{ t("admin.dashboard.decay.empty") }}
-					</p>
-				</div>
-				<div>
-					<h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2">
-						{{ t("admin.dashboard.decay.staleTitle") }}
-					</h4>
-					<div v-if="decayStats.stale.length" class="space-y-2">
-						<div
-							v-for="item in decayStats.stale"
-							:key="item.id"
-							class="flex items-center justify-between gap-3"
-						>
-							<NuxtLink
-								:to="`/admin/posts/${item.id}`"
-								class="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate"
-							>
-								{{ item.title }}
-							</NuxtLink>
-							<span class="text-xs text-gray-600 dark:text-gray-300 shrink-0">
-								{{
-									t("admin.dashboard.decay.staleMeta", {
-										days: item.days_since_update,
-										views: item.views,
-									})
-								}}
-							</span>
-						</div>
-					</div>
-					<p v-else class="text-sm text-gray-600 dark:text-gray-300">
-						{{ t("admin.dashboard.decay.empty") }}
-					</p>
-				</div>
-			</div>
-		</div>
-		<div
+		<AdminDecayStatsCard v-if="decayStats" :stats="decayStats" />
+		<AdminAnalyticsFailedCard
 			v-else-if="isAnalyticsFailed('decay')"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
-		>
-			<div>
-				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("admin.dashboard.decay.title") }}
-				</h3>
-				<p class="text-xs text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.analyticsFailed") }}
-				</p>
-			</div>
-			<button
-				type="button"
-				data-testid="decay-retry"
-				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-				@click="retryAnalyticsCard('decay')"
-			>
-				{{ t("common.action.retry") }}
-			</button>
-		</div>
+			title-key="admin.dashboard.decay.title"
+			retry-test-id="decay-retry"
+			@retry="retryAnalyticsCard('decay')"
+		/>
 
 		<!-- Comment activity: engagement axis -->
-		<div
-			v-if="commentActivity"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2"
-			>
-				<Icon icon="lucide:message-square" class="w-5 h-5 text-emerald-500" />
-				{{ t("admin.dashboard.comments.title") }}
-				<span class="ml-auto text-sm font-normal text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.comments.total", { n: commentActivity.total }) }}
-				</span>
-			</h3>
-			<div class="flex items-end gap-1 h-24">
-				<div
-					v-for="point in commentActivity.series"
-					:key="point.day"
-					class="flex-1 flex items-end justify-center h-full group"
-					:title="`${point.day} · ${point.count}`"
-				>
-					<div
-						class="w-full rounded-t bg-gradient-to-t from-emerald-500 to-teal-400 group-hover:from-emerald-600 group-hover:to-teal-500 transition-colors"
-						:style="{ height: commentPct(point.count) + '%' }"
-					/>
-				</div>
-			</div>
-			<div class="flex justify-between text-[10px] text-gray-600 dark:text-gray-300 mt-1">
-				<span>{{ commentDayShort(commentActivity.series[0]?.day ?? "") }}</span>
-				<span>{{
-					commentDayShort(commentActivity.series[commentActivity.series.length - 1]?.day ?? "")
-				}}</span>
-			</div>
-			<div
-				v-if="commentActivity.top_posts.length"
-				class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800"
-			>
-				<p class="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
-					{{ t("admin.dashboard.comments.topTitle") }}
-				</p>
-				<ul class="space-y-1">
-					<li
-						v-for="cp in commentActivity.top_posts"
-						:key="cp.id"
-						class="flex items-center justify-between gap-3 text-sm"
-					>
-						<NuxtLink
-							:to="`/admin/posts/${cp.id}`"
-							class="truncate text-gray-700 dark:text-gray-300 hover:text-blue-600"
-						>
-							{{ cp.title }}
-						</NuxtLink>
-						<span class="text-gray-600 dark:text-gray-300 text-xs flex items-center gap-1 shrink-0">
-							<Icon icon="lucide:message-square" class="w-3.5 h-3.5" />
-							{{ cp.count }}
-						</span>
-					</li>
-				</ul>
-			</div>
-		</div>
-		<div
+		<AdminCommentActivityCard v-if="commentActivity" :activity="commentActivity" />
+		<AdminAnalyticsFailedCard
 			v-else-if="isAnalyticsFailed('comments')"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
-		>
-			<div>
-				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("admin.dashboard.comments.title") }}
-				</h3>
-				<p class="text-xs text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.analyticsFailed") }}
-				</p>
-			</div>
-			<button
-				type="button"
-				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-				@click="retryAnalyticsCard('comments')"
-			>
-				{{ t("common.action.retry") }}
-			</button>
-		</div>
+			title-key="admin.dashboard.comments.title"
+			@retry="retryAnalyticsCard('comments')"
+		/>
 
 		<!-- Reading trend: last-30-days view series + top posts -->
-		<div
-			v-if="viewsTrend"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8"
-		>
-			<h3
-				class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2"
-			>
-				<Icon icon="lucide:trending-up" class="w-5 h-5 text-blue-500" />
-				{{ t("admin.dashboard.trend.title") }}
-				<span class="ml-auto text-sm font-normal text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.trend.total", { n: viewsTrend.total }) }}
-				</span>
-			</h3>
-			<div class="flex items-end gap-1 h-24">
-				<div
-					v-for="point in viewsTrend.series"
-					:key="point.day"
-					class="flex-1 flex items-end justify-center h-full group"
-					:title="`${point.day} · ${point.views}`"
-				>
-					<div
-						class="w-full rounded-t bg-gradient-to-t from-blue-500 to-indigo-400 group-hover:from-blue-600 group-hover:to-indigo-500 transition-colors"
-						:style="{ height: trendPct(point.views) + '%' }"
-					/>
-				</div>
-			</div>
-			<div class="flex justify-between text-[10px] text-gray-600 dark:text-gray-300 mt-1">
-				<span>{{ trendDayShort(viewsTrend.series[0]?.day ?? "") }}</span>
-				<span>{{ trendDayShort(viewsTrend.series[viewsTrend.series.length - 1]?.day ?? "") }}</span>
-			</div>
-			<div
-				v-if="viewsTrend.top_posts.length"
-				class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800"
-			>
-				<p class="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
-					{{ t("admin.dashboard.trend.topTitle") }}
-				</p>
-				<ul class="space-y-1">
-					<li
-						v-for="tp in viewsTrend.top_posts"
-						:key="tp.id"
-						class="flex items-center justify-between gap-3 text-sm"
-					>
-						<NuxtLink
-							:to="`/admin/posts/${tp.id}`"
-							class="truncate text-gray-700 dark:text-gray-300 hover:text-blue-600"
-						>
-							{{ tp.title }}
-						</NuxtLink>
-						<span class="text-gray-600 dark:text-gray-300 text-xs flex items-center gap-1 shrink-0">
-							<Icon icon="lucide:eye" class="w-3.5 h-3.5" />
-							{{ tp.views }}
-						</span>
-					</li>
-				</ul>
-			</div>
-		</div>
-		<div
+		<AdminViewsTrendCard v-if="viewsTrend" :trend="viewsTrend" />
+		<AdminAnalyticsFailedCard
 			v-else-if="isAnalyticsFailed('views')"
-			class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 p-5 mb-8 flex items-center justify-between"
-		>
-			<div>
-				<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-					{{ t("admin.dashboard.trend.title") }}
-				</h3>
-				<p class="text-xs text-gray-600 dark:text-gray-300">
-					{{ t("admin.dashboard.analyticsFailed") }}
-				</p>
-			</div>
-			<button
-				type="button"
-				class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-				@click="retryAnalyticsCard('views')"
-			>
-				{{ t("common.action.retry") }}
-			</button>
-		</div>
+			title-key="admin.dashboard.trend.title"
+			@retry="retryAnalyticsCard('views')"
+		/>
 
 		<!-- Recent posts + Pending comments -->
 		<div class="grid gap-6 lg:grid-cols-2 mb-8">

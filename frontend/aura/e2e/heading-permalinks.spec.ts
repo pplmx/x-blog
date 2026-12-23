@@ -7,15 +7,14 @@
 
 import { expect, test } from "@playwright/test";
 
+import { firstPublishedPost } from "./helpers";
+
 test.describe("Heading permalinks", () => {
 	test("a section anchor updates the hash and scrolls the heading into view", async ({
 		page,
 		request,
 	}) => {
-		const resp = await request.get("/api/posts?limit=1");
-		expect(resp.status()).toBe(200);
-		const body = (await resp.json()) as { items: Array<{ slug: string }> };
-		const post = body.items[0];
+		const post = await firstPublishedPost(request);
 
 		await page.goto(`/posts/${post.slug}`);
 		const heading = page.locator(".markdown-content h2[id]").first();

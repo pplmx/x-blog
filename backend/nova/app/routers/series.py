@@ -214,7 +214,7 @@ async def list_series_episodes(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Admin view of a series' episodes in order (any status incl. drafts)."""
-    series = await db.get(models.Series, series_id)
+    series = await series_service.get_series(db, series_id)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     episodes = await series_service.list_series_episodes(db, series)
@@ -240,7 +240,7 @@ async def reorder_series_episodes(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Rewrite a series' episode order from an explicit post-id list (admin)."""
-    series = await db.get(models.Series, series_id)
+    series = await series_service.get_series(db, series_id)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     try:

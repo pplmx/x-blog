@@ -46,7 +46,7 @@ pytestmark = pytest.mark.usefixtures("isolated_avatar_dir")
 
 @pytest.fixture()
 def isolated_avatar_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    from app.routers import reader as reader_module
+    from app.routers import reader_account as reader_module
 
     monkeypatch.setattr(reader_module, "AVATAR_DIR", tmp_path / "avatars")
 
@@ -137,7 +137,7 @@ async def test_delete_rejects_wrong_password_and_keeps_account(client, db_sessio
 
 async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client, db_session, monkeypatch):
     from app.repositories import reader as reader_repo
-    from app.routers import reader as reader_module
+    from app.routers import reader_account as reader_module
 
     email, headers, _ = await _register(client, tag="happy")
     reader_id = (await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == email))).scalar_one().id

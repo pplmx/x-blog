@@ -8,6 +8,7 @@ import { getAdminWebmentions, moderateAdminWebmention } from "~~/api/admin/webme
 import { apiErrorMessage } from "~~/api/errors";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatDateTime } from "~~/composables/apiDate";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { experimentEnabled } from "~~/utils/experiments";
 
@@ -30,7 +31,7 @@ const actionError = ref<string | null>(null);
 const actionNotice = ref<string | null>(null);
 const busyId = ref<number | null>(null);
 const rejectReasons = ref<Record<number, string>>({});
-let loadSeq = 0;
+const reviewsRequest = useLatestRequest();
 
 const items = computed(() => data.value?.items ?? []);
 const total = computed(() => data.value?.total ?? 0);
@@ -48,7 +49,7 @@ async function loadReviews(page = currentPage.value) {
 		loading.value = false;
 		return;
 	}
-	const seq = ++loadSeq;
+	const seq = reviewsRequest.start();
 	loading.value = true;
 	try {
 		const result = await getAdminWebmentions({
@@ -56,7 +57,7 @@ async function loadReviews(page = currentPage.value) {
 			page,
 			limit: PAGE_SIZE,
 		});
-		if (seq !== loadSeq) return;
+		if (!reviewsRequest.isCurrent(seq)) return;
 		if (result.total_pages > 0 && page > result.total_pages) {
 			currentPage.value = result.total_pages;
 			await loadReviews(result.total_pages);
@@ -65,12 +66,12 @@ async function loadReviews(page = currentPage.value) {
 		data.value = result;
 		error.value = null;
 	} catch (err) {
-		if (seq !== loadSeq) return;
+		if (!reviewsRequest.isCurrent(seq)) return;
 		error.value = isNotFound(err)
 			? t("admin.webmentions.disabled")
 			: apiErrorMessage(err, t("admin.webmentions.loadFailed"));
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (reviewsRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 

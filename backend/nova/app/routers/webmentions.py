@@ -218,5 +218,4 @@ async def moderate_webmention(
             "reason": row.reject_reason,
         },
     )
-    await db.refresh(row)
     return _admin_item(row)

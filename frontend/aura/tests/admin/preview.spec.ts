@@ -25,6 +25,8 @@ vi.mock("~~/api/admin/taxonomy", () => ({
 }));
 
 vi.mock("../../composables/useSeo", () => ({ useSeo: vi.fn() }));
+// Custom (not mockUseLang): preview assertions target translated Chinese copy,
+// so this keeps a minimal zh map with raw-key fallback.
 vi.mock("../../composables/useLang", () => {
 	// Minimal zh map for the strings the assertions target; unknown keys stay
 	// the raw key so setValue plumbing still works.

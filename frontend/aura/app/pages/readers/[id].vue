@@ -10,6 +10,7 @@ import {
 import { getReaderPublicLists, type PublicReadingListSummary } from "~~/api/public/readingLists";
 import { formatPostDate } from "~~/composables/apiDate";
 import { useClipboardCopy } from "~~/composables/useClipboardCopy";
+import { useLatestRequest } from "~~/composables/useLatestRequest";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
 import { useSeo } from "~~/composables/useSeo";
@@ -76,20 +77,20 @@ const likedPagination = ref<PaginationInfo | null>(null);
 // last-resolver then wins with no check, painting page N under page N+1's
 // pagination. Each tab fetcher takes its own generation so a slow earlier page
 // cannot overwrite a newer one (the exact symptom, on the tab data).
-let likedSeq = 0;
+const likesRequest = useLatestRequest();
 
 async function loadLikes() {
 	if (!data.value?.profile.public_likes) return;
-	const seq = ++likedSeq;
+	const seq = likesRequest.start();
 	likedLoading.value = true;
 	likedFailed.value = false;
 	try {
 		const res: PostListResponse | null = await getReaderPublicLikes(readerId.value, page.value, 20);
-		if (seq !== likedSeq) return; // a newer likes request superseded this one
+		if (!likesRequest.isCurrent(seq)) return; // a newer likes request superseded this one
 		likedPosts.value = res?.items ?? [];
 		likedPagination.value = res?.pagination ?? null;
 	} catch (cause) {
-		if (seq !== likedSeq) return;
+		if (!likesRequest.isCurrent(seq)) return;
 		// The tab only renders when the profile said public_likes, so a 404 is
 		// a lost race (reader just opted out) rather than a "couldn't load".
 		const status = (cause as { response?: { status?: number } } | undefined)?.response?.status;
@@ -97,7 +98,7 @@ async function loadLikes() {
 		likedPosts.value = [];
 		likedPagination.value = null;
 	} finally {
-		if (seq === likedSeq) likedLoading.value = false;
+		if (likesRequest.isCurrent(seq)) likedLoading.value = false;
 	}
 }
 
@@ -108,11 +109,11 @@ const savedFailed = ref(false);
 const savedPosts = ref<PostList[]>([]);
 const savedPagination = ref<PaginationInfo | null>(null);
 
-let savedSeq = 0;
+const savedRequest = useLatestRequest();
 
 async function loadSaved() {
 	if (!data.value?.profile.public_bookmarks) return;
-	const seq = ++savedSeq;
+	const seq = savedRequest.start();
 	savedLoading.value = true;
 	savedFailed.value = false;
 	try {
@@ -121,18 +122,18 @@ async function loadSaved() {
 			page.value,
 			20,
 		);
-		if (seq !== savedSeq) return; // a newer saved request superseded this one
+		if (!savedRequest.isCurrent(seq)) return; // a newer saved request superseded this one
 		savedPosts.value = res?.items ?? [];
 		savedPagination.value = res?.pagination ?? null;
 	} catch (cause) {
-		if (seq !== savedSeq) return;
+		if (!savedRequest.isCurrent(seq)) return;
 		// 404 = lost race (reader just opted out), not a load failure.
 		const status = (cause as { response?: { status?: number } } | undefined)?.response?.status;
 		if (status !== 404) savedFailed.value = true;
 		savedPosts.value = [];
 		savedPagination.value = null;
 	} finally {
-		if (seq === savedSeq) savedLoading.value = false;
+		if (savedRequest.isCurrent(seq)) savedLoading.value = false;
 	}
 }
 
@@ -140,12 +141,11 @@ async function loadSaved() {
 // newer one after a quick page-click + tab switch (the home/reader
 // pagination race): without it a stale getReaderProfile resolving last could
 // swap in old tabs/content, and whichever request finished first dropped the
-// spinner while the newer one was still in flight. Same guard as the like
-// button and useReadingHistory.load.
-let loadSeq = 0;
+// spinner while the newer one was still in flight.
+const profileRequest = useLatestRequest();
 
 async function load() {
-	const seq = ++loadSeq; // invalidate any in-flight older request
+	const seq = profileRequest.start(); // invalidate any in-flight older request
 	loading.value = true;
 	loadFailed.value = false;
 	notFound.value = false;
@@ -153,7 +153,7 @@ async function load() {
 	// broken link, not a server problem — rendering "not found" beats showing
 	// a retry for a 422 from `Path(ge=1)`.
 	if (!Number.isInteger(readerId.value) || readerId.value < 1) {
-		if (seq === loadSeq) {
+		if (profileRequest.isCurrent(seq)) {
 			notFound.value = true;
 			loading.value = false;
 		}
@@ -168,9 +168,9 @@ async function load() {
 			.then((lists) => lists.items ?? [])
 			.catch(() => []);
 		const res = await profilePromise;
-		if (seq !== loadSeq) return; // stale response — a newer load is in flight
+		if (!profileRequest.isCurrent(seq)) return; // stale response — a newer load is in flight
 		const lists = await listsPromise;
-		if (seq !== loadSeq) return;
+		if (!profileRequest.isCurrent(seq)) return;
 		data.value = res;
 		publicLists.value = lists;
 		// Refresh the active discovery tab when it is active (its paging rides
@@ -178,7 +178,7 @@ async function load() {
 		if (view.value === "likes") await loadLikes();
 		if (view.value === "saved") await loadSaved();
 	} catch (cause) {
-		if (seq !== loadSeq) return; // stale response — ignore its failure verdict too
+		if (!profileRequest.isCurrent(seq)) return; // stale response — ignore its failure verdict too
 		// 404 from the API → the reader doesn't exist (or never had a public
 		// identity); render the not-found state, not a "couldn't load" retry.
 		const status = (cause as { response?: { status?: number } } | undefined)?.response?.status;
@@ -189,7 +189,7 @@ async function load() {
 			loadFailed.value = true;
 		}
 	} finally {
-		if (seq === loadSeq) loading.value = false;
+		if (profileRequest.isCurrent(seq)) loading.value = false;
 	}
 }
 

@@ -17,7 +17,7 @@ from PIL import Image
 
 from app.auth import ReaderAccount
 from app.repositories.comments import approve_comment
-from app.routers import reader as reader_module
+from app.routers import reader_account as reader_module
 
 AVATAR = "/api/reader/me/avatar"
 PASSWORD = "readerpass123"
