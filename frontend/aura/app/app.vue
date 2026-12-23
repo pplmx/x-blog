@@ -56,6 +56,18 @@ useHead(() => {
 			{
 				rel: "alternate",
 				type: "application/rss+xml",
+				title: t("common.feed.podcastLanguage", { language: languageLabel }),
+				href: `/rss/podcast.xml?lang=${locale.value}`,
+			},
+			{
+				rel: "alternate",
+				type: "application/feed+json",
+				title: t("common.feed.podcastJsonLanguage", { language: languageLabel }),
+				href: `/rss/podcast.json?lang=${locale.value}`,
+			},
+			{
+				rel: "alternate",
+				type: "application/rss+xml",
 				title: t("common.feed.rssLanguage", { language: languageLabel }),
 				href: `/rss/feed.xml?lang=${locale.value}`,
 			},

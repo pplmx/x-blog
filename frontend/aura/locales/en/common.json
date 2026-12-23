@@ -43,6 +43,8 @@
 			"json": "JSON Feed",
 			"podcast": "Podcast RSS",
 			"podcastJson": "Podcast JSON Feed",
+			"podcastLanguage": "Podcast RSS ({language})",
+			"podcastJsonLanguage": "Podcast JSON Feed ({language})",
 			"rssLanguage": "RSS ({language})",
 			"atomLanguage": "Atom ({language})",
 			"jsonLanguage": "JSON Feed ({language})",

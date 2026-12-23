@@ -81,6 +81,8 @@ async def test_llms_txt_lists_only_public_posts_with_markdown_and_mcp(client, db
     assert "secret-page" not in body
     assert "https://blog.example/mcp" in body
     assert "https://blog.example/rss/feed.json" in body
+    assert "https://blog.example/rss/podcast.xml" in body
+    assert "https://blog.example/rss/podcast.json" in body
     assert "https://blog.example/rss/comments.json" in body
     assert "`list_posts`" in body
     assert "`get_post_manifest`" in body
@@ -322,7 +324,10 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
     assert notified.status_code == 202
 
     tools = await _mcp(client, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-    names = {tool["name"] for tool in tools.json()["result"]["tools"]}
+    tool_list = tools.json()["result"]["tools"]
+    names = {tool["name"] for tool in tool_list}
+    search_tool = next(tool for tool in tool_list if tool["name"] == "search_posts")
+    assert "audio transcripts" in search_tool["description"]
     assert names == {
         "search_posts",
         "get_post",
@@ -460,6 +465,8 @@ async def test_mcp_initialize_list_and_read_tools(client, db_session, monkeypatc
         "rss": "https://blog.example/rss/feed.xml",
         "atom": "https://blog.example/rss/atom.xml",
         "json": "https://blog.example/rss/feed.json",
+        "podcast_rss": "https://blog.example/rss/podcast.xml",
+        "podcast_json": "https://blog.example/rss/podcast.json",
         "discussion_json": "https://blog.example/rss/comments.json",
         "sitemap": "https://blog.example/sitemap.xml",
     }

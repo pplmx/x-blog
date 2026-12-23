@@ -191,6 +191,8 @@ def _render_llms_txt(
             f"- [RSS feed]({site_url}/rss/feed.xml)",
             f"- [Atom feed]({site_url}/rss/atom.xml)",
             f"- [JSON Feed]({site_url}/rss/feed.json)",
+            f"- [Podcast RSS]({site_url}/rss/podcast.xml)",
+            f"- [Podcast JSON Feed]({site_url}/rss/podcast.json)",
             f"- [Discussion JSON Feed]({site_url}/rss/comments.json)",
             f"- [Sitemap]({site_url}/sitemap.xml)",
             f"- Per-post Markdown: {site_url}/posts/{{slug}}.md (raw API: {site_url}/api/posts/{{slug}}/markdown)",
@@ -414,7 +416,7 @@ class GetSiteInfoArgs(BaseModel):
 MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_posts",
-        "description": "Search published X-Blog posts by title, excerpt, and Markdown content.",
+        "description": "Search published X-Blog posts by title, excerpt, Markdown content, and audio transcripts.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -840,6 +842,8 @@ async def _tool_get_site_info(db: AsyncSession, _args: GetSiteInfoArgs) -> dict[
             "rss": f"{site_url}/rss/feed.xml",
             "atom": f"{site_url}/rss/atom.xml",
             "json": f"{site_url}/rss/feed.json",
+            "podcast_rss": f"{site_url}/rss/podcast.xml",
+            "podcast_json": f"{site_url}/rss/podcast.json",
             "discussion_json": f"{site_url}/rss/comments.json",
             "sitemap": f"{site_url}/sitemap.xml",
         },
