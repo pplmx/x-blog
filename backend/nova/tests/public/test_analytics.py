@@ -54,8 +54,8 @@ class TestDailyUpsert:
 
 class TestViewsStatsEndpoint:
     async def test_series_zero_filled_and_length(self, client, db_session, auth_headers, admin_user):
-        await _create_post(db_session, "p1")
-        await increment_views(db_session, 1)
+        post = await _create_post(db_session, "p1")
+        await increment_views(db_session, post.id)
         response = await client.get("/api/admin/stats/views?days=7", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()

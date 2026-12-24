@@ -651,7 +651,7 @@ async def get_follow_stats(db: AsyncSession, limit: int = 5) -> dict:
             )
             .join(models.Category, models.Category.id == models.CategoryFollow.category_id)
             .group_by(models.Category.id, models.Category.name)
-            .order_by(func.count(models.CategoryFollow.id).desc(), models.CategoryFollow.category_id.desc())
+            .order_by(func.count(models.CategoryFollow.id).desc(), models.Category.id.desc())
             .limit(limit)
         )
     ).all()
