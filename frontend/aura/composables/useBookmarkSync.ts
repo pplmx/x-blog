@@ -8,6 +8,7 @@ import type { ReaderBookmarkItem } from "~~/api/reader/bookmarks";
 import { readStoredValue } from "~~/utils/safeStorage";
 import type { Bookmark } from "./useBookmarks";
 import { useBookmarks } from "./useBookmarks";
+import { useOfflineBookmarks } from "./useOfflineBookmarks";
 
 const READER_TOKEN_KEY = "reader_token";
 
@@ -139,6 +140,11 @@ export function useBookmarkSync() {
 	// singleton, but divergent in tests that exercise the ref fallback).
 	const store = useBookmarks();
 	const { bookmarks, addBookmark, removeBookmark, replaceBookmarks, clearBookmarks } = store;
+	const offlineBookmarks = useOfflineBookmarks();
+
+	function offlinePostPath(slug: string): string {
+		return `/posts/${slug}`;
+	}
 
 	// True while a cloud reconciliation (mergeLocalToCloud) is running. The
 	// bookmarks page uses this to gate its empty state: on a fresh device the
@@ -302,7 +308,11 @@ export function useBookmarkSync() {
 
 	/** Remove a bookmark locally, mirroring to the cloud when signed in. */
 	function remove(postId: number): void {
+		const slug = bookmarks.value.find((b) => b.id === postId)?.slug;
 		removeBookmark(postId);
+		// Every removal path (article/card button and /bookmarks rows) must prune
+		// the service-worker bookmark cache so unsaved posts stop reading offline.
+		if (slug) void offlineBookmarks.prune([offlinePostPath(slug)]);
 		void mirrorRemove(postId);
 	}
 
@@ -316,7 +326,9 @@ export function useBookmarkSync() {
 	/** Clear local bookmarks and mirror the clear to the cloud; false if the server copy survived. */
 	async function clearAll(): Promise<boolean> {
 		clearEpoch += 1; // any in-flight merge must not restore what we're wiping
+		const paths = bookmarks.value.map((b) => offlinePostPath(b.slug));
 		clearBookmarks();
+		if (paths.length > 0) void offlineBookmarks.prune(paths);
 		if (!hasReaderToken()) return true;
 		try {
 			// Let every in-flight cloud write (mirror PUTs/DELETEs and the merge's

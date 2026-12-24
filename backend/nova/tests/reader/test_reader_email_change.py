@@ -214,6 +214,33 @@ async def test_confirm_swaps_email_and_revokes_stale_sessions(client, db_session
     assert acct.email_change_requested_at is None
 
 
+async def test_password_change_invalidates_pending_email_change(client, db_session, smtp_sink):
+    token = await _register(client, "alice@example.com")
+    await client.post(
+        "/api/reader/me/email/request",
+        json={"new_email": "attacker@example.com", "current_password": "readerpass123"},
+        headers=_bearer(token),
+    )
+    link = _verify_link(smtp_sink, "attacker@example.com")
+    confirm_token = link.split("token=")[1]
+
+    changed = await client.post(
+        "/api/reader/me/password",
+        json={"current_password": "readerpass123", "new_password": "newpass456"},
+        headers=_bearer(token),
+    )
+    assert changed.status_code == 200, changed.text
+    # The link issued before the password rotation must not swap the email.
+    assert (await client.post("/api/reader/me/email/confirm", json={"token": confirm_token})).status_code == 400
+    acct = (
+        await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.email == "alice@example.com"))
+    ).scalar_one()
+    assert acct.email == "alice@example.com"
+    assert acct.email_change_token is None
+    assert acct.email_change_pending is None
+    assert acct.email_change_requested_at is None
+
+
 async def test_confirm_is_one_time_and_unknown_token_is_400(client, smtp_sink):
     token = await _register(client, "alice@example.com")
     await client.post(

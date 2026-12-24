@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from secrets import token_urlsafe
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -149,6 +149,7 @@ from app.repositories.tags import (
     get_tag,
 )
 from app.services import avatar_storage, two_factor
+from app.services import passkeys as passkey_service
 
 logger = get_logger(__name__)
 
@@ -303,6 +304,20 @@ async def change_my_password(
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
     current_reader.password = await auth.get_password_hash_async(new_password)
     current_reader.token_version = (current_reader.token_version or 0) + 1
+    # Password rotation invalidates an unconfirmed email-change link issued
+    # against the previous password epoch (otherwise the old emailed link could
+    # still swap the account address).
+    current_reader.email_change_token = None
+    current_reader.email_change_pending = None
+    current_reader.email_change_requested_at = None
+    # Mirrors admin password rotation: a stolen session that enrolled a
+    # passkey must not keep a persistent passwordless login after the change.
+    await db.execute(
+        delete(models.ReaderPasskeyCredential).where(models.ReaderPasskeyCredential.reader_id == current_reader.id)
+    )
+    await db.execute(
+        delete(models.ReaderPasskeyChallenge).where(models.ReaderPasskeyChallenge.reader_id == current_reader.id)
+    )
     await db.commit()
     await db.refresh(current_reader)
 
@@ -461,7 +476,7 @@ async def request_email_change(
 async def confirm_email_change(
     db: AsyncSession,
     token: str,
-) -> tuple[auth.ReaderAccount, str]:
+) -> tuple[auth.ReaderAccount, str | None]:
     """Redeem the emailed verification token: swap the reader's login email.
 
     No auth — the emailed link IS the credential. One-time: the pending state
@@ -533,10 +548,26 @@ async def confirm_email_change(
             status_code=409,
         )
 
+    # Confirming an email change proves mailbox control, not possession of the
+    # account's second factor (TOTP or a registered passkey). Readers with a
+    # second factor must sign in again instead of receiving a minted session.
+    requires_second_factor = bool(reader.two_factor_enabled) or await passkey_service.reader_has_credentials(
+        db, reader.id
+    )
+
     # Atomic single-statement redeem (see docstring): both the swap and the
     # clear are conditional on the stored token still being the presented one,
     # so a concurrent double-click or a replaced pending token returns 400
     # (rowcount 0) instead of a second 200 / a lost newer pending.
+    redeem_values: dict[str, object] = {
+        "email": target,
+        "email_change_token": None,
+        "email_change_pending": None,
+        "email_change_requested_at": None,
+        "token_version": (reader.token_version or 0) + 1,
+    }
+    if not requires_second_factor:
+        redeem_values["last_login_at"] = now
     redeemed = (
         await db.execute(
             update(auth.ReaderAccount)
@@ -544,16 +575,7 @@ async def confirm_email_change(
                 auth.ReaderAccount.id == reader.id,
                 auth.ReaderAccount.email_change_token == token,
             )
-            .values(
-                {
-                    "email": target,
-                    "email_change_token": None,
-                    "email_change_pending": None,
-                    "email_change_requested_at": None,
-                    "token_version": (reader.token_version or 0) + 1,
-                    "last_login_at": now,
-                }
-            )
+            .values(redeem_values)
             .execution_options(synchronize_session=False)
         )
     ).rowcount  # ty: ignore[missing-attribute] — SQLAlchemy CursorResult.rowcount
@@ -581,7 +603,8 @@ async def confirm_email_change(
             status_code=409,
         ) from None
     await db.refresh(reader)
-    return reader, _create_reader_token(reader)
+    access_token = None if requires_second_factor else _create_reader_token(reader)
+    return reader, access_token
 
 
 async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]:
@@ -660,15 +683,21 @@ async def confirm_password_reset(
         # Another confirmation won the epoch race; this link is spent.
         await db.rollback()
         raise ValueError("Invalid or expired reset link")
+    # A half-finished passkey ceremony must not outlive a password reset; the
+    # registered credentials themselves stay (a passkey-only reader needs the
+    # passkey as their second factor on the next login).
+    await db.execute(delete(models.ReaderPasskeyChallenge).where(models.ReaderPasskeyChallenge.reader_id == reader.id))
     await db.commit()
     await db.refresh(reader)
 
     # A reset proves mailbox control, not possession of the second factor.
-    # For a 2FA-enabled reader, do not mint an access token: they must sign in
-    # with the new password and complete /login/2fa. Non-2FA readers keep the
-    # existing auto-login recovery UX.
+    # TOTP-enabled AND passkey-only readers must sign in with the new password
+    # plus their second factor (a reset link must never bypass either gate).
+    requires_second_factor = bool(reader.two_factor_enabled) or await passkey_service.reader_has_credentials(
+        db, reader.id
+    )
     access_token = None
-    if not reader.two_factor_enabled:
+    if not requires_second_factor:
         reader.last_login_at = utc_now_naive()
         await db.commit()
         access_token = _create_reader_token(reader)
@@ -759,12 +788,19 @@ async def update_reader_push_subscription_prefs(
     db: AsyncSession,
     subscription: models.PushSubscription,
     *,
-    want_new_posts: bool,
-    new_post_category_id: int | None,
+    want_new_posts: bool | None = None,
+    new_post_category_id: int | None = None,
+    category_provided: bool = False,
 ) -> models.PushSubscription:
-    """Persist new-post notification preferences for one reader device."""
-    subscription.want_new_posts = want_new_posts
-    subscription.new_post_category_id = new_post_category_id
+    """Persist new-post notification preferences for one reader device.
+
+    Only supplied fields are updated so a partial PATCH cannot reset unrelated
+    preferences to their schema defaults.
+    """
+    if want_new_posts is not None:
+        subscription.want_new_posts = want_new_posts
+    if category_provided:
+        subscription.new_post_category_id = new_post_category_id
     await db.commit()
     await db.refresh(subscription)
     return subscription

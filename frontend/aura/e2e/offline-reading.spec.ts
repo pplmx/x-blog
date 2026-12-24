@@ -13,7 +13,7 @@
 import { expect, test } from "@playwright/test";
 import { swControls } from "./helpers";
 
-const OFFLINE_CACHE = "xblog-offline-v1";
+const OFFLINE_CACHE = "xblog-offline-v2";
 
 test("renders a previously-visited post with the network offline", async ({ page, context }) => {
 	await swControls(page);

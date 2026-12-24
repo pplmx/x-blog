@@ -157,8 +157,11 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
   envelope; `404` when missing.
 - `GET /api/publication-manifests/bundle` — self-contained
   `xblog.publication-bundle.v1` JSON document with `exported_at`, the public
-  keyring, all ledger entries, and all public manifest envelopes for offline
-  verification without separate follow-up downloads.
+  keyring, all ledger entries, and manifest envelopes for currently public posts
+  for offline verification without separate follow-up downloads. Ledger entries
+  remain historical (including posts later unpublished or deleted), matching
+  ledger retention, while manifest metadata follows the per-post visibility
+  guard.
 - `GET /api/publication-manifests/ledger/verify` — server-side chain check
   returning `{"schema_version": "xblog.publication-ledger-verification.v1",
   "valid": bool, "entries": N, "head_entry_hash": "..." | null, "errors":

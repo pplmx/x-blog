@@ -228,11 +228,12 @@ def send_messages_flags(messages: Iterable[EmailMessage]) -> list[bool]:
             try:
                 server.send_message(msg)
                 flags.append(True)
-            except smtplib.SMTPRecipientsRefused:
-                # A recipient-level refusal (full/dead mailbox, bad address)
-                # drops only this message; the connection stays usable for the
-                # rest of the batch (RFC 5321: RCPT TO failure is not fatal).
-                logger.warning("SMTP refused a recipient in send_messages_flags")
+            except smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError:
+                # A per-message refusal (full/dead mailbox, bad address, or a
+                # message-specific DATA rejection such as 552) drops only this
+                # message; the connection stays usable for the rest of the
+                # batch (RFC 5321: RCPT TO / DATA failures are not fatal).
+                logger.warning("SMTP refused a message in send_messages_flags")
                 flags.append(False)
             except OSError as exc:
                 # A connection-level failure (server dropped the session) can't

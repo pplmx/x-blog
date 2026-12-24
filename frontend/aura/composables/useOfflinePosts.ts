@@ -7,7 +7,7 @@ import { getServiceWorkerClient, sendServiceWorkerMessage } from "~~/utils/servi
 /** Must match OFFLINE_POSTS_CACHE_NAME in public/sw.js. */
 export const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
 /** Must match OFFLINE_CACHE_NAME in public/sw.js (bounded runtime cache). */
-export const OFFLINE_RUNTIME_CACHE_NAME = "xblog-offline-v1";
+export const OFFLINE_RUNTIME_CACHE_NAME = "xblog-offline-v2";
 /** Must match BOOKMARKS/ASSETS/runtime caps in public/sw.js. */
 export const OFFLINE_POSTS_CACHE_MAX = 200;
 export const OFFLINE_RUNTIME_CACHE_MAX = 60;

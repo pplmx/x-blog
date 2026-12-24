@@ -16,6 +16,15 @@ export type AdminDecayStats = Schema<"ContentDecayResponse">;
 
 export type AdminCommentActivity = Schema<"CommentActivityResponse">;
 
+export type AdminBlogStats = Schema<"BlogStatsResponse">;
+
+/** Unfiltered dashboard aggregates (drafts/scheduled/pending included; auth required). */
+export function getAdminBlogStats(): Promise<AdminBlogStats> {
+	return command<AdminBlogStats>("/api/admin/stats/blog", {
+		headers: adminAuthHeaders(),
+	});
+}
+
 /** Per-day reading trend plus the period's top posts (auth required). */
 export function getAdminViewsTrend(days: number = 30): Promise<AdminViewsTrend> {
 	return command<AdminViewsTrend>(`/api/admin/stats/views?days=${days}`, {

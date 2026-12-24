@@ -224,7 +224,7 @@ class TestSavedSearchAlerts:
         await _create_post(db_session, title="Dualmute three", content="dualmute")
         assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 1
 
-    async def test_all_filter_dimensions_must_match(self, client, db_session):
+    async def test_all_filter_dimensions_must_match(self, client, db_session, admin_user):
         token, _rid = await _register(client)
         category = models.Category(name="SavedCat")
         tag = models.Tag(name="SavedTag")
@@ -239,7 +239,7 @@ class TestSavedSearchAlerts:
             category="SavedCat",
             tag="SavedTag",
             series="saved-series",
-            author_id=42,
+            author_id=admin_user.id,
             language="en",
         )
         assert created.status_code == 201
@@ -251,7 +251,7 @@ class TestSavedSearchAlerts:
             category_id=category.id,
             tags=["SavedTag"],
             series_id=series.id,
-            author_id=42,
+            author_id=admin_user.id,
             language="en",
         )
         assert match.id is not None
@@ -265,7 +265,7 @@ class TestSavedSearchAlerts:
             category_id=category.id,
             tags=[],
             series_id=series.id,
-            author_id=42,
+            author_id=admin_user.id,
             language="en",
         )
         # Wrong series fails the series filter.
@@ -275,7 +275,7 @@ class TestSavedSearchAlerts:
             content="needle",
             category_id=category.id,
             tags=["SavedTag"],
-            author_id=42,
+            author_id=admin_user.id,
             language="en",
         )
         assert (await client.get(NOTIFS, headers=_auth(token))).json()["total"] == 1

@@ -205,6 +205,28 @@ class TestConfirmAndUnsubscribe:
         assert (await _unsubscribe(client, "bogus")).status_code == 404
         assert (await _digest(client, "bogus", True)).status_code == 404
 
+    async def test_unsubscribe_pending_row_stamps_and_blocks_confirm(self, client, db_session, monkeypatch):
+        """Unsubscribing a still-pending row must revoke the old confirm link."""
+        from app import models
+
+        post = await _create_post(db_session)
+        _sink(monkeypatch)
+        await _subscribe(client, post.id, "pending-unsub@example.com")
+        row = (
+            await db_session.execute(
+                select(models.GuestCommentSubscription).where(
+                    models.GuestCommentSubscription.email == "pending-unsub@example.com"
+                )
+            )
+        ).scalar_one()
+        assert row.is_confirmed is False
+        assert (await _unsubscribe(client, row.token)).status_code == 200
+        await db_session.refresh(row)
+        assert row.is_confirmed is False
+        assert row.unsubscribed_at is not None
+        # The original confirmation link is now a spent consent cycle (400).
+        assert (await _confirm(client, row.token)).status_code == 400
+
     async def test_unsubscribe_stamps_unsubscribed_at(self, client, db_session, monkeypatch):
         """Unsubscribing marks the row's consent as cancelled."""
         from app import models

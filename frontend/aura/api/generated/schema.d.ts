@@ -1903,6 +1903,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/stats/blog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Blog Stats
+         * @description Unfiltered dashboard aggregates (drafts/scheduled/pending included).
+         */
+        get: operations["admin_blog_stats_api_admin_stats_blog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/stats/comments": {
         parameters: {
             query?: never;
@@ -5182,7 +5202,7 @@ export interface paths {
         put?: never;
         /**
          * Reader Register Options
-         * @description Begin passkey enrollment after proving the account password.
+         * @description Begin passkey enrollment after proving the account password (and TOTP).
          */
         post: operations["reader_register_options_api_reader_me_passkeys_register_options_post"];
         delete?: never;
@@ -8222,6 +8242,11 @@ export interface components {
         /**
          * BlogStatsResponse
          * @description Blog statistics response model.
+         *
+         *     Public endpoint (``/api/stats``) returns only public-surface counts: drafts,
+         *     scheduled posts, unapproved comments and their counters are excluded from
+         *     every total. The admin dashboard reads the unfiltered aggregates from
+         *     ``/api/admin/stats/blog`` using this same shape.
          */
         BlogStatsResponse: {
             /** Published Posts */
@@ -8562,7 +8587,7 @@ export interface components {
             /** Id */
             id: number;
             /** Ip Address */
-            ip_address: string;
+            ip_address?: string | null;
             /**
              * Is Approved
              * @default true
@@ -11987,6 +12012,8 @@ export interface components {
         };
         /** ReaderPasskeyDeleteRequest */
         ReaderPasskeyDeleteRequest: {
+            /** Code */
+            code?: string | null;
             /** Current Password */
             current_password: string;
         };
@@ -12015,8 +12042,17 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** ReaderPasskeyRegistrationOptionsRequest */
+        /**
+         * ReaderPasskeyRegistrationOptionsRequest
+         * @description Step-up proof required before minting a passkey enrollment challenge.
+         *
+         *     Password is always required. If the reader has TOTP enabled, ``code`` must
+         *     also carry a live TOTP or single-use recovery code (consumed atomically),
+         *     mirroring the admin passkey step-up contract.
+         */
         ReaderPasskeyRegistrationOptionsRequest: {
+            /** Code */
+            code?: string | null;
             /** Current Password */
             current_password: string;
         };
@@ -12226,6 +12262,9 @@ export interface components {
         /**
          * ReaderPushSubscriptionUpdate
          * @description New-post notification prefs for one of the reader's devices.
+         *
+         *     Omitted fields are preserved (PATCH semantics); ``model_fields_set`` tells
+         *     the route which values the caller actually supplied.
          */
         ReaderPushSubscriptionUpdate: {
             /** New Post Category Id */
@@ -17296,6 +17335,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_blog_stats_api_admin_stats_blog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogStatsResponse"];
                 };
             };
         };

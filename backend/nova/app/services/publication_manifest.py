@@ -30,7 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models
 from app.core.config import settings
 from app.core.encoding import b64url_decode, b64url_encode
-from app.repositories._base import POST_EAGER_WITH_AUTHOR, effective_publish_ts, is_publicly_visible, utc_now_naive
+from app.repositories._base import (
+    POST_EAGER_WITH_AUTHOR,
+    effective_publish_ts,
+    is_publicly_visible,
+    public_post_clause,
+    utc_now_naive,
+)
 from app.repositories.posts import get_post_by_slug
 
 MANIFEST_SCHEMA = "xblog.publication-manifest.v1"
@@ -641,7 +647,12 @@ async def get_ledger_entry(db: AsyncSession, sequence: int) -> dict[str, Any]:
 
 
 async def get_publication_bundle(db: AsyncSession) -> dict[str, Any]:
-    """Self-contained public proof bundle: keyring, ledger, and all manifests."""
+    """Self-contained public proof bundle: keyring, ledger, and public manifests.
+
+    Ledger entries are retained historically (including posts later unpublished
+    or deleted), but manifest envelopes cover only posts that are publicly
+    visible right now — matching the per-post public manifest guards.
+    """
     _ensure_enabled()
     keyring = await get_keyring(db)
     ledger_entries = await list_ledger_entries(db)
@@ -650,6 +661,7 @@ async def get_publication_bundle(db: AsyncSession) -> dict[str, Any]:
             await db.execute(
                 select(models.PostManifest)
                 .join(models.Post, models.Post.id == models.PostManifest.post_id)
+                .where(public_post_clause(utc_now_naive()))
                 .order_by(models.Post.slug, models.PostManifest.version)
             )
         )

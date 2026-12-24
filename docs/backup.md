@@ -142,6 +142,7 @@ All three endpoints are superuser-only and rate-limited like the admin export.
       "published": true,
       "pinned": false,
       "ai_assisted": false,
+      "comments_enabled": true,
       "publish_at": "2026-01-02T03:04:05",
       "created_at": "2026-01-01T00:00:00",
       "updated_at": "2026-01-02T03:04:05",
@@ -176,23 +177,23 @@ All three endpoints are superuser-only and rate-limited like the admin export.
 Timestamps are naive UTC ISO 8601 strings. `exported_at` is informational.
 Collections are sorted deterministically by natural key:
 
-| Entity         | Natural key          | Fields                                                                                                    |
-| -------------- | -------------------- | --------------------------------------------------------------------------------------------------------- |
-| Category       | `name`               | `name`                                                                                                    |
-| Tag            | `name`               | `name`                                                                                                    |
-| Series         | `slug`               | `title`, `slug`, `description`                                                                            |
-| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                                  |
-| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `is_manual`, `enabled`, `created_at`             |
-| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                               |
-| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                                |
-| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                                           |
-| Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps                      |
-| Webmention     | `(post, source_url)` | post slug, source/target URLs, source title/IP, moderation status/reason, timestamps                      |
-| Outbox entry   | `(post, target_url)` | post slug, source/target/endpoint URLs, status, attempts, response/error, timestamps                      |
-| Post manifest  | `(post, version)`    | publication/manifest SHA-256, canonical JSON, Ed25519 signature, key id, public key, signed timestamp     |
-| Ledger entry   | `sequence`           | canonical entry JSON, entry hash, Ed25519 signature, key id/public key, recorded timestamp                |
-| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, `ai_assisted`, timestamps  |
-| Comment        | `(post, import_key)` | author display fields, content, `quote`, moderation state (`is_approved`/`is_featured`), `parent_ordinal` |
+| Entity         | Natural key          | Fields                                                                                                                       |
+| -------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Category       | `name`               | `name`                                                                                                                       |
+| Tag            | `name`               | `name`                                                                                                                       |
+| Series         | `slug`               | `title`, `slug`, `description`                                                                                               |
+| Page           | `slug`               | `title`, language, translation group, `content`, `published`, timestamps                                                     |
+| Slug redirect  | `(kind, old_slug)`   | `kind` (`post`/`series`/`page`), `old_slug`, `new_slug`, `is_manual`, `enabled`, `created_at`                                |
+| Site setting   | `key`                | known runtime key, canonical boolean value (`true`/`false`)                                                                  |
+| Media metadata | `url`                | canonical original upload URL, trimmed plain-text `alt_text` and `caption`                                                   |
+| Block rule     | `(kind, value)`      | `kind` (`keyword`/`domain`), normalized `value`                                                                              |
+| Post template  | `name`               | description, optional title/slug, Markdown `body`, taxonomy natural keys, timestamps                                         |
+| Webmention     | `(post, source_url)` | post slug, source/target URLs, source title/IP, moderation status/reason, timestamps                                         |
+| Outbox entry   | `(post, target_url)` | post slug, source/target/endpoint URLs, status, attempts, response/error, timestamps                                         |
+| Post manifest  | `(post, version)`    | publication/manifest SHA-256, canonical JSON, Ed25519 signature, key id, public key, signed timestamp                        |
+| Ledger entry   | `sequence`           | canonical entry JSON, entry hash, Ed25519 signature, key id/public key, recorded timestamp                                   |
+| Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, `ai_assisted`, `comments_enabled`, timestamps |
+| Comment        | `(post, import_key)` | author display fields, content, `quote`, moderation state (`is_approved`/`is_featured`), `parent_ordinal`                    |
 
 ## Excluded data
 
@@ -432,6 +433,7 @@ uploads/2026/12/0f7c...e1-w960.avif
 - A successful commit invalidates the upload-reference cache; restored files
   are immediately served through the existing `/static/uploads/...` mount and
   appear in the media library API with derivative metadata. Archives may omit
-  derivatives; run `just media-backfill` (see
-  [media-derivatives.md](./media-derivatives.md)) to regenerate missing
-  variants idempotently after restore.
+  derivatives; run `just media-backfill` locally or
+  `docker compose exec -T backend python scripts/backfill_image_derivatives.py`
+  on a Compose deployment (see [media-derivatives.md](./media-derivatives.md))
+  to regenerate missing variants idempotently after restore.

@@ -5,6 +5,7 @@
  * use the socket peer.
  */
 import { BlockList, isIP } from "node:net";
+import type { H3Event } from "h3";
 
 /**
  * Canonicalize a well-formed IP literal to the stable, bounded form the
@@ -121,16 +122,26 @@ export function resolveClientIp(
 	return peer;
 }
 
+interface H3RequestLike {
+	socket?: { remoteAddress?: string | null };
+	headers?: Record<string, string | string[] | undefined>;
+}
+
+interface H3EventLike {
+	context?: { clientAddress?: string };
+	node?: { req?: H3RequestLike };
+}
+
 /** H3-event adapter: real client IP, honoring X-Forwarded-For only from trusted proxies. */
-export function clientRateIp(event: {
-	req?: unknown;
-	headers?: { get(name: string): string | null };
-}): string {
-	// `req` is typed unknown because the passed H3Event carries a Node
-	// IncomingMessage (patched at runtime by h3-node with context/ip), and TS
-	// does not structurally accept IncomingMessage for the narrower shape.
-	const req = event.req as { context?: { clientAddress?: string }; ip?: string } | undefined;
-	const peer = req?.context?.clientAddress || req?.ip || "unknown";
-	const xff = event?.headers?.get("x-forwarded-for") ?? null;
+export function clientRateIp(event: H3Event): string {
+	// H3's event.req is a deprecated getter for node.req; the platform/socket
+	// peer lives on event.context / event.node.req.socket. Use those fields
+	// directly (the same shape as getRequestIP(..., { xForwardedFor: false }))
+	// and pass the raw header through our own trust-aware resolver.
+	const shaped = event as unknown as H3EventLike;
+	const peer =
+		shaped.context?.clientAddress || shaped.node?.req?.socket?.remoteAddress || "unknown";
+	const header = shaped.node?.req?.headers?.["x-forwarded-for"];
+	const xff = Array.isArray(header) ? header.join(",") : (header ?? null);
 	return resolveClientIp(peer, xff, process.env.FRONTEND_TRUSTED_PROXIES);
 }

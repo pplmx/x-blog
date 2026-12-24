@@ -68,9 +68,12 @@ and never emit `srcset`; print and preview pages share the same renderer.
 Existing uploads can be backfilled idempotently with the filesystem-only CLI:
 
 ```bash
+# local development
 just media-backfill
 # or directly, with an explicit uploads root:
-cd backend/nova && uv run python scripts/backfill_image_derivatives.py --root /app/static/uploads
+cd backend/nova && uv run python scripts/backfill_image_derivatives.py --root /path/to/static/uploads
+# Compose deployment (the container owns /app/static/uploads):
+docker compose exec -T backend python scripts/backfill_image_derivatives.py
 ```
 
 The command walks the uploads tree, skips existing derivative variants, leaves

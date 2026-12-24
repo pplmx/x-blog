@@ -32,7 +32,6 @@ from app.media.image_derivatives import (
 )
 from app.media.image_metadata import derivative_infos
 from app.media.image_validation import (
-    ALLOWED_EXTENSIONS,
     ALLOWED_TYPES,
     ALLOWED_TYPES_MAP,
     MAX_SIZE,
@@ -132,10 +131,10 @@ async def upload_image(
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise HTTPException(400, detail="File is not a valid image") from exc
 
-    # Safely extract file extension — guards against path traversal via filename
-    safe_ext = Path(file.filename or "").suffix.lstrip(".").lower()
-    # Fall back to content-type-derived extension if suffix is missing or unsafe
-    ext = ALLOWED_TYPES_MAP.get(file.content_type, "jpg") if safe_ext not in ALLOWED_EXTENSIONS else safe_ext
+    # Derive the stored extension from the validated content type only: the
+    # re-encoded bytes are in that format, and trusting a client filename suffix
+    # could pair an image/png body with a .jpg URL (wrong Content-Type on serve).
+    ext = ALLOWED_TYPES_MAP[file.content_type]
     filename = f"{uuid.uuid4()}.{ext}"
 
     # Directory keyed on naive-UTC now (the same clock the media listing uses

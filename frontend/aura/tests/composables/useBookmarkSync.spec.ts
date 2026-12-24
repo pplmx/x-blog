@@ -9,6 +9,7 @@ const removeReaderBookmarkMock = vi.fn();
 const fetchReaderBookmarksMock = vi.fn();
 const clearReaderBookmarksMock = vi.fn(() => Promise.resolve(null));
 const setBookmarkDoneMock = vi.fn();
+const { mockOfflinePrune } = vi.hoisted(() => ({ mockOfflinePrune: vi.fn(async () => {}) }));
 
 vi.mock("~~/api/reader/bookmarks", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../../api/reader/bookmarks")>();
@@ -21,6 +22,9 @@ vi.mock("~~/api/reader/bookmarks", async (importOriginal) => {
 		setBookmarkDone: setBookmarkDoneMock,
 	};
 });
+vi.mock("~~/composables/useOfflineBookmarks", () => ({
+	useOfflineBookmarks: () => ({ prune: mockOfflinePrune }),
+}));
 
 import { syncIssue, useBookmarkSync } from "~~/composables/useBookmarkSync";
 import { useBookmarks } from "~~/composables/useBookmarks";
@@ -72,6 +76,7 @@ beforeEach(() => {
 	fetchReaderBookmarksMock.mockReset();
 	clearReaderBookmarksMock.mockReset();
 	setBookmarkDoneMock.mockReset();
+	mockOfflinePrune.mockReset();
 	// syncIssue is module-scoped (shared by every useBookmarkSync instance).
 	syncIssue.value = null;
 });
@@ -115,6 +120,52 @@ describe("useBookmarkSync", () => {
 			tags: [],
 		});
 		await vi.waitFor(() => expect(addReaderBookmarkMock).toHaveBeenCalledWith(1));
+	});
+
+	it("prunes the offline bookmarks cache when a bookmark is removed from any surface", () => {
+		const sync = useBookmarkSync();
+		useBookmarks().addBookmark({
+			id: 11,
+			title: "Offline",
+			slug: "offline-remove",
+			excerpt: null,
+			cover_image: null,
+			created_at: "2026-01-01",
+			category: null,
+			tags: [],
+		});
+		sync.remove(11);
+		expect(mockOfflinePrune).toHaveBeenCalledWith(["/posts/offline-remove"]);
+		expect(useBookmarks().isBookmarked(11)).toBe(false);
+	});
+
+	it("prunes every offline bookmark path when clearAll runs", async () => {
+		const sync = useBookmarkSync();
+		useBookmarks().replaceBookmarks([
+			{
+				id: 12,
+				title: "A",
+				slug: "a",
+				excerpt: null,
+				cover_image: null,
+				created_at: "2026-01-01",
+				category: null,
+				tags: [],
+			},
+			{
+				id: 13,
+				title: "B",
+				slug: "b",
+				excerpt: null,
+				cover_image: null,
+				created_at: "2026-01-01",
+				category: null,
+				tags: [],
+			},
+		]);
+		await expect(sync.clearAll()).resolves.toBe(true);
+		expect(mockOfflinePrune).toHaveBeenCalledWith(["/posts/a", "/posts/b"]);
+		expect(useBookmarks().bookmarks.value).toEqual([]);
 	});
 
 	it("mirrors a remove to the cloud when signed in", async () => {

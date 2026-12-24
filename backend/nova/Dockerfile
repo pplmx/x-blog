@@ -66,8 +66,14 @@ COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup alembic.ini ./
 COPY --chown=appuser:appgroup migrations ./migrations
 # Only runtime/ops scripts belong in the production image; perf/prototype
-# helpers stay out of the deployable artifact.
-COPY --chown=appuser:appgroup scripts/warm_search_cache.py ./scripts/warm_search_cache.py
+# helpers stay out of the deployable artifact. Run these through
+# `docker compose exec -T backend python scripts/<name>` on the deployed host.
+COPY --chown=appuser:appgroup scripts/warm_search_cache.py \
+    scripts/backfill_search_bigrams.py \
+    scripts/backfill_image_derivatives.py \
+    scripts/reset_admin_2fa.py \
+    scripts/verify_publication_manifest.py \
+    ./scripts/
 
 USER appuser
 

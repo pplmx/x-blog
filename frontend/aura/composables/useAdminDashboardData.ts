@@ -5,6 +5,7 @@ import { approveAdminComment, getAdminComments } from "~~/api/admin/comments";
 import type { AdminPost } from "~~/api/admin/posts";
 import { getAdminPosts } from "~~/api/admin/posts";
 import {
+	getAdminBlogStats,
 	getAdminCommentActivity,
 	getAdminDecayStats,
 	getAdminFeedbackStats,
@@ -13,6 +14,7 @@ import {
 	getAdminViewsTrend,
 } from "~~/api/admin/stats";
 import type {
+	AdminBlogStats,
 	AdminCommentActivity,
 	AdminDecayStats,
 	AdminFeedbackStats,
@@ -23,8 +25,6 @@ import type {
 import { getAdminCategories, getAdminTags } from "~~/api/admin/taxonomy";
 import type { Category, Tag } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
-import type { BlogStats } from "~~/api/public/stats";
-import { getBlogStats } from "~~/api/public/stats";
 import { effectivePublishTs, formatDateTime, parseApiDate } from "~~/composables/apiDate";
 import { useLang } from "~~/composables/useLang";
 
@@ -42,7 +42,7 @@ export function useAdminDashboardData() {
 	const categories = ref<Category[] | null>(null);
 	const tags = ref<Tag[] | null>(null);
 	const allComments = ref<AdminComment[]>([]);
-	const blogStats = ref<BlogStats | null>(null);
+	const blogStats = ref<AdminBlogStats | null>(null);
 	const loading = ref(true);
 	// A failed load (expired admin token → 401, transient network, a post page
 	// error) must be surfaced as an explicit error branch with a retry.
@@ -193,7 +193,7 @@ export function useAdminDashboardData() {
 				// The pending quick-card derives from these items, so request the
 				// moderation queue itself (is_approved=false) with the card's limit.
 				getAdminComments({ isApproved: false }, 1, 5),
-				getBlogStats(),
+				getAdminBlogStats(),
 				// Analytics axes: best-effort loads that fill their own refs and
 				// record per-axis failure.
 				loadViewsTrend(),

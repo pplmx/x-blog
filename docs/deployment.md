@@ -68,8 +68,10 @@ cp .env.example .env
 docker compose up -d --build
 docker compose logs -f
 docker compose down
-docker compose down -v   # 同时删除数据卷
 ```
+
+`docker compose down` 保留所有命名卷（PostgreSQL、uploads、avatars）。`docker compose down -v`
+会同时删除这三个数据卷（包括全部文章与上传文件），只应在确认已有可恢复备份后的临时环境使用。
 
 首次启动自动建库并执行 `alembic upgrade head`；迁移 `793cadba80c9` 安装 `pg_trgm` 扩展，数据库角色需要 trusted extension 权限。
 
@@ -77,10 +79,16 @@ PostgreSQL 18+ 镜像把 `PGDATA` 改为版本目录（19 为 `/var/lib/postgres
 
 ```bash
 docker compose exec -T postgres pg_dump -U xblog xblog > xblog-17.sql  # 旧容器仍在时导出
-docker compose down -v                                                # 确认备份成功后再执行
-docker compose up -d postgres                                         # 新镜像首次 initdb + 迁移
+# 先备份 uploads/avatars（infra/backup.sh 会一并打包），再只移除 PostgreSQL 数据卷。
+docker compose down
+docker volume rm "$(basename "$PWD")_pgdata"   # 仅删除数据库卷，保留 uploads/avatars
+docker compose up -d postgres                  # 新镜像首次 initdb（迁移随后端启动执行）
 docker compose exec -T postgres psql -U xblog -d xblog < xblog-17.sql  # 导入业务数据
+docker compose up -d --wait                    # 启动 backend/worker/frontend 并等待健康检查
 ```
+
+若 `COMPOSE_PROJECT_NAME` 或部署目录名不同，先 `docker volume ls` 确认 PostgreSQL 卷名；
+不要用 `docker compose down -v`（它会同时删除上传文件与头像卷）。
 
 ### 手动部署（GitHub Actions）
 
@@ -108,11 +116,11 @@ CD 已暂停：推送 `main` 或 tag 不会部署。`Deploy` 工作流仅通过 
 - **邮件**：设置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`。未配置时邮件 fail-closed。`worker` 服务运行 Procrastinate（PostgreSQL only），每分钟 sweep 定时文章，并在周一 08:00（`WEEKLY_DIGEST_TIMEZONE`，默认 `Asia/Shanghai`）发送每周精选，以及每月 1 日 09:00（同一时区）向开启 `email_monthly_recap` 的读者发送上月阅读回顾；可用 `SCHEDULED_POSTS_CRON` / `WEEKLY_DIGEST_CRON` / `MONTHLY_READING_RECAP_CRON` 覆盖。升级已有数据库时，迁移 `f1c59affd4eb` 与 worker 启动会自动把已到期历史文章标记为已通知，避免补发。
 - **手动触发/预览**：`just worker`；`uv run python -m app.digest_cli send-weekly [--dry-run]` / `send-monthly-recap [--dry-run]`；或管理员 `POST /api/admin/digests/send-weekly?dry_run=true`。没有 worker 时公开读路径仍有 fire-on-read 定时文章 sweep（每次最多 `SCHEDULED_POST_READ_FANOUT_LIMIT` 篇）。
 - **本地 Valkey 集成测试**：`just valkey` + `just test-valkey`。
-- **WebSub 实时推送（可选，默认关闭）**：设置 `WEBSUB_HUB_URL` 后，worker 每分钟向 hub 发布新可见文章（`WEBSUB_TOPIC_URL` 默认 `<SITE_URL>/rss/feed.xml`，`WEBSUB_PUBLISH_CRON` 可覆盖周期），主 `/rss/feed.xml` 响应附带 `Link: <topic>; rel="self", <hub>; rel="hub"` 发现头；hub 失败保留待重试，未配置时不产生任何外发请求。
+- **WebSub 实时推送（可选，默认关闭）**：设置 `WEBSUB_HUB_URL` 后（需要显式关闭时设 `WEBSUB_ENABLED=false`），worker 每分钟向 hub 发布新可见文章（`WEBSUB_TOPIC_URL` 默认 `<SITE_URL>/rss/feed.xml`，`WEBSUB_PUBLISH_CRON` 可覆盖周期），主 `/rss/feed.xml` 响应附带 `Link: <topic>; rel="self", <hub>; rel="hub"` 发现头；hub 失败保留待重试，未配置时不产生任何外发请求。
 
 ## 本地分离部署
 
-后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，图片/头像上传上限 5 MB（音频上传已移除）。Nuxt API 代理与 Caddy 通用路由同样按 6 MB 请求体上限拒绝超限请求；备份媒体归档恢复端点单独放宽到 130 MiB（后端上限 128 MiB + 分帧），Caddy 与 Nuxt 代理均按该路由放行。
+后端与前端在不同机器时，后端以 `uv run uvicorn app.main:app --host 0.0.0.0 --port 18888` 启动（或 `uv run fastapi dev/run`）。应用层 `max_body_size` 为 6 MB，图片/头像上传上限 5 MB（音频上传已移除）。Nuxt API 代理与 Caddy 通用路由同样按 6 MB 请求体上限拒绝超限请求；备份媒体归档恢复端点单独放宽到 130 MiB（后端上限 128 MiB + 分帧），Caddy 与 Nuxt 代理均按该路由放行。普通 API 请求默认 30 秒超时；`/api/admin/backup*` 与 `/api/export/*` 长任务使用 300 秒超时，与 Caddy 5 分钟请求/响应预算一致。
 
 前端通过 Nuxt 同源代理转发 `/api/**`，默认 `http://localhost:18888`；异机时设置服务端变量：
 

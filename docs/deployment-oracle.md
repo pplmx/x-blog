@@ -293,7 +293,7 @@ S3 兼容接口 + `rclone`，或 `oci os object put`）。`.env` 也要单独保
 
 至少每月做一次恢复演练。脚本只校验目标日期的 `SHA256SUMS-<日期>`，停止
 `frontend/backend/worker`，在单个事务中恢复数据库并用一次性后端容器解压静态文件，
-随后重新启动服务并检查 `/health`：
+随后重新启动服务并等待 `/health/ready` 通过（恢复脚本会轮询最多 60 秒，失败则退出非零）：
 
 ```bash
 cd /opt/x-blog

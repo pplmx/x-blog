@@ -10,14 +10,23 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
 
 | Cache                       | Owner                        | Max entries | Population                                                                                     |
 | --------------------------- | ---------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
-| `xblog-offline-v1`          | Service worker runtime cache | 60          | Every successful cacheable same-origin GET while online (network-first, offline fallback only) |
+| `xblog-offline-v2`          | Service worker runtime cache | 60          | Every successful cacheable same-origin GET while online (network-first, offline fallback only) |
 | `xblog-bookmarks-v1`        | Signed-in bookmarks          | 200         | Proactively warmed from `/bookmarks`; pruned on unbookmark; feeds offline full-text search     |
 | `xblog-offline-posts-v1`    | Explicit offline saves       | 200         | Per-post `离线保存` action on any article (guest or signed-in); independent of bookmarks       |
 | `xblog-offline-fallback-v1` | Static offline fallback page | 1           | `/offline.html` fetched and cached during service worker install                               |
 
 - Each cached post stores its rendered HTML document plus referenced
   cacheable same-origin assets (`/_nuxt` chunks, stylesheets, images).
+- HTML cache keys keep content-bearing query parameters for query-driven pages
+  (home filters/pagination, search, archive, authors/readers, reviews, series
+  `lang`), so `/?page=2` cannot overwrite `/` and `/search?q=beta` cannot serve
+  cached `?q=alpha` results. Post detail normalizes to the shareable
+  `bilingual=1` flag (tracking params are ignored), page detail drops query,
+  and trailing slashes are normalized.
 - Caches are bounded; the oldest entries are evicted when a cap is exceeded.
+- Unbookmarking removes the cached post from `xblog-bookmarks-v1` from every
+  surface (article/card button, `/bookmarks` row, or clear-all); pruning is
+  centralized in `useBookmarkSync`.
 - `/api/*`, `/admin*`, `/preview*`, `/rss/*`, `/feed.xml`, `/sitemap.xml`,
   cross-origin URLs and non-GET requests are never cached.
 - While online the fetch handler is network-first, so cached copies are only
@@ -34,7 +43,7 @@ bar (`OfflineSaveButton.vue`) and `/offline` (explicit offline library).
   insensitive, trimmed), shows the matched/total count while searching, and
   offers a clear action when nothing matches; no server or cache changes.
 - `/offline` shows the runtime cache entry count separately and offers
-  **清理临时缓存 / Clear temporary cache** while `xblog-offline-v1` has entries.
+  **清理临时缓存 / Clear temporary cache** while `xblog-offline-v2` has entries.
   Clearing deletes only that runtime cache through `CacheStorage.delete`; the
   explicit offline-posts, bookmarks, and static fallback caches are untouched.
 

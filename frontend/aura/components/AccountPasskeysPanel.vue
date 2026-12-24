@@ -111,6 +111,7 @@ async function handleRegisterPasskey() {
 	passkeyNotice.value = null;
 	try {
 		if (props.register) await props.register(name, password, code);
+		else if (code) await registerReaderPasskey(name, password, code);
 		else await registerReaderPasskey(name, password);
 		passkeyName.value = "";
 		passkeyPassword.value = "";
@@ -152,6 +153,7 @@ async function handleDeletePasskey(passkey: PasskeyItem) {
 	passkeyNotice.value = null;
 	try {
 		if (props.remove) await props.remove(passkey.id, password, code);
+		else if (code) await deleteReaderPasskey(passkey.id, password, code);
 		else await deleteReaderPasskey(passkey.id, password);
 		passkeyPassword.value = "";
 		passkeyCode.value = "";
@@ -299,6 +301,19 @@ function formatPasskeyDate(value: string | null | undefined): string {
 					/>
 					<span class="text-xs text-gray-400">{{ text("passwordHint") }}</span>
 				</label>
+				<label v-if="requireCode" class="flex flex-col gap-1 text-sm">
+					<span class="text-gray-600 dark:text-gray-400">{{ text("codeLabel") }}</span>
+					<input
+						v-model="passkeyCode"
+						data-testid="passkey-code"
+						type="text"
+						inputmode="text"
+						autocomplete="one-time-code"
+						required
+						class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+					/>
+					<span class="text-xs text-gray-400">{{ text("codeHint") }}</span>
+				</label>
 				<label class="flex flex-col gap-1 text-sm">
 					<span class="text-gray-600 dark:text-gray-400">{{ text("nameLabel") }}</span>
 					<input
@@ -312,7 +327,12 @@ function formatPasskeyDate(value: string | null | undefined): string {
 				<div>
 					<button
 						type="submit"
-						:disabled="passkeyBusy || !passkeyPassword || !passkeyName.trim()"
+						:disabled="
+							passkeyBusy ||
+							!passkeyPassword ||
+							!passkeyName.trim() ||
+							(requireCode && !passkeyCode.trim())
+						"
 						class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
 					>
 						<span v-if="passkeyBusy" class="flex items-center gap-1.5">

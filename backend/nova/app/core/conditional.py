@@ -28,6 +28,24 @@ from fastapi.responses import Response
 PUBLIC_CACHE_CONTROL = "public, max-age=60"
 
 
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    """RFC 9110 weak comparison: ignore ``W/`` prefixes and honor ``*``."""
+    if not if_none_match:
+        return False
+    target = etag.strip()
+    if target.startswith("W/"):
+        target = target[2:]
+    for candidate in if_none_match.split(","):
+        value = candidate.strip()
+        if value == "*":
+            return True
+        if value.startswith("W/"):
+            value = value[2:]
+        if value == target:
+            return True
+    return False
+
+
 def conditional_response(
     body: str,
     media_type: str,
@@ -42,8 +60,7 @@ def conditional_response(
     copy's freshness window is refreshed instead of becoming unusable.
     """
     etag = f'"{sha1(body.encode("utf-8")).hexdigest()}"'
-    if_none_match = request.headers.get("if-none-match")
-    if if_none_match and etag in {tag.strip() for tag in if_none_match.split(",")}:
+    if _etag_matches(request.headers.get("if-none-match"), etag):
         return Response(
             status_code=304,
             headers={"ETag": etag, "Cache-Control": cache_control},
@@ -63,8 +80,7 @@ def conditional_bytes(
 ) -> Response:
     """Binary variant of conditional_response (EPUB/archive downloads)."""
     etag = f'"{sha256(body).hexdigest()}"'
-    if_none_match = request.headers.get("if-none-match")
-    if if_none_match and etag in {tag.strip() for tag in if_none_match.split(",")}:
+    if _etag_matches(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
     return Response(
         content=body,

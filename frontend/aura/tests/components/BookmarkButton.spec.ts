@@ -1,6 +1,11 @@
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+const { mockOfflinePrune } = vi.hoisted(() => ({ mockOfflinePrune: vi.fn(async () => {}) }));
+vi.mock("~~/composables/useOfflineBookmarks", () => ({
+	useOfflineBookmarks: () => ({ prune: mockOfflinePrune }),
+}));
+
 import BookmarkButton from "~~/components/BookmarkButton.vue";
 import { syncIssue } from "~~/composables/useBookmarkSync";
 
@@ -28,6 +33,7 @@ describe("BookmarkButton", () => {
 	beforeEach(() => {
 		localStorage.clear();
 		syncIssue.value = null;
+		mockOfflinePrune.mockReset();
 	});
 
 	afterEach(() => {
@@ -130,6 +136,22 @@ describe("BookmarkButton", () => {
 			await button.trigger("click");
 			await wrapper.vm.$nextTick();
 			expect(wrapper.find(".icon-stub").attributes("data-icon")).toBe("lucide:bookmark");
+			vi.useRealTimers();
+		});
+
+		it("prunes the offline bookmarks cache when unbookmarking from the button", async () => {
+			vi.useFakeTimers();
+			wrapper = mount(BookmarkButton, {
+				props: { postId: 1, post: mockBookmark },
+				global: { stubs },
+			});
+			const button = wrapper.find("button");
+			await button.trigger("click");
+			await wrapper.vm.$nextTick();
+			vi.advanceTimersByTime(201);
+			await button.trigger("click");
+			await wrapper.vm.$nextTick();
+			expect(mockOfflinePrune).toHaveBeenCalledWith(["/posts/test-post"]);
 			vi.useRealTimers();
 		});
 

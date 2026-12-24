@@ -85,7 +85,7 @@ x-blog.example.com {
 	# (backend app/routers/backup.py); keep it ahead of the 6MB general API cap.
 	handle /api/admin/backup/media/restore {
 		request_body {
-			max_size 130MB
+			max_size 130MiB
 		}
 		reverse_proxy 127.0.0.1:18888 {
 			header_up X-Real-IP {remote_host}

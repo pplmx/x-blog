@@ -23,6 +23,8 @@ useSeo(() => ({
 	title: t("reader.commentManage.seoTitle"),
 	description: t("reader.commentManage.seoDesc"),
 	path: "/comment-manage",
+	// Token-bearing guest management link — never index it.
+	noindex: true,
 }));
 
 const route = useRoute();

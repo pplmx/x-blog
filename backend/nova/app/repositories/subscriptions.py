@@ -171,11 +171,12 @@ async def unsubscribe_guest_comment_subscription(db: AsyncSession, token: str) -
     row = await get_guest_comment_subscription_by_token(db, token)
     if row is None:
         return False
-    if row.is_confirmed:
+    if row.is_confirmed or row.unsubscribed_at is None:
         row.is_confirmed = False
         row.confirmed_at = None
-        # Consent-restart marker: the holder cancelled it, so
-        # a replayed confirm link must never flip this back on.
+        # Consent-restart marker: the holder cancelled it, so a replayed confirm
+        # link must never flip this back on — including a pending row whose
+        # original confirmation link was never clicked.
         row.unsubscribed_at = datetime.now(UTC).replace(tzinfo=None)
         await db.commit()
     return True
@@ -215,15 +216,23 @@ async def set_guest_thread_digest(db: AsyncSession, token: str, digest_weekly: b
     return True
 
 
-async def list_confirmed_guest_thread_digest_subs(db: AsyncSession) -> list[models.GuestCommentSubscription]:
-    """Every confirmed guest thread-follower on the weekly cadence, for the
-    weekly comment-digest job."""
+async def list_confirmed_guest_thread_digest_subs(
+    db: AsyncSession, now: datetime | None = None
+) -> list[models.GuestCommentSubscription]:
+    """Confirmed guest thread-followers on the weekly cadence whose followed
+    post is currently publicly visible (used by the weekly comment-digest job).
+
+    Visibility is joined into the same query so follow rows that outlive a
+    post's public state never leak comments or add an extra round trip."""
     return list(
         (
             await db.execute(
-                select(models.GuestCommentSubscription).where(
+                select(models.GuestCommentSubscription)
+                .join(models.Post, models.Post.id == models.GuestCommentSubscription.post_id)
+                .where(
                     models.GuestCommentSubscription.is_confirmed.is_(True),
                     models.GuestCommentSubscription.digest_weekly.is_(True),
+                    public_post_clause(now),
                 )
             )
         ).scalars()

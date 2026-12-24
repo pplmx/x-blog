@@ -22,7 +22,9 @@ if config.config_file_name is not None:
 # this, passing sqlalchemy.url to the Config would be silently overridden and
 # a test migration could not point at a temp database.
 url = config.get_main_option("sqlalchemy.url") or settings.database_url
-config.set_main_option("sqlalchemy.url", url)
+# ConfigParser interpolates ``%`` on set; escape it so percent-encoded
+# PostgreSQL passwords survive the round-trip.
+config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

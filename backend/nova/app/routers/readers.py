@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,7 @@ from app import auth, schemas
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.limiter import RATE_LIMIT_READ, limiter
-from app.schemas import PageInt
+from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import reader as reader_service
 
 router = APIRouter(prefix="/api/readers", tags=["readers"])
@@ -128,7 +128,7 @@ class PublicReadingListsResponse(BaseModel):
 async def suggest_mention_readers(
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
-    query: Annotated[str, Query(max_length=50)] = "",
+    query: Annotated[NonNulStr, Query(max_length=50)] = "",
 ):
     """Reader suggestions for the comment box's '@' picker.
 
@@ -144,7 +144,7 @@ async def suggest_mention_readers(
 @router.get("/{reader_id}", response_model=ReaderProfilePage)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def reader_profile(
-    reader_id: Annotated[int, Path(ge=1)],
+    reader_id: IdInt,
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     current_reader: Annotated[auth.ReaderAccount | None, Depends(auth.get_optional_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -193,7 +193,7 @@ async def reader_profile(
 @router.get("/{reader_id}/likes", response_model=schemas.PostListResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def reader_public_likes(
-    reader_id: Annotated[int, Path(ge=1)],
+    reader_id: IdInt,
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
@@ -224,7 +224,7 @@ async def reader_public_likes(
 @router.get("/{reader_id}/bookmarks", response_model=schemas.PostListResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def reader_public_bookmarks(
-    reader_id: Annotated[int, Path(ge=1)],
+    reader_id: IdInt,
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
@@ -257,7 +257,7 @@ async def reader_public_bookmarks(
 @router.get("/{reader_id}/lists", response_model=PublicReadingListsResponse)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def reader_public_lists(
-    reader_id: Annotated[int, Path(ge=1)],
+    reader_id: IdInt,
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

@@ -20,11 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import User, get_current_admin
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_READ, limiter
-from app.schemas import IdInt
+from app.schemas import BlogStatsResponse, IdInt
 from app.services import analytics as analytics_service
 from app.services import posts as posts_service
 
 router = APIRouter(prefix="/api/admin/stats/views", tags=["stats"])
+
+blog_router = APIRouter(prefix="/api/admin/stats/blog", tags=["stats"])
 
 follows_router = APIRouter(prefix="/api/admin/stats/follows", tags=["stats"])
 
@@ -33,6 +35,17 @@ searches_router = APIRouter(prefix="/api/admin/stats/searches", tags=["stats"])
 feedback_router = APIRouter(prefix="/api/admin/stats/feedback", tags=["stats"])
 
 comments_router = APIRouter(prefix="/api/admin/stats/comments", tags=["stats"])
+
+
+@blog_router.get("", response_model=BlogStatsResponse)
+@limiter.limit(f"{RATE_LIMIT_READ}/minute")
+async def admin_blog_stats(
+    request: Request,  # noqa: ARG001 — keyed by the rate limiter
+    _current_user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Unfiltered dashboard aggregates (drafts/scheduled/pending included)."""
+    return BlogStatsResponse(**(await analytics_service.get_admin_blog_stats(db)))
 
 
 class PostViewDay(BaseModel):

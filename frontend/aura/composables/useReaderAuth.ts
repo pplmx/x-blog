@@ -69,8 +69,14 @@ export function isStaleSession(cause: unknown): boolean {
 		(cause as { response?: { _data?: unknown } } | undefined)?.response?._data ??
 		(cause as { data?: unknown } | undefined)?.data;
 	const message = (data as { error?: { message?: string } } | undefined)?.error?.message;
-	// An explicit wrong-password 401 is a form-level error, not a dead session.
-	if (typeof message === "string" && message.toLowerCase().includes("password")) return false;
+	// Form-level 401s (wrong current password or wrong second-factor code for
+	// passkey step-up) are not dead sessions.
+	if (
+		typeof message === "string" &&
+		/(?:password|authentication code|one-time|recovery code)/i.test(message)
+	) {
+		return false;
+	}
 	return true;
 }
 
@@ -279,7 +285,17 @@ export function useReaderAuth() {
 		const { completeEmailChange } = await import("~~/api/reader/auth");
 		// command() rethrows the FetchError (statusCode/status preserved).
 		const session = await completeEmailChange(token);
-		updateToken(session);
+		if (session.access_token) {
+			updateToken(session);
+		} else {
+			// A reader with TOTP/passkeys must sign in again with the new email
+			// and second factor; drop every stale local session (the backend
+			// already bumped token_version).
+			removeStoredValue(READER_TOKEN_KEY);
+			saveProfile(null);
+			reader.value = null;
+			isAuthenticated.value = false;
+		}
 		return session;
 	};
 

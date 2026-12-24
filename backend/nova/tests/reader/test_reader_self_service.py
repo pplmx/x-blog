@@ -247,6 +247,25 @@ class TestPushSubscriptionManagement:
         assert (await client.get("/api/reader/me/push-subscriptions")).status_code == 401
         assert (await client.delete("/api/reader/me/push-subscriptions/1")).status_code == 401
 
+    async def test_update_push_prefs_huge_category_id_is_422(self, client, db_session):
+        token = (await _register(client, email="hugecat@example.com")).json()["access_token"]
+        await _subscribe(client, headers=_auth(token), endpoint="https://fcm.googleapis.com/fcm/send/huge")
+        from app import models
+
+        sub = (
+            await db_session.execute(
+                select(models.PushSubscription).where(
+                    models.PushSubscription.endpoint == "https://fcm.googleapis.com/fcm/send/huge"
+                )
+            )
+        ).scalar_one()
+        resp = await client.patch(
+            f"/api/reader/me/push-subscriptions/{sub.id}",
+            json={"new_post_category_id": 2_147_483_648},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 422
+
     async def test_revoke_huge_subscription_id_is_422(self, client, db_session):
         # >bigint subscription id is rejected at the boundary (IdInt) with a
         # clean 422 on every backend, not a Postgres-only bigint-overflow 500

@@ -192,6 +192,37 @@ class TestConfirm:
         assert final.status_code == 200, final.text
         assert final.json()["access_token"]
 
+    async def test_reset_invalidates_pending_email_change(self, client, db_session, smtp_sink):
+        from app.auth import ReaderAccount
+
+        reg = await _register(client)
+        token = reg.json()["access_token"]
+        await client.post(
+            "/api/reader/me/email/request",
+            json={"new_email": "attacker@example.com", "current_password": "readerpass123"},
+            headers=_auth(token),
+        )
+        msg = FakeSMTP.sent[-1]
+        text = next(p for p in msg.walk() if p.get_content_type() == "text/plain").get_content()
+        email_link = next(tok for tok in text.split() if "http" in tok and "/email-change" in tok).rstrip('.,"')
+        email_token = urllib.parse.parse_qs(urllib.parse.urlparse(email_link).query)["token"][0]
+
+        await _request(client, "reset@example.com")
+        reset_token = _token_from_link()
+        assert reset_token
+        reset = await _confirm(client, reset_token)
+        assert reset.status_code == 200, reset.text
+
+        confirm = await client.post("/api/reader/me/email/confirm", json={"token": email_token})
+        assert confirm.status_code == 400
+        acct = (
+            await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == "reset@example.com"))
+        ).scalar_one()
+        assert acct.email == "reset@example.com"
+        assert acct.email_change_token is None
+        assert acct.email_change_pending is None
+        assert acct.email_change_requested_at is None
+
     async def test_reset_token_is_single_use(self, client, smtp_sink):
         await _register(client)
         await _request(client, "reset@example.com")

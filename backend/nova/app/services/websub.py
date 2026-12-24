@@ -38,8 +38,19 @@ _WEBSUB_LOCK_KEY = 0x78625742
 _WEBSUB_LOCK_KEY_ENV = "X_BLOG_WEBSUB_LOCK_KEY"
 
 
+def _enabled() -> bool:
+    """Honor an explicit ``WEBSUB_ENABLED`` flag; unset keeps the legacy
+    hub-URL-configured behavior (existing deployments only set the URL)."""
+    raw = os.getenv("WEBSUB_ENABLED")
+    if raw is None or not raw.strip():
+        return True
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def hub_url() -> str:
     """The configured WebSub hub URL, or empty when disabled/invalid."""
+    if not _enabled():
+        return ""
     value = os.getenv("WEBSUB_HUB_URL", "").strip()
     if value.startswith(("http://", "https://")):
         return value

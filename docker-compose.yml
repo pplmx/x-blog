@@ -48,7 +48,8 @@ x-backend-env: &backend-env
   MENTION_NOTIFICATION_TITLE: ${MENTION_NOTIFICATION_TITLE:-有人在评论中提到了你}
   MENTION_NOTIFICATION_BODY: ${MENTION_NOTIFICATION_BODY:-{commenter} 在《{post_title}》中提到了你}
   SENTRY_DSN: ${SENTRY_DSN:-}
-  WEBSUB_ENABLED: ${WEBSUB_ENABLED:-false}
+  # Unset follows WEBSUB_HUB_URL; set false to force-disable explicitly.
+  WEBSUB_ENABLED: ${WEBSUB_ENABLED:-}
   WEBSUB_HUB_URL: ${WEBSUB_HUB_URL:-}
   WEBSUB_TOPIC_URL: ${WEBSUB_TOPIC_URL:-}
   WEBSUB_PUBLISH_CRON: "${WEBSUB_PUBLISH_CRON:-* * * * *}"
@@ -191,6 +192,8 @@ services:
       # here and any worker scraped by Prometheus aggregates all of them.
       # The tmpfs below is disposable and writable by the non-root app user.
       PROMETHEUS_MULTIPROC_DIR: /tmp/xblog-prometheus
+      # Default API timeout; backup/restore and /api/export/* routes get a
+      # 300s route timeout matching Caddy's 5-minute body/response budget.
       REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30}
       GZIP_MINIMUM_SIZE: "500"
       MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE: ${MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE:-10}

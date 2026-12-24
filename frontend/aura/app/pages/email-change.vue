@@ -12,12 +12,15 @@
   failure is clearly NOT a spent link (mirrors newsletter/confirm.vue).
 -->
 <script setup lang="ts">
+import { ref } from "vue";
+
 import AuthCard from "~~/components/AuthCard.vue";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useTokenAction } from "~~/composables/useTokenAction";
 
 const readerAuth = useReaderAuth();
 const { t } = useLang();
+const twoFactorRequired = ref(false);
 
 useSeo(() => ({
 	title: t("reader.emailChange.seoTitle"),
@@ -33,11 +36,14 @@ useSeo(() => ({
 // so a rejecting navigateTo cannot overwrite the success state.
 const { state } = useTokenAction<"pending" | "done" | "taken" | "invalid" | "error">(
 	async (token) => {
-		await readerAuth.confirmEmailChange(token);
+		const session = await readerAuth.confirmEmailChange(token);
+		twoFactorRequired.value = !session.access_token;
 	},
 	{
 		mapError: (status) => (status === 409 ? "taken" : status === 400 ? "invalid" : "error"),
-		onSuccess: () => navigateTo("/account", { replace: true }),
+		onSuccess: async () => {
+			if (!twoFactorRequired.value) await navigateTo("/account", { replace: true });
+		},
 	},
 );
 </script>
@@ -62,8 +68,17 @@ const { state } = useTokenAction<"pending" | "done" | "taken" | "invalid" | "err
 			class="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg text-center"
 		>
 			<p class="text-sm text-green-700 dark:text-green-300">
-				{{ t("reader.emailChange.success") }}
+				{{
+					t(twoFactorRequired ? "reader.emailChange.twoFactorNote" : "reader.emailChange.success")
+				}}
 			</p>
+			<NuxtLink
+				v-if="twoFactorRequired"
+				to="/login"
+				class="mt-3 inline-block text-sm font-medium text-green-700 dark:text-green-300 hover:underline"
+			>
+				{{ t("reader.emailChange.goLogin") }}
+			</NuxtLink>
 		</div>
 
 		<div

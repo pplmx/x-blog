@@ -280,6 +280,14 @@ def test_digest_timezone_name_strips_whitespace(monkeypatch):
     assert str(digest_timezone()) == "UTC"
 
 
+def test_digest_timezone_name_falls_back_for_invalid_paths(monkeypatch):
+    from app.core.config import DEFAULT_DIGEST_TIMEZONE, digest_timezone, digest_timezone_name
+
+    monkeypatch.setenv("WEEKLY_DIGEST_TIMEZONE", "../not-a-zone")
+    assert digest_timezone_name() == DEFAULT_DIGEST_TIMEZONE
+    assert str(digest_timezone()) == DEFAULT_DIGEST_TIMEZONE
+
+
 class TestSettingsEdgeCases:
     """Tests for edge cases in settings."""
 

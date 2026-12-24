@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
@@ -13,6 +14,8 @@ from app.core.runtime import runtime_lifespan
 from app.core.version import get_app_version
 from app.infra.cache import get_cache_info
 from app.infra.limiter import RATE_LIMIT_READ, limiter
+
+logger = logging.getLogger(__name__)
 
 
 class HealthResponse(BaseModel):
@@ -79,8 +82,9 @@ async def readiness_check(
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         checks["database"] = "ok"
-    except Exception as e:  # noqa: BLE001 — readiness reports DB failure instead of crashing
-        checks["database"] = f"error: {e!s}"
+    except Exception:
+        logger.exception("readiness_database_check_failed")
+        checks["database"] = "error"
         return ReadyResponse(
             status="not_ready",
             checks=checks,

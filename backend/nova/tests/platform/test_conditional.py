@@ -129,6 +129,15 @@ async def test_feed_304_now_carries_cache_control(client):
     assert not_modified.headers.get("Cache-Control") == PUBLIC_CACHE_CONTROL
 
 
+async def test_if_none_match_accepts_weak_and_wildcard_forms(client):
+    """RFC 9110 weak comparison: W/ ETags match and ``*`` matches any current tag."""
+    response = await client.get("/api/posts/archive")
+    etag = _etag_of(response)
+    assert etag
+    assert (await client.get("/api/posts/archive", headers={"If-None-Match": f"W/{etag}"})).status_code == 304
+    assert (await client.get("/api/posts/archive", headers={"If-None-Match": "*"})).status_code == 304
+
+
 @pytest.mark.parametrize(
     "path",
     [

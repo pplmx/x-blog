@@ -92,7 +92,7 @@ test.describe("TOTP two-factor authentication ", () => {
 		await twoFactorSection.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
 		await twoFactorSection.locator('input[inputmode="numeric"]').fill(currentTotp(secret));
 		await page.getByRole("button", { name: "确认开启" }).click();
-		await expect(page.getByText("已开启")).toBeVisible({ timeout: 5000 });
+		await expect(page.getByText("已开启", { exact: true })).toBeVisible({ timeout: 5000 });
 		// Server agrees.
 		const me = await request.get("/api/reader/me", {
 			headers: { Authorization: `Bearer ${session.access_token}` },

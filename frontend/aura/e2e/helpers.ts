@@ -145,6 +145,7 @@ export async function loginReaderViaUi(
 	password = E2E_PASSWORD,
 ): Promise<void> {
 	await page.goto("/login");
+	await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
 	await page.locator("main input[type='email']").fill(email);
 	await page.locator('input[type="password"]').fill(password);
 	await page.locator("main form").press("Enter");

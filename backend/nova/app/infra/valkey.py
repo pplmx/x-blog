@@ -197,6 +197,7 @@ async def start_invalidation_listener(on_invalidate: Callable[[str], None]) -> N
 async def close_valkey() -> None:
     """Cancel the supervisor/listener and close the client during shutdown."""
     global _client, _listener, _supervisor, _on_invalidate, _uri, _needs_resync
+    client = _client
     _client = None
     _on_invalidate = None
     _uri = None
@@ -220,10 +221,6 @@ async def close_valkey() -> None:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
     _CACHE_TASK_SET.clear()
-    client = _client
-    _client = None
-    _on_invalidate = None
-    _uri = None
     if client is not None:
         await client.aclose()
         logger.info("valkey_closed")

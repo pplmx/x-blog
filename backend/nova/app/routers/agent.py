@@ -41,6 +41,7 @@ LLMS_POST_PAGE = 500
 LATEST_MCP_PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_MCP_PROTOCOL_VERSIONS = (LATEST_MCP_PROTOCOL_VERSION, "2025-03-26", "2024-11-05")
 MAX_MCP_QUERY_TERMS = 10
+MAX_MCP_BATCH_SIZE = 20
 
 
 def _site_url() -> str:
@@ -971,6 +972,18 @@ async def _process_mcp_request(request: Request, db: AsyncSession) -> tuple[Resp
     if isinstance(payload, list):
         if not payload:
             return JSONResponse(_jsonrpc_error(None, -32600, "Invalid Request"), status_code=400), "invalid_request"
+        if len(payload) > MAX_MCP_BATCH_SIZE:
+            return (
+                JSONResponse(
+                    _jsonrpc_error(
+                        None,
+                        -32600,
+                        f"Batch too large (max {MAX_MCP_BATCH_SIZE} requests)",
+                    ),
+                    status_code=400,
+                ),
+                "invalid_request",
+            )
         results: list[dict[str, Any]] = []
         for item in payload:
             result = await _handle_mcp_message(db, item)

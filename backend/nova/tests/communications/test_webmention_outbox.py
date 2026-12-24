@@ -154,6 +154,58 @@ async def test_outbox_validates_targets_and_post_visibility(client, db_session, 
 
 
 @pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_concurrent_insert_race_keeps_loaded_objects_usable(client, db_session, auth_headers, monkeypatch):
+    """Losing the unique-insert race must not expire post/current_user and 500."""
+    post = await _add_post(db_session, slug="race-post", title="Race Post")
+    post_id = post.id
+    target = "https://target.example/race"
+    now = datetime.now(UTC).replace(tzinfo=None)
+    winner = models.WebmentionOutbox(
+        post_id=post_id,
+        source_url="https://blog.example/posts/race-post",
+        target_url=target,
+        status="failed",
+        attempts=1,
+        last_attempt_at=now,
+        updated_at=now,
+    )
+    db_session.add(winner)
+    await db_session.commit()
+    winner_id = winner.id
+    monkeypatch.setattr(
+        webmention_outbox,
+        "deliver_webmention",
+        lambda _source, _target: DeliveryResult(
+            endpoint_url="https://target.example/webmention",
+            response_status=202,
+        ),
+    )
+    real_execute = db_session.execute
+    missed = {"v": False}
+
+    def is_outbox_select(stmt) -> bool:
+        return "webmention_outbox" in str(stmt)
+
+    async def miss_first_outbox_execute(stmt, *args, **kwargs):
+        if not missed["v"] and is_outbox_select(stmt):
+            missed["v"] = True
+            return await real_execute(select(models.WebmentionOutbox).where(False))
+        return await real_execute(stmt, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", miss_first_outbox_execute)
+    response = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post_id, "target_url": target},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] == winner_id
+    assert body["attempts"] == 2
+    assert body["status"] == "sent"
+
+
+@pytest.mark.usefixtures("outbox_enabled")
 async def test_outbox_records_success_and_retries_same_row(client, db_session, auth_headers, monkeypatch):
     post = await _add_post(db_session)
     await db_session.commit()

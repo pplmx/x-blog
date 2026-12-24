@@ -26,18 +26,20 @@ TOTP / 恢复码仍是管理员的回退路径，读者的密码 + TOTP / Passke
   显式 Passkey 按钮、提交密码或组件卸载会 abort 挂起的 conditional 请求。
 - **管理**：`GET /api/admin/passkeys` 只列出当前管理员的凭据；`DELETE
   /api/admin/passkeys/{id}` 只能删除自己的凭据；注册和删除写入审计日志
-  （`admin_passkey.register` / `admin_passkey.delete`）。
-- 密码 + TOTP 流程不变，删除所有 Passkey 也不会锁死后台。
+  （`admin_passkey.register` / `admin_passkey.delete`）。注册与删除需要当前密码；若管理员
+  已启用 TOTP，还必须同时提供有效的验证器或恢复码（step-up）。
+- 密码 + TOTP 流程不变，删除所有 Passkey 也不会锁死后台；改密会同时清除该账号的 Passkey。
 
 ## 读者流程与契约
 
-- **注册**（需已登录读者 + 当前密码）：`POST /api/reader/me/passkeys/register/options`
-  先校验 `current_password`；验证通过后返回 WebAuthn 注册选项（与管理员共用注册选项
-  构造，要求 `residentKey: "required"` 与 `userVerification: "required"`，确保凭据可
-  发现并可用于免密登录），再经 `POST /api/reader/me/passkeys/register/verify` 保存
-  凭据。`GET /api/reader/me/passkeys` 只列出自己的凭据；`DELETE
-  /api/reader/me/passkeys/{id}` 需要请求体 `{current_password}`，防止仅凭被盗会话修改
-  验证因素。
+- **注册**（需已登录读者 + 当前密码，启用 TOTP 时另需 `code`）：
+  `POST /api/reader/me/passkeys/register/options` 先校验 `current_password`（以及
+  TOTP/恢复码）；验证通过后返回 WebAuthn 注册选项（与管理员共用注册选项构造，要求
+  `residentKey: "required"` 与 `userVerification: "required"`，确保凭据可发现并可用于
+  免密登录），再经 `POST /api/reader/me/passkeys/register/verify` 保存凭据。
+  `GET /api/reader/me/passkeys` 只列出自己的凭据；`DELETE /api/reader/me/passkeys/{id}`
+  需要请求体 `{current_password}`（启用 TOTP 时另需 `code`），防止仅凭被盗会话修改验证
+  因素。改密会清除该读者的 Passkey 与未完成 challenge。
 - **Passkey 免密登录**（无需邮箱或密码）：`POST /api/reader/login/passkey/options`
   返回可发现凭据断言 challenge（不传 `allowCredentials`，`userVerification: "required"`）；
   浏览器 `navigator.credentials.get()` 后经 `POST /api/reader/login/passkey/verify`

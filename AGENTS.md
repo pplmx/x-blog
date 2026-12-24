@@ -70,7 +70,7 @@ Gotchas:
   deletes successful jobs and leaves failed jobs; it only applies its schema
   when job tables are absent.
 - **Service-worker cache name sync.** `public/sw.js` constants must match their
-  consumers: `OFFLINE_CACHE_NAME` (`xblog-offline-v1`) ↔
+  consumers: `OFFLINE_CACHE_NAME` (`xblog-offline-v2`) ↔
   `OFFLINE_RUNTIME_CACHE_NAME` in `composables/useOfflinePosts.ts`;
   `BOOKMARKS_CACHE_NAME` (`xblog-bookmarks-v1`) ↔ `OFFLINE_BOOKMARKS_CACHE` in
   `composables/useOfflineBookmarks.ts`; `OFFLINE_POSTS_CACHE_NAME`

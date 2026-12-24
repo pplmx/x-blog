@@ -47,7 +47,7 @@ test("a guest can explicitly save a post offline, manage it, and read it with no
 	await page.waitForFunction(
 		() =>
 			window.caches
-				.open("xblog-offline-v1")
+				.open("xblog-offline-v2")
 				.then((cache) => cache.keys())
 				.then((keys) => keys.some((key) => new URL(key.url).pathname === "/offline")),
 		undefined,
@@ -57,7 +57,7 @@ test("a guest can explicitly save a post offline, manage it, and read it with no
 	// Drop only the visited-post runtime copy: the offline open below must be
 	// served by the dedicated explicit-offline cache.
 	await page.evaluate(async (path) => {
-		const cache = await window.caches.open("xblog-offline-v1");
+		const cache = await window.caches.open("xblog-offline-v2");
 		for (const key of await cache.keys()) {
 			if (new URL(key.url).pathname === path) await cache.delete(key.url);
 		}

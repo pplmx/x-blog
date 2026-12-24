@@ -205,6 +205,103 @@ describe("service worker offline cache ", () => {
 	beforeEach(() => cacheStore.clear());
 	afterEach(() => vi.unstubAllGlobals());
 
+	it("keeps query-driven page variants separate in the offline cache", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const home = okResponse();
+		const pageTwo = okResponse();
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((request: Request) =>
+				Promise.resolve(request.url.endsWith("?page=2") ? pageTwo : home),
+			),
+		);
+		for (const url of [`${origin}/`, `${origin}/?page=2`]) {
+			const waits: Promise<unknown>[] = [];
+			let served: Promise<unknown> | undefined;
+			driveFetch(
+				handlers,
+				request(url),
+				(p) => (served = p),
+				(p) => waits.push(p as Promise<unknown>),
+			);
+			await vi.waitFor(() => expect(waits.length).toBeGreaterThan(0));
+			await Promise.all([served, ...waits]);
+		}
+		expect(cacheStore.has(`${origin}/`)).toBe(true);
+		expect(cacheStore.has(`${origin}/?page=2`)).toBe(true);
+
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		for (const url of [`${origin}/`, `${origin}/?page=2`]) {
+			let served: Promise<unknown> | undefined;
+			driveFetch(handlers, request(url), (p) => (served = p));
+			await expect(served).resolves.toBe(cacheStore.get(url));
+		}
+	});
+
+	it("does not serve cached search results for a different query offline", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const alpha = okResponse();
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(alpha));
+		const waits: Promise<unknown>[] = [];
+		let served: Promise<unknown> | undefined;
+		driveFetch(
+			handlers,
+			request(`${origin}/search?q=alpha`),
+			(p) => (served = p),
+			(p) => waits.push(p as Promise<unknown>),
+		);
+		await vi.waitFor(() => expect(waits.length).toBeGreaterThan(0));
+		await Promise.all([served, ...waits]);
+		expect(cacheStore.has(`${origin}/search?q=alpha`)).toBe(true);
+
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let beta: Promise<unknown> | undefined;
+		driveFetch(handlers, request(`${origin}/search?q=beta`), (p) => (beta = p));
+		await expect(beta).rejects.toThrow("Unreachable and not cached");
+	});
+
+	it("normalizes post detail query variants without aliasing bilingual or other pages", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const base = okResponse();
+		const bilingual = okResponse();
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(base));
+		const warm = async (url: string, response: unknown) => {
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+			const waits: Promise<unknown>[] = [];
+			let served: Promise<unknown> | undefined;
+			driveFetch(
+				handlers,
+				request(url),
+				(p) => (served = p),
+				(p) => waits.push(p as Promise<unknown>),
+			);
+			await vi.waitFor(() => expect(waits.length).toBeGreaterThan(0));
+			await Promise.all([served, ...waits]);
+		};
+		await warm(`${origin}/posts/hello`, base);
+		expect(cacheStore.has(`${origin}/posts/hello`)).toBe(true);
+
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let sharedVariant: Promise<unknown> | undefined;
+		driveFetch(
+			handlers,
+			request(`${origin}/posts/hello?utm_source=feed`),
+			(p) => (sharedVariant = p),
+		);
+		await expect(sharedVariant).resolves.toBe(cacheStore.get(`${origin}/posts/hello`));
+
+		let bilingualMiss: Promise<unknown> | undefined;
+		driveFetch(handlers, request(`${origin}/posts/hello?bilingual=1`), (p) => (bilingualMiss = p));
+		await expect(bilingualMiss).rejects.toThrow("Unreachable and not cached");
+
+		await warm(`${origin}/posts/hello?bilingual=1&utm_source=feed`, bilingual);
+		expect(cacheStore.has(`${origin}/posts/hello?bilingual=1`)).toBe(true);
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+		let bilingualHit: Promise<unknown> | undefined;
+		driveFetch(handlers, request(`${origin}/posts/hello?bilingual=1`), (p) => (bilingualHit = p));
+		await expect(bilingualHit).resolves.toBe(cacheStore.get(`${origin}/posts/hello?bilingual=1`));
+	});
+
 	it("caches a successful same-origin GET and serves it when offline", async () => {
 		const { handlers } = loadServiceWorker({ caches, location });
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(okResponse()));

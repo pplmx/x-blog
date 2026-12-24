@@ -58,6 +58,20 @@ describe("registerReaderPasskey", () => {
 		});
 	});
 
+	it("forwards a TOTP step-up code to registration options", async () => {
+		mockPasskeysSupported.mockReturnValue(true);
+		mockBeginRegistration.mockResolvedValue({
+			challenge_id: "c2",
+			options: { challenge: "BAUG" },
+		});
+		mockCreateCredential.mockResolvedValue({ id: "cred2", rawId: "cred2" });
+		mockVerifyRegistration.mockResolvedValue({ id: 10, name: "Laptop" });
+
+		await registerReaderPasskey("Laptop", "secret123", "654321");
+
+		expect(mockBeginRegistration).toHaveBeenCalledWith("secret123", "654321");
+	});
+
 	it("rejects unsupported browsers before calling the API", async () => {
 		mockPasskeysSupported.mockReturnValue(false);
 		await expect(registerReaderPasskey("Phone", "secret123")).rejects.toThrow(

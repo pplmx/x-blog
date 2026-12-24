@@ -244,6 +244,10 @@ class TestGuestReplyEmail:
         assert (await _approve(client, reply["id"], auth_headers)).status_code == 200
         assert len(FakeSMTP.sent) == sent_before, [m["Subject"] for m in FakeSMTP.sent[sent_before:]]
 
+    async def test_nul_unsubscribe_token_is_422(self, client):
+        resp = await client.post("/api/comments/reply-notify/unsubscribe", json={"token": "\u0000"})
+        assert resp.status_code == 422
+
     async def test_unknown_unsubscribe_token_404(self, client):
         resp = await client.post("/api/comments/reply-notify/unsubscribe", json={"token": "nope"})
         assert resp.status_code == 404, resp.text

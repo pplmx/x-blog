@@ -80,6 +80,17 @@ export default defineNuxtConfig({
 		"/email-change": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/year-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/month-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		// Token-bearing / auth-entry routes stay SSR-rendered (their forms and
+		// status states are meaningful in the SSR shell) but must never rank.
+		"/comment-manage": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/comment-reply-unsubscribe": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/comment-subscribe/**": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/newsletter/confirm": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/newsletter/unsubscribe": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/reset-password": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/forgot-password": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/login": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		"/offline": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 	},
 	nitro: {
 		preset: "node-server",

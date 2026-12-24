@@ -112,7 +112,7 @@ test("a signed-in reader can read a bookmarked post offline", async ({
 	await page.waitForFunction(
 		() =>
 			window.caches
-				.open("xblog-offline-v1")
+				.open("xblog-offline-v2")
 				.then((cache) => cache.keys())
 				.then((keys) => keys.some((k) => new URL(k.url).pathname === "/bookmarks")),
 		undefined,

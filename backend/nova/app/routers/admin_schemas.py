@@ -92,8 +92,14 @@ class UserCreate(BaseModel):
 class NameRequest(BaseModel):
     """JSON body for category/tag create and rename (the admin UI sends a body)."""
 
-    # max_length 50 matches Category/Tag.name VARCHAR(50).
-    name: Annotated[NonNulStr, Field(max_length=50)]
+    # max_length 50 matches Category/Tag.name VARCHAR(50); strip + min_length
+    # rejects blank names with 422 instead of misreporting a duplicate 409.
+    name: Annotated[NonNulStr, Field(min_length=1, max_length=50)]
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class TaxonomyMergeRequest(BaseModel):
@@ -425,7 +431,12 @@ class CommentFeatureRequest(BaseModel):
 class AdminReplyRequest(BaseModel):
     """Body for POST /api/admin/comments/{id}/reply."""
 
-    content: str = Field(min_length=1, max_length=5000)
+    content: Annotated[NonNulStr, Field(min_length=1, max_length=5000)]
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def strip_content(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class CommentBlockRuleCreate(BaseModel):

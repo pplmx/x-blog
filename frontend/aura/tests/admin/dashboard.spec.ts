@@ -142,7 +142,7 @@ const mockCommentList = {
 	pagination: { total: 3, page: 1, limit: 100, total_pages: 1 },
 };
 
-/** Aggregate stats from the /api/stats endpoint (exact counts). */
+/** Aggregate stats from the admin blog-stats endpoint (exact counts). */
 const mockStatsResult = {
 	total_posts: 3,
 	published_posts: 2,
@@ -260,7 +260,7 @@ vi.stubGlobal(
 		if (u.includes("/api/admin/categories")) return mockCategories;
 		if (u.includes("/api/admin/tags")) return mockTags;
 		if (u.includes("/api/admin/comments")) return commentsOverride ?? mockCommentList;
-		if (u.includes("/api/stats")) return { ...statsOverride };
+		if (u.includes("/api/admin/stats/blog")) return { ...statsOverride };
 		if (u.includes("/api/admin/stats/views/decay")) {
 			if (failDecayOverride) throw new Error("decay analytics 500");
 			return decayOverride ?? mockDecayResult;
@@ -327,12 +327,12 @@ vi.stubGlobal(
 	}),
 );
 
-/** Default stub for the /api/stats dollar-fetch response. */
+/** Default stub for the /api/admin/stats/blog dollar-fetch response. */
 function stubBlogStats() {
 	statsOverride = { ...mockStatsResult };
 }
 
-/** Override the /api/stats dollar-fetch response with custom aggregate stats. */
+/** Override the /api/admin/stats/blog dollar-fetch response with custom aggregate stats. */
 function stubBlogStatsWith(stats: Record<string, number>) {
 	statsOverride = { ...mockStatsResult, ...stats };
 }
@@ -552,7 +552,7 @@ describe("Admin Dashboard Page", () => {
 
 		it("excludes scheduled posts from the draft bucket", async () => {
 			// total 4 = 2 published + 1 scheduled (future publish_at) + 1 draft;
-			// the scheduled post must not inflate the draft count (/api/stats
+			// the scheduled post must not inflate the draft count (/api/admin/stats/blog
 			// reports it separately, so 4 - 2 - 1 = 1 draft, not 2).
 			stubBlogStatsWith({ total_posts: 4, published_posts: 2, scheduled_posts: 1 });
 			const DashboardPage = await loadPage();
@@ -1928,7 +1928,7 @@ describe("Admin Dashboard Page", () => {
 			}
 		});
 
-		it("falls back to summing post views when /api/stats omits total_views", async () => {
+		it("falls back to summing post views when admin stats omit total_views", async () => {
 			stubBlogStatsWith({ total_views: undefined });
 			const DashboardPage = await loadPage();
 			const wrapper = await mountWithSuspense(DashboardPage);

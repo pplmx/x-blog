@@ -30,4 +30,18 @@ docker compose run --rm --no-deps -T backend \
   tar -C /app/static -xzf - uploads avatars < "$backup_dir/static-$stamp.tar.gz"
 
 restore_stack
-curl -fsS http://127.0.0.1:18888/health >/dev/null
+
+# `docker compose start` returns before the API has finished booting (and
+# before the database connection is proven). Poll the readiness probe rather
+# than curling liveness once and racing startup.
+i=0
+while [ "$i" -lt 60 ]; do
+  if docker compose exec -T backend python -c \
+    "import json, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:18888/health/ready'); raise SystemExit(0 if json.load(r).get('status') == 'ready' else 1)" >/dev/null 2>&1; then
+    exit 0
+  fi
+  i=$((i + 1))
+  sleep 1
+done
+echo "restore.sh: backend did not become ready within 60s" >&2
+exit 1

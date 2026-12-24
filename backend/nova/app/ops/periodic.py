@@ -77,11 +77,41 @@ async def retry_new_post_push(post_id: int, endpoints: list[str]) -> dict[str, i
         post = await _reload_post_eager(db, post_id)
         if post is None or not is_publicly_visible(post):
             return {"sent": 0, "failed": 0, "removed": 0, "skipped": 0}
-        subscriptions = (
-            await db.scalars(select(models.PushSubscription).where(models.PushSubscription.endpoint.in_(endpoints)))
-        ).all()
+        subscriptions = list(
+            (
+                await db.scalars(select(models.PushSubscription).where(models.PushSubscription.endpoint.in_(endpoints)))
+            ).all()
+        )
+        # The inline dispatch skipped these endpoints on a request budget, not
+        # on recipient consent. Re-apply the reader-level opt-out and
+        # deactivated-account gates before the worker dials them.
+        reader_ids = {sub.reader_id for sub in subscriptions if sub.reader_id is not None}
+        if reader_ids:
+            opted_out = set(
+                (
+                    await db.scalars(
+                        select(models.ReaderNotificationPref.reader_id).where(
+                            models.ReaderNotificationPref.reader_id.in_(reader_ids),
+                            models.ReaderNotificationPref.new_post.is_(False),
+                        )
+                    )
+                ).all()
+            )
+            deactivated = set(
+                (
+                    await db.scalars(
+                        select(models.ReaderAccount.id).where(
+                            models.ReaderAccount.id.in_(reader_ids),
+                            models.ReaderAccount.is_active.is_(False),
+                        )
+                    )
+                ).all()
+            )
+            subscriptions = [
+                sub for sub in subscriptions if sub.reader_id not in opted_out and sub.reader_id not in deactivated
+            ]
         return await dispatch_to_subscriptions(
-            list(subscriptions),
+            subscriptions,
             new_post_push_payload(post),
             db,
             logger,

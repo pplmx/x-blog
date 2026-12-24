@@ -293,7 +293,7 @@ class SeriesCreate(BaseModel):
 class SeriesUpdate(BaseModel):
     title: Annotated[NonNulStr | None, Field(default=None, min_length=1, max_length=200)]
     slug: Annotated[NonNulStr | None, Field(default=None, max_length=200, pattern=SLUG_PATTERN.pattern)]
-    description: NonNulStr | None = None
+    description: Annotated[NonNulStr | None, Field(default=None, max_length=2000)]
 
     @field_validator("title", mode="before")
     @classmethod
@@ -301,6 +301,14 @@ class SeriesUpdate(BaseModel):
         # PATCH semantics: None = "don't touch"; a whitespace-only string is an
         # attempted blank-out and must 422 like create.
         return _strip_blank(value) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self):
+        """Non-nullable series columns cannot be explicitly cleared via PATCH."""
+        for field_name in ("title", "slug"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} must not be null")
+        return self
 
 
 class PublicTranslationLink(BaseModel):
@@ -564,11 +572,13 @@ class PostCreate(PostBase):
     # Cap the tag list length and each name at the Tag.name width (String(50),
     # TagCreate.name max_length=50): an unbounded list lets one admin request
     # create arbitrary rows, and an over-length name would hit the PostgreSQL
-    # VARCHAR overflow -> uncaught DataError 500.
-    tags: list[Annotated[str, StringConstraints(max_length=50)]] = Field(default_factory=list, max_length=50)
+    # VARCHAR overflow -> uncaught DataError 500. Strip/reject blank names too.
+    tags: list[Annotated[NonNulStr, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]] = Field(
+        default_factory=list, max_length=50
+    )
     # The writing admin: defaults to the authenticated admin
     # at create; an editor may attribute to another admin via the UI.
-    author_id: int | None = None
+    author_id: IdInt | None = None
     # Creating a translation draft: join the source post's translation group
     # (creating one if needed) while keeping a different content language.
     translation_of_id: int | None = Field(default=None, ge=1)
@@ -1513,7 +1523,7 @@ class CommentBase(BaseModel):
 
 
 class CommentCreate(CommentBase):
-    parent_id: int | None = None
+    parent_id: IdInt | None = None
     # Optional quoted excerpt from the post body or the replied-to comment.
     # Plain text, length-bounded to match the VARCHAR column; whitespace-only
     # values are normalized to None instead of a blank quote block.
@@ -1567,7 +1577,9 @@ class Comment(CommentBase):
     post_id: int
     parent_id: int | None = None
     quote: str | None = None
-    ip_address: str
+    # The column is nullable (reader-attributed comments and legacy imports
+    # may omit it); declaring it non-null would 500 admin serialization.
+    ip_address: str | None = None
     is_approved: bool = True
     # Author reply from the moderation queue: True when the
     # blog owner answered a commenter. Mirrored on CommentPublic so readers see
@@ -1840,6 +1852,27 @@ class ReaderHighlightListResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Admin content-health audit
 # ---------------------------------------------------------------------------
+
+
+class BlogStatsResponse(BaseModel):
+    """Blog statistics response model.
+
+    Public endpoint (``/api/stats``) returns only public-surface counts: drafts,
+    scheduled posts, unapproved comments and their counters are excluded from
+    every total. The admin dashboard reads the unfiltered aggregates from
+    ``/api/admin/stats/blog`` using this same shape.
+    """
+
+    total_posts: int
+    published_posts: int
+    # On the public endpoint scheduled_posts is always 0 (existence/count of
+    # scheduled posts is private). The admin endpoint reports the real count.
+    scheduled_posts: int
+    total_categories: int
+    total_tags: int
+    total_comments: int
+    total_views: int
+    total_likes: int
 
 
 class ContentHealthSummary(BaseModel):

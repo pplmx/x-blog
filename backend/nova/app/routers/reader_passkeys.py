@@ -15,6 +15,7 @@ from app.infra.limiter import RATE_LIMIT_AUTH, limiter
 from app.schemas import IdInt, NonNulStr, ReaderLoginResponse
 from app.services import passkeys as passkey_service
 from app.services import reader as reader_service
+from app.services import two_factor as two_factor_service
 from app.services.passkeys import PasskeyError
 
 router = APIRouter(prefix="/api/reader", tags=["reader-passkeys"])
@@ -47,7 +48,15 @@ class ReaderPasskeyChallengeResponse(BaseModel):
 
 
 class ReaderPasskeyRegistrationOptionsRequest(BaseModel):
+    """Step-up proof required before minting a passkey enrollment challenge.
+
+    Password is always required. If the reader has TOTP enabled, ``code`` must
+    also carry a live TOTP or single-use recovery code (consumed atomically),
+    mirroring the admin passkey step-up contract.
+    """
+
     current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
 
 
 class ReaderPasskeyRegistrationVerify(BaseModel):
@@ -63,6 +72,7 @@ class ReaderPasskeyRegistrationVerify(BaseModel):
 
 class ReaderPasskeyDeleteRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
 
 
 class ReaderPasskeyLoginVerify(BaseModel):
@@ -85,6 +95,35 @@ async def _require_current_password(reader: auth.ReaderAccount, password: str) -
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect current password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+async def _require_reader_step_up(
+    db: AsyncSession,
+    reader: auth.ReaderAccount,
+    password: str,
+    code: str | None,
+) -> None:
+    """Require fresh credential proof for persistent reader passkey management.
+
+    Password is always required; TOTP-enabled readers must also present a valid
+    second-factor/recovery code so a stolen session cannot enroll a passkey
+    without the second factor (mirrors the admin passkey step-up).
+    """
+    await _require_current_password(reader, password)
+    if reader.two_factor_enabled and (
+        not code
+        or not await two_factor_service.complete_second_factor_login(
+            db,
+            auth.ReaderAccount,
+            reader,
+            code,
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication code",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -122,8 +161,8 @@ async def reader_register_options(
     current_reader: CurrentReader,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Begin passkey enrollment after proving the account password."""
-    await _require_current_password(current_reader, payload.current_password)
+    """Begin passkey enrollment after proving the account password (and TOTP)."""
+    await _require_reader_step_up(db, current_reader, payload.current_password, payload.code)
     try:
         challenge_id, options = await passkey_service.reader_begin_registration(db, current_reader)
     except PasskeyError as exc:
@@ -165,7 +204,7 @@ async def reader_delete_passkey(
     current_reader: CurrentReader,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    await _require_current_password(current_reader, payload.current_password)
+    await _require_reader_step_up(db, current_reader, payload.current_password, payload.code)
     row = await passkey_service.reader_delete_credential(db, current_reader.id, passkey_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Passkey not found")

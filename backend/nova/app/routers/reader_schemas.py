@@ -797,14 +797,18 @@ class ReaderPushSubscriptionItem(BaseModel):
     endpoint: str
     created_at: datetime | None = None
     want_new_posts: bool = False
-    new_post_category_id: int | None = None
+    new_post_category_id: IdInt | None = None
 
 
 class ReaderPushSubscriptionUpdate(BaseModel):
-    """New-post notification prefs for one of the reader's devices."""
+    """New-post notification prefs for one of the reader's devices.
+
+    Omitted fields are preserved (PATCH semantics); ``model_fields_set`` tells
+    the route which values the caller actually supplied.
+    """
 
     want_new_posts: bool = False
-    new_post_category_id: int | None = None
+    new_post_category_id: IdInt | None = None
 
 
 class ReaderPushSubscriptionListResponse(BaseModel):
@@ -831,7 +835,7 @@ class HistoryImportItem(BaseModel):
     as naive UTC, preserved when newer than any server row.
     """
 
-    slug: Annotated[NonNulStr, Field(min_length=1, max_length=150, description="public post slug")]
+    slug: Annotated[NonNulStr, Field(min_length=1, max_length=200, description="public post slug")]
     viewed_at: datetime
 
     @field_validator("viewed_at", mode="after")

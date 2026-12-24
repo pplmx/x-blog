@@ -183,7 +183,7 @@ describe("useOfflinePosts", () => {
 	it("reports storage estimate and xblog cache entry counts without failing on restrictions", async () => {
 		const cacheEntries: Record<string, string[]> = {
 			"xblog-offline-posts-v1": ["/posts/hello", "/posts/world"],
-			"xblog-offline-v1": ["/"],
+			"xblog-offline-v2": ["/"],
 			"other-cache": ["/ignored"],
 		};
 		const open = vi.fn(async (name: string) => ({

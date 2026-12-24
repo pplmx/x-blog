@@ -70,24 +70,65 @@ class TestSubscribe:
     async def test_resubscribe_upserts_not_duplicates(self, client, db_session):
         await client.post("/api/push/subscribe", json=_subscribe_body(prefix=4))
         first_id = (await db_session.execute(select(models.PushSubscription))).scalar_one().id
-        # Same endpoint, rotated keys (fresh browser subscription round).
-        updated = _subscribe_body(prefix=9)
+        # Same endpoint, same keys, updated prefs: update the existing row.
+        updated = _subscribe_body(prefix=4)
+        updated["want_new_posts"] = True
         response = await client.post("/api/push/subscribe", json=updated)
         assert response.status_code == 200
         assert response.json()["id"] == first_id
         rows = (await db_session.execute(select(models.PushSubscription))).scalars().all()
         assert len(rows) == 1
         assert rows[0].p256dh == updated["keys"]["p256dh"]
+        assert rows[0].want_new_posts is True
 
-    async def test_race_winner_path_applies_new_keys(self, client, db_session, monkeypatch):
+    async def test_rejects_key_change_on_anonymous_existing_endpoint(self, client, db_session):
+        await client.post("/api/push/subscribe", json=_subscribe_body(prefix=4))
+        response = await client.post("/api/push/subscribe", json=_subscribe_body(prefix=9))
+        assert response.status_code == 409
+        row = (await db_session.execute(select(models.PushSubscription))).scalar_one()
+        assert row.p256dh == _valid_keys(prefix=4)["p256dh"]
+        assert row.reader_id is None
+
+    async def test_reader_can_rotate_keys_only_when_owner(self, client, db_session):
+        reg = await client.post(
+            "/api/reader/register",
+            json={"email": "push-rotate@example.com", "password": "readerpass123"},
+        )
+        token = reg.json()["access_token"]
+        reader_id = reg.json()["reader"]["id"]
+        headers = {"Authorization": f"Bearer {token}"}
+        first = await client.post("/api/push/subscribe", json=_subscribe_body(prefix=4), headers=headers)
+        assert first.status_code == 200
+        rotated = await client.post("/api/push/subscribe", json=_subscribe_body(prefix=9), headers=headers)
+        assert rotated.status_code == 200
+        assert rotated.json()["id"] == first.json()["id"]
+        row = (await db_session.execute(select(models.PushSubscription))).scalar_one()
+        assert row.reader_id == reader_id
+        assert row.p256dh == _valid_keys(prefix=9)["p256dh"]
+
+    async def test_reader_cannot_claim_anonymous_endpoint_without_keys(self, client, db_session):
+        await client.post("/api/push/subscribe", json=_subscribe_body(prefix=4))
+        reg = await client.post(
+            "/api/reader/register",
+            json={"email": "push-claim@example.com", "password": "readerpass123"},
+        )
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+        mismatch = await client.post("/api/push/subscribe", json=_subscribe_body(prefix=9), headers=headers)
+        assert mismatch.status_code == 409
+        row = (await db_session.execute(select(models.PushSubscription))).scalar_one()
+        assert row.reader_id is None
+        claim = await client.post("/api/push/subscribe", json=_subscribe_body(prefix=4), headers=headers)
+        assert claim.status_code == 200
+        await db_session.refresh(row)
+        assert row.reader_id == reg.json()["reader"]["id"]
+
+    async def test_race_winner_path_applies_new_prefs(self, client, db_session, monkeypatch):
         """A concurrent subscribe that loses the unique-key insert race must
-        still refresh the winner row with THIS request's rotated keys/prefs.
+        still refresh the winner row with THIS request's prefs.
 
         Regression (backend deep-dive): the IntegrityError branch
-        returned the winner row verbatim, so a browser that re-signed fresh
-        p256dh/auth during the race kept a row with stale keys — every later
-        dispatch to that endpoint failed http-ece decryption (counted as
-        `failed`) until an unlucky future subscribe overwrote them."""
+        returned the winner row verbatim, so the loser's preference update was
+        silently dropped."""
         from sqlalchemy import delete
         from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -148,7 +189,8 @@ class TestSubscribe:
 
             monkeypatch.setattr(db_session, "execute", miss_first_sub_execute)
 
-            fresh = _subscribe_body(prefix=9)
+            fresh = _subscribe_body(prefix=4)
+            fresh["want_new_posts"] = True
             response = await client.post("/api/push/subscribe", json=fresh)
             assert response.status_code == 200
             data = response.json()
@@ -156,10 +198,8 @@ class TestSubscribe:
 
             rows = (await db_session.execute(select(models.PushSubscription))).scalars().all()
             assert len(rows) == 1
-            # The winner row now carries the LOSER's fresh keys, so the stored
-            # subscription is decryptable again.
             assert rows[0].p256dh == fresh["keys"]["p256dh"]
-            assert rows[0].auth == fresh["keys"]["auth"]
+            assert rows[0].want_new_posts is True
         finally:
             # Undo the durably-committed winner row so nothing leaks into
             # later tests. Release the shared session's root transaction first

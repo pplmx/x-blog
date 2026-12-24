@@ -808,6 +808,19 @@ async def test_create_comment_with_parent_from_different_post(client, post, auth
     assert "Parent comment does not belong to this post" in response.json()["error"]["message"]
 
 
+async def test_create_comment_with_out_of_range_parent_id_is_422(client, post):
+    response = await client.post(
+        f"/api/comments/post/{post['id']}",
+        json={
+            "nickname": "Child",
+            "email": "child@example.com",
+            "content": "Reply",
+            "parent_id": 2_147_483_648,
+        },
+    )
+    assert response.status_code == 422
+
+
 async def test_create_comment_with_nonexistent_parent(client, post):
     """Replying to a non-existent parent comment should return 400."""
     response = await client.post(

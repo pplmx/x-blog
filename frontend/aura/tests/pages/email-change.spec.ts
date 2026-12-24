@@ -59,6 +59,24 @@ describe("email-change page", () => {
 		expect(navigateTo).toHaveBeenCalledWith("/account", { replace: true });
 	});
 
+	it("does not navigate when the updated account requires a second factor", async () => {
+		// A TOTP/passkey reader gets no access token on email-change redemption;
+		// token_version was bumped server-side, so the page must point back to
+		// sign-in instead of routing to /account as an authenticated reader.
+		confirmEmailChange.mockResolvedValue({
+			access_token: null,
+			token_type: null,
+			two_factor_required: true,
+			reader: { id: 1, email: "new@example.com" },
+		});
+		const wrapper = mountPage({ token: "abcd.efgh.ijkl" });
+		await flushPromises();
+
+		expect(wrapper.text()).toContain("登录邮箱已更新");
+		expect(wrapper.text()).toContain("去登录");
+		expect(navigateTo).not.toHaveBeenCalled();
+	});
+
 	it("keeps the success state when post-success navigation rejects", async () => {
 		confirmEmailChange.mockResolvedValue({
 			access_token: "fresh.jwt",

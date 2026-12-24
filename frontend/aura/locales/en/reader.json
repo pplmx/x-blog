@@ -137,6 +137,8 @@
 			"subtitle": "Open this page in the browser where you want to stay signed in.",
 			"processing": "Verifying…",
 			"success": "Your sign-in email is now updated. Signing you in…",
+			"twoFactorNote": "Your sign-in email is now updated. Sign in again with your new email and second factor.",
+			"goLogin": "Sign in",
 			"invalid": "This link is invalid or has expired. Please request a new change from your account settings.",
 			"taken": "That email is already used by another account, so this request was cancelled. Please pick a different address in your account settings.",
 			"errors": {

@@ -257,7 +257,7 @@ async def approve_comment(
 class ReplyNotifyUnsubscribeBody(BaseModel):
     """Unsubscribe token from a guest reply-email."""
 
-    token: str = Field(min_length=1, max_length=128)
+    token: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
 
 
 class ReplyNotifyUnsubscribeResponse(BaseModel):
@@ -328,7 +328,7 @@ async def like_comment(
 class CommentFlagBody(BaseModel):
     """Optional reason when a reader flags a comment for moderation."""
 
-    reason: str | None = Field(default=None, max_length=200)
+    reason: NonNulStr | None = Field(default=None, max_length=200)
 
 
 class CommentFlagResponse(BaseModel):

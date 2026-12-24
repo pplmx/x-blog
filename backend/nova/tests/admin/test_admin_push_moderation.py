@@ -200,6 +200,39 @@ class TestAdminSubscribeStore:
         assert row.user_id == admin_user.id
         assert row.p256dh == p256dh
 
+    async def test_cannot_rebind_another_admins_endpoint_without_keys(
+        self, client, db_session, auth_headers, editor_headers, editor_user
+    ):
+        super_p256dh = _valid_p256dh()
+        first = await client.post(
+            "/api/admin/push/subscribe",
+            json=_body(SUPER_ENDPOINT, p256dh=super_p256dh),
+            headers=auth_headers,
+        )
+        assert first.status_code == 200
+        steal = await client.post(
+            "/api/admin/push/subscribe",
+            json=_body(SUPER_ENDPOINT, p256dh=_valid_p256dh()),
+            headers=editor_headers,
+        )
+        assert steal.status_code == 409
+        row = (
+            await db_session.execute(
+                select(models.AdminPushSubscription).where(models.AdminPushSubscription.endpoint == SUPER_ENDPOINT)
+            )
+        ).scalar_one()
+        assert row.user_id != editor_user.id
+        # Proving possession of the stored keys (same browser, different signed-in
+        # admin) is allowed to rebind.
+        rebind = await client.post(
+            "/api/admin/push/subscribe",
+            json=_body(SUPER_ENDPOINT, p256dh=super_p256dh),
+            headers=editor_headers,
+        )
+        assert rebind.status_code == 200
+        await db_session.refresh(row)
+        assert row.user_id == editor_user.id
+
     async def test_resubscribe_upserts_not_duplicates(self, client, db_session, auth_headers):
         first = await client.post(
             "/api/admin/push/subscribe", json=_body(SUPER_ENDPOINT, p256dh=_valid_p256dh()), headers=auth_headers

@@ -36,5 +36,9 @@ def run_migrations(db_url: str | None = None) -> None:
     cfg = Config(str(_ALEMBIC_INI))
     cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))
     if db_url:
-        cfg.set_main_option("sqlalchemy.url", db_url)
+        # ConfigParser interpolates ``%`` in option values; a percent-encoded
+        # password (e.g. ``p%40ss``) would otherwise raise ValueError before
+        # migrations run. Store the escaped form; get_main_option returns the
+        # original URL.
+        cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
     command.upgrade(cfg, "head")

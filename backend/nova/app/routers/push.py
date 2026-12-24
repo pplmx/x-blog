@@ -11,7 +11,7 @@ from app.auth import get_current_superuser
 from app.core.database import get_db
 from app.infra.limiter import RATE_LIMIT_WRITE, client_rate_key, limiter
 from app.infra.webpush import vapid_configured, vapid_public_key
-from app.schemas import NonNulStr
+from app.schemas import IdInt, NonNulStr
 from app.services import push as push_service
 
 router = APIRouter(prefix="/api/push", tags=["push"])
@@ -36,7 +36,7 @@ class PushSubscriptionCreate(BaseModel):
     # new-post pushes for this browser; new_post_category_id narrows them to a
     # single followed category (None = all new posts).
     want_new_posts: bool = False
-    new_post_category_id: int | None = None
+    new_post_category_id: IdInt | None = None
 
     @field_validator("endpoint")
     @classmethod

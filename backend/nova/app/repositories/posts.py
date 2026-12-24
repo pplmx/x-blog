@@ -277,15 +277,16 @@ async def resolve_slug_redirect(db: AsyncSession, kind: str, old_slug: str) -> s
     return row.new_slug
 
 
-async def capture_post_revision(db: AsyncSession, db_post: models.Post) -> None:
-    """Snapshot the post's current state as a new revision and commit it.
+async def capture_post_revision(db: AsyncSession, db_post: models.Post, *, commit: bool = True) -> None:
+    """Snapshot the post's current state as a new revision.
 
     Public (not underscore-prefixed) because the admin PUT route applies edits
     in its service and must be able to invoke the same capture the other write
-    paths use.
+    paths use. ``commit=False`` keeps the snapshot in the caller's transaction.
     """
     await _snapshot_revision(db, db_post)
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def _snapshot_revision(db: AsyncSession, db_post: models.Post) -> None:

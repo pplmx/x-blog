@@ -178,7 +178,7 @@ async def remove_bookmark(
 async def list_my_likes(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    q: Annotated[str | None, Query(max_length=200, description="title/excerpt keyword filter")] = None,
+    q: Annotated[schemas.NonNulStr | None, Query(max_length=200, description="title/excerpt keyword filter")] = None,
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ):

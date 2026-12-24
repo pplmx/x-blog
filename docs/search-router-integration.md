@@ -65,6 +65,12 @@ uv run alembic upgrade head
 just search-index-backfill
 ```
 
+On a Compose deployment the production image includes the backfill script; run it inside the backend container:
+
+```bash
+docker compose exec -T backend python scripts/backfill_search_bigrams.py
+```
+
 The migration creates the table empty and installs `pg_trgm` GIN indexes over
 `title`, `excerpt`, and `content` on PostgreSQL. The trigram indexes cover
 mixed/long terms (for example `索引-2714`) that the bigram planner deliberately

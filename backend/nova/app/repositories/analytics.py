@@ -14,7 +14,47 @@ from ._base import public_post_clause, utc_now_naive
 
 
 async def get_blog_stats(db: AsyncSession) -> dict:
-    """Aggregate counters for the public stats endpoint in one query."""
+    """Aggregate public-surface counters for ``/api/stats`` in one query.
+
+    Drafts, scheduled posts, unapproved comments and private counters must not
+    leak through the unauthenticated endpoint: totals cover publicly visible
+    posts only and approved comments on those posts only.
+    """
+    now = utc_now_naive()
+    public = public_post_clause(now)
+    public_comments = (
+        select(func.count(models.Comment.id))
+        .join(models.Post, models.Post.id == models.Comment.post_id)
+        .where(models.Comment.is_approved.is_(True), public)
+        .scalar_subquery()
+    )
+    row = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(case((public, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((public, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((public, func.coalesce(models.Post.views, 0)), else_=0)), 0),
+                func.coalesce(func.sum(case((public, func.coalesce(models.Post.likes, 0)), else_=0)), 0),
+                select(func.count(models.Category.id)).scalar_subquery(),
+                select(func.count(models.Tag.id)).scalar_subquery(),
+                public_comments,
+            )
+        )
+    ).one()
+    return {
+        "total_posts": int(row[0] or 0),
+        "published_posts": int(row[1] or 0),
+        "scheduled_posts": 0,
+        "total_views": int(row[2] or 0),
+        "total_likes": int(row[3] or 0),
+        "total_categories": int(row[4] or 0),
+        "total_tags": int(row[5] or 0),
+        "total_comments": int(row[6] or 0),
+    }
+
+
+async def get_admin_blog_stats(db: AsyncSession) -> dict:
+    """Unfiltered counters for the admin dashboard (all post/comment states)."""
     now = utc_now_naive()
     row = (
         await db.execute(
@@ -37,8 +77,8 @@ async def get_blog_stats(db: AsyncSession) -> dict:
                     ),
                     0,
                 ),
-                func.coalesce(func.sum(models.Post.views), 0),
-                func.coalesce(func.sum(models.Post.likes), 0),
+                func.coalesce(func.sum(func.coalesce(models.Post.views, 0)), 0),
+                func.coalesce(func.sum(func.coalesce(models.Post.likes, 0)), 0),
                 select(func.count(models.Category.id)).scalar_subquery(),
                 select(func.count(models.Tag.id)).scalar_subquery(),
                 select(func.count(models.Comment.id)).scalar_subquery(),

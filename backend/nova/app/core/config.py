@@ -154,17 +154,19 @@ DEFAULT_DIGEST_TIMEZONE = "Asia/Shanghai"
 
 
 def digest_timezone_name() -> str:
-    """Configured digest/archive timezone (env override, trimmed, non-empty)."""
+    """Configured digest/archive timezone (env override, trimmed, validated)."""
     raw = (os.getenv("WEEKLY_DIGEST_TIMEZONE") or "").strip()
-    return raw or DEFAULT_DIGEST_TIMEZONE
+    candidate = raw or DEFAULT_DIGEST_TIMEZONE
+    try:
+        ZoneInfo(candidate)
+    except ZoneInfoNotFoundError, ValueError:
+        return DEFAULT_DIGEST_TIMEZONE
+    return candidate
 
 
 def digest_timezone() -> ZoneInfo:
     """ZoneInfo for periodic jobs; invalid env values fall back to the default."""
-    try:
-        return ZoneInfo(digest_timezone_name())
-    except ZoneInfoNotFoundError:
-        return ZoneInfo(DEFAULT_DIGEST_TIMEZONE)
+    return ZoneInfo(digest_timezone_name())
 
 
 def configured_site_language() -> str:

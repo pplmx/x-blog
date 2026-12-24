@@ -49,8 +49,17 @@ async function apiStub(url: string, options: { query?: Record<string, unknown> }
 	}
 	if (url.endsWith("/api/admin/categories")) return [];
 	if (url.endsWith("/api/admin/tags")) return [];
-	if (url.endsWith("/api/stats")) {
-		return { total_posts: 0, published_posts: 0, drafts: 0, pending_comments: 0 };
+	if (url.endsWith("/api/admin/stats/blog")) {
+		return {
+			total_posts: 0,
+			published_posts: 0,
+			scheduled_posts: 0,
+			total_categories: 0,
+			total_tags: 0,
+			total_comments: 0,
+			total_views: 0,
+			total_likes: 0,
+		};
 	}
 	if (url.includes("/api/admin/stats/views/decay")) {
 		return {

@@ -16,11 +16,14 @@ export function getReaderPasskeys(): Promise<ReaderPasskey[]> {
 
 export function beginReaderPasskeyRegistration(
 	currentPassword: string,
+	code?: string,
 ): Promise<ReaderPasskeyChallenge> {
 	return command<ReaderPasskeyChallenge>("/api/reader/me/passkeys/register/options", {
 		method: "POST",
 		headers: readerJsonHeaders(),
-		body: { current_password: currentPassword },
+		body: code
+			? { current_password: currentPassword, code }
+			: { current_password: currentPassword },
 	});
 }
 
@@ -36,11 +39,17 @@ export function verifyReaderPasskeyRegistration(
 	});
 }
 
-export function deleteReaderPasskey(id: number, currentPassword: string): Promise<void> {
+export function deleteReaderPasskey(
+	id: number,
+	currentPassword: string,
+	code?: string,
+): Promise<void> {
 	return command<void>(`/api/reader/me/passkeys/${id}`, {
 		method: "DELETE",
 		headers: readerJsonHeaders(),
-		body: { current_password: currentPassword },
+		body: code
+			? { current_password: currentPassword, code }
+			: { current_password: currentPassword },
 	});
 }
 

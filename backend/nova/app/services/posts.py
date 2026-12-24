@@ -117,6 +117,11 @@ async def create_post(
         if not series:
             raise ValueError(f"Series with id {post.series_id} not found")
 
+    if author_id is not None:
+        author = (await db.execute(select(auth.User).where(auth.User.id == author_id))).scalars().first()
+        if not author:
+            raise ValueError(f"Author with id {author_id} not found")
+
     group_key = translation_group_key
     if post.translation_of_id is not None:
         source = await db.get(models.Post, post.translation_of_id)
@@ -331,18 +336,21 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
 
     if "tag_ids" in update_data:
         tag_id_list = update_data.pop("tag_ids")
-        tags = (
-            list((await db.execute(select(models.Tag).where(models.Tag.id.in_(tag_id_list)))).scalars())
-            if tag_id_list
-            else []
-        )
-        if tag_id_list and len(tags) != len(tag_id_list):
-            # Same unknown-id contract as the admin route:
-            # a deleted/stale selection is an error, not a silent drop from the
-            # editor's save.
-            missing = [tid for tid in tag_id_list if tid not in {t.id for t in tags}]
-            raise ValueError(f"Tag(s) with id {missing} not found")
-        db_post.tags = tags
+        # Explicit null means "leave tags untouched" (matches the admin update
+        # route); only a provided list replaces the association.
+        if tag_id_list is not None:
+            tags = (
+                list((await db.execute(select(models.Tag).where(models.Tag.id.in_(tag_id_list)))).scalars())
+                if tag_id_list
+                else []
+            )
+            if tag_id_list and len(tags) != len(tag_id_list):
+                # Same unknown-id contract as the admin route:
+                # a deleted/stale selection is an error, not a silent drop from the
+                # editor's save.
+                missing = [tid for tid in tag_id_list if tid not in {t.id for t in tags}]
+                raise ValueError(f"Tag(s) with id {missing} not found")
+            db_post.tags = tags
 
     if "slug" in update_data:
         new_slug = update_data.pop("slug")
@@ -358,7 +366,13 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
     publish_at_provided = "publish_at" in update_data
     publish_at_value = update_data.pop("publish_at", None)
 
+    # Nullable-clearable columns may be explicitly emptied; every other field
+    # treats explicit null as "don't update" (matching the admin update route)
+    # rather than writing None into a NOT NULL column and misreporting 409.
+    clearable_fields = {"category_id", "series_id", "excerpt", "cover_image"}
     for field, value in update_data.items():
+        if value is None and field not in clearable_fields:
+            continue
         setattr(db_post, field, value)
 
     post_lifecycle.apply_publish_transition(

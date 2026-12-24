@@ -568,6 +568,23 @@ describe("useReaderAuth", () => {
 			expect(localStorage.getItem("reader_token")).toBe("rotated.jwt.token");
 		});
 
+		it("clears the local session when the account requires a second factor", async () => {
+			completeEmailChangeMock.mockResolvedValue({
+				access_token: null,
+				token_type: null,
+				two_factor_required: true,
+				reader: { id: 1, email: "new@example.com", display_name: null, created_at: null },
+			});
+			const { confirmEmailChange, isAuthenticated, reader } = useReaderAuth();
+			localStorage.setItem("reader_token", "stale.token");
+
+			await confirmEmailChange("abcd.efgh.ijkl");
+
+			expect(isAuthenticated.value).toBe(false);
+			expect(reader.value).toBeNull();
+			expect(localStorage.getItem("reader_token")).toBeNull();
+		});
+
 		it("preserves the business-level status on a spent/invalid link", async () => {
 			// 400 = invalid / already-used / expired link — NOT a network
 			// failure. The status must ride the rethrown error so the confirm
@@ -622,6 +639,15 @@ describe("useReaderAuth", () => {
 			// No message at all → still a dead session (reader endpoints only
 			// 401 for auth unless a business 401 is explicitly detailed).
 			expect(isStaleSession({ statusCode: 401 })).toBe(true);
+		});
+
+		it("is false for a wrong second-factor code 401 (passkey step-up)", () => {
+			expect(
+				isStaleSession({
+					statusCode: 401,
+					response: { status: 401, _data: { error: { message: "Invalid authentication code" } } },
+				}),
+			).toBe(false);
 		});
 
 		it("is false for a wrong-current-password 401 (business envelope message)", () => {

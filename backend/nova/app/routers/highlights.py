@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/highlights", tags=["highlights"])
 @router.get("/{highlight_id}", response_model=schemas.PublicReaderHighlight)
 @limiter.limit(f"{RATE_LIMIT_READ}/minute")
 async def public_highlight(
-    highlight_id: Annotated[int, Path(ge=1)],
+    highlight_id: schemas.IdInt,
     request: Request,  # noqa: ARG001 — keyed by the rate limiter (RATE_LIMIT_READ)
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

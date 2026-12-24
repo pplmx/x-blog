@@ -8,6 +8,7 @@ from app.repositories._base import (
     utc_now_naive,
 )
 from app.repositories.analytics import (
+    get_admin_blog_stats,
     get_blog_stats,
     get_comment_activity_stats,
     get_content_decay_report,
@@ -23,6 +24,7 @@ from app.repositories.search import (
 )
 
 __all__ = [
+    "get_admin_blog_stats",
     "get_blog_stats",
     "get_comment_activity_stats",
     "get_content_decay_report",

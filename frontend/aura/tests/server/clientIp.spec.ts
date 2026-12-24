@@ -83,8 +83,13 @@ describe("resolveClientIp (pure core)", () => {
 describe("clientRateIp (H3 adapter)", () => {
 	const makeEvent = (peer: string | null, xff: string | null) =>
 		({
-			req: { context: { clientAddress: peer }, ip: peer },
-			headers: { get: (name: string) => (name === "x-forwarded-for" ? xff : null) },
+			context: peer ? { clientAddress: peer } : {},
+			node: {
+				req: {
+					socket: { remoteAddress: peer ?? undefined },
+					headers: xff ? { "x-forwarded-for": xff } : {},
+				},
+			},
 		}) as never;
 
 	it("defaults unknown peer to 'unknown'", () => {
@@ -98,6 +103,12 @@ describe("clientRateIp (H3 adapter)", () => {
 	it("ignores X-Forwarded-For from an untrusted peer", () => {
 		process.env.FRONTEND_TRUSTED_PROXIES = "";
 		expect(clientRateIp(makeEvent("1.2.3.4", "9.9.9.9"))).toBe("1.2.3.4");
+		delete process.env.FRONTEND_TRUSTED_PROXIES;
+	});
+
+	it("honors X-Forwarded-For from a trusted proxy", () => {
+		process.env.FRONTEND_TRUSTED_PROXIES = "*";
+		expect(clientRateIp(makeEvent("172.30.0.5", "198.51.100.7, 172.30.0.5"))).toBe("198.51.100.7");
 		delete process.env.FRONTEND_TRUSTED_PROXIES;
 	});
 });

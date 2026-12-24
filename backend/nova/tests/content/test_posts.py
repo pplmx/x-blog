@@ -421,6 +421,23 @@ async def test_update_post(client, auth_headers):
     assert response.json()["title"] == "Updated Title"
 
 
+async def test_create_post_rejects_unknown_author(client, auth_headers):
+    """POST /api/posts with an unknown author_id must 400, not orphan the post."""
+    response = await client.post(
+        "/api/posts",
+        json={
+            "title": "Unknown Author",
+            "slug": "unknown-author",
+            "content": "Content",
+            "published": False,
+            "author_id": 99999,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 400
+    assert "99999" in response.json()["error"]["message"]
+
+
 async def test_update_post_rejects_orphan_author_and_unknown_tag(client, auth_headers):
     """PUT /api/posts/{id} (crud.update_post) must 400 on an unknown author_id
     or tag_id instead of silently orphaning.

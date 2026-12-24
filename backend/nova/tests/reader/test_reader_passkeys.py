@@ -133,11 +133,15 @@ async def _register_passkey(
     *,
     name: str = "Phone",
     password: str = PASSWORD,
+    code: str | None = None,
 ) -> dict:
+    payload = {"current_password": password}
+    if code is not None:
+        payload["code"] = code
     options_response = await client.post(
         REGISTER_OPTIONS,
         headers=_auth(token),
-        json={"current_password": password},
+        json=payload,
     )
     assert options_response.status_code == 200, options_response.text
     body = options_response.json()
@@ -356,7 +360,14 @@ async def test_totp_and_passkey_can_coexist_and_disabling_totp_keeps_passkey_gat
     )
     assert enabled.status_code == 200
     authenticator = VirtualAuthenticator()
-    await _register_passkey(client, token, authenticator)
+    # TOTP-enabled readers must include the second factor in passkey step-up.
+    without_code = await client.post(
+        REGISTER_OPTIONS,
+        headers=_auth(token),
+        json={"current_password": PASSWORD},
+    )
+    assert without_code.status_code == 401
+    await _register_passkey(client, token, authenticator, code=pyotp.TOTP(secret).now())
 
     first_step = await _password_login(client, "pk-coexist@example.com")
     assert first_step["two_factor_required"] is True

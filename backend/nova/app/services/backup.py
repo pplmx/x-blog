@@ -521,7 +521,7 @@ def _validate_post_entries(raw_posts: object) -> None:
             _checked_snapshot_text(item.get("excerpt"), f"posts[{index}].excerpt", max_len=500)
         if item.get("cover_image") is not None:
             _checked_snapshot_text(item.get("cover_image"), f"posts[{index}].cover_image", max_len=500)
-        for bool_field in ("published", "pinned", "ai_assisted"):
+        for bool_field in ("published", "pinned", "ai_assisted", "comments_enabled"):
             if bool_field in item and not isinstance(item[bool_field], bool):
                 raise ValueError(f"posts[{index}].{bool_field} must be a boolean")
         for int_field in ("views", "likes", "series_order"):
@@ -1042,6 +1042,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "published": bool(post.published),
                 "pinned": bool(post.pinned),
                 "ai_assisted": bool(post.ai_assisted),
+                "comments_enabled": bool(post.comments_enabled),
                 "publish_at": _iso(post.publish_at),
                 "created_at": _iso(post.created_at),
                 "updated_at": _iso(post.updated_at),
@@ -2045,6 +2046,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             post.excerpt = item.get("excerpt")
             post.pinned = bool(item.get("pinned", False))
             post.ai_assisted = bool(item.get("ai_assisted", False))
+            # Older snapshots predate the comments toggle; restore as open.
+            post.comments_enabled = bool(item.get("comments_enabled", True))
             target_published = bool(item.get("published", True))
             # A restored snapshot of an already-published post is not a
             # draft->published transition (preserve its stored publish_at/None
@@ -2066,6 +2069,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             restored_created = _from_iso(item.get("created_at"))
             if restored_created is not None:
                 post.created_at = restored_created
+            restored_updated = _from_iso(item.get("updated_at"))
+            if restored_updated is not None:
+                post.updated_at = restored_updated
             post.cover_image = item.get("cover_image")
             post.views = int(item.get("views") or 0)
             post.likes = int(item.get("likes") or 0)
@@ -2321,4 +2327,13 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     post_lifecycle.invalidate_post_caches()
     clear_counter_caches()
     await post_lifecycle.announce_published_posts(db, announce_candidates)
+    # The fan-out stamp runs an UPDATE on newly visible posts; Post.updated_at
+    # has an ORM onupdate hook, so that write bumps it to "now". Re-apply the
+    # snapshot timestamps so a restore remains an exact chronological copy.
+    if announce_candidates:
+        for post, item in post_records:
+            restored_updated = _from_iso(item.get("updated_at"))
+            if restored_updated is not None:
+                post.updated_at = restored_updated
+        await db.commit()
     return plan.counts

@@ -114,7 +114,7 @@ groups:
           severity: warning
         annotations:
           summary: "X-Blog CJK search index is not backfilled"
-          description: "Routeable CJK searches have fallen back with reason=no_sidecar for 30 minutes; run `just search-index-backfill` and verify search_index_state.ready."
+          description: "Routeable CJK searches have fallen back with reason=no_sidecar for 30 minutes; run `docker compose exec -T backend python scripts/backfill_search_bigrams.py` (or `just search-index-backfill` locally) and verify search_index_state.ready."
 
       - alert: XBlogWebVitalsLCPPoor
         expr: |

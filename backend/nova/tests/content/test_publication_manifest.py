@@ -502,6 +502,32 @@ async def test_post_delete_purges_manifests(client, db_session, auth_headers, ad
 
 
 @pytest.mark.usefixtures("manifest_enabled")
+async def test_publication_bundle_hides_manifests_for_unpublished_posts(client, db_session, auth_headers, admin_user):
+    visible = await _add_manifest_post(db_session, admin_user, slug="visible-bundle-post")
+    hidden = await _add_manifest_post(db_session, admin_user, slug="hidden-bundle-post")
+    for post in (visible, hidden):
+        issued = await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)
+        assert issued.status_code == 200, issued.text
+    unpublish = await client.put(
+        f"/api/admin/posts/{hidden.id}",
+        headers=auth_headers,
+        json={"published": False},
+    )
+    assert unpublish.status_code == 200, unpublish.text
+
+    bundle_resp = await client.get("/api/publication-manifests/bundle")
+    assert bundle_resp.status_code == 200, bundle_resp.text
+    bundle = bundle_resp.json()
+    assert [item["manifest"]["publication"]["slug"] for item in bundle["manifests"]] == ["visible-bundle-post"]
+    # The ledger deliberately retains historical entries for tamper evidence.
+    assert [entry["entry"]["post"]["slug"] for entry in bundle["ledger"]["entries"]] == [
+        "visible-bundle-post",
+        "hidden-bundle-post",
+    ]
+    assert (await client.get("/api/posts/hidden-bundle-post/manifests/latest")).status_code == 404
+
+
+@pytest.mark.usefixtures("manifest_enabled")
 async def test_local_publication_ledger_chain_endpoints_and_offline_verifier(
     client, db_session, auth_headers, admin_user, monkeypatch, tmp_path: Path
 ):

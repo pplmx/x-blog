@@ -397,7 +397,11 @@ async def confirm_email_change(
         reader, access_token = await reader_service.confirm_email_change(db, payload.token)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
-    return reader_service.build_reader_login_response(reader, access_token)
+    return reader_service.build_reader_login_response(
+        reader,
+        access_token,
+        two_factor_required=access_token is None,
+    )
 
 
 @router.post("/password-reset/request", response_model=MessageResponse, status_code=202)
@@ -444,7 +448,7 @@ async def confirm_password_reset(
     return reader_service.build_reader_login_response(
         reader,
         access_token,
-        two_factor_required=bool(reader.two_factor_enabled),
+        two_factor_required=access_token is None,
     )
 
 
@@ -533,11 +537,13 @@ async def update_my_push_subscription_prefs(
         and (await reader_service.get_category(db, payload.new_post_category_id)) is None
     ):
         raise HTTPException(status_code=422, detail="Unknown new_post_category_id")
+    fields_set = payload.model_fields_set
     sub = await reader_service.update_reader_push_subscription_prefs(
         db,
         sub,
-        want_new_posts=payload.want_new_posts,
+        want_new_posts=payload.want_new_posts if "want_new_posts" in fields_set else None,
         new_post_category_id=payload.new_post_category_id,
+        category_provided="new_post_category_id" in fields_set,
     )
     return ReaderPushSubscriptionItem(
         id=sub.id,

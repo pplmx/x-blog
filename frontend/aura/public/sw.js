@@ -38,7 +38,9 @@
 
 /** Runtime offline cache: name + bounded entry count (LRU-ish via key order).
  *  Must match OFFLINE_RUNTIME_CACHE_NAME in composables/useOfflinePosts.ts. */
-const OFFLINE_CACHE_NAME = "xblog-offline-v1";
+// v2: HTML cache keys now retain content-bearing query parameters; activation
+// removes the legacy v1 cache whose path-only keys could hold a filtered view.
+const OFFLINE_CACHE_NAME = "xblog-offline-v2";
 const OFFLINE_CACHE_MAX = 60;
 
 /**
@@ -95,13 +97,31 @@ function normalizeClickUrl(data) {
 	}
 }
 
-/** Canonical URL for a cached HTML document: no query/hash, no trailing slash. */
+/**
+ * Canonical URL for a cached HTML document: no hash, no trailing slash.
+ *
+ * Most pages render query-driven state (home filters/pagination, search q,
+ * archive year/month, author/reader tabs, review month/year), so their full
+ * query stays in the cache key and variants never overwrite each other.
+ * Post detail pages only vary by the shareable `bilingual=1` toggle (tracking
+ * params are noise), page detail has no content-bearing query, and series
+ * detail only varies by `lang`; those normalize to the meaningful subset so
+ * shared tracking links still hit the saved document.
+ */
 function canonicalDocumentUrl(url) {
 	const canonical = new URL(url.href);
-	canonical.search = "";
 	canonical.hash = "";
 	if (canonical.pathname.length > 1 && canonical.pathname.endsWith("/")) {
 		canonical.pathname = canonical.pathname.replace(/\/+$/, "");
+	}
+	const path = canonical.pathname;
+	if (/^\/posts\/[^/]+$/.test(path)) {
+		canonical.search = canonical.searchParams.get("bilingual") === "1" ? "?bilingual=1" : "";
+	} else if (/^\/pages\/[^/]+$/.test(path)) {
+		canonical.search = "";
+	} else if (/^\/series\/[^/]+$/.test(path)) {
+		const lang = canonical.searchParams.get("lang");
+		canonical.search = lang === "zh" || lang === "en" ? `?lang=${lang}` : "";
 	}
 	return canonical;
 }
@@ -361,15 +381,15 @@ async function fetchWithOfflineFallback(event) {
 				const cached = await matchNamedCache(cacheName, request);
 				if (cached) return cached;
 			}
-			// Query strings/trailing slashes and Vary: Accept must not hide a
-			// saved post document when the reader lands on a shared variant URL.
+			// Trailing slashes and Vary: Accept must not hide a saved document.
+			// The canonical key keeps content-bearing query params intact for
+			// query-driven pages (and normalizes post/page/series detail), so we
+			// must NOT use ignoreSearch here — `/search?q=beta` must never serve
+			// the cached `/search?q=alpha` document.
 			if (url && isDocumentRequest(url)) {
 				const canonical = canonicalDocumentUrl(url).href;
 				for (const cacheName of cacheOrder) {
-					const cached = await matchNamedCache(cacheName, canonical, {
-						ignoreSearch: true,
-						ignoreVary: true,
-					});
+					const cached = await matchNamedCache(cacheName, canonical, { ignoreVary: true });
 					if (cached) return cached;
 				}
 			}

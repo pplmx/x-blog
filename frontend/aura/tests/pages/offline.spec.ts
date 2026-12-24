@@ -181,7 +181,7 @@ describe("/offline page", () => {
 		seedPosts([{ slug: "hello", title: "Hello" }]);
 		const cacheEntries: Record<string, string[]> = {
 			"xblog-offline-posts-v1": ["/posts/hello"],
-			"xblog-offline-v1": ["/", "/_nuxt/app.js"],
+			"xblog-offline-v2": ["/", "/_nuxt/app.js"],
 			"unrelated-cache": ["/ignored"],
 		};
 		Object.defineProperty(window, "caches", {
@@ -213,7 +213,7 @@ describe("/offline page", () => {
 
 	it("clears only the temporary runtime cache and updates the storage summary", async () => {
 		const cacheEntries: Record<string, string[]> = {
-			"xblog-offline-v1": ["/", "/_nuxt/app.js"],
+			"xblog-offline-v2": ["/", "/_nuxt/app.js"],
 			"xblog-offline-posts-v1": ["/posts/hello"],
 		};
 		const deleteCache = vi.fn(async (name: string) => {
@@ -240,13 +240,13 @@ describe("/offline page", () => {
 		await clear.trigger("click");
 		await flushPromises();
 
-		expect(deleteCache).toHaveBeenCalledWith("xblog-offline-v1");
+		expect(deleteCache).toHaveBeenCalledWith("xblog-offline-v2");
 		expect(cacheEntries["xblog-offline-posts-v1"]).toEqual(["/posts/hello"]);
 		expect(wrapper.find('[data-testid="offline-storage"]').text()).toContain("临时缓存 0 项");
 		expect(wrapper.find('[data-testid="offline-clear-runtime"]').exists()).toBe(false);
 		expect(wrapper.find('[data-testid="offline-action-error"]').exists()).toBe(false);
 
-		cacheEntries["xblog-offline-v1"] = ["/"];
+		cacheEntries["xblog-offline-v2"] = ["/"];
 		deleteCache.mockRejectedValueOnce(new Error("blocked"));
 		await wrapper.find('[data-testid="offline-refresh"]').trigger("click");
 		await flushPromises();

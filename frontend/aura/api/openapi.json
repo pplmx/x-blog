@@ -2966,7 +2966,7 @@
         "type": "object"
       },
       "BlogStatsResponse": {
-        "description": "Blog statistics response model.",
+        "description": "Blog statistics response model.\n\nPublic endpoint (``/api/stats``) returns only public-surface counts: drafts,\nscheduled posts, unapproved comments and their counters are excluded from\nevery total. The admin dashboard reads the unfiltered aggregates from\n``/api/admin/stats/blog`` using this same shape.",
         "properties": {
           "published_posts": {
             "title": "Published Posts",
@@ -3787,8 +3787,15 @@
             "type": "integer"
           },
           "ip_address": {
-            "title": "Ip Address",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
           },
           "is_approved": {
             "default": true,
@@ -3858,7 +3865,6 @@
           "content",
           "id",
           "post_id",
-          "ip_address",
           "created_at"
         ],
         "title": "Comment",
@@ -4072,6 +4078,8 @@
           "parent_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -6268,7 +6276,7 @@
         "properties": {
           "slug": {
             "description": "public post slug",
-            "maxLength": 150,
+            "maxLength": 200,
             "minLength": 1,
             "title": "Slug",
             "type": "string"
@@ -6575,6 +6583,7 @@
         "properties": {
           "name": {
             "maxLength": 50,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           }
@@ -8179,6 +8188,8 @@
           "author_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -8286,6 +8297,7 @@
           "tags": {
             "items": {
               "maxLength": 50,
+              "minLength": 1,
               "type": "string"
             },
             "maxItems": 50,
@@ -10958,6 +10970,8 @@
           "new_post_category_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -11663,6 +11677,19 @@
       },
       "ReaderPasskeyDeleteRequest": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "current_password": {
             "maxLength": 72,
             "minLength": 1,
@@ -11741,7 +11768,21 @@
         "type": "object"
       },
       "ReaderPasskeyRegistrationOptionsRequest": {
+        "description": "Step-up proof required before minting a passkey enrollment challenge.\n\nPassword is always required. If the reader has TOTP enabled, ``code`` must\nalso carry a live TOTP or single-use recovery code (consumed atomically),\nmirroring the admin passkey step-up contract.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "current_password": {
             "maxLength": 72,
             "minLength": 1,
@@ -12179,6 +12220,8 @@
           "new_post_category_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -12222,11 +12265,13 @@
         "type": "object"
       },
       "ReaderPushSubscriptionUpdate": {
-        "description": "New-post notification prefs for one of the reader's devices.",
+        "description": "New-post notification prefs for one of the reader's devices.\n\nOmitted fields are preserved (PATCH semantics); ``model_fields_set`` tells\nthe route which values the caller actually supplied.",
         "properties": {
           "new_post_category_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -13631,6 +13676,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -17841,6 +17887,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
               "type": "integer"
@@ -17902,6 +17949,8 @@
             "name": "subscriber_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Subscriber Id",
               "type": "integer"
             }
@@ -21827,6 +21876,33 @@
         ]
       }
     },
+    "/api/admin/stats/blog": {
+      "get": {
+        "description": "Unfiltered dashboard aggregates (drafts/scheduled/pending included).",
+        "operationId": "admin_blog_stats_api_admin_stats_blog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogStatsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Blog Stats",
+        "tags": [
+          "stats"
+        ]
+      }
+    },
     "/api/admin/stats/comments": {
       "get": {
         "description": "Comment-activity series + top commented posts.",
@@ -24635,6 +24711,7 @@
             "name": "highlight_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Highlight Id",
               "type": "integer"
@@ -29095,6 +29172,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
                   "minimum": 1,
                   "type": "integer"
                 },
@@ -29195,6 +29273,8 @@
             "name": "highlight_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Highlight Id",
               "type": "integer"
             }
@@ -29234,6 +29314,8 @@
             "name": "highlight_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Highlight Id",
               "type": "integer"
             }
@@ -30397,7 +30479,7 @@
     },
     "/api/reader/me/passkeys/register/options": {
       "post": {
-        "description": "Begin passkey enrollment after proving the account password.",
+        "description": "Begin passkey enrollment after proving the account password (and TOTP).",
         "operationId": "reader_register_options_api_reader_me_passkeys_register_options_post",
         "requestBody": {
           "content": {
@@ -31669,6 +31751,7 @@
             "name": "reader_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Reader Id",
               "type": "integer"
@@ -31742,6 +31825,7 @@
             "name": "reader_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Reader Id",
               "type": "integer"
@@ -31810,6 +31894,7 @@
             "name": "reader_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Reader Id",
               "type": "integer"
@@ -31878,6 +31963,7 @@
             "name": "reader_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Reader Id",
               "type": "integer"

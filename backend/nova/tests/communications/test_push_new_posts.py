@@ -84,6 +84,13 @@ class TestSubscribePrefs:
         )
         assert resp.status_code == 422
 
+    async def test_rejects_out_of_range_category_id(self, client):
+        resp = await client.post(
+            "/api/push/subscribe",
+            json=_subscribe_body(want_new_posts=True, new_post_category_id=2_147_483_648),
+        )
+        assert resp.status_code == 422
+
     async def test_resubscribe_upserts_prefs(self, client, db_session, auth_headers):
         from app import models
 

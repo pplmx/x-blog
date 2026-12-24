@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -206,22 +207,40 @@ def discover_webmention_endpoint(page: FetchedTargetPage) -> ParsedHttpUrl:
 
 
 def post_webmention(endpoint: ParsedHttpUrl, source_url: str, target_url: str) -> int:
-    """POST source/target to the endpoint and return its 2xx status."""
+    """POST source/target to the endpoint and return its 2xx status.
+
+    Endpoint redirects are followed up to ``MAX_REDIRECTS`` with every hop
+    re-validated through the same public-IP/URL guard (a redirect must not
+    turn the outbox into an SSRF probe). Per Webmention practice the POST body
+    is replayed to the redirected endpoint.
+    """
     body = urlencode({"source": source_url, "target": target_url}).encode("utf-8")
-    try:
-        ip = _resolve_public_ip(endpoint)
-        response = _request_once(
-            endpoint,
-            ip,
-            method="POST",
-            body=body,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
-    except WebmentionError as exc:
-        raise WebmentionOutboxError("endpoint_unverified", 422) from exc
-    if response.status < 200 or response.status >= 300:
-        raise WebmentionOutboxError(f"endpoint_rejected_{response.status}", 422)
-    return response.status
+    current = endpoint
+    for hop in range(MAX_REDIRECTS + 1):
+        try:
+            ip = _resolve_public_ip(current)
+            response = _request_once(
+                current,
+                ip,
+                method="POST",
+                body=body,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        except WebmentionError as exc:
+            raise WebmentionOutboxError("endpoint_unverified", 422) from exc
+        if response.status in REDIRECT_STATUSES:
+            if hop >= MAX_REDIRECTS or not response.location:
+                raise WebmentionOutboxError("endpoint_unverified", 422)
+            next_url = urljoin(current.canonical, response.location)
+            try:
+                current = parse_external_url(next_url)
+            except WebmentionOutboxError as exc:
+                raise WebmentionOutboxError("endpoint_unverified", 422) from exc
+            continue
+        if response.status < 200 or response.status >= 300:
+            raise WebmentionOutboxError(f"endpoint_rejected_{response.status}", 422)
+        return response.status
+    raise WebmentionOutboxError("endpoint_unverified", 422)
 
 
 def deliver_webmention(source_url: str, target_url: str) -> DeliveryResult:
@@ -368,35 +387,80 @@ async def send_webmention(
     target = parse_external_url(target_url)
     site = _parse_http_url(settings.site_url, field="target")
     source_url = f"{site.origin}/posts/{post.slug}"
+    now = utc_now_naive()
     row = (
         await db.execute(
-            select(models.WebmentionOutbox).where(
+            select(models.WebmentionOutbox)
+            .where(
                 models.WebmentionOutbox.post_id == post.id,
                 models.WebmentionOutbox.target_url == target.canonical,
             )
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if row is None:
-        row = models.WebmentionOutbox(
-            post_id=post.id,
-            source_url=source_url,
-            target_url=target.canonical,
-            status="pending",
-            attempts=0,
-        )
-        db.add(row)
-    now = utc_now_naive()
-    row.source_url = source_url
-    row.attempts += 1
-    row.last_attempt_at = now
-    row.updated_at = now
-    row.last_error = None
-    row.response_status = None
+        try:
+            # Use a savepoint rather than rolling back the whole session: on a
+            # concurrent insert collision the caller's loaded `post` and
+            # `current_user` instances must stay usable (a full rollback
+            # expires them, and touching them in async code raises
+            # MissingGreenlet -> 500).
+            async with db.begin_nested():
+                await db.execute(
+                    insert(models.WebmentionOutbox).values(
+                        post_id=post.id,
+                        source_url=source_url,
+                        target_url=target.canonical,
+                        status="pending",
+                        attempts=1,
+                        last_attempt_at=now,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+        except IntegrityError:
+            # A concurrent request inserted the same (post, target) row first;
+            # continue against the winner instead of 500ing.
+            row = (
+                await db.execute(
+                    select(models.WebmentionOutbox)
+                    .where(
+                        models.WebmentionOutbox.post_id == post.id,
+                        models.WebmentionOutbox.target_url == target.canonical,
+                    )
+                    .with_for_update()
+                )
+            ).scalar_one()
+            row.source_url = source_url
+            row.attempts += 1
+            row.status = "pending"
+            row.last_attempt_at = now
+            row.updated_at = now
+            row.last_error = None
+            row.response_status = None
+        else:
+            row = (
+                await db.execute(
+                    select(models.WebmentionOutbox).where(
+                        models.WebmentionOutbox.post_id == post.id,
+                        models.WebmentionOutbox.target_url == target.canonical,
+                    )
+                )
+            ).scalar_one()
+    else:
+        row.source_url = source_url
+        row.attempts += 1
+        row.status = "pending"
+        row.last_attempt_at = now
+        row.updated_at = now
+        row.last_error = None
+        row.response_status = None
+    await db.commit()
     # Persist the pending attempt and release the transaction before the
     # blocking outbound delivery; the result is recorded in a short follow-up
     # transaction so a crash leaves an auditable pending/failed row instead of
     # holding a pooled connection across DNS/HTTP.
-    await db.commit()
+    await db.refresh(row)
     try:
         result = await asyncio.to_thread(deliver_webmention, source_url, target.canonical)
     except WebmentionOutboxError as exc:

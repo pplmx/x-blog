@@ -292,6 +292,10 @@ async def update_guest_comment(db: AsyncSession, token: str, content: str) -> tu
     comment.reviewed_at = None
     await db.commit()
     await db.refresh(comment)
+    # An approved comment edited back into moderation leaves the public surface
+    # and changes the cached post comment_count; clear immediately (same
+    # contract as the reader edit path).
+    clear_posts_list_cache()
     return comment, was_public
 
 

@@ -43,7 +43,9 @@ def _parse_timezone(tz: str | None) -> tzinfo | None:
         return None
     try:
         return ZoneInfo(tz)
-    except ZoneInfoNotFoundError as exc:
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        # ZoneInfo raises ValueError for path-like keys (``../x``) as well as
+        # ZoneInfoNotFoundError for unknown names — both are client errors.
         raise HTTPException(status_code=422, detail="Unknown timezone") from exc
 
 

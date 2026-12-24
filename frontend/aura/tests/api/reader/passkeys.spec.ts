@@ -88,6 +88,16 @@ describe("reader passkey API client", () => {
 		]);
 	});
 
+	it("forwards the TOTP step-up code on step-up-gated calls", async () => {
+		await beginReaderPasskeyRegistration("secret123", "654321");
+		await deleteReaderPasskey(4, "secret123", "654321");
+		const bodies = fetchCalls.map(({ options }) => options.body);
+		expect(bodies).toEqual([
+			{ current_password: "secret123", code: "654321" },
+			{ current_password: "secret123", code: "654321" },
+		]);
+	});
+
 	it("runs passwordless passkey login without reader/auth headers", async () => {
 		await beginReaderPasskeyLogin();
 		await verifyReaderPasskeyLogin("c3", { id: "cred" });

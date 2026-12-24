@@ -49,10 +49,9 @@ vi.mock("~~/composables/useBookmarkSync", () => ({
 	}),
 }));
 
-// Mock useOfflineBookmarks: the page's off "available offline" badge reads
-// cache state, and per-row remove / clear-all prune the SW cache. Asserting
-// the prune call verifies the offline set stays in sync with the saved set.
-const mockPrune = vi.fn(async () => {});
+// Mock useOfflineBookmarks: the page's "available offline" badge reads cache
+// state and warms saved posts; removal pruning is centralized in
+// useBookmarkSync (covered by useBookmarkSync.spec.ts).
 const mockRefreshOfflineStatus = vi.fn(async () => {});
 const mockOfflineSlugs = ref(new Set<string>());
 const mockApplyOfflineAvailability = vi.fn();
@@ -61,7 +60,6 @@ vi.mock("~~/composables/useOfflineBookmarks", () => ({
 		offlineSlugs: mockOfflineSlugs,
 		isAvailable: () => false,
 		precache: vi.fn(async () => {}),
-		prune: (...args: unknown[]) => mockPrune(...args),
 		refreshOfflineStatus: () => mockRefreshOfflineStatus(),
 		applyOfflineAvailability: (...args: unknown[]) => mockApplyOfflineAvailability(...args),
 	}),
@@ -84,7 +82,6 @@ vi.mock("~~/composables/useOfflineSearchIndex", () => ({
 
 // After each test, reset the offline-mock records so counts don't leak.
 afterEach(() => {
-	mockPrune.mockClear();
 	mockRefreshOfflineStatus.mockClear();
 	mockRefreshOfflineIndex.mockClear();
 	mockOfflineMatches.mockReset().mockReturnValue(false);
@@ -428,28 +425,6 @@ describe("Bookmarks page", () => {
 			await flushPromises();
 
 			expect(mockClearAll).toHaveBeenCalled();
-			vi.unstubAllGlobals();
-		});
-
-		it("prunes the offline cache on clear-all so unsaved posts stop reading offline (offline-set must match saved set)", async () => {
-			// Clear-all wipes local + cloud but previously left the SW offline
-			// cache populated — a cleared bookmark would still read offline and
-			// keep its "available offline" cache entry. The clear must prune
-			// every cleared post's saved path (same invariant as per-row
-			// remove).
-			mockBookmarks.value = [sampleBookmark, { ...sampleBookmark, id: 2, slug: "other-post" }];
-			const expectedPaths = ["/posts/test-bookmarked-post", "/posts/other-post"];
-			mockClearAll.mockClear();
-			mockPrune.mockClear();
-			mockClearAll.mockResolvedValueOnce(true);
-			vi.stubGlobal("confirm", () => true);
-
-			const wrapper = mountBookmarks();
-			await wrapper.find("button[title='清空全部']").trigger("click");
-			await flushPromises();
-
-			expect(mockClearAll).toHaveBeenCalled();
-			expect(mockPrune).toHaveBeenCalledWith(expectedPaths);
 			vi.unstubAllGlobals();
 		});
 

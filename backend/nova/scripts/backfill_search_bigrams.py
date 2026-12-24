@@ -37,7 +37,13 @@ async def main() -> None:
             rows = (
                 (
                     await db.execute(
-                        select(models.Post).where(models.Post.id > last_id).order_by(models.Post.id).limit(BATCH_SIZE)
+                        select(models.Post)
+                        # Serialize against a concurrent post edit so this refresh
+                        # cannot overwrite newer bigrams with the pre-edit row.
+                        .where(models.Post.id > last_id)
+                        .with_for_update()
+                        .order_by(models.Post.id)
+                        .limit(BATCH_SIZE)
                     )
                 )
                 .scalars()

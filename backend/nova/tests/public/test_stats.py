@@ -58,8 +58,8 @@ async def test_stats_published_less_than_total(client):
     assert data["published_posts"] <= data["total_posts"]
 
 
-async def test_stats_scheduled_post_not_counted_as_published(client, auth_headers):
-    """A future-dated post must not inflate the published_posts count."""
+async def test_stats_scheduled_post_not_counted_publicly(client, auth_headers):
+    """A future-dated post is invisible in every public stats total."""
     await client.post(
         "/api/posts",
         json={
@@ -75,29 +75,17 @@ async def test_stats_scheduled_post_not_counted_as_published(client, auth_header
     assert response.status_code == 200
     data = response.json()
     assert data["published_posts"] == 0
-    assert data["scheduled_posts"] == 1
-    assert data["total_posts"] == 1
+    assert data["scheduled_posts"] == 0
+    assert data["total_posts"] == 0
 
 
-async def test_stats_scheduled_post_is_not_a_draft(client, auth_headers):
-    """A future-dated post counts as scheduled, so drafts = total - published - scheduled.
-
-    Regression for the dashboard derives draftCount =
-    total_posts - published_posts, which would otherwise fold scheduled posts
-    into the draft bucket (the admin list treats them as a distinct status).
-    """
-    # published draft
+async def test_stats_public_counts_ignore_drafts_and_scheduled(client, auth_headers):
+    """Drafts/scheduled posts do not leak through the public aggregate counts."""
     await client.post(
         "/api/posts",
-        json={
-            "title": "Real Draft",
-            "slug": "real-draft",
-            "content": "working draft",
-            "published": False,
-        },
+        json={"title": "Real Draft", "slug": "real-draft", "content": "working draft", "published": False},
         headers=auth_headers,
     )
-    # scheduled (published=True but future publish_at)
     await client.post(
         "/api/posts",
         json={
@@ -112,12 +100,9 @@ async def test_stats_scheduled_post_is_not_a_draft(client, auth_headers):
     response = await client.get("/api/stats")
     assert response.status_code == 200
     data = response.json()
-    # 2 posts: 1 draft + 1 scheduled, nothing published yet
-    assert data["total_posts"] == 2
+    assert data["total_posts"] == 0
     assert data["published_posts"] == 0
-    assert data["scheduled_posts"] == 1
-    # The dashboard's draft derivation must leave exactly 1 draft.
-    assert data["total_posts"] - data["published_posts"] - data["scheduled_posts"] == 1
+    assert data["scheduled_posts"] == 0
 
 
 async def test_stats_no_longer_exposes_pending(client, db_session):
@@ -152,6 +137,70 @@ async def test_stats_no_longer_exposes_pending(client, db_session):
     await db_session.commit()
 
     data = (await client.get("/api/stats")).json()
-    # Pending is gone from the public surface entirely.
+    # Pending is gone from the public surface entirely; only approved comments
+    # on the public post are counted.
     assert "pending_comments" not in data
+    assert data["total_comments"] == 1
+
+
+async def test_admin_blog_stats_are_scoped_and_include_every_state(client, auth_headers, db_session):
+    """The admin stats endpoint keeps the unfiltered dashboard counts."""
+    from datetime import UTC, datetime, timedelta
+
+    from app import models
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    public_post = models.Post(
+        title="Public",
+        slug="stats-admin-public",
+        content="x",
+        published=True,
+        views=10,
+        likes=2,
+    )
+    draft_post = models.Post(
+        title="Draft",
+        slug="stats-admin-draft",
+        content="x",
+        published=False,
+        views=7,
+        likes=3,
+    )
+    scheduled_post = models.Post(
+        title="Scheduled",
+        slug="stats-admin-scheduled",
+        content="x",
+        published=True,
+        publish_at=now + timedelta(days=1),
+        views=5,
+        likes=1,
+    )
+    db_session.add_all([public_post, draft_post, scheduled_post])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            models.Comment(post_id=public_post.id, nickname="A", content="approved", is_approved=True),
+            models.Comment(post_id=public_post.id, nickname="B", content="pending", is_approved=False),
+            models.Comment(post_id=public_post.id, nickname="C", content="rejected", is_approved=False),
+        ]
+    )
+    await db_session.commit()
+
+    assert (await client.get("/api/admin/stats/blog")).status_code == 401
+    response = await client.get("/api/admin/stats/blog", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_posts"] == 3
+    assert data["published_posts"] == 1
+    assert data["scheduled_posts"] == 1
     assert data["total_comments"] == 3
+    assert data["total_views"] == 22
+    assert data["total_likes"] == 6
+
+    public = (await client.get("/api/stats")).json()
+    assert public["total_posts"] == 1
+    assert public["published_posts"] == 1
+    assert public["scheduled_posts"] == 0
+    assert public["total_comments"] == 1
+    assert public["total_views"] == 10
+    assert public["total_likes"] == 2

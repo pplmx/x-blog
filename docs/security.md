@@ -79,13 +79,14 @@ Caddy 边缘、后端与 Nuxt 统一设置基线头：`X-Content-Type-Options: n
 - 读者账户独立存于 `reader_accounts`；`token_version` 支持改密后即时吊销；密码使用 bcrypt。
 - 注册与登录使用独立限流桶 `RATE_LIMIT_REGISTER_PER_MINUTE` / `RATE_LIMIT_AUTH_PER_MINUTE`（默认值见 [deployment.md](./deployment.md)）。
 - Admin 与 Reader 均支持 TOTP 2FA：密码通过后只发短期 challenge token（`aud=x-blog-admin-2fa` / `x-blog-reader-2fa`），验证码步骤才发正式 token；recovery codes 只存 SHA-256，一次性使用。
-- 启用 2FA 后密码重置不绕过验证码；admin 2FA 的 setup/enable/disable 需要当前密码与有效验证码。管理员丢失验证器和 recovery codes 时仅可本地执行 `just reset-admin-2fa <username>`。
+- 启用 2FA 或仅使用 Passkey 的读者，密码重置与邮箱变更确认都不会直接签发登录态，必须重新登录并完成第二因素；密码重置会清理未完成 Passkey challenge 及未确认的邮箱变更链接，改密会吊销已有 Passkey 并清理未确认的邮箱变更链接。admin 2FA 的 setup/enable/disable 需要当前密码与有效验证码。管理员丢失验证器和 recovery codes 时仅可本地执行（开发机 `just reset-admin-2fa <username>`；Compose 部署 `docker compose exec -T backend python scripts/reset_admin_2fa.py <username> --yes`）。
 - `/api/reader/*` 为私有端点，默认 `Cache-Control: no-store`。
 
 ### Passkeys
 
 管理员可以注册 WebAuthn passkey 并通过 `POST /api/admin/passkeys/login/*` 免密
-登录；密码 + TOTP 仍是回退路径。读者可以注册 passkey 作为密码之后的第二因素
+登录；密码 + TOTP 仍是回退路径，Passkey 管理需要当前密码并在启用 TOTP 时附加第二因素。
+读者可以注册 passkey 作为密码之后的第二因素
 （`POST /api/reader/login/2fa/passkey/*`），同一读者可同时保留 TOTP。挑战一次性
 存储、要求 user verification，凭据按账号隔离并写入管理员审计日志。完整流程、配置
 与安全边界见 [passkeys.md](./passkeys.md)。公开的 `llms.txt`、Markdown 文章/页面与只读

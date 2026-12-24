@@ -28,10 +28,9 @@ const { copiedKey, copy } = useClipboardCopy();
 // Offline reading (PWA slice): allows a signed-in reader to read their saved
 // posts with no connection. `refreshOfflineStatus` keeps `isAvailable` in
 // sync with the SW's bookmarks cache so each row can render an "available
-// offline" badge; `precache`/`prune` tell the SW to fetch-and-cache (or drop)
-// saved posts.
-const { offlineSlugs, isAvailable, applyOfflineAvailability, precache, prune } =
-	useOfflineBookmarks();
+// offline" badge; `precache` warms saved posts (removal pruning is centralized
+// in useBookmarkSync so every unbookmark path stays in sync).
+const { offlineSlugs, isAvailable, applyOfflineAvailability, precache } = useOfflineBookmarks();
 // Full-text search over the bookmarked posts already stored in Cache Storage.
 // Indexing is entirely client-side: it rebuilds when the saved set or the
 // offline cache changes and never makes a network request.
@@ -83,13 +82,9 @@ async function handleClearAll() {
 	// (like history.vue's clearHistory `clearing` flag).
 	if (clearingAll.value) return;
 	if (confirm(t("bookmarks.confirmClear"))) {
-		// Capture the saved paths BEFORE clearing: clearAll wipes the shared
-		// bookmarks ref, so the path list must be snapshotted first for the
-		// offline-cache prune below.
-		const pathsToPrune = bookmarks.value.map(postPath);
 		// clearAll wipes the localStorage mirror AND the cloud copy when signed
-		// in, so the clear actually sticks. The old clearBookmarks
-		// only cleared local storage and the next cloud merge resurrected rows.
+		// in, so the clear actually sticks. It also prunes the offline cache
+		// centrally for every cleared post.
 		clearingAll.value = true;
 		clearFailed.value = false;
 		try {
@@ -98,11 +93,6 @@ async function handleClearAll() {
 		} finally {
 			clearingAll.value = false;
 		}
-		// Offline cache hygiene (same invariant as per-row remove): every now-
-		// unsaved post's cached copy must drop so the reader's offline set
-		// matches their (emptied) saved set — otherwise a cleared bookmark
-		// would still read offline and stay in the badge-source cache.
-		void prune(pathsToPrune);
 		refreshFolderCountsSoon();
 	}
 }
@@ -123,11 +113,8 @@ function postPath(bookmark: Bookmark): string {
 }
 
 function handleRemove(bookmark: Bookmark) {
+	// remove() prunes the offline bookmark cache centrally for every caller.
 	remove(bookmark.id);
-	// Offline cache hygiene: as soon as a post is unsaved, prune its cached
-	// copy so the reader's offline set matches their saved set (the "available
-	// offline" badge follows automatically).
-	void prune([postPath(bookmark)]);
 	undoItems.value = undoItems.value.filter((e) => e.bookmark.id !== bookmark.id);
 	undoItems.value.push({ bookmark, expiresAt: Date.now() + 6000 });
 	ensureUndoSweeper();

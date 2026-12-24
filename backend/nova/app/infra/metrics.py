@@ -18,8 +18,8 @@ _JOBS = text(
 )
 _WORKERS = text(
     """
-    SELECT count(*)::bigint,
-           coalesce(max(extract(epoch FROM (now() - last_heartbeat))), 0)::float8
+    SELECT count(*) FILTER (WHERE last_heartbeat > now() - interval '120 seconds')::bigint,
+           coalesce(min(extract(epoch FROM (now() - last_heartbeat))), 0)::float8
     FROM procrastinate_workers
     """
 )

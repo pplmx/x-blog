@@ -364,7 +364,16 @@ async def consume_password_reset(
             ReaderAccount.id == reader_id,
             func.coalesce(ReaderAccount.token_version, 0) == expected_version,
         )
-        .values(password=new_password_hash, token_version=expected_version + 1)
+        .values(
+            password=new_password_hash,
+            token_version=expected_version + 1,
+            # A pending email-change link was issued against the old password
+            # epoch; a reset must invalidate it together with every session so
+            # an old emailed link cannot swap the account address afterwards.
+            email_change_token=None,
+            email_change_pending=None,
+            email_change_requested_at=None,
+        )
         .execution_options(synchronize_session=False)
     )
     return bool(result.rowcount)  # ty: ignore[missing-attribute] — SQLAlchemy CursorResult.rowcount

@@ -516,6 +516,9 @@ class TestBackupV2:
         group_key = translations_service.new_translation_group_key()
         zh = await _create_post(db_session, "v2-zh")
         en = await _create_post(db_session, "v2-en")
+        post_updated = datetime(2026, 3, 5, 6, 7, 8)
+        zh.comments_enabled = False
+        zh.updated_at = post_updated
         zh.language = "zh"
         en.language = "en"
         zh.translation_group_key = group_key
@@ -580,6 +583,8 @@ class TestBackupV2:
         assert restored_page.updated_at == page_updated
         zh_row = (await db_session.execute(select(models.Post).where(models.Post.slug == "v2-zh"))).scalars().one()
         assert zh_row.translation_group_key == group_key
+        assert zh_row.comments_enabled is False
+        assert zh_row.updated_at == post_updated
 
         # Re-importing the exact snapshot is idempotent: no duplicate pages,
         # redirects, settings, posts, or comments.

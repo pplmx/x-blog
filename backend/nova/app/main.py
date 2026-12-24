@@ -78,7 +78,19 @@ from app.routers.stats import router as stats_router
 logger = get_logger(__name__)
 
 REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "30"))
+# Backup/restore and CSV/media exports are the documented long-running admin
+# paths (Caddy allows 5 minutes of body/response time for them). Give them the
+# same ceiling instead of the 30s API default so a large but valid upload or
+# snapshot is not cut off mid-request.
+LONG_REQUEST_TIMEOUT = max(REQUEST_TIMEOUT, 300)
 GZIP_MINIMUM_SIZE = int(os.getenv("GZIP_MINIMUM_SIZE", "500"))
+
+
+def request_timeout_for_path(path: str) -> int:
+    """Per-route request timeout: long backup/export work gets 5 minutes."""
+    if path == "/api/admin/backup" or path.startswith("/api/admin/backup/") or path.startswith("/api/export/"):
+        return LONG_REQUEST_TIMEOUT
+    return REQUEST_TIMEOUT
 
 
 @asynccontextmanager
@@ -191,17 +203,18 @@ app.add_middleware(MetricsMiddleware)
 @app.middleware("http")
 async def timeout_middleware(request: Request, call_next):
     """Add request timeout handling."""
+    timeout_seconds = request_timeout_for_path(request.url.path)
     try:
         response = await asyncio.wait_for(
             call_next(request),
-            timeout=REQUEST_TIMEOUT,
+            timeout=timeout_seconds,
         )
         return response
     except TimeoutError:
         logger.warning(
             "request_timeout path=%s timeout=%s",
             redact_sensitive_path(request.url.path),
-            REQUEST_TIMEOUT,
+            timeout_seconds,
         )
         return JSONResponse(
             status_code=504,
@@ -209,7 +222,7 @@ async def timeout_middleware(request: Request, call_next):
                 "error": {
                     "code": "GATEWAY_TIMEOUT",
                     "message": "Request timeout",
-                    "details": {"timeout_seconds": REQUEST_TIMEOUT},
+                    "details": {"timeout_seconds": timeout_seconds},
                 }
             },
         )
@@ -362,6 +375,7 @@ app.include_router(upload.router)
 app.include_router(push.router)
 app.include_router(admin_push.router)
 app.include_router(backup.router)
+app.include_router(analytics.blog_router)
 app.include_router(analytics.router)
 app.include_router(analytics.follows_router)
 app.include_router(analytics.searches_router)

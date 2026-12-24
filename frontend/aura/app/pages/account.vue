@@ -885,7 +885,7 @@ function shortEndpoint(endpoint: string): string {
 			<AccountTwoFactorPanel />
 
 			<!-- Passkeys -->
-			<AccountPasskeysPanel />
+			<AccountPasskeysPanel :require-code="reader?.two_factor_enabled ?? false" />
 
 			<!-- Push devices -->
 			<section class="border border-gray-100 dark:border-gray-700 rounded-xl p-5">

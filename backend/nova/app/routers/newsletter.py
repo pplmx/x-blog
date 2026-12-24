@@ -35,7 +35,7 @@ from app.core.config import ContentLanguage
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
 from app.infra.limiter import RATE_LIMIT_NEWSLETTER, RATE_LIMIT_READ, RATE_LIMIT_WRITE, limiter
-from app.schemas import NonNulStr, PageInt
+from app.schemas import IdInt, NonNulStr, PageInt
 from app.services import newsletter as newsletter_service
 from app.services import newsletter_archive as newsletter_archive_service
 
@@ -319,7 +319,7 @@ async def admin_list_subscribers(
         str | None, Query(pattern="^(confirmed|pending)$", description="filter by confirmation state")
     ] = None,
     q: Annotated[NonNulStr | None, Query(max_length=254, description="case-insensitive email substring")] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """List newsletter subscribers, newest first, with status/search filters."""
@@ -384,7 +384,7 @@ async def admin_digest_overview(
 @limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
 async def admin_delete_subscriber(
     request: Request,  # noqa: ARG001
-    subscriber_id: int,
+    subscriber_id: IdInt,
     _current_user: Annotated[auth.User, Depends(auth.get_current_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

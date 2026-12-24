@@ -13,6 +13,7 @@ from app.core.pagination import pagination_dict
 from app.infra.limiter import RATE_LIMIT_WRITE
 from app.routers._routing import reader_limit
 from app.schemas import (
+    IdInt,
     PageInt,
 )
 from app.services import reader as reader_service
@@ -26,7 +27,7 @@ async def list_my_highlights(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    post_id: Annotated[int | None, Query(ge=1, description="Narrow to one post's highlights")] = None,
+    post_id: Annotated[IdInt | None, Query(description="Narrow to one post's highlights")] = None,
 ):
     """The reader's saved passages (newest first), each with its post link.
 
@@ -70,7 +71,7 @@ async def add_highlight(
 @reader_limit(f"{RATE_LIMIT_WRITE}/minute")
 async def update_highlight(
     request: Request,  # noqa: ARG001
-    highlight_id: int,
+    highlight_id: IdInt,
     payload: schemas.ReaderHighlightUpdate,
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -95,7 +96,7 @@ async def update_highlight(
 @reader_limit(f"{RATE_LIMIT_WRITE}/minute")
 async def delete_highlight(
     request: Request,  # noqa: ARG001
-    highlight_id: int,
+    highlight_id: IdInt,
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):

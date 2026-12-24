@@ -11,6 +11,6 @@ export function usePostUpdates(slug: string | Getter<string | null | undefined>)
 	const path = (() => {
 		const value = typeof slug === "function" ? slug() : slug;
 		return value ? `/api/posts/${encodeURIComponent(value)}/updates` : null;
-	})() as ApiQueryPath;
+	}) as ApiQueryPath;
 	return query<PostUpdateHistory>(path);
 }

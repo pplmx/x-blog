@@ -28,7 +28,7 @@ __all__ = ["list_archive_issues"]
 def _archive_timezone(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
-    except ZoneInfoNotFoundError:
+    except ZoneInfoNotFoundError, ValueError:
         # A typo in the env var must not 500 the archive; fall back to the
         # documented default rather than silently using UTC.
         return ZoneInfo("Asia/Shanghai")

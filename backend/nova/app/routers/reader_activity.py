@@ -29,6 +29,7 @@ from app.routers.reader_schemas import (
 )
 from app.schemas import (
     IdInt,
+    NonNulStr,
     NotificationReadAllResponse,
     PageInt,
 )
@@ -56,7 +57,7 @@ async def list_my_comments(
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status: Annotated[str, Query(description="all | pending | approved | rejected")] = "all",
-    q: Annotated[str | None, Query(max_length=200, description="content keyword filter")] = None,
+    q: Annotated[NonNulStr | None, Query(max_length=200, description="content keyword filter")] = None,
     page: PageInt = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):

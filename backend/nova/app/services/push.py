@@ -8,6 +8,7 @@ both surfaces the same SSRF/validation rules.
 
 from __future__ import annotations
 
+from secrets import compare_digest
 from urllib.parse import urlparse
 
 from sqlalchemy.exc import IntegrityError
@@ -86,17 +87,35 @@ def _ensure_vapid_configured() -> None:
         raise PushError(VAPID_UNCONFIGURED_DETAIL, status_code=503)
 
 
+def _same_subscription_keys(
+    existing: models.PushSubscription | models.AdminPushSubscription,
+    *,
+    p256dh: str,
+    auth: str,
+) -> bool:
+    """Constant-time proof-of-possession check for an existing endpoint row."""
+    return compare_digest(existing.p256dh, p256dh) and compare_digest(existing.auth, auth)
+
+
 def _check_reader_endpoint_ownership(
     existing: models.PushSubscription,
     reader_id: int | None,
+    *,
+    p256dh: str,
+    auth: str,
 ) -> None:
     # Ownership guard (security review): re-subscribing must not let one reader
     # silently repoint another reader's subscription to themselves — the row is
     # that reader's device binding, and the attacker needs only the (logged)
-    # endpoint + keys to steal and revoke it. Only bind when the row is
-    # unclaimed (anonymous) or already belongs to this reader.
-    if reader_id is not None and existing.reader_id is not None and existing.reader_id != reader_id:
-        raise PushError("This push endpoint is already bound to another account", status_code=409)
+    # endpoint + keys to steal and revoke it. Only bind when the row belongs to
+    # this reader, or is unclaimed and the caller proves possession of the
+    # stored keys; an anonymous caller must never overwrite a reader-bound row.
+    if existing.reader_id is not None:
+        if existing.reader_id != reader_id:
+            raise PushError("This push endpoint is already bound to another account", status_code=409)
+        return
+    if not _same_subscription_keys(existing, p256dh=p256dh, auth=auth):
+        raise PushError("This push endpoint is already registered with different keys", status_code=409)
 
 
 def _apply_reader_subscription(
@@ -136,7 +155,7 @@ async def subscribe_reader(
 
     existing = await push_repo.get_push_subscription_by_endpoint(db, endpoint)
     if existing is not None:
-        _check_reader_endpoint_ownership(existing, reader_id)
+        _check_reader_endpoint_ownership(existing, reader_id, p256dh=p256dh, auth=auth)
         _apply_reader_subscription(
             existing,
             p256dh=p256dh,
@@ -182,7 +201,7 @@ async def subscribe_reader(
         existing = await push_repo.get_push_subscription_by_endpoint(db, endpoint)
         if existing is None:
             raise
-        _check_reader_endpoint_ownership(existing, reader_id)
+        _check_reader_endpoint_ownership(existing, reader_id, p256dh=p256dh, auth=auth)
         _apply_reader_subscription(
             existing,
             p256dh=p256dh,
@@ -237,6 +256,19 @@ async def list_admin_subscriptions(
     return await push_repo.list_admin_push_subscriptions(db, user_id)
 
 
+def _check_admin_endpoint_ownership(
+    existing: models.AdminPushSubscription,
+    user_id: int,
+    *,
+    p256dh: str,
+    auth: str,
+) -> None:
+    if existing.user_id == user_id:
+        return
+    if not _same_subscription_keys(existing, p256dh=p256dh, auth=auth):
+        raise PushError("This push endpoint is already registered with different keys", status_code=409)
+
+
 async def subscribe_admin(
     db: AsyncSession,
     *,
@@ -247,12 +279,14 @@ async def subscribe_admin(
 ) -> models.AdminPushSubscription:
     _ensure_vapid_configured()
     validate_subscription_keys(p256dh, auth)
-    # Upsert by endpoint (a browser+origin yields one endpoint). Rebinding an
-    # existing endpoint to the current admin mirrors how the reader subscribe
-    # re-stamps reader_id — the same physical browser belongs to one person, so
-    # the newest admin claiming it wins.
+    # Upsert by endpoint (a browser+origin yields one endpoint). Re-subscribing
+    # the same admin may rotate keys; rebinding an existing endpoint to another
+    # admin requires the stored subscription keys (physical-browser possession)
+    # so knowing an endpoint URL alone cannot steal or DoS another admin's
+    # moderation pushes.
     existing = await push_repo.get_admin_push_subscription_by_endpoint(db, endpoint)
     if existing is not None:
+        _check_admin_endpoint_ownership(existing, user_id, p256dh=p256dh, auth=auth)
         existing.p256dh = p256dh
         existing.auth = auth
         existing.user_id = user_id
@@ -266,7 +300,21 @@ async def subscribe_admin(
         user_id=user_id,
     )
     db.add(sub)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A concurrent subscribe for the same endpoint won the unique-key race.
+        await db.rollback()
+        existing = await push_repo.get_admin_push_subscription_by_endpoint(db, endpoint)
+        if existing is None:
+            raise
+        _check_admin_endpoint_ownership(existing, user_id, p256dh=p256dh, auth=auth)
+        existing.p256dh = p256dh
+        existing.auth = auth
+        existing.user_id = user_id
+        await db.commit()
+        await db.refresh(existing)
+        return existing
     await db.refresh(sub)
     return sub
 

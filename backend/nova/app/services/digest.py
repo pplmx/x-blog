@@ -59,7 +59,7 @@ from app.infra.emailer import (
     send_messages_flags,
 )
 from app.middleware.logging import get_logger
-from app.repositories._base import POST_EAGER_CATEGORY, effective_publish_ts, utc_now_naive
+from app.repositories._base import POST_EAGER_CATEGORY, effective_publish_ts, public_post_clause, utc_now_naive
 from app.repositories.subscriptions import list_confirmed_guest_thread_digest_subs
 
 #: Rolling window: a reader never receives more than the last 7 days of posts,
@@ -260,7 +260,10 @@ async def collect_guest_thread_digest_deliveries(
     Comments and reader-account emails are loaded in batches across all
     followers (bounded to the rolling 7-day window) instead of querying per
     subscription — subscriber count must not multiply digest query count."""
-    subs = await list_confirmed_guest_thread_digest_subs(db)
+    # The subscription query joins the post and applies public_post_clause, so
+    # follow rows that outlive an unpublished/rescheduled/deleted post never
+    # summarize comments from a non-public thread.
+    subs = await list_confirmed_guest_thread_digest_subs(db, now_naive)
     if not subs:
         return []
     windows = [(sub, guest_thread_digest_window_start(sub, now_naive)) for sub in subs]
@@ -674,7 +677,14 @@ async def send_weekly_digest(
         if thread_post_ids:
             thread_posts_by_id = {
                 post.id: post
-                for post in (await db.scalars(select(models.Post).where(models.Post.id.in_(thread_post_ids)))).all()
+                for post in (
+                    await db.scalars(
+                        select(models.Post).where(
+                            models.Post.id.in_(thread_post_ids),
+                            public_post_clause(now),
+                        )
+                    )
+                ).all()
             }
         for sub, window_start, comments in thread_deliveries:
             # A follow row can outlive its post (an admin deleting the post does

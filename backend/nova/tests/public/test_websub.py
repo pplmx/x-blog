@@ -24,8 +24,20 @@ async def _post(db, *, slug: str, published: bool = True, publish_at: datetime |
 def test_websub_disabled_by_default(monkeypatch):
     monkeypatch.delenv("WEBSUB_HUB_URL", raising=False)
     monkeypatch.delenv("WEBSUB_TOPIC_URL", raising=False)
+    monkeypatch.delenv("WEBSUB_ENABLED", raising=False)
     assert websub.hub_url() == ""
     assert websub.feed_link_header() is None
+
+
+def test_websub_enabled_flag_can_force_disable(monkeypatch):
+    monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
+    monkeypatch.setenv("WEBSUB_ENABLED", "false")
+    assert websub.hub_url() == ""
+    assert websub.feed_link_header() is None
+
+    monkeypatch.setenv("WEBSUB_ENABLED", "true")
+    assert websub.hub_url() == "https://hub.example/"
+    assert websub.feed_link_header() is not None
 
 
 async def test_not_configured_skips_without_stamping(db_session, monkeypatch):

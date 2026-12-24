@@ -292,6 +292,9 @@ async def maybe_notify_due_scheduled_posts(
                 update(models.Post)
                 .where(
                     models.Post.id == pid,
+                    models.Post.published.is_(True),
+                    models.Post.publish_at.isnot(None),
+                    models.Post.publish_at <= now,
                     models.Post.new_post_notified_at.is_(None),
                 )
                 .values({"new_post_notified_at": now})

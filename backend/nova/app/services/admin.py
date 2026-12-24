@@ -324,7 +324,7 @@ async def update_post(
         await post_lifecycle.apply_slug_change(db, post, slug)
     if data.get("content") is not None:
         post.content = data["content"]
-    if data.get("excerpt") is not None:
+    if "excerpt" in data:
         post.excerpt = data["excerpt"]
     if data.get("pinned") is not None:
         post.pinned = data["pinned"]
@@ -417,15 +417,16 @@ async def update_post(
     try:
         await post_lifecycle.revoke_stale_preview_links(db, [(post, before)])
         await replace_post_search_bigrams(db, post)
+        # Snapshot the updated state into version history in the SAME
+        # transaction as the post write so a crash cannot commit an edit with
+        # no revision. This route updates fields directly (it doesn't use
+        # update_post), so the capture is invoked here explicitly.
+        await capture_post_revision(db, post, commit=False)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         raise AppException(ErrorCode.DUPLICATE_SLUG, "Slug already exists", status_code=409) from exc
     await db.refresh(post)
-    # Snapshot the updated state into version history.
-    # This route updates fields directly (it doesn't use update_post), so
-    # the capture is invoked here explicitly.
-    await capture_post_revision(db, post)
     post_lifecycle.invalidate_post_caches()
 
     # Transition into visibility (draft/scheduled -> published) fans out the
@@ -486,7 +487,14 @@ async def list_comments(
     # filter-scoped total. Same authoritative pending_count the dashboard uses
     # a tiny COUNT over one boolean-filtered column.
     pending_count = (
-        await db.execute(select(func.count()).select_from(models.Comment).where(models.Comment.is_approved.is_(False)))
+        await db.execute(
+            select(func.count())
+            .select_from(models.Comment)
+            .where(
+                models.Comment.is_approved.is_(False),
+                models.Comment.reviewed_at.is_(None),
+            )
+        )
     ).scalar() or 0
 
     comment_rows = (
@@ -652,6 +660,9 @@ async def reply_comment(
     except IntegrityError as exc:
         await db.rollback()
         raise AppException(ErrorCode.INVALID_INPUT, "Failed to create reply", status_code=400) from exc
+    # The author reply is immediately approved, changing the cached public
+    # post comment_count.
+    clear_posts_list_cache()
     # Immediately public -> notify the replied-to reader + thread followers,
     # exactly as an approved comment would (no double paths to maintain).
     await _notify_comment_approved(db, reply)
@@ -757,6 +768,9 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     # admin account).
     await db.execute(delete(models.AdminPasskeyCredential).where(models.AdminPasskeyCredential.user_id == user_id))
     await db.execute(delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == user_id))
+    # Moderation-push rows are additive (no ORM cascade); remove them with the
+    # account so deleted admins leave no orphan endpoint rows.
+    await db.execute(delete(models.AdminPushSubscription).where(models.AdminPushSubscription.user_id == user_id))
     await db.delete(user)
     await db.commit()
     await run_in_threadpool(avatar_storage.delete_avatar_file, AUTHOR_AVATAR_DIR, avatar_url)
