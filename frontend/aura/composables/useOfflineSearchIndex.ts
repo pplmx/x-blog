@@ -24,20 +24,27 @@ export function extractOfflineSearchText(html: string): string {
 	}
 }
 
-/** Read cached bookmark documents and return a slug → lowercase text map. */
-export async function buildOfflineSearchIndex(
+export interface OfflineCacheSnapshot {
+	/** Slugs whose document is present in the offline cache. */
+	available: Set<string>;
+	/** Extracted searchable text keyed by slug (present docs only). */
+	texts: Map<string, string>;
+}
+
+/** Single cache pass producing both availability badges and the text index. */
+export async function buildOfflineCacheSnapshot(
 	bookmarks: Bookmark[],
 	cacheName: string = OFFLINE_BOOKMARKS_CACHE,
-): Promise<Map<string, string>> {
-	const index = new Map<string, string>();
+): Promise<OfflineCacheSnapshot> {
+	const snapshot: OfflineCacheSnapshot = { available: new Set(), texts: new Map() };
 	if (typeof window === "undefined" || !("caches" in window) || bookmarks.length === 0) {
-		return index;
+		return snapshot;
 	}
 	let cache: Cache;
 	try {
 		cache = await window.caches.open(cacheName);
 	} catch {
-		return index;
+		return snapshot;
 	}
 	const origin = window.location.origin;
 	await Promise.all(
@@ -47,14 +54,23 @@ export async function buildOfflineSearchIndex(
 				const url = new URL(`/posts/${bookmark.slug}`, origin).href;
 				const response = await cache.match(url);
 				if (!response || response.ok === false) return;
+				snapshot.available.add(bookmark.slug);
 				const text = extractOfflineSearchText(await response.text());
-				if (text) index.set(bookmark.slug, text);
+				if (text) snapshot.texts.set(bookmark.slug, text);
 			} catch {
-				// One unreadable cache entry must not drop the rest of the index.
+				// One unreadable cache entry must not drop the rest of the scan.
 			}
 		}),
 	);
-	return index;
+	return snapshot;
+}
+
+/** Read cached bookmark documents and return a slug → lowercase text map. */
+export async function buildOfflineSearchIndex(
+	bookmarks: Bookmark[],
+	cacheName: string = OFFLINE_BOOKMARKS_CACHE,
+): Promise<Map<string, string>> {
+	return (await buildOfflineCacheSnapshot(bookmarks, cacheName)).texts;
 }
 
 /** Return a short context window around the first match, or null when absent. */
@@ -83,6 +99,14 @@ export function useOfflineSearchIndex() {
 		if (current === generation) offlineIndex.value = next;
 	}
 
+	/** One pass that updates the index and returns cache availability too. */
+	async function refreshWithAvailability(bookmarks: Bookmark[]): Promise<Set<string>> {
+		const current = ++generation;
+		const snapshot = await buildOfflineCacheSnapshot(bookmarks);
+		if (current === generation) offlineIndex.value = snapshot.texts;
+		return snapshot.available;
+	}
+
 	function matches(slug: string, query: string): boolean {
 		const needle = query.trim().toLowerCase();
 		if (!needle) return false;
@@ -95,5 +119,5 @@ export function useOfflineSearchIndex() {
 		return makeOfflineSnippet(text, query);
 	}
 
-	return { offlineIndex, refresh, matches, snippet };
+	return { offlineIndex, refresh, refreshWithAvailability, matches, snippet };
 }

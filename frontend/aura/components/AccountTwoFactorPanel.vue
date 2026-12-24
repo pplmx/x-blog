@@ -11,11 +11,28 @@ import { useLang } from "~~/composables/useLang";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 
+const props = withDefaults(
+	defineProps<{
+		/** Override the reader profile flag (e.g. the admin security page). */
+		enabled?: boolean | null;
+		setup?: () => Promise<{ secret: string; otpauth_uri: string }>;
+		enable?: (password: string, code: string) => Promise<{ recovery_codes: string[] }>;
+		disable?: (password: string, code: string) => Promise<unknown>;
+		regenerate?: (password: string, code: string) => Promise<{ recovery_codes: string[] }>;
+		handleError?: (err: unknown) => boolean;
+	}>(),
+	{ enabled: null },
+);
+
 const { t } = useLang();
 const { reader, setProfile } = useReaderAuth();
 const { handleStaleSession } = useReaderStaleSession();
 
-const twoFactorEnabled = computed(() => reader.value?.two_factor_enabled ?? false);
+const twoFactorEnabled = computed(() => props.enabled ?? reader.value?.two_factor_enabled ?? false);
+
+function handlePanelError(err: unknown): boolean {
+	return props.handleError ? props.handleError(err) : handleStaleSession(err);
+}
 const twoFactorBusy = ref(false);
 const twoFactorError = ref<string | null>(null);
 const twoFactorEnrolling = ref(false);
@@ -36,7 +53,7 @@ async function startTwoFactorSetup() {
 	twoFactorBusy.value = true;
 	twoFactorError.value = null;
 	try {
-		const setup = await setupReader2FA();
+		const setup = await (props.setup ? props.setup() : setupReader2FA());
 		twoFactorSetupSecret.value = setup.secret;
 		twoFactorSetupUri.value = setup.otpauth_uri;
 		const { default: QRCode } = await import("qrcode");
@@ -45,7 +62,7 @@ async function startTwoFactorSetup() {
 		twoFactorSetupCode.value = "";
 		twoFactorEnrolling.value = true;
 	} catch (err) {
-		handleStaleSession(err);
+		handlePanelError(err);
 		twoFactorError.value = t("account.twoFactor.setupFailed");
 	} finally {
 		twoFactorBusy.value = false;
@@ -66,8 +83,16 @@ async function submitTwoFactorEnable() {
 	twoFactorBusy.value = true;
 	twoFactorError.value = null;
 	try {
-		const result = await enableReader2FA(twoFactorSetupPw.value, twoFactorSetupCode.value.trim());
-		setProfile(result.reader);
+		const password = twoFactorSetupPw.value;
+		const code = twoFactorSetupCode.value.trim();
+		let result: { recovery_codes: string[] };
+		if (props.enable) {
+			result = await props.enable(password, code);
+		} else {
+			const enabledResult = await enableReader2FA(password, code);
+			setProfile(enabledResult.reader);
+			result = enabledResult;
+		}
 		twoFactorRecoveryCodes.value = result.recovery_codes;
 		twoFactorEnrolling.value = false;
 		twoFactorSetupSecret.value = "";
@@ -76,7 +101,7 @@ async function submitTwoFactorEnable() {
 		twoFactorSetupPw.value = "";
 		twoFactorSetupCode.value = "";
 	} catch (err) {
-		if (handleStaleSession(err)) return;
+		if (handlePanelError(err)) return;
 		twoFactorError.value = t("account.twoFactor.invalidCode");
 	} finally {
 		twoFactorBusy.value = false;
@@ -95,16 +120,17 @@ async function submitTwoFactorRegenerate() {
 	twoFactorBusy.value = true;
 	twoFactorError.value = null;
 	try {
-		const result = await regenerateReaderRecoveryCodes(
-			twoFactorRegenPw.value,
-			twoFactorRegenCode.value.trim(),
-		);
+		const password = twoFactorRegenPw.value;
+		const code = twoFactorRegenCode.value.trim();
+		const result = props.regenerate
+			? await props.regenerate(password, code)
+			: await regenerateReaderRecoveryCodes(password, code);
 		twoFactorRecoveryCodes.value = result.recovery_codes;
 		twoFactorRegenOpen.value = false;
 		twoFactorRegenPw.value = "";
 		twoFactorRegenCode.value = "";
 	} catch (err) {
-		if (handleStaleSession(err)) return;
+		if (handlePanelError(err)) return;
 		twoFactorError.value = t("account.twoFactor.regenerateFailed");
 	} finally {
 		twoFactorBusy.value = false;
@@ -116,16 +142,18 @@ async function submitTwoFactorDisable() {
 	twoFactorBusy.value = true;
 	twoFactorError.value = null;
 	try {
-		const profile = await disableReader2FA(
-			twoFactorDisablePw.value,
-			twoFactorDisableCode.value.trim(),
-		);
-		setProfile(profile);
+		const password = twoFactorDisablePw.value;
+		const code = twoFactorDisableCode.value.trim();
+		if (props.disable) {
+			await props.disable(password, code);
+		} else {
+			setProfile(await disableReader2FA(password, code));
+		}
 		twoFactorRecoveryCodes.value = [];
 		twoFactorDisablePw.value = "";
 		twoFactorDisableCode.value = "";
 	} catch (err) {
-		if (handleStaleSession(err)) return;
+		if (handlePanelError(err)) return;
 		twoFactorError.value = t("account.twoFactor.disableFailed");
 	} finally {
 		twoFactorBusy.value = false;

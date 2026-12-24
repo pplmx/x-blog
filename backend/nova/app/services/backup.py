@@ -92,6 +92,48 @@ _MAX_MANIFEST_CANONICAL_CHARS = 200_000
 _MAX_LEDGER_CANONICAL_CHARS = 20_000
 
 
+@dataclass(frozen=True)
+class _PageKey:
+    language: str
+    translation_group_key: str | None
+
+
+@dataclass(frozen=True)
+class _PostKey:
+    id: int
+    language: str
+    translation_group_key: str | None
+
+
+@dataclass(frozen=True)
+class _ManifestSnapshot:
+    publication_sha256: str
+    manifest_sha256: str
+    canonical_json: str
+    signature: str
+    key_id: str
+    public_key: str
+    signed_at: datetime
+
+
+@dataclass(frozen=True)
+class _LedgerSnapshot:
+    entry_hash: str
+    canonical_json: str
+    signature: str
+    key_id: str
+    public_key: str
+    recorded_at: datetime
+
+
+@dataclass(frozen=True)
+class _RedirectSnapshot:
+    kind: str
+    old_slug: str
+    new_slug: str
+    enabled: bool
+
+
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
     """Strict ISO-8601 parser for new v2 snapshot entities."""
     if value is None:
@@ -155,13 +197,13 @@ def _snapshot_bool_field(item: dict, key: str, context: str) -> bool:
 
 def _validated_slug_redirects(
     raw_redirects: object,
-    existing_rows: list[models.SlugRedirect],
+    existing_rows: list[_RedirectSnapshot],
     *,
     live_slugs: dict[str, set[str]],
     snapshot_live_slugs: dict[str, set[str]],
 ) -> tuple[
     list[_REDIRECT_RESTORE_VALUE],
-    dict[tuple[str, str], models.SlugRedirect],
+    dict[tuple[str, str], _RedirectSnapshot],
 ]:
     if not isinstance(raw_redirects, list):
         raise ValueError("slug_redirects must be a list")
@@ -1146,7 +1188,7 @@ class _RestorePlan:
     payload: dict
     counts: dict[str, int]
     validated_pages: list[tuple[schemas.PageCreate, tuple[bool, datetime | None], tuple[bool, datetime | None]]]
-    existing_pages_by_slug: dict[str, models.Page]
+    existing_page_keys: dict[str, _PageKey]
     validated_settings: list[tuple[str, str]]
     validated_media_metadata: list[tuple[str, str, str]]
     validated_comment_block_rules: list[tuple[str, str]]
@@ -1154,9 +1196,8 @@ class _RestorePlan:
     validated_webmention_outbox: list[_WEBMENTION_OUTBOX_RESTORE_VALUE]
     validated_post_manifests: list[_MANIFEST_RESTORE_VALUE]
     validated_ledger_entries: list[_LEDGER_ENTRY_RESTORE_VALUE]
-    existing_manifests: dict[tuple[str, int], models.PostManifest]
-    existing_ledger: dict[int, models.PublicationLedgerEntry]
-    existing_comment_keys: dict[int, set[str]]
+    existing_manifests: dict[tuple[str, int], _ManifestSnapshot]
+    existing_ledger: dict[int, _LedgerSnapshot]
     validated_post_templates: list[
         tuple[
             schemas.PostTemplateCreate,
@@ -1164,16 +1205,16 @@ class _RestorePlan:
             tuple[bool, datetime | None],
         ]
     ]
-    existing_templates_by_name: dict[str, models.PostTemplate]
+    existing_template_names: set[str]
     prepared_posts: list[tuple[dict, str, str | None]]
-    post_by_slug: dict[str, models.Post]
+    existing_post_keys: dict[str, _PostKey]
     validated_redirects: list[_REDIRECT_RESTORE_VALUE]
-    redirect_by_key: dict[tuple[str, str], models.SlugRedirect]
+    existing_redirects_by_key: dict[tuple[str, str], _RedirectSnapshot]
     affected_page_group_keys: set[str]
     affected_group_keys: set[str]
-    categories_by_name: dict[str, models.Category]
-    tags_by_name: dict[str, models.Tag]
-    series_by_slug: dict[str, models.Series]
+    existing_category_names: set[str]
+    existing_tag_names: set[str]
+    existing_series_slugs: set[str]
 
 
 async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
@@ -1210,17 +1251,29 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     }
     _validate_restore_entries(payload)
 
-    existing_pages_by_slug = {p.slug: p for p in list((await db.execute(select(models.Page))).scalars())}
+    existing_page_keys = {
+        slug: _PageKey(language=language, translation_group_key=group_key)
+        for slug, language, group_key in (
+            await db.execute(select(models.Page.slug, models.Page.language, models.Page.translation_group_key))
+        ).all()
+    }
     validated_pages = _validated_pages(payload.get("pages", []))
     validated_settings = _validated_site_settings(payload.get("site_settings", []))
     validated_media_metadata = _validated_media_metadata(payload.get("media_metadata", []))
     validated_comment_block_rules = _validated_comment_block_rules(payload.get("comment_block_rules", []))
-    existing_templates_by_name = {
-        row.name: row for row in list((await db.execute(select(models.PostTemplate))).scalars())
-    }
     validated_post_templates = _validated_post_templates(payload.get("post_templates", []))
-    final_page_languages = {slug: page.language for slug, page in existing_pages_by_slug.items()}
-    final_page_groups = {slug: page.translation_group_key for slug, page in existing_pages_by_slug.items()}
+    snapshot_template_names = {template.name for template, _created, _updated in validated_post_templates}
+    existing_template_names: set[str] = set()
+    if snapshot_template_names:
+        existing_template_names = set(
+            (
+                await db.execute(
+                    select(models.PostTemplate.name).where(models.PostTemplate.name.in_(snapshot_template_names))
+                )
+            ).scalars()
+        )
+    final_page_languages = {slug: key.language for slug, key in existing_page_keys.items()}
+    final_page_groups = {slug: key.translation_group_key for slug, key in existing_page_keys.items()}
     for page_in, _created, _updated in validated_pages:
         final_page_languages[page_in.slug] = page_in.language
         final_page_groups[page_in.slug] = page_in.translation_group_key
@@ -1236,16 +1289,26 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         if page_in.translation_group_key is not None
     }
     for page_in, _created, _updated in validated_pages:
-        existing_page = existing_pages_by_slug.get(page_in.slug)
+        existing_page = existing_page_keys.get(page_in.slug)
         if existing_page is not None and existing_page.translation_group_key:
             affected_page_group_keys.add(existing_page.translation_group_key)
 
-    post_by_slug = {
-        p.slug: p for p in list((await db.execute(select(models.Post).options(*POST_EAGER_TAGS))).unique().scalars())
+    existing_post_keys = {
+        slug: _PostKey(id=post_id, language=language, translation_group_key=group_key)
+        for post_id, slug, language, group_key in (
+            await db.execute(
+                select(
+                    models.Post.id,
+                    models.Post.slug,
+                    models.Post.language,
+                    models.Post.translation_group_key,
+                )
+            )
+        ).all()
     }
-    existing_post_slugs = set(post_by_slug)
-    final_languages = {slug: post.language for slug, post in post_by_slug.items()}
-    final_groups = {slug: post.translation_group_key for slug, post in post_by_slug.items()}
+    existing_post_slugs = set(existing_post_keys)
+    final_languages = {slug: key.language for slug, key in existing_post_keys.items()}
+    final_groups = {slug: key.translation_group_key for slug, key in existing_post_keys.items()}
     prepared_posts: list[tuple[dict, str, str | None]] = []
     snapshot_post_slugs: set[str] = set()
     for item in payload.get("posts", []):
@@ -1280,18 +1343,47 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     validated_webmentions = _validated_webmentions(payload.get("webmentions", []), final_post_slugs)
     validated_webmention_outbox = _validated_webmention_outbox(payload.get("webmention_outbox", []), final_post_slugs)
     validated_post_manifests = _validated_post_manifests(payload.get("post_manifests", []), final_post_slugs)
-    existing_manifests: dict[tuple[str, int], models.PostManifest] = {
-        (post_slug, row.version): row
-        for row, post_slug in list(
-            (
-                await db.execute(
-                    select(models.PostManifest, models.Post.slug).join(
-                        models.Post, models.PostManifest.post_id == models.Post.id
-                    )
+    manifest_slugs = {manifest[0] for manifest in validated_post_manifests}
+    existing_manifests: dict[tuple[str, int], _ManifestSnapshot] = {}
+    if manifest_slugs:
+        manifest_rows = (
+            await db.execute(
+                select(
+                    models.PostManifest.version,
+                    models.PostManifest.publication_sha256,
+                    models.PostManifest.manifest_sha256,
+                    models.PostManifest.canonical_json,
+                    models.PostManifest.signature,
+                    models.PostManifest.key_id,
+                    models.PostManifest.public_key,
+                    models.PostManifest.signed_at,
+                    models.Post.slug,
                 )
-            ).all()
-        )
-    }
+                .select_from(models.PostManifest)
+                .join(models.Post, models.PostManifest.post_id == models.Post.id)
+                .where(models.Post.slug.in_(manifest_slugs))
+            )
+        ).all()
+        for (
+            version,
+            publication_sha256,
+            manifest_sha256,
+            canonical_json,
+            signature,
+            key_id,
+            public_key,
+            signed_at,
+            post_slug,
+        ) in manifest_rows:
+            existing_manifests[(post_slug, version)] = _ManifestSnapshot(
+                publication_sha256=publication_sha256,
+                manifest_sha256=manifest_sha256,
+                canonical_json=canonical_json,
+                signature=signature,
+                key_id=key_id,
+                public_key=public_key,
+                signed_at=signed_at,
+            )
     final_manifest_hashes = {key: row.manifest_sha256 for key, row in existing_manifests.items()}
     for (
         post_slug,
@@ -1332,9 +1424,39 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         if predecessor_hash != previous_sha256:
             raise ValueError(f"Snapshot publication manifest chain mismatch for {post_slug} v{version}")
     validated_ledger_entries = _validated_ledger_entries(payload.get("publication_ledger", []))
-    existing_ledger = {
-        row.sequence: row for row in list((await db.execute(select(models.PublicationLedgerEntry))).scalars())
-    }
+    ledger_sequences = {entry[0] for entry in validated_ledger_entries}
+    existing_ledger: dict[int, _LedgerSnapshot] = {}
+    if ledger_sequences:
+        ledger_rows = (
+            await db.execute(
+                select(
+                    models.PublicationLedgerEntry.sequence,
+                    models.PublicationLedgerEntry.entry_hash,
+                    models.PublicationLedgerEntry.canonical_json,
+                    models.PublicationLedgerEntry.signature,
+                    models.PublicationLedgerEntry.key_id,
+                    models.PublicationLedgerEntry.public_key,
+                    models.PublicationLedgerEntry.recorded_at,
+                ).where(models.PublicationLedgerEntry.sequence.in_(ledger_sequences))
+            )
+        ).all()
+        for (
+            sequence,
+            entry_hash,
+            canonical_json,
+            signature,
+            key_id,
+            public_key,
+            recorded_at,
+        ) in ledger_rows:
+            existing_ledger[sequence] = _LedgerSnapshot(
+                entry_hash=entry_hash,
+                canonical_json=canonical_json,
+                signature=signature,
+                key_id=key_id,
+                public_key=public_key,
+                recorded_at=recorded_at,
+            )
     for entry in validated_ledger_entries:
         sequence, entry_hash, canonical_json, signature, key_id, public_key, recorded_at = entry
         existing = existing_ledger.get(sequence)
@@ -1352,12 +1474,24 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         group_key for _item, _language, group_key in prepared_posts if group_key is not None
     }
     for slug in snapshot_post_slugs:
-        existing_post = post_by_slug.get(slug)
+        existing_post = existing_post_keys.get(slug)
         if existing_post is not None and existing_post.translation_group_key:
             affected_group_keys.add(existing_post.translation_group_key)
 
-    existing_redirects = list((await db.execute(select(models.SlugRedirect))).scalars())
-    existing_page_slugs = set((await db.execute(select(models.Page.slug))).scalars())
+    existing_redirects = [
+        _RedirectSnapshot(kind=kind, old_slug=old_slug, new_slug=new_slug, enabled=enabled)
+        for kind, old_slug, new_slug, enabled in (
+            await db.execute(
+                select(
+                    models.SlugRedirect.kind,
+                    models.SlugRedirect.old_slug,
+                    models.SlugRedirect.new_slug,
+                    models.SlugRedirect.enabled,
+                )
+            )
+        ).all()
+    ]
+    existing_page_slugs = set(existing_page_keys)
     existing_series_slugs = set((await db.execute(select(models.Series.slug))).scalars())
     snapshot_page_slugs = {page.slug for page, _created, _updated in validated_pages}
     snapshot_series_slugs = {
@@ -1377,15 +1511,24 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         "series": existing_series_slugs | snapshot_series_slugs,
         "post": existing_post_slugs | snapshot_post_slugs,
     }
-    validated_redirects, redirect_by_key = _validated_slug_redirects(
+    validated_redirects, existing_redirects_by_key = _validated_slug_redirects(
         payload.get("slug_redirects", []),
         existing_redirects,
         live_slugs=live_slugs,
         snapshot_live_slugs=snapshot_live_slugs,
     )
 
-    categories_by_name = {c.name: c for c in list((await db.execute(select(models.Category))).scalars())}
-    seen_categories = set(categories_by_name)
+    snapshot_category_names = {
+        name for item in payload.get("categories", []) if (name := (item.get("name") or "").strip())
+    }
+    existing_category_names: set[str] = set()
+    if snapshot_category_names:
+        existing_category_names = set(
+            (
+                await db.execute(select(models.Category.name).where(models.Category.name.in_(snapshot_category_names)))
+            ).scalars()
+        )
+    seen_categories = set(existing_category_names)
     for item in payload.get("categories", []):
         name = (item.get("name") or "").strip()
         if not name or name in seen_categories:
@@ -1393,8 +1536,13 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         seen_categories.add(name)
         counts["categories"] += 1
 
-    tags_by_name = {t.name: t for t in list((await db.execute(select(models.Tag))).scalars())}
-    seen_tags = set(tags_by_name)
+    snapshot_tag_names = {name for item in payload.get("tags", []) if (name := (item.get("name") or "").strip())}
+    existing_tag_names: set[str] = set()
+    if snapshot_tag_names:
+        existing_tag_names = set(
+            (await db.execute(select(models.Tag.name).where(models.Tag.name.in_(snapshot_tag_names)))).scalars()
+        )
+    seen_tags = set(existing_tag_names)
     for item in payload.get("tags", []):
         name = (item.get("name") or "").strip()
         if not name or name in seen_tags:
@@ -1402,8 +1550,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         seen_tags.add(name)
         counts["tags"] += 1
 
-    series_by_slug = {s.slug: s for s in list((await db.execute(select(models.Series))).scalars())}
-    seen_series = set(series_by_slug)
+    seen_series = set(existing_series_slugs)
     for item in payload.get("series", []):
         slug = (item.get("slug") or "").strip()
         if not slug or slug in seen_series:
@@ -1415,12 +1562,12 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         counts["series"] += 1
 
     for page_in, _created, _updated in validated_pages:
-        if page_in.slug in existing_pages_by_slug:
+        if page_in.slug in existing_page_keys:
             counts["pages_updated"] += 1
         else:
             counts["pages_created"] += 1
     for kind, old_slug, _new_slug, _is_manual, _enabled, _created in validated_redirects:
-        if (kind, old_slug) in redirect_by_key:
+        if (kind, old_slug) in existing_redirects_by_key:
             counts["redirects_updated"] += 1
         else:
             counts["redirects_created"] += 1
@@ -1428,12 +1575,12 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     counts["media_metadata_restored"] = len(validated_media_metadata)
     counts["block_rules_restored"] = len(validated_comment_block_rules)
     for template_in, _created, _updated in validated_post_templates:
-        if template_in.name in existing_templates_by_name:
+        if template_in.name in existing_template_names:
             counts["templates_updated"] += 1
         else:
             counts["templates_created"] += 1
 
-    known_post_slugs = set(post_by_slug)
+    known_post_slugs = set(existing_post_keys)
     for item, _language, _group_key in prepared_posts:
         slug = (item.get("slug") or "").strip()
         if slug in known_post_slugs:
@@ -1445,9 +1592,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     touched_existing_post_ids = {
         post.id
         for item, _language, _group_key in prepared_posts
-        if (slug := (item.get("slug") or "").strip())
-        and (post := post_by_slug.get(slug)) is not None
-        and post.id is not None
+        if (slug := (item.get("slug") or "").strip()) and (post := existing_post_keys.get(slug)) is not None
     }
     existing_comment_keys: dict[int, set[str]] = {}
     if touched_existing_post_ids:
@@ -1463,8 +1608,8 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
     comment_keys_by_slug: dict[str, set[str]] = {}
     for item, _language, _group_key in prepared_posts:
         slug = (item.get("slug") or "").strip()
-        existing_post = post_by_slug.get(slug)
-        if existing_post is not None and existing_post.id is not None:
+        existing_post = existing_post_keys.get(slug)
+        if existing_post is not None:
             comment_keys_by_slug[slug] = set(existing_comment_keys.get(existing_post.id, set()))
     for item, _language, _group_key in prepared_posts:
         slug = (item.get("slug") or "").strip()
@@ -1486,7 +1631,7 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         payload=payload,
         counts=counts,
         validated_pages=validated_pages,
-        existing_pages_by_slug=existing_pages_by_slug,
+        existing_page_keys=existing_page_keys,
         validated_settings=validated_settings,
         validated_media_metadata=validated_media_metadata,
         validated_comment_block_rules=validated_comment_block_rules,
@@ -1496,18 +1641,17 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         validated_ledger_entries=validated_ledger_entries,
         existing_manifests=existing_manifests,
         existing_ledger=existing_ledger,
-        existing_comment_keys=existing_comment_keys,
         validated_post_templates=validated_post_templates,
-        existing_templates_by_name=existing_templates_by_name,
+        existing_template_names=existing_template_names,
         prepared_posts=prepared_posts,
-        post_by_slug=post_by_slug,
+        existing_post_keys=existing_post_keys,
         validated_redirects=validated_redirects,
-        redirect_by_key=redirect_by_key,
+        existing_redirects_by_key=existing_redirects_by_key,
         affected_page_group_keys=affected_page_group_keys,
         affected_group_keys=affected_group_keys,
-        categories_by_name=categories_by_name,
-        tags_by_name=tags_by_name,
-        series_by_slug=series_by_slug,
+        existing_category_names=existing_category_names,
+        existing_tag_names=existing_tag_names,
+        existing_series_slugs=existing_series_slugs,
     )
 
 
@@ -1530,7 +1674,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     plan = await _plan_restore(db, payload)
     payload = plan.payload
     validated_pages = plan.validated_pages
-    existing_pages_by_slug = plan.existing_pages_by_slug
+    existing_page_keys = plan.existing_page_keys
     validated_settings = plan.validated_settings
     validated_media_metadata = plan.validated_media_metadata
     validated_comment_block_rules = plan.validated_comment_block_rules
@@ -1541,16 +1685,13 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     existing_manifests = plan.existing_manifests
     existing_ledger = plan.existing_ledger
     validated_post_templates = plan.validated_post_templates
-    existing_templates_by_name = plan.existing_templates_by_name
+    existing_template_names = plan.existing_template_names
     prepared_posts = plan.prepared_posts
-    post_by_slug = plan.post_by_slug
+    existing_post_keys = plan.existing_post_keys
     validated_redirects = plan.validated_redirects
-    redirect_by_key = plan.redirect_by_key
+    existing_redirects_by_key = plan.existing_redirects_by_key
     affected_page_group_keys = plan.affected_page_group_keys
     affected_group_keys = plan.affected_group_keys
-    cat_by_name = plan.categories_by_name
-    tag_by_name = plan.tags_by_name
-    series_by_slug = plan.series_by_slug
 
     # The whole import must COMMIT: get_db closes the session without committing
     # (a bare db.close() rolls back the pending transaction), so flush-only work
@@ -1563,6 +1704,133 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
     announce_candidates: list[models.Post] = []
     now = utc_now_naive()
     try:
+        # Load only the ORM rows the snapshot can touch: natural keys referenced
+        # by this snapshot (not whole tables), so restore cost scales with the
+        # snapshot instead of the database.
+        snapshot_category_names = {
+            name for item in payload.get("categories", []) if (name := (item.get("name") or "").strip())
+        }
+        category_names = snapshot_category_names | {
+            category
+            for item, _language, _group_key in prepared_posts
+            if isinstance((category := item.get("category")), str) and category
+        }
+        cat_by_name: dict[str, models.Category] = {}
+        if category_names:
+            cat_by_name = {
+                row.name: row
+                for row in list(
+                    (
+                        await db.execute(select(models.Category).where(models.Category.name.in_(category_names)))
+                    ).scalars()
+                )
+            }
+
+        snapshot_tag_names = {name for item in payload.get("tags", []) if (name := (item.get("name") or "").strip())}
+        tag_names = snapshot_tag_names | {
+            tag
+            for item, _language, _group_key in prepared_posts
+            for tag in (item.get("tags") or [])
+            if isinstance(tag, str) and tag
+        }
+        tag_by_name: dict[str, models.Tag] = {}
+        if tag_names:
+            tag_by_name = {
+                row.name: row
+                for row in list((await db.execute(select(models.Tag).where(models.Tag.name.in_(tag_names)))).scalars())
+            }
+
+        snapshot_series_slugs = {
+            slug for item in payload.get("series", []) if (slug := (item.get("slug") or "").strip())
+        }
+        series_slugs = snapshot_series_slugs | {
+            series_slug
+            for item, _language, _group_key in prepared_posts
+            if isinstance((series_slug := item.get("series")), str) and series_slug
+        }
+        series_by_slug: dict[str, models.Series] = {}
+        if series_slugs:
+            series_by_slug = {
+                row.slug: row
+                for row in list(
+                    (await db.execute(select(models.Series).where(models.Series.slug.in_(series_slugs)))).scalars()
+                )
+            }
+
+        template_names = {template_in.name for template_in, _created, _updated in validated_post_templates}
+        templates_to_load = template_names & existing_template_names
+        existing_templates_by_name: dict[str, models.PostTemplate] = {}
+        if templates_to_load:
+            existing_templates_by_name = {
+                row.name: row
+                for row in list(
+                    (
+                        await db.execute(
+                            select(models.PostTemplate).where(models.PostTemplate.name.in_(templates_to_load))
+                        )
+                    ).scalars()
+                )
+            }
+
+        validated_page_slugs = {page_in.slug for page_in, _created, _updated in validated_pages}
+        existing_page_slugs_to_load = validated_page_slugs & set(existing_page_keys)
+        page_by_slug: dict[str, models.Page] = {}
+        if existing_page_slugs_to_load:
+            page_by_slug = {
+                page.slug: page
+                for page in list(
+                    (
+                        await db.execute(select(models.Page).where(models.Page.slug.in_(existing_page_slugs_to_load)))
+                    ).scalars()
+                )
+            }
+
+        validated_redirect_keys = {(entry[0], entry[1]) for entry in validated_redirects}
+        touched_existing_redirect_keys = validated_redirect_keys & set(existing_redirects_by_key)
+        redirect_old_slugs = {old_slug for _kind, old_slug in touched_existing_redirect_keys}
+        redirect_by_key: dict[tuple[str, str], models.SlugRedirect] = {}
+        if redirect_old_slugs:
+            redirect_by_key = {
+                (row.kind, row.old_slug): row
+                for row in list(
+                    (
+                        await db.execute(
+                            select(models.SlugRedirect).where(models.SlugRedirect.old_slug.in_(redirect_old_slugs))
+                        )
+                    ).scalars()
+                )
+                if (row.kind, row.old_slug) in touched_existing_redirect_keys
+            }
+
+        snapshot_post_slugs = {
+            (item.get("slug") or "").strip()
+            for item, _language, _group_key in prepared_posts
+            if (item.get("slug") or "").strip()
+        }
+        referenced_post_slugs = (
+            snapshot_post_slugs
+            | {manifest[0] for manifest in validated_post_manifests}
+            | {entry[0] for entry in validated_webmentions}
+            | {entry[0] for entry in validated_webmention_outbox}
+        )
+        existing_post_slugs_to_load = referenced_post_slugs & set(existing_post_keys)
+        post_by_slug: dict[str, models.Post] = {}
+        if existing_post_slugs_to_load:
+            post_by_slug = {
+                post.slug: post
+                for post in list(
+                    (
+                        await db.execute(
+                            select(models.Post)
+                            .options(*POST_EAGER_TAGS)
+                            .where(models.Post.slug.in_(existing_post_slugs_to_load))
+                        )
+                    )
+                    .unique()
+                    .scalars()
+                )
+            }
+
         # Categories, tags, series — upsert by natural key, then flush so ids
         # exist for the post FK/relationship assignments below.
         for item in payload.get("categories", []):
@@ -1617,7 +1885,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
 
         # Pages, redirects, and runtime settings (v2 entities). All values were
         # validated above; updates and creates share the transaction below.
-        page_by_slug = existing_pages_by_slug
         # Temporarily ungroup pages whose pairing this snapshot rewrites so
         # swapping languages between paired members cannot trip the unique
         # (group, language) index on an intermediate flush.
@@ -1694,9 +1961,17 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 else:
                     row.value = canonical_value
 
-        media_metadata_by_url = {
-            row.url: row for row in list((await db.execute(select(models.MediaMetadata))).scalars())
-        }
+        media_metadata_by_url: dict[str, models.MediaMetadata] = {}
+        media_urls = {url for url, _alt_text, _caption in validated_media_metadata}
+        if media_urls:
+            media_metadata_by_url = {
+                row.url: row
+                for row in list(
+                    (
+                        await db.execute(select(models.MediaMetadata).where(models.MediaMetadata.url.in_(media_urls)))
+                    ).scalars()
+                )
+            }
         for url, alt_text, caption in validated_media_metadata:
             row = media_metadata_by_url.get(url)
             if not alt_text and not caption:
@@ -1712,15 +1987,27 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 row.alt_text = alt_text
                 row.caption = caption
 
-        existing_block_rules = {
-            (row.kind, row.value): row for row in list((await db.execute(select(models.CommentBlockRule))).scalars())
-        }
+        rule_keys = set(validated_comment_block_rules)
+        existing_block_rule_keys: set[tuple[str, str]] = set()
+        if rule_keys:
+            rule_kinds = {kind for kind, _value in rule_keys}
+            rule_values = {value for _kind, value in rule_keys}
+            block_rule_rows = await db.execute(
+                select(models.CommentBlockRule.kind, models.CommentBlockRule.value).where(
+                    models.CommentBlockRule.kind.in_(rule_kinds),
+                    models.CommentBlockRule.value.in_(rule_values),
+                )
+            )
+            for kind, value in block_rule_rows.all():
+                key = (kind, value)
+                if key in rule_keys:
+                    existing_block_rule_keys.add(key)
         for kind, normalized in validated_comment_block_rules:
             key = (kind, normalized)
-            if key not in existing_block_rules:
+            if key not in existing_block_rule_keys:
                 rule = models.CommentBlockRule(kind=kind, value=normalized)
                 db.add(rule)
-                existing_block_rules[key] = rule
+                existing_block_rule_keys.add(key)
 
         await db.flush()
         await page_translations.clear_singleton_groups(db, affected_page_group_keys)
@@ -1728,7 +2015,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         # Temporarily ungroup existing posts whose pairing is rewritten by this
         # snapshot: swapping languages between paired members must not trip the
         # unique (group, language) index on an intermediate flush.
-        touched_slugs = {(item.get("slug") or "").strip() for item, _, _ in prepared_posts}
+        touched_slugs = snapshot_post_slugs
         touched_existing = [
             post_by_slug[slug]
             for slug in touched_slugs
@@ -1836,7 +2123,15 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 signed_at=signed_at,
             )
             db.add(row)
-            existing_manifests[key] = row
+            existing_manifests[key] = _ManifestSnapshot(
+                publication_sha256=publication_sha256,
+                manifest_sha256=manifest_sha256,
+                canonical_json=canonical_json,
+                signature=signature,
+                key_id=key_id,
+                public_key=public_key,
+                signed_at=signed_at,
+            )
 
         existing_ledger_sequences = set(existing_ledger)
         for entry in validated_ledger_entries:
@@ -1855,16 +2150,23 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 )
             )
 
-        existing_webmentions = {
-            (slug, row.source_url): row
-            for row, slug in (
-                await db.execute(
-                    select(models.Webmention, models.Post.slug).join(
-                        models.Post, models.Webmention.post_id == models.Post.id
-                    )
+        existing_webmentions: dict[tuple[str, str], models.Webmention] = {}
+        if validated_webmentions:
+            mention_keys = {(entry[0], entry[1]) for entry in validated_webmentions}
+            mention_post_slugs = {post_slug for post_slug, _source_url in mention_keys}
+            mention_source_urls = {source_url for _post_slug, source_url in mention_keys}
+            webmention_rows = await db.execute(
+                select(models.Webmention, models.Post.slug)
+                .join(models.Post, models.Webmention.post_id == models.Post.id)
+                .where(
+                    models.Post.slug.in_(mention_post_slugs),
+                    models.Webmention.source_url.in_(mention_source_urls),
                 )
-            ).all()
-        }
+            )
+            for row, slug in webmention_rows.all():
+                key = (slug, row.source_url)
+                if key in mention_keys:
+                    existing_webmentions[key] = row
         for (
             post_slug,
             source_url,
@@ -1896,16 +2198,23 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             if has_reviewed:
                 row.reviewed_at = reviewed_at
 
-        existing_outbox = {
-            (slug, row.target_url): row
-            for row, slug in (
-                await db.execute(
-                    select(models.WebmentionOutbox, models.Post.slug).join(
-                        models.Post, models.WebmentionOutbox.post_id == models.Post.id
-                    )
+        existing_outbox: dict[tuple[str, str], models.WebmentionOutbox] = {}
+        if validated_webmention_outbox:
+            outbox_keys = {(entry[0], entry[2]) for entry in validated_webmention_outbox}
+            outbox_post_slugs = {post_slug for post_slug, _target_url in outbox_keys}
+            outbox_target_urls = {target_url for _post_slug, target_url in outbox_keys}
+            outbox_rows = await db.execute(
+                select(models.WebmentionOutbox, models.Post.slug)
+                .join(models.Post, models.WebmentionOutbox.post_id == models.Post.id)
+                .where(
+                    models.Post.slug.in_(outbox_post_slugs),
+                    models.WebmentionOutbox.target_url.in_(outbox_target_urls),
                 )
-            ).all()
-        }
+            )
+            for row, slug in outbox_rows.all():
+                key = (slug, row.target_url)
+                if key in outbox_keys:
+                    existing_outbox[key] = row
         for (
             post_slug,
             source_url,

@@ -13,12 +13,15 @@ import procrastinate
 
 from app.core.config import digest_timezone_name, libpq_url, settings
 from app.middleware.logging import get_logger
+from app.ops.periodic import comment_approval_fanout as _comment_approval_fanout
 from app.ops.periodic import (
     notify_due_scheduled_posts,
     publish_websub_pending,
     send_monthly_reading_recap,
     send_weekly_digest,
 )
+from app.ops.periodic import publish_fanout as _publish_fanout
+from app.ops.periodic import retry_new_post_push as _retry_new_post_push
 
 logger = get_logger(__name__)
 
@@ -43,6 +46,24 @@ async def scheduled_posts_fanout(timestamp: int) -> int:
     """Every minute: announce scheduled posts whose publish_at has crossed."""
     del timestamp  # Procrastinate's periodic protocol injects the tick time.
     return await notify_due_scheduled_posts()
+
+
+@app.task(name="xblog.publish_fanout")
+async def publish_fanout(post_id: int) -> dict[str, object]:
+    """Deliver inbox/push/newsletter for one published post."""
+    return await _publish_fanout(post_id)
+
+
+@app.task(name="xblog.comment_approval_fanout")
+async def comment_approval_fanout(comment_ids: list[int]) -> int:
+    """Deliver reply/thread/mention notifications for approved comments."""
+    return await _comment_approval_fanout(comment_ids)
+
+
+@app.task(name="xblog.retry_new_post_push")
+async def retry_new_post_push(post_id: int, endpoints: list[str]) -> dict[str, int]:
+    """Finish pushes skipped by an inline request wall-clock budget."""
+    return await _retry_new_post_push(post_id, endpoints)
 
 
 @app.periodic(

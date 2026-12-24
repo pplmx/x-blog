@@ -1,15 +1,10 @@
 /**
  * Server route tests for SEO endpoints (robots.txt, sitemap.xml, RSS, Atom).
  *
- * robots.txt still proxies with a plain `$fetch<string>`.
- * sitemap.xml / rss/feed.xml / rss/atom.xml go through the shared
- * `proxyConditionalFeed` helper (server/utils/proxyFeed.ts), which must preserve the backend conditional-GET contract:
- * forward ETag / Cache-Control / Content-Type, honor If-None-Match -> 304
- * (bodyless), and surface genuine backend failures as a 502 createError.
- *
- * Nuxt/h3 globals used by these handlers are stubbed before import. Route
- * modules are imported statically so vite can transform them; each test reloads
- * via `vi.resetModules()` where a fresh module matters.
+ * robots.txt proxies /robots.txt with an ETag + Cache-Control and honors
+ * If-None-Match -> 304. Sitemap/feeds/llms use the shared streaming
+ * `proxyConditionalFeed` helper (server/utils/proxyFeed.ts), which preserves
+ * the backend conditional-GET contract and pipes bodies without buffering.
  */
 import { beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
@@ -71,15 +66,15 @@ interface FetchCall {
 
 let fetchCalls: FetchCall[];
 let mockFetch: Mock;
+let mockSendStream: Mock;
 const apiUrl = "http://localhost:18888";
 
-/** Build an ofetch.raw()-shaped resolved value. */
-function mockRawResponse(
+function makeResponse(
 	status = 200,
 	headers: Record<string, string> = {},
-	body: unknown = "<xml>backend-content</xml>",
+	body: BodyInit | null = "<xml>backend-content</xml>",
 ) {
-	return { status, headers: new Headers(headers), _data: body };
+	return new Response(body, { status, headers });
 }
 
 /** A mock H3 event that records response status/headers set by the handler. */
@@ -120,13 +115,11 @@ beforeEach(() => {
 
 	mockFetch = vi.fn((url: string, options: Record<string, unknown> = {}) => {
 		fetchCalls.push({ url, options });
-		return Promise.resolve("<xml>backend-content</xml>");
+		return Promise.resolve(makeResponse());
 	}) as Mock;
-	mockFetch.raw = vi.fn((url: string, options: Record<string, unknown> = {}) => {
-		fetchCalls.push({ url, options });
-		return Promise.resolve(mockRawResponse());
-	});
-	vi.stubGlobal("$fetch", mockFetch);
+	mockSendStream = vi.fn();
+	vi.stubGlobal("fetch", mockFetch);
+	vi.stubGlobal("sendStream", mockSendStream);
 
 	vi.stubGlobal("createError", (opts: Record<string, unknown>) => {
 		const err = new Error(opts.statusMessage as string);
@@ -136,7 +129,6 @@ beforeEach(() => {
 });
 
 async function callRoute(handler: (event: never) => unknown) {
-	// robots.txt writes via event.res.setHeader; the proxy handlers ignore `res`.
 	const event = makeEvent() as {
 		headers: Record<string, string>;
 		status?: number;
@@ -159,18 +151,34 @@ describe("robots.txt route", () => {
 		await callRoute(handler);
 		expect(fetchCalls).toHaveLength(1);
 		expect(fetchCalls[0].url).toBe(`${apiUrl}/robots.txt`);
+		expect(fetchCalls[0].options.headers).toMatchObject({
+			accept: "text/plain",
+			"accept-encoding": "identity",
+		});
 	});
 
-	it("should set text/plain content-type", async () => {
+	it("should set text/plain content-type, ETag, and Cache-Control", async () => {
 		const handler = await loadRobotsHandler();
-		const setHeader = vi.fn();
-		await handler({ res: { setHeader } } as never);
-		expect(setHeader).toHaveBeenCalledWith("Content-Type", "text/plain; charset=utf-8");
+		const { event } = await callRoute(handler);
+		expect(event.responseHeaders["content-type"]).toBe("text/plain; charset=utf-8");
+		expect(event.responseHeaders["cache-control"]).toBe("public, max-age=3600");
+		expect(event.responseHeaders.etag).toMatch(/^"[0-9a-f]{24}"$/);
 	});
 
 	it("should return backend response", async () => {
-		const { result } = await callRoute(await loadRobotsHandler());
+		const { result, event } = await callRoute(await loadRobotsHandler());
 		expect(result).toBe("<xml>backend-content</xml>");
+		expect(event.status).toBe(200);
+	});
+
+	it("should answer 304 when If-None-Match matches the generated ETag", async () => {
+		const first = await callRoute(await loadRobotsHandler());
+		const etag = first.event.responseHeaders.etag;
+		const event = makeEvent({ "if-none-match": etag });
+		const result = await (await loadRobotsHandler())(event as never);
+		expect(result).toBeNull();
+		expect(event.status).toBe(304);
+		expect(event.responseHeaders.etag).toBe(etag);
 	});
 
 	it("should create error when backend fails", async () => {
@@ -255,33 +263,42 @@ describe("conditional feed/sitemap proxy routes", () => {
 				await callRoute(await loadProxyHandler(route));
 				expect(fetchCalls).toHaveLength(1);
 				expect(fetchCalls[0].url).toBe(`${apiUrl}${path}`);
-				expect(fetchCalls[0].options.headers).toMatchObject({ accept });
+				expect(fetchCalls[0].options.headers).toMatchObject({
+					accept,
+					"accept-encoding": "identity",
+				});
 			});
 
-			it("should forward ETag/Cache-Control/Content-Type and status", async () => {
-				mockFetch.raw.mockResolvedValueOnce(
-					mockRawResponse(200, {
-						etag: '"abc123"',
-						"cache-control": "public, max-age=60",
-						"content-type": accept,
-					}),
+			it("should stream the body and forward ETag/Cache-Control/Content-Type/status", async () => {
+				mockFetch.mockResolvedValueOnce(
+					makeResponse(
+						200,
+						{
+							etag: '"abc123"',
+							"cache-control": "public, max-age=60",
+							"content-type": accept,
+						},
+						"<xml>backend-content</xml>",
+					),
 				);
 				const { result, event } = await callRoute(await loadProxyHandler(route));
 				expect(event.status).toBe(200);
-				expect(result).toBe("<xml>backend-content</xml>");
+				expect(result).toBeUndefined();
+				expect(mockSendStream).toHaveBeenCalledWith(event, expect.anything());
 				expect(event.responseHeaders.etag).toBe('"abc123"');
 				expect(event.responseHeaders["cache-control"]).toBe("public, max-age=60");
 				expect(event.responseHeaders["content-type"]).toBe(accept);
 			});
 
 			it("should return bodyless on a backend 304", async () => {
-				mockFetch.raw.mockResolvedValueOnce(
-					mockRawResponse(304, { etag: '"abc123"', "cache-control": "public, max-age=60" }),
+				mockFetch.mockResolvedValueOnce(
+					makeResponse(304, { etag: '"abc123"', "cache-control": "public, max-age=60" }, null),
 				);
 				const { result, event } = await callRoute(await loadProxyHandler(route));
 				expect(event.status).toBe(304);
 				expect(event.responseHeaders.etag).toBe('"abc123"');
 				expect(result).toBeUndefined();
+				expect(mockSendStream).not.toHaveBeenCalled();
 			});
 
 			it("should forward the client If-None-Match to the backend", async () => {
@@ -289,24 +306,28 @@ describe("conditional feed/sitemap proxy routes", () => {
 				await (
 					await loadProxyHandler(route)
 				)(event);
-				// The default $fetch.raw mock records request options; asserting
-				// the forwarded header proves revalidation reaches the backend.
+				// The default fetch mock records request options; asserting the
+				// forwarded header proves revalidation reaches the backend.
 				expect(fetchCalls[0].options.headers).toMatchObject({ "if-none-match": '"abc123"' });
 			});
 
 			it("should create a 502 error when the backend connection fails", async () => {
-				mockFetch.raw.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+				mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
 				const { result } = await callRoute(await loadProxyHandler(route));
 				expect(result).toBeInstanceOf(Error);
 				expect(result).toHaveProperty("statusCode", 502);
 			});
 
 			it("should forward the WebSub Link header", async () => {
-				mockFetch.raw.mockResolvedValueOnce(
-					mockRawResponse(200, {
-						"content-type": accept,
-						link: '<http://localhost:3000/rss/feed.xml>; rel="self", <https://hub.example>; rel="hub"',
-					}),
+				mockFetch.mockResolvedValueOnce(
+					makeResponse(
+						200,
+						{
+							"content-type": accept,
+							link: '<http://localhost:3000/rss/feed.xml>; rel="self", <https://hub.example>; rel="hub"',
+						},
+						"<xml/>",
+					),
 				);
 				const { event } = await callRoute(await loadProxyHandler(route));
 				expect(event.responseHeaders.link).toContain('rel="hub"');
@@ -317,14 +338,12 @@ describe("conditional feed/sitemap proxy routes", () => {
 
 describe("feed proxy error passthrough", () => {
 	it("preserves a backend 404 status, body, and Link header", async () => {
-		mockFetch.raw.mockRejectedValueOnce(
-			Object.assign(new Error("Not Found"), {
-				response: mockRawResponse(
-					404,
-					{ "content-type": "text/plain", link: '<https://example.test/>; rel="canonical"' },
-					"missing feed",
-				),
-			}),
+		mockFetch.mockResolvedValueOnce(
+			makeResponse(
+				404,
+				{ "content-type": "text/plain", link: '<https://example.test/>; rel="canonical"' },
+				"missing feed",
+			),
 		);
 		const { result, event } = await callRoute(await loadProxyHandler("rss/search.xml"));
 		expect(result).toBe("missing feed");

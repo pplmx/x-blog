@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app import auth, models
 from app.infra.cache import clear_counter_caches, clear_feeds_cache
@@ -17,10 +18,27 @@ from app.repositories._base import utc_now_naive
 async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.ReaderAccount | None:
     """A reader's public identity for the profile page.
 
-    Only the fields a public page may show — no email (PII), no last_login.
-    Returns None for an unknown reader so the caller can 404.
+    Only the fields a public page may show — no email (PII), no last_login,
+    no password/token/2FA state. Returns None for an unknown reader so the
+    caller can 404.
     """
-    return await db.get(auth.ReaderAccount, reader_id)
+    return (
+        await db.execute(
+            select(auth.ReaderAccount)
+            .options(
+                load_only(
+                    auth.ReaderAccount.id,
+                    auth.ReaderAccount.display_name,
+                    auth.ReaderAccount.bio,
+                    auth.ReaderAccount.avatar_url,
+                    auth.ReaderAccount.public_likes,
+                    auth.ReaderAccount.public_bookmarks,
+                    auth.ReaderAccount.created_at,
+                )
+            )
+            .where(auth.ReaderAccount.id == reader_id)
+        )
+    ).scalar_one_or_none()
 
 
 async def mark_follows_feed_seen(db: AsyncSession, reader_id: int) -> datetime:

@@ -140,43 +140,45 @@ const filterSort = computed(() => sanitizeSort(route.query.sort));
 const filterDateFrom = computed(() => sanitizeDateFilter(route.query.date_from));
 const filterDateTo = computed(() => sanitizeDateFilter(route.query.date_to));
 
-/** Drop malformed share-link filters before a language switch preserves the query. */
-function sanitizeSearchQuery(current: Record<string, unknown>): Record<string, string> {
+/**
+ * Normalize URL search state: drop empty/malformed share-link values, fold the
+ * legacy `language=` alias into canonical `lang`, and optionally omit keys or
+ * the default relevance sort. Shared by the language filter, filter changes,
+ * and the active-filter summary so their validation rules cannot drift.
+ */
+function normalizeSearchQuery(
+	current: Record<string, unknown>,
+	options: { exclude?: readonly string[]; dropDefaultSort?: boolean } = {},
+): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, raw] of Object.entries(current)) {
 		if (typeof raw !== "string" || !raw) continue;
 		if (key === "language") continue; // legacy key is replaced by canonical `lang`
-		if (key === "sort" && sanitizeSort(raw) !== raw) continue;
+		if (options.exclude?.includes(key)) continue;
+		if (key === "sort") {
+			if (sanitizeSort(raw) !== raw) continue;
+			if (options.dropDefaultSort && raw === "relevance") continue;
+		}
 		if ((key === "date_from" || key === "date_to") && !sanitizeDateFilter(raw)) continue;
 		if (key === "lang" && !sanitizeLanguage(raw)) continue;
 		if (key === "author_id" && sanitizeAuthorId(raw) === undefined) continue;
 		out[key] = raw;
 	}
+	const legacyLanguage = sanitizeLanguage(current.language);
+	if (!out.lang && legacyLanguage) out.lang = legacyLanguage;
 	return out;
 }
 
 const { language: filterLanguage, setLanguage } = useContentLanguageFilter({
 	legacyQueryKey: "language",
-	sanitizeQuery: sanitizeSearchQuery,
+	sanitizeQuery: (current) => normalizeSearchQuery(current),
 });
 const languageLabel = computed(() =>
 	filterLanguage.value ? t(`search.language.${filterLanguage.value}`) : "",
 );
 
 function setFilter(key: string, value: string): void {
-	const merged: Record<string, string> = {};
-	for (const [k, v] of Object.entries(route.query)) {
-		if (typeof v === "string" && v) {
-			if (k === "language") continue; // normalized to `lang` below
-			if (k === "sort" && sanitizeSort(v) !== v) continue;
-			if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
-			if (k === "lang" && !sanitizeLanguage(v)) continue;
-			if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
-			merged[k] = v;
-		}
-	}
-	const legacyLanguage = sanitizeLanguage(route.query.language);
-	if (!merged.lang && legacyLanguage) merged.lang = legacyLanguage;
+	const merged = normalizeSearchQuery(route.query);
 	if (value) merged[key] = value;
 	else delete merged[key];
 	merged.page = "1"; // a filter change starts a fresh result set
@@ -190,37 +192,20 @@ function setFilter(key: string, value: string): void {
 
 // The current filter set (everything except q/page), reused when paging so
 // page-sized navigation never drops an active category/tag/sort/date filter.
-const activeFilters = computed(() => {
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(route.query)) {
-		if (typeof v !== "string" || !v) continue;
-		// q/page are navigation, not filters.
-		if (k === "q" || k === "page") continue;
-		// Legacy `language=` is folded into canonical `lang` below.
-		if (k === "language") continue;
-		// The search mode is not a narrowing filter (see the hasActiveFilters
-		// comment below): in ?type=comments there are no taxonomy/date/sort
-		// dimensions at all, so it must not light up the "clear filters"
-		// affordance — and its navigation target is identical to the current
-		// URL, making the button a dead no-op.
-		if (k === "type") continue;
-		// Malformed share-link values are not filters either: they would 422 on
-		// the next page turn, and the API already ignores what falls back to its
-		// defaults.
-		if (k === "sort" && sanitizeSort(v) !== v) continue;
-		if ((k === "date_from" || k === "date_to") && !sanitizeDateFilter(v)) continue;
-		if (k === "lang" && !sanitizeLanguage(v)) continue;
-		if (k === "author_id" && sanitizeAuthorId(v) === undefined) continue;
+const activeFilters = computed(() =>
+	normalizeSearchQuery(route.query, {
+		// q/page are navigation, not filters; the search mode is not a narrowing
+		// filter (winning ?type=comments has no taxonomy/date/sort dimensions and
+		// its navigation target would equal the current URL). Malformed
+		// share-link values are excluded too: they would 422 on the next page
+		// turn, and the API already ignores what falls back to its defaults.
+		exclude: ["q", "page", "type"],
 		// A default `relevance` sort is not a narrowing filter: it is what the
 		// API does anyway (searchParams omits it too), so it must not light up
 		// the "clear filters" button or survive a clear. (search-filters e2e)
-		if (k === "sort" && v === "relevance") continue;
-		out[k] = v;
-	}
-	const legacyLanguage = sanitizeLanguage(route.query.language);
-	if (!out.lang && legacyLanguage) out.lang = legacyLanguage;
-	return out;
-});
+		dropDefaultSort: true,
+	}),
+);
 
 // True when any narrowing filter (category/tag/sort/date) is active — gates the
 // one-click "clear filters" affordance so a filtered search isn't a trap that

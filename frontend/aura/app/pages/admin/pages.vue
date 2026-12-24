@@ -12,9 +12,6 @@ import type {
 	AdminPageDetail,
 	AdminPageImportPreview,
 	AdminPageInput,
-	AdminPagePreviewLinkSummary,
-	AdminPageRevisionDiff,
-	AdminPageRevisionSummary,
 	AdminPageTranslationItem,
 } from "~~/api/admin/pages";
 import {
@@ -38,17 +35,15 @@ import {
 } from "~~/api/admin/pages";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { apiErrorMessage } from "~~/api/errors";
-import DiffLine from "~~/components/DiffLine.vue";
-import { formatDateTime } from "~~/composables/apiDate";
-import { useLatestRequest } from "~~/composables/useLatestRequest";
+import PostPreviewLinksPanel from "~~/components/PostPreviewLinksPanel.vue";
+import PostRevisionPanel from "~~/components/PostRevisionPanel.vue";
 import { useAdminTitle } from "~~/composables/useSeo";
-import { copyToClipboard } from "~~/utils/clipboard";
 import { downloadText } from "~~/utils/download";
 import { generateSlug } from "~~/utils/slug";
 
 definePageMeta({ layout: "admin" });
 
-const { t, locale } = useLang();
+const { t } = useLang();
 
 useAdminTitle("admin.pages.seoTitle");
 
@@ -88,30 +83,9 @@ const translationBusy = ref(false);
 const translationError = ref<string | null>(null);
 const linkTranslationSlug = ref("");
 
-const revisionsOpen = ref(false);
-const revisionsLoading = ref(false);
-const revisionsError = ref<string | null>(null);
-const revisions = ref<AdminPageRevisionSummary[]>([]);
-const revisionMessage = ref<string | null>(null);
-const revisionFailed = ref(false);
-const diffOpen = ref(false);
-const diffLoading = ref(false);
-const diffError = ref<string | null>(null);
-const diffRevisionId = ref<number | null>(null);
-const revisionDiff = ref<AdminPageRevisionDiff | null>(null);
-const restoringId = ref<number | null>(null);
-const diffRequest = useLatestRequest();
-
-const previewLinks = ref<AdminPagePreviewLinkSummary[]>([]);
-const previewLinksLoading = ref(false);
-const previewLinksError = ref<string | null>(null);
-const previewLinksMessage = ref<string | null>(null);
-const previewLinksBusy = ref(false);
-const previewLinkLoading = ref(false);
-const previewLinkMessage = ref<string | null>(null);
-const previewLinkFailed = ref(false);
-let previewLinkTimer: ReturnType<typeof setTimeout> | null = null;
-const previewLinksRequest = useLatestRequest();
+const previewLinksPanel = ref<
+	InstanceType<typeof PostPreviewLinksPanel> | InstanceType<typeof PostPreviewLinksPanel>[] | null
+>(null);
 
 const editingPage = computed(
 	() => pages.value?.find((page) => page.id === editingId.value) ?? null,
@@ -144,222 +118,35 @@ function translationStatusLabel(status: string): string {
 		: t("admin.pages.translationStatusDraft");
 }
 
-function resetRevisionState() {
-	diffRequest.invalidate();
-	revisionsOpen.value = false;
-	revisionsLoading.value = false;
-	revisionsError.value = null;
-	revisions.value = [];
-	revisionMessage.value = null;
-	revisionFailed.value = false;
-	closeRevisionDiff();
-	restoringId.value = null;
+async function restorePageRevision(pageId: number, revisionId: number) {
+	const restored = await restoreAdminPageRevision(pageId, revisionId);
+	if (editingId.value !== pageId) return restored;
+	editingForm.value = {
+		title: restored.title,
+		slug: restored.slug,
+		content: restored.content,
+		published: restored.published,
+		language: restored.language ?? "zh",
+	};
+	return restored;
 }
 
-function closeRevisionDiff() {
-	diffRequest.invalidate();
-	diffOpen.value = false;
-	diffLoading.value = false;
-	diffError.value = null;
-	diffRevisionId.value = null;
-	revisionDiff.value = null;
+async function handlePageRevisionRestored() {
+	await refresh();
+	if (editingForm.value.published) return;
+	// The inline editor lives inside v-for, so the template ref can be an array.
+	const panel = Array.isArray(previewLinksPanel.value)
+		? previewLinksPanel.value[0]
+		: previewLinksPanel.value;
+	await panel?.refresh();
 }
 
-function formatRevisionTime(iso: string): string {
-	return formatDateTime(iso, locale.value, { fallback: iso });
+function confirmPageRevisionRestore(): string {
+	return t("admin.pages.revisionRestoreConfirm");
 }
 
-function resetPreviewLinkState() {
-	previewLinksRequest.invalidate();
-	previewLinks.value = [];
-	previewLinksLoading.value = false;
-	previewLinksError.value = null;
-	previewLinksMessage.value = null;
-	previewLinksBusy.value = false;
-	previewLinkLoading.value = false;
-	previewLinkMessage.value = null;
-	previewLinkFailed.value = false;
-	if (previewLinkTimer) {
-		clearTimeout(previewLinkTimer);
-		previewLinkTimer = null;
-	}
-}
-
-async function loadPreviewLinks(pageId = editingId.value) {
-	if (pageId === null) {
-		previewLinks.value = [];
-		previewLinksLoading.value = false;
-		previewLinksError.value = null;
-		return;
-	}
-	const seq = previewLinksRequest.start();
-	previewLinksLoading.value = true;
-	previewLinksError.value = null;
-	try {
-		const response = await listAdminPagePreviewLinks(pageId);
-		if (!previewLinksRequest.isCurrent(seq) || editingId.value !== pageId) return;
-		previewLinks.value = response.items ?? [];
-	} catch {
-		if (!previewLinksRequest.isCurrent(seq) || editingId.value !== pageId) return;
-		previewLinks.value = [];
-		previewLinksError.value = t("admin.pages.previewLinksLoadFailed");
-	} finally {
-		if (previewLinksRequest.isCurrent(seq)) previewLinksLoading.value = false;
-	}
-}
-
-async function revokePreviewLink(linkId: number) {
-	const pageId = editingId.value;
-	if (!pageId || previewLinksBusy.value) return;
-	previewLinksBusy.value = true;
-	previewLinksError.value = null;
-	previewLinksMessage.value = null;
-	try {
-		await revokeAdminPagePreviewLink(pageId, linkId);
-		previewLinksMessage.value = t("admin.pages.previewLinkRevoked");
-		await loadPreviewLinks(pageId);
-	} catch {
-		previewLinksError.value = t("admin.pages.previewLinksRevokeFailed");
-	} finally {
-		previewLinksBusy.value = false;
-	}
-}
-
-async function revokeAllPreviewLinks() {
-	const pageId = editingId.value;
-	if (!pageId || previewLinksBusy.value || previewLinks.value.length === 0) return;
-	previewLinksBusy.value = true;
-	previewLinksError.value = null;
-	previewLinksMessage.value = null;
-	try {
-		const result = await revokeAllAdminPagePreviewLinks(pageId);
-		previewLinksMessage.value = t("admin.pages.previewLinksRevoked", {
-			n: result.revoked,
-		});
-		await loadPreviewLinks(pageId);
-	} catch {
-		previewLinksError.value = t("admin.pages.previewLinksRevokeFailed");
-	} finally {
-		previewLinksBusy.value = false;
-	}
-}
-
-async function copyPreviewLink() {
-	const pageId = editingId.value;
-	if (!pageId || !previewable.value || previewLinkLoading.value) return;
-	if (previewLinkTimer) clearTimeout(previewLinkTimer);
-	previewLinkMessage.value = null;
-	previewLinkFailed.value = false;
-	previewLinkLoading.value = true;
-	try {
-		const link = await createAdminPagePreviewLink(pageId);
-		const copied = await copyToClipboard(new URL(link.path, window.location.origin).toString());
-		if (!copied) throw new Error("clipboard unavailable");
-		previewLinkMessage.value = t("admin.pages.previewLinkCopied");
-		previewLinkTimer = setTimeout(() => {
-			previewLinkMessage.value = null;
-		}, 4000);
-		void loadPreviewLinks(pageId);
-	} catch {
-		previewLinkFailed.value = true;
-		previewLinkMessage.value = t("admin.pages.previewLinkFailed");
-	} finally {
-		previewLinkLoading.value = false;
-	}
-}
-
-async function loadRevisions() {
-	const pageId = editingId.value;
-	if (pageId === null) return;
-	revisionsLoading.value = true;
-	revisionsError.value = null;
-	try {
-		const data = await fetchAdminPageRevisions(pageId);
-		if (editingId.value !== pageId) return;
-		revisions.value = data;
-	} catch {
-		if (editingId.value !== pageId) return;
-		revisionsError.value = t("admin.pages.revisionLoadError");
-	} finally {
-		if (editingId.value === pageId) revisionsLoading.value = false;
-	}
-}
-
-async function toggleRevisions() {
-	if (revisionsOpen.value) {
-		revisionsOpen.value = false;
-		closeRevisionDiff();
-		return;
-	}
-	revisionsOpen.value = true;
-	revisionMessage.value = null;
-	await loadRevisions();
-}
-
-async function handleCompareRevision(revId: number) {
-	const pageId = editingId.value;
-	if (pageId === null) return;
-	const seq = diffRequest.start();
-	diffOpen.value = true;
-	diffRevisionId.value = revId;
-	diffLoading.value = true;
-	diffError.value = null;
-	revisionDiff.value = null;
-	try {
-		const result = await diffAdminPageRevision(pageId, revId);
-		if (!diffRequest.isCurrent(seq)) return;
-		revisionDiff.value = result;
-	} catch (e) {
-		if (!diffRequest.isCurrent(seq)) return;
-		diffError.value = apiErrorMessage(e, t("admin.pages.revisionDiffError"));
-	} finally {
-		if (diffRequest.isCurrent(seq)) diffLoading.value = false;
-	}
-}
-
-async function handleRestoreRevision(revId: number) {
-	const pageId = editingId.value;
-	if (pageId === null || restoringId.value !== null) return;
-	if (
-		typeof window !== "undefined" &&
-		typeof window.confirm === "function" &&
-		!window.confirm(t("admin.pages.revisionRestoreConfirm"))
-	) {
-		return;
-	}
-	restoringId.value = revId;
-	revisionMessage.value = null;
-	try {
-		const restored = await restoreAdminPageRevision(pageId, revId);
-		if (editingId.value !== pageId) return;
-		editingForm.value = {
-			title: restored.title,
-			slug: restored.slug,
-			content: restored.content,
-			published: restored.published,
-			language: restored.language ?? "zh",
-		};
-		revisionMessage.value = t("admin.pages.revisionRestored");
-		revisionFailed.value = false;
-		closeRevisionDiff();
-		await refresh();
-		await loadRevisions();
-		if (restored.published) {
-			previewLinksRequest.invalidate();
-			previewLinks.value = [];
-			previewLinksLoading.value = false;
-			previewLinksError.value = null;
-			previewLinksMessage.value = null;
-		} else {
-			await loadPreviewLinks(pageId);
-		}
-	} catch (e) {
-		if (editingId.value !== pageId) return;
-		revisionMessage.value = apiErrorMessage(e, t("admin.pages.revisionRestoreError"));
-		revisionFailed.value = true;
-	} finally {
-		restoringId.value = null;
-	}
+function formatRevisionError(err: unknown, fallback: string): string {
+	return apiErrorMessage(err, fallback);
 }
 
 function pageImportGroupLabel(): string {
@@ -458,8 +245,6 @@ async function exportPage(p: AdminPageDetail) {
 }
 
 function startEdit(p: AdminPageDetail) {
-	resetRevisionState();
-	resetPreviewLinkState();
 	editingId.value = p.id;
 	editingForm.value = {
 		title: p.title,
@@ -470,7 +255,6 @@ function startEdit(p: AdminPageDetail) {
 	};
 	translationError.value = null;
 	linkTranslationSlug.value = "";
-	if (!p.published) void loadPreviewLinks(p.id);
 }
 
 /** Abandon an in-progress edit. A mis-clicked Edit must not trap the operator
@@ -479,8 +263,6 @@ function cancelEdit() {
 	editingId.value = null;
 	translationError.value = null;
 	linkTranslationSlug.value = "";
-	resetRevisionState();
-	resetPreviewLinkState();
 }
 
 async function confirmEdit(id: number) {
@@ -497,8 +279,6 @@ async function confirmEdit(id: number) {
 			language: editingForm.value.language,
 		});
 		editingId.value = null;
-		resetRevisionState();
-		resetPreviewLinkState();
 		await refresh();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
@@ -1100,290 +880,30 @@ async function createTranslationAction(id: number) {
 						</p>
 					</div>
 
-					<div
-						v-if="previewable"
-						data-testid="page-preview-links"
-						class="border-t border-gray-100 dark:border-gray-800 pt-4"
-					>
-						<div class="flex flex-wrap items-center justify-between gap-3">
-							<h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
-								{{ t("admin.pages.previewLinksTitle") }}
-							</h3>
-							<div class="flex flex-wrap items-center gap-2">
-								<button
-									type="button"
-									data-testid="page-preview-create"
-									:disabled="previewLinkLoading"
-									class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-50 transition-colors"
-									@click="copyPreviewLink"
-								>
-									<Icon
-										:icon="previewLinkLoading ? 'lucide:loader-2' : 'lucide:link'"
-										class="w-3.5 h-3.5"
-										:class="{ 'animate-spin': previewLinkLoading }"
-									/>
-									{{ t("admin.pages.copyPreviewLink") }}
-								</button>
-								<button
-									v-if="previewLinks.length > 0"
-									type="button"
-									data-testid="page-preview-revoke-all"
-									:disabled="previewLinksBusy"
-									class="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
-									@click="revokeAllPreviewLinks"
-								>
-									{{ t("admin.pages.revokeAllPreviewLinks") }}
-								</button>
-							</div>
-						</div>
-						<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-							{{ t("admin.pages.previewLinksHint") }}
-						</p>
-						<p
-							v-if="previewLinkMessage"
-							data-testid="page-preview-message"
-							:role="previewLinkFailed ? 'alert' : 'status'"
-							class="mt-2 text-sm"
-							:class="
-								previewLinkFailed
-									? 'text-red-600 dark:text-red-400'
-									: 'text-green-600 dark:text-green-400'
-							"
-						>
-							{{ previewLinkMessage }}
-						</p>
-						<p
-							v-if="previewLinksError"
-							role="alert"
-							class="mt-2 text-sm text-red-600 dark:text-red-400"
-						>
-							{{ previewLinksError }}
-						</p>
-						<p v-if="previewLinksLoading" class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-							{{ t("admin.pages.previewLinksLoading") }}
-						</p>
-						<template v-else>
-							<p
-								v-if="previewLinks.length === 0"
-								class="mt-2 text-sm text-gray-500 dark:text-gray-400"
-							>
-								{{ t("admin.pages.previewLinksEmpty") }}
-							</p>
-							<ul v-else class="mt-2 space-y-2">
-								<li
-									v-for="link in previewLinks"
-									:key="link.id"
-									data-testid="page-preview-link-row"
-									class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 dark:border-gray-800 px-3 py-2"
-								>
-									<div class="text-xs text-gray-600 dark:text-gray-400">
-										<span>{{
-											t("admin.pages.previewLinkCreatedAt", {
-												time: formatRevisionTime(link.created_at),
-											})
-										}}</span>
-										<span class="mx-1">·</span>
-										<span>{{
-											t("admin.pages.previewLinkExpiresAt", {
-												time: formatRevisionTime(link.expires_at),
-											})
-										}}</span>
-									</div>
-									<button
-										type="button"
-										data-testid="page-preview-revoke"
-										:disabled="previewLinksBusy"
-										class="text-xs px-2 py-1 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
-										@click="revokePreviewLink(link.id)"
-									>
-										{{ t("admin.pages.revokePreviewLink") }}
-									</button>
-								</li>
-							</ul>
-							<p
-								v-if="previewLinksMessage"
-								data-testid="page-preview-list-message"
-								role="status"
-								class="mt-2 text-xs text-green-600 dark:text-green-400"
-							>
-								{{ previewLinksMessage }}
-							</p>
-						</template>
-					</div>
-
-					<div class="border-t border-gray-100 dark:border-gray-800 pt-4">
-						<button
-							type="button"
-							data-testid="page-revision-toggle"
-							class="w-full flex items-center justify-between text-sm font-semibold text-gray-900 dark:text-gray-100"
-							@click="toggleRevisions"
-						>
-							<span class="flex items-center gap-2">
-								<Icon icon="lucide:history" class="w-4 h-4 text-amber-500" />
-								{{ t("admin.pages.revisionHistory") }}
-							</span>
-							<Icon
-								:icon="revisionsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-								class="w-4 h-4 text-gray-400"
-							/>
-						</button>
-						<div v-if="revisionsOpen" class="mt-3 space-y-3">
-							<div
-								v-if="revisionMessage"
-								data-testid="page-revision-message"
-								:role="revisionFailed ? 'alert' : 'status'"
-								:class="
-									revisionFailed
-										? 'text-sm text-red-600 dark:text-red-400'
-										: 'text-sm text-green-600 dark:text-green-400'
-								"
-							>
-								{{ revisionMessage }}
-							</div>
-							<div
-								v-if="revisionsError"
-								role="alert"
-								class="text-sm text-red-600 dark:text-red-400"
-							>
-								{{ revisionsError }}
-							</div>
-							<div v-if="revisionsLoading" class="flex items-center gap-2 text-sm text-gray-500">
-								<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-								{{ t("admin.pages.revisionLoading") }}
-							</div>
-							<ul v-else-if="revisions.length > 0" class="space-y-2">
-								<li
-									v-for="rev in revisions"
-									:key="rev.id"
-									data-testid="page-revision-row"
-									class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800"
-								>
-									<div class="min-w-0">
-										<p class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-											{{ rev.title }}
-										</p>
-										<p class="text-xs text-gray-500 dark:text-gray-400">
-											{{ formatRevisionTime(rev.created_at) }}
-										</p>
-									</div>
-									<div class="flex shrink-0 items-center gap-1">
-										<button
-											type="button"
-											data-testid="page-revision-compare"
-											:disabled="diffLoading && diffRevisionId === rev.id"
-											class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50"
-											@click="handleCompareRevision(rev.id)"
-										>
-											<Icon icon="lucide:git-compare" class="w-3.5 h-3.5" />
-											{{ t("admin.pages.revisionCompare") }}
-										</button>
-										<button
-											type="button"
-											data-testid="page-revision-restore"
-											:disabled="restoringId !== null"
-											class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 disabled:opacity-50 transition-colors"
-											@click="handleRestoreRevision(rev.id)"
-										>
-											<Icon
-												:icon="restoringId === rev.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
-												class="w-3.5 h-3.5"
-												:class="{ 'animate-spin': restoringId === rev.id }"
-											/>
-											{{ t("admin.pages.revisionRestore") }}
-										</button>
-									</div>
-								</li>
-							</ul>
-							<p v-else class="text-sm text-gray-500 dark:text-gray-400">
-								{{ t("admin.pages.revisionEmpty") }}
-							</p>
-
-							<div
-								v-if="diffOpen"
-								data-testid="page-revision-diff"
-								class="overflow-hidden rounded-xl border border-blue-100 bg-white dark:border-blue-900/40 dark:bg-gray-900"
-							>
-								<div
-									class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800"
-								>
-									<div class="min-w-0">
-										<p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
-											{{ t("admin.pages.revisionDiffTitle") }}
-										</p>
-										<div
-											v-if="revisionDiff"
-											data-testid="page-revision-diff-summary"
-											class="mt-0.5 flex items-center gap-3 text-xs font-medium"
-										>
-											<span class="text-green-600 dark:text-green-400">
-												{{
-													t("admin.pages.revisionDiffAdded", {
-														n: revisionDiff.added,
-													})
-												}}
-											</span>
-											<span class="text-red-600 dark:text-red-400">
-												{{
-													t("admin.pages.revisionDiffRemoved", {
-														n: revisionDiff.removed,
-													})
-												}}
-											</span>
-										</div>
-									</div>
-									<button
-										type="button"
-										data-testid="page-revision-diff-close"
-										class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
-										@click="closeRevisionDiff"
-									>
-										<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-										{{ t("common.action.close") }}
-									</button>
-								</div>
-								<div
-									v-if="diffLoading"
-									data-testid="page-revision-diff-loading"
-									class="flex items-center gap-2 px-4 py-3 text-sm text-gray-500"
-								>
-									<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-									{{ t("admin.pages.revisionDiffLoading") }}
-								</div>
-								<div
-									v-else-if="diffError"
-									data-testid="page-revision-diff-error"
-									role="alert"
-									class="px-4 py-3 text-sm text-red-600 dark:text-red-400"
-								>
-									{{ diffError }}
-								</div>
-								<template v-else-if="revisionDiff">
-									<p
-										v-if="revisionDiff.truncated"
-										data-testid="page-revision-diff-truncated"
-										class="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
-									>
-										{{ t("admin.pages.revisionDiffTruncated") }}
-									</p>
-									<p
-										v-if="revisionDiff.lines.length === 0"
-										data-testid="page-revision-diff-empty"
-										class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-									>
-										{{ t("admin.pages.revisionDiffEmpty") }}
-									</p>
-									<div v-else class="overflow-x-auto font-mono text-xs leading-5">
-										<DiffLine
-											v-for="(line, index) in revisionDiff.lines"
-											:key="index"
-											:line="line"
-											data-testid="page-revision-diff-line"
-										/>
-									</div>
-								</template>
-							</div>
-						</div>
-					</div>
+					<PostPreviewLinksPanel
+						ref="previewLinksPanel"
+						:post-id="p.id"
+						:previewable="previewable"
+						i18n-prefix="admin.pages"
+						test-id-prefix="page-"
+						hint-key="admin.pages.previewLinksHint"
+						:list-links="listAdminPagePreviewLinks"
+						:revoke-link="revokeAdminPagePreviewLink"
+						:revoke-all-links="revokeAllAdminPagePreviewLinks"
+						:create-link="createAdminPagePreviewLink"
+					/>
+					<PostRevisionPanel
+						class="mt-4"
+						:post-id="p.id"
+						:after-restore="handlePageRevisionRestored"
+						i18n-prefix="admin.pages"
+						test-id-prefix="page-"
+						:fetch-revisions="fetchAdminPageRevisions"
+						:fetch-diff="diffAdminPageRevision"
+						:restore-revision="restorePageRevision"
+						:confirm-restore="confirmPageRevisionRestore"
+						:format-error="formatRevisionError"
+					/>
 				</div>
 			</div>
 		</div>

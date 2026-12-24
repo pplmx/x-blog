@@ -55,6 +55,31 @@ async def test_cross_worker_lock_is_exclusive_and_releasable(monkeypatch):
         await fake.aclose()
 
 
+async def test_version_writes_are_coalesced_and_cas_protects_newer_tokens(monkeypatch):
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    try:
+        # Two bumps before the writer drains collapse into one key write of the
+        # latest token.
+        first = shared_cache.bump(["posts"])["posts"]
+        second = shared_cache.bump(["posts"])["posts"]
+        await shared_cache.drain_tasks()
+        stored = await fake.get(shared_cache._version_key("posts"))
+        assert stored == second
+        # A delayed older write cannot regress a newer L2 token.
+        await shared_cache._write_version_cas(fake, "posts", first)
+        assert await fake.get(shared_cache._version_key("posts")) == second
+        # Offline bumps are preserved and flushed on resync.
+        shared_cache._VERSION_CHECKED.clear()
+        shared_cache.resync()
+        await shared_cache.drain_tasks()
+        assert await fake.get(shared_cache._version_key("posts")) == second
+        assert shared_cache._VERSIONS["posts"] == second
+        assert "posts" not in shared_cache._VERSION_CHECKED
+    finally:
+        await fake.aclose()
+
+
 async def test_l2_fills_an_l1_miss(monkeypatch):
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr(shared_cache, "get_client", lambda: fake)

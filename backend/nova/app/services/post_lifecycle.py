@@ -33,8 +33,6 @@ from app.infra.cache import (
     clear_posts_list_cache,
     clear_tags_cache,
 )
-from app.infra.emailer import dispatch_newsletter_new_post
-from app.infra.webpush import dispatch_new_post
 from app.repositories._base import (
     _reload_post_eager,
     is_publicly_visible,
@@ -42,7 +40,8 @@ from app.repositories._base import (
     revoke_post_preview_links,
     utc_now_naive,
 )
-from app.repositories.notifications import record_new_post_notifications
+from app.repositories.notifications import fanout_published_post
+from app.services.fanout_scheduling import enqueue_publish_fanout
 
 logger = logging.getLogger(__name__)
 
@@ -208,11 +207,13 @@ async def announce_published_posts(
         seen.add(post.id)
         if not is_publicly_visible(post):
             continue
+        if post.id is None:
+            continue
         post.new_post_notified_at = utc_now_naive()
         await db.commit()
+        if await enqueue_publish_fanout(post.id):
+            continue
         eager = await _reload_post_eager(db, post.id)
         if eager is None:
             continue
-        await record_new_post_notifications(db, eager)
-        await dispatch_new_post(db, eager, active_logger)
-        await dispatch_newsletter_new_post(db, eager, active_logger)
+        await fanout_published_post(db, eager, active_logger, unbounded_push=False)

@@ -21,7 +21,6 @@ import { assertSafeProxyPath } from "~~/server/utils/proxyPath";
 // Headers that are safe to forward to the backend's static file handler
 const FORWARD_HEADERS = new Set([
 	"accept",
-	"accept-encoding",
 	"cache-control",
 	"if-modified-since",
 	"if-none-match",
@@ -44,6 +43,9 @@ export default defineEventHandler(async (event) => {
 			headers[key] = value as string;
 		}
 	}
+	// Ask for an identity body; the stream is forwarded untouched (avoiding
+	// decompress-then-recompress at this hop).
+	headers["accept-encoding"] = "identity";
 
 	try {
 		const response = await fetch(url, {

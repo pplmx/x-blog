@@ -205,10 +205,9 @@ class TestRecommendations:
             for statement in statements
             if "from posts" in statement.lower() and "posts.content" in statement.lower()
         ]
-        # Only the final top-N eager load may read content; the capped
-        # candidate scan must stay on lightweight scoring columns.
-        assert len(full_post_selects) == 1
-        assert " limit " not in full_post_selects[0].lower()
+        # Recommendations serialize PostList cards only; neither the capped
+        # candidate scan nor the final top-N load may read post bodies.
+        assert full_post_selects == []
         assert any(
             "from posts" in statement.lower()
             and "posts.content" not in statement.lower()

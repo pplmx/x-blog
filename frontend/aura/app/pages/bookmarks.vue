@@ -30,12 +30,14 @@ const { copiedKey, copy } = useClipboardCopy();
 // sync with the SW's bookmarks cache so each row can render an "available
 // offline" badge; `precache`/`prune` tell the SW to fetch-and-cache (or drop)
 // saved posts.
-const { offlineSlugs, isAvailable, precache, prune, refreshOfflineStatus } = useOfflineBookmarks();
+const { offlineSlugs, isAvailable, applyOfflineAvailability, precache, prune } =
+	useOfflineBookmarks();
 // Full-text search over the bookmarked posts already stored in Cache Storage.
 // Indexing is entirely client-side: it rebuilds when the saved set or the
 // offline cache changes and never makes a network request.
 const {
 	refresh: refreshOfflineIndex,
+	refreshWithAvailability: refreshOfflineWithAvailability,
 	matches: matchesOfflineText,
 	snippet: offlineMatchSnippet,
 } = useOfflineSearchIndex();
@@ -202,6 +204,16 @@ onUnmounted(() => {
 // offline. This is the moment the saved set is authoritative, so it is the right
 // place to warm the offline cache rather than doing it per-interaction.
 let offlineIndexReady = false;
+let offlineIndexSignature = "";
+function currentOfflineSignature(): string {
+	const slugs = bookmarks.value
+		.map((bookmark) => bookmark.slug)
+		.sort()
+		.join(",");
+	const available = [...offlineSlugs.value].sort().join(",");
+	return `${slugs}|${available}`;
+}
+
 onMounted(async () => {
 	// Folder counts load synchronously on mount for a signed-in reader (kept
 	// before the merge await so the baseline is deterministic).
@@ -214,17 +226,22 @@ onMounted(async () => {
 	// rows — is what gets cached.
 	await mergeLocalToCloud();
 	if (signedIn.value) {
-		void precache(bookmarks.value.map(postPath));
+		// Await the SW ack when MessageChannel is available so the scan below
+		// sees the freshly precached set instead of racing it.
+		await precache(bookmarks.value.map(postPath));
 	}
-	await refreshOfflineStatus();
-	await refreshOfflineIndex(bookmarks.value);
+	const available = await refreshOfflineWithAvailability(bookmarks.value);
+	applyOfflineAvailability(available);
+	offlineIndexSignature = currentOfflineSignature();
 	offlineIndexReady = true;
 });
 
 watch([offlineSlugs, () => bookmarks.value.map((bookmark) => bookmark.slug).join("|")], () => {
-	// Skip the watcher firing during initial mount; the explicit refresh above
-	// already built the index once for the initial bookmark set.
-	if (offlineIndexReady) void refreshOfflineIndex(bookmarks.value);
+	if (!offlineIndexReady) return;
+	const signature = currentOfflineSignature();
+	if (signature === offlineIndexSignature) return;
+	offlineIndexSignature = signature;
+	void refreshOfflineIndex(bookmarks.value);
 });
 
 // --- Folders ------------------------------------------

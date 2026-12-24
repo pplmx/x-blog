@@ -77,12 +77,17 @@ async def test_supervisor_reconnects_and_starts_the_listener(monkeypatch):
             if subscribers and subscribers[0][1]:
                 break
             await asyncio.sleep(0.01)
-        await valkey._publish("*")
         for _ in range(100):
-            if received:
+            if "__resync__" in received:
                 break
             await asyncio.sleep(0.01)
-        assert received == ["*"]
+        await valkey._publish("*")
+        for _ in range(100):
+            if "*" in received:
+                break
+            await asyncio.sleep(0.01)
+        assert received[0] == "__resync__"
+        assert "*" in received
     finally:
         await valkey.close_valkey()
 

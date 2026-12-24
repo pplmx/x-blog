@@ -55,13 +55,15 @@ vi.mock("~~/composables/useBookmarkSync", () => ({
 const mockPrune = vi.fn(async () => {});
 const mockRefreshOfflineStatus = vi.fn(async () => {});
 const mockOfflineSlugs = ref(new Set<string>());
+const mockApplyOfflineAvailability = vi.fn();
 vi.mock("~~/composables/useOfflineBookmarks", () => ({
 	useOfflineBookmarks: () => ({
 		offlineSlugs: mockOfflineSlugs,
 		isAvailable: () => false,
-		precache: vi.fn(),
+		precache: vi.fn(async () => {}),
 		prune: (...args: unknown[]) => mockPrune(...args),
 		refreshOfflineStatus: () => mockRefreshOfflineStatus(),
+		applyOfflineAvailability: (...args: unknown[]) => mockApplyOfflineAvailability(...args),
 	}),
 }));
 
@@ -71,6 +73,10 @@ const mockRefreshOfflineIndex = vi.fn(async (_bookmarks: unknown) => {});
 vi.mock("~~/composables/useOfflineSearchIndex", () => ({
 	useOfflineSearchIndex: () => ({
 		refresh: (bookmarks: unknown) => mockRefreshOfflineIndex(bookmarks),
+		refreshWithAvailability: async (bookmarks: unknown) => {
+			await mockRefreshOfflineIndex(bookmarks);
+			return mockOfflineSlugs.value;
+		},
 		matches: (slug: string, query: string) => mockOfflineMatches(slug, query),
 		snippet: (slug: string, query: string) => mockOfflineSnippet(slug, query),
 	}),

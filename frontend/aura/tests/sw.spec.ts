@@ -15,6 +15,19 @@ import { flushPromises } from "@vue/test-utils";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import {
+	OFFLINE_BOOKMARKS_CACHE,
+	OFFLINE_BOOKMARKS_CACHE_MAX,
+} from "~~/composables/useOfflineBookmarks";
+import {
+	OFFLINE_ASSETS_CACHE_MAX,
+	OFFLINE_ASSETS_CACHE_NAME,
+	OFFLINE_POSTS_CACHE_MAX,
+	OFFLINE_POSTS_CACHE_NAME,
+	OFFLINE_RUNTIME_CACHE_MAX,
+	OFFLINE_RUNTIME_CACHE_NAME,
+} from "~~/composables/useOfflinePosts";
+
 type EventHandler = (event: unknown) => void;
 
 function loadServiceWorker(overrides: Record<string, unknown> = {}) {
@@ -403,6 +416,26 @@ describe("service worker bookmarks offline cache (PWA slice)", () => {
 		expect(cacheStore.has(assetUrl)).toBe(true);
 	});
 
+	it("shares cache-first asset downloads across multiple precached posts", async () => {
+		const { handlers } = loadServiceWorker({ caches, location });
+		const postA = `${origin}/posts/alpha`;
+		const postB = `${origin}/posts/beta`;
+		const sharedAsset = `${origin}/_nuxt/shared.js`;
+		const fetchMock = vi.fn((url: string) => {
+			if (url === postA || url === postB) return Promise.resolve(postHtml(sharedAsset));
+			return Promise.resolve(okResponse());
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		await driveMessage(handlers, {
+			type: "offline-precache",
+			posts: ["/posts/alpha", "/posts/beta"],
+		});
+		expect(cacheStore.has(postA)).toBe(true);
+		expect(cacheStore.has(postB)).toBe(true);
+		const assetFetches = fetchMock.mock.calls.filter(([url]) => url === sharedAsset);
+		expect(assetFetches).toHaveLength(1);
+	});
+
 	it("never precaches admin/API/feed/cross-origin/data: paths via message", async () => {
 		const { handlers } = loadServiceWorker({ caches, location });
 		const fetchMock = vi.fn().mockResolvedValue(okResponse());
@@ -543,6 +576,24 @@ describe("service worker bookmarks offline cache (PWA slice)", () => {
 		expect(cacheStore.has(img2)).toBe(true);
 		expect(cacheStore.has(otherPost)).toBe(false);
 		expect(cacheStore.has(canonical)).toBe(false);
+	});
+
+	it("keeps SW cache names and caps aligned with the composable constants", () => {
+		const source = readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8");
+		const readConst = (name: string) => {
+			const stringMatch = source.match(new RegExp(`const ${name} = "([^"]+)";`));
+			if (stringMatch) return stringMatch[1];
+			const numberMatch = source.match(new RegExp(`const ${name} = (\\d+);`));
+			return numberMatch ? Number(numberMatch[1]) : undefined;
+		};
+		expect(readConst("OFFLINE_CACHE_NAME")).toBe(OFFLINE_RUNTIME_CACHE_NAME);
+		expect(readConst("OFFLINE_CACHE_MAX")).toBe(OFFLINE_RUNTIME_CACHE_MAX);
+		expect(readConst("BOOKMARKS_CACHE_NAME")).toBe(OFFLINE_BOOKMARKS_CACHE);
+		expect(readConst("BOOKMARKS_CACHE_MAX")).toBe(OFFLINE_BOOKMARKS_CACHE_MAX);
+		expect(readConst("OFFLINE_POSTS_CACHE_NAME")).toBe(OFFLINE_POSTS_CACHE_NAME);
+		expect(readConst("OFFLINE_POSTS_CACHE_MAX")).toBe(OFFLINE_POSTS_CACHE_MAX);
+		expect(readConst("ASSETS_CACHE_NAME")).toBe(OFFLINE_ASSETS_CACHE_NAME);
+		expect(readConst("ASSETS_CACHE_MAX")).toBe(OFFLINE_ASSETS_CACHE_MAX);
 	});
 
 	it("queues unbookmark behind an in-flight precache so removed posts stay gone", async () => {

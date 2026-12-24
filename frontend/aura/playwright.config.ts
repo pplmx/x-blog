@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// CI shares the frontend-test build artifact into e2e-test; skip rebuilding
+// when that prebuilt Nitro output is already present.
+const prebuilt = process.env.E2E_PREBUILT === "1";
+
 export default defineConfig({
 	testDir: "./e2e",
 	fullyParallel: false,
@@ -36,8 +40,10 @@ export default defineConfig({
 	webServer: {
 		// E2E runs against a production build: dev-mode on-demand compilation
 		// races browser dynamic imports (every admin test failed once per run),
-		// and tests should exercise the same artifact users get.
-		command: "pnpm build && pnpm preview --port 34567",
+		// and tests should exercise the same artifact users get. With
+		// E2E_PREBUILT=1 the build artifact came from frontend-test, so only the
+		// preview server starts here.
+		command: prebuilt ? "pnpm preview --port 34567" : "pnpm build && pnpm preview --port 34567",
 		url: "http://localhost:34567",
 		reuseExistingServer: !process.env.CI,
 		timeout: 300_000,

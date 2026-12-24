@@ -188,7 +188,11 @@ vi.mock("../../api/reader/follows", () => ({
 	getReaderSeriesFollows: async () => {
 		if (mockState.seriesPending) await pendingGate.promise;
 		return {
-			items: mockState.followedSeries,
+			items: mockState.followedSeries.map((s) => ({
+				...s,
+				notify: true,
+				progress: mockState.seriesProgress[s.slug] ?? null,
+			})),
 			total: mockState.followedSeries.length,
 		};
 	},

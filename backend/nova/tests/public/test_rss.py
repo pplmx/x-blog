@@ -484,20 +484,20 @@ async def test_sitemap_pages_through_all_published_posts(client, auth_headers, m
 
     get_sitemap used a hard ``limit=1000`` with no loop, so a blog past 1000
     posts silently lost every older post from the sitemap (and thus from
-    search). The page size is shrunk and get_posts capped to it, so the loop
-    is exercised with a handful of posts: a single-fetch implementation only
-    ever sees the first page and the final posts fail to appear, while the
-    fixed loop keeps fetching until a short page."""
+    search). The page size is shrunk and the projection query capped to it, so the
+    loop is exercised with a handful of posts: a single-fetch implementation
+    only ever sees the first page and the final posts fail to appear, while
+    the fixed loop keeps fetching until a short page."""
     from app.routers import rss as rss_module
     from app.services import rss as crud_module
 
-    real_get_posts = crud_module.get_posts
+    real_get_sitemap_posts_page = crud_module.get_sitemap_posts_page
 
-    async def capped_get_posts(db, skip=0, limit=1000, **kwargs):
-        return await real_get_posts(db, skip=skip, limit=min(limit, 3), **kwargs)
+    async def capped_get_sitemap_posts_page(db, offset=0, limit=1000):
+        return await real_get_sitemap_posts_page(db, offset=offset, limit=min(limit, 3))
 
     monkeypatch.setattr(rss_module, "SITEMAP_POST_PAGE", 3)
-    monkeypatch.setattr(crud_module, "get_posts", capped_get_posts)
+    monkeypatch.setattr(crud_module, "get_sitemap_posts_page", capped_get_sitemap_posts_page)
 
     slugs = [f"sitemap-page-{i}" for i in range(6)]
     for slug in slugs:
@@ -511,6 +511,76 @@ async def test_sitemap_pages_through_all_published_posts(client, auth_headers, m
     content = (await client.get("/sitemap.xml")).text
     for slug in slugs:
         assert f"/posts/{slug}" in content
+
+
+async def test_sitemap_projection_never_selects_content(client, auth_headers, test_engine):
+    """The sitemap walk reads narrow post/page projections, never bodies."""
+    from sqlalchemy import event as _event
+
+    await client.post(
+        "/api/posts",
+        json={
+            "title": "Sitemap Projection Post",
+            "slug": "sitemap-projection-post",
+            "content": "long body " * 100,
+            "published": True,
+        },
+        headers=auth_headers,
+    )
+    await client.post(
+        "/api/admin/pages",
+        json={"slug": "sitemap-projection-page", "title": "Page", "content": "body " * 100, "published": True},
+        headers=auth_headers,
+    )
+    statements: list[str] = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(str(statement))
+
+    _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+    try:
+        response = await client.get("/sitemap.xml")
+    finally:
+        _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+    assert response.status_code == 200, response.text
+    assert "/posts/sitemap-projection-post" in response.text
+    assert "/pages/sitemap-projection-page" in response.text
+    assert any("FROM posts" in s for s in statements)
+    assert any("FROM pages" in s for s in statements)
+    assert all("posts.content" not in s and "pages.content" not in s for s in statements), statements
+
+
+async def test_excerpt_feed_defers_content_when_excerpt_present(client, auth_headers, test_engine):
+    """full=false feed selects no post bodies when every post has an excerpt."""
+    from sqlalchemy import event as _event
+
+    resp = await client.post(
+        "/api/posts",
+        json={
+            "title": "Excerpt Feed Projection",
+            "slug": "excerpt-feed-projection",
+            "content": "long body " * 100,
+            "excerpt": "short summary",
+            "published": True,
+        },
+        headers=auth_headers,
+    )
+    assert resp.status_code == 201, resp.text
+    statements: list[str] = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(str(statement))
+
+    _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+    try:
+        feed = await client.get("/rss/feed.xml?full=false")
+    finally:
+        _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+    assert feed.status_code == 200, feed.text
+    assert "short summary" in feed.text
+    assert all("posts.content" not in s for s in statements), statements
 
 
 async def test_sitemap_includes_series(client, auth_headers):

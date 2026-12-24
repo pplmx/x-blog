@@ -247,6 +247,9 @@ class TestBackupRestore:
             .one()
         )
         assert post.views == 123 and post.likes == 4
+        from app.schemas import reading_minutes
+
+        assert post.reading_minutes == reading_minutes(post.content)
         assert post.category.name == "技术"
         assert {t.name for t in post.tags} == {"python", "nuxt"}
         assert post.series_id == series.id
@@ -2069,3 +2072,103 @@ class TestBackupPreview:
         assert chain_preview.json() == chain_restore.json()
         assert "missing previous version" in chain_preview.json()["error"]["message"]
         assert (await db_session.execute(select(func.count()).select_from(models.PostManifest))).scalar() == 0
+
+    async def test_preview_and_restore_only_load_touched_post_and_page_content(
+        self, client, db_session, auth_headers, test_engine
+    ):
+        """Plan validation uses scalar keys; apply loads full ORM rows only for
+        slugs the snapshot actually touches, never unrelated content or whole
+        manifest/ledger/template tables."""
+        from sqlalchemy import event as sqlalchemy_event
+
+        db_session.add_all(
+            [
+                models.Post(
+                    slug="touched-post",
+                    title="Touched",
+                    content="small touched body",
+                    published=False,
+                ),
+                models.Post(
+                    slug="unrelated-large-post",
+                    title="Unrelated",
+                    content="UNRELATED LARGE POST CONTENT " * 5000,
+                    published=True,
+                ),
+                models.Page(
+                    slug="touched-page",
+                    title="Touched Page",
+                    content="small touched page",
+                    published=False,
+                ),
+                models.Page(
+                    slug="unrelated-large-page",
+                    title="Unrelated Page",
+                    content="UNRELATED LARGE PAGE CONTENT " * 5000,
+                    published=True,
+                ),
+            ]
+        )
+        await db_session.flush()
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "pages": [
+                {
+                    "slug": "touched-page",
+                    "title": "Touched Page Updated",
+                    "content": "new page",
+                    "published": False,
+                }
+            ],
+            "posts": [
+                {
+                    "slug": "touched-post",
+                    "title": "Touched Updated",
+                    "content": "new body",
+                    "published": False,
+                }
+            ],
+        }
+        statements: list[tuple[str, object]] = []
+
+        def capture(_conn, _cursor, statement, parameters, _context, _executemany):
+            if str(statement).lstrip().upper().startswith("SELECT"):
+                statements.append((str(statement), parameters))
+
+        sqlalchemy_event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            statements.clear()
+            preview = await client.post("/api/admin/backup/preview", json=payload, headers=auth_headers)
+            preview_statements = list(statements)
+            statements.clear()
+            restored = await client.post("/api/admin/backup/restore", json=payload, headers=auth_headers)
+            restore_statements = list(statements)
+        finally:
+            sqlalchemy_event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+        assert preview.status_code == 200, preview.text
+        assert restored.status_code == 200, restored.text
+
+        def content_selects(captured: list[tuple[str, object]], table: str) -> list[tuple[str, object]]:
+            return [
+                (statement, parameters) for statement, parameters in captured if f"{table}.content" in statement.lower()
+            ]
+
+        assert content_selects(preview_statements, "posts") == []
+        assert content_selects(preview_statements, "pages") == []
+        restored_post_content = content_selects(restore_statements, "posts")
+        assert restored_post_content
+        for statement, parameters in restored_post_content:
+            assert "unrelated-large-post" not in str(parameters)
+            assert "where" in statement.lower()
+        restored_page_content = content_selects(restore_statements, "pages")
+        assert restored_page_content
+        for statement, parameters in restored_page_content:
+            assert "unrelated-large-page" not in str(parameters)
+            assert "where" in statement.lower()
+
+        for captured in (preview_statements, restore_statements):
+            selects = " ".join(statement for statement, _ in captured if "select" in statement.lower())
+            assert "from post_templates" not in selects
+            assert "from post_manifests" not in selects
+            assert "from publication_ledger_entries" not in selects

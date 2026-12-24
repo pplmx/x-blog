@@ -6,6 +6,8 @@ import { useBookmarks } from "./useBookmarks";
 
 /** Must match BOOKMARKS_CACHE_NAME in public/sw.js. */
 export const OFFLINE_BOOKMARKS_CACHE = "xblog-bookmarks-v1";
+/** Must match BOOKMARKS_CACHE_MAX in public/sw.js. */
+export const OFFLINE_BOOKMARKS_CACHE_MAX = 200;
 
 // Module-scoped so every useOfflineBookmarks() instance shares ONE reactive
 // availability set (same singleton rationale as useBookmarks/useReaderAuth).
@@ -61,6 +63,13 @@ export function useOfflineBookmarks() {
 		}
 	}
 
+	/** Apply an availability set produced by a combined cache scan. */
+	function applyOfflineAvailability(next: Set<string>): void {
+		if (!sameSlugSet(offlineSlugs.value, next)) {
+			offlineSlugs.value = next;
+		}
+	}
+
 	/** Ask the SW to fetch-and-cache each saved post path. With a MessagePort
 	 *  the refresh happens on the ack (no polling timers); the legacy fallback
 	 *  only covers environments without MessageChannel. */
@@ -92,5 +101,12 @@ export function useOfflineBookmarks() {
 		return offlineSlugs.value.has(slug);
 	}
 
-	return { offlineSlugs, refreshOfflineStatus, precache, prune, isAvailable };
+	return {
+		offlineSlugs,
+		refreshOfflineStatus,
+		applyOfflineAvailability,
+		precache,
+		prune,
+		isAvailable,
+	};
 }

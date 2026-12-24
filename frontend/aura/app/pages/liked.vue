@@ -11,6 +11,7 @@
 import { computed, ref } from "vue";
 import type { PostList } from "~~/api/contracts/shared";
 import { getReaderLikes } from "~~/api/reader/likes";
+import ReaderAvatar from "~~/components/ReaderAvatar.vue";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
 import { useLikeSync } from "~~/composables/useLikeSync";
 import { useReaderPagedList } from "~~/composables/useReaderPagedList";
@@ -236,13 +237,14 @@ async function handleUnlike(post: PostList) {
 						</h2>
 						<div class="mt-2 flex items-center gap-2 text-xs text-gray-500">
 							<span v-if="post.author" class="inline-flex items-center gap-1">
-								<img
-									v-if="post.author.avatar_url"
-									:src="post.author.avatar_url"
-									alt=""
-									class="w-3.5 h-3.5 rounded-full object-cover"
+								<ReaderAvatar
+									:url="post.author.avatar_url"
+									:name="post.author.display_name"
+									size="w-3.5 h-3.5"
+									glyph="text-[9px]"
+									:width="14"
+									:height="14"
 								/>
-								<Icon v-else icon="lucide:user" class="w-3 h-3" />
 								{{ post.author.display_name }}
 							</span>
 							<span v-if="post.category" class="inline-flex items-center gap-1">

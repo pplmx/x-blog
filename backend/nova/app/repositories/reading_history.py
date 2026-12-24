@@ -16,13 +16,13 @@ from ._base import (
     ACTIVITY_DAYS,
     CANDIDATE_SCAN_LIMIT,
     HISTORY_IMPORT_CLOCK_SKEW,
+    POST_CONTENT_DEFERRED,
     POST_EAGER_CATEGORY_TAGS,
     POST_EAGER_WITH_AUTHOR,
     _commit_reader_upsert,
     _effective_publish_col,
     _populate_post_metrics,
     escape_like_pattern,
-    is_publicly_visible,
     public_post_clause,
     utc_now_naive,
 )
@@ -74,7 +74,11 @@ async def record_reading_history(
     # so it tracks the content the reader just saw, letting /me/history/stats
     # SUM it in SQL instead of fetching full post content per row.
     post = await db.get(models.Post, post_id)
-    minutes = schemas.reading_minutes(post.content) if post else 1
+    minutes = (
+        int(post.reading_minutes)
+        if post is not None and post.reading_minutes is not None
+        else schemas.reading_minutes(post.content if post is not None else None)
+    )
     if existing:
         # Naive UTC: viewed_at is a naive-UTC DateTime column.
         existing.viewed_at = utc_now_naive()
@@ -151,10 +155,29 @@ async def _import_reader_history_pass(
 ) -> tuple[int, int]:
     """One idempotent merge pass over the folded slug set (see caller)."""
     slugs = list(by_slug)
-    posts = list((await db.execute(select(models.Post).where(models.Post.slug.in_(slugs)))).scalars())
-    by_slug_post = {p.slug: p for p in posts}
-    resolved_ids = [p.id for p in posts if is_publicly_visible(p)]
+    # Visibility is pushed into SQL and only the three columns the merge needs
+    # are selected (never the post body unless a legacy row lacks the cached
+    # reading estimate).
+    post_rows = (
+        await db.execute(
+            select(models.Post.id, models.Post.slug, models.Post.reading_minutes).where(
+                models.Post.slug.in_(slugs),
+                public_post_clause(utc_now_naive()),
+            )
+        )
+    ).all()
+    by_slug_post: dict[str, tuple[int, int | None]] = {
+        slug: (int(post_id), reading_minutes) for post_id, slug, reading_minutes in post_rows
+    }
+    missing_minutes_ids = [post_id for post_id, minutes in by_slug_post.values() if minutes is None]
+    content_by_id: dict[int, str | None] = {}
+    if missing_minutes_ids:
+        content_rows = (
+            await db.execute(select(models.Post.id, models.Post.content).where(models.Post.id.in_(missing_minutes_ids)))
+        ).all()
+        content_by_id = dict(content_rows)
 
+    resolved_ids = [post_id for post_id, _minutes in by_slug_post.values()]
     existing_by_post: dict[int, models.ReadingHistory] = {}
     if resolved_ids:
         existing_rows = list(
@@ -172,27 +195,30 @@ async def _import_reader_history_pass(
     imported = 0
     skipped = 0
     for slug, viewed_at in by_slug.items():
-        post = by_slug_post.get(slug)
-        if post is None or not is_publicly_visible(post):
+        post_entry = by_slug_post.get(slug)
+        if post_entry is None:
             skipped += 1
             continue
-        row = existing_by_post.get(post.id)
+        post_id, minutes = post_entry
+        if minutes is None:
+            minutes = schemas.reading_minutes(content_by_id.get(post_id))
+        row = existing_by_post.get(post_id)
         if row is not None:
             if viewed_at > row.viewed_at:
                 row.viewed_at = viewed_at
                 # The reader re-saw the post (and possibly its edited content):
                 # refresh the denormalized estimate like record_reading_history
                 # does.
-                row.reading_minutes = schemas.reading_minutes(post.content)
+                row.reading_minutes = int(minutes)
                 db.add(row)
             imported += 1
             continue
         db.add(
             models.ReadingHistory(
                 reader_id=reader_id,
-                post_id=post.id,
+                post_id=post_id,
                 viewed_at=viewed_at,
-                reading_minutes=schemas.reading_minutes(post.content),
+                reading_minutes=int(minutes),
             )
         )
         imported += 1
@@ -243,7 +269,7 @@ async def list_reader_history(
         select(models.Post, models.ReadingHistory.viewed_at)
         .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
         .where(*filters)
-        .options(*POST_EAGER_CATEGORY_TAGS)
+        .options(*POST_EAGER_CATEGORY_TAGS, *POST_CONTENT_DEFERRED)
     )
     rows = (
         (
@@ -296,7 +322,7 @@ async def list_reader_in_progress(
                 select(models.Post, models.ReadingHistory.viewed_at)
                 .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
                 .where(*filters)
-                .options(*POST_EAGER_CATEGORY_TAGS)
+                .options(*POST_EAGER_CATEGORY_TAGS, *POST_CONTENT_DEFERRED)
                 .order_by(models.ReadingHistory.viewed_at.desc(), models.ReadingHistory.post_id.desc())
                 .limit(limit)
             )
@@ -477,7 +503,7 @@ async def reader_history_stats(
                 select(models.Post, models.ReadingHistory.viewed_at)
                 .join(models.ReadingHistory, models.ReadingHistory.post_id == models.Post.id)
                 .where(models.ReadingHistory.reader_id == reader_id, *visibility)
-                .options(*POST_EAGER_CATEGORY_TAGS)
+                .options(*POST_EAGER_CATEGORY_TAGS, *POST_CONTENT_DEFERRED)
                 .order_by(models.ReadingHistory.viewed_at.desc(), models.Post.id.desc())
                 .limit(recent_limit)
             )
@@ -553,13 +579,12 @@ async def reader_history_insights(db: AsyncSession, reader_id: int, top_categori
     }
 
 
-async def _period_rows(
+async def _all_history_rows(
     db: AsyncSession,
     reader_id: int,
-    start: datetime,
-    end: datetime,
     visibility: list[Any],
 ):
+    """All narrow history rows for the reader (one query drives reviews)."""
     return (
         await db.execute(
             select(
@@ -571,8 +596,6 @@ async def _period_rows(
             .where(
                 models.ReadingHistory.reader_id == reader_id,
                 *visibility,
-                models.ReadingHistory.viewed_at >= start,
-                models.ReadingHistory.viewed_at < end,
             )
         )
     ).all()
@@ -637,28 +660,36 @@ async def _period_taxonomy(
 
 
 async def _period_footprints(db: AsyncSession, reader_id: int, start: datetime, end: datetime) -> tuple[int, int, int]:
-    async def count_owned(model: Any, *conditions: Any) -> int:
-        value = (
-            await db.execute(select(func.count()).select_from(model).where(model.reader_id == reader_id, *conditions))
-        ).scalar_one()
-        return int(value or 0)
-
-    highlights_count = await count_owned(
-        models.ReaderHighlight,
-        models.ReaderHighlight.created_at >= start,
-        models.ReaderHighlight.created_at < end,
+    """Reader-owned highlight/bookmark/comment counts in one round trip."""
+    highlights = (
+        select(func.count(models.ReaderHighlight.id))
+        .where(
+            models.ReaderHighlight.reader_id == reader_id,
+            models.ReaderHighlight.created_at >= start,
+            models.ReaderHighlight.created_at < end,
+        )
+        .scalar_subquery()
     )
-    bookmarks_count = await count_owned(
-        models.ReaderBookmark,
-        models.ReaderBookmark.created_at >= start,
-        models.ReaderBookmark.created_at < end,
+    bookmarks = (
+        select(func.count(models.ReaderBookmark.id))
+        .where(
+            models.ReaderBookmark.reader_id == reader_id,
+            models.ReaderBookmark.created_at >= start,
+            models.ReaderBookmark.created_at < end,
+        )
+        .scalar_subquery()
     )
-    comments_count = await count_owned(
-        models.Comment,
-        models.Comment.created_at >= start,
-        models.Comment.created_at < end,
+    comments = (
+        select(func.count(models.Comment.id))
+        .where(
+            models.Comment.reader_id == reader_id,
+            models.Comment.created_at >= start,
+            models.Comment.created_at < end,
+        )
+        .scalar_subquery()
     )
-    return highlights_count, bookmarks_count, comments_count
+    row = (await db.execute(select(highlights, bookmarks, comments))).one()
+    return int(row[0] or 0), int(row[1] or 0), int(row[2] or 0)
 
 
 async def reader_month_review(
@@ -684,26 +715,20 @@ async def reader_month_review(
     selected_year = year if year is not None else today.year
     selected_month = month if month is not None else today.month
 
-    all_timestamps = (
-        await db.execute(
-            select(models.ReadingHistory.viewed_at)
-            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
-            .where(models.ReadingHistory.reader_id == reader_id, *visibility)
-        )
-    ).all()
+    all_rows = await _all_history_rows(db, reader_id, visibility)
     available_months = {f"{today.year:04d}-{today.month:02d}"}
-    for (viewed_at,) in all_timestamps:
+    for viewed_at, _minutes, _language in all_rows:
         local_date = _read_local_date(viewed_at, tz)
         available_months.add(f"{local_date.year:04d}-{local_date.month:02d}")
 
     start, end = _month_instant_bounds(selected_year, selected_month, tz)
-    rows = await _period_rows(db, reader_id, start, end, visibility)
+    rows = [row for row in all_rows if start <= row[0] < end]
     active_dates, total_minutes, language_counts = _summarize_period_rows(rows, tz)
     previous_year, previous_month = (
         (selected_year - 1, 12) if selected_month == 1 else (selected_year, selected_month - 1)
     )
     previous_start, previous_end = _month_instant_bounds(previous_year, previous_month, tz)
-    previous_rows = await _period_rows(db, reader_id, previous_start, previous_end, visibility)
+    previous_rows = [row for row in all_rows if previous_start <= row[0] < previous_end]
     category_rows, tag_rows = await _period_taxonomy(db, reader_id, start, end, visibility, top_limit)
     highlights_count, bookmarks_count, comments_count = await _period_footprints(db, reader_id, start, end)
     top_languages = sorted(language_counts.items(), key=lambda item: (-item[1], item[0]))[:top_limit]
@@ -749,21 +774,15 @@ async def reader_year_review(
     today = _local_today(tz)
     selected_year = year if year is not None else today.year
 
-    # Available years are derived from narrow view timestamps only so a year
-    # picker can list every year that has a real read in the reader's calendar.
-    all_timestamps = (
-        await db.execute(
-            select(models.ReadingHistory.viewed_at)
-            .join(models.Post, models.Post.id == models.ReadingHistory.post_id)
-            .where(models.ReadingHistory.reader_id == reader_id, *visibility)
-        )
-    ).all()
+    # One narrow history scan drives both the year picker and the selected
+    # year's aggregation (monthly counts/streaks/languages).
+    all_rows = await _all_history_rows(db, reader_id, visibility)
     available_years = {today.year}
-    for (viewed_at,) in all_timestamps:
+    for viewed_at, _minutes, _language in all_rows:
         available_years.add(_read_local_date(viewed_at, tz).year)
 
     start, end = _year_instant_bounds(selected_year, tz)
-    period_rows = await _period_rows(db, reader_id, start, end, visibility)
+    period_rows = [row for row in all_rows if start <= row[0] < end]
     active_dates, total_minutes, language_counts = _summarize_period_rows(period_rows, tz)
     monthly_counts = [0] * 12
     for viewed_at, _minutes, _language in period_rows:
@@ -788,6 +807,60 @@ async def reader_year_review(
         "bookmarks_count": bookmarks_count,
         "comments_count": comments_count,
     }
+
+
+async def reader_followed_series_progress(
+    db: AsyncSession, reader_id: int, series_list: list[models.Series]
+) -> dict[str, dict]:
+    """Progress for every followed series in one pass.
+
+    Home renders every followed series' progress; asking per series was an
+    N+1. Visibility is pushed into SQL and only the columns the progress
+    math needs are fetched (no post bodies or metrics).
+    """
+    if not series_list:
+        return {}
+    series_ids = [series.id for series in series_list]
+    now = utc_now_naive()
+    post_rows = (
+        await db.execute(
+            select(models.Post.id, models.Post.series_id, models.Post.slug)
+            .where(
+                models.Post.series_id.in_(series_ids),
+                public_post_clause(now),
+            )
+            .order_by(models.Post.series_id, models.Post.series_order, models.Post.id)
+        )
+    ).all()
+    posts_by_series: dict[int, list[tuple[int, str]]] = {sid: [] for sid in series_ids}
+    for post_id, series_id, slug in post_rows:
+        if series_id in posts_by_series:
+            posts_by_series[series_id].append((int(post_id), slug))
+    all_post_ids = [post_id for posts in posts_by_series.values() for post_id, _slug in posts]
+    read_ids: set[int] = set()
+    if all_post_ids:
+        read_rows = (
+            await db.execute(
+                select(models.ReadingHistory.post_id).where(
+                    models.ReadingHistory.reader_id == reader_id,
+                    models.ReadingHistory.post_id.in_(all_post_ids),
+                )
+            )
+        ).all()
+        read_ids = {int(row[0]) for row in read_rows if row[0] is not None}
+    progress_by_slug: dict[str, dict] = {}
+    for series in series_list:
+        posts = posts_by_series.get(series.id, [])
+        read_post_ids = [post_id for post_id, _slug in posts if post_id in read_ids]
+        next_slug = next((slug for post_id, slug in posts if post_id not in read_ids), None)
+        progress_by_slug[series.slug] = {
+            "total": len(posts),
+            "read_post_ids": read_post_ids,
+            "read_count": len(read_post_ids),
+            "next_slug": next_slug,
+            "completed": next_slug is None and len(posts) > 0,
+        }
+    return progress_by_slug
 
 
 async def reader_series_progress(db: AsyncSession, reader_id: int, series: models.Series) -> dict:
@@ -1199,7 +1272,11 @@ async def recommend_posts(db: AsyncSession, reader_id: int, limit: int = 6) -> l
     posts_by_id = {
         post.id: post
         for post in (
-            await db.execute(select(models.Post).options(*POST_EAGER_WITH_AUTHOR).where(models.Post.id.in_(top_ids)))
+            await db.execute(
+                select(models.Post)
+                .options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
+                .where(models.Post.id.in_(top_ids))
+            )
         )
         .unique()
         .scalars()

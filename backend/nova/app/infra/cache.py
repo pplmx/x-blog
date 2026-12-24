@@ -54,6 +54,12 @@ series_cache: TTLCache[str, dict, float] = TTLCache(  # type: ignore[reportAssig
 feed_cache: TTLCache[tuple | str, str, float] = TTLCache(  # type: ignore[reportAssignmentType]
     maxsize=64, ttl=300
 )
+# Search-endpoint feeds carry arbitrary query-derived keys; keep them out of
+# the main feed/sitemap cache so hostile/broad? search RSS traffic cannot evict
+# core RSS/sitemap entries or bloat the shared feed namespace.
+search_feed_cache: TTLCache[tuple | str, str, float] = TTLCache(  # type: ignore[reportAssignmentType]
+    maxsize=32, ttl=300
+)
 # Final post-search response payloads. Broad CJK queries take seconds on the
 # 50k corpus, and the result window embeds live view/like counters, so a short
 # TTL plus the existing post/counter invalidation keeps it correct. Values are
@@ -79,6 +85,7 @@ upload_refs_cache: TTLCache[str, dict[str, list[tuple[int, str]]], float] = TTLC
 shared_cache.register("posts", posts_list_cache, 300)
 shared_cache.register("series", series_cache, 300)
 shared_cache.register("feeds", feed_cache, 300)
+shared_cache.register("rss_search", search_feed_cache, 300)
 shared_cache.register("search", search_cache, 300)
 shared_cache.register("categories", categories_cache, int(categories_cache.ttl))
 shared_cache.register("tags", tags_cache, int(tags_cache.ttl))
@@ -88,20 +95,28 @@ shared_cache.register("upload_refs", upload_refs_cache, int(upload_refs_cache.tt
 # Both local clear_* calls and cross-worker pub/sub messages use the same table
 # so a new dependency added to one branch cannot silently drift on the peer.
 _SCOPE_CACHES: dict[str, tuple[TTLCache, ...]] = {
-    "posts": (posts_list_cache, feed_cache, series_cache, upload_refs_cache, search_cache),
+    "posts": (
+        posts_list_cache,
+        feed_cache,
+        search_feed_cache,
+        series_cache,
+        upload_refs_cache,
+        search_cache,
+    ),
     "counters": (posts_list_cache, series_cache, search_cache),
-    "search": (search_cache,),
-    "feeds": (feed_cache,),
-    "series": (series_cache, search_cache),
+    "search": (search_cache, search_feed_cache),
+    "feeds": (feed_cache, search_feed_cache),
+    "series": (series_cache, search_cache, search_feed_cache),
     "upload_refs": (upload_refs_cache,),
-    "categories": (categories_cache, search_cache),
-    "tags": (tags_cache, search_cache),
+    "categories": (categories_cache, search_cache, search_feed_cache),
+    "tags": (tags_cache, search_cache, search_feed_cache),
 }
 _ALL_CACHES: tuple[TTLCache, ...] = (
     categories_cache,
     tags_cache,
     posts_list_cache,
     feed_cache,
+    search_feed_cache,
     series_cache,
     upload_refs_cache,
     search_cache,
@@ -135,7 +150,7 @@ def invalidate_from_peer(message: str) -> None:
     incomplete messages are ignored without touching caches or versions.
     """
     if message == "__resync__":
-        shared_cache.reset_state()
+        shared_cache.resync()
         clear_all_local()
         return
     try:
@@ -159,7 +174,9 @@ def invalidate_from_peer(message: str) -> None:
 
 def cache_clear():
     """Clear all caches."""
-    tokens = shared_cache.bump(["posts", "feeds", "series", "search", "upload_refs"])
+    tokens = shared_cache.bump(
+        ["posts", "feeds", "rss_search", "series", "search", "upload_refs", "categories", "tags"]
+    )
     clear_all_local()
     _publish("*", tokens)
     logger.info("cache_cleared")
@@ -175,7 +192,7 @@ def clear_feeds_cache():
     sitemap so a newly published page reaches crawlers within a write, not a
     TTL expiry.
     """
-    tokens = shared_cache.bump(["feeds"])
+    tokens = shared_cache.bump(["feeds", "rss_search"])
     _clear_scope("feeds")
     _publish("feeds", tokens)
     logger.info("feeds_cache_cleared")
@@ -183,7 +200,7 @@ def clear_feeds_cache():
 
 def clear_categories_cache():
     """Clear categories cache and search results filtered by category name."""
-    tokens = shared_cache.bump(["categories", "search"])
+    tokens = shared_cache.bump(["categories", "search", "rss_search"])
     _clear_scope("categories")
     _publish("categories", tokens)
     logger.info("categories_cache_cleared")
@@ -191,7 +208,7 @@ def clear_categories_cache():
 
 def clear_tags_cache():
     """Clear tags cache and search results filtered by tag name."""
-    tokens = shared_cache.bump(["tags", "search"])
+    tokens = shared_cache.bump(["tags", "search", "rss_search"])
     _clear_scope("tags")
     _publish("tags", tokens)
     logger.info("tags_cache_cleared")
@@ -208,7 +225,7 @@ def clear_posts_list_cache():
     exactly the URL sources that map indexes, so any post write moves it
     .
     """
-    tokens = shared_cache.bump(["posts", "feeds", "series", "search", "upload_refs"])
+    tokens = shared_cache.bump(["posts", "feeds", "rss_search", "series", "search", "upload_refs"])
     _clear_scope("posts")
     _publish("posts", tokens)
     logger.info("posts_list_cache_cleared")
@@ -232,7 +249,7 @@ def clear_counter_caches():
 
 def clear_series_cache():
     """Clear the series cache (invalidated on any series write)."""
-    tokens = shared_cache.bump(["series", "search"])
+    tokens = shared_cache.bump(["series", "search", "rss_search"])
     _clear_scope("series")
     _publish("series", tokens)
     logger.info("series_cache_cleared")
@@ -257,6 +274,11 @@ def get_cache_info() -> dict[str, dict[str, int | float]]:
         "tags": {"size": len(tags_cache), "maxsize": tags_cache.maxsize, "ttl": tags_cache.ttl},
         "posts": {"size": len(posts_list_cache), "maxsize": posts_list_cache.maxsize, "ttl": posts_list_cache.ttl},
         "feeds": {"size": len(feed_cache), "maxsize": feed_cache.maxsize, "ttl": feed_cache.ttl},
+        "rss_search": {
+            "size": len(search_feed_cache),
+            "maxsize": search_feed_cache.maxsize,
+            "ttl": search_feed_cache.ttl,
+        },
         "series": {"size": len(series_cache), "maxsize": series_cache.maxsize, "ttl": series_cache.ttl},
         "search": {"size": len(search_cache), "maxsize": search_cache.maxsize, "ttl": search_cache.ttl},
         "upload_refs": {

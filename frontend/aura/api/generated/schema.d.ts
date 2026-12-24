@@ -9427,7 +9427,7 @@ export interface components {
         };
         /**
          * FollowedSeriesItem
-         * @description A series the reader follows (notify control).
+         * @description A series the reader follows (notify control + reading progress).
          */
         FollowedSeriesItem: {
             /** Description */
@@ -9436,6 +9436,7 @@ export interface components {
             id: number;
             /** Notify */
             notify: boolean;
+            progress?: components["schemas"]["SeriesProgressResponse"] | null;
             /** Slug */
             slug: string;
             /** Title */

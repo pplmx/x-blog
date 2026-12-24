@@ -17,7 +17,10 @@ COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1
 RUN uv sync --frozen --no-dev
 
-FROM python:3.15-slim-trixie AS production
+# Runtime OS/venv layer shared by every application build. CI rebuilds this
+# stage with no-cache-filters so OS security updates stay fresh; the production
+# stage below only copies application sources and keeps this layer cached.
+FROM python:3.15-slim-trixie AS runtime-base
 
 WORKDIR /app
 
@@ -41,12 +44,6 @@ COPY --from=builder /app/.venv /app/.venv
 # The builder installs the IANA database for ZoneInfo; the slim runtime stage
 # does not necessarily ship it, and /history analytics depend on it.
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --chown=appuser:appgroup app ./app
-COPY --chown=appuser:appgroup alembic.ini ./
-COPY --chown=appuser:appgroup migrations ./migrations
-# Only runtime/ops scripts belong in the production image; perf/prototype
-# helpers stay out of the deployable artifact.
-COPY --chown=appuser:appgroup scripts/warm_search_cache.py ./scripts/warm_search_cache.py
 # Static media (uploads/avatars) must exist and be writable by the runtime
 # user; named volumes mounted here inherit this ownership on first creation.
 RUN mkdir -p static/uploads static/avatars && chown -R appuser:appgroup static
@@ -56,12 +53,23 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONHASHSEED=random
 
-USER appuser
-
 EXPOSE 18888
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:18888/health')"
+
+FROM runtime-base AS production
+
+# Application sources change every release; copying them in the final stage
+# keeps the cached OS/venv layer reusable.
+COPY --chown=appuser:appgroup app ./app
+COPY --chown=appuser:appgroup alembic.ini ./
+COPY --chown=appuser:appgroup migrations ./migrations
+# Only runtime/ops scripts belong in the production image; perf/prototype
+# helpers stay out of the deployable artifact.
+COPY --chown=appuser:appgroup scripts/warm_search_cache.py ./scripts/warm_search_cache.py
+
+USER appuser
 
 # Migrations run once before workers fork; the dev create_all fallback never
 # runs in production.

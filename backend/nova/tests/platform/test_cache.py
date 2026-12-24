@@ -29,7 +29,9 @@ from app.infra.cache import (
 
 
 def test_cache_clear():
-    """Test clearing all caches."""
+    """Test clearing all caches and bumping every shared namespace."""
+    from app.infra import shared_cache
+
     # Add something to cache first
     categories_cache["test"] = "value"
     tags_cache["test"] = "value"
@@ -44,6 +46,7 @@ def test_cache_clear():
     assert len(tags_cache) == 0
     assert len(posts_list_cache) == 0
     assert len(search_cache) == 0
+    assert {"categories", "tags", "posts", "feeds", "rss_search", "series", "search"} <= set(shared_cache._VERSIONS)
 
 
 def test_clear_categories_cache():
@@ -112,6 +115,7 @@ def test_get_cache_info():
         "tags",
         "posts",
         "feeds",
+        "rss_search",
         "series",
         "search",
         "upload_refs",

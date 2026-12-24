@@ -14,6 +14,10 @@ search uses, so partial Chinese terms match on SQLite and Postgres
 alike.
 """
 
+import asyncio
+
+from app.services import search as search_service
+
 
 async def _create_series(client, headers, slug, title, description=None):
     resp = await client.post(
@@ -181,3 +185,28 @@ class TestCombinedSearch:
         assert len(data["items"]) == 2
         page_two = await _search_all(client, "shared-pg-token", limit=2, page=2)
         assert len(page_two["items"]) == 1
+
+    async def test_merged_window_is_capped(self, client):
+        # Each source materializes offset+limit rows; refuse windows past the cap
+        # before running any search query (deep-page DoS guard).
+        resp = await client.get("/api/search/all", params={"q": "anything", "page": 501, "limit": 1})
+        assert resp.status_code == 422
+        assert "500" in resp.json()["error"]["message"]
+        resp = await client.get("/api/search/all", params={"q": "anything", "page": 26, "limit": 20})
+        assert resp.status_code == 422
+        # Exactly at the cap remains a valid query (200, even with zero hits).
+        resp = await client.get("/api/search/all", params={"q": "no-such-term-window", "page": 50, "limit": 10})
+        assert resp.status_code == 200
+
+    async def test_combined_search_timeout_is_504(self, client, monkeypatch):
+        import app.routers.search as search_router
+
+        async def slow_series(*_args, **_kwargs):
+            await asyncio.sleep(60)
+            return [], 0
+
+        monkeypatch.setattr(search_service, "search_series", slow_series)
+        monkeypatch.setattr(search_router, "SEARCH_ALL_TIMEOUT_SECONDS", 0.01)
+        resp = await client.get("/api/search/all", params={"q": "timeout-marker"})
+        assert resp.status_code == 504
+        assert "timed out" in resp.json()["error"]["message"].lower()

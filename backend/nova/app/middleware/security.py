@@ -36,6 +36,8 @@ API_CONTENT_SECURITY_POLICY = (
     "form-action 'self'"
 )
 
+# X-XSS-Protection is deliberately omitted: modern browsers removed the
+# legacy auditor and OWASP/MDN recommend not sending the header at all.
 SECURITY_HEADERS: dict[str, str] = {
     "Content-Security-Policy": API_CONTENT_SECURITY_POLICY,
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -43,7 +45,6 @@ SECURITY_HEADERS: dict[str, str] = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "X-XSS-Protection": "1; mode=block",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 }
 

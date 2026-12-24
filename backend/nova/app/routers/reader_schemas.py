@@ -321,13 +321,14 @@ class DataExportResponse(BaseModel):
 
 
 class FollowedSeriesItem(BaseModel):
-    """A series the reader follows (notify control)."""
+    """A series the reader follows (notify control + reading progress)."""
 
     id: int
     title: str
     slug: str
     description: str | None = None
     notify: bool
+    progress: SeriesProgressResponse | None = None
 
 
 class FollowedSeriesListResponse(BaseModel):

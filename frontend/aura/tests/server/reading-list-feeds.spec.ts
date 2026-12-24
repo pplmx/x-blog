@@ -11,7 +11,8 @@ interface FetchCall {
 }
 
 let fetchCalls: FetchCall[];
-let mockFetchRaw: Mock;
+let mockFetch: Mock;
+let mockSendStream: Mock;
 const apiUrl = "http://localhost:18888";
 
 function makeEvent(folderId: string) {
@@ -45,15 +46,18 @@ beforeEach(() => {
 			event.responseHeaders[key.toLowerCase()] = value;
 		},
 	);
-	mockFetchRaw = vi.fn((url: string, options: Record<string, unknown> = {}) => {
+	mockFetch = vi.fn((url: string, options: Record<string, unknown> = {}) => {
 		fetchCalls.push({ url, options });
-		return Promise.resolve({
-			status: 200,
-			headers: new Headers({ etag: '"feed-etag"', "content-type": "application/rss+xml" }),
-			_data: "<rss/>",
-		});
+		return Promise.resolve(
+			new Response("<rss/>", {
+				status: 200,
+				headers: { etag: '"feed-etag"', "content-type": "application/rss+xml" },
+			}),
+		);
 	}) as Mock;
-	vi.stubGlobal("$fetch", Object.assign(vi.fn(), { raw: mockFetchRaw }));
+	mockSendStream = vi.fn();
+	vi.stubGlobal("fetch", mockFetch);
+	vi.stubGlobal("sendStream", mockSendStream);
 	vi.stubGlobal("createError", (opts: Record<string, unknown>) => {
 		const err = new Error(opts.statusMessage as string);
 		Object.assign(err, opts);
@@ -70,15 +74,20 @@ async function loadRoute(kind: "xml" | "json") {
 }
 
 describe("public reading list feed proxy routes", () => {
-	it("forwards the RSS path and Accept header", async () => {
+	it("forwards the RSS path, Accept header, and streams the body", async () => {
 		const event = makeEvent("12");
 		const handler = await loadRoute("xml");
 		const result = await handler(event as never);
 
 		expect(fetchCalls[0].url).toBe(`${apiUrl}/rss/lists/12/feed.xml`);
-		expect(fetchCalls[0].options.headers).toMatchObject({ accept: "application/rss+xml" });
+		expect(fetchCalls[0].options.headers).toMatchObject({
+			accept: "application/rss+xml",
+			"accept-encoding": "identity",
+		});
 		expect(event.status).toBe(200);
-		expect(result).toBe("<rss/>");
+		expect(event.responseHeaders.etag).toBe('"feed-etag"');
+		expect(result).toBeUndefined();
+		expect(mockSendStream).toHaveBeenCalledWith(event, expect.anything());
 	});
 
 	it("forwards the JSON feed path with JSON Feed Accept", async () => {
@@ -87,7 +96,11 @@ describe("public reading list feed proxy routes", () => {
 		await handler(event as never);
 
 		expect(fetchCalls[0].url).toBe(`${apiUrl}/rss/lists/12/feed.json`);
-		expect(fetchCalls[0].options.headers).toMatchObject({ accept: "application/feed+json" });
+		expect(fetchCalls[0].options.headers).toMatchObject({
+			accept: "application/feed+json",
+			"accept-encoding": "identity",
+		});
+		expect(mockSendStream).toHaveBeenCalledWith(event, expect.anything());
 	});
 
 	it("rejects non-numeric folder ids before touching the backend", async () => {

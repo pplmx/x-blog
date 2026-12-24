@@ -46,6 +46,11 @@ _SEARCH_REFRESH_KEYS: set[tuple] = set()
 # regex/DB work. Every extra term adds a route decision and an ILIKE predicate.
 MAX_QUERY_LENGTH = 200
 MAX_QUERY_TERMS = 10
+# Each /search/all source is queried with LIMIT offset+limit before merging.
+# Cap that materialized window (and the work behind it) so a deep page can't
+# force four unbounded full-text result sets into one request.
+MAX_MERGED_SEARCH_WINDOW = 500
+SEARCH_ALL_TIMEOUT_SECONDS = 8.0
 
 
 def _reject_too_many_terms(q: str) -> None:
@@ -409,48 +414,66 @@ async def search_all(
 
     offset = (page - 1) * limit
     window = offset + limit
+    if window > MAX_MERGED_SEARCH_WINDOW:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"page * limit must not exceed {MAX_MERGED_SEARCH_WINDOW} for combined search; "
+                "narrow the query with filters instead of deep pagination"
+            ),
+        )
 
-    series, series_total = await search_service.search_series(db, q, limit=window)
-    pages, pages_total = await search_service.search_pages(db, q, limit=window, language=language)
-    authors, authors_total = await search_service.search_authors(db, q, limit=window)
-    # Language narrows posts and static pages, which both carry a content
-    # language; series and authors have no content language and stay neutral.
-    posts, posts_total = await search_service.search_posts(
-        db, q, page=1, limit=window, sort="newest", language=language
-    )
+    async def run_merged_search() -> dict:
+        series, series_total = await search_service.search_series(db, q, limit=window)
+        pages, pages_total = await search_service.search_pages(db, q, limit=window, language=language)
+        authors, authors_total = await search_service.search_authors(db, q, limit=window)
+        # Language narrows posts and static pages, which both carry a content
+        # language; series and authors have no content language and stay neutral.
+        posts, posts_total = await search_service.search_posts(
+            db, q, page=1, limit=window, sort="newest", language=language
+        )
 
-    # Post snippets: batch the Postgres ts_headline in ONE query (mirrors
-    # /search) rather than one round-trip per merged post. CJK/pure-
-    # ASCII routing must match _build_snippet so highlighting is identical.
-    use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
-    post_snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
+        # Post snippets: batch the Postgres ts_headline in ONE query (mirrors
+        # /search) rather than one round-trip per merged post. CJK/pure-
+        # ASCII routing must match _build_snippet so highlighting is identical.
+        use_headline = is_postgres and not _has_cjk(q) and _has_searchable_token(q)
+        post_snippets = await _build_postgres_snippets(db, posts, q) if use_headline else {}
 
-    ranked: list[tuple[float, dict]] = []
-    for s in series:
-        ranked.append((_sort_epoch(s.created_at), _all_series_item(s, q)))
-    for pg in pages:
-        ranked.append((_sort_epoch(pg.updated_at), _all_page_item(pg, q)))
-    for a in authors:
-        ranked.append((_sort_epoch(a.created_at), _all_author_item(a, q)))
-    for p in posts:
-        if use_headline:
-            # Same fallback as /search: no ts_headline match for this post ->
-            # escaped raw excerpt/content (keeps the snippet XSS-safe contract).
-            snippet = post_snippets.get(p.id)
-            if snippet is None and q.strip():
-                snippet = _fallback_snippet(p, q)
-        else:
-            snippet = await _build_snippet(p, q, is_postgres, db)
-        ranked.append((_sort_epoch(p.publish_at or p.created_at), await _all_post_item(p, q, is_postgres, db, snippet)))
+        ranked: list[tuple[float, dict]] = []
+        for s in series:
+            ranked.append((_sort_epoch(s.created_at), _all_series_item(s, q)))
+        for pg in pages:
+            ranked.append((_sort_epoch(pg.updated_at), _all_page_item(pg, q)))
+        for a in authors:
+            ranked.append((_sort_epoch(a.created_at), _all_author_item(a, q)))
+        for p in posts:
+            if use_headline:
+                # Same fallback as /search: no ts_headline match for this post ->
+                # escaped raw excerpt/content (keeps the snippet XSS-safe contract).
+                snippet = post_snippets.get(p.id)
+                if snippet is None and q.strip():
+                    snippet = _fallback_snippet(p, q)
+            else:
+                snippet = await _build_snippet(p, q, is_postgres, db)
+            ranked.append(
+                (
+                    _sort_epoch(p.publish_at or p.created_at),
+                    await _all_post_item(p, q, is_postgres, db, snippet),
+                )
+            )
 
-    ranked.sort(key=lambda pair: (pair[0], _TYPE_RANK[pair[1]["type"]], pair[1]["id"]), reverse=True)
-    items = [item for _, item in ranked[offset : offset + limit]]
-    total = series_total + pages_total + authors_total + posts_total
+        ranked.sort(key=lambda pair: (pair[0], _TYPE_RANK[pair[1]["type"]], pair[1]["id"]), reverse=True)
+        items = [item for _, item in ranked[offset : offset + limit]]
+        total = series_total + pages_total + authors_total + posts_total
+        return {
+            "items": items,
+            "pagination": pagination_dict(total, page, limit),
+        }
 
-    return {
-        "items": items,
-        "pagination": pagination_dict(total, page, limit),
-    }
+    try:
+        return await asyncio.wait_for(run_merged_search(), timeout=SEARCH_ALL_TIMEOUT_SECONDS)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="Combined search timed out; narrow your query") from exc
 
 
 @router.get("/comments", response_model=CommentSearchResponse)

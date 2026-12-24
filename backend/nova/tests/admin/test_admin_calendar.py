@@ -34,6 +34,40 @@ class TestAuthAndValidation:
 
 
 class TestBucketing:
+    async def test_calendar_query_bounds_to_month_end(self, db_session, test_engine):
+        """Old months must not scan every future published post."""
+        from sqlalchemy import event as _event
+
+        from app.services.admin import calendar_posts
+
+        now = utc_now_naive()
+        db_session.add(
+            models.Post(
+                title="Far future",
+                slug="cal-far-future",
+                content="x",
+                published=True,
+                publish_at=now + timedelta(days=400),
+                created_at=now + timedelta(days=400),
+            )
+        )
+        await db_session.commit()
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            await calendar_posts(db_session, "2024-01")
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        calendar_selects = [s for s in statements if "FROM posts" in s]
+        assert calendar_selects
+        assert any("posts.publish_at <" in s for s in calendar_selects), calendar_selects
+        assert any("posts.created_at <" in s for s in calendar_selects), calendar_selects
+
     async def test_published_post_in_current_month(self, client, auth_headers):
         now = utc_now_naive()
         resp = await client.post(

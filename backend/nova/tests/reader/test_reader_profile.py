@@ -66,6 +66,30 @@ class TestReaderProfile:
         assert "email" not in body
         assert "last_login_at" not in body
 
+    async def test_profile_query_never_selects_account_secrets(self, client, db_session, test_engine):
+        from sqlalchemy import event as _event
+
+        await _register(client, email="secrets@example.com")
+        reader = (
+            await db_session.execute(select(ReaderAccount).where(ReaderAccount.email == "secrets@example.com"))
+        ).scalar_one_or_none()
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            resp = await client.get(PROFILE.format(rid=reader.id))
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert resp.status_code == 200, resp.text
+        account_selects = [s for s in statements if "FROM reader_accounts" in s]
+        assert account_selects
+        for forbidden in ("reader_accounts.email", "reader_accounts.password", "two_factor", "token_version"):
+            assert all(forbidden not in s for s in account_selects), account_selects
+
     async def test_lists_approved_comments_on_public_posts(self, client, auth_headers, db_session):
         token = await _token(client, email="c1@example.com")
         reader = (

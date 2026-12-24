@@ -3,7 +3,7 @@ global:
   evaluation_interval: 30s
 
 rule_files:
-  - xblog-alerts.yml
+  - /etc/prometheus/xblog-alerts.yml
 
 scrape_configs:
   - job_name: xblog

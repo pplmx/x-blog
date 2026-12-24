@@ -8,8 +8,13 @@ import { getServiceWorkerClient, sendServiceWorkerMessage } from "~~/utils/servi
 export const OFFLINE_POSTS_CACHE_NAME = "xblog-offline-posts-v1";
 /** Must match OFFLINE_CACHE_NAME in public/sw.js (bounded runtime cache). */
 export const OFFLINE_RUNTIME_CACHE_NAME = "xblog-offline-v1";
+/** Must match BOOKMARKS/ASSETS/runtime caps in public/sw.js. */
+export const OFFLINE_POSTS_CACHE_MAX = 200;
+export const OFFLINE_RUNTIME_CACHE_MAX = 60;
+export const OFFLINE_ASSETS_CACHE_NAME = "xblog-assets-v1";
+export const OFFLINE_ASSETS_CACHE_MAX = 300;
 export const OFFLINE_POSTS_STORAGE_KEY = "xblog_offline_posts_v1";
-const MAX_SAVED_POSTS = 200;
+const MAX_SAVED_POSTS = OFFLINE_POSTS_CACHE_MAX;
 
 export interface OfflinePost {
 	slug: string;
@@ -216,6 +221,32 @@ export function useOfflinePosts() {
 		if (seq === refreshSeq) offlineSlugs.value = available;
 	}
 
+	/** Check ONE slug against the offline cache (O(1) instead of scanning the
+	 *  whole saved library on every article page mount). */
+	async function refreshPostAvailability(slug: string): Promise<boolean> {
+		if (!isClient() || !isSafeOfflineSlug(slug)) return false;
+		reloadStored();
+		const saved = savedPosts.value.some((post) => post.slug === slug);
+		let available = false;
+		if (saved && "caches" in window) {
+			try {
+				const cache = await window.caches.open(OFFLINE_POSTS_CACHE_NAME);
+				const url = new URL(offlinePostPath(slug), window.location.origin).href;
+				available = Boolean(await cache.match(url));
+			} catch {
+				available = false;
+			}
+		}
+		const current = offlineSlugs.value.has(slug);
+		if (available !== current) {
+			const next = new Set(offlineSlugs.value);
+			if (available) next.add(slug);
+			else next.delete(slug);
+			offlineSlugs.value = next;
+		}
+		return available;
+	}
+
 	async function savePost(input: { slug: string; title: string }): Promise<boolean> {
 		if (!isClient()) return false;
 		const slug = input.slug.trim();
@@ -251,7 +282,11 @@ export function useOfflinePosts() {
 			if (dropped.length > 0 && sw) {
 				void sendServiceWorkerMessage(sw, { type: "offline-remove-posts", posts: dropped });
 			}
-			await refreshOfflineStatus();
+			if (dropped.length > 0) {
+				await refreshOfflineStatus();
+			} else {
+				await refreshPostAvailability(slug);
+			}
 			return true;
 		} finally {
 			pendingSlugs.value.delete(slug);
@@ -288,7 +323,7 @@ export function useOfflinePosts() {
 			});
 		} finally {
 			pendingSlugs.value.delete(slug);
-			await refreshOfflineStatus();
+			await refreshPostAvailability(slug);
 		}
 	}
 
@@ -309,6 +344,7 @@ export function useOfflinePosts() {
 		offlineSlugs,
 		pendingSlugs,
 		refreshOfflineStatus,
+		refreshPostAvailability,
 		savePost,
 		removePost,
 		isSaved,

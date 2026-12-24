@@ -9,6 +9,70 @@ x-backend-build: &backend-build
   context: ./backend/nova
   target: production
 
+# Environment shared by backend and worker; service-specific keys merge on top.
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD}@postgres:5432/xblog
+  POOL_SIZE: ${POOL_SIZE:-10}
+  POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
+  APP_ENV: ${APP_ENV:-production}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
+  # Shared cache-invalidation pub/sub and cross-worker rate-limit buckets.
+  # Unset/empty keeps the app fully functional on in-process state.
+  VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
+  VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
+  VALKEY_RECONNECT_SECONDS: ${VALKEY_RECONNECT_SECONDS:-5}
+  # Public site URL the BACKEND must publish in absolute links — RSS/Atom
+  # item <link>s, sitemap <loc>s and email links are all built from this
+  # (routers/rss.py, emailer.py). Without it the backend defaults to
+  # http://localhost:3000, so composed feeds/sitemap/emails would point at
+  # a loopback nobody else can reach — same root cause as the frontend's
+  # runtime og:url fix. Default follows the frontend's
+  # NUXT_PUBLIC_SITE_URL so both tiers always agree on the origin; set one
+  # variable to configure the whole stack.
+  SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
+  SITE_TITLE: ${SITE_TITLE:-X-Blog}
+  SITE_DESCRIPTION: ${SITE_DESCRIPTION:-A modern blog built with FastAPI and Nuxt}
+  SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
+  DEFAULT_POST_LANGUAGE: ${DEFAULT_POST_LANGUAGE:-zh}
+  AUTO_APPROVE_READER_COMMENTS: ${AUTO_APPROVE_READER_COMMENTS:-false}
+  AUTHOR_REPLY_NICKNAME: ${AUTHOR_REPLY_NICKNAME:-X-Blog}
+  # Server-generated notification copy (override for localization).
+  POST_NOTIFICATION_TITLE: ${POST_NOTIFICATION_TITLE:-新文章发布}
+  POST_NOTIFICATION_BODY: ${POST_NOTIFICATION_BODY:-《{post_title}》}
+  MODERATION_NOTIFICATION_TITLE: ${MODERATION_NOTIFICATION_TITLE:-新评论待审核}
+  MODERATION_NOTIFICATION_BODY: ${MODERATION_NOTIFICATION_BODY:-《{post_title}》有新的待审评论：{nickname}：{excerpt}}
+  REPLY_NOTIFICATION_TITLE: ${REPLY_NOTIFICATION_TITLE:-有人回复了你的评论}
+  REPLY_NOTIFICATION_BODY: ${REPLY_NOTIFICATION_BODY:-《{post_title}》有新回复}
+  THREAD_NOTIFICATION_TITLE: ${THREAD_NOTIFICATION_TITLE:-你订阅的讨论有新评论}
+  THREAD_NOTIFICATION_BODY: ${THREAD_NOTIFICATION_BODY:-《{post_title}》有新评论}
+  MENTION_NOTIFICATION_TITLE: ${MENTION_NOTIFICATION_TITLE:-有人在评论中提到了你}
+  MENTION_NOTIFICATION_BODY: ${MENTION_NOTIFICATION_BODY:-{commenter} 在《{post_title}》中提到了你}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  WEBSUB_ENABLED: ${WEBSUB_ENABLED:-false}
+  WEBSUB_HUB_URL: ${WEBSUB_HUB_URL:-}
+  WEBSUB_TOPIC_URL: ${WEBSUB_TOPIC_URL:-}
+  WEBSUB_PUBLISH_CRON: "${WEBSUB_PUBLISH_CRON:-* * * * *}"
+  # Outbound email and Web Push are backend-side features too (password
+  # reset, guest newsletter, comment replies). Without SMTP they fail
+  # closed; without VAPID the push endpoints answer 503.
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  # Scheduled-post fan-out also dispatches Web Push, so the worker needs
+  # the same VAPID credentials as the backend.
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  PUSH_DISPATCH_TIME_BUDGET_SECONDS: ${PUSH_DISPATCH_TIME_BUDGET_SECONDS:-20}
+  PUSH_DISPATCH_CONCURRENCY: ${PUSH_DISPATCH_CONCURRENCY:-4}
+  # Compose always runs the Procrastinate worker: deliver publish/approval
+  # fan-out as retryable jobs instead of extending HTTP request time.
+  NOTIFICATION_FANOUT_ASYNC: ${NOTIFICATION_FANOUT_ASYNC:-true}
+  MONTHLY_READING_RECAP_CRON: "${MONTHLY_READING_RECAP_CRON:-0 9 1 * *}"
+
 services:
   postgres:
     <<: *default-logging
@@ -58,11 +122,7 @@ services:
       # direct clients forge X-Forwarded-For and rotate rate-limit buckets.
       - "${BACKEND_BIND:-127.0.0.1}:18888:18888"
     environment:
-      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD}@postgres:5432/xblog
-      POOL_SIZE: ${POOL_SIZE:-10}
-      POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
-      APP_ENV: ${APP_ENV:-production}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
+      <<: *backend-env
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:34567,http://frontend:3000,${SITE_URL:-http://localhost:34567}}
       # Admin/reader session lifetimes and password/2FA/preview expiries.
       JWT_EXPIRE_DAYS: ${JWT_EXPIRE_DAYS:-1}
@@ -125,11 +185,6 @@ services:
       # this to the proxy CIDR/IPs instead of "*". CIDR entries are supported
       # (see app/limiter.py).
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:-*}"
-      # Shared cache-invalidation pub/sub and cross-worker rate-limit buckets.
-      # Unset/empty keeps the app fully functional on in-process state.
-      VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
-      VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
-      VALKEY_RECONNECT_SECONDS: ${VALKEY_RECONNECT_SECONDS:-5}
       # Enables GET /metrics for a Prometheus scraper; unset keeps it disabled.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Multi-worker request/cache metrics: uvicorn workers write mmap files
@@ -138,57 +193,11 @@ services:
       PROMETHEUS_MULTIPROC_DIR: /tmp/xblog-prometheus
       REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30}
       GZIP_MINIMUM_SIZE: "500"
-      PUSH_DISPATCH_TIME_BUDGET_SECONDS: ${PUSH_DISPATCH_TIME_BUDGET_SECONDS:-20}
       MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE: ${MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE:-10}
-      # Public site URL the BACKEND must publish in absolute links — RSS/Atom
-      # item <link>s, sitemap <loc>s and email links are all built from this
-      # (routers/rss.py, emailer.py). Without it the backend defaults to
-      # http://localhost:3000, so composed feeds/sitemap/emails would point at
-      # a loopback nobody else can reach — same root cause as the frontend's
-      # runtime og:url fix. Default follows the frontend's
-      # NUXT_PUBLIC_SITE_URL so both tiers always agree on the origin; set one
-      # variable to configure the whole stack.
-      SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
-      SITE_TITLE: ${SITE_TITLE:-X-Blog}
-      SITE_DESCRIPTION: ${SITE_DESCRIPTION:-A modern blog built with FastAPI and Nuxt}
-      SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
-      DEFAULT_POST_LANGUAGE: ${DEFAULT_POST_LANGUAGE:-zh}
-      AUTO_APPROVE_READER_COMMENTS: ${AUTO_APPROVE_READER_COMMENTS:-false}
-      AUTHOR_REPLY_NICKNAME: ${AUTHOR_REPLY_NICKNAME:-X-Blog}
-      # Server-generated notification copy (override for localization).
-      POST_NOTIFICATION_TITLE: ${POST_NOTIFICATION_TITLE:-新文章发布}
-      POST_NOTIFICATION_BODY: ${POST_NOTIFICATION_BODY:-《{post_title}》}
-      MODERATION_NOTIFICATION_TITLE: ${MODERATION_NOTIFICATION_TITLE:-新评论待审核}
-      MODERATION_NOTIFICATION_BODY: ${MODERATION_NOTIFICATION_BODY:-《{post_title}》有新的待审评论：{nickname}：{excerpt}}
-      REPLY_NOTIFICATION_TITLE: ${REPLY_NOTIFICATION_TITLE:-有人回复了你的评论}
-      REPLY_NOTIFICATION_BODY: ${REPLY_NOTIFICATION_BODY:-《{post_title}》有新回复}
-      THREAD_NOTIFICATION_TITLE: ${THREAD_NOTIFICATION_TITLE:-你订阅的讨论有新评论}
-      THREAD_NOTIFICATION_BODY: ${THREAD_NOTIFICATION_BODY:-《{post_title}》有新评论}
-      MENTION_NOTIFICATION_TITLE: ${MENTION_NOTIFICATION_TITLE:-有人在评论中提到了你}
-      MENTION_NOTIFICATION_BODY: ${MENTION_NOTIFICATION_BODY:-{commenter} 在《{post_title}》中提到了你}
-      # Periodic jobs also relevant to the backend/worker pair.
-      MONTHLY_READING_RECAP_CRON: "${MONTHLY_READING_RECAP_CRON:-0 9 1 * *}"
-      WEBSUB_ENABLED: ${WEBSUB_ENABLED:-false}
-      WEBSUB_HUB_URL: ${WEBSUB_HUB_URL:-}
-      WEBSUB_TOPIC_URL: ${WEBSUB_TOPIC_URL:-}
-      WEBSUB_PUBLISH_CRON: "${WEBSUB_PUBLISH_CRON:-* * * * *}"
       # Optional WebAuthn overrides; unset values derive from SITE_URL/SITE_TITLE.
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-}
       WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      # Outbound email and Web Push are backend-side features too (password
-      # reset, guest newsletter, comment replies). Without SMTP they fail
-      # closed; without VAPID the push endpoints answer 503.
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
-      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
     volumes:
       - uploads:/app/static/uploads
       - avatars:/app/static/avatars
@@ -202,7 +211,7 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:18888/health')"]
-      interval: 30s
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s
@@ -216,54 +225,12 @@ services:
     # own Postgres schema on start; this service is Postgres-only.
     command: ["python", "-m", "app.worker"]
     environment:
-      DATABASE_URL: postgresql://xblog:${POSTGRES_PASSWORD}@postgres:5432/xblog
-      POOL_SIZE: ${POOL_SIZE:-10}
-      POOL_OVERFLOW: ${POOL_OVERFLOW:-20}
-      APP_ENV: ${APP_ENV:-production}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your .env file}
-      VALKEY_URL: ${VALKEY_URL:-redis://valkey:6379/0}
-      VALKEY_TIMEOUT: ${VALKEY_TIMEOUT:-0.5}
-      VALKEY_RECONNECT_SECONDS: ${VALKEY_RECONNECT_SECONDS:-5}
-      SITE_URL: ${SITE_URL:-${NUXT_PUBLIC_SITE_URL:-http://localhost:34567}}
-      SITE_LANGUAGE: ${SITE_LANGUAGE:-zh-CN}
-      SITE_TITLE: ${SITE_TITLE:-X-Blog}
-      SITE_DESCRIPTION: ${SITE_DESCRIPTION:-A modern blog built with FastAPI and Nuxt}
-      DEFAULT_POST_LANGUAGE: ${DEFAULT_POST_LANGUAGE:-zh}
-      AUTO_APPROVE_READER_COMMENTS: ${AUTO_APPROVE_READER_COMMENTS:-false}
-      AUTHOR_REPLY_NICKNAME: ${AUTHOR_REPLY_NICKNAME:-X-Blog}
-      POST_NOTIFICATION_TITLE: ${POST_NOTIFICATION_TITLE:-新文章发布}
-      POST_NOTIFICATION_BODY: ${POST_NOTIFICATION_BODY:-《{post_title}》}
-      MODERATION_NOTIFICATION_TITLE: ${MODERATION_NOTIFICATION_TITLE:-新评论待审核}
-      MODERATION_NOTIFICATION_BODY: ${MODERATION_NOTIFICATION_BODY:-《{post_title}》有新的待审评论：{nickname}：{excerpt}}
-      REPLY_NOTIFICATION_TITLE: ${REPLY_NOTIFICATION_TITLE:-有人回复了你的评论}
-      REPLY_NOTIFICATION_BODY: ${REPLY_NOTIFICATION_BODY:-《{post_title}》有新回复}
-      THREAD_NOTIFICATION_TITLE: ${THREAD_NOTIFICATION_TITLE:-你订阅的讨论有新评论}
-      THREAD_NOTIFICATION_BODY: ${THREAD_NOTIFICATION_BODY:-《{post_title}》有新评论}
-      MENTION_NOTIFICATION_TITLE: ${MENTION_NOTIFICATION_TITLE:-有人在评论中提到了你}
-      MENTION_NOTIFICATION_BODY: ${MENTION_NOTIFICATION_BODY:-{commenter} 在《{post_title}》中提到了你}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      WEBSUB_ENABLED: ${WEBSUB_ENABLED:-false}
-      WEBSUB_HUB_URL: ${WEBSUB_HUB_URL:-}
-      WEBSUB_TOPIC_URL: ${WEBSUB_TOPIC_URL:-}
-      WEBSUB_PUBLISH_CRON: "${WEBSUB_PUBLISH_CRON:-* * * * *}"
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
-      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
-      PUSH_DISPATCH_TIME_BUDGET_SECONDS: ${PUSH_DISPATCH_TIME_BUDGET_SECONDS:-20}
-      # Scheduled-post fan-out also dispatches Web Push, so the worker needs
-      # the same VAPID credentials as the backend.
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      <<: *backend-env
       # Cron/zone knobs for the periodic jobs (defaults: every minute for
       # crossed scheduled posts/WebSub, Monday 08:00 for the digest, and the
       # 1st at 09:00 for the monthly recap, all in Asia/Shanghai).
       SCHEDULED_POSTS_CRON: ${SCHEDULED_POSTS_CRON:-* * * * *}
       WEEKLY_DIGEST_CRON: ${WEEKLY_DIGEST_CRON:-0 8 * * 1}
-      MONTHLY_READING_RECAP_CRON: "${MONTHLY_READING_RECAP_CRON:-0 9 1 * *}"
       WEEKLY_DIGEST_TIMEZONE: ${WEEKLY_DIGEST_TIMEZONE:-Asia/Shanghai}
     depends_on:
       postgres:
@@ -328,8 +295,8 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000"]
-      interval: 30s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/healthz"]
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 15s

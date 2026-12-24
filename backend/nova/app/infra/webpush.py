@@ -39,6 +39,7 @@ from app.auth import ReaderAccount, User
 from app.core.config import settings
 from app.core.encoding import b64url_decode
 from app.repositories.saved_searches import matching_saved_search_reader_ids
+from app.services.fanout_scheduling import enqueue_new_post_push_retry
 
 
 def _b64url_decode(value: str) -> bytes | None:
@@ -222,6 +223,8 @@ DISPATCH_TIME_BUDGET_SECONDS = float(os.getenv("PUSH_DISPATCH_TIME_BUDGET_SECOND
 # One browser = one endpoint; a source (reader account, or anonymous IP) needs
 # only a handful of devices, so hard-cap per source at subscribe.
 MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE = int(os.getenv("MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE", "10"))
+PUSH_DISPATCH_CONCURRENCY = max(1, int(os.getenv("PUSH_DISPATCH_CONCURRENCY", "4")))
+_DEFAULT_BUDGET = object()
 
 
 async def dispatch_to_subscriptions(
@@ -229,6 +232,10 @@ async def dispatch_to_subscriptions(
     payload: dict[str, Any],
     db: AsyncSession | None,
     logger,
+    *,
+    concurrency: int = PUSH_DISPATCH_CONCURRENCY,
+    time_budget: float | object | None = _DEFAULT_BUDGET,
+    skipped_out: list[Any] | None = None,
 ) -> dict[str, int]:
     """Send ``payload`` to a set of subscriptions, retiring dead ones.
 
@@ -238,28 +245,23 @@ async def dispatch_to_subscriptions(
     dead endpoint cannot fail the whole dispatch or the triggering request.
     """
     sent = failed = removed = skipped = 0
-    deadline = time.monotonic() + DISPATCH_TIME_BUDGET_SECONDS
-    for sub in subscriptions:
-        if time.monotonic() >= deadline:
-            # Budget exhausted: stop dialling so a batch of hanging/poisoned
-            # endpoints cannot burn the app's whole request budget (504).
-            # Un-dialled rows survive for the next publish.
-            skipped += 1
-            continue
+    subscribers = list(subscriptions)
+    if time_budget is _DEFAULT_BUDGET:
+        budget: float | None = DISPATCH_TIME_BUDGET_SECONDS
+    elif time_budget is None:
+        budget = None
+    elif isinstance(time_budget, (int, float)):
+        budget = float(time_budget)
+    else:
+        budget = None
+    deadline = time.monotonic() + budget if budget is not None else None
+    batch_size = max(1, int(concurrency))
+
+    async def deliver(sub) -> tuple[str, Any, BaseException | None]:
         # Dispatch-time SSRF layer 1 (DNS-free): a poisoned row registered
         # before the subscribe guard is retired without ever being dialled.
-        # (The authoritative resolve-and-reject lives in send_push itself —
-        # see _endpoint_targets_internal — where the connection is actually
-        # attempted, covering DNS rebinding without breaking offline tests.)
         if _endpoint_host_is_internal_literal(sub.endpoint):
-            if db is not None:
-                await db.delete(sub)
-            removed += 1
-            logger.warning(
-                "push_subscription_blocked",
-                extra={"endpoint": sub.endpoint, "reason": "internal literal host"},
-            )
-            continue
+            return ("blocked", sub, None)
         try:
             # pywebpush performs synchronous DNS + HTTPS I/O (bounded by its
             # own timeout). Keep that off the event loop so a slow push vendor
@@ -271,11 +273,36 @@ async def dispatch_to_subscriptions(
                 auth=sub.auth,
                 payload=payload,
             )
-            sent += 1
+            return ("sent", sub, None)
         except Exception as exc:  # noqa: BLE001 — pywebpush raises typed+untyped per endpoint
-            removed_status = push_removed_status(exc)
-            if removed_status is not None and db is not None:
-                await db.delete(sub)
+            return ("failed", sub, exc)
+
+    for start in range(0, len(subscribers), batch_size):
+        if deadline is not None and time.monotonic() >= deadline:
+            remaining = subscribers[start:]
+            skipped += len(remaining)
+            if skipped_out is not None:
+                skipped_out.extend(remaining)
+            break
+        batch = subscribers[start : start + batch_size]
+        outcomes = await asyncio.gather(*(deliver(sub) for sub in batch))
+        for status, sub, exc in outcomes:
+            if status == "sent":
+                sent += 1
+                continue
+            if status == "blocked":
+                if db is not None:
+                    await db.delete(sub)
+                removed += 1
+                logger.warning(
+                    "push_subscription_blocked",
+                    extra={"endpoint": sub.endpoint, "reason": "internal literal host"},
+                )
+                continue
+            removed_status = push_removed_status(exc) if exc is not None else None
+            if removed_status is not None:
+                if db is not None:
+                    await db.delete(sub)
                 removed += 1
                 logger.warning(
                     "push_subscription_gone",
@@ -292,7 +319,25 @@ async def dispatch_to_subscriptions(
     return {"sent": sent, "failed": failed, "removed": removed, "skipped": skipped}
 
 
-async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict[str, int]:
+def new_post_push_payload(post: models.Post) -> dict[str, str]:
+    """Shared payload builder for immediate and retried new-post pushes."""
+    return {
+        "title": settings.post_notification_title,
+        # replace (not .format) so a { } in the post title can't raise and
+        # break the publish — this path must stay best-effort.
+        "body": settings.post_notification_body.replace("{post_title}", post.title or ""),
+        "url": f"/posts/{post.slug}",
+    }
+
+
+async def dispatch_new_post(
+    db: AsyncSession,
+    post: models.Post,
+    logger,
+    *,
+    saved_search_reader_ids: set[int] | None = None,
+    unbounded_push: bool = False,
+) -> dict[str, int]:
     """Push 'a new post was published' to opted-in subscriptions.
 
     Target: every subscription with ``want_new_posts`` whose scope matches the
@@ -308,13 +353,7 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
     """
     if not vapid_configured():
         return {"sent": 0, "failed": 0, "removed": 0}
-    payload = {
-        "title": settings.post_notification_title,
-        # replace (not .format) so a { } in the post title can't raise and
-        # break the publish — this path must stay best-effort.
-        "body": settings.post_notification_body.replace("{post_title}", post.title or ""),
-        "url": f"/posts/{post.slug}",
-    }
+    payload = new_post_push_payload(post)
     # Standard new-post recipients, deduped by push endpoint.
     stmt = select(models.PushSubscription).where(models.PushSubscription.want_new_posts.is_(True))
     if post.category_id is not None:
@@ -434,7 +473,8 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
     # Readers whose saved searches match this post receive the same new-post
     # push through their registered devices; unioned by endpoint with the
     # follower paths above so one device never gets duplicate pushes.
-    saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
+    if saved_search_reader_ids is None:
+        saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
     if saved_search_reader_ids:
         for sub in (
             await db.scalars(
@@ -485,7 +525,26 @@ async def dispatch_new_post(db: AsyncSession, post: models.Post, logger) -> dict
 
     if not by_endpoint:
         return {"sent": 0, "failed": 0, "removed": 0}
-    return await dispatch_to_subscriptions(list(by_endpoint.values()), payload, db, logger)
+    skipped_subscriptions: list[Any] = []
+    result = await dispatch_to_subscriptions(
+        list(by_endpoint.values()),
+        payload,
+        db,
+        logger,
+        time_budget=None if unbounded_push else _DEFAULT_BUDGET,
+        skipped_out=skipped_subscriptions,
+    )
+    if skipped_subscriptions and post.id is not None and not unbounded_push:
+        # The wall-clock budget cut this inline publish short; hand the
+        # un-dialled endpoints to the worker to finish instead of silently
+        # dropping them until the next publish.
+        endpoints = [sub.endpoint for sub in skipped_subscriptions]
+        if not await enqueue_new_post_push_retry(post.id, endpoints):
+            logger.warning(
+                "push_dispatch_skipped",
+                extra={"post_id": post.id, "remaining": len(endpoints)},
+            )
+    return result
 
 
 # Moderation-alert push copy is configured through Settings; the author's only

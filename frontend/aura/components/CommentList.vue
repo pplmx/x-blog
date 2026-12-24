@@ -146,497 +146,76 @@
 		<!-- Comment list -->
 		<ul v-else class="space-y-4">
 			<li
-				v-for="comment in topLevelComments"
-				:key="comment.id"
-				:id="`comment-${comment.id}`"
+				v-for="thread in threads"
+				:key="thread.comment.id"
+				:id="`comment-${thread.comment.id}`"
 				tabindex="-1"
 				class="border border-gray-100 dark:border-gray-700 rounded-lg p-3 scroll-mt-28 transition-colors"
 			>
-				<div class="flex items-start gap-2">
-					<div class="flex-1">
-						<div class="flex items-center gap-2 mb-1">
-							<!-- A verified reader's backend-stamped nickname IS their display
-                   name, so the identity is the name itself:
-                   render it as a link to their public profile. A reader without
-                   a display_name must NOT fall back to their stored nickname
-                   (that is their email — crud stamps display_name or email),
-                   so render a generic identity instead; only a truly
-                   anonymous commenter keeps their free-typed nickname. -->
-							<!-- Avatar: a reader-set picture beside the
-                   verified identity, linking to the same public profile. The
-                   shared ReaderAvatar degrades to the letter if the file is
-                   gone — a deleted avatar must not leave a broken
-                   image icon in the thread. -->
-							<ReaderAvatar
-								v-if="comment.reader"
-								:url="comment.reader.avatar_url"
-								:name="comment.reader.display_name"
-								size="w-5 h-5"
-							/>
-							<span class="font-medium text-sm text-gray-900 dark:text-gray-100">
-								<NuxtLink
-									v-if="comment.reader && comment.reader.display_name"
-									:to="`/readers/${comment.reader.id}`"
-									class="hover:underline"
-								>
-									{{ comment.reader.display_name }}
-								</NuxtLink>
-								<template v-else-if="comment.reader">{{
-									t("components.commentList.readerNoName")
-								}}</template>
-								<template v-else>{{ comment.nickname }}</template>
-							</span>
-							<span
-								v-if="comment.is_featured"
-								data-testid="comment-featured-badge"
-								class="inline-flex items-center gap-0.5 text-[11px] text-amber-600 dark:text-amber-400"
-								:title="t('components.commentList.featured')"
-							>
-								<Icon icon="lucide:star" class="w-3.5 h-3.5" />
-								<span>{{ t("components.commentList.featured") }}</span>
-							</span>
-							<!-- Author reply: an official answer from the blog owner,
-                   distinguished from a commenter so readers trust the source. -->
-							<span
-								v-if="comment.is_author_reply"
-								class="inline-flex items-center gap-0.5 text-[11px] text-blue-600 dark:text-blue-400"
-								:title="t('components.commentList.authorReply')"
-							>
-								<Icon icon="lucide:badge-check" class="w-3.5 h-3.5" />
-								<span>{{ t("components.commentList.authorReply") }}</span>
-							</span>
-							<span
-								v-if="comment.reader"
-								class="inline-flex items-center gap-0.5 text-[11px] text-blue-600 dark:text-blue-400"
-								:title="t('components.commentList.verifiedReader')"
-							>
-								<Icon icon="lucide:badge-check" class="w-3.5 h-3.5" aria-hidden="true" />
-								<span class="sr-only">{{ t("components.commentList.verifiedReader") }}</span>
-							</span>
-							<a
-								:href="`#comment-${comment.id}`"
-								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
-								:title="t('components.commentList.permalink')"
-								:aria-label="`${formatShortDate(comment.created_at, locale, '')} — ${t('components.commentList.permalink')}`"
-								>{{ formatShortDate(comment.created_at, locale, "") }}</a
-							>
-						</div>
-						<!-- Quoted excerpt: plain escaped text only (never v-html),
-                 with a safe #comment- anchor for replied-to context. -->
-						<blockquote
-							v-if="comment.quote"
-							data-testid="comment-quote"
-							class="mb-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3 text-sm text-gray-600 dark:text-gray-300"
-						>
-							<div class="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
-								<Icon icon="lucide:quote" class="w-3 h-3" />
-								<span>{{ t("components.commentList.quoted") }}</span>
-								<a
-									v-if="comment.parent_id"
-									:href="`#comment-${comment.parent_id}`"
-									class="hover:text-blue-600 dark:hover:text-blue-400"
-								>
-									{{ t("components.commentList.viewOriginal") }}
-								</a>
-							</div>
-							<p class="whitespace-pre-wrap break-words">{{ comment.quote }}</p>
-						</blockquote>
-						<!-- Comment markdown rendering: sanitized via the same
-                 pipeline as post content, with line breaks preserved. -->
-						<div
-							class="comment-body text-sm text-gray-700 dark:text-gray-300"
-							data-user-content
-							v-html="commentBodyHtml(comment.content)"
-						/>
-
-						<div class="mt-2 flex items-center gap-3">
-							<button
-								type="button"
-								class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors"
-								@click="toggleReply(comment)"
-							>
-								{{
-									replyTo?.id === comment.id
-										? t("components.commentList.cancelReply")
-										: t("components.commentList.reply")
-								}}
-							</button>
-							<!-- Comment likes: anonymous upvote with a
-                   localStorage dedup so one browser registers at most one like. -->
-							<button
-								type="button"
-								class="comment-like inline-flex items-center gap-1 text-xs text-gray-600 hover:text-pink-700 dark:text-gray-300 dark:hover:text-pink-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-								:disabled="isCommentLiked(comment.id) || likingIds.has(comment.id)"
-								:title="
-									isCommentLiked(comment.id)
-										? t('components.commentList.liked')
-										: t('components.commentList.like')
-								"
-								:aria-pressed="isCommentLiked(comment.id) ? 'true' : 'false'"
-								:aria-label="t('components.commentList.likesCount', { count: comment.likes ?? 0 })"
-								@click="handleCommentLike(comment)"
-							>
-								<Icon
-									:icon="likingIds.has(comment.id) ? 'lucide:loader-2' : 'lucide:thumbs-up'"
-									class="w-3.5 h-3.5"
-									:class="{ 'animate-spin': likingIds.has(comment.id) }"
-								/>
-								<span class="like-count">{{ comment.likes ?? 0 }}</span>
-							</button>
-							<!-- Live region: per-comment count changes after a round-trip;
-                   announce the settled count (HeaderSearch pattern). -->
-							<span class="sr-only" role="status" aria-live="polite">
-								{{ t("components.commentList.likesCount", { count: comment.likes ?? 0 }) }}
-							</span>
-							<!-- Comment flag/report for moderation: a
-                   visitor flags an inappropriate comment; one per browser. -->
-							<button
-								type="button"
-								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-								:disabled="isCommentFlagged(comment.id) || flaggingIds.has(comment.id)"
-								:title="
-									isCommentFlagged(comment.id)
-										? t('components.commentList.flagged')
-										: t('components.commentList.flag')
-								"
-								:aria-pressed="isCommentFlagged(comment.id) ? 'true' : 'false'"
-								@click="handleCommentFlag(comment)"
-							>
-								<Icon
-									icon="lucide:flag"
-									class="w-3.5 h-3.5"
-									:class="{ 'text-amber-500': isCommentFlagged(comment.id) }"
-								/>
-								<span>{{
-									isCommentFlagged(comment.id)
-										? t("components.commentList.flagged")
-										: t("components.commentList.flag")
-								}}</span>
-							</button>
-							<!-- Own-comment edit/delete: only the author
-                   sees these; "edited" marks a self-edit. -->
-							<span v-if="comment.edited_at" class="text-xs text-gray-600 dark:text-gray-300">{{
-								t("components.commentList.edited")
-							}}</span>
-							<template v-if="isOwnComment(comment)">
-								<button
-									type="button"
-									class="comment-edit text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors disabled:opacity-60"
-									:disabled="actionIds.has(comment.id)"
-									@click="startEdit(comment)"
-								>
-									{{ t("components.commentList.edit") }}
-								</button>
-								<button
-									type="button"
-									class="comment-delete text-xs text-red-600 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200 transition-colors disabled:opacity-60"
-									:disabled="actionIds.has(comment.id)"
-									@click="confirmDelete(comment)"
-								>
-									{{ t("components.commentList.delete") }}
-								</button>
-							</template>
-						</div>
-
-						<!-- Inline reply form -->
-						<div v-if="replyTo?.id === comment.id" class="mt-3">
-							<CommentForm
-								:post-id="props.postId"
-								:parent-id="comment.id"
-								:replying-to="comment.nickname"
-								:quote="comment.content"
-								:submit-label="t('components.commentList.reply')"
-								autofocus
-								@submitted="handleReplied"
-								@cancel="cancelReply"
-								@update:dirty="replyDirty = $event"
-							/>
-						</div>
-
-						<!-- Inline edit form for the author's own comment -->
-						<div
-							v-if="editingId === comment.id"
-							class="mt-3 space-y-2"
-							@keydown.exact.esc.prevent="cancelEditGuarded"
-						>
-							<textarea
-								ref="editTextarea"
-								v-model="editContent"
-								rows="3"
-								:aria-label="t('components.commentList.editLabel')"
-								class="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-300 p-2"
-								@keydown.ctrl.enter.prevent="saveEdit(comment)"
-								@keydown.meta.enter.prevent="saveEdit(comment)"
-							></textarea>
-							<div class="flex gap-2">
-								<button
-									type="button"
-									class="inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm bg-blue-600 text-white disabled:opacity-60"
-									:disabled="actionIds.has(comment.id)"
-									@click="saveEdit(comment)"
-								>
-									<Icon
-										v-if="actionIds.has(comment.id)"
-										data-testid="comment-edit-save-spinner"
-										icon="lucide:loader-2"
-										class="w-3.5 h-3.5 animate-spin"
-										aria-hidden="true"
-									/>
-									{{
-										actionIds.has(comment.id)
-											? t("components.commentList.saving")
-											: t("components.commentList.save")
-									}}
-								</button>
-								<button
-									type="button"
-									class="px-3 py-1 rounded text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300"
-									@click="cancelEditGuarded"
-								>
-									{{ t("components.commentList.cancel") }}
-								</button>
-							</div>
-						</div>
-					</div>
-				</div>
+				<CommentItem
+					:comment="thread.comment"
+					:post-id="props.postId"
+					variant="top"
+					:liked="likedCommentIds.has(thread.comment.id)"
+					:flagged="flaggedCommentIds.has(thread.comment.id)"
+					:own="isOwnComment(thread.comment)"
+					:busy="actionIds.has(thread.comment.id)"
+					:liking="likingIds.has(thread.comment.id)"
+					:flagging="flaggingIds.has(thread.comment.id)"
+					:reply-open="replyTo?.id === thread.comment.id"
+					:editing="editingId === thread.comment.id"
+					:edit-content="editContent"
+					@update:edit-content="editContent = $event"
+					@toggle-reply="toggleReply(thread.comment)"
+					@like="handleCommentLike(thread.comment)"
+					@flag="handleCommentFlag(thread.comment)"
+					@start-edit="startEdit(thread.comment)"
+					@delete="confirmDelete(thread.comment)"
+					@save-edit="saveEdit(thread.comment)"
+					@cancel-edit="cancelEditGuarded"
+					@reply-submitted="handleReplied"
+					@reply-cancel="cancelReply"
+					@reply-dirty="replyDirty = $event"
+				/>
 
 				<!-- Nested replies (all descendants, incl. replies-to-replies) -->
 				<ul
-					v-if="descendantsOf(comment.id).length"
+					v-if="thread.replies.length"
 					class="mt-3 space-y-3 pl-4 border-l-2 border-gray-200 dark:border-gray-700"
 				>
 					<li
-						v-for="reply in descendantsOf(comment.id)"
+						v-for="reply in thread.replies"
 						:key="reply.id"
 						:id="`comment-${reply.id}`"
 						tabindex="-1"
 						class="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 scroll-mt-28 transition-colors"
 					>
-						<div class="flex items-center gap-2 mb-1">
-							<span
-								v-if="reply.parent_id !== comment.id"
-								class="text-xs text-gray-600 dark:text-gray-300 -mr-1"
-							>
-								<Icon icon="lucide:corner-down-right" class="w-3 h-3 inline" />
-							</span>
-							<!-- Avatar: same treatment as the top-level
-                   comment — shown for any reader who has set a picture. -->
-							<img
-								v-if="reply.reader && reply.reader.avatar_url"
-								:src="reply.reader.avatar_url"
-								alt=""
-								class="w-5 h-5 rounded-full object-cover"
-							/>
-							<span class="font-medium text-sm text-gray-900 dark:text-gray-100">
-								<NuxtLink
-									v-if="reply.reader && reply.reader.display_name"
-									:to="`/readers/${reply.reader.id}`"
-									class="hover:underline"
-								>
-									{{ reply.reader.display_name }}
-								</NuxtLink>
-								<template v-else-if="reply.reader">{{
-									t("components.commentList.readerNoName")
-								}}</template>
-								<template v-else>{{ reply.nickname }}</template>
-							</span>
-							<span
-								v-if="reply.is_featured"
-								data-testid="comment-featured-badge"
-								class="text-[11px] text-amber-600 dark:text-amber-400"
-								:title="t('components.commentList.featured')"
-							>
-								<Icon icon="lucide:star" class="w-3.5 h-3.5 inline" />
-								{{ t("components.commentList.featured") }}
-							</span>
-							<span
-								v-if="reply.is_author_reply"
-								class="text-[11px] text-blue-600 dark:text-blue-400"
-								:title="t('components.commentList.authorReply')"
-							>
-								<Icon icon="lucide:badge-check" class="w-3.5 h-3.5 inline" />
-								{{ t("components.commentList.authorReply") }}
-							</span>
-							<span
-								v-if="reply.reader"
-								class="inline-flex items-center gap-0.5 text-[11px] text-blue-600 dark:text-blue-400"
-								:title="t('components.commentList.verifiedReader')"
-							>
-								<Icon icon="lucide:badge-check" class="w-3.5 h-3.5" aria-hidden="true" />
-								<span class="sr-only">{{ t("components.commentList.verifiedReader") }}</span>
-							</span>
-							<a
-								:href="`#comment-${reply.id}`"
-								class="text-xs text-gray-600 hover:text-blue-700 hover:underline dark:text-gray-300 dark:hover:text-blue-300"
-								:title="t('components.commentList.permalink')"
-								:aria-label="`${formatShortDate(reply.created_at, locale, '')} — ${t('components.commentList.permalink')}`"
-								>{{ formatShortDate(reply.created_at, locale, "") }}</a
-							>
-						</div>
-						<blockquote
-							v-if="reply.quote"
-							data-testid="comment-quote"
-							class="mb-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3 text-sm text-gray-600 dark:text-gray-300"
-						>
-							<div class="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
-								<Icon icon="lucide:quote" class="w-3 h-3" />
-								<span>{{ t("components.commentList.quoted") }}</span>
-								<a
-									v-if="reply.parent_id"
-									:href="`#comment-${reply.parent_id}`"
-									class="hover:text-blue-600 dark:hover:text-blue-400"
-								>
-									{{ t("components.commentList.viewOriginal") }}
-								</a>
-							</div>
-							<p class="whitespace-pre-wrap break-words">{{ reply.quote }}</p>
-						</blockquote>
-						<div
-							class="comment-body text-sm text-gray-700 dark:text-gray-300"
-							data-user-content
-							v-html="commentBodyHtml(reply.content)"
+						<CommentItem
+							:comment="reply"
+							:post-id="props.postId"
+							variant="reply"
+							:branch="reply.parent_id !== thread.comment.id"
+							:liked="likedCommentIds.has(reply.id)"
+							:flagged="flaggedCommentIds.has(reply.id)"
+							:own="isOwnComment(reply)"
+							:busy="actionIds.has(reply.id)"
+							:liking="likingIds.has(reply.id)"
+							:flagging="flaggingIds.has(reply.id)"
+							:reply-open="replyTo?.id === reply.id"
+							:editing="editingId === reply.id"
+							:edit-content="editContent"
+							@update:edit-content="editContent = $event"
+							@toggle-reply="toggleReply(reply)"
+							@like="handleCommentLike(reply)"
+							@flag="handleCommentFlag(reply)"
+							@start-edit="startEdit(reply)"
+							@delete="confirmDelete(reply)"
+							@save-edit="saveEdit(reply)"
+							@cancel-edit="cancelEditGuarded"
+							@reply-submitted="handleReplied"
+							@reply-cancel="cancelReply"
+							@reply-dirty="replyDirty = $event"
 						/>
-
-						<div class="mt-2 flex items-center gap-3">
-							<button
-								type="button"
-								class="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors"
-								@click="toggleReply(reply)"
-							>
-								{{
-									replyTo?.id === reply.id
-										? t("components.commentList.cancelReply")
-										: t("components.commentList.reply")
-								}}
-							</button>
-							<button
-								type="button"
-								class="comment-like inline-flex items-center gap-1 text-xs text-gray-600 hover:text-pink-700 dark:text-gray-300 dark:hover:text-pink-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-								:disabled="isCommentLiked(reply.id) || likingIds.has(reply.id)"
-								:title="
-									isCommentLiked(reply.id)
-										? t('components.commentList.liked')
-										: t('components.commentList.like')
-								"
-								:aria-pressed="isCommentLiked(reply.id) ? 'true' : 'false'"
-								:aria-label="t('components.commentList.likesCount', { count: reply.likes ?? 0 })"
-								@click="handleCommentLike(reply)"
-							>
-								<Icon
-									:icon="likingIds.has(reply.id) ? 'lucide:loader-2' : 'lucide:thumbs-up'"
-									class="w-3.5 h-3.5"
-									:class="{ 'animate-spin': likingIds.has(reply.id) }"
-								/>
-								<span class="like-count">{{ reply.likes ?? 0 }}</span>
-							</button>
-							<!-- Live region: the reply like count. -->
-							<span class="sr-only" role="status" aria-live="polite">
-								{{ t("components.commentList.likesCount", { count: reply.likes ?? 0 }) }}
-							</span>
-							<button
-								type="button"
-								class="comment-flag inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 hover:text-amber-700 dark:hover:text-amber-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-								:disabled="isCommentFlagged(reply.id) || flaggingIds.has(reply.id)"
-								:title="
-									isCommentFlagged(reply.id)
-										? t('components.commentList.flagged')
-										: t('components.commentList.flag')
-								"
-								:aria-pressed="isCommentFlagged(reply.id) ? 'true' : 'false'"
-								@click="handleCommentFlag(reply)"
-							>
-								<Icon
-									icon="lucide:flag"
-									class="w-3.5 h-3.5"
-									:class="{ 'text-amber-500': isCommentFlagged(reply.id) }"
-								/>
-								<span>{{
-									isCommentFlagged(reply.id)
-										? t("components.commentList.flagged")
-										: t("components.commentList.flag")
-								}}</span>
-							</button>
-							<span v-if="reply.edited_at" class="text-xs text-gray-600 dark:text-gray-300">{{
-								t("components.commentList.edited")
-							}}</span>
-							<template v-if="isOwnComment(reply)">
-								<button
-									type="button"
-									class="comment-edit text-xs text-blue-600 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200 transition-colors disabled:opacity-60"
-									:disabled="actionIds.has(reply.id)"
-									@click="startEdit(reply)"
-								>
-									{{ t("components.commentList.edit") }}
-								</button>
-								<button
-									type="button"
-									class="comment-delete text-xs text-red-600 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200 transition-colors disabled:opacity-60"
-									:disabled="actionIds.has(reply.id)"
-									@click="confirmDelete(reply)"
-								>
-									{{ t("components.commentList.delete") }}
-								</button>
-							</template>
-						</div>
-
-						<!-- Inline reply form for this reply (reply-to-reply) -->
-						<div v-if="replyTo?.id === reply.id" class="mt-3">
-							<CommentForm
-								:post-id="props.postId"
-								:parent-id="reply.id"
-								:replying-to="reply.nickname"
-								:quote="reply.content"
-								:submit-label="t('components.commentList.reply')"
-								autofocus
-								@submitted="handleReplied"
-								@cancel="cancelReply"
-								@update:dirty="replyDirty = $event"
-							/>
-						</div>
-
-						<!-- Inline edit form for the author's own reply -->
-						<div
-							v-if="editingId === reply.id"
-							class="mt-3 space-y-2"
-							@keydown.exact.esc.prevent="cancelEditGuarded"
-						>
-							<textarea
-								ref="editTextarea"
-								v-model="editContent"
-								rows="3"
-								:aria-label="t('components.commentList.editLabel')"
-								class="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-300 p-2"
-								@keydown.ctrl.enter.prevent="saveEdit(reply)"
-								@keydown.meta.enter.prevent="saveEdit(reply)"
-							></textarea>
-							<div class="flex gap-2">
-								<button
-									type="button"
-									class="inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm bg-blue-600 text-white disabled:opacity-60"
-									:disabled="actionIds.has(reply.id)"
-									@click="saveEdit(reply)"
-								>
-									<Icon
-										v-if="actionIds.has(reply.id)"
-										icon="lucide:loader-2"
-										class="w-3.5 h-3.5 animate-spin"
-										aria-hidden="true"
-									/>
-									{{
-										actionIds.has(reply.id)
-											? t("components.commentList.saving")
-											: t("components.commentList.save")
-									}}
-								</button>
-								<button
-									type="button"
-									class="px-3 py-1 rounded text-sm bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300"
-									@click="cancelEditGuarded"
-								>
-									{{ t("components.commentList.cancel") }}
-								</button>
-							</div>
-						</div>
 					</li>
 				</ul>
 			</li>
@@ -683,27 +262,20 @@ import {
 	useComments,
 } from "~~/api/public/comments";
 import { deleteMyComment, updateMyComment } from "~~/api/reader/comments";
-import { formatShortDate } from "~~/composables/apiDate";
 import { useBlockedReaderIds } from "~~/composables/useBlockedReaderIds";
 import { highlightElementCodeBlocks } from "~~/composables/useCodeHighlight";
 import { sanitizeUrl } from "~~/composables/htmlSafety";
-import { commentMarkdownToHtml } from "~~/composables/useMarkdown";
 import { paginationPages } from "~~/composables/usePagination";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { commentAuthorName } from "~~/utils/commentAuthorName";
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
-import CommentForm from "./CommentForm.vue";
+import CommentItem from "./CommentItem.vue";
 import MarkdownLightbox, { type LightboxImage } from "./MarkdownLightbox.vue";
 
 onMounted(async () => {
 	await nextTick();
 	void highlightCommentCode();
 });
-
-/** Sanitized comment body HTML (parser-based allowlist, SSR + client). */
-function commentBodyHtml(content: string): string {
-	return commentMarkdownToHtml(content);
-}
 
 // Syntax highlighting for comment code blocks: the same
 // lazy client-only highlight.js used for post content. Fences already render
@@ -974,15 +546,32 @@ watch(visibleComments, async () => {
 	void highlightCommentCode();
 });
 
-// --- Comment likes ---
-
-// One like per comment per browser, matching the post-like dedup.
+// --- Persisted like/flag state ---
+// One like/flag per comment per browser, matching the post-like dedup. Read
+// localStorage once per list change into reactive Sets instead of re-reading it
+// for every row on each render.
 const LIKED_PREFIX = "liked-comments:";
-function isCommentLiked(id: number): boolean {
-	return readStoredValue(`${LIKED_PREFIX}${id}`) === "1";
+const FLAG_PREFIX = "flagged-comments:";
+const likedCommentIds = ref<Set<number>>(new Set());
+const flaggedCommentIds = ref<Set<number>>(new Set());
+
+function syncReactionSets(list: Comment[]): void {
+	const liked = new Set<number>();
+	const flagged = new Set<number>();
+	for (const comment of list) {
+		if (readStoredValue(`${LIKED_PREFIX}${comment.id}`) === "1") liked.add(comment.id);
+		if (readStoredValue(`${FLAG_PREFIX}${comment.id}`) === "1") flagged.add(comment.id);
+	}
+	likedCommentIds.value = liked;
+	flaggedCommentIds.value = flagged;
 }
+
+watch(visibleComments, syncReactionSets, { immediate: true });
+
+// --- Comment likes ---
 function markCommentLiked(id: number): void {
 	writeStoredValue(`${LIKED_PREFIX}${id}`, "1");
+	likedCommentIds.value = new Set(likedCommentIds.value).add(id);
 }
 
 // Comment ids with an in-flight like (spins the like icon, disables re-click).
@@ -990,7 +579,7 @@ const likingIds = ref<Set<number>>(new Set());
 const likeError = ref<string | null>(null);
 
 async function handleCommentLike(comment: Comment): Promise<void> {
-	if (isCommentLiked(comment.id) || likingIds.value.has(comment.id)) return;
+	if (likedCommentIds.value.has(comment.id) || likingIds.value.has(comment.id)) return;
 	likingIds.value = new Set(likingIds.value).add(comment.id);
 	likeError.value = null;
 	try {
@@ -1038,10 +627,6 @@ const actionError = ref<string | null>(null);
 // believing their new text is live (and confused when a refresh drops it).
 const editFeedback = ref<string | null>(null);
 
-// The edit box focuses itself on open so a keyboard user lands in the editor
-// (Ctrl/⌘+Enter submits, Escape cancels — both on the textarea/wrapper above).
-const editTextarea = ref<HTMLTextAreaElement | null>(null);
-
 function startEdit(comment: Comment): void {
 	// Clicking Edit on the comment already being edited is a no-op, not a
 	// re-target — don't prompt to discard the draft the reader is working on.
@@ -1056,11 +641,6 @@ function startEdit(comment: Comment): void {
 	editOriginal.value = comment.content;
 	actionError.value = null;
 	editFeedback.value = null;
-	// happy-dom (and teardown) may hand back a detached element without focus;
-	// focus is a progressive nicety, never a requirements gate.
-	nextTick(() => {
-		if (typeof editTextarea.value?.focus === "function") editTextarea.value.focus();
-	});
 }
 
 /** True while the author's edit box holds a change that would be lost on cancel. */
@@ -1158,19 +738,16 @@ async function confirmDelete(comment: Comment): Promise<void> {
 // A visitor flags an inappropriate comment for moderation; the backend dedups
 // by (comment, source), and the browser keeps its own guard so one person
 // reports a comment at most once (mirrors the like dedup).
-const FLAG_PREFIX = "flagged-comments:";
-function isCommentFlagged(id: number): boolean {
-	return readStoredValue(`${FLAG_PREFIX}${id}`) === "1";
-}
 function markCommentFlagged(id: number): void {
 	writeStoredValue(`${FLAG_PREFIX}${id}`, "1");
+	flaggedCommentIds.value = new Set(flaggedCommentIds.value).add(id);
 }
 
 const flaggingIds = ref<Set<number>>(new Set());
 const flagError = ref<string | null>(null);
 
 async function handleCommentFlag(comment: Comment): Promise<void> {
-	if (isCommentFlagged(comment.id) || flaggingIds.value.has(comment.id)) return;
+	if (flaggedCommentIds.value.has(comment.id) || flaggingIds.value.has(comment.id)) return;
 	flaggingIds.value = new Set(flaggingIds.value).add(comment.id);
 	flagError.value = null;
 	try {
@@ -1215,15 +792,30 @@ const topLevelComments = computed(() =>
 	visibleComments.value.filter((c) => c.parent_id == null || !byId.value.has(c.parent_id ?? -1)),
 );
 
-function descendantsOf(commentId: number): Comment[] {
-	const direct = childrenByParent.value.get(commentId) ?? [];
-	const nested: Comment[] = [];
-	for (const c of direct) {
-		nested.push(c);
-		nested.push(...descendantsOf(c.id));
+// Precompute the flat descendant list for each top-level comment once per
+// visible-list change (depth-first order, replies-to-replies included).
+const descendantsByRoot = computed(() => {
+	const map = new Map<number, Comment[]>();
+	const walk = (id: number, out: Comment[]) => {
+		for (const child of childrenByParent.value.get(id) ?? []) {
+			out.push(child);
+			walk(child.id, out);
+		}
+	};
+	for (const root of topLevelComments.value) {
+		const list: Comment[] = [];
+		walk(root.id, list);
+		map.set(root.id, list);
 	}
-	return nested;
-}
+	return map;
+});
+
+const threads = computed(() =>
+	topLevelComments.value.map((comment) => ({
+		comment,
+		replies: descendantsByRoot.value.get(comment.id) ?? [],
+	})),
+);
 
 // Expand a top-level comment into itself plus its nested replies (one level).
 const replyTo = ref<{ id: number; nickname: string } | null>(null);

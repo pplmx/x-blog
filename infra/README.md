@@ -4,13 +4,25 @@
 
 ## 内容
 
-- `caddy/Caddyfile`：宿主机反向代理（TLS/ACME、静态上传缓存、安全头、代理到后端/前端）。`/metrics` 默认仅允许回环，远程抓取需加入 Prometheus 来源 IP。
-- `prometheus/prometheus.yml`：外部 Prometheus 抓取示例（Bearer token 文件 + `rule_files`）。
-  将 token 写入 `/etc/prometheus/xblog-metrics-token`（权限 600）即可抓取回环
-  `127.0.0.1:18888/metrics`。
-- `prometheus/xblog-alerts.yml`：队列/worker、抓取中断、缓存错误、延迟、搜索路由、Web Vitals 告警规则。
+- `caddy/Caddyfile`：宿主机反向代理（TLS/ACME、静态上传缓存、统一安全头、代理到后端/前端）。`/metrics` 默认仅允许回环，远程抓取需加入 Prometheus 来源 IP；全局 body/response 超时放宽到 5m 以容纳 130 MiB 媒体归档恢复和大 CSV/ZIP 导出；`/preview*` 单独使用 `Referrer-Policy: no-referrer`。
+
+- `prometheus/prometheus.yml`：外部 Prometheus 抓取示例（Bearer token 文件 + 绝对路径 `rule_files`）。
+  按以下布局安装到 `/etc/prometheus/`：
+
+  ```text
+  /etc/prometheus/prometheus.yml          <- infra/prometheus/prometheus.yml
+  /etc/prometheus/xblog-alerts.yml        <- infra/prometheus/xblog-alerts.yml
+  /etc/prometheus/xblog-metrics-token     <- 手写 token，权限 600
+  ```
+
+  启动 `/etc/prometheus/prometheus.yml` 后即可通过回环 `127.0.0.1:18888/metrics`
+  抓取（Caddy 仅放行回环来源）。
+
+- `prometheus/xblog-alerts.yml`：队列/worker、抓取中断、缓存错误、延迟、搜索路由、Web Vitals 告警规则（含 scheduled-post 指标采集失败告警）。
+
 - `grafana/xblog-dashboard.json`：可导入的 Grafana 仪表盘（使用 Prometheus 数据源；Grafana 不在 compose 内）。
-- `backup.sh` / `restore.sh`：崩溃安全的数据库+静态文件备份与恢复演练脚本（部署到服务器 `/usr/local/bin/`）。
+
+- `backup.sh` / `restore.sh`：崩溃安全的数据库+静态文件备份与恢复演练脚本（部署到服务器 `/usr/local/bin/`）。每次备份写入独立的 `SHA256SUMS-<日期>`，恢复只校验目标日期；dump 校验与恢复均使用 postgres 容器内的 `pg_restore`，恢复数据库使用 `--clean --if-exists --single-transaction`，宿主机无需安装 `postgresql-client`。
 
 远端部署脚本内联在 `.github/workflows/deploy.yml`，只有一个消费者，无需拆出文件。
 

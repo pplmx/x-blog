@@ -61,9 +61,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Match the test workflow: reuse builder/dependency layers from GHA cache
-      # but always pull the mutable base tags and rebuild the runtime stage so
-      # OS security updates are picked up instead of a stale upgrade layer.
+      # Match the test workflow: refresh only the runtime-base stage (OS
+      # security updates), then build the application stage from the cached
+      # base so source-only changes do not reinstall OS packages or the venv.
+      - name: Build and cache backend runtime base
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./backend/nova
+          platforms: linux/arm64
+          pull: true
+          push: false
+          target: runtime-base
+          tags: ghcr.io/${{ github.repository }}/backend-base:ci
+          no-cache-filters: runtime-base
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
       - name: Build and push backend
         id: backend
         uses: docker/build-push-action@v7.4.0
@@ -75,9 +88,21 @@ jobs:
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           provenance: true
           sbom: true
-          no-cache-filters: production
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build and cache frontend runtime base
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./frontend/aura
+          platforms: linux/arm64
+          pull: true
+          push: false
+          target: runner-base
+          tags: ghcr.io/${{ github.repository }}/frontend-base:ci
+          no-cache-filters: runner-base
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
 
       - name: Build and push frontend
         id: frontend
@@ -90,7 +115,6 @@ jobs:
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
           provenance: true
           sbom: true
-          no-cache-filters: runner
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 

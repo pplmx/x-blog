@@ -90,6 +90,34 @@ class TestMonthReviewAuth:
 
 
 class TestMonthReviewAggregation:
+    async def test_review_combines_history_and_footprint_queries(self, client, db_session, test_engine):
+        """One history scan + taxonomy + one scalar-subquery footprint SELECT."""
+        from sqlalchemy import event as _event
+
+        from app.repositories import reading_history as history_repo
+
+        token, reader_id = await _auth(client, email="month-queries@example.com")
+        post = await _create_post(db_session, title="Query Post", category_id=None, tags=())
+        await _record_and_set_time(db_session, client, token, post.id, datetime(2025, 2, 1, 10, tzinfo=UTC))
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if str(statement).lstrip().upper().startswith("SELECT"):
+                statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            await history_repo.reader_month_review(db_session, reader_id, year=2025, month=2)
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert len(statements) == 4, statements
+        assert any("reader_highlights" in s and "reader_bookmarks" in s and "FROM comments" in s for s in statements), (
+            statements
+        )
+        history_selects = [s for s in statements if "reading_history.reading_minutes" in s]
+        assert len(history_selects) == 1, history_selects
+
     async def test_empty_review_defaults_to_current_month(self, client):
         token, _ = await _auth(client)
         resp = await client.get(MONTH_REVIEW, headers=_headers(token))

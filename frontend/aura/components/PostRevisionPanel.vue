@@ -13,11 +13,27 @@ import { formatDateTime } from "~~/composables/apiDate";
 import { useLang } from "~~/composables/useLang";
 import { useLatestRequest } from "~~/composables/useLatestRequest";
 
-const props = defineProps<{
-	postId: number | null;
-	dirty: boolean;
-	afterRestore: () => Promise<void> | void;
-}>();
+const props = withDefaults(
+	defineProps<{
+		postId: number | null;
+		dirty?: boolean;
+		afterRestore: () => Promise<void> | void;
+		/** Adapters let admin pages reuse the post revision history panel. */
+		fetchRevisions?: (id: number) => Promise<PostRevisionSummary[]>;
+		fetchDiff?: (id: number, revisionId: number) => Promise<PostRevisionDiff>;
+		restoreRevision?: (id: number, revisionId: number) => Promise<unknown>;
+		i18nPrefix?: string;
+		testIdPrefix?: string;
+		/** When set, restore always asks with this message (pages inline editor). */
+		confirmRestore?: () => string | null;
+		formatError?: (err: unknown, fallback: string) => string;
+	}>(),
+	{
+		dirty: false,
+		i18nPrefix: "admin.postEdit",
+		testIdPrefix: "",
+	},
+);
 
 const { t, locale } = useLang();
 
@@ -39,13 +55,29 @@ const revisionDiff = ref<PostRevisionDiff | null>(null);
 const diffRequest = useLatestRequest();
 const revisionsRequest = useLatestRequest();
 
+function label(key: string, params?: Record<string, string | number>): string {
+	const fullKey = `${props.i18nPrefix}.${key}`;
+	return params ? t(fullKey, params) : t(fullKey);
+}
+
+function tid(name: string): string {
+	return `${props.testIdPrefix}${name}`;
+}
+
+function formatPanelError(err: unknown, key: string): string {
+	const fallback = label(key);
+	if (props.formatError) return props.formatError(err, fallback);
+	const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
+	return typeof detail === "string" ? detail : fallback;
+}
+
 function formatApiTime(iso: string): string {
 	// Revision timestamps are naive-UTC; render through the shared helper in the
 	// selected site language rather than the browser default.
 	return formatDateTime(iso, locale.value, { fallback: iso });
 }
 
-/** Load the saved revision history for the current (existing) post. */
+/** Load the saved revision history for the current (existing) row. */
 async function loadRevisions() {
 	const seq = revisionsRequest.start();
 	const id = props.postId;
@@ -58,12 +90,14 @@ async function loadRevisions() {
 	revisionsLoading.value = true;
 	revisionsError.value = null;
 	try {
-		const response = await getPostRevisions(id);
+		const response = props.fetchRevisions
+			? await props.fetchRevisions(id)
+			: await getPostRevisions(id);
 		if (!revisionsRequest.isCurrent(seq) || props.postId !== id) return;
 		revisions.value = response;
 	} catch {
 		if (!revisionsRequest.isCurrent(seq) || props.postId !== id) return;
-		revisionsError.value = t("admin.postEdit.revisionLoadError");
+		revisionsError.value = label("revisionLoadError");
 	} finally {
 		if (revisionsRequest.isCurrent(seq)) revisionsLoading.value = false;
 	}
@@ -93,7 +127,7 @@ async function toggleRevisions() {
 	await loadRevisions();
 }
 
-/** Compare a saved revision against the live post's saved content. */
+/** Compare a saved revision against the live row's saved content. */
 async function handleCompareRevision(revId: number) {
 	const id = props.postId;
 	if (id === null) return;
@@ -104,48 +138,50 @@ async function handleCompareRevision(revId: number) {
 	diffError.value = null;
 	revisionDiff.value = null;
 	try {
-		const result = await getPostRevisionDiff(id, revId);
+		const result = props.fetchDiff
+			? await props.fetchDiff(id, revId)
+			: await getPostRevisionDiff(id, revId);
 		if (!diffRequest.isCurrent(seq)) return;
 		revisionDiff.value = result;
 	} catch (err) {
 		if (!diffRequest.isCurrent(seq)) return;
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		diffError.value = typeof detail === "string" ? detail : t("admin.postEdit.revisionDiffError");
+		diffError.value = formatPanelError(err, "revisionDiffError");
 	} finally {
 		if (diffRequest.isCurrent(seq)) diffLoading.value = false;
 	}
 }
 
-/** Restore a saved revision as the live post, then reload the form. */
+/** Restore a saved revision as the live row, then reload the form. */
 async function handleRestoreRevision(revId: number) {
 	const id = props.postId;
 	if (id === null || restoringId.value !== null) return;
-	// Restoring immediately replaces the form with the revision's state, wiping
-	// any in-progress edits — same destructive class as cancel/route-leave, so
-	// ask when dirty.
+	const confirmText = props.confirmRestore
+		? props.confirmRestore()
+		: props.dirty
+			? label("confirmDiscard")
+			: null;
 	if (
-		props.dirty &&
+		confirmText &&
 		typeof window !== "undefined" &&
 		typeof window.confirm === "function" &&
-		!window.confirm(t("admin.postEdit.confirmDiscard"))
+		!window.confirm(confirmText)
 	) {
 		return;
 	}
 	restoringId.value = revId;
 	revisionMessage.value = null;
 	try {
-		await restorePostRevision(id, revId);
-		revisionMessage.value = t("admin.postEdit.revisionRestored");
+		if (props.restoreRevision) await props.restoreRevision(id, revId);
+		else await restorePostRevision(id, revId);
+		revisionMessage.value = label("revisionRestored");
 		revisionFailed.value = false;
 		closeRevisionDiff();
-		// Re-fetch the live post so the form reflects the restored state.
+		// Re-fetch the live row so the form reflects the restored state.
 		await props.afterRestore();
 		// Refresh the history list (restore also snapshots the pre-restore state).
 		await loadRevisions();
 	} catch (err) {
-		const detail = (err as { data?: { detail?: string } } | null)?.data?.detail;
-		revisionMessage.value =
-			typeof detail === "string" ? detail : t("admin.postEdit.revisionRestoreError");
+		revisionMessage.value = formatPanelError(err, "revisionRestoreError");
 		revisionFailed.value = true;
 	} finally {
 		restoringId.value = null;
@@ -155,18 +191,18 @@ async function handleRestoreRevision(revId: number) {
 
 <template>
 	<div
-		data-testid="revision-history"
+		:data-testid="tid('revision-history')"
 		class="border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden"
 	>
 		<button
 			type="button"
-			data-testid="revision-toggle"
+			:data-testid="tid('revision-toggle')"
 			@click="toggleRevisions"
 			class="w-full flex items-center justify-between px-5 py-3 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
 		>
 			<span class="flex items-center gap-2">
 				<Icon icon="lucide:history" class="w-4 h-4 text-amber-500" />
-				{{ t("admin.postEdit.revisionHistory") }}
+				{{ label("revisionHistory") }}
 			</span>
 			<Icon
 				:icon="revisionsOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
@@ -179,7 +215,7 @@ async function handleRestoreRevision(revId: number) {
 		>
 			<div
 				v-if="revisionMessage"
-				data-testid="revision-message"
+				:data-testid="tid('revision-message')"
 				:role="revisionFailed ? 'alert' : 'status'"
 				:class="
 					revisionFailed
@@ -194,13 +230,13 @@ async function handleRestoreRevision(revId: number) {
 			</div>
 			<div v-if="revisionsLoading" class="flex items-center gap-2 text-sm text-gray-500">
 				<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-				{{ t("admin.postEdit.revisionLoading") }}
+				{{ label("revisionLoading") }}
 			</div>
 			<ul v-else-if="revisions.length > 0" class="space-y-2">
 				<li
 					v-for="rev in revisions"
 					:key="rev.id"
-					data-testid="revision-row"
+					:data-testid="tid('revision-row')"
 					class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800"
 				>
 					<div class="min-w-0">
@@ -214,16 +250,17 @@ async function handleRestoreRevision(revId: number) {
 					<div class="flex shrink-0 items-center gap-1">
 						<button
 							type="button"
-							data-testid="revision-compare"
+							:data-testid="tid('revision-compare')"
 							:disabled="diffLoading && diffRevisionId === rev.id"
 							class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50"
 							@click="handleCompareRevision(rev.id)"
 						>
 							<Icon icon="lucide:git-compare" class="w-3.5 h-3.5" />
-							{{ t("admin.postEdit.revisionCompare") }}
+							{{ label("revisionCompare") }}
 						</button>
 						<button
 							type="button"
+							:data-testid="tid('revision-restore')"
 							:disabled="restoringId !== null"
 							class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg font-medium transition-colors disabled:opacity-50"
 							:class="
@@ -238,18 +275,18 @@ async function handleRestoreRevision(revId: number) {
 								class="w-3.5 h-3.5"
 								:class="{ 'animate-spin': restoringId === rev.id }"
 							/>
-							{{ t("admin.postEdit.revisionRestore") }}
+							{{ label("revisionRestore") }}
 						</button>
 					</div>
 				</li>
 			</ul>
 			<p v-else class="text-sm text-gray-500 dark:text-gray-400">
-				{{ t("admin.postEdit.revisionEmpty") }}
+				{{ label("revisionEmpty") }}
 			</p>
 
 			<div
 				v-if="diffOpen"
-				data-testid="revision-diff"
+				:data-testid="tid('revision-diff')"
 				class="mt-3 overflow-hidden rounded-xl border border-blue-100 bg-white dark:border-blue-900/40 dark:bg-gray-900"
 			>
 				<div
@@ -257,24 +294,24 @@ async function handleRestoreRevision(revId: number) {
 				>
 					<div class="min-w-0">
 						<p class="text-sm font-semibold text-gray-700 dark:text-gray-200">
-							{{ t("admin.postEdit.revisionDiffTitle") }}
+							{{ label("revisionDiffTitle") }}
 						</p>
 						<div
 							v-if="revisionDiff"
-							data-testid="revision-diff-summary"
+							:data-testid="tid('revision-diff-summary')"
 							class="mt-0.5 flex items-center gap-3 text-xs font-medium"
 						>
 							<span class="text-green-600 dark:text-green-400">
-								{{ t("admin.postEdit.revisionDiffAdded", { n: revisionDiff.added }) }}
+								{{ label("revisionDiffAdded", { n: revisionDiff.added }) }}
 							</span>
 							<span class="text-red-600 dark:text-red-400">
-								{{ t("admin.postEdit.revisionDiffRemoved", { n: revisionDiff.removed }) }}
+								{{ label("revisionDiffRemoved", { n: revisionDiff.removed }) }}
 							</span>
 						</div>
 					</div>
 					<button
 						type="button"
-						data-testid="revision-diff-close"
+						:data-testid="tid('revision-diff-close')"
 						class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors"
 						@click="closeRevisionDiff"
 					>
@@ -284,15 +321,15 @@ async function handleRestoreRevision(revId: number) {
 				</div>
 				<div
 					v-if="diffLoading"
-					data-testid="revision-diff-loading"
+					:data-testid="tid('revision-diff-loading')"
 					class="flex items-center gap-2 px-4 py-3 text-sm text-gray-500"
 				>
 					<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
-					{{ t("admin.postEdit.revisionDiffLoading") }}
+					{{ label("revisionDiffLoading") }}
 				</div>
 				<div
 					v-else-if="diffError"
-					data-testid="revision-diff-error"
+					:data-testid="tid('revision-diff-error')"
 					role="alert"
 					class="px-4 py-3 text-sm text-red-600 dark:text-red-400"
 				>
@@ -301,24 +338,24 @@ async function handleRestoreRevision(revId: number) {
 				<template v-else-if="revisionDiff">
 					<p
 						v-if="revisionDiff.truncated"
-						data-testid="revision-diff-truncated"
+						:data-testid="tid('revision-diff-truncated')"
 						class="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300"
 					>
-						{{ t("admin.postEdit.revisionDiffTruncated") }}
+						{{ label("revisionDiffTruncated") }}
 					</p>
 					<p
 						v-if="revisionDiff.lines.length === 0"
-						data-testid="revision-diff-empty"
+						:data-testid="tid('revision-diff-empty')"
 						class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
 					>
-						{{ t("admin.postEdit.revisionDiffEmpty") }}
+						{{ label("revisionDiffEmpty") }}
 					</p>
 					<div v-else class="overflow-x-auto font-mono text-xs leading-5">
 						<DiffLine
 							v-for="(line, index) in revisionDiff.lines"
 							:key="index"
 							:line="line"
-							data-testid="revision-diff-line"
+							:data-testid="tid('revision-diff-line')"
 						/>
 					</div>
 				</template>

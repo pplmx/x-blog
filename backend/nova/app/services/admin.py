@@ -36,6 +36,7 @@ from app.infra.cache import (
 from app.repositories import categories as categories_repo
 from app.repositories import tags as tags_repo
 from app.repositories._base import (
+    POST_CONTENT_DEFERRED,
     POST_EAGER_CATEGORY,
     POST_EAGER_TAGS,
     POST_EAGER_WITH_SERIES,
@@ -71,6 +72,7 @@ from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
 )
+from app.services.fanout_scheduling import enqueue_comment_approval_fanout
 from app.services.posts import (
     clone_post,
     create_post,
@@ -570,9 +572,11 @@ async def batch_approve_comments(db: AsyncSession, ids: list[int], approved: boo
     # Notify replied-to readers + thread followers when comments are APPROVED
     # in bulk, the same as the single-approve path (comments.py APPROVE) — only
     # for comments that genuinely transitioned.
-    if approved:
-        for c in changed:
-            await _notify_comment_approved(db, c)
+    if approved and changed:
+        changed_ids = [c.id for c in changed]
+        if not await enqueue_comment_approval_fanout(changed_ids):
+            for c in changed:
+                await _notify_comment_approved(db, c)
     return {"message": f"{len(comments)} comments updated"}
 
 
@@ -1425,23 +1429,42 @@ async def calendar_posts(db: AsyncSession, month: str) -> dict:
             return "published", p.publish_at or p.created_at
         return "draft", p.publish_at
 
+    is_draft = or_(models.Post.published.is_(False), models.Post.published.is_(None))
+    published_or_scheduled_window = or_(
+        and_(
+            models.Post.published.is_(True),
+            models.Post.publish_at.isnot(None),
+            models.Post.publish_at >= window_start,
+            models.Post.publish_at < month_end,
+        ),
+        and_(
+            models.Post.published.is_(True),
+            models.Post.publish_at.is_(None),
+            models.Post.created_at.isnot(None),
+            models.Post.created_at >= window_start,
+            models.Post.created_at < month_end,
+        ),
+    )
+    draft_window = and_(
+        is_draft,
+        or_(
+            and_(
+                models.Post.publish_at.isnot(None),
+                models.Post.publish_at >= window_start,
+            ),
+            and_(
+                models.Post.created_at.isnot(None),
+                models.Post.created_at >= window_start,
+                models.Post.created_at < month_end,
+            ),
+        ),
+    )
     posts = (
         (
             await db.execute(
                 select(models.Post)
-                .options(*POST_EAGER_CATEGORY)
-                .where(
-                    or_(
-                        and_(
-                            models.Post.publish_at.isnot(None),
-                            models.Post.publish_at >= window_start,
-                        ),
-                        and_(
-                            models.Post.created_at.isnot(None),
-                            models.Post.created_at >= window_start,
-                        ),
-                    )
-                )
+                .options(*POST_EAGER_CATEGORY, *POST_CONTENT_DEFERRED)
+                .where(or_(published_or_scheduled_window, draft_window))
             )
         )
         .scalars()

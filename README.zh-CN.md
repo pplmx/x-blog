@@ -127,7 +127,9 @@ just e2e       # 针对生产 Nuxt 预览运行 Playwright e2e（自动启动后
 HTTP 契约由 `backend/nova/app/routers/` 中的 FastAPI 路由与生成的 OpenAPI
 产物共同维护（`frontend/aura/api/openapi.json` 与
 `frontend/aura/api/generated/schema.d.ts`；用 `just openapi` / `just gen-api`
-刷新）。运行时 `/docs` 与 `/openapi.json` 直接提供实时契约。路由分组覆盖公开
+刷新）。运行时由后端在回环绑定（`http://127.0.0.1:18888`）提供 `/docs` 与
+`/openapi.json` 实时契约；公网 Caddy 边缘对 `/docs`、`/redoc` 与
+`/openapi.json` 故意返回 404。路由分组覆盖公开
 文章 / 评论 / 订阅源 / 站点地图、读者账号 / 收藏 / 历史 / 通知，以及管理员
 认证 / 文章 / 媒体 / 搜索 / 备份 / Markdown 导入导出 / CSV 导出。
 

@@ -4,6 +4,7 @@ import type { TokenizerAndRendererExtension, Tokens } from "marked";
 import { marked } from "marked";
 
 import { sanitizeHtml, sanitizeUrl } from "./htmlSafety";
+import { getHtmlSanitizerGeneration } from "./htmlSanitizer";
 import {
 	createHeadingIdAllocator,
 	type HeadingIdAllocator,
@@ -503,7 +504,7 @@ const COMMENT_HTML_CACHE_LIMIT = 256;
 const commentHtmlCache = new Map<string, string>();
 
 function commentCacheKey(md: string): string {
-	return md;
+	return `${getHtmlSanitizerGeneration()}:${md}`;
 }
 
 export function commentMarkdownToHtml(md: string): string {

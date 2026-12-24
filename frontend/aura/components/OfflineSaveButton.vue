@@ -13,7 +13,7 @@ const props = withDefaults(
 );
 
 const { t } = useLang();
-const { isSaved, isAvailable, isPending, savePost, removePost, refreshOfflineStatus } =
+const { isSaved, isAvailable, isPending, savePost, removePost, refreshPostAvailability } =
 	useOfflinePosts();
 const error = ref<string | null>(null);
 
@@ -22,12 +22,13 @@ const available = computed(() => isAvailable(props.slug));
 const pending = computed(() => isPending(props.slug));
 
 onMounted(() => {
-	void refreshOfflineStatus();
+	void refreshPostAvailability(props.slug);
 });
 watch(
 	() => props.slug,
-	() => {
+	(slug) => {
 		error.value = null;
+		void refreshPostAvailability(slug);
 	},
 );
 

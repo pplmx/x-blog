@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAuthors } from "~~/api/public/authors";
+import ReaderAvatar from "~~/components/ReaderAvatar.vue";
 import { useSeo } from "~~/composables/useSeo";
 
 const { t } = useLang();
@@ -71,18 +72,14 @@ function retry() {
 				:to="`/authors/${a.id}`"
 				class="group flex items-center gap-4 p-5 bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-200 dark:hover:border-blue-800 hover:shadow-lg transition-all duration-200"
 			>
-				<img
-					v-if="a.avatar_url"
-					:src="a.avatar_url"
-					alt=""
-					class="w-12 h-12 shrink-0 rounded-full object-cover"
+				<ReaderAvatar
+					:url="a.avatar_url"
+					:name="a.display_name"
+					size="w-12 h-12"
+					glyph="text-lg"
+					:width="48"
+					:height="48"
 				/>
-				<span
-					v-else
-					class="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-lg font-bold"
-				>
-					{{ a.display_name.slice(0, 1) }}
-				</span>
 				<span class="min-w-0">
 					<span
 						class="block font-medium text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate"

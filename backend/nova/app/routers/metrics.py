@@ -39,18 +39,20 @@ async def metrics_endpoint(request: Request, db: Annotated[AsyncSession, Depends
     body = observability.render()
     if not body.endswith("\n"):
         body += "\n"
-    queue_failed = False
+    scheduled_failed = False
     try:
         body += await metrics.render_scheduled(db)
     except Exception as exc:  # noqa: BLE001 — metrics must not fail the scrape
         logger.warning("scheduled_post_metrics_unavailable", extra={"error": str(exc)})
-        body += "# xblog_scheduled_post_metrics_error 1\n"
+        scheduled_failed = True
+    queue_failed = False
     if not is_sqlite:
         try:
             body += await metrics.render(db)
         except Exception as exc:  # noqa: BLE001 — metrics must not fail the scrape
             logger.warning("queue_metrics_unavailable", extra={"error": str(exc)})
             queue_failed = True
+    body += _error_gauge("xblog_scheduled_post_metrics_error", scheduled_failed)
     body += _error_gauge("xblog_queue_metrics_error", queue_failed)
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")
 

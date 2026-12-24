@@ -5718,7 +5718,7 @@
         "type": "object"
       },
       "FollowedSeriesItem": {
-        "description": "A series the reader follows (notify control).",
+        "description": "A series the reader follows (notify control + reading progress).",
         "properties": {
           "description": {
             "anyOf": [
@@ -5738,6 +5738,16 @@
           "notify": {
             "title": "Notify",
             "type": "boolean"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "slug": {
             "title": "Slug",

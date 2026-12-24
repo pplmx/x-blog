@@ -164,4 +164,58 @@ describe("useServiceWorkerUpdate", () => {
 		await applyServiceWorkerUpdate();
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
+
+	it("retries immediately after a failed check instead of throttling it", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-12-19T00:00:00Z"));
+		const registration = fakeRegistration();
+		registration.update
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValueOnce(undefined);
+		installServiceWorkerStack(registration);
+		const { checkForServiceWorkerUpdate } = await import("~~/composables/useServiceWorkerUpdate");
+		await checkForServiceWorkerUpdate({ force: true });
+		expect(registration.update).toHaveBeenCalledTimes(1);
+
+		await checkForServiceWorkerUpdate();
+		expect(registration.update).toHaveBeenCalledTimes(2);
+
+		await checkForServiceWorkerUpdate();
+		expect(registration.update).toHaveBeenCalledTimes(2);
+	});
+
+	it("single-flights concurrent checks and never throws on a failed update", async () => {
+		const registration = fakeRegistration();
+		let resolveUpdate!: () => void;
+		registration.update.mockReturnValue(
+			new Promise<void>((resolve) => {
+				resolveUpdate = resolve;
+			}),
+		);
+		const serviceWorker = installServiceWorkerStack(registration);
+		const { checkForServiceWorkerUpdate } = await import("~~/composables/useServiceWorkerUpdate");
+		const first = checkForServiceWorkerUpdate({ force: true });
+		const second = checkForServiceWorkerUpdate({ force: true });
+		resolveUpdate();
+		await Promise.all([first, second]);
+		expect(serviceWorker.getRegistration).toHaveBeenCalledTimes(1);
+		expect(registration.update).toHaveBeenCalledTimes(1);
+	});
+
+	it("reloads after the activation timeout when controllerchange never fires", async () => {
+		vi.useFakeTimers();
+		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+		const waiting = fakeWorker("installed");
+		const registration = fakeRegistration({ waiting });
+		installServiceWorkerStack(registration);
+		const { watchServiceWorkerRegistration, applyServiceWorkerUpdate } =
+			await import("~~/composables/useServiceWorkerUpdate");
+		const { SERVICE_WORKER_APPLY_TIMEOUT_MS } =
+			await import("~~/composables/useServiceWorkerUpdate");
+		watchServiceWorkerRegistration(registration);
+		await applyServiceWorkerUpdate();
+		expect(reload).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(SERVICE_WORKER_APPLY_TIMEOUT_MS);
+		expect(reload).toHaveBeenCalledTimes(1);
+	});
 });

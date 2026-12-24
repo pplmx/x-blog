@@ -19,11 +19,74 @@ logger = get_logger(__name__)
 async def notify_due_scheduled_posts() -> int:
     """Claim and fan out every scheduled post whose publish time has passed."""
     async with AsyncSessionLocal() as db:
-        claimed = await maybe_notify_due_scheduled_posts(db, limit=None)
+        # The worker is already the async execution context; run the fan-out
+        # inline instead of enqueueing another publish job per post.
+        claimed = await maybe_notify_due_scheduled_posts(db, limit=None, defer_fanout=False)
         await db.commit()
     if claimed:
         logger.info("scheduled_post_fanout", extra={"claimed": claimed})
     return claimed
+
+
+async def publish_fanout(post_id: int) -> dict[str, object]:
+    """Worker job body: deliver inbox/push/newsletter for one published post."""
+    from app.repositories._base import _reload_post_eager, is_publicly_visible
+    from app.repositories.notifications import fanout_published_post
+
+    async with AsyncSessionLocal() as db:
+        post = await _reload_post_eager(db, post_id)
+        if post is None or not is_publicly_visible(post):
+            return {"post_id": post_id, "skipped": True}
+        await fanout_published_post(db, post, logger, unbounded_push=True)
+        return {"post_id": post_id, "slug": post.slug}
+
+
+async def comment_approval_fanout(comment_ids: list[int]) -> int:
+    """Worker job body: run approval notifications for a batch of comments."""
+    from sqlalchemy import select
+
+    from app import models
+    from app.services.comments import _notify_comment_approved
+
+    notified = 0
+    async with AsyncSessionLocal() as db:
+        comments = (await db.scalars(select(models.Comment).where(models.Comment.id.in_(comment_ids)))).all()
+        for comment in comments:
+            if comment.is_approved:
+                await _notify_comment_approved(db, comment)
+                await db.commit()
+                notified += 1
+    return notified
+
+
+async def retry_new_post_push(post_id: int, endpoints: list[str]) -> dict[str, int]:
+    """Worker job body: finish pushes skipped by an inline request budget."""
+    from sqlalchemy import select
+
+    from app import models
+    from app.infra.webpush import (
+        dispatch_to_subscriptions,
+        new_post_push_payload,
+        vapid_configured,
+    )
+    from app.repositories._base import _reload_post_eager, is_publicly_visible
+
+    if not vapid_configured() or not endpoints:
+        return {"sent": 0, "failed": 0, "removed": 0, "skipped": 0}
+    async with AsyncSessionLocal() as db:
+        post = await _reload_post_eager(db, post_id)
+        if post is None or not is_publicly_visible(post):
+            return {"sent": 0, "failed": 0, "removed": 0, "skipped": 0}
+        subscriptions = (
+            await db.scalars(select(models.PushSubscription).where(models.PushSubscription.endpoint.in_(endpoints)))
+        ).all()
+        return await dispatch_to_subscriptions(
+            list(subscriptions),
+            new_post_push_payload(post),
+            db,
+            logger,
+            time_budget=None,
+        )
 
 
 async def send_weekly_digest() -> dict[str, object]:

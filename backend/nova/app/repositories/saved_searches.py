@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -162,8 +162,96 @@ async def delete_reader_saved_search(db: AsyncSession, reader_id: int, search_id
 
 
 async def matching_saved_search_reader_ids(db: AsyncSession, post: models.Post) -> set[int]:
-    """Reader ids whose notifying saved searches match a newly published post."""
-    rows = await db.scalars(select(models.ReaderSavedSearch).where(models.ReaderSavedSearch.notify.is_(True)))
+    """Reader ids whose notifying saved searches match a newly published post.
+
+    SQL pre-filters the cheap exact dimensions (author, language, and
+    ASCII-comparable category/tag/series names) before the Python matcher runs
+    on the remaining candidates; ``saved_search_matches_post`` stays the
+    authoritative matcher (q substring and non-ASCII case folding included).
+    """
+    stmt = select(models.ReaderSavedSearch).where(models.ReaderSavedSearch.notify.is_(True))
+    if post.author_id is None:
+        stmt = stmt.where(models.ReaderSavedSearch.author_id.is_(None))
+    else:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.author_id.is_(None),
+                models.ReaderSavedSearch.author_id == post.author_id,
+            )
+        )
+    if post.language:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.language.is_(None),
+                models.ReaderSavedSearch.language == "",
+                models.ReaderSavedSearch.language == post.language,
+            )
+        )
+    else:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.language.is_(None),
+                models.ReaderSavedSearch.language == "",
+            )
+        )
+
+    category = getattr(post, "category", None)
+    category_name = getattr(category, "name", None)
+    if category_name:
+        if category_name.isascii():
+            stmt = stmt.where(
+                or_(
+                    models.ReaderSavedSearch.category.is_(None),
+                    models.ReaderSavedSearch.category == "",
+                    func.lower(models.ReaderSavedSearch.category) == category_name.lower(),
+                )
+            )
+    else:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.category.is_(None),
+                models.ReaderSavedSearch.category == "",
+            )
+        )
+
+    tags = list(getattr(post, "tags", None) or [])
+    if tags:
+        tag_names = [tag.name for tag in tags if getattr(tag, "name", None)]
+        if tag_names and all(name.isascii() for name in tag_names):
+            stmt = stmt.where(
+                or_(
+                    models.ReaderSavedSearch.tag.is_(None),
+                    models.ReaderSavedSearch.tag == "",
+                    func.lower(models.ReaderSavedSearch.tag).in_([name.lower() for name in tag_names]),
+                )
+            )
+    else:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.tag.is_(None),
+                models.ReaderSavedSearch.tag == "",
+            )
+        )
+
+    series = getattr(post, "series", None)
+    series_slug = getattr(series, "slug", None)
+    if series_slug:
+        if series_slug.isascii():
+            stmt = stmt.where(
+                or_(
+                    models.ReaderSavedSearch.series.is_(None),
+                    models.ReaderSavedSearch.series == "",
+                    func.lower(models.ReaderSavedSearch.series) == series_slug.lower(),
+                )
+            )
+    else:
+        stmt = stmt.where(
+            or_(
+                models.ReaderSavedSearch.series.is_(None),
+                models.ReaderSavedSearch.series == "",
+            )
+        )
+    rows = await db.scalars(stmt)
     return {row.reader_id for row in rows.all() if saved_search_matches_post(row, post)}
 
 

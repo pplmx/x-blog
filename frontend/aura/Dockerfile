@@ -29,8 +29,10 @@ COPY . .
 ENV NUXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
-# Nitro's .output is self-contained; pnpm is not needed at runtime.
-FROM node:26-alpine AS runner
+# Runtime OS/user layer shared by application builds. CI rebuilds this stage
+# with no-cache-filters so Alpine security updates stay fresh; the runner stage
+# below only copies the Nitro output and font assets.
+FROM node:26-alpine AS runner-base
 WORKDIR /app
 
 ENV NODE_ENV=production \
@@ -45,6 +47,14 @@ RUN apk upgrade --no-cache \
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nuxtjs
 
+EXPOSE 3000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/healthz || exit 1
+
+# Nitro's .output is self-contained; pnpm is not needed at runtime.
+FROM runner-base AS runner
+
 # Keep Nitro's directory name: the CMD below points at .output/server/index.mjs.
 # Copying the directory's contents into /app instead would leave the entrypoint
 # at /app/server/index.mjs and crash the container at startup.
@@ -53,10 +63,5 @@ COPY --from=builder --chown=nuxtjs:nodejs /app/.output /app/.output
 COPY --from=builder --chown=nuxtjs:nodejs /app/assets/fonts ./assets/fonts
 
 USER nuxtjs
-
-EXPOSE 3000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:3000 || exit 1
 
 CMD ["node", ".output/server/index.mjs"]

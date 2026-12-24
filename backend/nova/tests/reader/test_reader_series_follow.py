@@ -114,6 +114,31 @@ class TestFollow:
         assert (await client.get(FOLLOWS, headers=_auth(t1))).json()["total"] == 1
         assert (await client.get(FOLLOWS, headers=_auth(t2))).json()["total"] == 0
 
+    async def test_list_includes_batched_series_progress(self, client, auth_headers):
+        token = await _token(client)
+        series_a = await _create_series(client, auth_headers, slug="batch-a")
+        series_b = await _create_series(client, auth_headers, slug="batch-b")
+        p1 = await _create_series_post(client, auth_headers, series_a["id"], 0, "batch-a-one")
+        await _create_series_post(client, auth_headers, series_a["id"], 1, "batch-a-two")
+        p3 = await _create_series_post(client, auth_headers, series_b["id"], 0, "batch-b-one")
+        for series in (series_a, series_b):
+            await client.put(f"/api/reader/me/series/{series['id']}/follow", headers=_auth(token))
+        await client.post(f"/api/reader/me/history/{p1['id']}", headers=_auth(token))
+        await client.post(f"/api/reader/me/history/{p3['id']}", headers=_auth(token))
+
+        listed = (await client.get(FOLLOWS, headers=_auth(token))).json()
+        by_slug = {item["slug"]: item for item in listed["items"]}
+        prog_a = by_slug[series_a["slug"]]["progress"]
+        assert prog_a["total"] == 2
+        assert prog_a["read_count"] == 1
+        assert prog_a["read_post_ids"] == [p1["id"]]
+        assert prog_a["next_slug"].startswith("batch-a-two-")
+        assert prog_a["completed"] is False
+        prog_b = by_slug[series_b["slug"]]["progress"]
+        assert prog_b["read_count"] == 1
+        assert prog_b["completed"] is True
+        assert prog_b["next_slug"] is None
+
 
 class TestNotifyControl:
     async def _token_and_series(self, client, auth_headers):

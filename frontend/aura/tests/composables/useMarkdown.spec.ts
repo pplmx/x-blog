@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { getHtmlSanitizer, setHtmlSanitizer } from "~/composables/htmlSanitizer";
 import { addSafeLinkAttrs, sanitizeHtml, sanitizeUrl } from "~/composables/htmlSafety";
 import {
 	commentMarkdownToHtml,
@@ -736,6 +737,22 @@ describe("commentMarkdownToHtml ", () => {
 		const second = commentMarkdownToHtml(payload);
 		expect(second).toBe(first);
 		expect(second).not.toContain("<script>");
+	});
+
+	it("does not serve stale HTML after the installed sanitizer changes", () => {
+		const previous = getHtmlSanitizer();
+		try {
+			setHtmlSanitizer((html) => html.replace(/<(\/?)em>/g, "<$1i>"));
+			const first = commentMarkdownToHtml("*swapped*");
+			expect(first).toContain("<i>swapped</i>");
+
+			setHtmlSanitizer((html) => html.replace(/<(\/?)em>/g, "<$1b>"));
+			const second = commentMarkdownToHtml("*swapped*");
+			expect(second).toContain("<b>swapped</b>");
+			expect(second).not.toBe(first);
+		} finally {
+			setHtmlSanitizer(previous ?? ((html) => html));
+		}
 	});
 });
 

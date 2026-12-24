@@ -52,4 +52,26 @@ describe("ReaderAvatar", () => {
 		const withLetter = mountAvatar({ url: null, name: "Riki", size: "w-16 h-16" });
 		expect(withLetter.find("span").classes()).toContain("h-16");
 	});
+
+	it("defaults to lazy async images with intrinsic dimensions", () => {
+		const img = mountAvatar({ url: "/s.png", name: "Riki" }).find("img");
+		expect(img.attributes("loading")).toBe("lazy");
+		expect(img.attributes("decoding")).toBe("async");
+		expect(img.attributes("width")).toBe("40");
+		expect(img.attributes("height")).toBe("40");
+	});
+
+	it("lets above-the-fold avatars load eagerly at high priority", () => {
+		const img = mountAvatar({
+			url: "/s.png",
+			name: "Riki",
+			loading: "eager",
+			width: 36,
+			height: 36,
+		}).find("img");
+		expect(img.attributes("loading")).toBe("eager");
+		expect(img.attributes("fetchpriority")).toBe("high");
+		expect(img.attributes("width")).toBe("36");
+		expect(img.attributes("height")).toBe("36");
+	});
 });

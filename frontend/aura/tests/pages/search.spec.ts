@@ -1011,6 +1011,27 @@ describe("Search Page", () => {
 			expect(navMock).toHaveBeenCalledWith({ query: { q: "test query", page: "1" } });
 		});
 
+		it("normalizes legacy and malformed share-link filters while changing a filter", async () => {
+			const wrapper = await mountSearchPage({
+				routeQuery: {
+					q: "test query",
+					category: "Tech",
+					language: "en",
+					sort: "bogus",
+					date_from: "not-a-date",
+					author_id: "bogus",
+				},
+			});
+			const navMock = vi.fn();
+			vi.stubGlobal("navigateTo", navMock);
+			const categorySelect = wrapper.findAll("select").find((s) => s.text().includes("全部分类"));
+			await categorySelect?.setValue("");
+			await flushPromises();
+			expect(navMock).toHaveBeenLastCalledWith({
+				query: { q: "test query", lang: "en", page: "1" },
+			});
+		});
+
 		it("navigates with the new tag/sort filter and resets to page 1", async () => {
 			const wrapper = await mountSearchPage({
 				routeQuery: { q: "test query" },

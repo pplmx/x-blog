@@ -15,12 +15,16 @@ trap 'rm -rf "$tmp"' EXIT
 stamp="$(date -u +%Y-%m-%d)"
 
 docker compose exec -T postgres pg_dump -U xblog -d xblog -Fc > "$tmp/db-$stamp.dump"
-pg_restore --list "$tmp/db-$stamp.dump" >/dev/null
+# Validate with the postgres container's pg_restore so hosts without
+# postgresql-client (e.g. Oracle Ubuntu images) still work.
+docker compose exec -T postgres pg_restore --list < "$tmp/db-$stamp.dump" >/dev/null
 docker compose exec -T backend tar -C /app/static -czf - uploads avatars \
   > "$tmp/static-$stamp.tar.gz"
 gzip -t "$tmp/static-$stamp.tar.gz"
-(cd "$tmp" && sha256sum "db-$stamp.dump" "static-$stamp.tar.gz" > SHA256SUMS)
+# Per-stamp checksum file: restoring an older stamp must not be checked
+# against the newest backup's checksums.
+(cd "$tmp" && sha256sum "db-$stamp.dump" "static-$stamp.tar.gz" > "SHA256SUMS-$stamp")
 
-mv "$tmp/db-$stamp.dump" "$tmp/static-$stamp.tar.gz" "$tmp/SHA256SUMS" "$dest/"
+mv "$tmp/db-$stamp.dump" "$tmp/static-$stamp.tar.gz" "$tmp/SHA256SUMS-$stamp" "$dest/"
 find "$dest" -maxdepth 1 -type f \
-  \( -name 'db-*.dump' -o -name 'static-*.tar.gz' \) -mtime +14 -delete
+  \( -name 'db-*.dump' -o -name 'static-*.tar.gz' -o -name 'SHA256SUMS-*' \) -mtime +14 -delete

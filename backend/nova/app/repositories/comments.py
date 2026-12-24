@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, load_only
 
 from app import auth, models, schemas
 from app.core.config import ContentLanguage
@@ -18,7 +18,46 @@ from app.infra.cache import (
     clear_posts_list_cache,
 )
 
-from ._base import escape_like_pattern, public_post_clause, utc_now_naive
+from ._base import POST_CONTENT_DEFERRED, escape_like_pattern, public_post_clause, utc_now_naive
+
+# Columns CommentPublic actually serializes for every public comment query.
+# Deliberately omits email, ip_address, reply_notify_token and other
+# moderation-only fields so public reads never load PII/secrets.
+_PUBLIC_COMMENT_COLUMNS = (
+    models.Comment.id,
+    models.Comment.post_id,
+    models.Comment.parent_id,
+    models.Comment.reader_id,
+    models.Comment.nickname,
+    models.Comment.content,
+    models.Comment.quote,
+    models.Comment.is_approved,
+    models.Comment.is_author_reply,
+    models.Comment.is_featured,
+    models.Comment.likes,
+    models.Comment.created_at,
+    models.Comment.edited_at,
+)
+_PUBLIC_COMMENT_READER_COLUMNS = (
+    auth.ReaderAccount.id,
+    auth.ReaderAccount.display_name,
+    auth.ReaderAccount.avatar_url,
+)
+_COMMENT_POST_BRIEF_COLUMNS = (
+    models.Post.id,
+    models.Post.title,
+    models.Post.slug,
+)
+
+
+def _public_comment_options(*, include_post: bool = False) -> list[Any]:
+    options: list[Any] = [
+        load_only(*_PUBLIC_COMMENT_COLUMNS),
+        joinedload(models.Comment.reader).load_only(*_PUBLIC_COMMENT_READER_COLUMNS),
+    ]
+    if include_post:
+        options.append(joinedload(models.Comment.post).load_only(*_COMMENT_POST_BRIEF_COLUMNS))
+    return options
 
 
 async def get_comments_paginated(
@@ -58,7 +97,9 @@ async def get_comments_paginated(
             *[models.Comment.content.ilike(f"%{escape_like_pattern(t)}%", escape="\\") for t in q_terms]
         )
 
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    total = (
+        await db.execute(select(func.count()).select_from(query.with_only_columns(models.Comment.id).subquery()))
+    ).scalar() or 0
     # Every sort appends id as a deterministic tiebreak: offset paging would
     # otherwise repeat/skip rows when two comments share a created_at (e.g. a
     # bulk-restore stamps verbatim timestamps), resolving ties by query plan
@@ -84,10 +125,7 @@ async def get_comments_paginated(
     comments = list(
         (
             await db.execute(
-                query.options(joinedload(models.Comment.reader))
-                .order_by(*order)
-                .offset((page - 1) * limit)
-                .limit(limit)
+                query.options(*_public_comment_options()).order_by(*order).offset((page - 1) * limit).limit(limit)
             )
         ).scalars()
     )
@@ -825,10 +863,13 @@ async def list_reader_participated_discussions(
             public_post_clause(now),
         )
     )
-    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
+    total = (
+        await db.execute(select(func.count()).select_from(base.with_only_columns(models.Post.id).subquery()))
+    ).scalar() or 0
     rows = (
         await db.execute(
-            base.order_by(
+            base.options(*POST_CONTENT_DEFERRED)
+            .order_by(
                 func.coalesce(my_agg.c.my_latest, models.Post.created_at).desc(),
                 models.Post.id.desc(),
             )
@@ -905,11 +946,13 @@ async def list_reader_public_comments(
             public_post_clause(now),
         )
     )
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    total = (
+        await db.execute(select(func.count()).select_from(query.with_only_columns(models.Comment.id).subquery()))
+    ).scalar() or 0
     items = list(
         (
             await db.execute(
-                query.options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
+                query.options(*_public_comment_options(include_post=True))
                 .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())
                 .offset((page - 1) * limit)
                 .limit(limit)
@@ -947,11 +990,13 @@ async def list_public_comment_feed(
     )
     if post_id is not None:
         query = query.where(models.Comment.post_id == post_id)
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    total = (
+        await db.execute(select(func.count()).select_from(query.with_only_columns(models.Comment.id).subquery()))
+    ).scalar() or 0
     items = list(
         (
             await db.execute(
-                query.options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
+                query.options(*_public_comment_options(include_post=True))
                 .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())
                 .offset((page - 1) * limit)
                 .limit(limit)
@@ -998,11 +1043,13 @@ async def search_comments(
         *[models.Comment.content.ilike(f"%{escape_like_pattern(t)}%", escape="\\") for t in terms],
     )
     stmt = select(models.Comment).join(models.Post, models.Comment.post_id == models.Post.id).where(*query_where)
-    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0
+    total = (
+        await db.execute(select(func.count()).select_from(stmt.with_only_columns(models.Comment.id).subquery()))
+    ).scalar() or 0
     items = list(
         (
             await db.execute(
-                stmt.options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
+                stmt.options(*_public_comment_options(include_post=True))
                 .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())
                 .offset((page - 1) * limit)
                 .limit(limit)

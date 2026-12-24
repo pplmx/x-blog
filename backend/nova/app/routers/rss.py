@@ -605,7 +605,10 @@ async def get_rss_feed(
             tag_id=tag_id,
             language=lang,
             pinned_first=False,
+            include_content=full,
         )
+        if not full:
+            await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
         self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang)
@@ -650,7 +653,10 @@ async def get_json_feed(
             tag_id=tag_id,
             language=lang,
             pinned_first=False,
+            include_content=full,
         )
+        if not full:
+            await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
         self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang)
@@ -694,6 +700,7 @@ async def get_atom_feed(
             tag_id=tag_id,
             language=lang,
             pinned_first=False,
+            include_content=True,
         )
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
@@ -761,7 +768,10 @@ async def _serve_category_post_feed(
             category_id=category.id,
             language=lang,
             pinned_first=False,
+            include_content=full,
         )
+        if not full:
+            await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title = f"{category.name} — {site_title}"
         description = f"{site_description} · category: {category.name}"
@@ -901,7 +911,10 @@ async def _serve_author_post_feed(
             author_id=author_id,
             language=lang,
             pinned_first=False,
+            include_content=full,
         )
+        if not full:
+            await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title = f"{author.display_name} — {site_title}"
         description = f"{site_description} · author: {author.display_name}"
@@ -965,17 +978,11 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
         return _feed_response(cached, "application/xml", request)
 
     cache_version = await shared_cache.version("feeds")
-    # Page through ALL published posts until a short page — no silent cap.
-    posts: list = []
-    offset = 0
-    while True:
-        page, _ = await rss_service.get_posts(
-            db, skip=offset, limit=SITEMAP_POST_PAGE, published=True, pinned_first=False
-        )
+    # Stream the sitemap's narrow post projection in bounded pages; no full
+    # Post rows/content and no silent cap.
+    posts: list[rss_service.SitemapPost] = []
+    async for page in rss_service.iter_sitemap_posts(db, SITEMAP_POST_PAGE):
         posts.extend(page)
-        offset += len(page)
-        if len(page) < SITEMAP_POST_PAGE:
-            break
     categories = await rss_service.get_categories(db)
     tags = await rss_service.get_tags(db)
     series_list = await rss_service.list_series(db)
@@ -1051,15 +1058,15 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     # hreflang set (including itself) plus x-default to the configured default
     # language (or the only published member if the default is absent). Draft
     # and scheduled peers are not in `posts`, so they can never leak here.
-    published_groups: dict[str, list[models.Post]] = {}
+    published_groups: dict[str, list[rss_service.SitemapPost]] = {}
     for post in posts:
         if post.translation_group_key:
             published_groups.setdefault(post.translation_group_key, []).append(post)
     default_language = settings.default_post_language
 
     def _alternate_links(
-        item: models.Post | models.Page,
-        groups: dict[str, list[models.Post]] | dict[str, list[models.Page]],
+        item: rss_service.SitemapPost | rss_service.SitemapPage,
+        groups: dict[str, list[rss_service.SitemapPost]] | dict[str, list[rss_service.SitemapPage]],
         path_prefix: str,
     ) -> str:
         if not item.translation_group_key:
@@ -1158,7 +1165,7 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     # drafts are unpublished and must stay out. Published translation groups
     # carry the same hreflang set as posts (draft peers never leak).
     published_pages = await rss_service.list_published_pages(db)
-    published_page_groups: dict[str, list[models.Page]] = {}
+    published_page_groups: dict[str, list[rss_service.SitemapPage]] = {}
     for page in published_pages:
         if page.translation_group_key:
             published_page_groups.setdefault(page.translation_group_key, []).append(page)

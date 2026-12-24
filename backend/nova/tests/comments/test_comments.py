@@ -110,6 +110,40 @@ async def test_posts_list_includes_comment_count(client, post, auth_headers):
     assert (await client.get("/api/posts")).json()["items"][0]["comment_count"] == 1
 
 
+async def test_public_comment_list_never_selects_pii_columns(client, auth_headers, post, test_engine):
+    """Public comment reads must not fetch email/ip/reply-notify secrets."""
+    from sqlalchemy import event as _event
+
+    created = await client.post(
+        f"/api/comments/post/{post['id']}",
+        json={"nickname": "Proj", "email": "proj@example.com", "content": "projected comment"},
+    )
+    assert created.status_code == 201
+    await client.patch(
+        f"/api/comments/{created.json()['id']}/approve",
+        json={"approved": True},
+        headers=auth_headers,
+    )
+    statements: list[str] = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(str(statement))
+
+    _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+    try:
+        listed = await client.get(f"/api/comments/post/{post['id']}")
+    finally:
+        _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+    assert listed.status_code == 200, listed.text
+    comment_selects = [s for s in statements if "FROM comments" in s]
+    assert comment_selects
+    assert all(
+        "comments.email" not in s and "comments.ip_address" not in s and "comments.reply_notify_token" not in s
+        for s in comment_selects
+    ), comment_selects
+
+
 async def test_list_comments_unknown_post_404(client):
     """An unknown post id must 404 on the list, not return an empty page."""
     list_response = await client.get("/api/comments/post/999999")

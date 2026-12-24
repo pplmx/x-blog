@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, cast
 
-from sqlalchemy import case, delete, extract, func, or_, select, update
+from sqlalchemy import and_, case, delete, extract, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +14,7 @@ from app import models
 
 from ._base import (
     MAX_REVISIONS_PER_POST,
+    POST_CONTENT_DEFERRED,
     POST_EAGER_WITH_AUTHOR,
     _effective_publish_col,
     _populate_post_metrics,
@@ -37,6 +38,7 @@ async def get_posts(
     pinned_first: bool = True,
     language: str | None = None,
     series_id: int | None = None,
+    include_content: bool = False,
 ) -> tuple[list[models.Post], int]:
     query = select(models.Post)
 
@@ -69,14 +71,19 @@ async def get_posts(
     if month:
         query = query.where(extract("month", _effective_publish_col()) == month)
 
-    # Count before pagination
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
+    # Count before pagination (project only the id: counting must not mention
+    # the deferred content column in the subquery either).
+    total = (
+        await db.execute(select(func.count()).select_from(query.with_only_columns(models.Post.id).subquery()))
+    ).scalar() or 0
 
     # Eager load relationships to avoid N+1 queries (series included: every
     # PostList payload serializes Post.series, and without the join a plain
     # lazy="select" fires a second query per row — up to `limit` extra
     # round-trips on every uncached list render, deep-dive finding).
     query = query.options(*POST_EAGER_WITH_AUTHOR)
+    if not include_content:
+        query = query.options(*POST_CONTENT_DEFERRED)
 
     # Pinned first (except pure-recency feeds), then effective publish time,
     # then id for deterministic pagination. COALESCE pinned for PG/SQLite
@@ -500,7 +507,7 @@ async def get_popular_posts(db: AsyncSession, limit: int = 5) -> list[models.Pos
                 .where(
                     public_post_clause(now),
                 )
-                .options(*POST_EAGER_WITH_AUTHOR)
+                .options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
                 # COALESCE NULL views to 0 in the ORDER BY: Post.views is nullable
                 # (Python-side default only), and Postgres ranks NULLs FIRST on DESC by
                 # default — a NULL-counter row would top the popular list on
@@ -552,7 +559,7 @@ async def get_trending_posts(db: AsyncSession, days: int = 7, limit: int = 5) ->
                 .where(
                     public_post_clause(now),
                 )
-                .options(*POST_EAGER_WITH_AUTHOR)
+                .options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
                 .order_by(daily.c.window_views.desc(), models.Post.id.desc())
                 .limit(limit)
             )
@@ -571,22 +578,39 @@ async def get_trending_posts(db: AsyncSession, days: int = 7, limit: int = 5) ->
 async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> list[models.Post]:
     """Get related posts based on category and tags.
 
-    Uses SQL-based tag matching for better performance.
+    Uses SQL-based tag matching for better performance. The source post is
+    read through a narrow (id/category/published/publish_at + tag id) lookup
+    instead of materializing its full eager graph and body.
     """
-    post = await get_post(db, post_id)
-    if not post or not post.tags:
+    source_row = (
+        await db.execute(
+            select(
+                models.Post.id,
+                models.Post.category_id,
+                models.Post.published,
+                models.Post.publish_at,
+            ).where(models.Post.id == post_id)
+        )
+    ).first()
+    source_tag_ids = [
+        int(tag_id)
+        for tag_id in (
+            await db.execute(select(models.post_tags.c.tag_id).where(models.post_tags.c.post_id == post_id))
+        ).scalars()
+    ]
+    if source_row is None or not source_tag_ids:
         # Fallback: just get recent posts in same category
         now = utc_now_naive()
         query = select(models.Post).where(
             public_post_clause(now),
             models.Post.id != post_id,
         )
-        if post and post.category_id:
-            query = query.where(models.Post.category_id == post.category_id)
+        if source_row is not None and source_row.category_id:
+            query = query.where(models.Post.category_id == source_row.category_id)
         posts = list(
             (
                 await db.execute(
-                    query.options(*POST_EAGER_WITH_AUTHOR)
+                    query.options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
                     .order_by(_effective_publish_col().desc(), models.Post.id.desc())
                     .limit(limit)
                 )
@@ -597,8 +621,7 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
         await _populate_post_metrics(db, posts)
         return posts
 
-    # Get tag IDs of the source post
-    source_tag_ids = [t.id for t in post.tags]
+    source_category_id = source_row.category_id
 
     # SQL-based matching: find posts sharing tags, prioritize same category
     # Use a subquery to count matching tags
@@ -622,18 +645,18 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
             public_post_clause(now),
             models.Post.id != post_id,
         )
-        .options(*POST_EAGER_WITH_AUTHOR)
+        .options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
     )
 
     # Same category gets higher priority (add 100 to match_count).
     # coalesce() turns NULL match counts into 0 so posts sharing no tags still
     # rank below same-category matches (PostgreSQL orders NULLs first in DESC
     # by default, which inverted the intended ranking).
-    if post.category_id:
+    if source_category_id:
         query = query.add_columns(
             case(
                 (
-                    models.Post.category_id == post.category_id,
+                    models.Post.category_id == source_category_id,
                     func.coalesce(tag_match_count_subq.c.match_count, 0) + 100,
                 ),
                 else_=func.coalesce(tag_match_count_subq.c.match_count, 0),
@@ -642,7 +665,7 @@ async def get_related_posts(db: AsyncSession, post_id: int, limit: int = 5) -> l
         query = query.order_by(
             case(
                 (
-                    models.Post.category_id == post.category_id,
+                    models.Post.category_id == source_category_id,
                     func.coalesce(tag_match_count_subq.c.match_count, 0) + 100,
                 ),
                 else_=func.coalesce(tag_match_count_subq.c.match_count, 0),
@@ -681,45 +704,70 @@ async def get_adjacent_posts(db: AsyncSession, post_id: int) -> tuple[models.Pos
     """
     now = utc_now_naive()
     public_filter = public_post_clause(now)
-    # Rank every public post in exact feed order with a SQL window function,
-    # then read only the current post's rank and its two neighbours. Ordering
-    # MUST match get_posts (pinned, effective publish, id tiebreak) so a tie on
-    # publish time never yields a prev/next that disagrees with the feed the
-    # reader is scanning. Replaces the previous load-all-ids
-    # O(n) scan; the existing indexes serve the bounded query.
-    ranked = (
-        select(
-            models.Post.id.label("post_id"),
-            func.row_number()
-            .over(
-                order_by=(
-                    # COALESCE pinned like get_posts parity: a
-                    # NULL-pinned row must rank with the unpinned group, not
-                    # leap to rank 1 on PostgreSQL's NULLS-FIRST.
-                    func.coalesce(models.Post.pinned, False).desc(),
-                    _effective_publish_col().desc(),
-                    models.Post.id.desc(),
-                )
-            )
-            .label("rn"),
-        )
-        .where(public_filter)
-        .subquery()
-    )
-    my_rank = (await db.execute(select(ranked.c.rn).where(ranked.c.post_id == post_id))).scalar()
-    if my_rank is None:
-        return None, None
+    pinned_col = func.coalesce(models.Post.pinned, False)
+    effective_col = _effective_publish_col()
 
-    neighbour_rows = (
+    # Read only the target's ordering keys (never its full row) and answer
+    # both neighbours with two bounded LIMIT 1 subqueries in one round trip.
+    # Ordering matches get_posts (pinned, effective publish, id tiebreak).
+    target = (
         await db.execute(
-            select(ranked.c.post_id, ranked.c.rn)
-            .where(ranked.c.rn.between(my_rank - 1, my_rank + 1))
-            .order_by(ranked.c.rn)
+            select(
+                models.Post.id,
+                pinned_col.label("pinned"),
+                effective_col.label("effective_publish"),
+            ).where(models.Post.id == post_id, public_filter)
         )
-    ).all()
-    by_rn = {rn: post_id for post_id, rn in neighbour_rows}
-    previous_id = by_rn.get(my_rank - 1)
-    following_id = by_rn.get(my_rank + 1)
+    ).first()
+    if target is None:
+        return None, None
+    target_pinned = bool(target.pinned)
+    target_effective = target.effective_publish
+
+    def _same_pin_above() -> Any:
+        if target_effective is None:
+            return models.Post.id > post_id
+        return or_(
+            effective_col > target_effective,
+            and_(effective_col == target_effective, models.Post.id > post_id),
+        )
+
+    above = _same_pin_above()
+    if not target_pinned:
+        above = or_(pinned_col.is_(True), and_(pinned_col.is_(False), above))
+    else:
+        above = and_(pinned_col.is_(True), above)
+
+    below = (
+        models.Post.id < post_id
+        if target_effective is None
+        else or_(
+            effective_col < target_effective,
+            and_(effective_col == target_effective, models.Post.id < post_id),
+        )
+    )
+    if target_pinned:
+        below = or_(and_(pinned_col.is_(True), below), pinned_col.is_(False))
+    else:
+        below = and_(pinned_col.is_(False), below)
+
+    previous_id_sq = (
+        select(models.Post.id)
+        .where(public_filter, above)
+        # Ascending feed keys picks the closest row above the target.
+        .order_by(pinned_col.asc(), effective_col.asc(), models.Post.id.asc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    following_id_sq = (
+        select(models.Post.id)
+        .where(public_filter, below)
+        # Descending feed keys picks the closest row below the target.
+        .order_by(pinned_col.desc(), effective_col.desc(), models.Post.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    previous_id, following_id = (await db.execute(select(previous_id_sq, following_id_sq))).one()
     if previous_id is None and following_id is None:
         return None, None
 
@@ -728,7 +776,7 @@ async def get_adjacent_posts(db: AsyncSession, post_id: int) -> tuple[models.Pos
             await db.execute(
                 select(models.Post)
                 .where(models.Post.id.in_([pid for pid in (previous_id, following_id) if pid is not None]))
-                .options(*POST_EAGER_WITH_AUTHOR)
+                .options(*POST_EAGER_WITH_AUTHOR, *POST_CONTENT_DEFERRED)
             )
         )
         .unique()

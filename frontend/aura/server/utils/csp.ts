@@ -209,7 +209,8 @@ export function buildCspPolicy(nonce: string, options: CspPolicyOptions = {}): s
 export const HTML_SECURITY_HEADERS: Record<string, string> = {
 	"X-Content-Type-Options": "nosniff",
 	"X-Frame-Options": "DENY",
-	"X-XSS-Protection": "1; mode=block",
+	// X-XSS-Protection is deliberately omitted; modern browsers removed the
+	// legacy auditor and OWASP/MDN recommend not sending the header.
 	"Referrer-Policy": "strict-origin-when-cross-origin",
 	"Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 	"Cross-Origin-Opener-Policy": "same-origin",

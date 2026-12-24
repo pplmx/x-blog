@@ -1,5 +1,6 @@
 /** Register `/sw.js` on app boot in production for offline reading (best effort). */
 import {
+	SERVICE_WORKER_UPDATE_CHECK_INTERVAL_MS,
 	checkForServiceWorkerUpdate,
 	watchServiceWorkerRegistration,
 } from "~~/composables/useServiceWorkerUpdate";
@@ -26,7 +27,11 @@ export default defineNuxtPlugin(() => {
 			// Best-effort offline enhancement — a failed registration must not
 			// break the page (e.g. unsupported storage / browser policy).
 		});
-	document.addEventListener("visibilitychange", () => {
+	const checkWhenVisible = () => {
 		if (document.visibilityState === "visible") void checkForServiceWorkerUpdate();
-	});
+	};
+	document.addEventListener("visibilitychange", checkWhenVisible);
+	window.addEventListener("online", checkWhenVisible);
+	window.addEventListener("focus", checkWhenVisible);
+	window.setInterval(checkWhenVisible, SERVICE_WORKER_UPDATE_CHECK_INTERVAL_MS);
 });

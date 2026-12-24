@@ -475,7 +475,13 @@ function extractAssetUrls(html, baseUrl) {
  * them in the bounded document/assets caches. Runs under the target cache's
  * mutation queue so an unbookmark cannot interleave and resurrect the post.
  */
-async function precachePostLocked(path, cacheName, maxEntries, { postsOnly = false } = {}) {
+async function precachePostLocked(
+	path,
+	cacheName,
+	maxEntries,
+	{ postsOnly = false } = {},
+	shared = { seenAssets: new Set(), assetCache: null },
+) {
 	const url = toSafeCacheUrl(path, self.location.origin);
 	if (!url) return false;
 	if (postsOnly && !url.pathname.startsWith("/posts/")) return false;
@@ -505,14 +511,30 @@ async function precachePostLocked(path, cacheName, maxEntries, { postsOnly = fal
 		return true;
 	}
 	const assets = extractAssetUrls(text, docUrl.href);
-	// Bounded fan-out: four asset requests at a time, each isolated.
+	// Bounded fan-out: four asset requests at a time, each isolated. Public
+	// content-hashed /_nuxt chunks are checked cache-first and shared across the
+	// whole precache list so N saved posts never re-download the same chunk N
+	// times.
 	for (let i = 0; i < assets.length; i += 4) {
 		await Promise.all(
 			assets.slice(i, i + 4).map(async (assetUrl) => {
+				if (shared.seenAssets.has(assetUrl.href)) return;
+				const immutable = assetUrl.pathname.startsWith("/_nuxt/");
+				if (immutable && shared.assetCache) {
+					try {
+						if (await shared.assetCache.match(assetUrl.href)) {
+							shared.seenAssets.add(assetUrl.href);
+							return;
+						}
+					} catch {
+						/* fall through to network */
+					}
+				}
 				try {
 					const assetResp = await fetch(assetUrl.href, { credentials: "same-origin" });
 					if (isCacheableResponse(assetResp)) {
 						await putBounded(ASSETS_CACHE_NAME, ASSETS_CACHE_MAX, assetUrl.href, assetResp);
+						shared.seenAssets.add(assetUrl.href);
 					}
 				} catch {
 					/* skip un-fetchable asset */
@@ -527,9 +549,24 @@ async function precachePostLocked(path, cacheName, maxEntries, { postsOnly = fal
 async function precachePostList(paths, cacheName, maxEntries, options) {
 	const result = { cached: [], failed: [] };
 	if (!Array.isArray(paths)) return result;
+	const shared = { seenAssets: new Set(), assetCache: null };
+	const seenDocs = new Set();
 	await runCacheTask(cacheName, async () => {
+		// Open the assets cache *inside* the mutation queue so a later
+		// unbookmark queued behind this precache always runs after the writes.
+		try {
+			shared.assetCache = await self.caches.open(ASSETS_CACHE_NAME);
+		} catch {
+			/* cache-first lookup disabled; network fetch still caches via putBounded */
+		}
 		for (const path of paths) {
-			const ok = await precachePostLocked(path, cacheName, maxEntries, options);
+			const url = toSafeCacheUrl(path, self.location.origin);
+			if (url) {
+				const docKey = canonicalDocumentUrl(url).href;
+				if (seenDocs.has(docKey)) continue;
+				seenDocs.add(docKey);
+			}
+			const ok = await precachePostLocked(path, cacheName, maxEntries, options, shared);
 			if (ok) result.cached.push(path);
 			else result.failed.push(path);
 		}

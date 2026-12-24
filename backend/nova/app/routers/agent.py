@@ -130,6 +130,7 @@ async def _all_public_posts(db: AsyncSession) -> list[models.Post]:
             limit=LLMS_POST_PAGE,
             published=True,
             pinned_first=False,
+            include_content=True,
         )
         posts.extend(page)
         offset += len(page)

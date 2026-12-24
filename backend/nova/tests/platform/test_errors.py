@@ -124,7 +124,7 @@ async def test_security_headers(client):
     assert response.status_code == 200
     assert response.headers.get("X-Content-Type-Options") == "nosniff"
     assert response.headers.get("X-Frame-Options") == "DENY"
-    assert response.headers.get("X-XSS-Protection") == "1; mode=block"
+    assert "X-XSS-Protection" not in response.headers
     assert "max-age=31536000" in response.headers.get("Strict-Transport-Security", "")
     # the baseline hardening set beyond the legacy four.
     assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"

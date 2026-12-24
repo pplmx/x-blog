@@ -13,6 +13,7 @@ import { ref, watch } from "vue";
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 
 const isDark = ref(false);
+let themeWatcherInstalled = false;
 
 function updateDarkClass(): void {
 	if (typeof document === "undefined") return;
@@ -34,10 +35,17 @@ function initTheme(): void {
 		isDark.value = false;
 	}
 	updateDarkClass();
-	watch(isDark, (v) => {
-		updateDarkClass();
-		writeStoredValue("theme", v ? "dark" : "light");
-	});
+	if (!themeWatcherInstalled) {
+		themeWatcherInstalled = true;
+		watch(
+			isDark,
+			(v) => {
+				updateDarkClass();
+				writeStoredValue("theme", v ? "dark" : "light");
+			},
+			{ flush: "sync" },
+		);
+	}
 }
 
 function toggleTheme(): void {

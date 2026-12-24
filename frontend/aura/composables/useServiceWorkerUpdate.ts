@@ -2,6 +2,7 @@
 import { ref } from "vue";
 
 export const SERVICE_WORKER_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+export const SERVICE_WORKER_APPLY_TIMEOUT_MS = 10_000;
 
 const updateAvailable = ref(false);
 const applyingUpdate = ref(false);
@@ -9,6 +10,8 @@ const watchedRegistrations = new WeakSet<object>();
 let watchedRegistration: ServiceWorkerRegistration | null = null;
 let lastUpdateCheck = 0;
 let reloadRequested = false;
+let checkInFlight: Promise<void> | null = null;
+let applyTimer: number | undefined;
 
 function serviceWorkerAvailable(): boolean {
 	return typeof navigator !== "undefined" && "serviceWorker" in navigator;
@@ -55,20 +58,39 @@ export async function checkForServiceWorkerUpdate(
 	if (!serviceWorkerAvailable()) return;
 	const now = Date.now();
 	if (!options.force && now - lastUpdateCheck < SERVICE_WORKER_UPDATE_CHECK_INTERVAL_MS) return;
-	lastUpdateCheck = now;
-	try {
-		const registration =
-			watchedRegistration ?? (await navigator.serviceWorker.getRegistration("/sw.js"));
-		if (!registration) return;
-		watchServiceWorkerRegistration(registration);
-		await registration.update();
-		markWaitingWorker(registration);
-	} catch {
-		// Best-effort background check; offline or restricted contexts stay quiet.
+	if (checkInFlight) return checkInFlight;
+	const run = Promise.resolve()
+		.then(async () => {
+			try {
+				const registration =
+					watchedRegistration ?? (await navigator.serviceWorker.getRegistration("/sw.js"));
+				if (!registration) return;
+				watchServiceWorkerRegistration(registration);
+				await registration.update();
+				markWaitingWorker(registration);
+				// Throttle based on successful checks only: an offline failure must
+				// not suppress retries for the next 30 minutes.
+				lastUpdateCheck = Date.now();
+			} catch {
+				// Best-effort background check; offline or restricted contexts stay quiet.
+			}
+		})
+		.finally(() => {
+			if (checkInFlight === run) checkInFlight = null;
+		});
+	checkInFlight = run;
+	return run;
+}
+
+function clearApplyTimer(): void {
+	if (applyTimer !== undefined) {
+		window.clearTimeout(applyTimer);
+		applyTimer = undefined;
 	}
 }
 
 function reloadPage(): void {
+	clearApplyTimer();
 	if (reloadRequested) return;
 	reloadRequested = true;
 	if (typeof window !== "undefined") window.location.reload();
@@ -94,9 +116,24 @@ export async function applyServiceWorkerUpdate(): Promise<void> {
 			reloadPage();
 			return;
 		}
-		navigator.serviceWorker.addEventListener("controllerchange", reloadPage, { once: true });
+		navigator.serviceWorker.addEventListener(
+			"controllerchange",
+			() => {
+				clearApplyTimer();
+				reloadPage();
+			},
+			{ once: true },
+		);
 		waiting.postMessage({ type: "skip-waiting" });
+		// If the browser never fires controllerchange (worker skipped waiting or
+		// the page cannot be claimed), do not leave the refresh button spinning
+		// forever: reload to pick up the new worker on the next navigation.
+		applyTimer = window.setTimeout(() => {
+			applyTimer = undefined;
+			reloadPage();
+		}, SERVICE_WORKER_APPLY_TIMEOUT_MS);
 	} catch {
+		clearApplyTimer();
 		applyingUpdate.value = false;
 	}
 }

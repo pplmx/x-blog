@@ -131,8 +131,10 @@ family.
 The HTTP contract is owned by the FastAPI routers in
 `backend/nova/app/routers/` and the generated OpenAPI artifacts
 (`frontend/aura/api/openapi.json` and `frontend/aura/api/generated/schema.d.ts`;
-`just openapi` / `just gen-api` refresh them). At runtime the live schema and
-docs are served at `/docs` and `/openapi.json`. Route groups cover public
+`just openapi` / `just gen-api` refresh them). At runtime the backend serves
+the live schema and docs at `/docs` and `/openapi.json` on its loopback bind
+(`http://127.0.0.1:18888`); the public Caddy edge deliberately returns 404 for
+`/docs`, `/redoc`, and `/openapi.json`. Route groups cover public
 posts/comments/feeds/sitemap, reader accounts/bookmarks/history/notifications,
 and admin auth/posts/media/search/backup/Markdown import-export/CSV export.
 

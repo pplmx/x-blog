@@ -32,6 +32,7 @@ _listener: asyncio.Task[None] | None = None
 _supervisor: asyncio.Task[None] | None = None
 _on_invalidate: Callable[[str], None] | None = None
 _uri: str | None = None
+_needs_resync = False
 
 
 def _normalize_url(uri: str) -> str:
@@ -111,7 +112,7 @@ def _set_client(client: redis.Redis) -> None:
 
 async def init_valkey() -> None:
     """Connect once, then leave a supervisor retrying while Valkey is down."""
-    global _supervisor, _uri
+    global _needs_resync, _supervisor, _uri
     uri = os.getenv("VALKEY_URL", "").strip()
     if not uri:
         logger.info("valkey_disabled")
@@ -120,6 +121,8 @@ async def init_valkey() -> None:
     client = await _connect(_uri, _timeout())
     if client is not None:
         _set_client(client)
+    else:
+        _needs_resync = True
     if _supervisor is None or _supervisor.done():
         _supervisor = asyncio.create_task(_supervise())
 
@@ -155,6 +158,7 @@ def publish_invalidation(message: str = "*") -> None:
 
 async def _listen(on_invalidate: Callable[[str], None]) -> None:
     """Reconnect-and-listen loop; survives a Valkey restart without app restart."""
+    global _needs_resync
     resubscribed = False
     while True:
         client = _client
@@ -163,9 +167,11 @@ async def _listen(on_invalidate: Callable[[str], None]) -> None:
         pubsub = client.pubsub()
         try:
             await pubsub.subscribe(INVALIDATION_CHANNEL)
-            if resubscribed:
-                # Messages published while disconnected were missed; clear local
-                # caches and force every worker-side worker to re-read versions.
+            if resubscribed or _needs_resync:
+                # Messages published while disconnected were missed; flush local
+                # unwritten versions and revalidate against L2 on next use.
+                resubscribed = False
+                _needs_resync = False
                 on_invalidate("__resync__")
             async for message in pubsub.listen():
                 if message.get("type") == "message":
@@ -190,7 +196,11 @@ async def start_invalidation_listener(on_invalidate: Callable[[str], None]) -> N
 
 async def close_valkey() -> None:
     """Cancel the supervisor/listener and close the client during shutdown."""
-    global _client, _listener, _supervisor, _on_invalidate, _uri
+    global _client, _listener, _supervisor, _on_invalidate, _uri, _needs_resync
+    _client = None
+    _on_invalidate = None
+    _uri = None
+    _needs_resync = False
     if _supervisor is not None:
         _supervisor.cancel()
         with suppress(asyncio.CancelledError):

@@ -206,6 +206,8 @@ describe("HTML_SECURITY_HEADERS", () => {
 		expect(HTML_SECURITY_HEADERS["X-Frame-Options"]).toBe("DENY");
 		expect(HTML_SECURITY_HEADERS["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
 		expect(HTML_SECURITY_HEADERS["Permissions-Policy"]).toContain("geolocation=()");
+		expect(HTML_SECURITY_HEADERS["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+		expect(HTML_SECURITY_HEADERS["X-XSS-Protection"]).toBeUndefined();
 	});
 
 	it("uses no-referrer for preview pages and the global policy elsewhere", () => {

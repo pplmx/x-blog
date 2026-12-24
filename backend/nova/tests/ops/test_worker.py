@@ -54,7 +54,91 @@ def test_periodic_registry_registers_all_jobs():
     }
 
 
+async def test_publish_fanout_task_runs_the_internal_fanout(monkeypatch):
+    calls: list[int] = []
+
+    async def fake_fanout(post_id: int) -> dict[str, object]:
+        calls.append(post_id)
+        return {"post_id": post_id}
+
+    monkeypatch.setattr(tasks, "_publish_fanout", fake_fanout)
+    assert await tasks.publish_fanout(post_id=9) == {"post_id": 9}
+    assert calls == [9]
+
+
+async def test_comment_approval_fanout_task_runs_internal_batch(monkeypatch):
+    calls: list[list[int]] = []
+
+    async def fake_fanout(comment_ids: list[int]) -> int:
+        calls.append(comment_ids)
+        return len(comment_ids)
+
+    monkeypatch.setattr(tasks, "_comment_approval_fanout", fake_fanout)
+    assert await tasks.comment_approval_fanout(comment_ids=[2, 4]) == 2
+    assert calls == [[2, 4]]
+
+
+async def test_retry_new_post_push_task_runs_internal_retry(monkeypatch):
+    calls: list[tuple[int, list[str]]] = []
+
+    async def fake_retry(post_id: int, endpoints: list[str]) -> dict[str, int]:
+        calls.append((post_id, endpoints))
+        return {"sent": len(endpoints), "failed": 0, "removed": 0, "skipped": 0}
+
+    monkeypatch.setattr(tasks, "_retry_new_post_push", fake_retry)
+    result = await tasks.retry_new_post_push(post_id=3, endpoints=["https://push.example.com/a"])
+    assert result["sent"] == 1
+    assert calls == [(3, ["https://push.example.com/a"])]
+
+
 async def test_worker_refuses_sqlite():
     """Procrastinate's job tables are Postgres-only; fail before opening a pool."""
     with pytest.raises(SystemExit, match="PostgreSQL"):
         await worker.main()
+
+
+async def test_fanout_schedulers_enqueue_when_async_enabled(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import fanout_scheduling
+
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    async def record(attribute: str, kwargs: dict[str, object]) -> None:
+        calls.append((attribute, kwargs))
+
+    for attribute in ("publish_fanout", "comment_approval_fanout", "retry_new_post_push"):
+        monkeypatch.setattr(
+            tasks,
+            attribute,
+            SimpleNamespace(
+                defer_async=lambda _attribute=attribute, **kwargs: record(_attribute, kwargs),
+            ),
+        )
+
+    monkeypatch.delenv("NOTIFICATION_FANOUT_ASYNC", raising=False)
+    assert await fanout_scheduling.enqueue_publish_fanout(1) is False
+    assert calls == []
+
+    monkeypatch.setenv("NOTIFICATION_FANOUT_ASYNC", "true")
+    assert await fanout_scheduling.enqueue_publish_fanout(1) is True
+    assert await fanout_scheduling.enqueue_comment_approval_fanout([2, 3]) is True
+    assert await fanout_scheduling.enqueue_new_post_push_retry(4, ["https://push.example.com/a"]) is True
+    assert calls == [
+        ("publish_fanout", {"post_id": 1}),
+        ("comment_approval_fanout", {"comment_ids": [2, 3]}),
+        ("retry_new_post_push", {"post_id": 4, "endpoints": ["https://push.example.com/a"]}),
+    ]
+
+
+async def test_fanout_scheduler_falls_back_when_enqueue_fails(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import fanout_scheduling
+
+    async def boom(**_kwargs: object) -> None:
+        raise RuntimeError("queue down")
+
+    monkeypatch.setenv("NOTIFICATION_FANOUT_ASYNC", "1")
+    monkeypatch.setattr(tasks, "publish_fanout", SimpleNamespace(defer_async=boom))
+    assert await fanout_scheduling.enqueue_publish_fanout(1) is False

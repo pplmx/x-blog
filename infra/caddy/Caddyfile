@@ -9,9 +9,12 @@
 	email ops@example.com
 	servers {
 		timeouts {
-			read_body 15s
+			# Slow routes (130 MiB media-archive restores and large CSV/ZIP
+			# exports) need more than the old 15s/60s global values; keep the
+			# header/idle guards tight and let body/response streaming run longer.
+			read_body 5m
 			read_header 10s
-			write 60s
+			write 5m
 			idle 2m
 		}
 	}
@@ -26,6 +29,9 @@ x-blog.example.com {
 		# X-XSS-Protection is deliberately NOT set: the legacy auditor it enables
 		# was removed from every modern browser and could itself be abused in old
 		# Edge (OWASP/MDN now recommend omitting it).
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy same-origin
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
@@ -141,6 +147,17 @@ x-blog.example.com {
 	}
 	handle /sitemap.xml {
 		reverse_proxy 127.0.0.1:18888 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Preview URLs carry a bearer-like token in the path. Nuxt already sets
+	# Referrer-Policy: no-referrer for them, and the edge repeats it so a proxy
+	# or preset change cannot leak the token through Referer.
+	@preview path /preview /preview/*
+	handle @preview {
+		header Referrer-Policy no-referrer
+		reverse_proxy 127.0.0.1:34567 {
 			header_up X-Real-IP {remote_host}
 		}
 	}

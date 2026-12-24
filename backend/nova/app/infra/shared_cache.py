@@ -15,7 +15,7 @@ import json
 import time
 import uuid
 from collections.abc import AsyncGenerator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from cachetools import TTLCache
@@ -28,7 +28,8 @@ logger = get_logger(__name__)
 
 _L1: dict[str, tuple[TTLCache[Any, Any, float], int]] = {}
 _VERSIONS: dict[str, str] = {}
-_TASKS: set[asyncio.Task[Any]] = set()
+_PENDING_VERSIONS: dict[str, str] = {}
+_VERSION_WRITER_TASK: asyncio.Task[None] | None = None
 # In-flight cache fills, keyed by (namespace, repr(key)). Only active flights
 # are retained; the owner removes its entry in the context manager's finally.
 _FLIGHTS: dict[tuple[str, str], asyncio.Future[None]] = {}
@@ -40,11 +41,30 @@ _VERSION_CHECK_INTERVAL = 5.0
 
 def reset_state() -> None:
     """Reset version/outage bookkeeping (tests and full-cache flushes)."""
-    global _DEAD_UNTIL, _REPORTED
+    global _DEAD_UNTIL, _REPORTED, _VERSION_WRITER_TASK
+    if _VERSION_WRITER_TASK is not None and not _VERSION_WRITER_TASK.done():
+        _VERSION_WRITER_TASK.cancel()
+    _VERSION_WRITER_TASK = None
+    _PENDING_VERSIONS.clear()
     _VERSIONS.clear()
     _VERSION_CHECKED.clear()
     _DEAD_UNTIL = 0.0
     _REPORTED = False
+
+
+def resync() -> None:
+    """Requeue local versions after a Valkey reconnect without dropping them.
+
+    Unwritten bumps made during the outage remain newer than what L2 holds; the
+    compare-and-set writer publishes them, and clearing the check timestamps
+    forces each namespace to revalidate against L2 on next use.
+    """
+    global _DEAD_UNTIL, _REPORTED
+    _DEAD_UNTIL = 0.0
+    _REPORTED = False
+    _VERSION_CHECKED.clear()
+    if _VERSIONS:
+        _queue_version_writes(dict(_VERSIONS))
 
 
 def register(namespace: str, cache: TTLCache[Any, Any, float], ttl: int) -> None:
@@ -74,38 +94,95 @@ def _trip(exc: Exception) -> None:
         _REPORTED = True
 
 
-def _schedule(coro: Any) -> None:
+def _ensure_version_writer() -> None:
+    """Start the coalescing version writer if there is pending work."""
+    global _VERSION_WRITER_TASK
+    if not _PENDING_VERSIONS:
+        return
+    client = get_client()
+    if client is None or time.monotonic() < _DEAD_UNTIL:
+        return
+    if _VERSION_WRITER_TASK is not None and not _VERSION_WRITER_TASK.done():
+        return
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return
-    task = loop.create_task(coro)
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
+    _VERSION_WRITER_TASK = loop.create_task(_flush_pending_versions())
+
+
+def _queue_version_writes(tokens: Mapping[str, str]) -> None:
+    """Merge version writes so a burst of clears issues one key set per namespace."""
+    for namespace, token in tokens.items():
+        pending = _PENDING_VERSIONS.get(namespace)
+        if pending is None or _is_newer_token(token, pending):
+            _PENDING_VERSIONS[namespace] = token
+    _ensure_version_writer()
+
+
+async def _write_version_cas(client: Any, namespace: str, token: str) -> None:
+    """Set an L2 version key only if the incoming token is newer.
+
+    A compare-and-set via WATCH/MULTI avoids two concurrent clear helpers (or a
+    reconnect replay) overwriting a newer timestamp token with an older one.
+    """
+    key = _version_key(namespace)
+    if not hasattr(client, "pipeline"):
+        await client.set(key, token)
+        return
+    from redis.exceptions import WatchError
+
+    async with client.pipeline(transaction=True) as pipe:
+        try:
+            await pipe.watch(key)
+            current = await pipe.get(key)
+            if current is not None and not _is_newer_token(token, str(current)):
+                await pipe.unwatch()
+                return
+            pipe.multi()
+            pipe.set(key, token)
+            await pipe.execute()
+        except WatchError:
+            pass
+
+
+async def _flush_pending_versions() -> None:
+    global _VERSION_WRITER_TASK
+    try:
+        while _PENDING_VERSIONS:
+            client = get_client()
+            if client is None or time.monotonic() < _DEAD_UNTIL:
+                return
+            batch = dict(_PENDING_VERSIONS)
+            _PENDING_VERSIONS.clear()
+            try:
+                for namespace, token in batch.items():
+                    await _write_version_cas(client, namespace, token)
+            except Exception as exc:  # noqa: BLE001 — L2 is best-effort
+                # Put tokens back unless a newer bump appeared while writing.
+                for namespace, token in batch.items():
+                    pending = _PENDING_VERSIONS.get(namespace)
+                    if pending is None or _is_newer_token(pending, token):
+                        _PENDING_VERSIONS[namespace] = token
+                _trip(exc)
+                return
+    finally:
+        _VERSION_WRITER_TASK = None
+        if _PENDING_VERSIONS and get_client() is not None and time.monotonic() >= _DEAD_UNTIL:
+            with suppress(RuntimeError):
+                asyncio.get_running_loop().call_soon(_ensure_version_writer)
 
 
 async def drain_tasks(timeout: float = 2.0) -> None:
-    """Flush pending L2 version writes before shutdown."""
-    pending = list(_TASKS)
-    if not pending:
+    """Flush coalesced L2 version writes before shutdown."""
+    writer = _VERSION_WRITER_TASK
+    if writer is None or writer.done():
         return
     try:
-        await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=timeout)
+        await asyncio.wait_for(asyncio.shield(writer), timeout=timeout)
     except TimeoutError:
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-
-
-async def _write_versions(tokens: Mapping[str, str]) -> None:
-    client = get_client()
-    if client is None:
-        return
-    try:
-        for namespace, token in tokens.items():
-            await client.set(_version_key(namespace), token)
-    except Exception as exc:  # noqa: BLE001 — L2 is best-effort
-        _trip(exc)
+        writer.cancel()
+        await asyncio.gather(writer, return_exceptions=True)
 
 
 def bump(namespaces: list[str]) -> dict[str, str]:
@@ -123,7 +200,7 @@ def bump(namespaces: list[str]) -> dict[str, str]:
     for namespace in namespaces:
         _VERSION_CHECKED[namespace] = now
     if get_client() is not None:
-        _schedule(_write_versions(tokens))
+        _queue_version_writes(tokens)
     return tokens
 
 

@@ -52,10 +52,21 @@ function rawResponse(
 
 let fetchCalls: FetchCall[];
 let responseQueue: RawResponse[];
+let nativeFetch: Mock;
+let nativeFetchCalls: FetchCall[];
+let mockSendStream: Mock;
 
 beforeEach(() => {
 	fetchCalls = [];
 	responseQueue = [];
+	nativeFetchCalls = [];
+	nativeFetch = vi.fn((url: string, options: Record<string, unknown> = {}) => {
+		nativeFetchCalls.push({ url, options });
+		return Promise.resolve(new Response("", { status: 200 }));
+	}) as Mock;
+	mockSendStream = vi.fn();
+	vi.stubGlobal("fetch", nativeFetch);
+	vi.stubGlobal("sendStream", mockSendStream);
 	vi.stubGlobal("getMethod", (event: TestEvent) => event.method);
 	vi.stubGlobal(
 		"getRequestHeader",
@@ -98,24 +109,33 @@ async function loadMarkdownMiddleware() {
 }
 
 describe("agent surface proxies", () => {
-	it("proxies llms.txt with conditional headers", async () => {
-		responseQueue.push(
-			rawResponse(
-				200,
-				{ etag: '"abc"', "cache-control": "public, max-age=60", "content-type": "text/markdown" },
-				"# X-Blog",
-			),
+	it("proxies llms.txt with conditional headers and streams the body", async () => {
+		nativeFetch.mockResolvedValueOnce(
+			new Response("# X-Blog", {
+				status: 200,
+				headers: {
+					etag: '"abc"',
+					"cache-control": "public, max-age=60",
+					"content-type": "text/markdown",
+				},
+			}),
 		);
 		const handler = await loadLlmsHandler();
 		const event = makeEvent({ headers: { "if-none-match": '"abc"' } });
-		await expect(Promise.resolve(handler(event as never))).resolves.toBe("# X-Blog");
-		expect(fetchCalls[0]?.url).toBe(`${apiUrl}/llms.txt`);
-		expect(fetchCalls[0]?.options.headers).toMatchObject({
+		await expect(Promise.resolve(handler(event as never))).resolves.toBeUndefined();
+		const [llmsUrl, llmsOptions] = nativeFetch.mock.calls[0] as [
+			string,
+			{ headers: Record<string, string> },
+		];
+		expect(llmsUrl).toBe(`${apiUrl}/llms.txt`);
+		expect(llmsOptions.headers).toMatchObject({
 			accept: "text/markdown",
+			"accept-encoding": "identity",
 			"if-none-match": '"abc"',
 		});
 		expect(event.status).toBe(200);
 		expect(event.responseHeaders.etag).toBe('"abc"');
+		expect(mockSendStream).toHaveBeenCalledWith(event, expect.anything());
 	});
 
 	it("forwards MCP POST JSON-RPC requests and response headers", async () => {
@@ -219,35 +239,39 @@ describe("agent surface proxies", () => {
 		expect(event.status).toBe(200);
 	});
 
-	it("proxies /series/{slug}.epub as binary and preserves 304 handling", async () => {
+	it("proxies /series/{slug}.epub by streaming and preserves 304 handling", async () => {
 		const middleware = await loadMarkdownMiddleware();
-		const payload = new TextEncoder().encode("EPUB-BYTES").buffer;
-		responseQueue.push(
-			rawResponse(
-				200,
-				{
+		nativeFetch.mockResolvedValueOnce(
+			new Response("EPUB-BYTES", {
+				status: 200,
+				headers: {
 					etag: '"series-epub"',
 					"content-type": "application/epub+zip",
 					"content-disposition": 'attachment; filename="fastapi.epub"',
 				},
-				payload,
-			),
+			}),
 		);
 		const event = makeEvent({ path: "/series/fastapi.epub", query: { language: "zh" } });
-		const result = (await Promise.resolve(middleware(event as never))) as Buffer;
-		expect(fetchCalls[0]?.url).toBe(`${apiUrl}/api/series/fastapi/epub?language=zh`);
-		expect(fetchCalls[0]?.options).toMatchObject({
-			responseType: "arrayBuffer",
-			headers: { accept: "application/epub+zip" },
+		const result = await Promise.resolve(middleware(event as never));
+		const [epubUrl, epubOptions] = nativeFetch.mock.calls[0] as [
+			string,
+			{ headers: Record<string, string> },
+		];
+		expect(epubUrl).toBe(`${apiUrl}/api/series/fastapi/epub?language=zh`);
+		expect(epubOptions.headers).toMatchObject({
+			accept: "application/epub+zip",
+			"accept-encoding": "identity",
 		});
-		expect(Buffer.isBuffer(result)).toBe(true);
-		expect(result.toString()).toBe("EPUB-BYTES");
+		expect(result).toBeUndefined();
+		expect(mockSendStream).toHaveBeenCalledWith(event, expect.anything());
 		expect(event.responseHeaders["content-type"]).toBe("application/epub+zip");
 		expect(event.responseHeaders["content-disposition"]).toBe(
 			'attachment; filename="fastapi.epub"',
 		);
 
-		responseQueue.push(rawResponse(304, { etag: '"series-epub"' }));
+		nativeFetch.mockResolvedValueOnce(
+			new Response(null, { status: 304, headers: { etag: '"series-epub"' } }),
+		);
 		const cached = makeEvent({
 			path: "/series/fastapi.epub",
 			headers: { "if-none-match": '"series-epub"' },

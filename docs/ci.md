@@ -59,10 +59,27 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   so the configured worker count is safe and bounded. Coverage is enforced once
   by the SQLite `backend-test` job; this parity job runs `--no-cov` so the same
   backend suite is not traced and combined a second time.
+- CI starts ephemeral PostgreSQL containers with `fsync=off`,
+  `synchronous_commit=off`, and `full_page_writes=off` (disposable job data) to
+  cut disk latency; `backend-test` and `backend-test-postgres` use `-n 4` to
+  match the 4-vCPU `ubuntu-latest` runner instead of oversubscribing it. Local
+  `just` recipes keep their own worker defaults.
+- `frontend-test` uploads the Nitro `.output` artifact and `e2e-test` downloads
+  it, setting `E2E_PREBUILT=1` so Playwright only runs `pnpm preview --port 34567`
+  instead of rebuilding Nuxt. `just e2e` without the env var still builds first.
+  Playwright's `reuseExistingServer` behavior is unchanged.
 - The frontend job also runs `just icon-check` and `just api-check` after
   installing the frozen backend/frontend environments, catching offline icon
   subset, OpenAPI, or generated-TypeScript drift even when only backend code
   changed.
+- Lockfile vulnerability gates are the native ecosystem audits: `uv audit` in
+  `backend-test` (with the documented `--ignore-until-fixed` advisory) and
+  `pnpm audit --audit-level high` in `frontend-test`. The `security` job keeps
+  Trivy for CycloneDX SBOM generation only; the duplicate Trivy filesystem
+  vulnerability scan was removed because it re-scanned the same lockfiles while
+  image scans in `docker-build` cover runtime OS packages. No HIGH/CRITICAL gate
+  was dropped: both native audits still fail the workflow, and image scans still
+  gate the shipped artifacts.
 - E2E matches `just e2e`: it starts `scripts/smtp_sink.py` in the background,
   generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
   read/write limits, sets `SITE_URL` to `http://localhost:34567` alongside the
@@ -73,14 +90,16 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   defaults.
 - `docker-build` builds and scans both images even when deployment credentials
   are absent; the Dockerfile and its OS packages are part of the change surface.
-  Both image builds use `pull: true` and `no-cache-filters` on the runtime stage
-  (`production` backend, `runner` frontend) while keeping GHA cache for the
-  builder/dependency stages, so a cached OS `apt-get upgrade`/`apk upgrade`
-  layer cannot hide newer base-image security updates from Trivy. `deploy.yml`
-  uses the same settings and cache scopes (`backend`/`frontend`) so production
-  images refresh the same way.
+  Both Dockerfiles split the runtime OS/venv layer into `runtime-base` (backend)
+  and `runner-base` (frontend). CI rebuilds only those base stages with
+  `pull: true` and `no-cache-filters`, so OS security updates are refreshed and
+  scanned by Trivy without reinstalling them for every application build; the
+  `production`/`runner` stages then reuse the cached base from GHA and only copy
+  application sources or Nitro output. `deploy.yml` uses the same stages,
+  settings, and cache scopes (`backend`/`frontend`) so production images refresh
+  the same way.
   It then boots the composed stack with the freshly loaded images and probes
-  backend health/root, the frontend root, Nuxt-served `/api/og` and `/api/cover`
+  backend health/root, the frontend root and `/healthz`, Nuxt-served `/api/og` and `/api/cover`
   images, and then runs the real authenticated flows through the Nuxt proxy:
   seeds an admin with `app.init_admin`, registers a reader, uploads a valid PNG
   via media upload plus reader/admin avatar endpoints, fetches every stored URL,
@@ -89,10 +108,12 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   at least one term was warmed and keys exist), force-recreates the backend
   container, and re-fetches uploads/avatars to prove named-volume persistence.
   This catches runtime/CMD/volume/dependency failures that an image scan cannot
-  see. The `security` job validates `docker-compose.yml` and
+  see.
+- The `security` job validates `docker-compose.yml` and
   `infra/caddy/Caddyfile`, adapts the Caddyfile to assert `/api/og*` and
-  `/api/cover*` precede `/api/*` and the `/docs`/`/redoc`/`/openapi.json` 404
-  route precedes the catch-all, scans lockfiles, and uploads a CycloneDX SBOM.
+  `/api/cover*` precede `/api/*`, `/preview` precedes the catch-all, and the
+  `/docs`/`/redoc`/`/openapi.json` 404 route precedes the catch-all, and
+  uploads a CycloneDX SBOM.
 - `deploy` builds the arm64 backend/frontend images with `provenance: true` and
   `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
   alongside each pushed digest; the deploy job runs the digest outputs rather

@@ -1,4 +1,8 @@
-import { backendUrlForEvent, forwardResponseHeaders } from "~~/server/utils/backendProxy";
+import {
+	backendUrlForEvent,
+	forwardResponseHeaders,
+	sendStreamedResponse,
+} from "~~/server/utils/backendProxy";
 
 /**
  * Pretty Markdown / e-book URLs for public content:
@@ -18,7 +22,7 @@ export default defineEventHandler(async (event) => {
 	const path = getRequestURL(event).pathname;
 	const ifNoneMatch = getRequestHeader(event, "if-none-match");
 
-	// Binary EPUB export needs arrayBuffer handling; keep it ahead of the text
+	// Binary EPUB export is streamed straight through; keep it ahead of the text
 	// Markdown route table (both share the /series/ prefix).
 	if (path.startsWith("/series/") && path.endsWith(".epub")) {
 		let slug: string;
@@ -29,14 +33,13 @@ export default defineEventHandler(async (event) => {
 		}
 		if (!slug || slug.includes("/") || slug.includes("\\") || slug.includes("\0")) return;
 		try {
-			const response = await $fetch.raw(
+			const response = await fetch(
 				backendUrlForEvent(event, `/api/series/${encodeURIComponent(slug)}/epub`),
 				{
 					method: "GET",
-					responseType: "arrayBuffer",
-					ignoreResponseError: true,
 					headers: {
 						accept: "application/epub+zip",
+						"accept-encoding": "identity",
 						...(ifNoneMatch ? { "if-none-match": ifNoneMatch } : {}),
 					},
 				},
@@ -45,9 +48,11 @@ export default defineEventHandler(async (event) => {
 			forwardResponseHeaders(event, response.headers, {
 				only: ["etag", "cache-control", "content-type", "content-disposition", "x-redirect-to"],
 			});
-			if (response.status === 304) return null;
-			if (response.status >= 400) return response._data;
-			return Buffer.from(response._data as ArrayBuffer);
+			if (response.status === 304 || response.status === 204) return null;
+			if (response.status >= 400) return await response.text();
+			if (!response.body) return null;
+			await sendStreamedResponse(event, response);
+			return undefined;
 		} catch (error) {
 			console.error("[content-markdown] backend unavailable:", error);
 			throw createError({ statusCode: 502, statusMessage: "Backend unavailable" });

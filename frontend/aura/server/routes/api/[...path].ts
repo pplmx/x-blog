@@ -27,6 +27,7 @@ const STREAMING_API_PATHS = new Set([
 	"export/posts.csv",
 	"export/newsletter.csv",
 	"export/comments.csv",
+	"admin/backup",
 	"admin/backup/media",
 ]);
 
@@ -67,6 +68,12 @@ export default defineEventHandler(async (event) => {
 		if (key.toLowerCase() === "x-request-id") delete headers[key];
 	}
 	headers["x-request-id"] = requestId;
+	// Identity upstream: backend gzip for proxied responses would only be
+	// decompressed by fetch and re-compressed (or left uncompressed) at the edge.
+	for (const key of Object.keys(headers)) {
+		if (key.toLowerCase() === "accept-encoding") delete headers[key];
+	}
+	headers["accept-encoding"] = "identity";
 
 	/** Copy backend headers while letting h3/nitro own framing + request id.
 	 *  Streamed downloads keep content-length unless the body was encoded. */

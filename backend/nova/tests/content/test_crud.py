@@ -305,6 +305,124 @@ class TestGetPosts:
         # Actual content depends on data in DB
 
 
+class TestReadingMinutesProjection:
+    """Persisted reading_minutes + deferred body read-path regressions."""
+
+    async def test_orm_insert_and_content_update_persist_reading_minutes(self, db_session):
+        post = models.Post(
+            title="Persisted reading minutes",
+            slug="persisted-reading-minutes",
+            content="word " * 1200,
+            published=True,
+        )
+        db_session.add(post)
+        await db_session.commit()
+        assert post.reading_minutes == 6
+
+        post.content = "word " * 400
+        await db_session.commit()
+        await db_session.refresh(post)
+        assert post.reading_minutes == 2
+
+    async def test_get_posts_defers_content_and_uses_persisted_minutes(self, db_session, test_engine):
+        from sqlalchemy import event as _event
+
+        post = models.Post(
+            title="Deferred body",
+            slug="deferred-body",
+            content="word " * 1200,
+            excerpt="summary",
+            published=True,
+        )
+        db_session.add(post)
+        await db_session.commit()
+        post_id = post.id
+        db_session.expire_all()
+
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            posts, total = await get_posts(db_session, limit=10)
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert total == 1
+        assert posts[0].id == post_id
+        assert posts[0].reading_time == 6
+        assert any("FROM posts" in s for s in statements)
+        assert all("posts.content" not in s for s in statements), statements
+
+    async def test_null_reading_minutes_falls_back_to_content(self, client, db_session):
+        post = models.Post(
+            title="Legacy null minutes",
+            slug="legacy-null-minutes",
+            content="word " * 1200,
+            excerpt="short",
+            published=True,
+        )
+        db_session.add(post)
+        await db_session.commit()
+        await db_session.execute(
+            models.Post.__table__.update().where(models.Post.__table__.c.id == post.id).values(reading_minutes=None)
+        )
+        await db_session.commit()
+
+        resp = await client.get("/api/posts?limit=100")
+        assert resp.status_code == 200, resp.text
+        item = next(i for i in resp.json()["items"] if i["slug"] == "legacy-null-minutes")
+        assert item["reading_time"] == 6
+
+    async def test_related_and_adjacent_avoid_bodies_and_author_secrets(self, db_session, test_engine):
+        from sqlalchemy import event as _event
+
+        category = models.Category(name="Perf Related")
+        tag = models.Tag(name="perf-tag")
+        db_session.add_all([category, tag])
+        await db_session.flush()
+        source = models.Post(
+            title="Source",
+            slug="perf-source",
+            content="word " * 1200,
+            published=True,
+            category_id=category.id,
+        )
+        source.tags.append(tag)
+        other = models.Post(
+            title="Other",
+            slug="perf-other",
+            content="word " * 1200,
+            published=True,
+            category_id=category.id,
+        )
+        other.tags.append(tag)
+        db_session.add_all([source, other, models.Post(title="Hidden", slug="perf-hidden", content="x")])
+        await db_session.commit()
+        source_id, other_id = source.id, other.id
+        db_session.expire_all()
+
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            related = await get_related_posts(db_session, source_id, limit=5)
+            prev, next_ = await get_adjacent_posts(db_session, other_id)
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert [p.id for p in related] == [other_id]
+        assert {p.id for p in (prev, next_) if p is not None} == {source_id}
+        assert all("posts.content" not in s for s in statements), statements
+        assert all("users.password" not in s and "two_factor" not in s for s in statements), statements
+        assert all("row_number" not in s.lower() for s in statements), statements
+
+
 class TestGetPost:
     """Tests for get_post function."""
 
@@ -1567,15 +1685,29 @@ class TestReaderUpsertIdempotency:
         promises idempotency for exactly this retry-without-duplication case.
         """
         mock_db = AsyncMock()
-        post = models.Post(id=2, slug="race-post", published=True, publish_at=None)
         winner = MagicMock()
         winner.post_id = 2
         winner.viewed_at = datetime(2024, 3, 1, 10, 30, 0)
 
-        # Post pass then history pass; the first attempt sees no history rows,
-        # the retry sees the winner (post rows present both attempts).
-        mock_db.execute.return_value = MagicMock()
-        mock_db.execute.return_value.scalars.side_effect = [[post], [], [post], [winner]]
+        def _post_result() -> MagicMock:
+            result = MagicMock()
+            # Projection row: (post_id, slug, reading_minutes).
+            result.all.return_value = [(2, "race-post", 1)]
+            return result
+
+        def _history_result(rows: list) -> MagicMock:
+            result = MagicMock()
+            result.scalars.return_value = rows
+            return result
+
+        # Post projection then history pass; the first attempt sees no history
+        # rows, the retry sees the winner (post rows present both attempts).
+        mock_db.execute.side_effect = [
+            _post_result(),
+            _history_result([]),
+            _post_result(),
+            _history_result([winner]),
+        ]
         # First commit loses the unique-key race; the recovery commit wins.
         mock_db.commit.side_effect = [
             IntegrityError("INSERT INTO reading_history", {}, Exception("UNIQUE constraint")),

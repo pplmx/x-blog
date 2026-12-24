@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, inspect, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import defer, joinedload
 from sqlalchemy.sql.elements import ColumnElement
 
-from app import models, schemas
+from app import auth, models, schemas
 from app.core.dates import utc_now_naive
 from app.middleware.logging import get_logger
 
@@ -34,7 +34,14 @@ POST_EAGER_WITH_AUTHOR = (
     joinedload(models.Post.category),
     joinedload(models.Post.tags),
     joinedload(models.Post.series),
-    joinedload(models.Post.author),
+    # Public bylines only ever serialize id/display_name/avatar_url. Limiting
+    # the joined User projection keeps password hashes, TOTP seeds and
+    # recovery-code hashes out of every public post query's result set.
+    joinedload(models.Post.author).load_only(
+        auth.User.id,
+        auth.User.display_name,
+        auth.User.avatar_url,
+    ),
 )
 POST_EAGER_WITH_SERIES = (
     joinedload(models.Post.category),
@@ -47,6 +54,9 @@ POST_EAGER_CATEGORY_TAGS = (
 )
 POST_EAGER_CATEGORY = (joinedload(models.Post.category),)
 POST_EAGER_TAGS = (joinedload(models.Post.tags),)
+# List/feed payloads carry only reading_time (persisted on the row), never the
+# markdown body. Combine with a metrics-bearing eager set on list queries.
+POST_CONTENT_DEFERRED = (defer(models.Post.content),)
 
 
 _POST_CHILD_TABLES: list[tuple[Any, Any]] = [
@@ -204,9 +214,29 @@ async def _populate_post_metrics(db: AsyncSession, posts: list[models.Post]) -> 
         )
     ).all()
     comment_counts = {post_id: int(count) for post_id, count in rows}
+    missing_content: list[models.Post] = []
     for p in posts:
         p.comment_count = comment_counts.get(p.id, 0)
-        p.reading_time = schemas.reading_minutes(p.content or "")
+        minutes = p.reading_minutes
+        if minutes is not None:
+            p.reading_time = int(minutes)
+            continue
+        # Legacy/raw-SQL row without the persisted estimate. Read content only
+        # when it is already loaded; otherwise batch-fetch it below instead of
+        # triggering an async lazy load (MissingGreenlet).
+        if "content" not in inspect(p).unloaded:
+            p.reading_time = schemas.reading_minutes(p.content or "")
+        else:
+            missing_content.append(p)
+    if missing_content:
+        rows = (
+            await db.execute(
+                select(models.Post.id, models.Post.content).where(models.Post.id.in_([p.id for p in missing_content]))
+            )
+        ).all()
+        content_by_id = dict(rows)
+        for p in missing_content:
+            p.reading_time = schemas.reading_minutes(content_by_id.get(p.id))
 
 
 def _effective_publish_col():

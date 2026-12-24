@@ -555,3 +555,40 @@ describe("usePushSubscription", () => {
 		expect(subCalls).toHaveLength(0);
 	});
 });
+
+describe("usePushSubscription init and key caching", () => {
+	it("does not fetch the VAPID key when notifications are already denied", async () => {
+		setupBrowser({ permission: "denied" });
+		const { usePushSubscription } = await import("~/composables/usePushSubscription");
+		const { status, init } = usePushSubscription();
+		await init();
+		expect(status.value).toBe("denied");
+		expect(globalThis.fetch).not.toHaveBeenCalled();
+	});
+
+	it("single-flights concurrent init calls and caches the VAPID key", async () => {
+		const { svc } = setupBrowser({
+			permission: "granted",
+			existingSubscription: fakePushSubscription(ENDPOINT),
+		});
+		let resolveKey!: (value: unknown) => void;
+		globalThis.fetch = vi.fn(
+			() =>
+				new Promise((resolve) => {
+					resolveKey = resolve;
+				}),
+		) as unknown as typeof fetch;
+		const { usePushSubscription } = await import("~/composables/usePushSubscription");
+		const { status, init } = usePushSubscription();
+		const first = init();
+		const second = init();
+		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+		resolveKey({ ok: true, json: () => Promise.resolve({ public_key: PUBLIC_KEY }) });
+		await Promise.all([first, second]);
+		expect(status.value).toBe("subscribed");
+		expect(svc.getRegistration).toHaveBeenCalledTimes(1);
+
+		await init();
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+	});
+});

@@ -72,9 +72,9 @@
 
 ## 实际验证记录
 
-- 后端：`just test-backend` → 2836 passed, 18 skipped，覆盖率 93.85%；`just typecheck`、`just api-check`、`just migrate-check`、`uv run ruff check app tests`、`uv run ruff format --check app tests` 通过；`rg "await db\\.|db.get\\(|select\\(" app/routers` 无直接数据库调用。
-- 前端：`just test-nuxt` → 228 test files / 3377 tests passed，覆盖率 Statements 89.85% / Branches 82.14% / Functions 89.91% / Lines 93.36%；`just frontend-typecheck`、`just frontend-build`（23.1s）、`just lint`、`just fmt-check`、`just lock-check` 通过；`rg "loadSeq" app/pages` 为空。
-- 测试与文档：`just e2e-fresh` → 127 passed（3.6m）；`just lock-check`、`just caddy-check`、`.github/workflows/*.yml` YAML 与 `actionlint` 通过；`rumdl check .` 通过（35 files）；`CHANGELOG.md`/`CHANGELOG.zh-CN.md` 0.2.0 各 276 bullets。
+- 后端：`just test-backend`、`just typecheck`、`just api-check`、`just migrate-check`、`uv run ruff check app tests`、`uv run ruff format --check app tests` 通过；`rg "await db\\.|db.get\\(|select\\(" app/routers` 无直接数据库调用。测试数量与覆盖率以当前命令输出为准（`just test-backend` 自带 80% 覆盖率门禁）。
+- 前端：`just test-nuxt`、`just frontend-typecheck`、`just frontend-build`、`just lint`、`just fmt-check`、`just lock-check` 通过；`rg "loadSeq" app/pages` 为空。测试数量/覆盖率以 `just test-nuxt` 当前输出为准。
+- 测试与文档：`just e2e-fresh`、`just lock-check`、`just caddy-check`、`.github/workflows/*.yml` YAML 与 `actionlint`、`rumdl check .` 通过；`CHANGELOG.md`/`CHANGELOG.zh-CN.md` 条目数可直接用 `grep -c '^- ' CHANGELOG.md` 等命令复核。
 - 部署等效验证：本机以 SQLite + Valkey + 生产 Nuxt 构建跑通与 CI compose smoke 相同的流程：
     - 初始化 admin、注册 reader，经 Nuxt 代理上传 PNG 到 `/api/upload`、reader `/api/reader/me/avatar`、admin `/api/admin/users/{id}/avatar`，静态 URL 均 200；
     - `scripts/warm_search_cache.py` 在 Valkey 中实际写入缓存（带搜索日志时 warmed 1）；

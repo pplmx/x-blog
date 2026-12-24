@@ -14,11 +14,7 @@ import {
 	markReaderFollowsFeedSeen,
 } from "~~/api/reader/follows";
 import type { ReaderHistoryListResponse, SeriesProgress } from "~~/api/reader/history";
-import {
-	getReaderInProgress,
-	getReaderRecommendations,
-	getReaderSeriesProgress,
-} from "~~/api/reader/history";
+import { getReaderInProgress, getReaderRecommendations } from "~~/api/reader/history";
 import { localeTag } from "~~/composables/i18n";
 import { useHydrated } from "~~/composables/useHydrated";
 import { useLatestRequest } from "~~/composables/useLatestRequest";
@@ -235,17 +231,11 @@ async function loadFollowedSeries() {
 		const res = await getReaderSeriesFollows();
 		const items = res?.items ?? [];
 		followedSeries.value = items;
-		const entries = await Promise.all(
-			items.map(async (s) => {
-				try {
-					const p = await getReaderSeriesProgress(s.slug);
-					return [s.slug, p ?? null] as const;
-				} catch {
-					return [s.slug, null] as const;
-				}
-			}),
+		// The follows response now carries batched progress per series (one
+		// backend pass); no per-series progress fan-out from the home page.
+		followedProgress.value = Object.fromEntries(
+			items.map((s) => [s.slug, s.progress ?? null] as const),
 		);
-		followedProgress.value = Object.fromEntries(entries);
 	} catch {
 		followedSeries.value = [];
 		followedProgress.value = {};

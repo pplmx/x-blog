@@ -128,7 +128,7 @@ chmod 600 .env
   RSS/Atom、sitemap 和邮件里的绝对链接，后者生成页面 OG/JSON-LD。
 - 可选项按需追加到 `.env`：`SMTP_*`（密码重置、访客 Newsletter、回复邮件）
   与 `VAPID_*`（Web Push）。生成/配置方式见
-  [deployment.md 的 2.5、2.6 节](./deployment.md)。
+  [deployment.md 的“环境配置”与“Redis / Valkey 与邮件（可选）”](./deployment.md)。
 - `METRICS_TOKEN` 不设置时 `/metrics` 返回 404；设置后抓取需要
   `Authorization: Bearer <token>`。
 
@@ -247,7 +247,10 @@ docker compose logs --since=10m backend worker frontend
 Always Free 实例可能因长期低负载被回收，备份不是可选项。
 
 仓库提供崩溃安全的备份/恢复脚本（临时目录写入、校验归档、`flock` 防止重叠、
-按文件名清理 14 天前产物、校验和）：
+按文件名清理 14 天前产物、每份备份独立的 `SHA256SUMS-<日期>` 校验和）。
+备份脚本使用 postgres 容器内的 `pg_restore --list` 验证 dump，恢复脚本同样在容器内
+执行 `pg_restore --clean --if-exists --single-transaction`，因此宿主机无需安装
+`postgresql-client`：
 
 ```bash
 sudo install -m 700 infra/backup.sh /usr/local/bin/xblog-backup.sh
@@ -288,14 +291,17 @@ sudo systemctl enable --now xblog-backup.timer
 S3 兼容接口 + `rclone`，或 `oci os object put`）。`.env` 也要单独保存到
 密码管理器或离线备份，否则重建时数据库密码与 JWT 密钥会丢失。
 
-至少每月做一次恢复演练。脚本会先校验 `SHA256SUMS`，停止
-`frontend/backend/worker`，恢复数据库并用一次性后端容器解压静态文件，
+至少每月做一次恢复演练。脚本只校验目标日期的 `SHA256SUMS-<日期>`，停止
+`frontend/backend/worker`，在单个事务中恢复数据库并用一次性后端容器解压静态文件，
 随后重新启动服务并检查 `/health`：
 
 ```bash
 cd /opt/x-blog
 sudo /usr/local/bin/xblog-restore.sh YYYY-MM-DD
 ```
+
+每份备份的 `db-<日期>.dump`、`static-<日期>.tar.gz` 与 `SHA256SUMS-<日期>` 需一起
+保留；只保留旧 dump 而没有对应校验和文件的备份会被恢复脚本拒绝。
 
 ## 8. 闲置回收与日常运维
 
@@ -327,5 +333,6 @@ df -h
 | Caddy 申请证书失败                     | DNS 未生效、Cloudflare 橙云代理、80/443 未放行                           |
 | 502 Bad Gateway                        | `docker compose ps` 看容器是否健康；看 backend/frontend 日志             |
 | `/static/uploads/...` 404              | 确认 Caddy 使用仓库当前版本的反代规则，且后端已挂载 `/static`            |
+| `/healthz` 无响应                      | 查看 frontend 日志；该探针只检查 Nitro 存活，不访问后端数据库            |
 | worker unhealthy                       | `docker compose logs worker`；确认 PostgreSQL 正常、Procrastinate 表已建 |
 | 迁移失败（`pg_trgm` 权限）             | compose 内的 `xblog` 是超级用户；外部 PostgreSQL 需授予建扩展权限        |

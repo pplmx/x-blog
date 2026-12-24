@@ -23,6 +23,7 @@ from app.infra.emailer import (
     email_channel_enabled,
 )
 from app.infra.webpush import dispatch_new_post
+from app.services.fanout_scheduling import enqueue_publish_fanout
 
 from ._base import (
     MAX_NOTIFICATIONS_PER_READER,
@@ -233,13 +234,14 @@ async def maybe_notify_due_scheduled_posts_throttled(
     if _last_read_sweep_at is not None and now - _last_read_sweep_at < _READ_SWEEP_INTERVAL_SECONDS:
         return 0
     _last_read_sweep_at = now
-    return await maybe_notify_due_scheduled_posts(db, limit=limit)
+    return await maybe_notify_due_scheduled_posts(db, limit=limit, defer_fanout=True)
 
 
 async def maybe_notify_due_scheduled_posts(
     db: AsyncSession,
     *,
     limit: int | None = settings.scheduled_post_read_fanout_limit,
+    defer_fanout: bool = True,
 ) -> int:
     """Fire the new-post fan-out for scheduled posts whose ``publish_at`` has
     now passed but that were never announced.
@@ -307,14 +309,14 @@ async def maybe_notify_due_scheduled_posts(
             clear_categories_cache()
             clear_tags_cache()
             cleared = True
+        if defer_fanout and await enqueue_publish_fanout(pid):
+            continue
         # Eager-load relationships (tags/series/category) for the fan-out —
         # async: post-commit lazy access raises MissingGreenlet.
         post = await _reload_post_eager(db, pid)
         if post is None:
             continue
-        await record_new_post_notifications(db, post)
-        await dispatch_new_post(db, post, logger)
-        await dispatch_newsletter_new_post(db, post, logger)
+        await fanout_published_post(db, post, logger, unbounded_push=not defer_fanout)
     return claimed_count
 
 
@@ -354,7 +356,12 @@ async def stamp_due_scheduled_posts_before(
     return int(result.rowcount or 0)
 
 
-async def record_new_post_notifications(db: AsyncSession, post: models.Post) -> None:
+async def record_new_post_notifications(
+    db: AsyncSession,
+    post: models.Post,
+    *,
+    saved_search_reader_ids: set[int] | None = None,
+) -> None:
     """Persist a new-post inbox notification for every reader who follows the
     post's series or category.
 
@@ -418,7 +425,8 @@ async def record_new_post_notifications(db: AsyncSession, post: models.Post) -> 
         # new posts (topic regardless) reach them under the same new_post kind.
         if post.author_id is not None:
             author_reader_ids.update(await list_author_follow_reader_ids(db, post.author_id))
-        saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
+        if saved_search_reader_ids is None:
+            saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
         target_reader_ids = (
             series_reader_ids | category_reader_ids | tag_reader_ids | author_reader_ids | saved_search_reader_ids
         )
@@ -496,6 +504,35 @@ async def record_new_post_notifications(db: AsyncSession, post: models.Post) -> 
         await dispatch_notification_emails(db, email_items, logger)
     except Exception:  # noqa: BLE001 — best effort, never fail the publish
         await db.rollback()
+
+
+async def fanout_published_post(
+    db: AsyncSession,
+    post: models.Post,
+    active_logger: Any | None = None,
+    *,
+    saved_search_reader_ids: set[int] | None = None,
+    unbounded_push: bool = False,
+) -> None:
+    """Run inbox + push + newsletter fan-out once for a published post.
+
+    Saved-search matching is computed once and shared by inbox and push; the
+    web-push pass uses bounded concurrency and, when invoked from the worker
+    job, skips the request wall-clock budget so a large subscriber base is not
+    silently truncated.
+    """
+    fanout_logger = active_logger or logger
+    if saved_search_reader_ids is None:
+        saved_search_reader_ids = await matching_saved_search_reader_ids(db, post)
+    await record_new_post_notifications(db, post, saved_search_reader_ids=saved_search_reader_ids)
+    await dispatch_new_post(
+        db,
+        post,
+        fanout_logger,
+        saved_search_reader_ids=saved_search_reader_ids,
+        unbounded_push=unbounded_push,
+    )
+    await dispatch_newsletter_new_post(db, post, fanout_logger)
 
 
 async def resolve_mention_reader_ids(db: AsyncSession, content: str) -> list[int]:

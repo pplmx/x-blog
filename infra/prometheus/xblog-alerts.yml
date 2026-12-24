@@ -53,7 +53,16 @@ groups:
           severity: warning
         annotations:
           summary: "X-Blog queue metrics collection is failing"
-          description: "The metrics endpoint could not collect queue or scheduled-post gauges; check the database connection."
+          description: "The metrics endpoint could not collect Procrastinate queue/worker gauges; check the database connection."
+
+      - alert: XBlogScheduledPostMetricsError
+        expr: xblog_scheduled_post_metrics_error == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "X-Blog scheduled-post metrics collection is failing"
+          description: "The metrics endpoint could not count due scheduled posts; the scheduled-post backlog signal is missing or stale, so check the database connection."
 
       - alert: XBlogCacheL2Errors
         expr: sum(rate(xblog_cache_l2_requests_total{result="error"}[5m])) > 0

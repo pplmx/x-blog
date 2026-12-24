@@ -2,10 +2,11 @@
 
 本文档记录 HTTP 安全头、CSP、认证边界、审计与缓存策略。实现位置：
 
-| 来源          | 位置                                                          |
-| ------------- | ------------------------------------------------------------- |
-| 后端 API      | `backend/nova/app/middleware/security.py`                     |
-| 前端 SSR HTML | `frontend/aura/server/plugins/csp.ts` + `server/utils/csp.ts` |
+| 来源           | 位置                                                          |
+| -------------- | ------------------------------------------------------------- |
+| 后端 API       | `backend/nova/app/middleware/security.py`                     |
+| 前端 SSR HTML  | `frontend/aura/server/plugins/csp.ts` + `server/utils/csp.ts` |
+| 边缘反向代理   | `infra/caddy/Caddyfile`                                       |
 
 ## CSP
 
@@ -56,7 +57,9 @@ form-action 'self'
 
 ### 安全头
 
-前后端统一设置：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`X-XSS-Protection: 1; mode=block`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`、`Cross-Origin-Opener-Policy: same-origin`、`Strict-Transport-Security: max-age=31536000; includeSubDomains`。
+Caddy 边缘、后端与 Nuxt 统一设置基线头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`、`Cross-Origin-Opener-Policy: same-origin`、`Strict-Transport-Security: max-age=31536000; includeSubDomains`。
+
+不发送已废弃的 `X-XSS-Protection`：现代浏览器已移除旧版审计器，OWASP/MDN 建议完全省略。预览路径（`/preview`、`/preview/*`）在 Caddy 与 Nuxt 两侧都改用 `Referrer-Policy: no-referrer`，避免路径中的预览 token 通过 Referer 泄露。
 
 后端中间件用 `setdefault` 施加基础头，不覆盖路由显式设置的值（如导出响应的 `Content-Disposition`）。
 
@@ -126,5 +129,6 @@ keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-2
 
 ## 验证
 
-- 单元测试：`frontend/aura/tests/server/csp.spec.ts`、`backend/nova/tests/platform/test_errors.py`。
+- 单元测试：`frontend/aura/tests/server/csp.spec.ts`、`frontend/aura/tests/server/healthz.spec.ts`、`backend/nova/tests/platform/test_errors.py`。
+- Caddy 校验：`just caddy-check`（同时覆盖 `/preview` 路由与安全头）。
 - 浏览器验证：`cd frontend/aura && pnpm test:e2e e2e/csp.spec.ts`，覆盖 nonce、无 `'unsafe-inline'`、零 CSP 违规与暗色主题 bootstrap/JSON-LD。

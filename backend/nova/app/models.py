@@ -23,6 +23,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    event,
     false,
     true,
 )
@@ -74,6 +75,10 @@ class Post(Base):
     # default-off AI translation endpoint; humans still review before publish.
     ai_assisted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Denormalized `reading_minutes(content)` maintained on every ORM insert /
+    # update so list/feed queries never materialize the full body. Nullable so
+    # raw-SQL rows remain readable; readers fall back to the content estimate.
+    reading_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     excerpt: Mapped[str | None] = mapped_column(String(500))
     published: Mapped[bool | None] = mapped_column(Boolean, default=False, index=True)
     pinned: Mapped[bool | None] = mapped_column(Boolean, default=False)
@@ -172,6 +177,24 @@ class Post(Base):
         Index("ix_posts_published_created_at", "published", "created_at"),
         Index("ix_posts_series_order", "series_id", "series_order"),
     )
+
+
+def _sync_post_reading_minutes(_mapper: object, _connection: object, target: Post) -> None:
+    """Persist `schemas.reading_minutes(content)` whenever a Post is written."""
+    from sqlalchemy import inspect as sa_inspect
+
+    from app.schemas import reading_minutes
+
+    state = sa_inspect(target)
+    if state is not None and "content" in state.unloaded:
+        # Counter/flag-only UPDATE on a row loaded with deferred content: keep
+        # the persisted estimate instead of triggering an async lazy load.
+        return
+    target.reading_minutes = reading_minutes(target.content)
+
+
+event.listen(Post, "before_insert", _sync_post_reading_minutes)
+event.listen(Post, "before_update", _sync_post_reading_minutes)
 
 
 class PostRevision(Base):

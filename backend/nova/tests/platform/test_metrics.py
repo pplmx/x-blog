@@ -30,6 +30,20 @@ async def test_metrics_serves_app_series_on_sqlite(client, monkeypatch):
     assert response.status_code == 200
     assert "xblog_http_requests_total" in response.text
     assert "xblog_scheduled_posts_due" in response.text
+    assert "xblog_scheduled_post_metrics_error 0" in response.text
+
+
+async def test_metrics_emits_gauge_when_scheduled_render_fails(client, monkeypatch):
+    monkeypatch.setattr(settings, "metrics_token", "scrape-secret")
+
+    async def boom(_db):
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(metrics, "render_scheduled", boom)
+    response = await client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"})
+    assert response.status_code == 200
+    assert "# HELP xblog_scheduled_post_metrics_error" in response.text
+    assert "xblog_scheduled_post_metrics_error 1" in response.text
 
 
 async def test_render_emits_every_status_and_worker_heartbeat(monkeypatch):

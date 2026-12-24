@@ -88,6 +88,34 @@ class TestYearReviewAuth:
 
 
 class TestYearReviewAggregation:
+    async def test_year_review_uses_single_history_scan_and_single_footprint_select(
+        self, client, db_session, test_engine
+    ):
+        from sqlalchemy import event as _event
+
+        from app.repositories import reading_history as history_repo
+
+        token, reader_id = await _auth(client, email="year-queries@example.com")
+        post = await _create_post(db_session, title="Year Query Post")
+        await _record_and_set_time(db_session, client, token, post.id, datetime(2025, 1, 2, 10, tzinfo=UTC))
+        statements: list[str] = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if str(statement).lstrip().upper().startswith("SELECT"):
+                statements.append(str(statement))
+
+        _event.listen(test_engine.sync_engine, "before_cursor_execute", capture)
+        try:
+            await history_repo.reader_year_review(db_session, reader_id, year=2025)
+        finally:
+            _event.remove(test_engine.sync_engine, "before_cursor_execute", capture)
+
+        assert len(statements) == 4, statements
+        assert len([s for s in statements if "reading_history.reading_minutes" in s]) == 1, statements
+        assert any("reader_highlights" in s and "reader_bookmarks" in s and "FROM comments" in s for s in statements), (
+            statements
+        )
+
     async def test_empty_review_has_zeroes_and_current_year(self, client):
         token, _ = await _auth(client)
         resp = await client.get(YEAR_REVIEW, headers=_headers(token))

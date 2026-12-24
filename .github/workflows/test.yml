@@ -74,31 +74,45 @@ jobs:
           # xdist like the PostgreSQL job and `just test-backend`: conftest gives
           # every worker its own SQLite file, so this is the same suite with the
           # same coverage gate, just not on the critical path.
-          uv run pytest -n 8 --cov=app --cov-report=term-missing --cov-fail-under=80
+          # ubuntu-latest has 4 vCPU; 4 xdist workers avoid oversubscribing while
+          # still keeping the suite off the critical path.
+          uv run pytest -n 4 --cov=app --cov-report=term-missing --cov-fail-under=80
 
   # Real deployment dialect; each xdist worker gets its own schema.
   backend-test-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env:
-          POSTGRES_DB: xblog_test
-          POSTGRES_USER: xblog
-          POSTGRES_PASSWORD: xblog
-        options: >-
-          --health-cmd "pg_isready -U xblog -d xblog_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@v7.0.1
 
       - *setup-python
       - *setup-uv
+
+      # Ephemeral CI database: disable fsync/full-page writes to cut disk
+      # latency. Data is disposable for the duration of the job.
+      - &start-postgres
+        name: Start PostgreSQL
+        run: |
+          docker run -d --name postgres \
+            -e POSTGRES_DB=xblog_test \
+            -e POSTGRES_USER=xblog \
+            -e POSTGRES_PASSWORD=xblog \
+            -p 5432:5432 \
+            --health-cmd "pg_isready -U xblog -d xblog_test" \
+            --health-interval 5s \
+            --health-timeout 5s \
+            --health-retries 10 \
+            postgres:19-alpine \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' postgres)"
+            if [ "$status" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
 
       - name: Backend tests against PostgreSQL
         run: |
@@ -108,7 +122,7 @@ jobs:
           # gate on the same suite, so tracing/combining a second coverage run
           # here is pure overhead.
           TEST_DATABASE_URL="postgresql://xblog:xblog@localhost:5432/xblog_test" \
-          uv run pytest -n 8 --no-cov
+          uv run pytest -n 4 --no-cov
 
   valkey-integration:
     runs-on: ubuntu-latest
@@ -171,6 +185,16 @@ jobs:
           pnpm typecheck
           pnpm build
 
+      # e2e-test downloads this artifact instead of rebuilding Nuxt from scratch.
+      - name: Upload frontend build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frontend-output
+          path: frontend/aura/.output
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Verify OpenAPI contract and generated types
         run: |
           cd backend/nova
@@ -190,22 +214,9 @@ jobs:
           pnpm test --coverage
 
   e2e-test:
+    needs: frontend-test
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env:
-          POSTGRES_DB: xblog_test
-          POSTGRES_USER: xblog
-          POSTGRES_PASSWORD: xblog
-        options: >-
-          --health-cmd "pg_isready -U xblog -d xblog_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -214,6 +225,19 @@ jobs:
 
       - *setup-pnpm
       - *setup-node
+
+      - *start-postgres
+
+      - name: Download frontend build
+        uses: actions/download-artifact@v8.0.0
+        with:
+          name: frontend-output
+          path: frontend/aura/.output
+
+      - name: Install frontend dependencies
+        run: |
+          cd frontend/aura
+          pnpm install --frozen-lockfile
 
       - name: Seed database
         run: |
@@ -281,11 +305,6 @@ jobs:
             exit 1
           fi
 
-      - name: Install frontend dependencies
-        run: |
-          cd frontend/aura
-          pnpm install --frozen-lockfile
-
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
@@ -303,6 +322,8 @@ jobs:
           NUXT_PROXY_TARGET: http://localhost:18888
           NUXT_SITE_URL: http://localhost:34567
           NUXT_PUBLIC_SITE_URL: http://localhost:34567
+          # The frontend-output artifact above is already built.
+          E2E_PREBUILT: "1"
         run: |
           cd frontend/aura
           pnpm test:e2e
@@ -321,6 +342,7 @@ jobs:
         run: |
           pkill -f "uvicorn app.main:app" || true
           pkill -f "scripts/smtp_sink.py" || true
+          docker rm -f postgres || true
 
   # Build, scan and smoke-test both images natively on GitHub's arm64 runner,
   # even without deploy credentials. The production target is Oracle Ampere
@@ -334,10 +356,23 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
-      # Refresh the runtime stages on every run: a GHA cache hit would otherwise
-      # reuse the stale `apt-get upgrade`/`apk upgrade` layer even when upstream
-      # patched packages (trivy scans the runtime image). Builder/dependency
-      # layers stay cached; pull: true also refreshes the mutable base tags.
+      # Refresh only the runtime-base stage on every run: this re-applies
+      # apt/apk upgrades so Trivy scans current OS packages, while the
+      # application stage below reuses the cached OS/venv layer instead of
+      # reinstalling it.
+      - name: Build the backend runtime base
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./backend/nova
+          platforms: linux/arm64
+          pull: true
+          push: false
+          target: runtime-base
+          tags: x-blog-backend-base:ci
+          no-cache-filters: runtime-base
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
       - name: Build the backend image
         uses: docker/build-push-action@v7.4.0
         with:
@@ -347,7 +382,6 @@ jobs:
           push: false
           load: true
           tags: x-blog-backend:ci
-          no-cache-filters: production
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -361,6 +395,19 @@ jobs:
           exit-code: '1'
           format: table
 
+      - name: Build the frontend runtime base
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./frontend/aura
+          platforms: linux/arm64
+          pull: true
+          push: false
+          target: runner-base
+          tags: x-blog-frontend-base:ci
+          no-cache-filters: runner-base
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
       - name: Build the frontend image
         uses: docker/build-push-action@v7.4.0
         with:
@@ -370,7 +417,6 @@ jobs:
           push: false
           load: true
           tags: x-blog-frontend:ci
-          no-cache-filters: runner
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 
@@ -529,6 +575,8 @@ jobs:
               i for i, route in enumerate(routes) if not paths(route) and route.get("handle")
           )
           assert max(doc_indices) < catch_all, "API docs 404 must precede the catch-all"
+          assert index("/preview") < catch_all, "/preview must precede the catch-all"
+          assert index("/preview/*") < catch_all, "/preview/* must precede the catch-all"
           docs_route = routes[doc_indices[0]]
           doc_handlers = [
               handler
@@ -548,18 +596,8 @@ jobs:
           npx --yes --package renovate@45.15.3 \
             renovate-config-validator --strict --no-global .github/renovate.json5
 
-      - name: Trivy filesystem vulnerability scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
-          format: table
-          skip-dirs: node_modules,.venv,.git,frontend/aura/.nuxt,frontend/aura/coverage,frontend/aura/test-results
-
+      # Lockfile vulnerability gates ran natively in backend-test (`uv audit`)
+      # and frontend-test (`pnpm audit`); this job generates the SBOM only.
       - name: Generate CycloneDX SBOM
         uses: aquasecurity/trivy-action@v0.36.0
         with:

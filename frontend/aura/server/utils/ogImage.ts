@@ -6,10 +6,11 @@
  * headers, title/site sanitization, font loading, and the PNG/fallback path
  * live here once instead of in each route.
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { H3Event } from "h3";
-import { createError, getQuery } from "h3";
+import { createError, getQuery, getRequestHeader, setResponseStatus } from "h3";
 import satori from "satori";
 import sharp from "sharp";
 
@@ -37,6 +38,47 @@ export const DEFAULT_IMAGE_TITLE = SITE_META.title;
 
 export const IMAGE_RATE_LIMIT = 30;
 export const IMAGE_RATE_WINDOW_MS = 60_000;
+// Bounded LRU for rendered PNGs: social crawlers often fetch the same title
+// repeatedly; a small byte/entry cap avoids re-running satori+sharp each time.
+const IMAGE_CACHE_MAX_ENTRIES = 64;
+const IMAGE_CACHE_MAX_BYTES = 24 * 1024 * 1024;
+const imageCache = new Map<string, Buffer>();
+let imageCacheBytes = 0;
+
+function getCachedImage(key: string): Buffer | undefined {
+	const cached = imageCache.get(key);
+	if (!cached) return undefined;
+	// Move to the most-recently-used end.
+	imageCache.delete(key);
+	imageCache.set(key, cached);
+	return cached;
+}
+
+function putCachedImage(key: string, bytes: Buffer): void {
+	const previous = imageCache.get(key);
+	if (previous) {
+		imageCacheBytes -= previous.length;
+		imageCache.delete(key);
+	}
+	imageCache.set(key, bytes);
+	imageCacheBytes += bytes.length;
+	while (imageCache.size > IMAGE_CACHE_MAX_ENTRIES || imageCacheBytes > IMAGE_CACHE_MAX_BYTES) {
+		const oldest = imageCache.entries().next().value as [string, Buffer] | undefined;
+		if (!oldest) break;
+		imageCache.delete(oldest[0]);
+		imageCacheBytes -= oldest[1].length;
+	}
+}
+
+function ifNoneMatchMatches(ifNoneMatch: string | null, etag: string): boolean {
+	if (!ifNoneMatch) return false;
+	const weak = (value: string) => value.trim().replace(/^W\//, "");
+	const target = weak(etag);
+	return ifNoneMatch.split(",").some((candidate) => {
+		const value = candidate.trim();
+		return value === "*" || weak(value) === target;
+	});
+}
 
 export interface ImageTemplateProps {
 	title: string;
@@ -62,7 +104,7 @@ export interface DynamicImageOptions {
 export async function renderDynamicImage(
 	event: H3Event,
 	options: DynamicImageOptions,
-): Promise<Buffer> {
+): Promise<Buffer | null> {
 	if (
 		isRateLimited(`${options.key}:${clientRateIp(event)}`, IMAGE_RATE_LIMIT, IMAGE_RATE_WINDOW_MS)
 	) {
@@ -88,7 +130,27 @@ export async function renderDynamicImage(
 		site: escapeXml(sanitizeImageTitle(site)),
 		type,
 	};
+	const etag = `"${createHash("sha256")
+		.update(
+			`${options.key}:${options.width}x${options.height}:${props.title}:${props.site}:${type ?? ""}`,
+		)
+		.digest("hex")
+		.slice(0, 24)}"`;
+	event.res.setHeader("ETag", etag);
+	event.res.setHeader("Vary", "Accept-Encoding");
+	if (ifNoneMatchMatches(getRequestHeader(event, "if-none-match") ?? null, etag)) {
+		setResponseStatus(event, 304);
+		return null;
+	}
+	const cacheKey = `${options.key}:${options.width}x${options.height}:${props.title}:${props.site}:${type ?? ""}`;
+	const cached = getCachedImage(cacheKey);
+	if (cached) {
+		event.res.setHeader("Content-Type", "image/png");
+		event.res.setHeader("Content-Length", cached.length.toString());
+		return cached;
+	}
 
+	let png: Buffer;
 	try {
 		const svg = await satori(options.buildSvg(props), {
 			width: options.width,
@@ -102,18 +164,12 @@ export async function renderDynamicImage(
 				},
 			],
 		});
-		const png = await sharp(Buffer.from(svg)).png().toBuffer();
-		event.res.setHeader("Content-Type", "image/png");
-		event.res.setHeader("Content-Length", png.length.toString());
-		return png;
+		png = await sharp(Buffer.from(svg)).png().toBuffer();
 	} catch (error) {
 		console.error(`${options.errorLabel} generation failed:`, error);
 		try {
 			const fallbackSvg = options.buildFallbackSvg(props);
-			const fallbackPng = await sharp(Buffer.from(fallbackSvg)).png().toBuffer();
-			event.res.setHeader("Content-Type", "image/png");
-			event.res.setHeader("Content-Length", fallbackPng.length.toString());
-			return fallbackPng;
+			png = await sharp(Buffer.from(fallbackSvg)).png().toBuffer();
 		} catch {
 			throw createError({
 				statusCode: 500,
@@ -121,4 +177,8 @@ export async function renderDynamicImage(
 			});
 		}
 	}
+	putCachedImage(cacheKey, png);
+	event.res.setHeader("Content-Type", "image/png");
+	event.res.setHeader("Content-Length", png.length.toString());
+	return png;
 }

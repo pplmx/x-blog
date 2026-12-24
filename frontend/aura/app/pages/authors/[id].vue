@@ -3,6 +3,7 @@ import { computed, watch } from "vue";
 import { useAuthorPosts } from "~~/api/public/authors";
 import AuthorFollowButton from "~~/components/AuthorFollowButton.vue";
 import LanguageFilter from "~~/components/LanguageFilter.vue";
+import ReaderAvatar from "~~/components/ReaderAvatar.vue";
 import { scrollToPageTop } from "~~/composables/scrollToTop";
 import { useContentLanguageFilter } from "~~/composables/useContentLanguageFilter";
 import { usePageClamp, usePaginationMeta, useRoutePage } from "~~/composables/useRoutePagination";
@@ -225,11 +226,15 @@ usePageClamp(
 				<h1
 					class="text-3xl font-bold bg-gradient-to-r from-gray-900 dark:from-gray-100 to-gray-600 dark:to-gray-400 bg-clip-text text-transparent mb-2 flex items-center gap-3"
 				>
-					<img
-						v-if="archive?.author?.avatar_url"
-						:src="archive.author.avatar_url"
-						alt=""
-						class="w-9 h-9 rounded-full object-cover ring-2 ring-white dark:ring-gray-800"
+					<ReaderAvatar
+						v-if="archive?.author"
+						:url="archive.author.avatar_url"
+						:name="authorName"
+						size="w-9 h-9 ring-2 ring-white dark:ring-gray-800"
+						glyph="text-lg"
+						:width="36"
+						:height="36"
+						loading="eager"
 					/>
 					<Icon v-else icon="lucide:user" class="w-8 h-8 text-gray-400" />
 					{{ t("authors.title", { name: authorName }) }}

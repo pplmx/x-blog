@@ -336,110 +336,6 @@ function onDeviceCategoryChange(device: ReaderPushSubscription, event: Event) {
 	return setDeviceFollowCategory(device, value ? Number(value) : null);
 }
 
-/* Followed discussions -------------------------------- */
-const {
-	items: threads,
-	loaded: threadsLoaded,
-	loadFailed: threadsLoadFailed,
-	actionError: threadsError,
-	removeIds: unsubscribingIds,
-	load: loadThreads,
-	remove: unfollowThread,
-} = useAccountFollowSection<SubscribedThreadItem>({
-	isAuthenticated,
-	load: getMyPostSubscriptions,
-	itemKey: (item) => item.id,
-	handleFailure: handleLoadFailure,
-	remove: unsubscribeFromPostThread,
-	confirmRemove: () => t("account.threads.unfollowConfirm"),
-});
-
-/* Followed series for new-part push -------------------- */
-const {
-	items: seriesFollows,
-	loaded: seriesFollowsLoaded,
-	loadFailed: seriesFollowsLoadFailed,
-	actionError: seriesFollowsError,
-	removeIds: seriesUnfollowIds,
-	notifyId: seriesNotifyId,
-	load: loadSeriesFollows,
-	remove: unfollowFollowedSeries,
-	toggleNotify: toggleSeriesNotify,
-} = useAccountFollowSection<FollowedSeriesItem>({
-	isAuthenticated,
-	load: getReaderSeriesFollows,
-	itemKey: (item) => item.id,
-	handleFailure: handleLoadFailure,
-	remove: unfollowReaderSeries,
-	confirmRemove: () => t("account.series.unfollowConfirm"),
-	setNotify: setSeriesFollowNotify,
-});
-
-/* Followed categories for new-post push --------------- */
-const {
-	items: categoryFollows,
-	loaded: categoryFollowsLoaded,
-	loadFailed: categoryFollowsLoadFailed,
-	actionError: categoryFollowsError,
-	removeIds: categoryUnfollowIds,
-	notifyId: categoryNotifyId,
-	load: loadCategoryFollows,
-	remove: unfollowFollowedCategory,
-	toggleNotify: toggleCategoryNotify,
-} = useAccountFollowSection<FollowedCategoryItem>({
-	isAuthenticated,
-	load: getReaderCategoryFollows,
-	itemKey: (item) => item.id,
-	handleFailure: handleLoadFailure,
-	remove: unfollowReaderCategory,
-	confirmRemove: () => t("account.categories.unfollowConfirm"),
-	setNotify: setCategoryFollowNotify,
-});
-
-/* Followed tags for new-post push ---------------------- */
-const {
-	items: tagFollows,
-	loaded: tagFollowsLoaded,
-	loadFailed: tagFollowsLoadFailed,
-	actionError: tagFollowsError,
-	removeIds: tagUnfollowIds,
-	notifyId: tagNotifyId,
-	load: loadTagFollows,
-	remove: unfollowFollowedTag,
-	toggleNotify: toggleTagNotify,
-} = useAccountFollowSection<FollowedTagItem>({
-	isAuthenticated,
-	load: getReaderTagFollows,
-	itemKey: (item) => item.id,
-	handleFailure: handleLoadFailure,
-	remove: unfollowReaderTag,
-	confirmRemove: () => t("account.tags.unfollowConfirm"),
-	setNotify: setTagFollowNotify,
-	// TagFollowButton chips cache follow state per reader session.
-	onChanged: () => useTagFollowStore().invalidate(),
-});
-
-/* Followed authors for new-post notification ---------------- */
-const {
-	items: authorFollows,
-	loaded: authorFollowsLoaded,
-	loadFailed: authorFollowsLoadFailed,
-	actionError: authorFollowsError,
-	removeIds: authorUnfollowIds,
-	notifyId: authorNotifyId,
-	load: loadAuthorFollows,
-	remove: unfollowFollowedAuthor,
-	toggleNotify: toggleAuthorNotify,
-} = useAccountFollowSection<FollowedAuthorItem>({
-	isAuthenticated,
-	load: getReaderAuthorFollows,
-	itemKey: (item) => item.author_id,
-	handleFailure: handleLoadFailure,
-	remove: unfollowReaderAuthor,
-	confirmRemove: () => t("account.authors.unfollowConfirm"),
-	setNotify: setAuthorFollowNotify,
-});
-
 /* Delete account ---------------------------------- */
 // Data export: download the reader's portable JSON bundle.
 const exportingData = ref(false);
@@ -505,57 +401,297 @@ function statusOf(err: unknown): number | undefined {
 	return e?.status ?? e?.statusCode;
 }
 
-/* Followed readers: subscribe to another commenter's
-   approved comments — the person-to-person cousin of the followed-writers
-   section below. No per-follow notify toggle yet: the fan-out is on as long
-   as the follow exists, so each row is just identity + unfollow. */
-const {
-	items: readerFollows,
-	loaded: readerFollowsLoaded,
-	loadFailed: readerFollowsLoadFailed,
-	actionError: readerFollowsError,
-	removeIds: readerUnfollowIds,
-	load: loadReaderFollows,
-	remove: unfollowFollowedReader,
-} = useAccountFollowSection<FollowedReaderItem>({
-	isAuthenticated,
-	load: getReaderFollows,
-	itemKey: (item) => item.reader_id,
-	handleFailure: handleLoadFailure,
-	remove: unfollowReader,
-	confirmRemove: () => t("account.readers.unfollowConfirm"),
-});
+type FollowSectionState<T extends object> = ReturnType<typeof useAccountFollowSection<T>>;
 
-/* Blocked readers: the harassment-control list opposite
-   the follows above. Each row is public identity + when the block was placed,
-   and the only action is unblock — unblocking is one click, so a reader can
-   take a block back the moment they change their mind. */
-const {
-	items: readerBlocks,
-	loaded: readerBlocksLoaded,
-	loadFailed: readerBlocksLoadFailed,
-	actionError: readerBlocksError,
-	removeIds: readerUnblockIds,
-	load: loadReaderBlocks,
-	remove: unblockBlockedReader,
-} = useAccountFollowSection<BlockedReaderItem>({
-	isAuthenticated,
-	load: getBlockedReaders,
-	itemKey: (item) => item.reader_id,
-	handleFailure: handleLoadFailure,
-	remove: unblockReader,
-});
+interface FollowRow {
+	key: number;
+	label: string;
+	to: string | { path: string; query: Record<string, string> };
+	kind: "plain" | "reader" | "block";
+	avatarUrl?: string | null;
+	avatarName?: string | null;
+	notify?: boolean;
+	notifyLabel?: string;
+	notifyTitle?: string;
+	notifyHover?: string;
+	notifyDisabled?: boolean;
+	toggleNotify?: () => void;
+	removeLabel: string;
+	removeIcon: string;
+	removeHover: string;
+	removeDisabled: boolean;
+	remove: () => void;
+}
+
+/**
+ * Build one account follow/block list section from its shared composable state
+ * plus a row mapper. Sections render through one loop, so loading/error/empty
+ * and per-row single-flight behavior stay uniform.
+ */
+function buildFollowSection<T extends object>(config: {
+	id: string;
+	wrapperId?: string;
+	titleKey: string;
+	noteKey: string;
+	failedKey: string;
+	emptyKey: string;
+	state: FollowSectionState<T>;
+	toRow: (item: T, state: FollowSectionState<T>) => FollowRow;
+}) {
+	const rows = computed(() =>
+		config.state.items.value.map((item) => config.toRow(item, config.state)),
+	);
+	return reactive({
+		id: config.id,
+		wrapperId: config.wrapperId,
+		titleKey: config.titleKey,
+		noteKey: config.noteKey,
+		failedKey: config.failedKey,
+		emptyKey: config.emptyKey,
+		loaded: config.state.loaded,
+		loadFailed: config.state.loadFailed,
+		error: config.state.actionError,
+		empty: computed(() => rows.value.length === 0),
+		rows,
+		load: config.state.load,
+	});
+}
+
+const followSections = [
+	buildFollowSection({
+		id: "threads",
+		wrapperId: "followed-discussions",
+		titleKey: "account.threads.title",
+		noteKey: "account.threads.note",
+		failedKey: "account.threads.failed",
+		emptyKey: "account.threads.empty",
+		state: useAccountFollowSection<SubscribedThreadItem>({
+			isAuthenticated,
+			load: getMyPostSubscriptions,
+			itemKey: (item) => item.id,
+			handleFailure: handleLoadFailure,
+			remove: unsubscribeFromPostThread,
+			confirmRemove: () => t("account.threads.unfollowConfirm"),
+		}),
+		toRow: (thread, state) => ({
+			key: thread.id,
+			label: thread.title,
+			to: `/posts/${thread.slug}`,
+			kind: "plain",
+			removeLabel: t("account.threads.unfollow"),
+			removeIcon: "lucide:bell-off",
+			removeHover: "hover:text-red-500",
+			removeDisabled: state.removeIds.value.has(thread.id),
+			remove: () => void state.remove(thread),
+		}),
+	}),
+	buildFollowSection({
+		id: "series",
+		titleKey: "account.series.title",
+		noteKey: "account.series.note",
+		failedKey: "account.series.failed",
+		emptyKey: "account.series.empty",
+		state: useAccountFollowSection<FollowedSeriesItem>({
+			isAuthenticated,
+			load: getReaderSeriesFollows,
+			itemKey: (item) => item.id,
+			handleFailure: handleLoadFailure,
+			remove: unfollowReaderSeries,
+			confirmRemove: () => t("account.series.unfollowConfirm"),
+			setNotify: setSeriesFollowNotify,
+		}),
+		toRow: (sf, state) => {
+			const notify = !!sf.notify;
+			return {
+				key: sf.id,
+				label: sf.title,
+				to: `/series/${sf.slug}`,
+				kind: "plain",
+				notify,
+				notifyLabel: t(notify ? "account.series.notifyOn" : "account.series.notifyOff"),
+				notifyTitle: t("account.series.notifyTitle"),
+				notifyHover: "hover:text-indigo-600",
+				notifyDisabled: state.notifyId.value !== null,
+				toggleNotify: () => void state.toggleNotify(sf),
+				removeLabel: t("account.series.unfollow"),
+				removeIcon: "lucide:x",
+				removeHover: "hover:text-red-500",
+				removeDisabled: state.removeIds.value.has(sf.id),
+				remove: () => void state.remove(sf),
+			};
+		},
+	}),
+	buildFollowSection({
+		id: "categories",
+		titleKey: "account.categories.title",
+		noteKey: "account.categories.note",
+		failedKey: "account.categories.failed",
+		emptyKey: "account.categories.empty",
+		state: useAccountFollowSection<FollowedCategoryItem>({
+			isAuthenticated,
+			load: getReaderCategoryFollows,
+			itemKey: (item) => item.id,
+			handleFailure: handleLoadFailure,
+			remove: unfollowReaderCategory,
+			confirmRemove: () => t("account.categories.unfollowConfirm"),
+			setNotify: setCategoryFollowNotify,
+		}),
+		toRow: (cf, state) => {
+			const notify = !!cf.notify;
+			return {
+				key: cf.id,
+				label: cf.name,
+				to: { path: "/", query: { category_id: String(cf.id) } },
+				kind: "plain",
+				notify,
+				notifyLabel: t(notify ? "account.categories.notifyOn" : "account.categories.notifyOff"),
+				notifyTitle: t("account.categories.notifyTitle"),
+				notifyHover: "hover:text-emerald-600",
+				notifyDisabled: state.notifyId.value !== null,
+				toggleNotify: () => void state.toggleNotify(cf),
+				removeLabel: t("account.categories.unfollow"),
+				removeIcon: "lucide:x",
+				removeHover: "hover:text-red-500",
+				removeDisabled: state.removeIds.value.has(cf.id),
+				remove: () => void state.remove(cf),
+			};
+		},
+	}),
+	buildFollowSection({
+		id: "authors",
+		titleKey: "account.authors.title",
+		noteKey: "account.authors.note",
+		failedKey: "account.authors.failed",
+		emptyKey: "account.authors.empty",
+		state: useAccountFollowSection<FollowedAuthorItem>({
+			isAuthenticated,
+			load: getReaderAuthorFollows,
+			itemKey: (item) => item.author_id,
+			handleFailure: handleLoadFailure,
+			remove: unfollowReaderAuthor,
+			confirmRemove: () => t("account.authors.unfollowConfirm"),
+			setNotify: setAuthorFollowNotify,
+		}),
+		toRow: (af, state) => {
+			const notify = !!af.notify;
+			return {
+				key: af.author_id,
+				label: af.display_name,
+				to: `/authors/${af.author_id}`,
+				kind: "plain",
+				notify,
+				notifyLabel: t(notify ? "account.authors.notifyOn" : "account.authors.notifyOff"),
+				notifyTitle: t("account.authors.notifyTitle"),
+				notifyHover: "hover:text-emerald-600",
+				notifyDisabled: state.notifyId.value !== null,
+				toggleNotify: () => void state.toggleNotify(af),
+				removeLabel: t("account.authors.unfollow"),
+				removeIcon: "lucide:x",
+				removeHover: "hover:text-red-500",
+				removeDisabled: state.removeIds.value.has(af.author_id),
+				remove: () => void state.remove(af),
+			};
+		},
+	}),
+	buildFollowSection({
+		id: "readers",
+		titleKey: "account.readers.title",
+		noteKey: "account.readers.note",
+		failedKey: "account.readers.failed",
+		emptyKey: "account.readers.empty",
+		state: useAccountFollowSection<FollowedReaderItem>({
+			isAuthenticated,
+			load: getReaderFollows,
+			itemKey: (item) => item.reader_id,
+			handleFailure: handleLoadFailure,
+			remove: unfollowReader,
+			confirmRemove: () => t("account.readers.unfollowConfirm"),
+		}),
+		toRow: (rf, state) => ({
+			key: rf.reader_id,
+			label: rf.display_name || t("readerProfile.anonymousName"),
+			to: `/readers/${rf.reader_id}`,
+			kind: "reader",
+			avatarUrl: rf.avatar_url,
+			avatarName: rf.display_name,
+			removeLabel: t("account.readers.unfollow"),
+			removeIcon: "lucide:x",
+			removeHover: "hover:text-red-500",
+			removeDisabled: state.removeIds.value.has(rf.reader_id),
+			remove: () => void state.remove(rf),
+		}),
+	}),
+	buildFollowSection({
+		id: "blocks",
+		titleKey: "account.blocks.title",
+		noteKey: "account.blocks.note",
+		failedKey: "account.blocks.failed",
+		emptyKey: "account.blocks.empty",
+		state: useAccountFollowSection<BlockedReaderItem>({
+			isAuthenticated,
+			load: getBlockedReaders,
+			itemKey: (item) => item.reader_id,
+			handleFailure: handleLoadFailure,
+			remove: unblockReader,
+		}),
+		toRow: (rb, state) => ({
+			key: rb.reader_id,
+			label: rb.display_name || t("readerProfile.anonymousName"),
+			to: `/readers/${rb.reader_id}`,
+			kind: "block",
+			avatarUrl: rb.avatar_url,
+			avatarName: rb.display_name,
+			removeLabel: t("account.blocks.unblock"),
+			removeIcon: "lucide:user-check",
+			removeHover: "hover:text-emerald-500",
+			removeDisabled: state.removeIds.value.has(rb.reader_id),
+			remove: () => void state.remove(rb),
+		}),
+	}),
+	buildFollowSection({
+		id: "tags",
+		titleKey: "account.tags.title",
+		noteKey: "account.tags.note",
+		failedKey: "account.tags.failed",
+		emptyKey: "account.tags.empty",
+		state: useAccountFollowSection<FollowedTagItem>({
+			isAuthenticated,
+			load: getReaderTagFollows,
+			itemKey: (item) => item.id,
+			handleFailure: handleLoadFailure,
+			remove: unfollowReaderTag,
+			confirmRemove: () => t("account.tags.unfollowConfirm"),
+			setNotify: setTagFollowNotify,
+			// TagFollowButton chips cache follow state per reader session.
+			onChanged: () => useTagFollowStore().invalidate(),
+		}),
+		toRow: (tf, state) => {
+			const notify = !!tf.notify;
+			return {
+				key: tf.id,
+				label: `#${tf.name}`,
+				to: { path: "/tags", query: { tag_id: String(tf.id) } },
+				kind: "plain",
+				notify,
+				notifyLabel: t(notify ? "account.tags.notifyOn" : "account.tags.notifyOff"),
+				notifyTitle: t("account.tags.notifyTitle"),
+				notifyHover: "hover:text-emerald-600",
+				notifyDisabled: state.notifyId.value !== null,
+				toggleNotify: () => void state.toggleNotify(tf),
+				removeLabel: t("account.tags.unfollow"),
+				removeIcon: "lucide:x",
+				removeHover: "hover:text-red-500",
+				removeDisabled: state.removeIds.value.has(tf.id),
+				remove: () => void state.remove(tf),
+			};
+		},
+	}),
+];
 
 onMounted(() => {
 	loadDevices();
 	loadCategories();
-	loadThreads();
-	loadSeriesFollows();
-	loadCategoryFollows();
-	loadTagFollows();
-	loadAuthorFollows();
-	loadReaderFollows();
-	loadReaderBlocks();
+	for (const section of followSections) void section.load();
 });
 
 function shortEndpoint(endpoint: string): string {
@@ -884,349 +1020,81 @@ function shortEndpoint(endpoint: string): string {
 				</p>
 			</section>
 
-			<!-- Followed discussions -->
-			<div id="followed-discussions" class="scroll-mt-24">
-				<AccountFollowSection
-					:title="t('account.threads.title')"
-					:note="t('account.threads.note')"
-					:loaded="threadsLoaded"
-					:load-failed="threadsLoadFailed"
-					:error="threadsError"
-					:error-text="t('account.threads.failed')"
-					:empty="threads.length === 0"
-					:empty-text="t('account.threads.empty')"
-					@retry="loadThreads"
-				>
-					<li
-						v-for="thread in threads"
-						:key="thread.id"
-						class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-					>
-						<div class="flex items-center justify-between gap-3 text-sm">
-							<NuxtLink
-								:to="`/posts/${thread.slug}`"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-							>
-								{{ thread.title }}
-							</NuxtLink>
-							<button
-								type="button"
-								:disabled="unsubscribingIds.has(thread.id)"
-								class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowThread(thread)"
-							>
-								<Icon icon="lucide:bell-off" class="w-3.5 h-3.5" />
-								{{ t("account.threads.unfollow") }}
-							</button>
-						</div>
-					</li>
-				</AccountFollowSection>
-			</div>
-
-			<!-- Followed series for new-part push -->
+			<!-- Followed discussions, series, categories, authors, readers,
+			     blocked readers, and tags share one config-driven section loop. -->
 			<AccountFollowSection
-				:title="t('account.series.title')"
-				:note="t('account.series.note')"
-				:loaded="seriesFollowsLoaded"
-				:load-failed="seriesFollowsLoadFailed"
-				:error="seriesFollowsError"
-				:error-text="t('account.series.failed')"
-				:empty="seriesFollows.length === 0"
-				:empty-text="t('account.series.empty')"
-				@retry="loadSeriesFollows"
+				v-for="section in followSections"
+				:id="section.wrapperId"
+				:key="section.id"
+				:class="section.wrapperId ? 'scroll-mt-24' : undefined"
+				:title="t(section.titleKey)"
+				:note="t(section.noteKey)"
+				:loaded="section.loaded"
+				:load-failed="section.loadFailed"
+				:error="section.error"
+				:error-text="t(section.failedKey)"
+				:empty="section.empty"
+				:empty-text="t(section.emptyKey)"
+				@retry="section.load"
 			>
 				<li
-					v-for="sf in seriesFollows"
-					:key="sf.id"
+					v-for="row in section.rows"
+					:key="row.key"
 					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
 				>
 					<div class="flex items-center justify-between gap-3 text-sm">
-						<NuxtLink
-							:to="`/series/${sf.slug}`"
-							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-						>
-							{{ sf.title }}
-						</NuxtLink>
-						<div class="shrink-0 flex items-center gap-3">
-							<button
-								type="button"
-								:disabled="seriesNotifyId !== null"
-								:aria-pressed="sf.notify ? 'true' : 'false'"
-								:title="t('account.series.notifyTitle')"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-indigo-600 transition-colors disabled:opacity-50"
-								@click="toggleSeriesNotify(sf)"
-							>
-								<Icon :icon="sf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-								{{ t(sf.notify ? "account.series.notifyOn" : "account.series.notifyOff") }}
-							</button>
-							<button
-								type="button"
-								:disabled="seriesUnfollowIds.has(sf.id)"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowFollowedSeries(sf)"
-							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("account.series.unfollow") }}
-							</button>
-						</div>
-					</div>
-				</li>
-			</AccountFollowSection>
-
-			<!-- Followed categories for new-post push -->
-			<AccountFollowSection
-				:title="t('account.categories.title')"
-				:note="t('account.categories.note')"
-				:loaded="categoryFollowsLoaded"
-				:load-failed="categoryFollowsLoadFailed"
-				:error="categoryFollowsError"
-				:error-text="t('account.categories.failed')"
-				:empty="categoryFollows.length === 0"
-				:empty-text="t('account.categories.empty')"
-				@retry="loadCategoryFollows"
-			>
-				<li
-					v-for="cf in categoryFollows"
-					:key="cf.id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<NuxtLink
-							:to="{ path: '/', query: { category_id: String(cf.id) } }"
-							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-						>
-							{{ cf.name }}
-						</NuxtLink>
-						<div class="shrink-0 flex items-center gap-3">
-							<button
-								type="button"
-								:disabled="categoryNotifyId !== null"
-								:aria-pressed="cf.notify ? 'true' : 'false'"
-								:title="t('account.categories.notifyTitle')"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-								@click="toggleCategoryNotify(cf)"
-							>
-								<Icon :icon="cf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-								{{ t(cf.notify ? "account.categories.notifyOn" : "account.categories.notifyOff") }}
-							</button>
-							<button
-								type="button"
-								:disabled="categoryUnfollowIds.has(cf.id)"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowFollowedCategory(cf)"
-							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("account.categories.unfollow") }}
-							</button>
-						</div>
-					</div>
-				</li>
-			</AccountFollowSection>
-
-			<!-- Followed writers: subscribe to a specific author's
-           new posts — the person-shaped cousin of the topic-shaped
-           category/series/tag follows. -->
-			<AccountFollowSection
-				:title="t('account.authors.title')"
-				:note="t('account.authors.note')"
-				:loaded="authorFollowsLoaded"
-				:load-failed="authorFollowsLoadFailed"
-				:error="authorFollowsError"
-				:error-text="t('account.authors.failed')"
-				:empty="authorFollows.length === 0"
-				:empty-text="t('account.authors.empty')"
-				@retry="loadAuthorFollows"
-			>
-				<li
-					v-for="af in authorFollows"
-					:key="af.author_id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<NuxtLink
-							:to="`/authors/${af.author_id}`"
-							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-						>
-							{{ af.display_name }}
-						</NuxtLink>
-						<div class="shrink-0 flex items-center gap-3">
-							<button
-								type="button"
-								:disabled="authorNotifyId !== null"
-								:aria-pressed="af.notify ? 'true' : 'false'"
-								:title="t('account.authors.notifyTitle')"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-								@click="toggleAuthorNotify(af)"
-							>
-								<Icon :icon="af.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-								{{ t(af.notify ? "account.authors.notifyOn" : "account.authors.notifyOff") }}
-							</button>
-							<button
-								type="button"
-								:disabled="authorUnfollowIds.has(af.author_id)"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowFollowedAuthor(af)"
-							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("account.authors.unfollow") }}
-							</button>
-						</div>
-					</div>
-				</li>
-			</AccountFollowSection>
-
-			<!-- Followed readers: subscribe to another
-           commenter's approved comments — the person-to-person cousin of the
-           followed-writers section. -->
-			<AccountFollowSection
-				:title="t('account.readers.title')"
-				:note="t('account.readers.note')"
-				:loaded="readerFollowsLoaded"
-				:load-failed="readerFollowsLoadFailed"
-				:error="readerFollowsError"
-				:error-text="t('account.readers.failed')"
-				:empty="readerFollows.length === 0"
-				:empty-text="t('account.readers.empty')"
-				@retry="loadReaderFollows"
-			>
-				<li
-					v-for="rf in readerFollows"
-					:key="rf.reader_id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<div class="flex min-w-0 items-center gap-3">
-							<img
-								v-if="rf.avatar_url"
-								:src="rf.avatar_url"
-								alt=""
-								class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
+						<div :class="row.kind === 'plain' ? 'min-w-0' : 'flex min-w-0 items-center gap-3'">
+							<ReaderAvatar
+								v-if="row.kind !== 'plain'"
+								:url="row.avatarUrl"
+								:name="row.avatarName"
+								size="w-8 h-8 border border-gray-100 dark:border-gray-800"
+								glyph="text-sm"
+								:width="32"
+								:height="32"
 							/>
-							<span
-								v-else
-								class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm font-bold"
-							>
-								{{ (rf.display_name || "R").charAt(0).toUpperCase() }}
-							</span>
 							<NuxtLink
-								:to="`/readers/${rf.reader_id}`"
+								:to="row.to"
 								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
 							>
-								{{ rf.display_name || t("readerProfile.anonymousName") }}
+								{{ row.label }}
 							</NuxtLink>
+						</div>
+						<div v-if="row.notifyLabel !== undefined" class="shrink-0 flex items-center gap-3">
+							<button
+								type="button"
+								:disabled="row.notifyDisabled"
+								:aria-pressed="row.notify ? 'true' : 'false'"
+								:title="row.notifyTitle"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 transition-colors disabled:opacity-50"
+								:class="row.notifyHover"
+								@click="row.toggleNotify?.()"
+							>
+								<Icon :icon="row.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
+								{{ row.notifyLabel }}
+							</button>
+							<button
+								type="button"
+								:disabled="row.removeDisabled"
+								class="inline-flex items-center gap-1 text-xs text-gray-400 transition-colors disabled:opacity-50"
+								:class="row.removeHover"
+								@click="row.remove"
+							>
+								<Icon :icon="row.removeIcon" class="w-3.5 h-3.5" />
+								{{ row.removeLabel }}
+							</button>
 						</div>
 						<button
+							v-else
 							type="button"
-							:disabled="readerUnfollowIds.has(rf.reader_id)"
-							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-							@click="unfollowFollowedReader(rf)"
+							:disabled="row.removeDisabled"
+							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 transition-colors disabled:opacity-50"
+							:class="row.removeHover"
+							@click="row.remove"
 						>
-							<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-							{{ t("account.readers.unfollow") }}
+							<Icon :icon="row.removeIcon" class="w-3.5 h-3.5" />
+							{{ row.removeLabel }}
 						</button>
-					</div>
-				</li>
-			</AccountFollowSection>
-
-			<!-- Blocked readers: the harassment-control list —
-           who this reader blocked, when, and one-click unblock. Blocking never
-           tells the other side, so this list is only the blocker's own. -->
-			<AccountFollowSection
-				:title="t('account.blocks.title')"
-				:note="t('account.blocks.note')"
-				:loaded="readerBlocksLoaded"
-				:load-failed="readerBlocksLoadFailed"
-				:error="readerBlocksError"
-				:error-text="t('account.blocks.failed')"
-				:empty="readerBlocks.length === 0"
-				:empty-text="t('account.blocks.empty')"
-				@retry="loadReaderBlocks"
-			>
-				<li
-					v-for="rb in readerBlocks"
-					:key="rb.reader_id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<div class="flex min-w-0 items-center gap-3">
-							<img
-								v-if="rb.avatar_url"
-								:src="rb.avatar_url"
-								alt=""
-								class="shrink-0 w-8 h-8 rounded-full object-cover border border-gray-100 dark:border-gray-800"
-							/>
-							<span
-								v-else
-								class="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-red-600 text-white text-sm font-bold"
-							>
-								{{ (rb.display_name || "R").charAt(0).toUpperCase() }}
-							</span>
-							<NuxtLink
-								:to="`/readers/${rb.reader_id}`"
-								class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-							>
-								{{ rb.display_name || t("readerProfile.anonymousName") }}
-							</NuxtLink>
-						</div>
-						<button
-							type="button"
-							:disabled="readerUnblockIds.has(rb.reader_id)"
-							class="shrink-0 inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-500 transition-colors disabled:opacity-50"
-							@click="unblockBlockedReader(rb)"
-						>
-							<Icon icon="lucide:user-check" class="w-3.5 h-3.5" />
-							{{ t("account.blocks.unblock") }}
-						</button>
-					</div>
-				</li>
-			</AccountFollowSection>
-
-			<!-- Followed tags for new-post push -->
-			<AccountFollowSection
-				:title="t('account.tags.title')"
-				:note="t('account.tags.note')"
-				:loaded="tagFollowsLoaded"
-				:load-failed="tagFollowsLoadFailed"
-				:error="tagFollowsError"
-				:error-text="t('account.tags.failed')"
-				:empty="tagFollows.length === 0"
-				:empty-text="t('account.tags.empty')"
-				@retry="loadTagFollows"
-			>
-				<li
-					v-for="tf in tagFollows"
-					:key="tf.id"
-					class="border border-gray-100 dark:border-gray-800 rounded-lg p-3"
-				>
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<NuxtLink
-							:to="{ path: '/tags', query: { tag_id: String(tf.id) } }"
-							class="min-w-0 truncate text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-						>
-							#{{ tf.name }}
-						</NuxtLink>
-						<div class="shrink-0 flex items-center gap-3">
-							<button
-								type="button"
-								:disabled="tagNotifyId !== null"
-								:aria-pressed="tf.notify ? 'true' : 'false'"
-								:title="t('account.tags.notifyTitle')"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
-								@click="toggleTagNotify(tf)"
-							>
-								<Icon :icon="tf.notify ? 'lucide:bell' : 'lucide:bell-off'" class="w-3.5 h-3.5" />
-								{{ t(tf.notify ? "account.tags.notifyOn" : "account.tags.notifyOff") }}
-							</button>
-							<button
-								type="button"
-								:disabled="tagUnfollowIds.has(tf.id)"
-								class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-								@click="unfollowFollowedTag(tf)"
-							>
-								<Icon icon="lucide:x" class="w-3.5 h-3.5" />
-								{{ t("account.tags.unfollow") }}
-							</button>
-						</div>
 					</div>
 				</li>
 			</AccountFollowSection>

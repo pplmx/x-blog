@@ -81,15 +81,30 @@ export async function ensurePushSubscription(publicKey: string): Promise<PushSub
 	return sub;
 }
 
+let cachedVapidKey: string | null = null;
+let vapidKeyInFlight: Promise<string | null> | null = null;
+
 export async function fetchBackendPublicKey(): Promise<string | null> {
-	try {
-		const res = await fetch(`${apiBase()}/api/push/vapid-public-key`);
-		if (!res.ok) return null;
-		const data = await res.json().catch(() => null);
-		return typeof data?.public_key === "string" ? data.public_key : null;
-	} catch {
-		return null;
-	}
+	if (cachedVapidKey) return cachedVapidKey;
+	if (vapidKeyInFlight) return vapidKeyInFlight;
+	const request = Promise.resolve()
+		.then(async () => {
+			try {
+				const res = await fetch(`${apiBase()}/api/push/vapid-public-key`);
+				if (!res.ok) return null;
+				const data = await res.json().catch(() => null);
+				if (typeof data?.public_key !== "string") return null;
+				cachedVapidKey = data.public_key;
+				return data.public_key;
+			} catch {
+				return null;
+			}
+		})
+		.finally(() => {
+			if (vapidKeyInFlight === request) vapidKeyInFlight = null;
+		});
+	vapidKeyInFlight = request;
+	return request;
 }
 
 export interface PushSubscriptionControllerConfig {
@@ -113,28 +128,44 @@ export interface PushSubscriptionControllerConfig {
 export function createPushSubscriptionController(config: PushSubscriptionControllerConfig) {
 	const status = ref<PushStatus>("unsupported");
 	let inFlight: Promise<void> | null = null;
+	let initInFlight: Promise<void> | null = null;
 
 	async function init(): Promise<void> {
 		if (!isSupported()) {
 			status.value = "unsupported";
 			return;
 		}
-		if (!(await fetchBackendPublicKey())) {
-			status.value = "unconfigured";
-			return;
-		}
-		if (Notification.permission === "denied") {
-			status.value = "denied";
-			return;
-		}
-		const browserSub = await getActiveSubscription();
-		status.value = (await config.isSubscribed(browserSub)) ? "subscribed" : "idle";
+		// Two SubscribeButton instances (desktop + mobile nav) mount on the
+		// same page; share one init flow instead of racing two key/status reads.
+		if (initInFlight) return initInFlight;
+		const run = Promise.resolve()
+			.then(async () => {
+				if (Notification.permission === "denied") {
+					status.value = "denied";
+					return;
+				}
+				if (!(await fetchBackendPublicKey())) {
+					status.value = "unconfigured";
+					return;
+				}
+				const browserSub = await getActiveSubscription();
+				status.value = (await config.isSubscribed(browserSub)) ? "subscribed" : "idle";
+			})
+			.finally(() => {
+				if (initInFlight === run) initInFlight = null;
+			});
+		initInFlight = run;
+		return run;
 	}
 
 	async function subscribe(): Promise<void> {
 		if (!isSupported() || status.value === "denied") return;
 		if (inFlight) return inFlight; // single-flight: join the running subscribe
 		const flow = (async () => {
+			if (Notification.permission === "denied") {
+				status.value = "denied";
+				return;
+			}
 			const publicKey = await fetchBackendPublicKey();
 			if (!publicKey) {
 				status.value = "unconfigured";
@@ -184,6 +215,8 @@ export function createPushSubscriptionController(config: PushSubscriptionControl
 
 	return { status, init, subscribe, unsubscribe };
 }
+let lastSyncedBindingKey = "";
+
 async function syncBackend(
 	sub: PushSubscription,
 	path: "subscribe" | "unsubscribe",
@@ -208,6 +241,9 @@ async function syncBackend(
 		}),
 	});
 	if (!res.ok) throw new Error(`push ${path} failed (${res.status})`);
+	if (path === "subscribe") {
+		lastSyncedBindingKey = `${sub.endpoint}|${readStoredValue("reader_token") ?? ""}`;
+	}
 }
 
 const pushController = createPushSubscriptionController({
@@ -230,10 +266,24 @@ async function subscribe(prefs?: NewPostPrefs): Promise<void> {
  * delivered to reader-bound subscriptions. Anonymous re-stamp is a no-op on
  * the backend (reader_id preserved), matching the conservative opt-in model.
  */
+let bindingSyncInFlight: Promise<void> | null = null;
+
 async function syncReaderBinding(): Promise<void> {
 	if (!isSupported() || status.value !== "subscribed") return;
-	const sub = await getActiveSubscription();
-	if (sub) await syncBackend(sub, "subscribe").catch(() => {});
+	if (bindingSyncInFlight) return bindingSyncInFlight;
+	const run = Promise.resolve()
+		.then(async () => {
+			const sub = await getActiveSubscription();
+			if (!sub) return;
+			const key = `${sub.endpoint}|${readStoredValue("reader_token") ?? ""}`;
+			if (key === lastSyncedBindingKey) return;
+			await syncBackend(sub, "subscribe").catch(() => {});
+		})
+		.finally(() => {
+			if (bindingSyncInFlight === run) bindingSyncInFlight = null;
+		});
+	bindingSyncInFlight = run;
+	return run;
 }
 
 /**

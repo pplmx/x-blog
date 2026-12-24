@@ -20,6 +20,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.exc import NoInspectionAvailable
 
 from app.content.post_templates import (
     MAX_TEMPLATE_BODY_LEN,
@@ -1115,6 +1117,38 @@ class PostPreviewLinkRevokeAllResponse(BaseModel):
     revoked: int
 
 
+def _resolve_reading_time(minutes: object, source: object) -> int | None:
+    """Best-effort reading_time for direct serialization (never lazy-loads)."""
+    if isinstance(minutes, int):
+        return minutes
+    if isinstance(source, dict):
+        content = source.get("content")
+    else:
+        try:
+            state = sa_inspect(source)
+        except NoInspectionAvailable:
+            state = None
+        if state is not None and "content" in state.unloaded:
+            return None
+        content = getattr(source, "content", None)
+    if isinstance(content, str):
+        return reading_minutes(content)
+    return None
+
+
+class _PostReadingTimeProxy:
+    """Attribute proxy supplying a computed reading_time during serialization."""
+
+    __slots__ = ("_obj", "reading_time")
+
+    def __init__(self, obj: object, reading_time: int) -> None:
+        self._obj = obj
+        self.reading_time = reading_time
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._obj, name)
+
+
 class PostList(BaseModel):
     id: int
     title: str
@@ -1142,6 +1176,24 @@ class PostList(BaseModel):
     series_order: int = 0
     author: AuthorBrief | None = None
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reading_time_fallback(cls, value: object) -> object:
+        # Repository list paths set the transient reading_time; direct ORM
+        # serialization (tests, ad-hoc callers) falls back to the persisted
+        # reading_minutes column instead of silently emitting the default 1.
+        if isinstance(value, dict):
+            if value.get("reading_time") is None:
+                minutes = _resolve_reading_time(value.get("reading_minutes"), value)
+                if minutes is not None:
+                    return {**value, "reading_time": minutes}
+            return value
+        if getattr(value, "reading_time", None) is None:
+            minutes = _resolve_reading_time(getattr(value, "reading_minutes", None), value)
+            if minutes is not None:
+                return _PostReadingTimeProxy(value, minutes)
+        return value
 
     @field_validator("author", mode="before")
     @classmethod
@@ -1674,10 +1726,10 @@ class CommentPublic(CommentBase):
     # When the reader-author last edited this comment;
     # None = never edited. Not PII, safe on the public list.
     edited_at: datetime | None = None
-    # email is dropped from the public serialization entirely (PII); ip_address
-    # is simply absent from this schema. Reader-attributed comments store no
-    # free-text email (the account email is PII and stays off this schema).
-    email: str | None = Field(default=None, exclude=True)
+    # email is not declared at all: the public schema must never read/load the
+    # stored address (PII), and ip_address is likewise absent. Reader-attributed
+    # comments store no free-text email (the account email is PII and stays off
+    # this schema).
     # Reader-attributed identity (None for anonymous free-text commenters) —
     # mapped from the ORM comment.reader relationship.
     reader: CommentReaderProfile | None = None

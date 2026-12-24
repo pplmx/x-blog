@@ -31,6 +31,7 @@ from app.routers.reader_schemas import (
     ReaderFollowResponse,
     SeriesFollowNotifyUpdate,
     SeriesFollowResponse,
+    SeriesProgressResponse,
     TagFollowNotifyUpdate,
     TagFollowResponse,
 )
@@ -49,6 +50,21 @@ async def list_series_follows(
 ):
     """The series the reader follows, with per-follow notification state."""
     follows = await reader_service.list_reader_series_follows(db, current_reader.id)
+    series_list = [f.series for f in follows if f.series is not None]
+    progress_by_slug = await reader_service.reader_followed_series_progress(db, current_reader.id, series_list)
+
+    def build_progress(f) -> SeriesProgressResponse | None:
+        if f.series is None:
+            return None
+        prog = progress_by_slug.get(f.series.slug)
+        if prog is None:
+            return None
+        return SeriesProgressResponse(
+            series_slug=f.series.slug,
+            series_title=f.series.title,
+            **prog,
+        )
+
     return FollowedSeriesListResponse(
         items=[
             FollowedSeriesItem(
@@ -57,6 +73,7 @@ async def list_series_follows(
                 slug=f.series.slug if f.series else "",
                 description=f.series.description if f.series else None,
                 notify=f.notify,
+                progress=build_progress(f),
             )
             for f in follows
         ],
