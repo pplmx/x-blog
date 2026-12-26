@@ -229,7 +229,7 @@ jobs:
       - *start-postgres
 
       - name: Download frontend build
-        uses: actions/download-artifact@v8.0.0
+        uses: actions/download-artifact@v8.0.2
         with:
           name: frontend-output
           path: frontend/aura/.output
