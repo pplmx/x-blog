@@ -78,6 +78,32 @@ function err(msg: string) {
 	};
 }
 
+function seedReaderLocalState() {
+	localStorage.setItem(
+		"x_blog_bookmarks",
+		JSON.stringify([
+			{
+				id: 1,
+				title: "Private bookmark",
+				slug: "private-bookmark",
+				created_at: "2026-01-01",
+				tags: [],
+			},
+		]),
+	);
+	localStorage.setItem("x_blog_liked_posts", "[1,2]");
+	localStorage.setItem(
+		"recently-viewed",
+		JSON.stringify([{ slug: "private-post", title: "Private", viewedAt: Date.now() }]),
+	);
+}
+
+function expectReaderLocalStateCleared() {
+	expect(JSON.parse(localStorage.getItem("x_blog_bookmarks") ?? "null")).toEqual([]);
+	expect(JSON.parse(localStorage.getItem("x_blog_liked_posts") ?? "null")).toEqual([]);
+	expect(JSON.parse(localStorage.getItem("recently-viewed") ?? "null")).toEqual([]);
+}
+
 /** A query() transport failure: `.data` carries the backend's parsed
  *  {"error":{"message":...}} envelope; `.message` is ofetch's technical string. */
 function backendErr(technical: string, human: string, statusCode?: number) {
@@ -558,6 +584,27 @@ describe("useReaderAuth", () => {
 			expect(localStorage.getItem("reader_token")).toBe("reader.jwt.token");
 		});
 
+		it("clears reader-scoped local data when 2FA forces sign-in after reset", async () => {
+			confirmPasswordResetMock.mockResolvedValue(
+				ok({
+					access_token: null,
+					token_type: null,
+					two_factor_required: true,
+					reader: { id: 1, email: "r@example.com", display_name: null, created_at: null },
+				}),
+			);
+			localStorage.setItem("reader_token", "stale.token");
+			seedReaderLocalState();
+			const { isAuthenticated, reader, resetPassword } = useReaderAuth();
+
+			await resetPassword("abc.def.ghi", "brandnew456");
+
+			expect(isAuthenticated.value).toBe(false);
+			expect(reader.value).toBeNull();
+			expect(localStorage.getItem("reader_token")).toBeNull();
+			expectReaderLocalStateCleared();
+		});
+
 		it("carries the human envelope message AND the business 400 status", async () => {
 			confirmPasswordResetMock.mockResolvedValue(
 				backendErr(
@@ -605,12 +652,14 @@ describe("useReaderAuth", () => {
 			});
 			const { confirmEmailChange, isAuthenticated, reader } = useReaderAuth();
 			localStorage.setItem("reader_token", "stale.token");
+			seedReaderLocalState();
 
 			await confirmEmailChange("abcd.efgh.ijkl");
 
 			expect(isAuthenticated.value).toBe(false);
 			expect(reader.value).toBeNull();
 			expect(localStorage.getItem("reader_token")).toBeNull();
+			expectReaderLocalStateCleared();
 		});
 
 		it("preserves the business-level status on a spent/invalid link", async () => {

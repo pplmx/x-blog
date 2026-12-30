@@ -287,7 +287,10 @@ export function useReaderAuth() {
 		if (data.value.access_token) {
 			updateToken(data.value);
 		} else {
-			// The reset revoked every old session; do not retain a stale token.
+			// The reset revoked every old session; do not retain a stale token
+			// or the previous account's bookmarks/likes/history for the next
+			// reader that signs in on this browser.
+			clearReaderLocalState();
 			removeStoredValue(READER_TOKEN_KEY);
 			saveProfile(null);
 			reader.value = null;
@@ -313,8 +316,9 @@ export function useReaderAuth() {
 			updateToken(session);
 		} else {
 			// A reader with TOTP/passkeys must sign in again with the new email
-			// and second factor; drop every stale local session (the backend
-			// already bumped token_version).
+			// and second factor; drop every stale local session and reader-local
+			// data (the backend already bumped token_version).
+			clearReaderLocalState();
 			removeStoredValue(READER_TOKEN_KEY);
 			saveProfile(null);
 			reader.value = null;
