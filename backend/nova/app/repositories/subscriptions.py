@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -157,12 +159,45 @@ async def confirm_guest_comment_subscription(db: AsyncSession, token: str) -> bo
     row = await get_guest_comment_subscription_by_token(db, token)
     if row is None:
         return False
+    if row.unsubscribed_at is not None:
+        raise ValueError("This address was unsubscribed. Please subscribe again to reactivate")
     if not row.is_confirmed:
-        if row.unsubscribed_at is not None:
-            raise ValueError("This address was unsubscribed. Please subscribe again to reactivate")
-        row.is_confirmed = True
-        row.confirmed_at = datetime.now(UTC).replace(tzinfo=None)
+        now = datetime.now(UTC).replace(tzinfo=None)
+        # Conditional write prevents a concurrent unsubscribe from being
+        # overwritten by a stale confirm read-modify-write.
+        result = cast(
+            CursorResult[Any],
+            await db.execute(
+                update(models.GuestCommentSubscription)
+                .where(
+                    models.GuestCommentSubscription.id == row.id,
+                    models.GuestCommentSubscription.token == token,
+                    models.GuestCommentSubscription.is_confirmed.is_(False),
+                    models.GuestCommentSubscription.unsubscribed_at.is_(None),
+                )
+                .values(is_confirmed=True, confirmed_at=now)
+                .execution_options(synchronize_session=False)
+            ),
+        )
         await db.commit()
+        if result.rowcount:
+            await db.refresh(row)
+            return True
+        reloaded = (
+            (
+                await db.execute(
+                    select(models.GuestCommentSubscription)
+                    .where(models.GuestCommentSubscription.token == token)
+                    .execution_options(populate_existing=True)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if reloaded is None:
+            return False
+        if reloaded.unsubscribed_at is not None:
+            raise ValueError("This address was unsubscribed. Please subscribe again to reactivate")
     return True
 
 
@@ -171,14 +206,30 @@ async def unsubscribe_guest_comment_subscription(db: AsyncSession, token: str) -
     row = await get_guest_comment_subscription_by_token(db, token)
     if row is None:
         return False
-    if row.is_confirmed or row.unsubscribed_at is None:
-        row.is_confirmed = False
-        row.confirmed_at = None
-        # Consent-restart marker: the holder cancelled it, so a replayed confirm
-        # link must never flip this back on — including a pending row whose
-        # original confirmation link was never clicked.
-        row.unsubscribed_at = datetime.now(UTC).replace(tzinfo=None)
-        await db.commit()
+    # Consent-restart marker: the holder cancelled it, so a replayed confirm
+    # link must never flip this back on — including a pending row whose
+    # original confirmation link was never clicked. Keyed by the current
+    # token so a rotated-token resubscribe cannot be revoked by an old link.
+    result = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(models.GuestCommentSubscription)
+            .where(
+                models.GuestCommentSubscription.id == row.id,
+                models.GuestCommentSubscription.token == token,
+            )
+            .values(
+                is_confirmed=False,
+                confirmed_at=None,
+                unsubscribed_at=datetime.now(UTC).replace(tzinfo=None),
+            )
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    await db.commit()
+    if not result.rowcount:
+        return False
+    await db.refresh(row)
     return True
 
 
@@ -197,6 +248,7 @@ async def list_confirmed_guest_comment_subscribers(
                 select(models.GuestCommentSubscription).where(
                     models.GuestCommentSubscription.post_id == post_id,
                     models.GuestCommentSubscription.is_confirmed.is_(True),
+                    models.GuestCommentSubscription.unsubscribed_at.is_(None),
                     models.GuestCommentSubscription.digest_weekly.is_(False),
                 )
             )
@@ -231,6 +283,7 @@ async def list_confirmed_guest_thread_digest_subs(
                 .join(models.Post, models.Post.id == models.GuestCommentSubscription.post_id)
                 .where(
                     models.GuestCommentSubscription.is_confirmed.is_(True),
+                    models.GuestCommentSubscription.unsubscribed_at.is_(None),
                     models.GuestCommentSubscription.digest_weekly.is_(True),
                     public_post_clause(now),
                 )

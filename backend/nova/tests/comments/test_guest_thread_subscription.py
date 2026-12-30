@@ -22,6 +22,7 @@ Key properties:
 
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.schemas import PostCreate
@@ -163,6 +164,70 @@ class TestSubscribeContract:
             )
         ).scalar_one()
         assert row2.digest_weekly is False
+
+
+async def test_confirm_after_concurrent_unsubscribe_does_not_reactivate(db_session):
+    """A guest-thread confirm racing an unsubscribe must not overwrite it."""
+    from sqlalchemy import update
+
+    from app import models
+    from app.repositories._base import utc_now_naive
+    from app.repositories.subscriptions import confirm_guest_comment_subscription
+
+    post = await _create_post(db_session)
+    row = models.GuestCommentSubscription(
+        email="race-guest@example.com", post_id=post.id, token="race-guest-token", is_confirmed=False
+    )
+    db_session.add(row)
+    await db_session.commit()
+    await db_session.execute(
+        update(models.GuestCommentSubscription)
+        .where(models.GuestCommentSubscription.id == row.id)
+        .values(is_confirmed=False, confirmed_at=None, unsubscribed_at=utc_now_naive())
+        .execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    assert row.unsubscribed_at is None
+    with pytest.raises(ValueError):
+        await confirm_guest_comment_subscription(db_session, "race-guest-token")
+    await db_session.refresh(row)
+    assert row.is_confirmed is False
+    assert row.unsubscribed_at is not None
+
+
+async def test_revoked_guest_rows_excluded_from_recipient_queries(db_session):
+    from app import models
+    from app.repositories._base import utc_now_naive
+    from app.repositories.subscriptions import (
+        list_confirmed_guest_comment_subscribers,
+        list_confirmed_guest_thread_digest_subs,
+    )
+
+    post = await _create_post(db_session)
+    now = utc_now_naive()
+    db_session.add_all(
+        [
+            models.GuestCommentSubscription(
+                email="revoked-guest-per@example.com",
+                post_id=post.id,
+                token="revoked-guest-per-token",
+                is_confirmed=True,
+                digest_weekly=False,
+                unsubscribed_at=now,
+            ),
+            models.GuestCommentSubscription(
+                email="revoked-guest-weekly@example.com",
+                post_id=post.id,
+                token="revoked-guest-weekly-token",
+                is_confirmed=True,
+                digest_weekly=True,
+                unsubscribed_at=now,
+            ),
+        ]
+    )
+    await db_session.commit()
+    assert await list_confirmed_guest_comment_subscribers(db_session, post.id) == []
+    assert await list_confirmed_guest_thread_digest_subs(db_session, now) == []
 
 
 class TestConfirmAndUnsubscribe:

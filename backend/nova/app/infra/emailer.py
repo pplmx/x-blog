@@ -716,6 +716,7 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
             await db.scalars(
                 select(models.NewsletterSubscriber).where(
                     models.NewsletterSubscriber.is_confirmed.is_(True),
+                    models.NewsletterSubscriber.unsubscribed_at.is_(None),
                     models.NewsletterSubscriber.digest_weekly.is_(False),
                 )
             )

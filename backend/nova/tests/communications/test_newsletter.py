@@ -567,3 +567,61 @@ async def test_scheduled_post_crossing_emails_newsletter(client, db_session, smt
     # A second sweep pass finds nothing new (exactly-once stamp) — no duplicate.
     assert await _notifications.maybe_notify_due_scheduled_posts(db_session) == 0
     assert len(_new_post_messages(smtp_sink, "sweep@example.com")) == 1
+
+
+async def test_confirm_after_concurrent_unsubscribe_does_not_reactivate(db_session):
+    """A confirm racing an unsubscribe must not overwrite the revocation."""
+    from sqlalchemy import update
+
+    from app.repositories._base import utc_now_naive
+    from app.services import newsletter as newsletter_service
+
+    row = models.NewsletterSubscriber(email="race-confirm@example.com", token="race-confirm-token", is_confirmed=False)
+    db_session.add(row)
+    await db_session.commit()
+    await db_session.execute(
+        update(models.NewsletterSubscriber)
+        .where(models.NewsletterSubscriber.id == row.id)
+        .values(is_confirmed=False, confirmed_at=None, unsubscribed_at=utc_now_naive())
+        .execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    assert row.unsubscribed_at is None  # stale identity-map snapshot, as in the race
+    with pytest.raises(newsletter_service.NewsletterError) as exc_info:
+        await newsletter_service.confirm_subscription(db_session, "race-confirm-token")
+    assert exc_info.value.status_code == 400
+    await db_session.refresh(row)
+    assert row.is_confirmed is False
+    assert row.unsubscribed_at is not None
+
+
+async def test_revoked_rows_with_stale_confirmed_flag_are_not_dispatched(db_session, smtp_sink):
+    """Defensive dispatch filters ignore unsubscribed_at even if is_confirmed is stale."""
+    from app.repositories._base import utc_now_naive
+    from app.repositories.newsletter import count_guest_digest_subscribers
+    from app.services.digest import collect_newsletter_digest_recipients
+
+    now = utc_now_naive()
+    db_session.add_all(
+        [
+            models.NewsletterSubscriber(
+                email="revoked-per-post@example.com",
+                token="revoked-per-post-token",
+                is_confirmed=True,
+                digest_weekly=False,
+                unsubscribed_at=now,
+            ),
+            models.NewsletterSubscriber(
+                email="revoked-weekly@example.com",
+                token="revoked-weekly-token",
+                is_confirmed=True,
+                digest_weekly=True,
+                unsubscribed_at=now,
+            ),
+        ]
+    )
+    await db_session.commit()
+    await _create_post(db_session, slug="revoked-dispatch-post")
+    assert _new_post_messages(smtp_sink, "revoked-per-post@example.com") == []
+    assert await collect_newsletter_digest_recipients(db_session, now) == []
+    assert await count_guest_digest_subscribers(db_session) == 0

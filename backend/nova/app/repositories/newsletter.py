@@ -102,6 +102,7 @@ async def count_guest_digest_subscribers(db: AsyncSession) -> int:
                 .select_from(models.NewsletterSubscriber)
                 .where(
                     models.NewsletterSubscriber.is_confirmed.is_(True),
+                    models.NewsletterSubscriber.unsubscribed_at.is_(None),
                     models.NewsletterSubscriber.digest_weekly.is_(True),
                 )
             )

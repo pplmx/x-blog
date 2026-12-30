@@ -188,6 +188,7 @@ async def collect_newsletter_digest_recipients(
         await db.scalars(
             select(models.NewsletterSubscriber).where(
                 models.NewsletterSubscriber.is_confirmed.is_(True),
+                models.NewsletterSubscriber.unsubscribed_at.is_(None),
                 models.NewsletterSubscriber.digest_weekly.is_(True),
             )
         )

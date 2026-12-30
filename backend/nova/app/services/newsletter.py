@@ -12,7 +12,10 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from secrets import token_urlsafe
+from typing import Any, cast
 
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -129,18 +132,57 @@ async def confirm_subscription(db: AsyncSession, token: str) -> models.Newslette
     row = await newsletter_repo.get_newsletter_subscriber_by_token(db, token)
     if row is None:
         raise NewsletterError("Invalid token", status_code=404)
+    # Consent restart gate: an explicitly unsubscribed address must NOT be
+    # re-activated by replaying its OLD confirmation link with no fresh
+    # opt-in email; only a pending address confirms from its original email.
+    if row.unsubscribed_at is not None:
+        raise NewsletterError(
+            "This address was unsubscribed. Please subscribe again to reactivate",
+            status_code=400,
+        )
     if not row.is_confirmed:
-        # Consent restart gate: an explicitly unsubscribed address must NOT be
-        # re-activated by replaying its OLD confirmation link with no fresh
-        # opt-in email; only a pending address confirms from its original email.
-        if row.unsubscribed_at is not None:
+        now = utc_now_naive()
+        # Conditional write, not a read-modify-write: a concurrent unsubscribe
+        # that stamps unsubscribed_at must win instead of being overwritten by
+        # a stale ORM assignment (which left both is_confirmed and
+        # unsubscribed_at true/set).
+        result = cast(
+            CursorResult[Any],
+            await db.execute(
+                update(models.NewsletterSubscriber)
+                .where(
+                    models.NewsletterSubscriber.id == row.id,
+                    models.NewsletterSubscriber.token == token,
+                    models.NewsletterSubscriber.is_confirmed.is_(False),
+                    models.NewsletterSubscriber.unsubscribed_at.is_(None),
+                )
+                .values(is_confirmed=True, confirmed_at=now)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        await db.commit()
+        if result.rowcount:
+            await db.refresh(row)
+            return row
+        reloaded = (
+            (
+                await db.execute(
+                    select(models.NewsletterSubscriber)
+                    .where(models.NewsletterSubscriber.token == token)
+                    .execution_options(populate_existing=True)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if reloaded is None:
+            raise NewsletterError("Invalid token", status_code=404)
+        if reloaded.unsubscribed_at is not None:
             raise NewsletterError(
                 "This address was unsubscribed. Please subscribe again to reactivate",
                 status_code=400,
             )
-        row.is_confirmed = True
-        row.confirmed_at = utc_now_naive()
-        await db.commit()
+        return reloaded
     return row
 
 
@@ -148,13 +190,26 @@ async def unsubscribe(db: AsyncSession, token: str) -> None:
     row = await newsletter_repo.get_newsletter_subscriber_by_token(db, token)
     if row is None:
         raise NewsletterError("Invalid token", status_code=404)
-    if row.is_confirmed:
-        row.is_confirmed = False
-        row.confirmed_at = None
     # Stamp revocation on every unsubscribe (pending or confirmed) so an old
-    # confirm link cannot re-activate the address.
-    row.unsubscribed_at = utc_now_naive()
+    # confirm link cannot re-activate the address. The conditional update is
+    # keyed by the current token so a rotated-token resubscribe cannot be
+    # revoked by an old link racing it.
+    result = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(models.NewsletterSubscriber)
+            .where(
+                models.NewsletterSubscriber.id == row.id,
+                models.NewsletterSubscriber.token == token,
+            )
+            .values(is_confirmed=False, confirmed_at=None, unsubscribed_at=utc_now_naive())
+            .execution_options(synchronize_session=False)
+        ),
+    )
     await db.commit()
+    if not result.rowcount:
+        raise NewsletterError("Invalid token", status_code=404)
+    await db.refresh(row)
 
 
 async def set_digest_language(db: AsyncSession, token: str, language: str | None) -> None:
