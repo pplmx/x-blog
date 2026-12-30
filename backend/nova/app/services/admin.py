@@ -572,6 +572,11 @@ async def batch_approve_comments(db: AsyncSession, ids: list[int], approved: boo
     changed = [c for c in comments if c.is_approved != approved or c.reviewed_at is None]
     for c in changed:
         c.is_approved = approved
+        if not approved:
+            # Mirror single-comment reject/edit: leaving approval clears the
+            # moderator-selected featured flag so a later re-approval does not
+            # silently resurrect featured status.
+            c.is_featured = False
         # Stamp reviewed_at on both outcomes so rejected comments leave the
         # moderation pending queue (the admin comments query filters is_approved
         # AND reviewed_at IS NULL) instead of lingering "pending" forever.

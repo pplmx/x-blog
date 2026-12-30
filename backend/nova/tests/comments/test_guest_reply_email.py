@@ -244,6 +244,33 @@ class TestGuestReplyEmail:
         assert (await _approve(client, reply["id"], auth_headers)).status_code == 200
         assert len(FakeSMTP.sent) == sent_before, [m["Subject"] for m in FakeSMTP.sent[sent_before:]]
 
+    async def test_reader_replying_with_same_email_skips_guest_reply_notice(
+        self, client, db_session, auth_headers, smtp_sink
+    ):
+        post = await _create_post(db_session)
+        guest = await _guest_comment(client, post.id, email="same@example.com")
+        await _approve_parent(client, guest["id"], auth_headers)
+        registered = await client.post(
+            "/api/reader/register",
+            json={"email": "same@example.com", "password": "readerpass123"},
+        )
+        assert registered.status_code == 201, registered.text
+        token = registered.json()["access_token"]
+        reply_resp = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={
+                "nickname": "Same",
+                "email": "same@example.com",
+                "content": "replying to my guest comment",
+                "parent_id": guest["id"],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert reply_resp.status_code == 201, reply_resp.text
+        FakeSMTP.sent.clear()
+        assert (await _approve(client, reply_resp.json()["id"], auth_headers)).status_code == 200
+        assert [m["To"] for m in FakeSMTP.sent if m["To"] == "same@example.com"] == []
+
     async def test_nul_unsubscribe_token_is_422(self, client):
         resp = await client.post("/api/comments/reply-notify/unsubscribe", json={"token": "\u0000"})
         assert resp.status_code == 422

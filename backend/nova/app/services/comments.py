@@ -254,6 +254,8 @@ async def _notify_guest_thread_subscribers(
     post: models.Post,
     comment: models.Comment,
     db: AsyncSession,
+    *,
+    exclude_emails: set[str] | None = None,
 ) -> None:
     """Guest thread-follow fan-out: email every CONFIRMED
     guest subscriber of the post that a new comment is approved.
@@ -275,11 +277,14 @@ async def _notify_guest_thread_subscribers(
     subscribers = await list_confirmed_guest_comment_subscribers(db, post.id)
     if not subscribers:
         return
+    excluded = {email.strip().casefold() for email in (exclude_emails or set()) if email}
     commenter_email = comment.email.strip().casefold() if comment.email else None
     if comment.reader_id is not None:
         account = await db.get(auth.ReaderAccount, comment.reader_id)
         if account is not None and account.email:
             commenter_email = account.email.strip().casefold()
+    if commenter_email:
+        excluded.add(commenter_email)
     url = f"/posts/{post.slug}#comment-{comment.id}"
     # Build the recipient list, then deliver ALL messages in ONE SMTP session
     # the old per-subscriber send opened a fresh connection per
@@ -288,7 +293,7 @@ async def _notify_guest_thread_subscribers(
     recipients = [
         (sub.email, f"/comment-subscribe/unsubscribe?token={sub.token}")
         for sub in subscribers
-        if not (commenter_email and sub.email.strip().casefold() == commenter_email)
+        if sub.email.strip().casefold() not in excluded
     ]
     try:
         await asyncio.to_thread(
@@ -393,7 +398,8 @@ async def _maybe_notify_guest_replied_to(
     parent: models.Comment,
     comment: models.Comment,
     post: models.Post,
-) -> None:
+    db: AsyncSession,
+) -> bool:
     """Best-effort guest reply-email: an approved reply to an
     ANONYMOUS comment that consented notifies the guest at their stored address.
 
@@ -407,27 +413,33 @@ async def _maybe_notify_guest_replied_to(
     # Only anonymous parents that consented AND have an address qualify
     # (consent with no email is stored off at create time).
     if parent.reader_id is not None or not parent.reply_notify_email or not parent.email:
-        return
-    # A guest replying to their own comment (same address) is not "someone
-    # replied to me" — skip, mirroring the reader branch's self-reply guard.
-    if (
-        comment.reader_id is None
-        and comment.email
-        and comment.email.strip().casefold() == parent.email.strip().casefold()
-    ):
-        return
+        return False
+    # A guest/admin/reader replying to their own comment (same address) is not
+    # "someone replied to me" — skip, mirroring the reader branch's self-reply
+    # guard. A reader-authored reply stores no comment.email, so resolve the
+    # reader account's address too.
+    parent_email = parent.email.strip().casefold()
+    replier_email = comment.email.strip().casefold() if comment.email else None
+    if comment.reader_id is not None:
+        account = await db.get(auth.ReaderAccount, comment.reader_id)
+        if account is not None and account.email:
+            replier_email = account.email.strip().casefold()
+    if replier_email and replier_email == parent_email:
+        return False
     if not is_email_configured() or parent.reply_notify_token is None:
-        return
+        return False
     try:
-        await asyncio.to_thread(
+        sent = await asyncio.to_thread(
             send_guest_reply_email,
             parent.email,
             post_title=post.title or "",
             reply_url=f"/posts/{post.slug}#comment-{comment.id}",
             unsubscribe_url=f"/comment-reply-unsubscribe?token={parent.reply_notify_token}",
         )
+        return bool(sent)
     except Exception:  # best effort, never fail the approval
         logger.exception("guest reply-email dispatch failed")
+        return False
 
 
 async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) -> None:
@@ -482,8 +494,9 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
     # Guest reply-email: an approved REPLY to an anonymous
     # comment that consented emails the guest, independent of the reader
     # fan-out above (which only ever sees reader-attributed parents).
-    if post is not None and parent is not None:
-        await _maybe_notify_guest_replied_to(parent, comment, post)
+    guest_reply_sent_email: str | None = None
+    if post is not None and parent is not None and await _maybe_notify_guest_replied_to(parent, comment, post, db):
+        guest_reply_sent_email = parent.email
 
     # Any approved comment notifies the thread's followers, excluding
     # the comment's own author and — on a reply — the replied-to reader, who
@@ -498,7 +511,12 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
         # Guest thread-follow: email this post's confirmed
         # guest subscribers. Independent of the reader fan-out above — different
         # rows, no account, straight SMTP.
-        await _notify_guest_thread_subscribers(post, comment, db)
+        await _notify_guest_thread_subscribers(
+            post,
+            comment,
+            db,
+            exclude_emails={guest_reply_sent_email} if guest_reply_sent_email else None,
+        )
 
     # @-mention fan-out: an approved comment naming a
     # reader's display name (e.g. "@Riki") notifies them with a deep link to the

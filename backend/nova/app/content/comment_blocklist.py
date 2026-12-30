@@ -91,13 +91,31 @@ def normalize_block_rule_value(kind: str, value: object) -> str:
     return ascii_domain
 
 
+_HOST_LABEL = r"[^\W_](?:(?:[^\W_]|-)*[^\W_])?"
+
+
 @lru_cache(maxsize=512)
 def _domain_pattern(domain: str) -> re.Pattern[str]:
     # Optional leading subdomain labels: match `sub.spam.example` for rule
     # `spam.example` without letting `notspam.example` or `spam.example.evil`
     # match. Ports/paths/schemes are outside the host token and therefore fine.
     escaped = re.escape(domain)
-    return re.compile(rf"(?<![a-z0-9_-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*{escaped}(?![a-z0-9_-]|\.[a-z0-9])")
+    return re.compile(rf"(?<![\w-])(?:{_HOST_LABEL}\.)*{escaped}(?![\w-]|\.{_HOST_LABEL})")
+
+
+@lru_cache(maxsize=512)
+def _domain_variants(domain: str) -> tuple[str, ...]:
+    """Match both the stored ASCII IDNA rule and its Unicode spelling."""
+    variants = [domain]
+    try:
+        decoded = domain.encode("ascii").decode("idna")
+    except UnicodeError:
+        decoded = ""
+    if decoded:
+        normalized = _normalize_text(decoded)
+        if normalized and normalized not in variants:
+            variants.append(normalized)
+    return tuple(variants)
 
 
 def content_matches_rules(rules: Iterable[tuple[str, str]], content: str) -> bool:
@@ -110,6 +128,12 @@ def content_matches_rules(rules: Iterable[tuple[str, str]], content: str) -> boo
     for kind, value in rules:
         if kind == "keyword" and value and value in normalized_content:
             return True
-        if kind == "domain" and value and _domain_pattern(value).search(normalized_content) is not None:
+        if (
+            kind == "domain"
+            and value
+            and any(
+                _domain_pattern(variant).search(normalized_content) is not None for variant in _domain_variants(value)
+            )
+        ):
             return True
     return False

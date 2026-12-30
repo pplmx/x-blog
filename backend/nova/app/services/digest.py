@@ -385,6 +385,16 @@ def build_guest_thread_digest_message(
         )
     text_lines.append(footer)
     html_parts.append("</ul>")
+    if en:
+        html_parts.append(
+            f"<p>If you no longer want these emails, "
+            f'<a href="{html.escape(unsubscribe, quote=True)}">unsubscribe</a>.</p>'
+        )
+    else:
+        html_parts.append(
+            f"<p>如果你不想再收到这类邮件，请"
+            f'<a href="{html.escape(unsubscribe, quote=True)}">点击这里取消订阅</a>。</p>'
+        )
     msg = EmailMessage()
     msg["From"] = from_addr
     msg["To"] = to_email

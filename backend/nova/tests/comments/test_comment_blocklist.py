@@ -213,6 +213,24 @@ class TestMatchingAndModerationHold:
         approved = await _comment(client, post.id, "a clean post", headers=reader)
         assert approved["is_approved"] is True
 
+    async def test_unicode_domain_rule_matches_unicode_and_punycode(self, client, db_session, auth_headers):
+        await _enable_auto_approve(client, auth_headers)
+        rule = await _add_rule(client, auth_headers, "domain", "例子.测试")
+        assert rule["value"].startswith("xn--")
+        post = await _post(db_session, slug="idn-domain-match")
+        reader = await _reader_headers(client, "idn-domain@example.com")
+        for index, content in enumerate(
+            (
+                "访问 https://例子.测试/优惠",
+                "punycode https://xn--fsqu00a.xn--0zwm56d/x",
+                "subdomain https://sub.例子.测试/x",
+            )
+        ):
+            item = await _comment(client, post.id, f"{content} #{index}", headers=reader)
+            assert item["is_approved"] is False, content
+        clean = await _comment(client, post.id, "https://not例子.测试/clean", headers=reader)
+        assert clean["is_approved"] is True
+
     async def test_domain_matching_urls_ports_and_boundaries(self, client, db_session, auth_headers):
         await _enable_auto_approve(client, auth_headers)
         await _add_rule(client, auth_headers, "domain", "spam.example.com")

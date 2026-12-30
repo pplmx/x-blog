@@ -502,6 +502,78 @@ class TestThreadFanOut:
         await _approve(client, auth_headers, created.json()["id"])
         assert _fanout_to(FakeSMTP, "mine@example.com") == []
 
+    async def test_crlf_post_title_does_not_break_confirm_or_fanout(
+        self, client, db_session, monkeypatch, auth_headers
+    ):
+        from app import models
+
+        post = await _create_post(db_session)
+        post.title = "Line one\nLine two"
+        await db_session.commit()
+        _sink(monkeypatch)
+        await _subscribe(client, post.id, "crlf@example.com")
+        row = (
+            await db_session.execute(
+                select(models.GuestCommentSubscription).where(
+                    models.GuestCommentSubscription.email == "crlf@example.com"
+                )
+            )
+        ).scalar_one()
+        confirms = _to(FakeSMTP, "crlf@example.com")
+        assert len(confirms) == 1
+        assert "\n" not in confirms[0]["Subject"] and "\r" not in confirms[0]["Subject"]
+        await _confirm(client, row.token)
+        created = await _comment(client, post.id, "new comment", email="other@example.com")
+        await _approve(client, auth_headers, created.json()["id"])
+        fanout = _fanout_to(FakeSMTP, "crlf@example.com")
+        assert len(fanout) == 1
+        assert "\n" not in fanout[0]["Subject"] and "\r" not in fanout[0]["Subject"]
+
+    async def test_replied_to_guest_who_also_follows_thread_gets_one_email(
+        self, client, db_session, monkeypatch, auth_headers
+    ):
+        from app import models
+
+        post = await _create_post(db_session)
+        _sink(monkeypatch)
+        await _subscribe(client, post.id, "dual@example.com")
+        row = (
+            await db_session.execute(
+                select(models.GuestCommentSubscription).where(
+                    models.GuestCommentSubscription.email == "dual@example.com"
+                )
+            )
+        ).scalar_one()
+        await _confirm(client, row.token)
+        parent = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={
+                "nickname": "Dual",
+                "email": "dual@example.com",
+                "content": "parent comment",
+                "reply_notify_email": True,
+            },
+        )
+        assert parent.status_code == 201, parent.text
+        await _approve(client, auth_headers, parent.json()["id"])
+
+        FakeSMTP.sent.clear()
+        reply = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={
+                "nickname": "Replier",
+                "email": "other@example.com",
+                "content": "a reply",
+                "parent_id": parent.json()["id"],
+            },
+        )
+        assert reply.status_code == 201, reply.text
+        await _approve(client, auth_headers, reply.json()["id"])
+        msgs = FakeSMTP.sent
+        assert len(msgs) == 1, [m["Subject"] for m in msgs]
+        assert msgs[0]["To"] == "dual@example.com"
+        assert "/comment-reply-unsubscribe" in _plain(msgs[0])
+
     async def test_digest_weekly_subscriber_gets_no_per_comment_mail(
         self, client, db_session, monkeypatch, auth_headers
     ):
@@ -622,6 +694,12 @@ class TestThreadWeeklyDigest:
         body = _plain(msgs[1])
         assert f"/posts/{post.slug}#comment-{created.json()['id']}" in body
         assert "/comment-subscribe/unsubscribe" in body
+        html_parts = [
+            part.get_payload(decode=True).decode("utf-8", "replace")
+            for part in msgs[1].walk()
+            if part.get_content_type() == "text/html"
+        ]
+        assert html_parts and f"/comment-subscribe/unsubscribe?token={row.token}" in html_parts[0]
         await db_session.refresh(row)
         assert row.digest_sent_at is not None
 

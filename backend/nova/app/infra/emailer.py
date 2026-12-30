@@ -563,8 +563,9 @@ def send_guest_thread_confirm_email(to_addr: str, token: str, post_title: str) -
     from_addr = _env("SMTP_FROM") or "no-reply@localhost"
     base_url = _env("SITE_URL") or "http://localhost:3000"
     link = f"{base_url.rstrip('/')}/comment-subscribe/confirm?token={token}"
+    safe_title = _header_safe_title(post_title)
     if _is_en_site():
-        subject = f"Confirm following the discussion on {post_title}"
+        subject = f"Confirm following the discussion on {safe_title}"
         text = (
             f"You asked to follow the discussion on {post_title}.\n"
             "Click the link below to confirm (until you do, no discussion emails will be sent):\n\n"
@@ -577,7 +578,7 @@ def send_guest_thread_confirm_email(to_addr: str, token: str, post_title: str) -
             "<p>If you didn't ask for this, you can ignore this email — your address won't be used.</p>"
         )
     else:
-        subject = f"确认订阅《{post_title}》的讨论"
+        subject = f"确认订阅《{safe_title}》的讨论"
         text = (
             f"你申请订阅《{post_title}》的讨论。\n"
             "点击下面的链接确认订阅（不确认则不会收到任何讨论邮件）：\n\n"
@@ -611,8 +612,9 @@ def _build_guest_thread_message(
     base_url = _env("SITE_URL") or "http://localhost:3000"
     link = f"{base_url.rstrip('/')}{comment_url}"
     unsubscribe = f"{base_url.rstrip('/')}{unsubscribe_url}"
+    safe_title = _header_safe_title(post_title)
     if _is_en_site():
-        subject = f"New comment on {post_title}"
+        subject = f"New comment on {safe_title}"
         text = (
             f"There is a new comment on the discussion of {post_title}.\n"
             f"View the comment: {link}\n\n"
@@ -624,7 +626,7 @@ def _build_guest_thread_message(
             f'<p><a href="{html.escape(unsubscribe, quote=True)}">Unsubscribe from these emails</a></p>'
         )
     else:
-        subject = f"《{post_title}》有新评论"
+        subject = f"《{safe_title}》有新评论"
         text = (
             f"《{post_title}》的讨论有一条新评论。\n"
             f"查看评论：{link}\n\n"

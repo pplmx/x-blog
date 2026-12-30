@@ -78,6 +78,26 @@ class TestCommentFeatured:
         after = (await client.get(f"/api/comments/post/{post['id']}")).json()["items"]
         assert [item["id"] for item in after] == [second_id, first_id]
 
+    async def test_batch_reject_clears_featured(self, client, post, auth_headers, db_session):
+        created = await _create_comment(client, post["id"])
+        comment_id = created.json()["id"]
+        await _approve(client, comment_id, auth_headers)
+        featured = await client.patch(FEATURE.format(comment_id), json={"featured": True}, headers=auth_headers)
+        assert featured.status_code == 200 and featured.json()["is_featured"] is True
+
+        rejected = await client.post(
+            "/api/admin/comments/batch-approve",
+            json={"ids": [comment_id], "approved": False},
+            headers=auth_headers,
+        )
+        assert rejected.status_code == 200, rejected.text
+        row = await db_session.get(models.Comment, comment_id)
+        assert row is not None
+        assert row.is_featured is False
+        await _approve(client, comment_id, auth_headers, True)
+        public = (await client.get(f"/api/comments/post/{post['id']}")).json()["items"]
+        assert public[0]["is_featured"] is False
+
     async def test_rejecting_comment_clears_featured(self, client, post, auth_headers):
         created = await _create_comment(client, post["id"])
         comment_id = created.json()["id"]
