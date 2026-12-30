@@ -319,6 +319,22 @@ class TestEditOwnComment:
         await approve_comment(db_session, created["id"], approved=True)
         return post, created["id"], token
 
+    async def test_edit_own_comment_serializes_reader_after_fresh_load(self, client, db_session):
+        """The edit response serializes CommentPublic.reader; reload it eagerly."""
+        post, comment_id, token = await self._own_approved(client, db_session)
+        post_id = post.id
+        db_session.expunge_all()
+        resp = await client.patch(
+            f"/api/reader/me/comments/{comment_id}",
+            json={"content": "edited after expunge"},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["content"] == "edited after expunge"
+        assert data["reader"]["display_name"] == "Editor"
+        assert data["post_id"] == post_id
+
     async def test_edit_own_approved_comment(self, client, db_session):
         """Editing resets approval (the edited text is new content and must
         pass moderation again) — an approved comment does not silently

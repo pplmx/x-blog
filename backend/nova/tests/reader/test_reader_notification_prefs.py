@@ -245,6 +245,31 @@ class TestDispatchGating:
         data = (await client.get(NOTIFS, headers=headers)).json()
         assert data["total"] == 0
 
+    async def test_approval_after_post_becomes_hidden_skips_fanout(self, client, db_session, auth_headers):
+        """Approving a pending comment after the post is drafted must not fan out
+        the hidden post's title/slug (notified_at stays unset for a later retry)."""
+        from app import models
+
+        token = await _token(client, email="g-hidden@example.com")
+        headers = _auth(token)
+        post = await _create_post(db_session, published=True)
+        sub = await client.put(f"/api/posts/{post.id}/subscription", headers=headers)
+        assert sub.status_code in (200, 201), sub.text
+        created = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "pending before unpublish", "nickname": "P", "email": "p@example.com"},
+        )
+        assert created.status_code == 201, created.text
+        cid = created.json()["id"]
+
+        post.published = False
+        await db_session.commit()
+        ap = await client.patch(f"/api/comments/{cid}/approve", json={"approved": True}, headers=auth_headers)
+        assert ap.status_code == 200, ap.text
+        assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 0
+        row = await db_session.get(models.Comment, cid)
+        assert row is not None and row.notified_at is None
+
     async def test_thread_comment_off_skips_inbox_row(self, client, db_session, auth_headers):
         token = await _token(client, email="g-thread@example.com")
         headers = _auth(token)
@@ -386,6 +411,95 @@ class TestEmailChannel:
         assert len(TestEmailChannel._class_smtp_sent) == 1, TestEmailChannel._class_smtp_sent
         rows = (await client.get(NOTIFS, headers=_auth(token))).json()
         assert all(i["kind"] != "mention" for i in rows["items"])
+
+    async def test_new_post_email_independent_of_inbox_opt_out(self, client, auth_headers):
+        token = await _token(client, email="mail-split-new@example.com")
+        headers = _auth(token)
+        await _opt_out(client, token, "new_post")
+        await _opt_in(client, token, "email_new_post")
+        cat = await client.post("/api/categories", json={"name": "MailSplitNewCat"}, headers=auth_headers)
+        assert cat.status_code == 201, cat.text
+        follow = await client.put(f"/api/reader/me/categories/{cat.json()['id']}/follow", headers=headers)
+        assert follow.status_code in (200, 201), follow.text
+        post = await client.post(
+            "/api/posts",
+            json={
+                "title": "Split new post",
+                "slug": "mail-split-new-post",
+                "content": "c",
+                "published": True,
+                "category_id": cat.json()["id"],
+            },
+            headers=auth_headers,
+        )
+        assert post.status_code == 201, post.text
+        assert len(TestEmailChannel._class_smtp_sent) == 1, TestEmailChannel._class_smtp_sent
+        assert TestEmailChannel._class_smtp_sent[0]["To"] == "mail-split-new@example.com"
+        assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 0
+
+    async def test_reply_email_independent_of_inbox_opt_out(self, client, db_session, auth_headers):
+        from app import models
+
+        token = await _token(client, email="mail-split-reply@example.com")
+        headers = _auth(token)
+        await _opt_out(client, token, "reply")
+        await _opt_in(client, token, "email_reply")
+        post = await _create_post(db_session)
+        parent = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "split parent", "nickname": "P", "email": "p@example.com"},
+            headers=headers,
+        )
+        assert parent.status_code == 201, parent.text
+        parent_row = (
+            await db_session.execute(select(models.Comment).where(models.Comment.id == parent.json()["id"]))
+        ).scalar_one()
+        ap = await client.patch(f"/api/comments/{parent_row.id}/approve", json={"approved": True}, headers=auth_headers)
+        assert ap.status_code == 200, ap.text
+
+        other = (await _register(client, email="mail-split-replier@example.com")).json()["access_token"]
+        reply = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "split reply", "nickname": "R", "email": "r@example.com", "parent_id": parent_row.id},
+            headers=_auth(other),
+        )
+        assert reply.status_code == 201, reply.text
+        ar = await client.patch(
+            f"/api/comments/{reply.json()['id']}/approve", json={"approved": True}, headers=auth_headers
+        )
+        assert ar.status_code == 200, ar.text
+        assert len(TestEmailChannel._class_smtp_sent) == 1, TestEmailChannel._class_smtp_sent
+        assert TestEmailChannel._class_smtp_sent[0]["To"] == "mail-split-reply@example.com"
+        assert TestEmailChannel._class_smtp_sent[0]["Subject"] == "有人回复了你的评论"
+        rows = (await client.get(NOTIFS, headers=headers)).json()
+        assert all(i["kind"] != "reply" for i in rows["items"])
+
+    async def test_thread_comment_email_independent_of_inbox_opt_out(self, client, db_session, auth_headers):
+        from app import models
+
+        token = await _token(client, email="mail-split-thread@example.com")
+        headers = _auth(token)
+        await _opt_out(client, token, "thread_comment")
+        await _opt_in(client, token, "email_thread_comment")
+        post = await _create_post(db_session)
+        sub = await client.put(f"/api/posts/{post.id}/subscription", headers=headers)
+        assert sub.status_code in (200, 201), sub.text
+        other = (await _register(client, email="mail-split-thread-other@example.com")).json()["access_token"]
+        created = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "split thread comment", "nickname": "O", "email": "o@example.com"},
+            headers=_auth(other),
+        )
+        assert created.status_code == 201, created.text
+        row = (
+            await db_session.execute(select(models.Comment).where(models.Comment.id == created.json()["id"]))
+        ).scalar_one()
+        ap = await client.patch(f"/api/comments/{row.id}/approve", json={"approved": True}, headers=auth_headers)
+        assert ap.status_code == 200, ap.text
+        assert len(TestEmailChannel._class_smtp_sent) == 1, TestEmailChannel._class_smtp_sent
+        assert TestEmailChannel._class_smtp_sent[0]["To"] == "mail-split-thread@example.com"
+        assert TestEmailChannel._class_smtp_sent[0]["Subject"] == "你订阅的讨论有新评论"
+        assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 0
 
     async def test_email_mention_defaults_off_and_toggles(self, client):
         token = await _token(client, email="mail-mention-pref@example.com")

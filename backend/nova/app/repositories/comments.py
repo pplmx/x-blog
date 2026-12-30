@@ -230,6 +230,24 @@ async def get_comment(db: AsyncSession, comment_id: int) -> models.Comment | Non
     return await db.get(models.Comment, comment_id)
 
 
+async def _load_comment_with_reader(db: AsyncSession, comment_id: int) -> models.Comment | None:
+    """Reload a comment with its reader relationship eager-loaded.
+
+    Public response schemas access ``comment.reader`` synchronously; loading the
+    row without joinedload (or relying on ``db.refresh`` which only refreshes
+    columns) raises MissingGreenlet under AsyncSession in production.
+    """
+    return (
+        (
+            await db.execute(
+                select(models.Comment).options(joinedload(models.Comment.reader)).where(models.Comment.id == comment_id)
+            )
+        )
+        .scalars()
+        .first()
+    )
+
+
 async def get_comment_approval_state(db: AsyncSession, comment_id: int) -> bool | None:
     return (await db.execute(select(models.Comment.is_approved).filter(models.Comment.id == comment_id))).scalar()
 
@@ -291,12 +309,12 @@ async def update_guest_comment(db: AsyncSession, token: str, content: str) -> tu
     comment.is_featured = False
     comment.reviewed_at = None
     await db.commit()
-    await db.refresh(comment)
+    reloaded = await _load_comment_with_reader(db, comment.id)
     # An approved comment edited back into moderation leaves the public surface
     # and changes the cached post comment_count; clear immediately (same
     # contract as the reader edit path).
     clear_posts_list_cache()
-    return comment, was_public
+    return reloaded or comment, was_public
 
 
 async def delete_guest_comment(db: AsyncSession, token: str) -> bool:
@@ -522,7 +540,7 @@ async def update_reader_comment(
     comment.is_featured = False
     comment.reviewed_at = None
     await db.commit()
-    await db.refresh(comment)
+    reloaded = await _load_comment_with_reader(db, comment.id)
     # The public posts list / feeds serialize approved comment_count; an edit
     # that resets an approved comment (comment drops off the public surface,
     # count falls) must invalidate the cached list immediately — create and
@@ -531,7 +549,7 @@ async def update_reader_comment(
     # it re-approves, the following approve_comment clears again (harmless
     # double-clear, keeps the invariant "writes invalidate explicitly").
     clear_posts_list_cache()
-    return comment, was_public
+    return reloaded or comment, was_public
 
 
 async def bulk_delete_comments(db: AsyncSession, ids: list[int]) -> int:
@@ -727,10 +745,7 @@ async def increment_comment_likes(db: AsyncSession, comment_id: int, commit: boo
     except Exception:
         await db.rollback()
         raise
-    comment = await db.get(models.Comment, comment_id)
-    if comment:
-        await db.refresh(comment)
-    return comment
+    return await _load_comment_with_reader(db, comment_id)
 
 
 async def like_comment(db: AsyncSession, comment_id: int, ip_key: str) -> tuple[bool, models.Comment | None]:
@@ -770,9 +785,7 @@ async def like_comment(db: AsyncSession, comment_id: int, ip_key: str) -> tuple[
         except Exception:
             await db.rollback()
             raise
-    comment = await db.get(models.Comment, comment_id)
-    if comment:
-        await db.refresh(comment)
+    comment = await _load_comment_with_reader(db, comment_id)
     return is_new, comment
 
 

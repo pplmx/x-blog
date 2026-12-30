@@ -191,46 +191,49 @@ async def _notify_thread_subscribers(
         ).all()
         active_ids = {rid for (rid,) in rows}
         target_ids = [rid for rid in target_ids if rid in active_ids]
-    # Per-kind opt-out: readers who turned 'thread_comment'
-    # off are dropped before both the inbox row and the push fan-out below.
     target_prefs = await reader_notification_prefs_for(db, target_ids)
-    target_ids = [rid for rid in target_ids if notification_kind_enabled(target_prefs.get(rid), "thread_comment")]
-    if not target_ids:
+    # Inbox/push and email are gated by independent prefs: a reader may silence
+    # the in-app 'thread_comment' kind yet still want the email copy, or vice
+    # versa. Build both target sets from the same active/unblocked candidates.
+    inbox_ids = [rid for rid in target_ids if notification_kind_enabled(target_prefs.get(rid), "thread_comment")]
+    email_ids = [rid for rid in target_ids if email_channel_enabled(target_prefs.get(rid), "thread_comment")]
+    if not inbox_ids and not email_ids:
         return
+    comment_url = f"/posts/{post.slug}#comment-{new_comment_id}"
     # Persist to the durable reader inbox (independent of VAPID) so a reader
     # sees the new comment in-app even if the browser push is missed/unconfigured.
     # Batched: build every follower's row, flush + prune + commit once
     # — the old per-follower record_reader_notification loop paid O(2n) queries
     # and N transactions per approved comment on a big thread.
-    await record_thread_comment_notifications(
-        db,
-        target_ids,
-        post_title=post.title or "",
-        url=f"/posts/{post.slug}#comment-{new_comment_id}",
-    )
-    # Email channel: best-effort off-site copy for thread
-    # followers who opted into email for the kind — localized per reader the
-    # same way as the inbox rows. One locale query for the
-    # whole target set, then per-reader copy.
-    email_locales = await reader_locale_map(db, target_ids)
-    await dispatch_notification_emails(
-        db,
-        [
-            EmailItem(
-                rid,
-                "thread_comment",
-                *notification_copy("thread_comment", post.title or "", email_locales.get(rid)),
-                f"/posts/{post.slug}#comment-{new_comment_id}",
-            )
-            for rid in target_ids
-            if email_channel_enabled(target_prefs.get(rid), "thread_comment")
-        ],
-        logger,
-    )
-    if not vapid_configured():
+    if inbox_ids:
+        await record_thread_comment_notifications(
+            db,
+            inbox_ids,
+            post_title=post.title or "",
+            url=comment_url,
+        )
+    # Email channel: best-effort off-site copy for thread followers who opted
+    # into email for the kind — localized per reader the same way as the inbox
+    # rows. One locale query for the whole target set, then per-reader copy.
+    if email_ids:
+        email_locales = await reader_locale_map(db, email_ids)
+        await dispatch_notification_emails(
+            db,
+            [
+                EmailItem(
+                    rid,
+                    "thread_comment",
+                    *notification_copy("thread_comment", post.title or "", email_locales.get(rid)),
+                    comment_url,
+                )
+                for rid in email_ids
+            ],
+            logger,
+        )
+    if not inbox_ids or not vapid_configured():
         return
     subscriptions = (
-        (await db.execute(select(models.PushSubscription).filter(models.PushSubscription.reader_id.in_(target_ids))))
+        (await db.execute(select(models.PushSubscription).filter(models.PushSubscription.reader_id.in_(inbox_ids))))
         .scalars()
         .all()
     )
@@ -242,7 +245,7 @@ async def _notify_thread_subscribers(
         # break the approval — this path must stay best-effort.
         "body": settings.thread_notification_body.replace("{post_title}", post.title or ""),
         # Deep-link to the new approved comment (anchor scroll).
-        "url": f"/posts/{post.slug}#comment-{new_comment_id}",
+        "url": comment_url,
     }
     await dispatch_to_subscriptions(subscriptions, payload, db, logger)
 
@@ -322,28 +325,33 @@ async def _notify_replied_to(
     # replier receives nothing — the reply is the channel the block silences.
     if commenter_id is not None and await get_reader_block(db, parent_reader.id, commenter_id):
         return
-    # Per-kind opt-out: a replied-to reader who turned
-    # 'reply' off gets neither the inbox row nor the push.
     target_prefs = await reader_notification_prefs_for(db, [parent_reader.id])
-    if not notification_kind_enabled(target_prefs.get(parent_reader.id), "reply"):
+    # Inbox/push and email are gated by independent prefs: a reader may silence
+    # the in-app 'reply' kind yet still want the email copy, or vice versa.
+    prefs = target_prefs.get(parent_reader.id)
+    inbox_enabled = notification_kind_enabled(prefs, "reply")
+    email_enabled = email_channel_enabled(prefs, "reply")
+    if not inbox_enabled and not email_enabled:
         return
     # Localized copy for THIS reader: the durable inbox row
     # and email both carry the reader's language; the push payload below stays
     # the server-global env copy (one payload per browser, not per reader).
     reply_title, reply_body = notification_copy("reply", post.title or "", parent_reader.locale)
+    comment_url = f"/posts/{post.slug}#comment-{reply_comment_id}"
     # Persist to the durable reader inbox (independent of VAPID) so the replied-to
     # reader sees the reply in-app even if the browser push is missed/unconfigured.
-    await record_reader_notification(
-        db,
-        parent_reader.id,
-        kind="reply",
-        title=reply_title,
-        body=reply_body,
-        url=f"/posts/{post.slug}#comment-{reply_comment_id}",
-    )
+    if inbox_enabled:
+        await record_reader_notification(
+            db,
+            parent_reader.id,
+            kind="reply",
+            title=reply_title,
+            body=reply_body,
+            url=comment_url,
+        )
     # Email channel: best-effort off-site copy for the
     # replied-to reader if they opted into email for replies.
-    if email_channel_enabled(target_prefs.get(parent_reader.id), "reply"):
+    if email_enabled:
         await dispatch_notification_emails(
             db,
             [
@@ -352,12 +360,12 @@ async def _notify_replied_to(
                     "reply",
                     reply_title,
                     reply_body,
-                    f"/posts/{post.slug}#comment-{reply_comment_id}",
+                    comment_url,
                 )
             ],
             logger,
         )
-    if not vapid_configured():
+    if not inbox_enabled or not vapid_configured():
         return
     payload = {
         "title": settings.reply_notification_title,
@@ -366,7 +374,7 @@ async def _notify_replied_to(
         "body": settings.reply_notification_body.replace("{post_title}", post.title or ""),
         # Deep-link to the replied-to comment so tapping the notification lands
         # on the reply, not the top of a long post.
-        "url": f"/posts/{post.slug}#comment-{reply_comment_id}",
+        "url": comment_url,
     }
     subs = (
         (
@@ -443,6 +451,14 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
     """
     if comment.notified_at is not None:
         return
+    post = await db.get(models.Post, comment.post_id)
+    # Never fan out for a comment on a hidden post: a comment created while the
+    # post was public can stay pending until after it is drafted/scheduled, and
+    # approving it would otherwise leak the non-public title/slug through
+    # inbox/push/email while every link 404s. Leave notified_at unset so a later
+    # visible approval can still notify.
+    if post is None or not is_publicly_visible(post):
+        return
     now = utc_now_naive()
     if not await claim_comment_notification(db, comment.id, now):
         # Another approval/auto-approve claimed the stamp first.
@@ -453,7 +469,6 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
     # object's attributes (incl. the joinedloaded `reader`) without a reload,
     # and a refresh would re-load the relationship via its lazy loader → async
     # MissingGreenlet ( ).
-    post = await db.get(models.Post, comment.post_id)
     parent = await db.get(models.Comment, comment.parent_id) if comment.parent_id is not None else None
 
     # An approved REPLY notifies the replied-to reader (its author is not

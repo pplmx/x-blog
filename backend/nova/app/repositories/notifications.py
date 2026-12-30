@@ -469,25 +469,29 @@ async def record_new_post_notifications(
         rows: list[models.ReaderNotification] = []
         email_items: list[EmailItem] = []
         for reader_id in target_reader_ids:
-            if not notification_kind_enabled(prefs.get(reader_id), "new_post"):
-                continue
             is_series_part = reader_id in series_reader_ids
             kind = "series_new_part" if is_series_part else "new_post"
+            pref = prefs.get(reader_id)
+            inbox_enabled = notification_kind_enabled(pref, "new_post")
+            email_enabled = email_channel_enabled(pref, kind)
+            if not inbox_enabled and not email_enabled:
+                continue
             title, body = notification_copy(kind, post.title or "", locale_of.get(reader_id))
-            rows.append(
-                models.ReaderNotification(
-                    reader_id=reader_id,
-                    kind=kind,
-                    title=title,
-                    body=body,
-                    url=f"/posts/{post.slug}",
+            if inbox_enabled:
+                rows.append(
+                    models.ReaderNotification(
+                        reader_id=reader_id,
+                        kind=kind,
+                        title=title,
+                        body=body,
+                        url=f"/posts/{post.slug}",
+                    )
                 )
-            )
-            # Email channel: a best-effort off-site copy of
-            # the same fan-out, only for readers who opted into email for the
-            # kind. The email Subject is item.title and the body is item.body,
-            # so the localized copy carries straight through to email.
-            if email_channel_enabled(prefs.get(reader_id), kind):
+            # Email channel: a best-effort off-site copy of the same fan-out,
+            # only for readers who opted into email for the kind. Independently
+            # gated from the in-app pref (and Subject/body reuse the localized
+            # copy so both channels agree).
+            if email_enabled:
                 email_items.append(
                     EmailItem(
                         reader_id=reader_id,

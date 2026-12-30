@@ -608,6 +608,42 @@ async def test_like_comment(client, post, auth_headers):
     assert data["likes"] == 1
 
 
+async def test_like_reader_comment_serializes_reader_after_fresh_load(client, post, auth_headers, db_session):
+    """Liking a reader-authored comment must eager-load Comment.reader.
+
+    Production uses a fresh AsyncSession per request; a db.refresh-only reload
+    leaves the relationship unloaded and serializing CommentPublic hits a
+    MissingGreenlet 500. Expunge the shared test identity map to reproduce the
+    fresh-session condition.
+    """
+    registered = await client.post(
+        "/api/reader/register",
+        json={"email": "like-reader@example.com", "password": "readerpass123", "display_name": "Riki"},
+    )
+    assert registered.status_code == 201, registered.text
+    token = registered.json()["access_token"]
+    created = await client.post(
+        f"/api/comments/post/{post['id']}",
+        json={"nickname": "forged", "email": "forged@example.com", "content": "reader comment"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert created.status_code == 201, created.text
+    comment_id = created.json()["id"]
+    approved = await client.patch(
+        f"/api/comments/{comment_id}/approve",
+        json={"approved": True},
+        headers=auth_headers,
+    )
+    assert approved.status_code == 200, approved.text
+
+    db_session.expunge_all()
+    response = await client.post(f"/api/comments/{comment_id}/like")
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["likes"] == 1
+    assert data["reader"]["display_name"] == "Riki"
+
+
 async def test_like_comment_is_idempotent_per_source(client, post, auth_headers):
     """A second like from the same source is a no-op (security review).
 
