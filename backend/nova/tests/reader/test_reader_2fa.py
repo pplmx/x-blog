@@ -15,6 +15,7 @@ secret is never serialized into any profile or token response.
 """
 
 import pyotp
+import pytest
 
 from tests.support import auth_header as _auth
 
@@ -252,6 +253,91 @@ class TestRecoveryCodes:
         # The original account variables are intentionally exercised only to
         # prove the enrolled fixture remains independent of the second account.
         assert token and secret and email
+
+
+class TestRecoveryCodeAtomicity:
+    async def test_regenerate_and_disable_accept_recovery_codes(self, client):
+        """Both credential-sensitive operations use the shared atomic consumer
+        against ReaderAccount, not just a verify-and-discard check."""
+        token, _ = await _reader(client, email="mfa-rec-ops@example.com")
+        secret = (await _setup(client, token))["secret"]
+        enable = await _enable_ok(client, token, secret)
+        code = enable["recovery_codes"][0]
+
+        regenerated = await client.post(
+            "/api/reader/me/2fa/recovery-codes",
+            headers=_auth(token),
+            json={"current_password": "readerpass123", "code": code},
+        )
+        assert regenerated.status_code == 200, regenerated.text
+        new_codes = regenerated.json()["recovery_codes"]
+        assert len(new_codes) == 10
+        disabled = await client.post(
+            DISABLE,
+            headers=_auth(token),
+            json={"current_password": "readerpass123", "code": new_codes[0]},
+        )
+        assert disabled.status_code == 200, disabled.text
+        assert ((await client.get(ME, headers=_auth(token))).json())["two_factor_enabled"] is False
+
+    async def test_disable_rejects_recovery_code_consumed_concurrently(self, client, db_session):
+        """A recovery code consumed by another request must fail the CAS here,
+        not be accepted a second time because the in-memory batch was stale."""
+        from sqlalchemy import update
+
+        from app import auth
+        from app.services import reader as reader_service
+
+        reg = await _register(client, email="mfa-race-disable@example.com")
+        token, reader_id = reg["access_token"], reg["reader"]["id"]
+        secret = (await _setup(client, token))["secret"]
+        enable = await _enable_ok(client, token, secret)
+        code = enable["recovery_codes"][0]
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None and account.two_factor_recovery_hashes
+        valid, remaining = auth.verify_second_factor(
+            account.two_factor_secret, account.two_factor_recovery_hashes, code
+        )
+        assert valid and remaining
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(two_factor_recovery_hashes=remaining)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        with pytest.raises(ValueError, match="Invalid authentication code"):
+            await reader_service.disable_two_factor(db_session, account, "readerpass123", code)
+        await db_session.refresh(account)
+        assert account.two_factor_enabled is True
+
+    async def test_regenerate_rejects_recovery_code_consumed_concurrently(self, client, db_session):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.services import reader as reader_service
+
+        reg = await _register(client, email="mfa-race-regenerate@example.com")
+        token, reader_id = reg["access_token"], reg["reader"]["id"]
+        secret = (await _setup(client, token))["secret"]
+        enable = await _enable_ok(client, token, secret)
+        code = enable["recovery_codes"][1]
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None and account.two_factor_recovery_hashes
+        before = account.two_factor_recovery_hashes
+        valid, remaining = auth.verify_second_factor(account.two_factor_secret, before, code)
+        assert valid and remaining
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(two_factor_recovery_hashes=remaining)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        with pytest.raises(ValueError, match="Invalid authentication code"):
+            await reader_service.regenerate_recovery_codes(db_session, account, "readerpass123", code)
+        await db_session.refresh(account)
+        assert account.two_factor_recovery_hashes == remaining
 
 
 class TestDisable:

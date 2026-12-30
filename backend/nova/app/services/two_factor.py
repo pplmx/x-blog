@@ -100,6 +100,7 @@ async def disable_totp[T: TwoFactorAccount](
     db: AsyncSession,
     account: T,
     *,
+    model: type[auth.User] | type[auth.ReaderAccount],
     current_password: str,
     code: str,
     password_error: str,
@@ -108,8 +109,7 @@ async def disable_totp[T: TwoFactorAccount](
     await _verify_current_password(account, current_password, password_error)
     if not account.two_factor_enabled or not account.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)
-    if not valid:
+    if not await complete_second_factor_login(db, model, account, code):
         raise ValueError("Invalid authentication code")
     account.two_factor_enabled = False
     account.two_factor_secret = None
@@ -122,6 +122,7 @@ async def regenerate_recovery_codes_totp[T: TwoFactorAccount](
     db: AsyncSession,
     account: T,
     *,
+    model: type[auth.User] | type[auth.ReaderAccount],
     current_password: str,
     code: str,
     password_error: str,
@@ -130,8 +131,7 @@ async def regenerate_recovery_codes_totp[T: TwoFactorAccount](
     await _verify_current_password(account, current_password, password_error)
     if not account.two_factor_enabled or not account.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
-    valid, _ = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)
-    if not valid:
+    if not await complete_second_factor_login(db, model, account, code):
         raise ValueError("Invalid authentication code")
     recovery_codes, hashed = auth.generate_recovery_codes()
     account.two_factor_recovery_hashes = hashed

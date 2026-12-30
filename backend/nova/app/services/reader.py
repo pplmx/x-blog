@@ -363,6 +363,7 @@ async def disable_two_factor(
     return await two_factor.disable_totp(
         db,
         current_reader,
+        model=auth.ReaderAccount,
         current_password=current_password,
         code=code,
         password_error="Incorrect current password",
@@ -379,6 +380,7 @@ async def regenerate_recovery_codes(
     return await two_factor.regenerate_recovery_codes_totp(
         db,
         current_reader,
+        model=auth.ReaderAccount,
         current_password=current_password,
         code=code,
         password_error="Incorrect current password",

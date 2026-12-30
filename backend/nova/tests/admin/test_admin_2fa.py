@@ -119,6 +119,32 @@ async def test_recovery_code_logs_in_once_and_regenerates(client, auth_headers):
     assert new_code.status_code == 200, new_code.text
 
 
+async def test_regenerate_and_disable_accept_recovery_codes(client, auth_headers):
+    setup = (await client.post(SETUP, headers=auth_headers)).json()
+    enable = await client.post(
+        ENABLE,
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
+    )
+    assert enable.status_code == 200, enable.text
+    code = enable.json()["recovery_codes"][0]
+    regenerated = await client.post(
+        "/api/admin/me/2fa/recovery-codes",
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": code},
+    )
+    assert regenerated.status_code == 200, regenerated.text
+    new_codes = regenerated.json()["recovery_codes"]
+    assert len(new_codes) == 10
+    disabled = await client.post(
+        DISABLE,
+        headers=auth_headers,
+        json={"current_password": "testpass123", "code": new_codes[0]},
+    )
+    assert disabled.status_code == 200, disabled.text
+    assert (await client.get(ME, headers=auth_headers)).json()["two_factor_enabled"] is False
+
+
 async def test_disable_requires_both_password_and_code(client, auth_headers):
     setup = (await client.post(SETUP, headers=auth_headers)).json()
     await _enable(client, auth_headers, setup["secret"])
