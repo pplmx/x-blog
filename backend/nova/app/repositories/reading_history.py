@@ -1065,6 +1065,7 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
             "reply": pref.reply,
             "thread_comment": pref.thread_comment,
             "mention": pref.mention,
+            "reader_comment": pref.reader_comment,
             "email_new_post": pref.email_new_post,
             "email_reply": pref.email_reply,
             "email_thread_comment": pref.email_thread_comment,

@@ -205,6 +205,11 @@ class TestExportCompleteness:
             json={"kind": "email_reply", "enabled": True},
             headers=headers,
         )
+        await client.patch(
+            "/api/reader/me/notification-preferences",
+            json={"kind": "reader_comment", "enabled": False},
+            headers=headers,
+        )
 
         # Inbox notification row (direct insert — export must reflect it regardless
         # of the dispatch path that wrote it)
@@ -263,6 +268,7 @@ class TestExportCompleteness:
 
         prefs = body["notification_prefs"]
         assert prefs["reply"] is False  # flipped off above
+        assert prefs["reader_comment"] is False  # flipped off above
         assert prefs["new_post"] is True  # untouched default
         assert prefs["email_reply"] is True  # flipped on above
 
