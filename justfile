@@ -8,7 +8,7 @@ install: hooks
 # Install git hooks (tool versions mirror .pre-commit-config.yaml and CI)
 hooks:
     @echo "Installing git hooks..."
-    uv tool install prek
+    uv tool install prek==0.6.2
     uv tool install rumdl==0.4.5
     uv tool install ruff==0.17.8
     uv tool install ty==1.5.0
