@@ -196,7 +196,7 @@ overrides:
   fflate@0.7.3: 0.8.4
   glob@<14.0.7: 15.0.12
   ini@1.3.4: 7.0.0
-  minimatch@<11.0.8: 11.0.23
+  minimatch@<11.0.8: 11.0.25
   node-forge@<1.6.0: 1.6.0
   node-forge@1.4.5: 1.6.0
   postcss: ^8.5.23
@@ -3545,8 +3545,8 @@ packages:
     engines: {node: '>=16'}
     hasBin: true
 
-  minimatch@11.0.23:
-    resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
+  minimatch@11.0.25:
+    resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
     engines: {node: 20 || >=22}
 
   minimatch@11.0.30:
@@ -7025,7 +7025,7 @@ snapshots:
     dependencies:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
-      minimatch: 11.0.23
+      minimatch: 11.0.25
       semver: 7.8.6
 
   ee-first@1.1.1: {}
@@ -7582,7 +7582,7 @@ snapshots:
 
   mime@4.1.2: {}
 
-  minimatch@11.0.23:
+  minimatch@11.0.25:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
@@ -8157,7 +8157,7 @@ snapshots:
 
   readdir-glob@3.0.1:
     dependencies:
-      minimatch: 11.0.23
+      minimatch: 11.0.25
 
   readdirp@5.1.1: {}
 
