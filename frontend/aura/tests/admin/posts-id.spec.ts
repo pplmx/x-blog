@@ -2774,6 +2774,27 @@ describe("Admin Post Editor Page", () => {
 			expect(mockNavigateTo).toHaveBeenCalledWith("/admin/posts/7", { replace: true });
 		});
 
+		it("manual Save on an existing post waits for an in-flight autosave", async () => {
+			const { wrapper } = await autosavePage("1");
+			const autosaveGate = Promise.withResolvers<{ id: number }>();
+			mockUpdateAdminPost.mockImplementationOnce(() => autosaveGate.promise);
+
+			await wrapper.find("#post-title").setValue("Autosaved first");
+			await vi.advanceTimersByTimeAsync(1000);
+			await flushPromises();
+			expect(mockUpdateAdminPost).toHaveBeenCalledTimes(1);
+
+			// Manual Save must park until the earlier autosave lands, then send
+			// the latest snapshot — never race two updates out of order.
+			await wrapper.find("form").trigger("submit.prevent");
+			await flushPromises();
+			expect(mockUpdateAdminPost).toHaveBeenCalledTimes(1);
+
+			autosaveGate.resolve({ id: 1 });
+			await flushPromises();
+			expect(mockUpdateAdminPost).toHaveBeenCalledTimes(2);
+		});
+
 		it("updates (not re-creates) the draft on later edits", async () => {
 			const { wrapper } = await autosavePage("new");
 

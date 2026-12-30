@@ -24,7 +24,7 @@
 		"selectedCount": "{n} selected",
 		"deleteSelected": "Delete selected",
 		"confirmBatchDelete": "Delete {n} selected images and all of their responsive variants (originals + derivatives)? Referenced images are excluded and block the whole batch.",
-		"referencedTitle": "This image is used by {n} post(s) and cannot be deleted",
+		"referencedTitle": "This image is used by {n} post(s)/page(s) and cannot be deleted",
 		"referenced": "In use",
 		"unreferenced": "Unused",
 		"deleteFailed": "Failed to delete image and its variants",

@@ -11,7 +11,11 @@
  */
 
 import { apiErrorMessage } from "~~/api/errors";
+import { clearBookmarksForLogout } from "./useBookmarks";
 import { whenClientReady } from "./useHydrated";
+import { clearLikesForLogout } from "./useLikes";
+import { usePushSubscription } from "./usePushSubscription";
+import { useRecentlyViewed } from "./useRecentlyViewed";
 import {
 	getSafeStorage,
 	readStoredValue,
@@ -38,6 +42,21 @@ function loadProfile(): ReaderProfile | null {
 function saveProfile(profile: ReaderProfile | null): void {
 	if (profile) writeStoredValue("reader_profile", JSON.stringify(profile));
 	else removeStoredValue("reader_profile");
+}
+
+/**
+ * Drop browser-local reader activity and the push binding when leaving or
+ * switching accounts: bookmarks/likes/history are merged into whichever reader
+ * signs in next, so leftovers from a previous account would leak its reading
+ * list into the new one (and push notifications stay bound to the old reader).
+ */
+function clearReaderLocalState(): void {
+	clearBookmarksForLogout();
+	clearLikesForLogout();
+	useRecentlyViewed().clear();
+	void usePushSubscription()
+		.unsubscribe()
+		.catch(() => {});
 }
 
 // Shared singleton state (mirrors useBookmarks/useAdminAuth): every caller
@@ -97,6 +116,10 @@ export function useReaderAuth() {
 		// challenge response never reaches here — login() short-
 		// circuits on two_factor_required before it is passed.
 		if (!session.access_token || !session.reader) return;
+		const previousId = reader.value?.id ?? loadProfile()?.id;
+		if (previousId !== undefined && previousId !== session.reader.id) {
+			clearReaderLocalState();
+		}
 		writeStoredValue(READER_TOKEN_KEY, session.access_token);
 		reader.value = session.reader;
 		saveProfile(session.reader);
@@ -236,6 +259,7 @@ export function useReaderAuth() {
 	};
 
 	const logout = (): void => {
+		clearReaderLocalState();
 		removeStoredValue(READER_TOKEN_KEY);
 		reader.value = null;
 		saveProfile(null);

@@ -168,8 +168,12 @@ export function useBookmarkSync() {
 	async function mirrorAdd(postId: number): Promise<void> {
 		if (!hasReaderToken()) return;
 		try {
-			await chainPostWrite(postId, () =>
-				withPendingWrite(async () => {
+			// Count the write from ENQUEUE time, not only once its chain turn
+			// starts: a second mirror queued behind a slow first one must still
+			// hold Clear-all's DELETE (otherwise the queued PUT/DELETE could land
+			// after the wipe and resurrect a row server-side).
+			await withPendingWrite(() =>
+				chainPostWrite(postId, async () => {
 					const { addReaderBookmark } = await import("~~/api/reader/bookmarks");
 					await addReaderBookmark(postId);
 					clearSyncIssue(); // the session works again — drop any stale warning
@@ -186,8 +190,8 @@ export function useBookmarkSync() {
 	async function mirrorRemove(postId: number): Promise<void> {
 		if (!hasReaderToken()) return;
 		try {
-			await chainPostWrite(postId, () =>
-				withPendingWrite(async () => {
+			await withPendingWrite(() =>
+				chainPostWrite(postId, async () => {
 					const { removeReaderBookmark } = await import("~~/api/reader/bookmarks");
 					await removeReaderBookmark(postId);
 					clearSyncIssue();
@@ -206,8 +210,8 @@ export function useBookmarkSync() {
 	async function mirrorDone(postId: number, done: boolean): Promise<void> {
 		if (!hasReaderToken()) return;
 		try {
-			await chainPostWrite(postId, () =>
-				withPendingWrite(async () => {
+			await withPendingWrite(() =>
+				chainPostWrite(postId, async () => {
 					const { setBookmarkDone } = await import("~~/api/reader/bookmarks");
 					await setBookmarkDone(postId, done);
 					clearSyncIssue();

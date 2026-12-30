@@ -15,6 +15,22 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { type Ref, nextTick, ref } from "vue";
 
+interface HeadInput {
+	title?: string;
+	meta?: Array<{ name?: string; property?: string; content?: string }>;
+	link?: Array<{ rel?: string; href?: string; hreflang?: string; type?: string }>;
+	script?: Array<{ type?: string; textContent?: string }>;
+}
+
+function unwrapHeadArg(arg: unknown): HeadInput {
+	if (typeof arg === "function") return (arg as () => HeadInput)();
+	if (arg && typeof arg === "object" && "value" in arg) {
+		const value = arg.value;
+		return value && typeof value === "object" ? (value as HeadInput) : {};
+	}
+	return arg && typeof arg === "object" ? (arg as HeadInput) : {};
+}
+
 import CommentForm from "~~/components/CommentForm.vue";
 import SeriesFollowButton from "~~/components/SeriesFollowButton.vue";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
@@ -643,7 +659,7 @@ describe("Post Detail Page", () => {
 			expect(wrapper.find('a[href="/"]').exists()).toBe(true);
 			// A soft 404 (200 + "not found" copy) gets indexed; the page must
 			// also ask crawlers to drop it.
-			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 			expect(
 				heads.some(
 					(head) =>
@@ -789,9 +805,12 @@ describe("Post Detail Page", () => {
 			});
 			await flushPromises();
 
-			const callArg = useHeadSpy.mock.calls[0][0];
-			const ldScripts = callArg.script.filter(
-				(s: { type: string }) => s.type === "application/ld+json",
+			const callArg = useHeadSpy.mock.calls
+				.map(([arg]) => unwrapHeadArg(arg))
+				.find((head) => Array.isArray(head?.script));
+			expect(callArg).toBeDefined();
+			const ldScripts = (callArg?.script ?? []).filter(
+				(s: { type?: string }) => s.type === "application/ld+json",
 			);
 			// BlogPosting plus the BreadcrumbList trail (Home › Category › post).
 			expect(ldScripts.length).toBe(2);
@@ -2521,7 +2540,7 @@ describe("Post Detail Page", () => {
 				useHeadImpl: useHeadSpy,
 			});
 
-			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 			const seoHead = heads.find(
 				(head) =>
 					Array.isArray(head?.meta) &&
@@ -2553,7 +2572,7 @@ describe("Post Detail Page", () => {
 				post: { ...mockPost, language: "zh", translations: [] },
 				useHeadImpl: useHeadSpy,
 			});
-			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 			const seoHead = heads.find(
 				(head) =>
 					Array.isArray(head?.meta) &&
@@ -2565,7 +2584,7 @@ describe("Post Detail Page", () => {
 		it("advertises per-post comment feeds for feed readers", async () => {
 			const useHeadSpy = vi.fn();
 			await mountPostPage({ post: mockPost, useHeadImpl: useHeadSpy });
-			const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+			const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 			const feedHead = heads.find(
 				(head) =>
 					Array.isArray(head?.link) &&

@@ -1,7 +1,7 @@
 <!--
   Admin Media Library — grid of every uploaded image.
   Browse (newest first), search by filename, copy URL to paste into a
-  post, and delete images that are not referenced by any post — singly or in a
+  post/page, and delete images that are not referenced by any content — singly or in a
   multi-select batch. Filesystem-backed: the listing comes from the
   backend media API which walks static/uploads/ and reports reference status
   from one scan of post content + cover_image.

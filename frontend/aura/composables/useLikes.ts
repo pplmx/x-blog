@@ -39,10 +39,21 @@ function saveToStorage(markers: Set<number>): void {
  * Tracks which posts the current visitor has liked, shared across components
  * via a Nuxt `useState` singleton (module-scoped ref fallback in vitest).
  */
+/** Latest active store ref so logout can clear it without creating the state. */
+let activeLikes: Ref<Set<number>> | null = null;
+
+/** Clear local liked-post markers on logout without initializing the store. */
+export function clearLikesForLogout(): void {
+	if (!isClient()) return;
+	if (activeLikes) activeLikes.value = new Set();
+	saveToStorage(new Set());
+}
+
 export function useLikes() {
 	const liked = canUseNuxt()
 		? useState<Set<number>>("x_blog_liked_set", () => loadFromStorage())
 		: ref<Set<number>>(loadFromStorage());
+	if (isClient()) activeLikes = liked;
 
 	// Re-read storage client-side after hydration (SSR initializes empty) so
 	// the first client render matches the server markup.

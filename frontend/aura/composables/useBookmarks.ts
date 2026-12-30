@@ -36,6 +36,8 @@ function canUseNuxt(): boolean {
 // reuses it, so on a full page load we must re-read storage once, client-side,
 // before any user interaction. Guarded so we don't clobber genuine edits.
 let hydratedFromStorage = false;
+/** Latest active store ref so logout can clear it without creating the state. */
+let activeBookmarks: Ref<Bookmark[]> | null = null;
 function ensureClientHydration(bookmarks: Ref<Bookmark[]>): void {
 	if (!isClient() || hydratedFromStorage) return;
 	bookmarks.value = loadFromStorage();
@@ -60,6 +62,13 @@ function saveToStorage(bookmarks: Bookmark[]): void {
 	}
 }
 
+/** Clear the local bookmark store/storage on logout without initializing it. */
+export function clearBookmarksForLogout(): void {
+	if (!isClient()) return;
+	if (activeBookmarks) activeBookmarks.value = [];
+	saveToStorage([]);
+}
+
 export function useBookmarks() {
 	// Backing array is a Nuxt `useState` singleton so every consumer
 	// (BookmarkButton, Sidebar count, /bookmarks page) shares one reactive
@@ -69,6 +78,7 @@ export function useBookmarks() {
 	const bookmarks = canUseNuxt()
 		? useState<Bookmark[]>(STATE_KEY, () => loadFromStorage())
 		: ref<Bookmark[]>(loadFromStorage());
+	if (isClient()) activeBookmarks = bookmarks;
 
 	// On a full page load the useState value arrives SSR-serialized (empty when
 	// window was undefined on the server); defer the storage re-read until after

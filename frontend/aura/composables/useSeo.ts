@@ -278,7 +278,7 @@ export function useSiteUrl(): string {
 }
 
 /** Apply SEO meta/OG/Twitter/canonical/JSON-LD via `useHead`; accepts a getter for reactive updates. */
-export function useSeo(options: SeoOptions | (() => SeoOptions)): void {
+export function useSeo(options: SeoOptions | (() => SeoOptions | null)): void {
 	// Resolve the Nuxt-context values eagerly during setup: useHead evaluates
 	// its argument lazily outside the component setup scope, so
 	// useRuntimeConfig/useLang cannot be called from inside the computed
@@ -288,7 +288,12 @@ export function useSeo(options: SeoOptions | (() => SeoOptions)): void {
 	const langState = typeof useLang === "function" ? useLang() : undefined;
 	const localeRef = langState && "locale" in langState ? langState.locale : undefined;
 	if (typeof options === "function") {
-		useHead(computed(() => buildHead(options(), siteUrl, localeRef?.value)));
+		useHead(
+			computed(() => {
+				const resolved = options();
+				return resolved ? buildHead(resolved, siteUrl, localeRef?.value) : {};
+			}),
+		);
 		return;
 	}
 	useHead(buildHead(options, siteUrl, localeRef?.value));
@@ -522,10 +527,10 @@ function buildLanguageSeo(
  * Emits the page title/description, self canonical, published hreflang
  * alternates + x-default, and content-language OG locale metadata.
  */
-export function usePageSeo(
+export function pageSeoOptions(
 	page: SeoPageData,
 	options: { description?: string; defaultLanguage?: SeoContentLanguage } = {},
-): void {
+): SeoOptions {
 	const languageSeo = buildLanguageSeo(
 		page.language,
 		page.slug,
@@ -533,14 +538,21 @@ export function usePageSeo(
 		"/pages",
 		options.defaultLanguage ?? "zh",
 	);
-	useSeo({
+	return {
 		title: page.title,
 		description: options.description,
 		path: `/pages/${page.slug}`,
 		locale: languageSeo.ogLocale,
 		ogLocaleAlternates: languageSeo.ogLocaleAlternates,
 		alternates: languageSeo.alternates,
-	});
+	};
+}
+
+export function usePageSeo(
+	page: SeoPageData,
+	options: { description?: string; defaultLanguage?: SeoContentLanguage } = {},
+): void {
+	useSeo(pageSeoOptions(page, options));
 }
 
 /**
@@ -553,11 +565,11 @@ export function usePageSeo(
  * Otherwise, a dynamic OG image is generated with the post title (supports
  * Chinese characters via Noto Sans SC font).
  */
-export function usePostSeo(
+export function postSeoOptions(
 	post: SeoPostData,
 	options: { homeLabel?: string; defaultLanguage?: SeoContentLanguage } = {},
-): void {
-	const siteUrl = useSiteUrl();
+	siteUrl: string = DEFAULT_SITE_URL,
+): SeoOptions {
 	const path = `/posts/${post.slug}`;
 	const tags = post.tags.map((t) => t.name);
 	const languageSeo = buildLanguageSeo(
@@ -588,7 +600,7 @@ export function usePostSeo(
 		});
 	}
 
-	useSeo({
+	return {
 		title: post.title,
 		description: post.excerpt || undefined,
 		path,
@@ -605,5 +617,12 @@ export function usePostSeo(
 			tags,
 			breadcrumbs: breadcrumbs.length > 0 ? breadcrumbs : undefined,
 		},
-	});
+	};
+}
+
+export function usePostSeo(
+	post: SeoPostData,
+	options: { homeLabel?: string; defaultLanguage?: SeoContentLanguage } = {},
+): void {
+	useSeo(postSeoOptions(post, options, useSiteUrl()));
 }

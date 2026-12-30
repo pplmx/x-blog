@@ -140,6 +140,34 @@ describe("useReaderAuth", () => {
 		expect(localStorage.getItem("reader_token")).toBeNull();
 	});
 
+	it("logout clears reader-scoped local bookmarks, likes, and reading trail", async () => {
+		localStorage.setItem("reader_token", "reader.jwt.token");
+		localStorage.setItem(
+			"x_blog_bookmarks",
+			JSON.stringify([
+				{
+					id: 1,
+					title: "Private bookmark",
+					slug: "private-bookmark",
+					created_at: "2026-01-01",
+					tags: [],
+				},
+			]),
+		);
+		localStorage.setItem("x_blog_liked_posts", "[1,2]");
+		localStorage.setItem(
+			"recently-viewed",
+			JSON.stringify([{ slug: "private-post", title: "Private", viewedAt: Date.now() }]),
+		);
+		const { logout } = useReaderAuth();
+
+		logout();
+
+		expect(JSON.parse(localStorage.getItem("x_blog_bookmarks") ?? "null")).toEqual([]);
+		expect(JSON.parse(localStorage.getItem("x_blog_liked_posts") ?? "null")).toEqual([]);
+		expect(JSON.parse(localStorage.getItem("recently-viewed") ?? "null")).toEqual([]);
+	});
+
 	it("isAuthenticated reflects a pre-existing token on a fresh call", () => {
 		localStorage.setItem("reader_token", "saved.jwt.token");
 		const { isAuthenticated } = useReaderAuth();

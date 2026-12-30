@@ -35,10 +35,16 @@ const { recentSearches, remember: rememberSearch, clear: clearSearchHistory } = 
 void sanitizeHtml;
 
 const route = useRoute();
+// Vue Router turns repeated query keys (?q=a&q=b) into string[]; normalize to
+// the first string so template/setup string operations never see an array.
+function queryString(value: unknown): string {
+	const raw = Array.isArray(value) ? value[0] : value;
+	return typeof raw === "string" ? raw : "";
+}
 // Reactive sources: SPA navigation that only changes query params (e.g.
 // /search?q=a → /search?q=b or page=2) must refetch. The computed URL below
 // is passed to useFetch, which re-runs when its URL changes.
-const query = computed(() => ((route.query.q as string) || "").trim());
+const query = computed(() => queryString(route.query.q).trim());
 // A single CJK character has no bigram/trigram accelerator and would scan the
 // whole corpus (~5s on the 50k benchmark). The backend rejects it too; this
 // guard keeps the browser from firing the doomed request and explains why.
@@ -68,9 +74,10 @@ const page = useRoutePage();
 // search). Lives in the URL so a share link deep-links into the right mode;
 // anything else is post search (the pre-existing default).
 type SearchMode = "posts" | "comments" | "all";
-const mode = computed<SearchMode>(() =>
-	route.query.type === "comments" ? "comments" : route.query.type === "all" ? "all" : "posts",
-);
+const mode = computed<SearchMode>(() => {
+	const type = queryString(route.query.type);
+	return type === "comments" ? "comments" : type === "all" ? "all" : "posts";
+});
 
 // Content-language filter: All (absent) / 中文 (zh) / English (en). Lives in the
 // shared `?lang=` query so search matches every other list; the legacy
@@ -88,9 +95,9 @@ function sanitizeLanguage(raw: unknown): ContentLanguage | "" {
 // survives reload: category/tag by name, series by slug, author by id, sort,
 // and an effective publish-time date range (publish_at ?? created_at, matching
 // the feed). Each is bound to the route; changing one resets to page 1.
-const filterCategory = computed(() => (route.query.category as string) || "");
-const filterTag = computed(() => (route.query.tag as string) || "");
-const filterSeries = computed(() => (route.query.series as string) || "");
+const filterCategory = computed(() => queryString(route.query.category));
+const filterTag = computed(() => queryString(route.query.tag));
+const filterSeries = computed(() => queryString(route.query.series));
 function sanitizeAuthorId(raw: unknown): number | undefined {
 	if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
 	const value = Number(raw);

@@ -67,6 +67,7 @@ const pushStatus = ref("unsupported");
 const newPostPrefs = ref({ want: false, categoryId: null as number | null });
 const mockInitPush = vi.fn();
 const mockPushSubscribe = vi.fn();
+const mockPushUnsubscribe = vi.fn().mockResolvedValue(undefined);
 const mockSetNewPostPrefs = vi.fn();
 
 vi.mock("~~/composables/usePushSubscription", () => ({
@@ -74,6 +75,7 @@ vi.mock("~~/composables/usePushSubscription", () => ({
 		status: pushStatus,
 		init: mockInitPush,
 		subscribe: mockPushSubscribe,
+		unsubscribe: mockPushUnsubscribe,
 		setNewPostPrefs: mockSetNewPostPrefs,
 		newPostPrefs,
 	}),

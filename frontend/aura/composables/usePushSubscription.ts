@@ -243,6 +243,9 @@ async function syncBackend(
 	if (!res.ok) throw new Error(`push ${path} failed (${res.status})`);
 	if (path === "subscribe") {
 		lastSyncedBindingKey = `${sub.endpoint}|${readStoredValue("reader_token") ?? ""}`;
+	} else {
+		// The row is gone; force the next login/subscribe to re-sync its binding.
+		lastSyncedBindingKey = "";
 	}
 }
 

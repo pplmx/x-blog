@@ -96,7 +96,10 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 	}
 
 	function shouldWaitForAutosaveBeforeAction(): boolean {
-		return (autosaveInFlight || autosaveQueued) && (postId ?? autosavedId) === null;
+		// Both create and update autosaves can race a manual action: an
+		// in-flight update(A) landing after manual save(B) would overwrite the
+		// newer form on the server. Always drain the autosave pipeline first.
+		return autosaveInFlight || autosaveQueued;
 	}
 
 	async function ensureSavedForPostAction(): Promise<boolean> {
@@ -286,6 +289,10 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 			if (shouldWaitForAutosaveBeforeAction()) {
 				await waitForAutosaveIdle();
 			}
+			// Cancel any debounced autosave that has not fired: the manual save
+			// below becomes the authoritative write for this snapshot.
+			clearTimeout(autosaveTimer);
+			autosaveTimer = undefined;
 
 			const startedSnapshot = snapshot();
 			const draftScopeAtStart = draftScope();

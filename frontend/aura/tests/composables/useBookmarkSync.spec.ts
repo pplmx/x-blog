@@ -607,6 +607,43 @@ describe("useBookmarkSync", () => {
 		expect(bookmarksStore.bookmarks.value.map((b) => b.id)).toEqual([]);
 	});
 
+	it("clearAll waits for a queued per-post write that has not started yet", async () => {
+		localStorage.setItem("reader_token", "jwt.token");
+		const addGate = Promise.withResolvers<unknown>();
+		const removeGate = Promise.withResolvers<unknown>();
+		addReaderBookmarkMock.mockImplementationOnce(() => addGate.promise);
+		removeReaderBookmarkMock.mockImplementationOnce(() => removeGate.promise);
+		const sync = useBookmarkSync();
+		const store = useBookmarks();
+		store.addBookmark({
+			id: 1,
+			title: "One",
+			slug: "one",
+			excerpt: null,
+			cover_image: null,
+			created_at: "2026-01-01",
+			category: null,
+			tags: [],
+		});
+		await flushPromises();
+		// The remove queues behind the still-pending add.
+		sync.remove(1);
+
+		const clearPromise = sync.clearAll();
+		await flushPromises();
+		expect(clearReaderBookmarksMock).not.toHaveBeenCalled();
+
+		addGate.resolve(okFetch([null]));
+		await flushPromises();
+		// The queued remove is now in flight; its pending count must still hold
+		// the cloud DELETE until it settles.
+		expect(clearReaderBookmarksMock).not.toHaveBeenCalled();
+
+		removeGate.resolve(okFetch([null]));
+		await clearPromise;
+		expect(clearReaderBookmarksMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("does not resurrect a bookmark removed mid-merge (deep-dive)", async () => {
 		localStorage.setItem("reader_token", "jwt.token");
 		addReaderBookmarkMock.mockResolvedValue(okFetch([null]));

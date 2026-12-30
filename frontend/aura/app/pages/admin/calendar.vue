@@ -36,7 +36,12 @@ function currentMonthKey(): string {
 }
 
 // The visible month, kept in the URL so a plan can be shared/bookmarked.
-const monthKey = computed(() => (route.query.month as string) || currentMonthKey());
+// Repeated route query keys arrive as arrays; fall back to the first string.
+const monthKey = computed(() => {
+	const raw = route.query.month;
+	const month = Array.isArray(raw) ? raw[0] : raw;
+	return typeof month === "string" && month ? month : currentMonthKey();
+});
 const year = computed(() => Number.parseInt(monthKey.value.slice(0, 4), 10));
 // monthIndex is 0-based for the Date constructor.
 const monthIndex = computed(() => {

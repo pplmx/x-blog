@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { Comment } from "~~/api/contracts/shared";
 import CoverArt from "~~/components/CoverArt.vue";
 import ArticleCitation from "~~/components/ArticleCitation.vue";
@@ -33,14 +33,13 @@ import { recordReaderHistory } from "~~/api/reader/history";
 import { formatPostDate, parseApiDate } from "~~/composables/apiDate";
 import { localeTag } from "~~/composables/i18n";
 import { markdownTocFromSegments, useMarkdown } from "~~/composables/useMarkdown";
-import { siteConfig, useSiteUrl } from "~~/composables/useSeo";
+import { postSeoOptions, siteConfig, useSeo, useSiteUrl } from "~~/composables/useSeo";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { readingMinutes } from "~~/composables/useReadingTime";
 import { useRecentlyViewed } from "~~/composables/useRecentlyViewed";
 import { useResumeReading } from "~~/composables/useResumeReading";
 import { useArticleHighlights } from "~~/composables/useArticleHighlights";
 import { usePostBilingual } from "~~/composables/usePostBilingual";
-import { usePostSeo } from "~~/composables/useSeo";
 import { usePostTocChrome } from "~~/composables/usePostTocChrome";
 import { experimentEnabled } from "~~/utils/experiments";
 import { extractExternalReferences } from "~~/utils/references";
@@ -272,16 +271,21 @@ const seriesNav = computed(() => {
 	};
 });
 
-// Apply post SEO; re-run when the post changes via SPA navigation so the
-// title/og:image/canonical/JSON-LD follow the new slug.
-watchEffect(() => {
-	if (post.value) {
-		usePostSeo(post.value, {
-			homeLabel: t("common.nav.home"),
-			defaultLanguage: defaultPostLanguage.value,
-		});
-	}
-});
+// Apply post SEO through one reactive head entry: calling useHead/usePostSeo
+// from a watcher re-registered entries outside setup and leaked stale head
+// tags across SPA navigation. The getter updates the same entry in place.
+useSeo(() =>
+	post.value
+		? postSeoOptions(
+				post.value,
+				{
+					homeLabel: t("common.nav.home"),
+					defaultLanguage: defaultPostLanguage.value,
+				},
+				siteUrl,
+			)
+		: null,
+);
 
 // A deleted/renamed post must answer 404, not 200 with an in-page notice:
 // search engines index soft 404s. On the server the status is writable; SPA

@@ -14,6 +14,22 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 
+interface HeadInput {
+	title?: string;
+	meta?: Array<{ name?: string; property?: string; content?: string }>;
+	link?: Array<{ rel?: string; href?: string; hreflang?: string; type?: string }>;
+	script?: Array<{ type?: string; textContent?: string }>;
+}
+
+function unwrapHeadArg(arg: unknown): HeadInput {
+	if (typeof arg === "function") return (arg as () => HeadInput)();
+	if (arg && typeof arg === "object" && "value" in arg) {
+		const value = arg.value;
+		return value && typeof value === "object" ? (value as HeadInput) : {};
+	}
+	return arg && typeof arg === "object" ? (arg as HeadInput) : {};
+}
+
 const mockPage = {
 	slug: "privacy",
 	title: "Privacy Policy",
@@ -172,7 +188,7 @@ describe("Public static page (/pages/{slug})", () => {
 			useHeadImpl: useHeadSpy,
 		});
 
-		const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+		const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 		const seoHead = heads.find(
 			(head) =>
 				Array.isArray(head?.meta) &&
@@ -203,7 +219,7 @@ describe("Public static page (/pages/{slug})", () => {
 	it("emits no alternate links for an unpaired page", async () => {
 		const useHeadSpy = vi.fn();
 		await mountPage({ useHeadImpl: useHeadSpy });
-		const heads = useHeadSpy.mock.calls.map(([arg]) => (typeof arg === "function" ? arg() : arg));
+		const heads = useHeadSpy.mock.calls.map(([arg]) => unwrapHeadArg(arg));
 		const seoHead = heads.find(
 			(head) =>
 				Array.isArray(head?.meta) &&

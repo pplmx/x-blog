@@ -33,8 +33,9 @@ vi.mock("~~/composables/useLang", () => ({
 const status = ref("idle");
 const init = vi.fn().mockResolvedValue(undefined);
 const subscribe = vi.fn().mockResolvedValue(undefined);
+const unsubscribe = vi.fn().mockResolvedValue(undefined);
 vi.mock("~~/composables/usePushSubscription", () => ({
-	usePushSubscription: () => ({ status, init, subscribe }),
+	usePushSubscription: () => ({ status, init, subscribe, unsubscribe }),
 }));
 
 const isAuthenticated = ref(false);

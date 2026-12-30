@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, watchEffect } from "vue";
+import { computed } from "vue";
 import { usePage } from "~~/api/public/pages";
 import { useSiteInfo } from "~~/api/site";
 import { formatPostDate } from "~~/composables/apiDate";
-import { usePageSeo, useSeo } from "~~/composables/useSeo";
+import { pageSeoOptions, useSeo } from "~~/composables/useSeo";
 
 const { t, locale } = useLang();
 const route = useRoute();
@@ -44,21 +44,22 @@ function retry() {
 // site-wide long form — same format as PostCard/article/bookmarks).
 const updatedLabel = computed(() => formatPostDate(page.value?.updated_at, locale.value));
 
-watchEffect(() => {
+// One reactive head entry updates in place on SPA navigation; registering
+// useHead from a watcher would leak stale entries outside component setup.
+useSeo(() => {
 	const currentPage = page.value;
 	if (currentPage) {
-		usePageSeo(currentPage, {
+		return pageSeoOptions(currentPage, {
 			description: t("pages.seoDesc"),
 			defaultLanguage: defaultPageLanguage.value,
 		});
-	} else {
-		useSeo({
-			title: t("pages.seoTitle"),
-			description: t("pages.seoDesc"),
-			path: `/pages/${slug.value ?? ""}`,
-			locale: locale.value,
-		});
 	}
+	return {
+		title: t("pages.seoTitle"),
+		description: t("pages.seoDesc"),
+		path: `/pages/${slug.value ?? ""}`,
+		locale: locale.value,
+	};
 });
 
 // A deleted/unknown slug must answer 404, not 200 with an in-page notice —

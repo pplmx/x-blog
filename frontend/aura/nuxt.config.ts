@@ -67,7 +67,6 @@ export default defineNuxtConfig({
 	routeRules: {
 		"/admin/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/preview/posts/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
-		"/preview/pages/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/account": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/notifications": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/bookmarks": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
@@ -76,7 +75,6 @@ export default defineNuxtConfig({
 		"/liked": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/follows": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/highlights": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
-		"/highlights/**": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/email-change": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/year-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/month-review": { ssr: false, headers: { "X-Robots-Tag": "noindex, nofollow" } },
@@ -85,6 +83,9 @@ export default defineNuxtConfig({
 		"/comment-manage": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/comment-reply-unsubscribe": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/comment-subscribe/**": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
+		// Public page preview is a token-bearing SSR route (it sets no-store and
+		// 404 status server-side); keep the header-only rule so SSR stays on.
+		"/preview/pages/**": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/newsletter/confirm": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/newsletter/unsubscribe": { headers: { "X-Robots-Tag": "noindex, nofollow" } },
 		"/reset-password": { headers: { "X-Robots-Tag": "noindex, nofollow" } },

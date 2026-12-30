@@ -24,7 +24,7 @@
 		"selectedCount": "已选 {n} 张",
 		"deleteSelected": "删除选中",
 		"confirmBatchDelete": "确定删除选中的 {n} 张图片及其所有响应式衍生文件（原图 + 衍生版本）？被引用的图片已排除，且任一被引用都会阻止整批删除。",
-		"referencedTitle": "此图片被 {n} 篇文章引用，无法删除",
+		"referencedTitle": "此图片被 {n} 篇内容（文章或页面）引用，无法删除",
 		"referenced": "使用中",
 		"unreferenced": "未使用",
 		"deleteFailed": "删除图片及其衍生文件失败",

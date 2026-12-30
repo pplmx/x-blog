@@ -161,7 +161,7 @@ async function mountSearchPage({
 		series?: { id: number; title: string; slug: string }[];
 		authors?: { id: number; display_name: string }[];
 	};
-	routeQuery?: Record<string, string>;
+	routeQuery?: Record<string, unknown>;
 	/** Attach the page to document.body (needed when a handler reads the live DOM). */
 	attachToBody?: boolean;
 } = {}) {
@@ -290,6 +290,13 @@ describe("Search Page", () => {
 			const wrapper = await mountSearchPage({ routeQuery: {} });
 			const svg = wrapper.find("svg");
 			expect(svg.exists()).toBe(true);
+		});
+
+		it("uses the first value when a query parameter repeats instead of crashing", async () => {
+			const wrapper = await mountSearchPage({
+				routeQuery: { q: ["nuxt", "extra"], category: ["Tech", "Life"] },
+			});
+			expect(wrapper.text()).toContain("Search Result Post");
 		});
 
 		it("renders a search input field", async () => {
