@@ -19,6 +19,11 @@ overrides:
   glob@<14.0.7: 15.0.12
   ini@1.3.4: 7.0.0
   minimatch@<11.0.8: 11.0.23
+  # node-forge 1.4.5 (via nuxt > @nuxt/nitro-server > nitropack > listhen)
+  # carries certificate-validation advisories up to GHSA-q5xr-2c22-5qfr;
+  # 1.6.0 is the first release patched for all of them.
+  node-forge@<1.6.0: 1.6.0
+  node-forge@1.4.5: 1.6.0
   postcss: ^8.5.23
   # @mapbox/node-pre-gyp (via @vercel/nft, build-time only) still declares
   # tar ^7.4.0; tar 8 is the first version without the 20 high-severity

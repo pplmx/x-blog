@@ -22,7 +22,7 @@ useAdminTitle("admin.audit.seoTitle");
 const pageSize = 20;
 const actionFilter = ref("");
 const targetFilter = ref("");
-const actorFilter = ref("");
+const actorFilter = ref<string | number>("");
 const dateFrom = ref("");
 const dateTo = ref("");
 const exporting = ref(false);

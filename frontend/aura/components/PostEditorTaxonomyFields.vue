@@ -18,6 +18,14 @@ const props = defineProps<{
 const { t } = useLang();
 
 const tagSearch = ref("");
+// <input type="number"> v-model yields "" for an empty field (even with
+// `.number`); normalize back to 0 so the payload stays numeric.
+const seriesOrder = computed<number | "">({
+	get: () => form.value.series_order ?? 0,
+	set: (value) => {
+		form.value.series_order = value === "" ? 0 : Number(value);
+	},
+});
 const visibleEditorTags = computed(() => {
 	const q = tagSearch.value.trim().toLowerCase();
 	if (!q) return props.tags;
@@ -181,7 +189,7 @@ function toggleTag(tagId: number) {
 					</label>
 					<input
 						id="post-series-order"
-						v-model.number="form.series_order"
+						v-model.number="seriesOrder"
 						type="number"
 						min="0"
 						:disabled="!form.series_id"

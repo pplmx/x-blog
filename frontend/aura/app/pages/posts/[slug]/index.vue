@@ -219,6 +219,9 @@ function setProseEl(el: HTMLElement | null) {
 	proseEl.value = el;
 }
 const highlight = useArticleHighlights(proseEl, postId, isAuthenticated);
+// `highlight` is a plain object, so its nested ref is not auto-unwrapped in
+// the template; bind the note through a top-level ref for v-model.
+const highlightNote = highlight.note;
 const moreByAuthor = computed(() =>
 	(authorArchive.value?.items ?? []).filter((p) => p.id !== postId.value).slice(0, 4),
 );
@@ -1014,7 +1017,7 @@ function handleCommentSubmitted(created: Comment | undefined) {
 						}"
 					>
 						<input
-							v-model="highlight.note"
+							v-model="highlightNote"
 							type="text"
 							maxlength="1000"
 							:placeholder="t('post.highlight.notePlaceholder')"
