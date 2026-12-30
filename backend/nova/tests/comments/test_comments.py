@@ -589,12 +589,18 @@ async def test_approve_comment_unauthorized(client, post):
 # --- Comment likes ---
 
 
-async def test_like_comment(client, post):
+async def test_like_comment(client, post, auth_headers):
     create_response = await client.post(
         f"/api/comments/post/{post['id']}",
         json={"nickname": "Test User", "email": "test@example.com", "content": "Nice snippet"},
     )
     comment_id = create_response.json()["id"]
+    approved = await client.patch(
+        f"/api/comments/{comment_id}/approve",
+        json={"approved": True},
+        headers=auth_headers,
+    )
+    assert approved.status_code == 200
     response = await client.post(f"/api/comments/{comment_id}/like")
     assert response.status_code == 201  # first like from this source creates
     data = response.json()
@@ -602,7 +608,7 @@ async def test_like_comment(client, post):
     assert data["likes"] == 1
 
 
-async def test_like_comment_is_idempotent_per_source(client, post):
+async def test_like_comment_is_idempotent_per_source(client, post, auth_headers):
     """A second like from the same source is a no-op (security review).
 
     Comments ranking by 'most helpful' must count distinct supporters, not
@@ -614,6 +620,12 @@ async def test_like_comment_is_idempotent_per_source(client, post):
         json={"nickname": "Test User", "email": "test@example.com", "content": "Again"},
     )
     comment_id = create_response.json()["id"]
+    approved = await client.patch(
+        f"/api/comments/{comment_id}/approve",
+        json={"approved": True},
+        headers=auth_headers,
+    )
+    assert approved.status_code == 200
     first = await client.post(f"/api/comments/{comment_id}/like")
     assert first.status_code == 201  # new like from this source
     assert first.json()["likes"] == 1
@@ -628,15 +640,14 @@ async def test_like_comment_exposes_likes_on_public_list(client, post, auth_head
         json={"nickname": "Test User", "email": "test@example.com", "content": "Snippet"},
     )
     comment_id = create_response.json()["id"]
-    liked = await client.post(f"/api/comments/{comment_id}/like")
-    assert liked.status_code == 201  # first like from this source creates
-    # The public list only exposes approved comments — approve before listing.
     approved = await client.patch(
         f"/api/comments/{comment_id}/approve",
         json={"approved": True},
         headers=auth_headers,
     )
     assert approved.status_code == 200
+    liked = await client.post(f"/api/comments/{comment_id}/like")
+    assert liked.status_code == 201  # first like from this source creates
     listed = (await client.get(f"/api/comments/post/{post['id']}")).json()["items"]
     assert [c["likes"] for c in listed if c["id"] == comment_id] == [1]
 
@@ -674,6 +685,20 @@ async def test_like_comment_on_non_public_post_returns_404(client, db_session, d
     await db_session.flush()
     response = await client.post(f"/api/comments/{comment.id}/like")
     assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+async def test_like_pending_comment_returns_404_without_leaking_content(client, post):
+    """Pending comments are not public: the like route must not reveal or tally them."""
+    create_response = await client.post(
+        f"/api/comments/post/{post['id']}",
+        json={"nickname": "Pending", "email": "p@example.com", "content": "pending secret body"},
+    )
+    assert create_response.status_code == 201
+    comment_id = create_response.json()["id"]
+    response = await client.post(f"/api/comments/{comment_id}/like")
+    assert response.status_code == 404
+    assert "pending secret body" not in response.text
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 

@@ -31,13 +31,14 @@ __all__ = [
 
 
 async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
-    """Map `/static/uploads/...` URL -> [(post id, post title)] for every post
-    whose content or cover_image embeds that URL.
+    """Map `/static/uploads/...` URL -> [(content id, title)] for every post or
+    static page whose content (or post cover_image) embeds that URL.
 
-    One pass over the posts table (substring scan of the stored markdown), so a
-    media query never turns into an N+1 walk over the uploads directory. The
-    scan is over the exact upload URL form, so a post counts as referencing an
-    image whether it appears inline (content) or as the cover.
+    One pass over the posts table plus one over pages (substring scan of the
+    stored markdown), so a media query never turns into an N+1 walk over the
+    uploads directory. The scan is over the exact upload URL form, so a post
+    counts as referencing an image whether it appears inline (content) or as
+    the cover; pages count through their Markdown content.
     """
     result = await db.execute(select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image))
     refs: dict[str, list[tuple[int, str]]] = {}
@@ -45,6 +46,10 @@ async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[in
         joined = " ".join(text for text in (content, cover_image) if text)
         for url in UPLOAD_URL_RE.findall(joined):
             refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((post_id, title))
+    page_rows = await db.execute(select(models.Page.id, models.Page.title, models.Page.content))
+    for page_id, title, content in page_rows.all():
+        for url in UPLOAD_URL_RE.findall(content or ""):
+            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((page_id, title))
     return refs
 
 
@@ -71,7 +76,7 @@ async def get_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, s
 
 
 async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]:
-    """Posts whose content or cover_image embed ``url`` (targeted, bounded).
+    """Posts or static pages whose content/cover embeds ``url`` (targeted, bounded).
 
     The delete guards used to share the media-listing scan
     (``collect_upload_references``) — a regex pass over EVERY post's stored
@@ -83,7 +88,7 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
     exact upload shape (4-digit year / zero-padded month / uuid.ext), so it
     cannot contain LIKE wildcards and needs no escaping.
     """
-    result = await db.execute(
+    post_rows = await db.execute(
         select(models.Post.id, models.Post.title).filter(
             or_(
                 models.Post.content.contains(url),
@@ -91,11 +96,14 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
             )
         )
     )
-    return [(post_id, title) for post_id, title in result.all()]
+    page_rows = await db.execute(select(models.Page.id, models.Page.title).filter(models.Page.content.contains(url)))
+    return [(post_id, title) for post_id, title in post_rows.all()] + [
+        (page_id, title) for page_id, title in page_rows.all()
+    ]
 
 
 async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str, list[tuple[int, str]]]:
-    """One targeted query for a bounded batch of upload URLs (no per-URL N+1)."""
+    """One targeted query per table for a bounded batch of upload URLs (no per-URL N+1)."""
     if not urls:
         return {}
     conditions = [or_(models.Post.content.contains(url), models.Post.cover_image.contains(url)) for url in urls]
@@ -108,6 +116,14 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
         for url in urls:
             if url in joined:
                 referenced.setdefault(url, []).append((post_id, title))
+    page_conditions = [models.Page.content.contains(url) for url in urls]
+    page_result = await db.execute(
+        select(models.Page.id, models.Page.title, models.Page.content).where(or_(*page_conditions))
+    )
+    for page_id, title, content in page_result.all():
+        for url in urls:
+            if url in (content or ""):
+                referenced.setdefault(url, []).append((page_id, title))
     return referenced
 
 

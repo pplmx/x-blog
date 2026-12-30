@@ -78,6 +78,19 @@ def test_clear_posts_list_cache():
     assert len(search_cache) == 0
 
 
+def test_clear_feeds_cache_drops_upload_references_too():
+    """Page writes call clear_feeds_cache; page Markdown can embed uploads."""
+    from app.infra import shared_cache
+    from app.infra.cache import clear_feeds_cache, upload_refs_cache
+
+    feed_cache[("feed",)] = "<rss/>"
+    upload_refs_cache["all"] = {"/static/uploads/2026/01/x.png": [(1, "Page")]}
+    clear_feeds_cache()
+    assert not feed_cache
+    assert not upload_refs_cache
+    assert "upload_refs" in shared_cache._VERSIONS
+
+
 def test_clear_counter_caches_drops_lists_and_series_but_keeps_feeds():
     """A pageview/like must drop the posts-list AND series-detail caches
     (both embed the same PostList views/likes — the series detail renders

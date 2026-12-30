@@ -105,7 +105,7 @@ _SCOPE_CACHES: dict[str, tuple[TTLCache, ...]] = {
     ),
     "counters": (posts_list_cache, series_cache, search_cache),
     "search": (search_cache, search_feed_cache),
-    "feeds": (feed_cache, search_feed_cache),
+    "feeds": (feed_cache, search_feed_cache, upload_refs_cache),
     "series": (series_cache, search_cache, search_feed_cache),
     "upload_refs": (upload_refs_cache,),
     "categories": (categories_cache, search_cache, search_feed_cache),
@@ -183,16 +183,17 @@ def cache_clear():
 
 
 def clear_feeds_cache():
-    """Clear the rendered RSS/Atom/sitemap cache.
+    """Clear the rendered RSS/Atom/sitemap cache plus page-reference metadata.
 
     Post writes bust feeds via clear_posts_list_cache, but page writes (round
     347) only change the sitemap (they never surface in RSS/Atom), so they bust
     just the feed cache — NOT the posts list / series / upload-refs caches a
     post write invalidates. A page create/update/delete must re-render the
     sitemap so a newly published page reaches crawlers within a write, not a
-    TTL expiry.
+    TTL expiry, and must refresh the cached media-reference map because page
+    Markdown can embed uploads the delete guard protects.
     """
-    tokens = shared_cache.bump(["feeds", "rss_search"])
+    tokens = shared_cache.bump(["feeds", "rss_search", "upload_refs"])
     _clear_scope("feeds")
     _publish("feeds", tokens)
     logger.info("feeds_cache_cleared")

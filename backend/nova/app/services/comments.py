@@ -136,9 +136,14 @@ async def get_comment_post(db: AsyncSession, post_id: int) -> models.Post | None
 
 
 async def get_visible_comment(db: AsyncSession, comment_id: int) -> models.Comment | None:
-    """Comment by id only when it sits on a publicly visible post, else ``None``."""
+    """Publicly visible comment: approved and on a publicly visible post, else ``None``.
+
+    Public like/flag routes use this guard; a pending or rejected comment must be
+    indistinguishable from an unknown id (both 404) so it cannot leak moderation
+    state, expose its content through the like response, or accrue public votes.
+    """
     comment = await get_comment(db, comment_id)
-    if comment is None:
+    if comment is None or not comment.is_approved:
         return None
     post = await db.get(models.Post, comment.post_id)
     if post is None or not is_publicly_visible(post):

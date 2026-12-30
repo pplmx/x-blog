@@ -436,9 +436,10 @@ async def delete_uploaded_file(
 ):
     """Delete one uploaded image.
 
-    Refuses when any post still embeds the image (content or cover_image) with a
-    409 listing the referencing posts — matching how category deletion is
-    guarded. Path components are validated against the exact upload shape
+    Refuses when any post or static page still embeds the image (post content or
+    cover_image, or page content) with a 409 listing the references — matching
+    how category deletion is guarded. Path components are validated against the
+    exact upload shape
     (4-digit year / zero-padded month / uuid.ext) so traversal is rejected at
     the boundary, before any filesystem access.
     """
@@ -450,7 +451,7 @@ async def delete_uploaded_file(
         titles = ", ".join(title for _, title in referencing)
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot delete image: referenced by post(s): {titles}",
+            detail=f"Cannot delete image: referenced by post(s)/page(s): {titles}",
         )
 
     filepath = STATIC_DIR / "uploads" / year / month / filename
@@ -501,8 +502,8 @@ async def delete_uploaded_files_batch(
     The admin media library keeps hundreds of files with no way to clean up
     except one-by-one; this mirrors the comment batch-delete pattern:
     a capped request that validates every URL against the exact upload shape,
-    then refuses the WHOLE batch with a 409 listing the referencing posts if
-    ANY image is still embedded (fail-closed — same guard as the single delete,
+    then refuses the WHOLE batch with a 409 listing the references if ANY
+    image is still embedded (fail-closed — same guard as the single delete,
     so bulk is never a way around the reference check). Missing files are
     skipped (idempotent) rather than failing the rest of the batch.
     """
@@ -526,7 +527,7 @@ async def delete_uploaded_files_batch(
     referenced = await media_library_service.referencing_posts_batch(db, urls)
     if referenced:
         block = "; ".join(f"{u} ({', '.join(t for _, t in posts)})" for u, posts in referenced.items())
-        raise HTTPException(status_code=409, detail=f"Cannot delete images referenced by post(s): {block}")
+        raise HTTPException(status_code=409, detail=f"Cannot delete images referenced by post(s)/page(s): {block}")
 
     deleted, deleted_urls = await run_in_threadpool(_delete_upload_batch_files, parsed)
     # A successful batch clears metadata for every requested valid URL — both

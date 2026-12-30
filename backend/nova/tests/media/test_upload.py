@@ -1001,6 +1001,33 @@ async def test_referencing_posts_matches_content_and_cover_only(db_session):
     assert await referencing_posts(db_session, "/static/uploads/2026/07/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png") == []
 
 
+async def test_referencing_posts_includes_page_content(client, auth_headers, db_session):
+    """Pages embedding an upload must block media deletion just like posts."""
+    url = await _upload_and_get_url(client, auth_headers)
+    from app.services.media_library import referencing_posts, referencing_posts_batch
+
+    page = models.Page(
+        title="Uses upload page",
+        slug="uses-upload-page",
+        content=f"![page image]({url})",
+        published=False,
+    )
+    db_session.add(page)
+    await db_session.commit()
+
+    assert "Uses upload page" in {title for _, title in await referencing_posts(db_session, url)}
+    batch = await referencing_posts_batch(db_session, [url])
+    assert "Uses upload page" in {title for _, title in batch[url]}
+
+    resp = await _delete_file(client, auth_headers, url)
+    assert resp.status_code == 409, resp.text
+    assert "referenced by post" in resp.json()["error"]["message"]
+
+    listing = (await client.get("/api/upload/files", headers=auth_headers)).json()
+    item = next(i for i in listing["items"] if i["url"] == url)
+    assert item["referenced"] is True
+
+
 # ---------------------------------------------------------------------------
 # Media storage/variant totals: per-item totals, available widths/formats,
 # library-wide total, hidden/temp/unrelated-dir exclusion, reference status.

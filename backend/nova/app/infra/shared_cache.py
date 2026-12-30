@@ -132,18 +132,29 @@ async def _write_version_cas(client: Any, namespace: str, token: str) -> None:
         return
     from redis.exceptions import WatchError
 
-    async with client.pipeline(transaction=True) as pipe:
-        try:
-            await pipe.watch(key)
-            current = await pipe.get(key)
-            if current is not None and not _is_newer_token(token, str(current)):
-                await pipe.unwatch()
+    # WATCH can abort when another worker writes the version key between our
+    # GET and EXEC. Dropping the token on that benign race loses the newest
+    # invalidation from L2 (peers could keep reading the old cache key), so
+    # retry a few times against the updated value; if contention still wins,
+    # queue the token again for the coalescing writer instead of tripping the
+    # L2 breaker.
+    for attempt in range(5):
+        async with client.pipeline(transaction=True) as pipe:
+            try:
+                await pipe.watch(key)
+                current = await pipe.get(key)
+                if current is not None and not _is_newer_token(token, str(current)):
+                    await pipe.unwatch()
+                    return
+                pipe.multi()
+                pipe.set(key, token)
+                await pipe.execute()
                 return
-            pipe.multi()
-            pipe.set(key, token)
-            await pipe.execute()
-        except WatchError:
-            pass
+            except WatchError:
+                await asyncio.sleep(0.01 * (attempt + 1))
+    pending = _PENDING_VERSIONS.get(namespace)
+    if pending is None or _is_newer_token(token, pending):
+        _PENDING_VERSIONS[namespace] = token
 
 
 async def _flush_pending_versions() -> None:

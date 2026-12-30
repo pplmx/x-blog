@@ -22,8 +22,8 @@ and the available derivative metadata.
   itself never fails because of derivative generation.
 - **Deletion** (single and batch) removes the original and every derivative
   stored beside it. The existing 409 reference guard still blocks deleting an
-  original embedded in a post's content or cover image; batch delete is
-  fail-closed, so one referenced image rejects the whole batch before any file
+  original embedded in a post's content/cover image or a static page's content;
+  batch delete is fail-closed, so one referenced image rejects the whole batch before any file
   (original or derivative) is removed. The admin library's confirm messages
   state that originals and their variants are both removed.
 - **API fields**: `POST /api/upload` returns `url`, `width`, `height`, and
@@ -42,7 +42,7 @@ and the available derivative metadata.
   listing walks only `static/uploads/YYYY/MM/` (never `static/avatars/` or
   malformed/unrelated directories), ignores hidden files and atomic-write temp
   files, never lists derivatives as separate items, and keeps the existing
-  reference/`referenced` status from the cached post scan. The admin media
+  reference/`referenced` status from the cached post/page scan. The admin media
   page shows each item's original size, variant widths/formats and per-variant
   sizes, per-item total, and the library-wide total, with missing/unreadable
   metadata degrading to an em dash or "original only".

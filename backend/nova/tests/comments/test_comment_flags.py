@@ -27,16 +27,20 @@ async def _comment(client, post_id, content="flagged content"):
 
 
 class TestFlagEndpoint:
-    async def test_flag_comment_new(self, client, db_session):
+    async def test_flag_comment_new(self, client, db_session, auth_headers):
         post = await _post(db_session)
         c = await _comment(client, post.id)
+        approved = await client.patch(f"/api/comments/{c['id']}/approve", json={"approved": True}, headers=auth_headers)
+        assert approved.status_code == 200
         resp = await client.post(f"/api/comments/{c['id']}/flag")
         assert resp.status_code == 201, resp.text
         assert resp.json() == {"comment_id": c["id"], "flags": 1, "is_new": True}
 
-    async def test_flag_again_is_idempotent(self, client, db_session):
+    async def test_flag_again_is_idempotent(self, client, db_session, auth_headers):
         post = await _post(db_session)
         c = await _comment(client, post.id)
+        approved = await client.patch(f"/api/comments/{c['id']}/approve", json={"approved": True}, headers=auth_headers)
+        assert approved.status_code == 200
         assert (await client.post(f"/api/comments/{c['id']}/flag")).status_code == 201
         again = await client.post(f"/api/comments/{c['id']}/flag")
         assert again.status_code == 200
@@ -45,6 +49,11 @@ class TestFlagEndpoint:
 
     async def test_flag_unknown_comment_404(self, client):
         assert (await client.post("/api/comments/999999/flag")).status_code == 404
+
+    async def test_flag_pending_comment_404(self, client, db_session):
+        post = await _post(db_session)
+        c = await _comment(client, post.id)
+        assert (await client.post(f"/api/comments/{c['id']}/flag")).status_code == 404
 
     async def test_flag_comment_on_non_public_post_404(self, client, db_session):
         from app import models

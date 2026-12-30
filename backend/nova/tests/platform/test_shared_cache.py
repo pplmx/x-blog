@@ -80,6 +80,44 @@ async def test_version_writes_are_coalesced_and_cas_protects_newer_tokens(monkey
         await fake.aclose()
 
 
+async def test_version_cas_retries_a_watch_conflict():
+    """A concurrent version write aborting WATCH must not drop this token."""
+    from redis.exceptions import WatchError
+
+    inner = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    class FlakyPipeline:
+        def __init__(self, owner):
+            self.owner = owner
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return False
+
+        async def watch(self, _key):
+            raise WatchError()
+
+    class FlakyClient:
+        def __init__(self):
+            self.failed = False
+
+        def pipeline(self, transaction=True):
+            if not self.failed:
+                self.failed = True
+                return FlakyPipeline(self)
+            return inner.pipeline(transaction=transaction)
+
+    client = FlakyClient()
+    try:
+        token = shared_cache.bump(["posts"])["posts"]
+        await shared_cache._write_version_cas(client, "posts", token)
+        assert await inner.get(shared_cache._version_key("posts")) == token
+    finally:
+        await inner.aclose()
+
+
 async def test_l2_fills_an_l1_miss(monkeypatch):
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
