@@ -750,6 +750,52 @@ describe("Admin Comments Page", () => {
 			expect(wrapper.text()).not.toContain("暂无评论");
 		});
 
+		it("clamps back after approving the only pending comment on the last page", async () => {
+			mockApproveAdminComment.mockResolvedValue({});
+			const page1 = {
+				items: [mockComments[0]],
+				pagination: { total: 21, page: 1, limit: 20, total_pages: 2 },
+			};
+			const page2 = {
+				items: [{ ...mockComments[1], id: 4, content: "Pending page 2", is_approved: false }],
+				pagination: { total: 21, page: 2, limit: 20, total_pages: 2 },
+			};
+			const page1After = {
+				items: [mockComments[0]],
+				pagination: { total: 20, page: 1, limit: 20, total_pages: 1 },
+			};
+			let approved = false;
+			mockFetchAdminComments.mockImplementation((_f: unknown, page: number) => {
+				if (page === 2) {
+					return Promise.resolve(
+						approved
+							? { items: [], pagination: { total: 20, page: 2, limit: 20, total_pages: 1 } }
+							: page2,
+					);
+				}
+				return Promise.resolve(approved ? page1After : page1);
+			});
+			mockApproveAdminComment.mockImplementation(async () => {
+				approved = true;
+			});
+			const CommentsPage = await loadPage();
+			const wrapper = await mountWithSuspense(CommentsPage);
+			const nextButton = wrapper.findAll("button").find((b) => b.text().trim() === "下一页");
+			await nextButton?.trigger("click");
+			await flushPromises();
+			expect(wrapper.text()).toContain("第 2 / 2 页");
+
+			const approveButton = wrapper.findAll("button").find((b) => b.text().trim() === "通过");
+			expect(approveButton).toBeDefined();
+			await approveButton?.trigger("click");
+			await flushPromises();
+
+			expect(wrapper.text()).toContain("Test Post Title");
+			expect(wrapper.text()).not.toContain("Pending page 2");
+			expect(wrapper.text()).not.toContain("第 2 /");
+			expect(wrapper.text()).not.toContain("暂无评论");
+		});
+
 		it("marks exactly one status filter as pressed (deep-dive)", async () => {
 			const CommentsPage = await loadPage();
 			const wrapper = await mountWithSuspense(CommentsPage);

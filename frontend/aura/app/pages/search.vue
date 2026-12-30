@@ -537,7 +537,6 @@ usePageClamp(
 	() => activeResult.value?.pagination,
 	page,
 	(last) => pageQuery({ q: query.value, page: String(last) }),
-	{ replaceInQuery: true },
 );
 
 // Preload the category/tag/series/author lists for the filter selects.
@@ -1322,28 +1321,39 @@ function goToPage(pg: number | string) {
 						/>
 					</div>
 				</template>
+			</div>
 
-				<!-- Pagination (windowed with ellipsis) — shared by both
-             modes; the active result set decides the page count. -->
-				<div v-if="activeResult!.pagination.total_pages > 1" class="flex justify-center gap-2 mt-8">
-					<button
-						v-for="(pg, i) in paginationTokens"
-						:key="pg === '…' ? `ellipsis-${i}` : pg"
-						:disabled="pg === '…' || pg === activeResult!.pagination.page"
-						:aria-current="pg !== '…' && pg === activeResult!.pagination.page ? 'page' : undefined"
-						:class="[
-							'px-3 py-1 rounded',
-							pg === '…'
-								? 'cursor-default text-gray-400'
-								: pg === activeResult!.pagination.page
-									? 'bg-blue-600 text-white cursor-default'
-									: 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800',
-						]"
-						@click="pg !== '…' && pg !== activeResult!.pagination.page && goToPage(pg)"
-					>
-						{{ pg }}
-					</button>
-				</div>
+			<!-- Pagination (windowed with ellipsis) — shared by every mode and
+           rendered outside the result/empty branch: a comments page whose hits
+           are all from blocked readers still has later pages to reach. -->
+			<div
+				v-if="
+					!queryTooShort &&
+					!queryTooManyTerms &&
+					!activePending &&
+					!activeError &&
+					activeResult &&
+					activeResult.pagination.total_pages > 1
+				"
+				class="flex justify-center gap-2 mt-8"
+			>
+				<button
+					v-for="(pg, i) in paginationTokens"
+					:key="pg === '…' ? `ellipsis-${i}` : pg"
+					:disabled="pg === '…' || pg === activeResult.pagination.page"
+					:aria-current="pg !== '…' && pg === activeResult.pagination.page ? 'page' : undefined"
+					:class="[
+						'px-3 py-1 rounded',
+						pg === '…'
+							? 'cursor-default text-gray-400'
+							: pg === activeResult.pagination.page
+								? 'bg-blue-600 text-white cursor-default'
+								: 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800',
+					]"
+					@click="pg !== '…' && pg !== activeResult.pagination.page && goToPage(pg)"
+				>
+					{{ pg }}
+				</button>
 			</div>
 		</div>
 	</div>

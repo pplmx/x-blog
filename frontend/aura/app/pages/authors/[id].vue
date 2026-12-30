@@ -148,7 +148,6 @@ usePageClamp(
 		page: String(last),
 		...(language.value ? { lang: language.value } : {}),
 	}),
-	{ replaceInQuery: true },
 );
 </script>
 

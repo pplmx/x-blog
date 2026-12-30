@@ -94,11 +94,13 @@ async function saveNote(hl: ReaderHighlight) {
 	try {
 		const updated = await updateReaderHighlightNote(hl.id, editNote.value.trim());
 		Object.assign(hl, updated);
+		// Only close the editor after the save succeeds; a failed request must
+		// leave the draft visible so the reader can retry without retyping.
+		editingId.value = null;
 	} catch (cause) {
 		if (handleStaleSession(cause)) return;
 		actionError.value = "saveFailed";
 	}
-	editingId.value = null;
 }
 
 async function remove(hl: ReaderHighlight) {

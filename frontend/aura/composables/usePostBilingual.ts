@@ -44,13 +44,15 @@ export function usePostBilingual(
 		bilingual.value = !bilingual.value;
 		if (bilingualEnabled.value) void loadTranslationPair();
 		else translationPair.value = null;
-		void navigateTo({
-			query: {
-				...route.query,
-				bilingual: bilingual.value ? "1" : undefined,
+		void navigateTo(
+			{
+				query: {
+					...route.query,
+					bilingual: bilingual.value ? "1" : undefined,
+				},
 			},
-			replace: true,
-		});
+			{ replace: true },
+		);
 	}
 
 	watch(

@@ -2810,6 +2810,16 @@ describe("Post Detail Page", () => {
 
 			await toggle.trigger("click");
 			await flushPromises();
+			const navigateMock = (
+				globalThis as unknown as {
+					navigateTo: { mock: { calls: Array<[Record<string, unknown>, unknown]> } };
+				}
+			).navigateTo;
+			const bilingualCall = navigateMock.mock.calls.find(
+				([target]) => (target.query as Record<string, unknown> | undefined)?.bilingual === "1",
+			);
+			expect(bilingualCall).toBeDefined();
+			expect(bilingualCall?.[1]).toEqual({ replace: true });
 			expect(wrapper.find('[data-testid="bilingual-view"]').exists()).toBe(true);
 			expect(wrapper.find('[data-testid="bilingual-peer"]').text()).toContain(
 				"English paired text.",

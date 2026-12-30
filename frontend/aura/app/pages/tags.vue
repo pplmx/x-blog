@@ -100,7 +100,7 @@ usePageClamp(
 		page: String(last),
 		...(language.value ? { lang: language.value } : {}),
 	}),
-	{ enabled: () => !!tagId.value, replaceInQuery: true },
+	{ enabled: () => !!tagId.value },
 );
 
 // Client-side filter for the all-tags view (deep-dive): a real blog's

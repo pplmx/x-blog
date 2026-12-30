@@ -328,6 +328,38 @@ describe("Notifications page ", () => {
 		expect(wrapper.text()).toContain("有人在评论中提到了你");
 	});
 
+	it("waits for mark-read before following a notification deep link", async () => {
+		const item = makeNotif({ id: 8, kind: "reply", url: "/posts/a#comment-9" });
+		mockFetch.mockResolvedValue({
+			items: [item],
+			total: 1,
+			unread: 1,
+			page: 1,
+			limit: 100,
+			total_pages: 1,
+		});
+		let resolveRead: (value: unknown) => void = () => {};
+		mockMarkRead.mockImplementationOnce(
+			(id: number) =>
+				new Promise((resolve) => {
+					resolveRead = resolve;
+					expect(id).toBe(8);
+				}),
+		);
+		const navigateSpy = vi.fn();
+		vi.stubGlobal("navigateTo", navigateSpy);
+		const wrapper = await mountPage();
+		const link = wrapper.find('a[href="/posts/a#comment-9"]');
+		expect(link.exists()).toBe(true);
+		await link.trigger("click");
+		await flushPromises();
+		expect(mockMarkRead).toHaveBeenCalledWith(8);
+		expect(navigateSpy).not.toHaveBeenCalled();
+		resolveRead({ id: 8, kind: "reply", title: "reply", read: true });
+		await flushPromises();
+		expect(navigateSpy).toHaveBeenCalledWith("/posts/a#comment-9");
+	});
+
 	it("marks a single notification read", async () => {
 		const item = makeNotif({ id: 5, kind: "thread_comment", title: "你订阅的讨论有新评论" });
 		mockFetch.mockResolvedValue({

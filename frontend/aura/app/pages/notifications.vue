@@ -376,8 +376,8 @@ const markActionFailed = ref(false);
 // a number = the single row whose mark-read failed.
 const markFailedTarget = ref<number | "all" | null>(null);
 
-async function markRead(item: ReaderNotification) {
-	if (item.read || markingIds.value.has(item.id)) return;
+async function markRead(item: ReaderNotification): Promise<boolean> {
+	if (item.read || markingIds.value.has(item.id)) return true;
 	markingIds.value = new Set(markingIds.value).add(item.id);
 	markActionFailed.value = false;
 	markFailedTarget.value = null;
@@ -387,15 +387,39 @@ async function markRead(item: ReaderNotification) {
 		if (unread.value > 0) unread.value -= 1;
 		noteUnreadChanged();
 		void refreshBadge();
+		return true;
 	} catch (cause) {
-		if (handleStaleSession(cause)) return;
+		if (handleStaleSession(cause)) return false;
 		markActionFailed.value = true;
 		markFailedTarget.value = item.id;
+		return true;
 	} finally {
 		const s = new Set(markingIds.value);
 		s.delete(item.id);
 		markingIds.value = s;
 	}
+}
+
+/** Follow a notification's deep link only after its mark-read request settles:
+ * a plain anchor click starts a full document navigation that cancels the
+ * in-flight fetch and leaves the row unread. */
+async function followNotification(event: MouseEvent, item: ReaderNotification) {
+	const url = item.url;
+	if (!url) return;
+	if (
+		event.defaultPrevented ||
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	) {
+		void markRead(item);
+		return;
+	}
+	event.preventDefault();
+	const shouldNavigate = await markRead(item);
+	if (shouldNavigate) await navigateTo(url);
 }
 
 async function markAllRead() {
@@ -806,7 +830,7 @@ function kindIcon(kind: string): string {
 						:href="item.url || undefined"
 						:type="item.url ? undefined : 'button'"
 						class="flex items-start gap-3 p-4 text-left flex-1 min-w-0 rounded-l-xl hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:z-10"
-						@click="markRead(item)"
+						@click="item.url ? followNotification($event, item) : markRead(item)"
 					>
 						<Icon :icon="kindIcon(item.kind)" class="w-5 h-5 mt-0.5 shrink-0 text-amber-500" />
 						<div class="min-w-0 flex-1">

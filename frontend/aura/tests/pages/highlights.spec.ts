@@ -48,6 +48,7 @@ let listPayload: {
 let listReject: unknown = null;
 const mockDeleteHighlight = vi.fn(async () => null);
 const mockSetHighlightPublic = vi.fn();
+const mockUpdateHighlightNote = vi.fn();
 vi.mock("../../api/reader/highlights", () => ({
 	getReaderHighlights: async () => {
 		if (listReject) throw listReject;
@@ -55,7 +56,7 @@ vi.mock("../../api/reader/highlights", () => ({
 	},
 	deleteReaderHighlight: (...args: unknown[]) => mockDeleteHighlight(...args),
 	setReaderHighlightPublic: (...args: unknown[]) => mockSetHighlightPublic(...args),
-	updateReaderHighlightNote: vi.fn(),
+	updateReaderHighlightNote: (...args: unknown[]) => mockUpdateHighlightNote(...args),
 }));
 
 const stubs = {
@@ -81,6 +82,7 @@ beforeEach(() => {
 	mockDeleteHighlight.mockClear();
 	mockDeleteHighlight.mockResolvedValue(null);
 	mockSetHighlightPublic.mockClear();
+	mockUpdateHighlightNote.mockClear();
 	mockReplace.mockClear();
 	mockLogout.mockClear();
 	vi.stubGlobal("useRoute", () => ({ path: "/highlights", query: mockRouteQuery }));
@@ -182,6 +184,30 @@ describe("Highlights page", () => {
 		await flushPromises();
 		expect(wrapper.text()).toContain("The key passage.");
 		expect(wrapper.text()).not.toContain("highlights.loadFailed");
+	});
+
+	it("keeps the note editor open with the draft when saving fails", async () => {
+		listPayload = {
+			items: [{ ...sampleHighlight, note: "old note" }],
+			total: 1,
+			page: 1,
+			limit: 50,
+			total_pages: 1,
+		};
+		mockUpdateHighlightNote.mockRejectedValueOnce(new Error("network"));
+		const wrapper = await mountPage();
+		const edit = wrapper.findAll("button").find((b) => b.text().includes("highlights.editNote"));
+		await edit?.trigger("click");
+		const input = wrapper.find('input[type="text"]');
+		expect(input.exists()).toBe(true);
+		await input.setValue("draft survives");
+		const save = wrapper.findAll("button").find((b) => b.text().includes("highlights.save"));
+		await save?.trigger("click");
+		await flushPromises();
+		expect(wrapper.text()).toContain("highlights.saveFailed");
+		const stillOpen = wrapper.find('input[type="text"]');
+		expect(stillOpen.exists()).toBe(true);
+		expect((stillOpen.element as HTMLInputElement).value).toBe("draft survives");
 	});
 
 	it("refreshes the count after deleting a highlight on page 1", async () => {

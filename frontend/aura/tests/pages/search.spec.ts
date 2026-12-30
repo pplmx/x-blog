@@ -1168,11 +1168,13 @@ describe("Search Page", () => {
 				pagination: { total: 0, page: 1, limit: 10, total_pages: 1 },
 			};
 			await flushPromises();
-			// Active filters survive the clamp; q and the clamped page are set.
-			expect(navMock).toHaveBeenCalledWith({
-				query: { category: "Tech", q: "test query", page: "1" },
-				replace: true,
-			});
+			// Active filters survive the clamp; q and the clamped page are set,
+			// with replace passed as navigateTo's second argument (Nuxt ignores a
+			// replace key inside the route object).
+			expect(navMock).toHaveBeenCalledWith(
+				{ query: { category: "Tech", q: "test query", page: "1" } },
+				{ replace: true },
+			);
 		});
 	});
 
@@ -1480,6 +1482,28 @@ describe("Comment search mode ", () => {
 		});
 		expect(wrapper.text()).toContain("没有找到相关文章");
 		expect(wrapper.text()).not.toContain("Blocked Author");
+	});
+
+	it("keeps pagination reachable when every hit on the page is blocked", async () => {
+		mockBlockedSet.value = new Set([77]);
+		const wrapper = await mountSearchPage({
+			routeQuery: { q: "42", type: "comments", page: "1" },
+			commentResult: {
+				...mockCommentResult,
+				items: [
+					{ ...mockCommentResult.items[0], reader: { id: 77, display_name: "Blocked Author" } },
+				],
+				pagination: { total: 11, page: 1, limit: 10, total_pages: 2 },
+			},
+		});
+		expect(wrapper.text()).toContain("没有找到相关文章");
+		const navigateSpy = vi.fn();
+		vi.stubGlobal("navigateTo", navigateSpy);
+		const page2 = wrapper.findAll("button").find((b) => b.text().trim() === "2");
+		expect(page2).toBeDefined();
+		await page2?.trigger("click");
+		await flushPromises();
+		expect(navigateSpy).toHaveBeenCalledWith({ query: { q: "42", type: "comments", page: "2" } });
 	});
 
 	// an invalid ?page= must resolve to page 1. The

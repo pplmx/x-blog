@@ -50,7 +50,10 @@ export function useAuthorPosts(
 	filters: MaybeGetter<AuthorPostFilters> = {},
 	options: ApiQueryOptions<AuthorPostsResponse> = {},
 ) {
-	const path = (() => {
+	// A path getter (not eager evaluation) so route/filter changes refetch:
+	// paging, language toggles, and SPA navigation between authors must all
+	// issue a fresh request instead of freezing the first URL.
+	const path = () => {
 		const id = typeof authorId === "function" ? authorId() : unref(authorId);
 		if (id == null) return null;
 		// AuthorPostFilters is structurally a QueryParams superset; the cast
@@ -58,6 +61,6 @@ export function useAuthorPosts(
 		// generic record (same cast as usePosts' filters).
 		const params = (typeof filters === "function" ? filters() : unref(filters)) as QueryParams;
 		return withQuery(`/api/authors/${id}/posts`, params);
-	}) as ApiQueryPath;
-	return query<AuthorPostsResponse>(path, options);
+	};
+	return query<AuthorPostsResponse>(path as ApiQueryPath, options);
 }

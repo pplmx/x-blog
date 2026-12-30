@@ -47,8 +47,6 @@ export interface PageClampOptions {
 	enabled?: () => boolean;
 	/** Also rewrite the URL when the result set is empty (total_pages 0). */
 	clampEmpty?: boolean;
-	/** Pass replace inside the route object (legacy call sites) instead of as the second argument. */
-	replaceInQuery?: boolean;
 }
 
 /**
@@ -76,11 +74,10 @@ export function usePageClamp<TPagination extends PagePaginationLike>(
 			if (signature === lastClamped) return;
 			lastClamped = signature;
 			const query = buildQuery(last);
-			if (options.replaceInQuery) {
-				void navigateTo({ query, replace: true });
-			} else {
-				void navigateTo({ query }, { replace: true });
-			}
+			// Nuxt's navigateTo only honors `replace` as its second argument; a
+			// `replace` key inside the route object is ignored (Vue Router push),
+			// which recreates the inescapable Back-button clamp loop.
+			void navigateTo({ query }, { replace: true });
 		}
 	}
 

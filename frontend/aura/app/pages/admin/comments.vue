@@ -244,7 +244,7 @@ async function batchApprove(approved: boolean) {
 		actionSuccess.value = approved
 			? t("admin.comments.batchApprovedFeedback", { n: ids.length })
 			: t("admin.comments.batchRejectedFeedback", { n: ids.length });
-		await loadComments(listFilters(), currentPage.value);
+		await reloadWithClamp();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {
@@ -299,7 +299,7 @@ async function handleDismissFlags(id: number) {
 	try {
 		await dismissAdminCommentFlags(id);
 		deselect(id);
-		await loadComments(listFilters(), currentPage.value);
+		await reloadWithClamp();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {
@@ -334,7 +334,7 @@ async function handleApprove(id: number, approved: boolean) {
 		actionSuccess.value = approved
 			? t("admin.comments.approvedFeedback")
 			: t("admin.comments.revokedFeedback");
-		await loadComments(listFilters(), currentPage.value);
+		await reloadWithClamp();
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {

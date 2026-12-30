@@ -227,7 +227,6 @@ usePageClamp(
 		...(language.value ? { lang: language.value } : {}),
 		page: String(last),
 	}),
-	{ replaceInQuery: true },
 );
 
 // Build the archive page's canonical path for a given page: page 1 of the bare

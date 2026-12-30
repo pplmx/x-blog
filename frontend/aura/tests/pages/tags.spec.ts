@@ -826,10 +826,10 @@ describe("Tags Page", () => {
 				pagination: { total: 0, page: 1, limit: 10, total_pages: 1 },
 			};
 			await flushPromises();
-			expect(navMock).toHaveBeenCalledWith({
-				query: { tag_id: "1", page: "1" },
-				replace: true,
-			});
+			expect(navMock).toHaveBeenCalledWith(
+				{ query: { tag_id: "1", page: "1" } },
+				{ replace: true },
+			);
 		});
 	});
 

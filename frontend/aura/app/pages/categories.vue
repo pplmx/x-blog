@@ -110,7 +110,7 @@ usePageClamp(
 		page: String(last),
 		...(language.value ? { lang: language.value } : {}),
 	}),
-	{ enabled: () => !!categoryId.value, replaceInQuery: true },
+	{ enabled: () => !!categoryId.value },
 );
 
 // Client-side filter for the all-categories view (deep-dive): a large
