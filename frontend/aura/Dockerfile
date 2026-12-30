@@ -13,6 +13,7 @@ FROM base AS deps
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY api-gen/package.json ./api-gen/
 
 # pnpm-workspace.yaml carries the catalog/overrides that the frozen lockfile
 # validates. --ignore-scripts skips dependency postinstall scripts (esbuild's
@@ -24,6 +25,7 @@ FROM base AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/api-gen/node_modules ./api-gen/node_modules
 COPY . .
 
 ENV NUXT_TELEMETRY_DISABLED=1

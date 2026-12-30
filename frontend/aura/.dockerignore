@@ -6,6 +6,7 @@
 # node_modules contains platform-specific binaries and would otherwise be
 # baked into the image by `COPY . .`)
 node_modules
+api-gen/node_modules
 
 # Nuxt dev/build outputs
 .nuxt

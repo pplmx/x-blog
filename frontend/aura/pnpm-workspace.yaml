@@ -1,5 +1,8 @@
 packages:
   - .
+  # Isolated TypeScript 6 compiler for OpenAPI type generation; the app runs
+  # native TypeScript 7, which does not expose the JS compiler API.
+  - api-gen
 
 # Vite+ bundles the app with Rolldown, but Nuxt's Nitro server build still has
 # a hard dependency on esbuild (and pnpm 12 rejects unapproved lifecycle

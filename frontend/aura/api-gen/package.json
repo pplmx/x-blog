@@ -1,0 +1,10 @@
+{
+	"name": "aura-api-gen",
+	"private": true,
+	"description": "Locked OpenAPI TypeScript generator toolchain (isolated TypeScript 6)",
+	"type": "module",
+	"devDependencies": {
+		"openapi-typescript": "7.13.0",
+		"typescript": "6.0.3"
+	}
+}

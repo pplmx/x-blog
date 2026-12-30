@@ -71,7 +71,9 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - The frontend job also runs `just icon-check` and `just api-check` after
   installing the frozen backend/frontend environments, catching offline icon
   subset, OpenAPI, or generated-TypeScript drift even when only backend code
-  changed.
+  changed. `openapi-typescript` and its isolated TypeScript 6 compiler live in
+  the locked `frontend/aura/api-gen` workspace package, so code generation
+  never falls back to `pnpm dlx` network resolution.
 - Lockfile vulnerability gates are the native ecosystem audits: `uv audit` in
   `backend-test` (with the documented `--ignore-until-fixed` advisory) and
   `pnpm audit --audit-level high` in `frontend-test`. The `security` job keeps
