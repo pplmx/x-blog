@@ -476,6 +476,71 @@ async def test_outbox_sends_delete_notices_only_after_unpublish(client, db_sessi
 
 
 @pytest.mark.usefixtures("outbox_enabled")
+async def test_outbox_retries_failed_delete_notices_but_skips_never_delivered_targets(
+    client, db_session, auth_headers, monkeypatch
+):
+    post = await _add_post(db_session)
+    await db_session.commit()
+    never_delivered = "https://never.example/article"
+    calls: list[tuple[str, str]] = []
+    fail_targets: set[str] = {never_delivered}
+
+    def fake_deliver(source: str, target: str) -> DeliveryResult:
+        calls.append((source, target))
+        if target in fail_targets:
+            raise WebmentionOutboxError("no_webmention_endpoint", 422)
+        return DeliveryResult(endpoint_url="https://target.example/wm", response_status=201)
+
+    monkeypatch.setattr(webmention_outbox, "deliver_webmention", fake_deliver)
+    sent = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": TARGET_URL},
+        headers=auth_headers,
+    )
+    assert sent.status_code == 200 and sent.json()["status"] == "sent"
+    failed = await client.post(
+        "/api/admin/webmention-outbox",
+        json={"post_id": post.id, "target_url": never_delivered},
+        headers=auth_headers,
+    )
+    assert failed.status_code == 200 and failed.json()["status"] == "failed"
+    assert failed.json()["endpoint_url"] is None
+
+    post.published = False
+    await db_session.commit()
+    fail_targets = {never_delivered, TARGET_URL}
+    first = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/delete-notices",
+        headers=auth_headers,
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["attempted"] == 1
+    assert body["sent"] == 0
+    assert body["failed"] == 1
+    assert [item["target_url"] for item in body["items"]] == [TARGET_URL]
+    assert body["items"][0]["endpoint_url"] == "https://target.example/wm"
+
+    fail_targets = set()
+    second = await client.post(
+        f"/api/admin/webmention-outbox/posts/{post.id}/delete-notices",
+        headers=auth_headers,
+    )
+    assert second.status_code == 200, second.text
+    body2 = second.json()
+    assert body2["attempted"] == 1
+    assert body2["sent"] == 1
+    assert body2["failed"] == 0
+    assert [item["target_url"] for item in body2["items"]] == [TARGET_URL]
+    assert calls == [
+        ("https://blog.example/posts/hello", TARGET_URL),
+        ("https://blog.example/posts/hello", never_delivered),
+        ("https://blog.example/posts/hello", TARGET_URL),
+        ("https://blog.example/posts/hello", TARGET_URL),
+    ]
+
+
+@pytest.mark.usefixtures("outbox_enabled")
 async def test_outbox_resends_update_notifications_only_to_sent_targets(client, db_session, auth_headers, monkeypatch):
     post = await _add_post(db_session)
     await db_session.commit()

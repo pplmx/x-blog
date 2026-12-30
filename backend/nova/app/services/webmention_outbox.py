@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import and_, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -340,6 +340,37 @@ async def list_outbox_target_urls(
                 .where(
                     models.WebmentionOutbox.post_id == post_id,
                     models.WebmentionOutbox.status == outbox_status,
+                )
+                .order_by(models.WebmentionOutbox.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def list_delete_notice_target_urls(db: AsyncSession, post_id: int) -> list[str]:
+    """Targets that previously received a Webmention and should be told about deletion.
+
+    A failed delete-notice attempt flips the row to ``failed`` while preserving
+    the endpoint_url recorded by the earlier successful delivery; selecting only
+    ``status == "sent"`` would make that failure unretryable (retry-failed only
+    works while the post is public). Failed rows with no endpoint_url were never
+    delivered and are excluded.
+    """
+    return list(
+        (
+            await db.execute(
+                select(models.WebmentionOutbox.target_url)
+                .where(
+                    models.WebmentionOutbox.post_id == post_id,
+                    or_(
+                        models.WebmentionOutbox.status == "sent",
+                        and_(
+                            models.WebmentionOutbox.status == "failed",
+                            models.WebmentionOutbox.endpoint_url.is_not(None),
+                        ),
+                    ),
                 )
                 .order_by(models.WebmentionOutbox.id.asc())
             )

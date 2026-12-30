@@ -269,7 +269,7 @@ async def send_webmention_delete_notices(
         post = await outbox_service.get_unpublished_outbox_post(db, post_id)
     except WebmentionOutboxError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    targets = await outbox_service.list_outbox_target_urls(db, post.id, "sent")
+    targets = await outbox_service.list_delete_notice_target_urls(db, post.id)
     return await _send_targets(db, post, targets, current_user, audit_marker="delete_notice")
 
 

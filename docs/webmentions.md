@@ -151,10 +151,11 @@ NUXT_PUBLIC_WEBMENTION_OUTBOX_ENABLED=true
   带确认的“移除”按钮，成功/失败提示与列表刷新沿用现有操作反馈。
 - 删除通知：文章必须先取消发布（仍公开时返回 422），再调用
   `POST /api/admin/webmention-outbox/posts/{post_id}/delete-notices`；它复用
-  `send_webmention` 向当前 `status=sent` 目标重发 source/target，外部接收端重新抓取来源页
-  得到 404 后按 Update/Delete 语义移除提及。每次尝试仍更新 outbox 行并写 `webmention.send`
-  审计（metadata 标记 `delete_notice: true`）。管理页提供带确认的“发送删除通知”表单。
-  文章删除仍会清理 outbox 行，因此应在删除前显式发送；没有任何 `status=sent` 目标时返回
+  `send_webmention` 向已成功送达过的目标（`status=sent`，或保留 `endpoint_url` 的
+  `status=failed` 目标——后续删除通知失败后可直接再次调用重试）重发 source/target，外部接收端
+  重新抓取来源页得到 404 后按 Update/Delete 语义移除提及。每次尝试仍更新 outbox 行并写
+  `webmention.send` 审计（metadata 标记 `delete_notice: true`）。管理页提供带确认的“发送删除
+  通知”表单。文章删除仍会清理 outbox 行，因此应在删除前显式发送；没有任何已送达目标时返回
   `attempted: 0`。
 
 ## 当前限制
