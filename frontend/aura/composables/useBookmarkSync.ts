@@ -276,12 +276,17 @@ export function useBookmarkSync() {
 			//    resurrect them in the UI until the next merge.
 			// Id-deduped at the end; the next merge reconciles the server rows.
 			const pulled = all.map(toLocalBookmark);
-			// Re-apply the local done snapshot to rows this device already had:
+			// Re-apply local done intent to rows this device already had:
 			// server rows this reader synced carry their own done (PATCH-mirrored),
 			// but a logged-out Done mark that was just pushed up has a server row
-			// that still reads done=false — local intent wins for those.
+			// that still reads done=false — local intent wins for those. Use the
+			// CURRENT local row when present so a To-read/Done flip made while
+			// the merge is pulling is not reverted by the older snapshot.
+			const currentById = new Map(bookmarks.value.map((b) => [b.id, b]));
 			for (const b of pulled) {
-				if (localDone.has(b.id)) b.done = localDone.get(b.id);
+				if (!localDone.has(b.id)) continue;
+				const current = currentById.get(b.id);
+				b.done = current ? Boolean(current.done) : Boolean(localDone.get(b.id));
 			}
 			const currentIds = new Set(bookmarks.value.map((b) => b.id));
 			const removedDuringMerge = new Set([...startedWith].filter((id) => !currentIds.has(id)));

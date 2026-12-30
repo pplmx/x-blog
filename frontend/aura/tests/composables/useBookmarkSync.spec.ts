@@ -683,6 +683,31 @@ describe("useBookmarkSync", () => {
 		expect(bookmarksStore.bookmarks.value.map((b) => b.id)).toEqual([]);
 	});
 
+	it("keeps a done flip made while the merge is pulling", async () => {
+		localStorage.setItem("reader_token", "jwt.token");
+		addReaderBookmarkMock.mockResolvedValue(okFetch([null]));
+		setBookmarkDoneMock.mockResolvedValue(okFetch([null]));
+		const fetchGate = Promise.withResolvers<unknown>();
+		fetchReaderBookmarksMock.mockImplementation(() => fetchGate.promise);
+		const sync = useBookmarkSync();
+		const store = useBookmarks();
+		store.addBookmark({ ...cloudItem, id: 9, created_at: "2026-01-02", done: true });
+
+		const mergePromise = sync.mergeLocalToCloud();
+		await vi.waitFor(() => expect(fetchReaderBookmarksMock).toHaveBeenCalled());
+
+		// The reader flips the row back to To-read while the merge is still
+		// pulling the (stale, done=true) server snapshot.
+		sync.setDone(9, false);
+		await flushPromises();
+		expect(store.bookmarks.value[0]?.done).toBe(false);
+
+		fetchGate.resolve({ items: [{ ...cloudItem, id: 9, done: true }], total: 1 });
+		await mergePromise;
+
+		expect(store.bookmarks.value[0]?.done).toBe(false);
+	});
+
 	it("merge preserves a local logged-out Done mark across the pull ", async () => {
 		localStorage.setItem("reader_token", "jwt.token");
 		addReaderBookmarkMock.mockResolvedValue(okFetch([null]));
