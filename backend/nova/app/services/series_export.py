@@ -35,7 +35,11 @@ th, td { border: 1px solid #ccc; padding: 0.35em 0.5em; }
 
 def _xml_text(value: str) -> str:
     """Strip XML 1.0-forbidden characters."""
-    return "".join(ch for ch in value if ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD)
+    return "".join(
+        ch
+        for ch in value
+        if ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF
+    )
 
 
 def _escape(value: str) -> str:

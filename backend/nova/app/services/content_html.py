@@ -58,13 +58,21 @@ _UNSAFE_SCHEMES = ("javascript", "data", "vbscript")
 
 def _xml_safe_text(value: str) -> str:
     """Drop XML-forbidden control/surrogate characters before XHTML output."""
-    return "".join(ch for ch in value if ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD)
+    return "".join(
+        ch
+        for ch in value
+        if ch in "\t\n\r" or 0x20 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD or 0x10000 <= ord(ch) <= 0x10FFFF
+    )
 
 
 def _safe_attrs(attrs: list) -> list:
     """Keep only allowed attrs, dropping on* handlers and scriptable URLs."""
     allowed = []
     for k, v in attrs:
+        if not isinstance(v, str):
+            # HTMLParser yields None for valueless attributes such as <a title>;
+            # downstream URL parsing/escaping expects a string.
+            v = ""
         if k not in _ALLOWED_ATTRS or k.lower().startswith("on"):
             continue
         if k in _URL_ATTRS:

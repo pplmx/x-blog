@@ -205,6 +205,24 @@ async def test_atom_feed_renders_markdown_as_html(client, auth_headers):
     assert "onclick" not in rendered
 
 
+async def test_rss_full_feed_preserves_astral_text_and_valueless_attributes(client, auth_headers):
+    response = await client.post(
+        "/api/posts",
+        json={
+            "title": "Emoji Feed Post",
+            "slug": "emoji-feed-post",
+            "content": "Rocket 🚀 stays.\n\n<a title>link</a> <img src>",
+            "published": True,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    feed = await client.get("/rss/feed.xml?full=true")
+    assert feed.status_code == 200, feed.text
+    assert "Rocket 🚀 stays." in feed.text
+    assert "title=" in feed.text
+
+
 async def test_rss_feed_strips_unsafe_url_schemes(client, auth_headers):
     """Unsafe URL schemes (javascript:/data:/vbscript:) in anchor/image href/src
     must be stripped from rendered feeds, matching the frontend DOMPurify policy

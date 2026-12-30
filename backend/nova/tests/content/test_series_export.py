@@ -262,6 +262,42 @@ async def test_series_epub_is_well_formed_sanitized_and_deterministic(client, au
         assert "Part &lt;One&gt;" in chapter_xml
 
 
+async def test_series_epub_preserves_astral_text_and_valueless_attributes(client, auth_headers):
+    series = await client.post(
+        "/api/series",
+        json={
+            "title": "Emoji 🚀 Series",
+            "slug": "epub-emoji",
+            "description": "Series description 🎉",
+        },
+        headers=auth_headers,
+    )
+    assert series.status_code == 201, series.text
+    await _create_post(
+        client,
+        auth_headers,
+        title="Chapter 🚀",
+        slug="epub-emoji-chapter",
+        series_id=series.json()["id"],
+        order=1,
+        content="# Heading 🚀\n\nBody 🚀 <a title>link</a> <img src>",
+    )
+    resp = await client.get("/api/series/epub-emoji/epub")
+    assert resp.status_code == 200, resp.text
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        opf = archive.read("OEBPS/content.opf").decode("utf-8")
+        nav = archive.read("OEBPS/nav.xhtml").decode("utf-8")
+        chapter_xml = archive.read("OEBPS/chapter-001.xhtml").decode("utf-8")
+    assert "Emoji 🚀 Series" in opf
+    assert "Series description 🎉" in opf
+    assert "Chapter 🚀" in nav
+    assert "Heading 🚀" in chapter_xml
+    assert "Body 🚀" in chapter_xml
+    assert '<a title="">link</a>' in chapter_xml
+    assert '<img src=""/>' in chapter_xml
+    ElementTree.fromstring(chapter_xml)
+
+
 async def test_series_epub_language_and_redirect_errors(client, auth_headers):
     series = await _create_series(client, auth_headers, slug="epub-lang")
     await _create_post(
