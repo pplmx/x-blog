@@ -122,8 +122,9 @@ async def restore_page_revision(
         if clash is not None:
             raise ValueError("Slug already in use")
 
+    previous_published = bool(page.published)
     await snapshot_page_revision(db, page)
-    if bool(target.published) or target.slug != page.slug or target.language != page.language:
+    if bool(target.published) or previous_published or target.slug != page.slug or target.language != page.language:
         await page_preview_service.revoke_preview_links_for_page(db, page.id)
     if target.slug != page.slug:
         await record_slug_redirect(db, "page", page.slug, target.slug)

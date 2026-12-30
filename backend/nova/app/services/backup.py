@@ -28,7 +28,7 @@ from app.media.media_metadata import (
 )
 from app.repositories._base import POST_EAGER_TAGS, _from_iso, _iso, utc_now_naive
 from app.repositories.settings import canonical_boolean_setting
-from app.services import page_translations, post_lifecycle
+from app.services import page_preview, page_translations, post_lifecycle
 from app.services import publication_manifest as manifest_service
 from app.services import translations as translations_service
 from app.services.redirects import redirect_map_problem, valid_redirect_slug
@@ -1057,7 +1057,11 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "series_order": post.series_order,
                 "comments": [
                     {
-                        "import_key": f"{post.slug}#{i}",
+                        # Preserve the stored restore key: after a restore and a
+                        # later post-slug rename, regenerating "{slug}#{i}" would
+                        # no longer match the existing comments and a second
+                        # restore would duplicate them.
+                        "import_key": c.import_key or f"{post.slug}#{i}",
                         "nickname": c.nickname,
                         "email": c.email,
                         "content": c.content,
@@ -1929,6 +1933,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             existing_page.translation_group_key = None
         if touched_page_groups:
             await db.flush()
+        page_preview_revoke_ids: list[int] = []
         for page_in, created_field, updated_field in validated_pages:
             page = page_by_slug.get(page_in.slug)
             if page is None:
@@ -1943,6 +1948,11 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 db.add(page)
                 page_by_slug[page_in.slug] = page
             else:
+                # A restore that changes publication state or language must
+                # permanently revoke outstanding preview links in the same
+                # transaction (same lifecycle contract as post/page edits).
+                if page.published != page_in.published or page.language != page_in.language:
+                    page_preview_revoke_ids.append(page.id)
                 page.title = page_in.title
                 page.language = page_in.language
                 page.translation_group_key = page_in.translation_group_key
@@ -1954,6 +1964,8 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             has_updated, updated_at = updated_field
             if has_updated:
                 page.updated_at = updated_at
+        for page_id in page_preview_revoke_ids:
+            await page_preview.revoke_preview_links_for_page(db, page_id)
 
         for kind, old_slug, new_slug, is_manual, enabled, created_field in validated_redirects:
             key = (kind, old_slug)

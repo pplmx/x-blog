@@ -174,6 +174,7 @@ async def update_page(
     page = await require_page(db, page_id)
     previous_language = page.language
     previous_slug = page.slug
+    previous_published = page.published
     data = page_in.model_dump(exclude_unset=True)
     if "slug" in data and data["slug"] is not None and data["slug"] != page.slug:
         clash = await pages_repo.get_page_by_slug(db, data["slug"])
@@ -196,7 +197,12 @@ async def update_page(
     if old_group and old_group != final_group:
         await page_translations.clear_singleton_groups(db, {old_group}, exclude_ids={page.id})
     try:
-        if page.published or page.language != previous_language or page.slug != previous_slug:
+        if (
+            page.published != previous_published
+            or page.published
+            or page.language != previous_language
+            or page.slug != previous_slug
+        ):
             await page_preview.revoke_preview_links_for_page(db, page.id)
         await page_revisions.snapshot_page_revision(db, page)
         await db.commit()

@@ -127,6 +127,44 @@ async def test_published_page_cannot_mint_and_publish_roundtrip_never_revives(cl
     assert (await client.get(f"/api/preview/pages/{fresh['token']}")).status_code == 200
 
 
+async def test_unpublishing_page_revokes_preview_links_even_with_legacy_state(client, auth_headers, db_session):
+    page_id = await _create_page(client, auth_headers, slug="page-preview-legacy-published")
+    minted = await _mint(client, auth_headers, page_id)
+    # Simulate a published page that still has an active link (e.g. restored
+    # from an older backup before restore revoked preview links).
+    page = await db_session.get(models.Page, page_id)
+    assert page is not None
+    page.published = True
+    await db_session.commit()
+
+    resp = await client.patch(
+        f"/api/admin/pages/{page_id}",
+        json={"published": False},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert (await client.get(f"/api/preview/pages/{minted['token']}")).status_code == 404
+    assert (await _list(client, auth_headers, page_id)).json()["items"] == []
+
+
+async def test_restoring_draft_revision_over_published_page_revokes_preview_links(client, auth_headers, db_session):
+    page_id = await _create_page(client, auth_headers, slug="page-preview-revision-unpublish")
+    revisions = (await client.get(f"/api/admin/pages/{page_id}/revisions", headers=auth_headers)).json()
+    draft_revision_id = revisions[-1]["id"]
+    minted = await _mint(client, auth_headers, page_id)
+    page = await db_session.get(models.Page, page_id)
+    assert page is not None
+    page.published = True
+    await db_session.commit()
+
+    restored = await client.post(
+        f"/api/admin/pages/{page_id}/revisions/{draft_revision_id}/restore",
+        headers=auth_headers,
+    )
+    assert restored.status_code == 200, restored.text
+    assert (await client.get(f"/api/preview/pages/{minted['token']}")).status_code == 404
+
+
 async def test_content_edit_keeps_link_but_slug_and_language_changes_revoke(client, auth_headers):
     page_id = await _create_page(
         client,

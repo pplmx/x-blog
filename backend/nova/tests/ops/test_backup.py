@@ -306,6 +306,75 @@ class TestBackupRestore:
             )
         ).scalar() == 2  # no dupes
 
+    async def test_restore_preserves_comment_import_keys_across_post_rename(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        await _wipe_content(db_session)
+        first = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert first.status_code == 200, first.text
+
+        post = (await db_session.execute(select(models.Post).where(models.Post.slug == "hello-world"))).scalars().one()
+        renamed = await client.put(
+            f"/api/admin/posts/{post.id}",
+            headers={**auth_headers, "Content-Type": "application/json"},
+            json={"slug": "hello-renamed"},
+        )
+        assert renamed.status_code == 200, renamed.text
+
+        snap2 = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        renamed_post = next(item for item in snap2["posts"] if item["slug"] == "hello-renamed")
+        keys = {c["import_key"] for c in renamed_post["comments"]}
+        assert keys == {"hello-world#0", "hello-world#1"}
+
+        again = await client.post("/api/admin/backup/restore", json=snap2, headers=auth_headers)
+        assert again.status_code == 200, again.text
+        counts = again.json()
+        assert counts["comments_created"] == 0
+        assert counts["comments_skipped"] == 2
+        renamed_row = (
+            (await db_session.execute(select(models.Post).where(models.Post.slug == "hello-renamed"))).scalars().one()
+        )
+        assert (
+            await db_session.execute(
+                select(func.count()).select_from(models.Comment).where(models.Comment.post_id == renamed_row.id)
+            )
+        ).scalar() == 2
+
+    async def test_restore_publishing_page_revokes_preview_links(self, client, db_session, auth_headers):
+        page = models.Page(
+            slug="restore-preview-page",
+            title="Restore Preview",
+            content="draft body",
+            published=False,
+        )
+        db_session.add(page)
+        await db_session.commit()
+        await db_session.refresh(page)
+        minted = await client.post(f"/api/admin/pages/{page.id}/preview-link", headers=auth_headers)
+        assert minted.status_code == 200, minted.text
+        token = minted.json()["token"]
+
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        page_snap = next(item for item in snap["pages"] if item["slug"] == "restore-preview-page")
+        page_snap["published"] = True
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+
+        revoked_at = (
+            await db_session.execute(
+                select(models.PagePreviewLink.revoked_at).where(models.PagePreviewLink.id == minted.json()["id"])
+            )
+        ).scalar_one()
+        assert revoked_at is not None
+
+        unpublished = await client.patch(
+            f"/api/admin/pages/{page.id}",
+            json={"published": False},
+            headers=auth_headers,
+        )
+        assert unpublished.status_code == 200, unpublished.text
+        assert (await client.get(f"/api/preview/pages/{token}")).status_code == 404
+
     async def test_restore_same_snapshot_twice_is_idempotent(self, client, db_session, auth_headers):
         await _seed_blog(db_session)
         snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
