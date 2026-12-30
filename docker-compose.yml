@@ -195,7 +195,7 @@ services:
       # Default API timeout; backup/restore and /api/export/* routes get a
       # 300s route timeout matching Caddy's 5-minute body/response budget.
       REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30}
-      GZIP_MINIMUM_SIZE: "500"
+      GZIP_MINIMUM_SIZE: ${GZIP_MINIMUM_SIZE:-500}
       MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE: ${MAX_PUSH_SUBSCRIPTIONS_PER_SOURCE:-10}
       # Optional WebAuthn overrides; unset values derive from SITE_URL/SITE_TITLE.
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}

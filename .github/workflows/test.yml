@@ -536,60 +536,13 @@ jobs:
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
-      - name: Verify Caddy route precedence
+      - name: Verify Caddy route precedence and headers
         run: |
           docker run --rm \
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
             2>/dev/null > /tmp/caddy.json
-          python3 - <<'PY'
-          import json
-
-          cfg = json.load(open("/tmp/caddy.json"))
-          routes = []
-          for server in cfg["apps"]["http"]["servers"].values():
-              for route in server.get("routes", []):
-                  for handler in route.get("handle", []):
-                      if handler.get("handler") == "subroute":
-                          routes = handler["routes"]
-                          break
-
-          def paths(route):
-              result = set()
-              for matcher in route.get("match", []):
-                  result.update(matcher.get("path", []))
-              return result
-
-          def index(path):
-              for i, route in enumerate(routes):
-                  if path in paths(route):
-                      return i
-              raise SystemExit(f"missing Caddy route for {path}")
-
-          api = index("/api/*")
-          assert index("/api/og*") < api, "/api/og* must precede /api/*"
-          assert index("/api/cover*") < api, "/api/cover* must precede /api/*"
-          assert index("/api/admin/backup/media/restore") < api, "media restore must precede /api/*"
-          doc_indices = [index(p) for p in ("/docs", "/redoc", "/openapi.json")]
-          catch_all = max(
-              i for i, route in enumerate(routes) if not paths(route) and route.get("handle")
-          )
-          assert max(doc_indices) < catch_all, "API docs 404 must precede the catch-all"
-          assert index("/preview") < catch_all, "/preview must precede the catch-all"
-          assert index("/preview/*") < catch_all, "/preview/* must precede the catch-all"
-          docs_route = routes[doc_indices[0]]
-          doc_handlers = [
-              handler
-              for sub in docs_route.get("handle", [])
-              for handler in sub.get("routes", [{}])[0].get("handle", [])
-          ]
-          assert any(
-              handler.get("handler") == "static_response"
-              and handler.get("status_code") == 404
-              for handler in doc_handlers
-          ), "API docs route must respond 404"
-          print("Caddy route precedence OK")
-          PY
+          python3 infra/caddy/check_routes.py /tmp/caddy.json
 
       - name: Validate Renovate configuration
         run: |

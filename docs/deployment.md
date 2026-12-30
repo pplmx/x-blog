@@ -42,7 +42,7 @@ TEST_DATABASE_URL="postgresql://user:password@host:port/dbname" just test-backen
 cp .env.example .env
 # 必须设置至少 32 字节的随机 JWT_SECRET_KEY（python -c "import secrets; print(secrets.token_hex(32))"），否则 Compose 拒绝启动
 # 公开域名必须设置 SITE_URL 与 NUXT_PUBLIC_SITE_URL，且为同一 origin
-# 必须设置 POSTGRES_PASSWORD（Compose 不再提供默认值）；可选：SMTP_*、VAPID_*
+# 必须设置 POSTGRES_PASSWORD（Compose 不再提供默认值；请用 `openssl rand -hex 24` 等 URL 安全字符，含 @ : / ? # % 会破坏 DATABASE_URL）；可选：SMTP_*、VAPID_*
 ```
 
 `docker compose` 从项目根目录的 `.env` 读取插值变量；本地直接运行后端

@@ -91,6 +91,21 @@ jobs:
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
+      # Gate the exact digest the deploy job consumes; the Test workflow's scan
+      # covers its own build, not this fresh runtime-base rebuild.
+      - name: Scan the backend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository }}/backend@${{ steps.backend.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
       - name: Build and cache frontend runtime base
         uses: docker/build-push-action@v7.4.0
         with:
@@ -117,6 +132,19 @@ jobs:
           sbom: true
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Scan the frontend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/${{ github.repository }}/frontend@${{ steps.frontend.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
 
   deploy:
     needs: build-and-push

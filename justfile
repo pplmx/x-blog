@@ -388,6 +388,10 @@ caddy-check:
         exit 1
     fi
     caddy validate --config infra/caddy/Caddyfile --adapter caddyfile
+    adapted="$(mktemp)"
+    trap 'rm -f "$adapted"' EXIT
+    caddy adapt --config infra/caddy/Caddyfile --adapter caddyfile > "$adapted" 2>/dev/null
+    python3 infra/caddy/check_routes.py "$adapted"
 
 # Show help
 default:

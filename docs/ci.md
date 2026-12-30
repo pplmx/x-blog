@@ -77,9 +77,11 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   `pnpm audit --audit-level high` in `frontend-test`. The `security` job keeps
   Trivy for CycloneDX SBOM generation only; the duplicate Trivy filesystem
   vulnerability scan was removed because it re-scanned the same lockfiles while
-  image scans in `docker-build` cover runtime OS packages. No HIGH/CRITICAL gate
-  was dropped: both native audits still fail the workflow, and image scans still
-  gate the shipped artifacts.
+  image scans in `docker-build` cover runtime OS packages. `deploy.yml` scans
+  each freshly rebuilt backend/frontend digest before the deploy job can run,
+  so the exact images shipped to production are gated too. No HIGH/CRITICAL
+  gate was dropped: both native audits still fail the workflow, and image scans
+  still gate the shipped artifacts.
 - E2E matches `just e2e`: it starts `scripts/smtp_sink.py` in the background,
   generates a throwaway VAPID keypair, trusts `X-Forwarded-For`, raises the
   read/write limits, sets `SITE_URL` to `http://localhost:34567` alongside the

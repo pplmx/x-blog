@@ -12,7 +12,15 @@
   ```text
   /etc/prometheus/prometheus.yml          <- infra/prometheus/prometheus.yml
   /etc/prometheus/xblog-alerts.yml        <- infra/prometheus/xblog-alerts.yml
-  /etc/prometheus/xblog-metrics-token     <- 手写 token，权限 600
+  /etc/prometheus/xblog-metrics-token     <- 手写 token，属主 prometheus，权限 600
+  ```
+
+  安装 token 文件时确保运行 Prometheus 的用户可读（Debian/Ubuntu 包默认用户为
+  `prometheus`）：
+
+  ```bash
+  sudo install -o prometheus -g prometheus -m 600 /dev/null /etc/prometheus/xblog-metrics-token
+  printf '%s' 'YOUR_METRICS_TOKEN' | sudo tee /etc/prometheus/xblog-metrics-token >/dev/null
   ```
 
   启动 `/etc/prometheus/prometheus.yml` 后即可通过回环 `127.0.0.1:18888/metrics`
@@ -21,6 +29,8 @@
 - `prometheus/xblog-alerts.yml`：队列/worker、抓取中断、缓存错误、延迟、搜索路由、Web Vitals 告警规则（含 scheduled-post 指标采集失败告警）。
 
 - `grafana/xblog-dashboard.json`：可导入的 Grafana 仪表盘（使用 Prometheus 数据源；Grafana 不在 compose 内）。
+
+- `caddy/check_routes.py`：`just caddy-check` 与 CI 共用的 Caddy 路由优先级/安全头断言（读取 `caddy adapt` 的 JSON）。
 
 - `backup.sh` / `restore.sh`：崩溃安全的数据库+静态文件备份与恢复演练脚本（部署到服务器 `/usr/local/bin/`）。每次备份写入独立的 `SHA256SUMS-<日期>`，恢复只校验目标日期；dump 校验与恢复均使用 postgres 容器内的 `pg_restore`，恢复数据库使用 `--clean --if-exists --single-transaction`，宿主机无需安装 `postgresql-client`。
 
