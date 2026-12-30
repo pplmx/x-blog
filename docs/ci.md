@@ -114,10 +114,7 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   This catches runtime/CMD/volume/dependency failures that an image scan cannot
   see.
 - The `security` job validates `docker-compose.yml` and
-  `infra/caddy/Caddyfile`, adapts the Caddyfile to assert `/api/og*` and
-  `/api/cover*` precede `/api/*`, `/preview` precedes the catch-all, and the
-  `/docs`/`/redoc`/`/openapi.json` 404 route precedes the catch-all, and
-  uploads a CycloneDX SBOM.
+  `infra/caddy/Caddyfile` and uploads a CycloneDX SBOM.
 - `deploy` builds the arm64 backend/frontend images with `provenance: true` and
   `sbom: true`, so GHCR receives BuildKit provenance and SPDX SBOM attestations
   alongside each pushed digest; the deploy job runs the digest outputs rather

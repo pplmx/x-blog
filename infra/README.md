@@ -30,8 +30,6 @@
 
 - `grafana/xblog-dashboard.json`：可导入的 Grafana 仪表盘（使用 Prometheus 数据源；Grafana 不在 compose 内）。
 
-- `caddy/check_routes.py`：`just caddy-check` 与 CI 共用的 Caddy 路由优先级/安全头断言（读取 `caddy adapt` 的 JSON）。
-
 - `backup.sh` / `restore.sh`：崩溃安全的数据库+静态文件备份与恢复演练脚本（部署到服务器 `/usr/local/bin/`）。每次备份写入独立的 `SHA256SUMS-<日期>`，恢复只校验目标日期；dump 校验与恢复均使用 postgres 容器内的 `pg_restore`，恢复数据库使用 `--clean --if-exists --single-transaction`，宿主机无需安装 `postgresql-client`。
 
 远端部署脚本内联在 `.github/workflows/deploy.yml`，只有一个消费者，无需拆出文件。

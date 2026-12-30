@@ -131,5 +131,5 @@ keyring 仅暴露历史与当前公钥，manifest 只存公开元数据与 SHA-2
 ## 验证
 
 - 单元测试：`frontend/aura/tests/server/csp.spec.ts`、`frontend/aura/tests/server/healthz.spec.ts`、`backend/nova/tests/platform/test_errors.py`。
-- Caddy 校验：`just caddy-check`（同时覆盖 `/preview` 路由与安全头）。
+- Caddy 配置校验：`just caddy-check`（`caddy validate`）。
 - 浏览器验证：`cd frontend/aura && pnpm test:e2e e2e/csp.spec.ts`，覆盖 nonce、无 `'unsafe-inline'`、零 CSP 违规与暗色主题 bootstrap/JSON-LD。

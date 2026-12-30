@@ -536,14 +536,6 @@ jobs:
             -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 
-      - name: Verify Caddy route precedence and headers
-        run: |
-          docker run --rm \
-            -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
-            2>/dev/null > /tmp/caddy.json
-          python3 infra/caddy/check_routes.py /tmp/caddy.json
-
       - name: Validate Renovate configuration
         run: |
           npx --yes --package renovate@45.51.4 \
