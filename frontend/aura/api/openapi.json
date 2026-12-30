@@ -33456,7 +33456,7 @@
     },
     "/api/upload/files/batch-delete": {
       "post": {
-        "description": "Delete many uploaded images in one action (media bulk delete).\n\nThe admin media library keeps hundreds of files with no way to clean up\nexcept one-by-one; this mirrors the comment batch-delete pattern:\na capped request that validates every URL against the exact upload shape,\nthen refuses the WHOLE batch with a 409 listing the referencing posts if\nANY image is still embedded (fail-closed — same guard as the single delete,\nso bulk is never a way around the reference check). Missing files are\nskipped (idempotent) rather than failing the rest of the batch.",
+        "description": "Delete many uploaded images in one action (media bulk delete).\n\nThe admin media library keeps hundreds of files with no way to clean up\nexcept one-by-one; this mirrors the comment batch-delete pattern:\na capped request that validates every URL against the exact upload shape,\nthen refuses the WHOLE batch with a 409 listing the references if ANY\nimage is still embedded (fail-closed — same guard as the single delete,\nso bulk is never a way around the reference check). Missing files are\nskipped (idempotent) rather than failing the rest of the batch.",
         "operationId": "delete_uploaded_files_batch_api_upload_files_batch_delete_post",
         "requestBody": {
           "content": {
@@ -33530,7 +33530,7 @@
     },
     "/api/upload/files/{year}/{month}/{filename}": {
       "delete": {
-        "description": "Delete one uploaded image.\n\nRefuses when any post still embeds the image (content or cover_image) with a\n409 listing the referencing posts — matching how category deletion is\nguarded. Path components are validated against the exact upload shape\n(4-digit year / zero-padded month / uuid.ext) so traversal is rejected at\nthe boundary, before any filesystem access.",
+        "description": "Delete one uploaded image.\n\nRefuses when any post or static page still embeds the image (post content or\ncover_image, or page content) with a 409 listing the references — matching\nhow category deletion is guarded. Path components are validated against the\nexact upload shape\n(4-digit year / zero-padded month / uuid.ext) so traversal is rejected at\nthe boundary, before any filesystem access.",
         "operationId": "delete_uploaded_file_api_upload_files__year___month___filename__delete",
         "parameters": [
           {

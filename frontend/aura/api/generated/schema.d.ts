@@ -6176,8 +6176,8 @@ export interface paths {
          *     The admin media library keeps hundreds of files with no way to clean up
          *     except one-by-one; this mirrors the comment batch-delete pattern:
          *     a capped request that validates every URL against the exact upload shape,
-         *     then refuses the WHOLE batch with a 409 listing the referencing posts if
-         *     ANY image is still embedded (fail-closed — same guard as the single delete,
+         *     then refuses the WHOLE batch with a 409 listing the references if ANY
+         *     image is still embedded (fail-closed — same guard as the single delete,
          *     so bulk is never a way around the reference check). Missing files are
          *     skipped (idempotent) rather than failing the rest of the batch.
          */
@@ -6226,9 +6226,10 @@ export interface paths {
          * Delete Uploaded File
          * @description Delete one uploaded image.
          *
-         *     Refuses when any post still embeds the image (content or cover_image) with a
-         *     409 listing the referencing posts — matching how category deletion is
-         *     guarded. Path components are validated against the exact upload shape
+         *     Refuses when any post or static page still embeds the image (post content or
+         *     cover_image, or page content) with a 409 listing the references — matching
+         *     how category deletion is guarded. Path components are validated against the
+         *     exact upload shape
          *     (4-digit year / zero-padded month / uuid.ext) so traversal is rejected at
          *     the boundary, before any filesystem access.
          */
