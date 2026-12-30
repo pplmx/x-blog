@@ -795,6 +795,38 @@ describe("Markdown live preview ", () => {
 			]);
 		});
 
+		it("ignores an older suggestion response that resolves after a newer query", async () => {
+			const slow =
+				Promise.withResolvers<Array<{ id: number; display_name: string; avatar_url: null }>>();
+			const fast =
+				Promise.withResolvers<Array<{ id: number; display_name: string; avatar_url: null }>>();
+			mockSuggest.mockImplementation((query: string) =>
+				query === "ri" ? slow.promise : fast.promise,
+			);
+			const wrapper = await mountCommentForm();
+			const ta = wrapper.find("textarea");
+			await ta.setValue("Hey @ri");
+			await vi.advanceTimersByTimeAsync(200);
+			await flushPromises();
+			expect(mockSuggest).toHaveBeenCalledWith("ri");
+
+			await ta.setValue("Hey @rik");
+			await vi.advanceTimersByTimeAsync(200);
+			await flushPromises();
+			expect(mockSuggest).toHaveBeenCalledWith("rik");
+			fast.resolve([aria]);
+			await flushPromises();
+			expect(wrapper.findAll('[data-testid="mention-name"]').map((o) => o.text())).toEqual([
+				"Aria",
+			]);
+
+			slow.resolve([riki]);
+			await flushPromises();
+			expect(wrapper.findAll('[data-testid="mention-name"]').map((o) => o.text())).toEqual([
+				"Aria",
+			]);
+		});
+
 		it("keeps the picker closed when no reader matches", async () => {
 			mockSuggest.mockResolvedValue([]);
 			const wrapper = await mountCommentForm();

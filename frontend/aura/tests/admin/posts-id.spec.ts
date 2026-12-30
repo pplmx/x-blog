@@ -2331,6 +2331,25 @@ describe("Admin Post Editor Page", () => {
 			expect(mockNavigateTo).toHaveBeenCalledWith("/admin/posts/7", { replace: true });
 		});
 
+		it("bridges /admin/posts/new even when editing during the first autosave-create", async () => {
+			const { wrapper, mockNavigateTo } = await autosaveNewPage();
+			const created = Promise.withResolvers<{ id: number }>();
+			mockCreateAdminPost.mockReturnValue(created.promise);
+			const titleInput = wrapper.find('input[type="text"]');
+			await titleInput.setValue("Initial Draft");
+			await wrapper.find('textarea[rows="15"]').setValue("# body");
+			await vi.advanceTimersByTimeAsync(1000);
+			await flushPromises();
+			expect(mockCreateAdminPost).toHaveBeenCalledTimes(1);
+
+			// Keep typing while the create request is in flight.
+			await titleInput.setValue("Edited While Creating");
+			created.resolve({ id: 7 });
+			await flushPromises();
+
+			expect(mockNavigateTo).toHaveBeenCalledWith("/admin/posts/7", { replace: true });
+		});
+
 		it("manual Save waits for an in-flight autosave-create instead of racing a second create ", async () => {
 			const { wrapper } = await autosaveNewPage();
 

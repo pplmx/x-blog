@@ -162,7 +162,6 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		const startedSnapshot = snapshot();
 		const draftScopeAtStart = draftScope();
 		const payload = serializePayload();
-		const savedSnapshot = JSON.stringify(payload);
 
 		let targetId: number | null = postId;
 		if (targetId === null) {
@@ -186,7 +185,11 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 			if (targetId === null && createdId !== null) {
 				autosavedId = createdId;
 				hydratedId.value = createdId;
-				if (JSON.stringify(serializePayload()) === savedSnapshot && !isLeavingRoute) {
+				// A draft now exists: bridge /admin/posts/new to its canonical URL
+				// even if the author kept typing while the create was in flight.
+				// Otherwise queued autosaves target the created id while the URL
+				// stays /new, and a refresh starts a fresh form (duplicate draft).
+				if (!isLeavingRoute) {
 					options.navigate(`/admin/posts/${createdId}`, { replace: true });
 				}
 			}

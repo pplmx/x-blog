@@ -341,6 +341,7 @@ describe("route-local locale bundles (property)", () => {
 		expect(localeBundlesForPath("/admin/posts/5")).toEqual(["admin", "admin.postEdit"]);
 		expect(localeBundlesForPath("/admin/security")).toEqual(["admin", "account"]);
 		expect(localeBundlesForPath("/admin/audit")).toEqual(["admin", "admin.audit"]);
+		expect(localeBundlesForPath("/preview/posts/5")).toEqual(["admin"]);
 		expect(localeBundlesForPath("/administrator")).toEqual([]);
 		expect(localeBundlesForPath("/comments/42")).toEqual(["myComments"]);
 		expect(localeBundlesForPath("/comment-manage")).toEqual([]);

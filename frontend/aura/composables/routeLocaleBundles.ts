@@ -32,6 +32,7 @@ export const routeLocaleBundles: ReadonlyArray<readonly [string, readonly string
 	["/admin/users", ["admin.users"]],
 	["/admin/redirects", ["admin.redirects"]],
 	["/admin/security", ["account"]],
+	["/preview/posts/:id", ["admin"]],
 	["/account", ["account"]],
 	["/account/*", ["account"]],
 	["/notifications", ["notifications"]],

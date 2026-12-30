@@ -486,12 +486,14 @@ const mentionIndex = ref(0);
 const mentionSuggestions = ref<ReaderMentionSuggestion[]>([]);
 const mentionToken = ref<{ start: number; end: number } | null>(null);
 let mentionTimer: ReturnType<typeof setTimeout> | undefined;
+let mentionRequestSeq = 0;
 
 function mentionOptionId(index: number): string {
 	return `${fieldId("mention-option")}-${index}`;
 }
 
 function closeMentions(): void {
+	mentionRequestSeq += 1;
 	mentionOpen.value = false;
 	mentionSuggestions.value = [];
 	mentionToken.value = null;
@@ -522,25 +524,30 @@ function updateMentionToken(): void {
 async function fetchMentionSuggestions(): Promise<void> {
 	const token = mentionToken.value;
 	if (!token) return;
+	const query = mentionQuery.value;
+	const seq = ++mentionRequestSeq;
 	try {
-		const items = await suggestMentionReaders(mentionQuery.value);
-		// Only apply if the user is still mid-token (the draft may have
-		// changed while the request was in flight).
-		if (!mentionToken.value) return;
+		const items = await suggestMentionReaders(query);
+		// Ignore a response superseded by newer input/close or a different
+		// query/token: overlapping requests can finish out of order.
+		if (seq !== mentionRequestSeq || !mentionToken.value || mentionQuery.value !== query) return;
 		mentionSuggestions.value = items;
 		mentionIndex.value = 0;
 		mentionOpen.value = items.length > 0;
 	} catch {
-		// Best effort: a failed suggestion fetch just leaves the picker closed.
-		if (mentionToken.value) {
-			mentionSuggestions.value = [];
-			mentionOpen.value = false;
-		}
+		// Best effort: a failed suggestion fetch just leaves the picker closed,
+		// and a stale failure must not close a newer query's picker.
+		if (seq !== mentionRequestSeq || !mentionToken.value) return;
+		mentionSuggestions.value = [];
+		mentionOpen.value = false;
 	}
 }
 
 function scheduleMentionFetch(): void {
 	if (!mentionToken.value) return;
+	// Invalidate any in-flight request as soon as the query changes, even
+	// before the next debounce fires.
+	mentionRequestSeq += 1;
 	if (mentionTimer) clearTimeout(mentionTimer);
 	mentionTimer = setTimeout(() => void fetchMentionSuggestions(), 160);
 }
