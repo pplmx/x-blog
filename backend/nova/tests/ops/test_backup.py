@@ -68,6 +68,7 @@ async def _seed_blog(db_session):
         content="top comment",
         quote="quoted excerpt",
         is_approved=True,
+        is_author_reply=True,
     )
     db_session.add(parent)
     await db_session.flush()
@@ -179,6 +180,7 @@ class TestBackupSnapshot:
         reply = next(c for c in comments if c["nickname"] == "Reader")
         assert top["parent_ordinal"] is None
         assert top["quote"] == "quoted excerpt"
+        assert top["is_author_reply"] is True
         assert reply["parent_ordinal"] == comments.index(top)
         assert top["reader"] is False
         assert reply["reader"] is True
@@ -263,6 +265,8 @@ class TestBackupRestore:
         reply = next(c for c in comments if c.nickname == "Reader")
         guest = next(c for c in comments if c.nickname == "Guest")
         assert guest.quote == "quoted excerpt"
+        assert guest.is_author_reply is True
+        assert reply.is_author_reply is False
         assert reply.parent_id is not None  # parent link survived the round trip
         assert reply.parent.nickname == "Guest"
         # reader-linked comment degrades to anonymous; import_key preserved.

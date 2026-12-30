@@ -478,6 +478,8 @@ def _validate_comment_entries(comments: list, post_index: int) -> None:
             raise ValueError(f"{context}.is_approved must be a boolean")
         if comment.get("is_featured") is not None and not isinstance(comment.get("is_featured"), bool):
             raise ValueError(f"{context}.is_featured must be a boolean")
+        if comment.get("is_author_reply") is not None and not isinstance(comment.get("is_author_reply"), bool):
+            raise ValueError(f"{context}.is_author_reply must be a boolean")
         _validate_optional_timestamp(comment, "reviewed_at", context)
         _validate_optional_timestamp(comment, "created_at", context)
         parent_ordinal = comment.get("parent_ordinal")
@@ -1063,6 +1065,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                         "ip_address": c.ip_address,
                         "is_approved": bool(c.is_approved),
                         "is_featured": bool(c.is_featured),
+                        "is_author_reply": bool(c.is_author_reply),
                         "reviewed_at": _iso(c.reviewed_at),
                         "created_at": _iso(c.created_at),
                         "parent_ordinal": (ordinal_by_id.get(c.parent_id) if c.parent_id is not None else None),
@@ -2281,6 +2284,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                     ip_address=cmeta.get("ip_address"),
                     is_approved=bool(cmeta.get("is_approved", True)),
                     is_featured=bool(cmeta.get("is_featured", False)) and bool(cmeta.get("is_approved", True)),
+                    is_author_reply=bool(cmeta.get("is_author_reply", False)),
                     reviewed_at=_from_iso(cmeta.get("reviewed_at")),
                     created_at=_from_iso(cmeta.get("created_at")),
                     # Reader accounts don't round-trip: a reader-attributed

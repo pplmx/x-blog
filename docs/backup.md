@@ -163,6 +163,7 @@ All three endpoints are superuser-only and rate-limited like the admin export.
           "ip_address": null,
           "is_approved": true,
           "is_featured": false,
+          "is_author_reply": false,
           "reviewed_at": null,
           "created_at": "2026-01-03T00:00:00",
           "parent_ordinal": null,
@@ -193,7 +194,7 @@ Collections are sorted deterministically by natural key:
 | Post manifest  | `(post, version)`    | publication/manifest SHA-256, canonical JSON, Ed25519 signature, key id, public key, signed timestamp                        |
 | Ledger entry   | `sequence`           | canonical entry JSON, entry hash, Ed25519 signature, key id/public key, recorded timestamp                                   |
 | Post           | `slug`               | content, language, translation group, taxonomy links, counters, publish state, `ai_assisted`, `comments_enabled`, timestamps |
-| Comment        | `(post, import_key)` | author display fields, content, `quote`, moderation state (`is_approved`/`is_featured`), `parent_ordinal`                    |
+| Comment        | `(post, import_key)` | author display fields, content, `quote`, moderation state (`is_approved`/`is_featured`/`is_author_reply`), `parent_ordinal`  |
 
 ## Excluded data
 
