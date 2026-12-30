@@ -339,6 +339,9 @@ async def update_post(db: AsyncSession, post_id: int, post: schemas.PostUpdate) 
         # Explicit null means "leave tags untouched" (matches the admin update
         # route); only a provided list replaces the association.
         if tag_id_list is not None:
+            # Duplicate ids are redundant, not unknown tags; normalize before
+            # comparing fetched rows against the requested length.
+            tag_id_list = list(dict.fromkeys(tag_id_list))
             tags = (
                 list((await db.execute(select(models.Tag).where(models.Tag.id.in_(tag_id_list)))).scalars())
                 if tag_id_list

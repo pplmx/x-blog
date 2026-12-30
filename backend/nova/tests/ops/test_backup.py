@@ -393,6 +393,38 @@ class TestBackupRestore:
         posts = (await client.get("/api/posts?limit=10")).json()
         assert posts["items"][0]["slug"] == "restored-post"
 
+    @pytest.mark.parametrize(
+        ("post_ref", "expected_error"),
+        [
+            ({"category": "Ghost Category"}, "unknown category"),
+            ({"tags": ["Ghost Tag"]}, "unknown tag"),
+            ({"series": "ghost-series"}, "unknown series"),
+        ],
+    )
+    async def test_restore_rejects_post_referencing_missing_taxonomy(
+        self, client, auth_headers, post_ref, expected_error
+    ):
+        payload = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "categories": [],
+            "tags": [],
+            "series": [],
+            "posts": [
+                {
+                    "slug": "orphan-taxonomy-post",
+                    "title": "Orphan Taxonomy",
+                    "content": "body",
+                    "published": False,
+                    **post_ref,
+                }
+            ],
+        }
+        for path in ("/api/admin/backup/preview", "/api/admin/backup/restore"):
+            response = await client.post(path, json=payload, headers=auth_headers)
+            assert response.status_code == 422, response.text
+            assert expected_error in response.text
+
     async def test_restore_rejects_unknown_format(self, client, auth_headers):
         response = await client.post(
             "/api/admin/backup/restore",

@@ -31,14 +31,14 @@ __all__ = [
 
 
 async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[int, str]]]:
-    """Map `/static/uploads/...` URL -> [(content id, title)] for every post or
-    static page whose content (or post cover_image) embeds that URL.
+    """Map `/static/uploads/...` URL -> [(content id, title)] for every post,
+    static page, or comment whose content embeds that URL.
 
-    One pass over the posts table plus one over pages (substring scan of the
-    stored markdown), so a media query never turns into an N+1 walk over the
-    uploads directory. The scan is over the exact upload URL form, so a post
-    counts as referencing an image whether it appears inline (content) or as
-    the cover; pages count through their Markdown content.
+    One pass over the posts table plus one over pages and comments (substring
+    scan of the stored markdown), so a media query never turns into an N+1
+    walk over the uploads directory. The scan is over the exact upload URL
+    form, so a post counts as referencing an image whether it appears inline
+    (content) or as the cover; pages/comments count through their content.
     """
     result = await db.execute(select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image))
     refs: dict[str, list[tuple[int, str]]] = {}
@@ -50,6 +50,14 @@ async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[in
     for page_id, title, content in page_rows.all():
         for url in UPLOAD_URL_RE.findall(content or ""):
             refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((page_id, title))
+    comment_rows = await db.execute(
+        select(models.Comment.id, models.Comment.post_id, models.Comment.nickname, models.Comment.content)
+    )
+    for comment_id, post_id, nickname, content in comment_rows.all():
+        for url in UPLOAD_URL_RE.findall(content or ""):
+            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append(
+                (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
+            )
     return refs
 
 
@@ -97,9 +105,19 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
         )
     )
     page_rows = await db.execute(select(models.Page.id, models.Page.title).filter(models.Page.content.contains(url)))
-    return [(post_id, title) for post_id, title in post_rows.all()] + [
-        (page_id, title) for page_id, title in page_rows.all()
-    ]
+    comment_rows = await db.execute(
+        select(models.Comment.id, models.Comment.post_id, models.Comment.nickname).filter(
+            models.Comment.content.contains(url)
+        )
+    )
+    return (
+        [(post_id, title) for post_id, title in post_rows.all()]
+        + [(page_id, title) for page_id, title in page_rows.all()]
+        + [
+            (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
+            for comment_id, post_id, nickname in comment_rows.all()
+        ]
+    )
 
 
 async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str, list[tuple[int, str]]]:
@@ -124,6 +142,21 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
         for url in urls:
             if url in (content or ""):
                 referenced.setdefault(url, []).append((page_id, title))
+    comment_conditions = [models.Comment.content.contains(url) for url in urls]
+    comment_result = await db.execute(
+        select(
+            models.Comment.id,
+            models.Comment.post_id,
+            models.Comment.nickname,
+            models.Comment.content,
+        ).where(or_(*comment_conditions))
+    )
+    for comment_id, post_id, nickname, content in comment_result.all():
+        for url in urls:
+            if url in (content or ""):
+                referenced.setdefault(url, []).append(
+                    (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
+                )
     return referenced
 
 
@@ -141,6 +174,12 @@ async def referenced_upload_urls(db: AsyncSession) -> set[str]:
             referenced.add(f"/static/uploads/{year}/{month}/{filename}")
     page_rows = (await db.execute(select(models.Page.content))).all()
     for (content,) in page_rows:
+        if not content:
+            continue
+        for year, month, filename in UPLOAD_URL_RE.findall(content):
+            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+    comment_rows = (await db.execute(select(models.Comment.content))).all()
+    for (content,) in comment_rows:
         if not content:
             continue
         for year, month, filename in UPLOAD_URL_RE.findall(content):

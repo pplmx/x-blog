@@ -1969,6 +1969,20 @@ class TestUpdatePostTagIds:
         assert len(result.tags) == 1
         assert result.tags[0].id == new_tag.id
 
+    async def test_update_post_deduplicates_repeated_tag_ids(self, db_session):
+        tag = models.Tag(name="deduped-tag")
+        db_session.add(tag)
+        post = models.Post(title="Dedupe Tags", slug="dedupe-tags", content="Content")
+        db_session.add(post)
+        await db_session.commit()
+
+        update_data = schemas.PostUpdate(tag_ids=[tag.id, tag.id])
+        with patch("app.services.post_lifecycle.clear_tags_cache"):
+            result = await posts_service.update_post(db_session, post.id, update_data)
+
+        assert result is not None
+        assert [t.id for t in result.tags] == [tag.id]
+
     async def test_update_post_clear_tag_ids(self, db_session):
         """Test update_post with empty tag_ids removes all tags."""
         tag1 = models.Tag(name="clear-tag-1")

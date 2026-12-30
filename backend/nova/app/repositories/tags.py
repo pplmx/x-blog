@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models, schemas
 from app.infra import shared_cache
 from app.infra.cache import (
+    clear_feeds_cache,
     clear_posts_list_cache,
     clear_tags_cache,
 )
@@ -87,8 +88,9 @@ async def create_tag(db: AsyncSession, tag: schemas.TagCreate) -> models.Tag:
         await db.rollback()
         raise ValueError(f"Tag with name '{tag.name}' already exists") from exc
     await db.refresh(db_tag)
-    # Clear cache
+    # Clear cache — feeds/sitemap include tag browse URLs.
     clear_tags_cache()
+    clear_feeds_cache()
     return db_tag
 
 
@@ -131,7 +133,8 @@ async def delete_tag(db: AsyncSession, tag_id: int) -> bool:
         except IntegrityError as exc:
             await db.rollback()
             raise ValueError("Cannot delete tag: it is referenced by posts") from exc
-        # Clear cache
+        # Clear cache — feeds/sitemap include tag browse URLs.
         clear_tags_cache()
+        clear_feeds_cache()
         return True
     return False

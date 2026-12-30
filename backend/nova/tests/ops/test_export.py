@@ -141,6 +141,16 @@ class TestExportPostsCsv:
         assert not any("sched-draft-export" in r for r in sched_rows)  # a draft never goes live
         assert not any("live-export" in r for r in sched_rows)
 
+        published_rows = (
+            (await client.get("/api/export/posts.csv?status=published", headers=auth_headers)).text.strip().split("\n")
+        )
+        assert any("live-export" in r for r in published_rows)
+        assert not any("scheduled-export" in r for r in published_rows)
+        assert not any("sched-draft-export" in r for r in published_rows)
+
+        invalid = await client.get("/api/export/posts.csv?status=live", headers=auth_headers)
+        assert invalid.status_code == 422
+
 
 class TestExportCommentsCsv:
     async def test_export_comments_csv(self, client, auth_headers):

@@ -1522,14 +1522,32 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         snapshot_live_slugs=snapshot_live_slugs,
     )
 
+    post_category_refs = {
+        category.strip()
+        for item, _language, _group_key in prepared_posts
+        if isinstance((category := item.get("category")), str) and category.strip()
+    }
+    post_tag_refs = {
+        tag.strip()
+        for item, _language, _group_key in prepared_posts
+        for tag in (item.get("tags") or [])
+        if isinstance(tag, str) and tag.strip()
+    }
+    post_series_refs = {
+        series_slug.strip()
+        for item, _language, _group_key in prepared_posts
+        if isinstance((series_slug := item.get("series")), str) and series_slug.strip()
+    }
+
     snapshot_category_names = {
         name for item in payload.get("categories", []) if (name := (item.get("name") or "").strip())
     }
     existing_category_names: set[str] = set()
-    if snapshot_category_names:
+    all_category_names = snapshot_category_names | post_category_refs
+    if all_category_names:
         existing_category_names = set(
             (
-                await db.execute(select(models.Category.name).where(models.Category.name.in_(snapshot_category_names)))
+                await db.execute(select(models.Category.name).where(models.Category.name.in_(all_category_names)))
             ).scalars()
         )
     seen_categories = set(existing_category_names)
@@ -1539,12 +1557,16 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             continue
         seen_categories.add(name)
         counts["categories"] += 1
+    missing_categories = post_category_refs - seen_categories
+    if missing_categories:
+        raise ValueError(f"posts reference unknown category name(s): {', '.join(sorted(missing_categories))}")
 
     snapshot_tag_names = {name for item in payload.get("tags", []) if (name := (item.get("name") or "").strip())}
     existing_tag_names: set[str] = set()
-    if snapshot_tag_names:
+    all_tag_names = snapshot_tag_names | post_tag_refs
+    if all_tag_names:
         existing_tag_names = set(
-            (await db.execute(select(models.Tag.name).where(models.Tag.name.in_(snapshot_tag_names)))).scalars()
+            (await db.execute(select(models.Tag.name).where(models.Tag.name.in_(all_tag_names)))).scalars()
         )
     seen_tags = set(existing_tag_names)
     for item in payload.get("tags", []):
@@ -1553,6 +1575,9 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             continue
         seen_tags.add(name)
         counts["tags"] += 1
+    missing_tags = post_tag_refs - seen_tags
+    if missing_tags:
+        raise ValueError(f"posts reference unknown tag name(s): {', '.join(sorted(missing_tags))}")
 
     seen_series = set(existing_series_slugs)
     for item in payload.get("series", []):
@@ -1564,6 +1589,9 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
             raise ValueError(f"series {slug!r} requires a title")
         seen_series.add(slug)
         counts["series"] += 1
+    missing_series = post_series_refs - seen_series
+    if missing_series:
+        raise ValueError(f"posts reference unknown series slug(s): {', '.join(sorted(missing_series))}")
 
     for page_in, _created, _updated in validated_pages:
         if page_in.slug in existing_page_keys:

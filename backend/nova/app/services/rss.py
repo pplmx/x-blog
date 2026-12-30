@@ -80,7 +80,7 @@ async def get_sitemap_author_data(db: AsyncSession) -> tuple[list[auth.User], di
                 select(models.Post.author_id, func.max(models.Post.updated_at))
                 .where(
                     models.Post.author_id.isnot(None),
-                    models.Post.published.is_(True),
+                    public_post_clause(utc_now_naive()),
                     models.Post.author_id.in_([writer.id for writer in writers]),
                 )
                 .group_by(models.Post.author_id)

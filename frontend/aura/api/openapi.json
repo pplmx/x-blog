@@ -6063,7 +6063,6 @@
         "description": "Manage-body for a guest's own comment.\n\nThe token is the proof of authorship: it is the per-comment secret\n delivered exclusively by mail (approval/reply emails), so\npossession of it demonstrates the address owns the comment. ``content``\nmirrors CommentCreate's gate (min_length=1 post-strip; max 5000).",
         "properties": {
           "content": {
-            "default": "",
             "maxLength": 5000,
             "minLength": 1,
             "title": "Content",
@@ -6077,7 +6076,8 @@
           }
         },
         "required": [
-          "token"
+          "token",
+          "content"
         ],
         "title": "GuestCommentManageBody",
         "type": "object"
@@ -24609,6 +24609,12 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "published",
+                    "draft",
+                    "scheduled",
+                    "all"
+                  ],
                   "type": "string"
                 },
                 {

@@ -223,6 +223,10 @@ class TestMediaAndAltText:
     ):
         _write_upload(VALID_UPLOAD)
         _write_upload(UNREFERENCED_UPLOAD)
+        # Generated derivatives and hidden temp files sit beside originals but
+        # are not uploads themselves and must not appear as unreferenced.
+        _write_upload("/static/uploads/2026/01/00000000-0000-0000-0000-000000000001-w480.webp")
+        _write_upload("/static/uploads/2026/01/.upload.tmp")
         post = models.Post(
             title="Post",
             slug="post",
@@ -258,6 +262,28 @@ class TestMediaAndAltText:
         assert data["unreferenced_uploads"] == [
             {"url": UNREFERENCED_UPLOAD, "filename": "00000000-0000-0000-0000-000000000004.png"}
         ]
+
+
+class TestCommentUploadReferences:
+    async def test_comment_embedded_upload_is_not_reported_unreferenced(
+        self, client, auth_headers, db_session, isolated_upload_dir
+    ):
+        _write_upload(VALID_UPLOAD)
+        post = models.Post(title="Post", slug="comment-upload-post", content="body", published=True)
+        db_session.add(post)
+        await db_session.flush()
+        db_session.add(
+            models.Comment(
+                post_id=post.id,
+                nickname="Commenter",
+                email="c@example.com",
+                content=f"![comment image]({VALID_UPLOAD})",
+                is_approved=True,
+            )
+        )
+        await db_session.commit()
+        data = (await client.get(HEALTH, headers=auth_headers)).json()
+        assert data["summary"]["unreferenced_uploads"] == 0
 
 
 class TestStaleDrafts:

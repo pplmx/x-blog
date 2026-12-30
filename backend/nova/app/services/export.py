@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app import models
-from app.repositories._base import POST_EAGER_CATEGORY_TAGS
+from app.repositories._base import POST_EAGER_CATEGORY_TAGS, public_post_clause
 from app.services.analytics import utc_now_naive
 
 __all__ = [
@@ -60,17 +60,20 @@ async def iter_post_csv_rows(
     end: datetime | None,
     limit: int,
 ) -> AsyncIterator[list[int | object | str]]:
+    now = utc_now_naive()
     # Never transfer full article bodies for a metadata-only CSV export.
     stmt = select(models.Post).options(defer(models.Post.content))
     if status == "published":
-        stmt = stmt.where(models.Post.published.is_(True))
+        # Live now only: a published-flag row with a future publish_at is
+        # "scheduled" (same split as the admin list endpoint and _csv_status).
+        stmt = stmt.where(public_post_clause(now))
     elif status == "draft":
         stmt = stmt.where(models.Post.published == False)  # noqa: E712
     elif status == "scheduled":
         # "Scheduled" means actually going live: published AND not yet its
         # publish time. A future-publish_at DRAFT never goes live, so it does
         # not belong under this filter.
-        stmt = stmt.where(models.Post.published.is_(True), models.Post.publish_at > utc_now_naive())
+        stmt = stmt.where(models.Post.published.is_(True), models.Post.publish_at > now)
     if start is not None:
         stmt = stmt.where(models.Post.created_at >= start)
     if end is not None:
@@ -85,7 +88,6 @@ async def iter_post_csv_rows(
     # Keyset page by id because the tags eager-load is a joined collection,
     # which yield_per refuses; id-desc keyset keeps the same deterministic
     # order and one bounded query per page.
-    now = utc_now_naive()
     remaining = limit
     last_id: int | None = None
     while remaining > 0:

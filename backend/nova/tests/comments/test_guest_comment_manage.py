@@ -127,6 +127,23 @@ async def test_edit_manage_whitespace_only_content_is_422(client, post, db_sessi
     assert resp.status_code == 422
 
 
+async def test_edit_manage_missing_content_is_422_and_preserves_comment(client, post, db_session, auth_headers):
+    """Omitting content must not bypass min_length via a default and blank
+    the comment while resetting its approval."""
+    comment_id = await _create_consenting_comment(client, post["id"], "original text")
+    token = await _token_for(db_session, comment_id)
+    approve = await client.patch(f"/api/comments/{comment_id}/approve", json={"approved": True}, headers=auth_headers)
+    assert approve.status_code == 200
+
+    resp = await client.patch("/api/comments/manage", json={"token": token})
+    assert resp.status_code == 422
+    comment = await db_session.get(models.Comment, comment_id)
+    assert comment is not None
+    assert comment.content == "original text"
+    assert comment.is_approved is True
+    assert comment.edited_at is None
+
+
 async def test_edit_manage_unknown_token_is_404(client):
     assert (await client.patch("/api/comments/manage", json={"token": "z" * 64, "content": "hi"})).status_code == 404
 

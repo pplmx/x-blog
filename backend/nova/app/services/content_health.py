@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import models, schemas
 from app.core.config import settings
+from app.media.media_metadata import parse_media_original_path
 from app.media.media_paths import STATIC_DIR, UPLOAD_URL_RE
 from app.repositories._base import utc_now_naive
 
@@ -169,7 +170,12 @@ def _scan_unreferenced_uploads(
             if not month_dir.is_dir():
                 continue
             for path in sorted(month_dir.iterdir(), key=lambda item: item.name):
-                if not path.is_file():
+                if path.is_symlink() or not path.is_file():
+                    continue
+                # Only canonical originals are uploads: skip hidden/temp files
+                # and generated responsive derivatives, which are managed with
+                # their original and never listed in the media library.
+                if parse_media_original_path(year_dir.name, month_dir.name, path.name) is None:
                     continue
                 url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{path.name}"
                 if url not in referenced_urls:
@@ -384,6 +390,14 @@ async def scan_content_health(
         source_urls = _uploaded_urls(source.content, source.cover_image)
         referenced_urls.update(source_urls)
         source_media_urls.append((source, sorted(source_urls)))
+
+    # Comments render markdown and appear in feeds just like posts, so an upload
+    # embedded there is referenced too (the media delete/cleanup guards treat it
+    # as used); don't report it as an unreferenced original.
+    comment_rows = (await db.execute(select(models.Comment.content))).all()
+    for (content,) in comment_rows:
+        if content:
+            referenced_urls.update(_uploaded_urls(content))
 
     missing_urls = await run_in_threadpool(_missing_upload_urls, referenced_urls, uploads_root)
     for source, urls in source_media_urls:

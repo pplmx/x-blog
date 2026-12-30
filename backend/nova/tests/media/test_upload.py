@@ -1001,6 +1001,40 @@ async def test_referencing_posts_matches_content_and_cover_only(db_session):
     assert await referencing_posts(db_session, "/static/uploads/2026/07/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png") == []
 
 
+async def test_comment_embedding_upload_blocks_delete_and_cleanup(client, auth_headers, db_session):
+    """Comments are rendered markdown like posts; an embedded upload must be
+    treated as referenced by listing, single/batch delete guards, and cleanup."""
+    url = await _upload_and_get_url(client, auth_headers)
+    post = models.Post(title="Commented post", slug="commented-upload-post", content="body", published=True)
+    db_session.add(post)
+    await db_session.flush()
+    comment = models.Comment(
+        post_id=post.id,
+        nickname="Commenter",
+        email="c@example.com",
+        content=f"![comment image]({url})",
+        is_approved=True,
+    )
+    db_session.add(comment)
+    await db_session.commit()
+
+    listing = (await client.get("/api/upload/files", headers=auth_headers)).json()
+    item = next(i for i in listing["items"] if i["url"] == url)
+    assert item["referenced"] is True
+    assert any("Comment by Commenter" in p["title"] for p in item["referencing_posts"])
+
+    single = await _delete_file(client, auth_headers, url)
+    assert single.status_code == 409, single.text
+    assert "Comment by Commenter" in single.json()["error"]["message"]
+    batch = await _batch_delete(client, auth_headers, [url])
+    assert batch.status_code == 409, batch.text
+
+    cleanup = await client.post("/api/upload/files/cleanup-unreferenced", headers=auth_headers)
+    assert cleanup.status_code == 200, cleanup.text
+    parts = url.split("/")
+    assert (Path(upload_module.STATIC_DIR) / "uploads" / parts[-3] / parts[-2] / parts[-1]).exists()
+
+
 async def test_referencing_posts_includes_page_content(client, auth_headers, db_session):
     """Pages embedding an upload must block media deletion just like posts."""
     url = await _upload_and_get_url(client, auth_headers)

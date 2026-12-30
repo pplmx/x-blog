@@ -9603,10 +9603,7 @@ export interface components {
          *     mirrors CommentCreate's gate (min_length=1 post-strip; max 5000).
          */
         GuestCommentManageBody: {
-            /**
-             * Content
-             * @default
-             */
+            /** Content */
             content: string;
             /** Token */
             token: string;
@@ -18895,7 +18892,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description published | draft | scheduled | all */
-                status?: string | null;
+                status?: ("published" | "draft" | "scheduled" | "all") | null;
                 /** @description ISO date: created >= date_from */
                 date_from?: string | null;
                 /** @description ISO date: created <= date_to (a bare date includes the whole day) */

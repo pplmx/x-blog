@@ -65,14 +65,16 @@ async def _serve_cached_feed(
     media_type: str,
     request: Request,
     build: Callable[[], Awaitable[str]],
+    *,
+    namespace: str = "feeds",
 ) -> Response:
-    """Serve a rendered feed from the shared feeds cache, building on miss."""
-    cached = await shared_cache.get("feeds", cache_key)
+    """Serve a rendered feed from the named shared cache, building on miss."""
+    cached = await shared_cache.get(namespace, cache_key)
     if cached is not None:
         return _feed_response(cached, media_type, request)
-    cache_version = await shared_cache.version("feeds")
+    cache_version = await shared_cache.version(namespace)
     body = await build()
-    await shared_cache.set_value("feeds", cache_key, body, expected_version=cache_version)
+    await shared_cache.set_value(namespace, cache_key, body, expected_version=cache_version)
     return _feed_response(body, media_type, request)
 
 
@@ -466,7 +468,7 @@ async def _serve_search_feed(
             language=params["language"],
         )
 
-    return await _serve_cached_feed(key, media_type, request, build)
+    return await _serve_cached_feed(key, media_type, request, build, namespace="rss_search")
 
 
 async def _serve_reading_list_feed(

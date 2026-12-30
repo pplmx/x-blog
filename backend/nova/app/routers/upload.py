@@ -451,7 +451,7 @@ async def delete_uploaded_file(
         titles = ", ".join(title for _, title in referencing)
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot delete image: referenced by post(s)/page(s): {titles}",
+            detail=f"Cannot delete image: referenced by post(s)/page(s)/comment(s): {titles}",
         )
 
     filepath = STATIC_DIR / "uploads" / year / month / filename
@@ -527,7 +527,10 @@ async def delete_uploaded_files_batch(
     referenced = await media_library_service.referencing_posts_batch(db, urls)
     if referenced:
         block = "; ".join(f"{u} ({', '.join(t for _, t in posts)})" for u, posts in referenced.items())
-        raise HTTPException(status_code=409, detail=f"Cannot delete images referenced by post(s)/page(s): {block}")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete images referenced by post(s)/page(s)/comment(s): {block}",
+        )
 
     deleted, deleted_urls = await run_in_threadpool(_delete_upload_batch_files, parsed)
     # A successful batch clears metadata for every requested valid URL — both

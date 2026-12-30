@@ -349,7 +349,7 @@ class GuestCommentManageBody(BaseModel):
     """
 
     token: Annotated[NonNulStr, Field(min_length=1, max_length=64)]
-    content: Annotated[NonNulStr, Field(min_length=1, max_length=5000)] = ""
+    content: Annotated[NonNulStr, Field(min_length=1, max_length=5000)]
 
     @field_validator("content", mode="before")
     @classmethod
@@ -409,9 +409,7 @@ async def edit_guest_comment_manage(
     commenters, so it stays pending until a moderator reviews it). An unknown
     token is a 404, indistinguishable from a non-existent comment.
     """
-    updated, _was_public = await comments_service.update_guest_comment(
-        db, body.token, body.content.strip() if body.content else ""
-    )
+    updated, _was_public = await comments_service.update_guest_comment(db, body.token, body.content)
     if not updated:
         raise HTTPException(status_code=404, detail="Comment not found")
     # No moderation alert on edit — exactly like the reader path: the

@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import AsyncIterator, Sequence
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -59,7 +59,10 @@ async def export_posts_csv(
     request: Request,  # noqa: ARG001
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(get_current_superuser)],
-    status: Annotated[str | None, Query(description="published | draft | scheduled | all")] = None,
+    status: Annotated[
+        Literal["published", "draft", "scheduled", "all"] | None,
+        Query(description="published | draft | scheduled | all"),
+    ] = None,
     date_from: Annotated[str | None, Query(max_length=40, description="ISO date: created >= date_from")] = None,
     date_to: Annotated[
         str | None,

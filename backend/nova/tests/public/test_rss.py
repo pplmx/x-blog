@@ -737,6 +737,69 @@ async def test_sitemap_page_alternates_exclude_drafts_and_bust_cache(client, aut
     assert after.count('hreflang="x-default"') == 2
 
 
+async def test_sitemap_invalidates_on_new_category_tag_and_admin(client, auth_headers):
+    # Warm the cached sitemap with no taxonomy/author entries.
+    before = (await client.get("/sitemap.xml")).text
+    assert "/categories?category_id=" not in before
+
+    category = await client.post("/api/categories", json={"name": "Sitemap Fresh Cat"}, headers=auth_headers)
+    assert category.status_code in (200, 201), category.text
+    cat_id = category.json()["id"]
+    after_cat = (await client.get("/sitemap.xml")).text
+    assert f"/categories?category_id={cat_id}" in after_cat
+
+    tag = await client.post("/api/tags", json={"name": "sitemapfresh"}, headers=auth_headers)
+    assert tag.status_code in (200, 201), tag.text
+    tag_id = tag.json()["id"]
+    after_tag = (await client.get("/sitemap.xml")).text
+    assert f"/?tag_id={tag_id}" in after_tag
+
+    user = await client.post(
+        "/api/admin/users",
+        json={"username": "sitemapwriter", "password": "password123", "display_name": "Sitemap Writer"},
+        headers=auth_headers,
+    )
+    assert user.status_code == 200, user.text
+    user_id = user.json()["id"]
+    after_user = (await client.get("/sitemap.xml")).text
+    assert f"/authors/{user_id}" in after_user
+
+    # Deleting an empty category/tag drops its URL despite the warm cache.
+    assert (await client.delete(f"/api/categories/{cat_id}", headers=auth_headers)).status_code in (200, 204)
+    assert (await client.delete(f"/api/tags/{tag_id}", headers=auth_headers)).status_code in (200, 204)
+    after_delete = (await client.get("/sitemap.xml")).text
+    assert f"/categories?category_id={cat_id}" not in after_delete
+    assert f"/?tag_id={tag_id}" not in after_delete
+
+
+async def test_sitemap_author_lastmod_excludes_scheduled_posts(client, db_session):
+    """A writer's sitemap lastmod must come from publicly visible posts only."""
+    from datetime import datetime, timedelta
+
+    from app import auth, models
+    from app.repositories._base import utc_now_naive
+
+    writer = auth.User(id=900101, username="sched-writer", password="x", role="editor")
+    writer.display_name = "Scheduled Writer"
+    scheduled = models.Post(
+        title="Future Scheduled",
+        slug="scheduled-sitemap-lastmod",
+        content="C",
+        published=True,
+        author_id=writer.id,
+        publish_at=utc_now_naive() + timedelta(days=5),
+        updated_at=datetime(2099, 1, 2, 3, 4, 5),
+    )
+    db_session.add_all([writer, scheduled])
+    await db_session.commit()
+
+    content = (await client.get("/sitemap.xml")).text
+    author_url = "http://localhost:3000/authors/900101"
+    assert author_url in content
+    # The fallback "now" date is acceptable; the future post's update is not.
+    assert "2099-01-02" not in content
+
+
 async def test_sitemap_includes_author_archives(client, db_session):
     """Each pen-named writer's /authors/{id} archive and the
     /authors index are indexable pages; username-only admins have

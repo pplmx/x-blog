@@ -285,7 +285,10 @@ writes.
   bounds with no NUL/control characters; block rules use the shared
   normalization/validation and reject duplicates. Categories/tags/series/
   posts/comments are also validated for field types, lengths, NULs,
-  booleans, numeric counters, and comment-parent cycles before writes. Post
+  booleans, numeric counters, and comment-parent cycles before writes. A post
+  referencing a category/tag/series natural key that exists neither in the
+  snapshot nor in the database fails with 422 instead of silently dropping the
+  link. Post
   language and translation-group assignments go through the shared translation
   invariant checks; page language and translation-group assignments use the
   same duplicate-language/format checks as admin page mutations and clear

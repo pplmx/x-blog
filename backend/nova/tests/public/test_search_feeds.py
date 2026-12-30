@@ -70,6 +70,28 @@ class TestSearchFeedValidation:
         assert (await client.get("/rss/search.xml", params={"q": "rust", "date_from": "not-a-date"})).status_code == 422
 
 
+class TestSearchFeedCaching:
+    async def test_search_feeds_use_dedicated_cache_namespace(self, client, auth_headers):
+        from app.infra import cache as cache_module
+
+        await _seed_posts(client, auth_headers)
+        cache_module.feed_cache.clear()
+        cache_module.search_feed_cache.clear()
+        response = await client.get("/rss/search.xml", params={"q": "rust"})
+        assert response.status_code == 200, response.text
+        assert any(key[0] == "rss-search" for key in cache_module.search_feed_cache)
+        assert not cache_module.feed_cache
+        # Core feed/sitemap entries share the main feed namespace and are not
+        # displaced by arbitrary query-derived search-feed keys.
+        assert (await client.get("/rss/feed.xml")).status_code == 200
+        assert (await client.get("/sitemap.xml")).status_code == 200
+        for _ in range(40):
+            assert (await client.get("/rss/search.xml", params={"q": f"unique-query-{_}"})).status_code == 200
+        assert any(key[0] == "rss-search" for key in cache_module.search_feed_cache)
+        assert any(key[0] == "feed" for key in cache_module.feed_cache)
+        assert "sitemap" in cache_module.feed_cache
+
+
 class TestSearchFeedContent:
     async def test_raw_date_bounds_isolated_in_cache_and_self_link(self, client, auth_headers, monkeypatch):
         """Equivalent parsed dates with different raw spelling must not share a cached self URL."""
