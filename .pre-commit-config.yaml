@@ -23,14 +23,14 @@ repos:
             args: ["--fix=lf"]
 
     - repo: https://github.com/commitizen-tools/commitizen
-      rev: v4.20.1
+      rev: v4.21.2
       hooks:
           - id: commitizen
           - id: commitizen-branch
             stages: [pre-push]
 
     - repo: https://github.com/rvben/rumdl-pre-commit
-      rev: v0.4.3
+      rev: v0.4.5
       hooks:
           - id: rumdl
             args: [--fix]

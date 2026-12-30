@@ -49,7 +49,7 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
 - Ruff, ty, and rumdl are invoked ephemerally (`uvx`) because they are global
   tools, not project dependencies. Run them from the directory that owns their
   config (`backend/nova` or the repo root for rumdl). CI pins the exact tool
-  versions (`uvx ruff==0.17.8`, `uvx ty==1.5.0`, `uvx rumdl==0.4.3`) to match
+  versions (`uvx ruff==0.17.8`, `uvx ty==1.5.0`, `uvx rumdl==0.4.5`) to match
   `.pre-commit-config.yaml` and `just hooks` (`uv tool install pkg==version`),
   so local and CI gates run the same binaries.
 - The PostgreSQL job is the deployment-dialect gate. It exists because SQLite
@@ -143,7 +143,7 @@ to commit SHAs and re-enable `helpers:pinGitHubActionDigests`.
   hook instead of being formatted over. `just rumdl` and `just fix` likewise
   use `rumdl check --fix .`.
 - Tool versions are pinned in three places and kept in sync: pre-commit `rev`s
-  (ruff `v0.17.8`, ty `v1.5.0`, rumdl `v0.4.3`), CI `uvx pkg==version`
+  (ruff `v0.17.8`, ty `v1.5.0`, rumdl `v0.4.5`), CI `uvx pkg==version`
   invocations, and `just hooks` (`uv tool install pkg==version`). Bump all three
   together.
 

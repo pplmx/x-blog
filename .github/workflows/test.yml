@@ -47,7 +47,7 @@ jobs:
           uvx ruff==0.17.8 check .
           uvx ruff==0.17.8 format --check .
           cd ../..
-          uvx rumdl==0.4.3 check .
+          uvx rumdl==0.4.5 check .
 
       - name: Backend type check (ty)
         run: |
@@ -306,7 +306,7 @@ jobs:
           fi
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/aura/pnpm-lock.yaml') }}
@@ -593,7 +593,7 @@ jobs:
 
       - name: Validate Renovate configuration
         run: |
-          npx --yes --package renovate@45.15.3 \
+          npx --yes --package renovate@45.51.4 \
             renovate-config-validator --strict --no-global .github/renovate.json5
 
       # Lockfile vulnerability gates ran natively in backend-test (`uv audit`)

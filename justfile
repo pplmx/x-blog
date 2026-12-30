@@ -9,7 +9,7 @@ install: hooks
 hooks:
     @echo "Installing git hooks..."
     uv tool install prek
-    uv tool install rumdl==0.4.3
+    uv tool install rumdl==0.4.5
     uv tool install ruff==0.17.8
     uv tool install ty==1.5.0
     prek install
