@@ -1098,6 +1098,38 @@ class TestComments:
         ).scalar_one()
         assert remaining == 0
 
+    async def test_delete_category_disables_push_subscriptions_pinned_to_it(self, db_session):
+        category = models.Category(name="Push Pin Delete Cat")
+        other = models.Category(name="Push Pin Other Cat")
+        db_session.add_all([category, other])
+        await db_session.flush()
+        pinned = models.PushSubscription(
+            endpoint="https://push.example/delete-pinned",
+            p256dh="key",
+            auth="auth",
+            want_new_posts=True,
+            new_post_category_id=category.id,
+        )
+        untouched = models.PushSubscription(
+            endpoint="https://push.example/delete-other",
+            p256dh="key",
+            auth="auth",
+            want_new_posts=True,
+            new_post_category_id=other.id,
+        )
+        db_session.add_all([pinned, untouched])
+        await db_session.commit()
+
+        with patch("app.repositories.categories.clear_categories_cache"):
+            assert await delete_category(db_session, category.id) is True
+
+        await db_session.refresh(pinned)
+        await db_session.refresh(untouched)
+        assert pinned.want_new_posts is False
+        assert pinned.new_post_category_id is None
+        assert untouched.want_new_posts is True
+        assert untouched.new_post_category_id == other.id
+
     async def test_delete_tag_cleans_reader_follows(self, db_session):
         """Tag deletion purges follow rows when no posts reference it.
 

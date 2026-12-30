@@ -1141,6 +1141,13 @@ async def merge_category(db: AsyncSession, source_id: int, target_id: int) -> di
         moved_follows, deduplicated_follows = await _merge_follows(
             db, models.CategoryFollow, "category_id", source_id, target_id
         )
+        # Push subscriptions pin category ids without a FK; move source pins to
+        # the target in the same transaction so they follow the merged taxonomy.
+        await db.execute(
+            update(models.PushSubscription)
+            .where(models.PushSubscription.new_post_category_id == source_id)
+            .values(new_post_category_id=target_id)
+        )
         await db.execute(delete(models.Category).where(models.Category.id == source_id))
         await db.commit()
     except Exception:

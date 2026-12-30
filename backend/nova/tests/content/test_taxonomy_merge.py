@@ -67,6 +67,20 @@ async def test_merge_category_moves_posts_and_merges_follows(client, auth_header
     later = datetime(2026, 1, 2)
     db_session.add_all(
         [
+            models.PushSubscription(
+                endpoint="https://push.example/merge-source",
+                p256dh="key",
+                auth="auth",
+                want_new_posts=True,
+                new_post_category_id=source_id,
+            ),
+            models.PushSubscription(
+                endpoint="https://push.example/merge-target",
+                p256dh="key",
+                auth="auth",
+                want_new_posts=True,
+                new_post_category_id=target_id,
+            ),
             _follow(1, category_id=source_id, notify=True, when=earlier),
             _follow(2, category_id=source_id, notify=False, when=earlier),
             _follow(2, category_id=target_id, notify=True, when=later),
@@ -107,6 +121,10 @@ async def test_merge_category_moves_posts_and_merges_follows(client, auth_header
     assert posts["merge-cat-2"].category_id == target_id
     assert posts["merge-cat-3"].category_id == target_id
     assert posts["merge-cat-4"].category_id is None
+
+    subs = {sub.endpoint: sub for sub in (await db_session.execute(select(models.PushSubscription))).scalars().all()}
+    assert subs["https://push.example/merge-source"].new_post_category_id == target_id
+    assert subs["https://push.example/merge-target"].new_post_category_id == target_id
 
     follows = list(
         (await db_session.execute(select(models.CategoryFollow).order_by(models.CategoryFollow.reader_id))).scalars()

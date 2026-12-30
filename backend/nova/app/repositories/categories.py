@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -130,6 +130,15 @@ async def delete_category(db: AsyncSession, category_id: int) -> bool:
     # unrelated later category (same orphan class as guest thread subs —
     # deep-dive finding).
     await db.execute(delete(models.CategoryFollow).where(models.CategoryFollow.category_id == category_id))
+    # Push subscriptions pin a category id without a DB FK. Disable their
+    # new-post opt-in instead of merely clearing the pin: NULL means "all new
+    # posts", so clearing alone would broaden a deleted category pin to every
+    # post and risk matching a reused category id.
+    await db.execute(
+        update(models.PushSubscription)
+        .where(models.PushSubscription.new_post_category_id == category_id)
+        .values(want_new_posts=False, new_post_category_id=None)
+    )
     await db.delete(db_category)
     try:
         await db.commit()
