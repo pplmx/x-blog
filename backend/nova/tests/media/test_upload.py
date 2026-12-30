@@ -248,6 +248,99 @@ def _jpeg_with_exif() -> bytes:
 
 
 class TestIngestOptimization:
+    async def test_stored_webp_dropped_exif_even_when_reencode_is_larger(self, client, auth_headers):
+        import random
+
+        rng = random.Random(42)
+        pixels = bytes(rng.randrange(256) for _ in range(64 * 64 * 3))
+        image = Image.frombytes("RGB", (64, 64), pixels)
+        exif = Image.Exif()
+        exif[0x8825] = {1: "N", 2: (12.34,), 3: "W", 4: (56.78,)}
+        buf = BytesIO()
+        image.save(buf, format="WEBP", quality=1, exif=exif)
+        original = buf.getvalue()
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("phone.webp", original, "image/webp")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        url = resp.json()["url"]
+        try:
+            stored = _stored_path(url)
+            assert stored.read_bytes() != original
+            with Image.open(stored) as result:
+                assert not result.getexif(), "EXIF/GPS must be stripped even when re-encode grows the file"
+                assert result.size == (64, 64)
+        finally:
+            await _delete_file(client, auth_headers, url)
+
+    async def test_animated_webp_strips_exif_while_keeping_frames(self, client, auth_headers):
+        frames = [
+            Image.new("RGB", (16, 16), (200, 40, 40)),
+            Image.new("RGB", (16, 16), (40, 200, 40)),
+        ]
+        exif = Image.Exif()
+        exif[0x8825] = {1: "N", 2: (12.34,), 3: "W", 4: (56.78,)}
+        buf = BytesIO()
+        frames[0].save(
+            buf,
+            format="WEBP",
+            save_all=True,
+            append_images=frames[1:],
+            duration=50,
+            loop=0,
+            exif=exif,
+        )
+        original = buf.getvalue()
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("anim-exif.webp", original, "image/webp")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        url = resp.json()["url"]
+        try:
+            stored = _stored_path(url)
+            assert stored.read_bytes() != original
+            with Image.open(stored) as result:
+                assert not result.getexif()
+                assert result.is_animated and result.n_frames == 2
+        finally:
+            await _delete_file(client, auth_headers, url)
+
+    async def test_stored_png_bakes_exif_orientation_into_pixels(self, client, auth_headers):
+        image = Image.new("RGB", (4, 2))
+        pixels = [
+            [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)],
+            [(0, 0, 0), (128, 128, 128), (255, 255, 0), (0, 255, 255)],
+        ]
+        for y, row in enumerate(pixels):
+            for x, color in enumerate(row):
+                image.putpixel((x, y), color)
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        buf = BytesIO()
+        image.save(buf, format="PNG", exif=exif)
+        resp = await client.post(
+            "/api/upload",
+            files={"file": ("rotated.png", buf.getvalue(), "image/png")},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert (data["width"], data["height"]) == (2, 4)
+        url = data["url"]
+        try:
+            with Image.open(_stored_path(url)) as stored:
+                assert not stored.getexif()
+                assert stored.size == (2, 4)
+                assert stored.getpixel((0, 0)) == (0, 0, 0)
+                assert stored.getpixel((1, 0)) == (255, 0, 0)
+                assert stored.getpixel((0, 3)) == (0, 255, 255)
+        finally:
+            await _delete_file(client, auth_headers, url)
+
     async def test_stored_jpeg_dropped_exif(self, client, auth_headers):
         """A JPEG with EXIF/GPS stores with the metadata stripped (privacy)."""
         jpeg_with_exif = _jpeg_with_exif()
