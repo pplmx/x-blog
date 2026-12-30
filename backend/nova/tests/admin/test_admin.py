@@ -7,6 +7,7 @@ Credentials: username="testadmin", password="testpass123"
 from datetime import datetime
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
@@ -437,6 +438,15 @@ class TestAdminPosts:
             json={"tag_ids": [tag.id]},
         )
         assert good.status_code == 200
+        assert (await client.get(f"/api/admin/posts/{post.id}", headers=auth_headers)).json()["tag_ids"] == [tag.id]
+
+        # Duplicate valid ids are redundant, not an unknown-tag error.
+        dup = await client.put(
+            f"/api/admin/posts/{post.id}",
+            headers={**auth_headers, "Content-Type": "application/json"},
+            json={"tag_ids": [tag.id, tag.id]},
+        )
+        assert dup.status_code == 200, dup.text
         assert (await client.get(f"/api/admin/posts/{post.id}", headers=auth_headers)).json()["tag_ids"] == [tag.id]
 
     async def test_update_post_rejects_orphan_author_id_like_other_fks(self, client, auth_headers, db_session):
@@ -1785,6 +1795,31 @@ class TestAdminPasswordChange:
         from app.auth import verify_password
 
         assert verify_password("newpass456", admin_user.password)
+
+    async def test_change_password_cas_rejects_stale_concurrent_rotation(
+        self, client, auth_headers, admin_user, db_session
+    ):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.services import admin as admin_service
+
+        await db_session.refresh(admin_user)
+        concurrent_hash = await auth.get_password_hash_async("concurrent456")
+        await db_session.execute(
+            update(auth.User)
+            .where(auth.User.id == admin_user.id)
+            .values(password=concurrent_hash, token_version=1)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        assert admin_user.token_version == 0
+        with pytest.raises(ValueError, match="changed concurrently"):
+            await admin_service.change_password(db_session, admin_user, "testpass123", "stale456")
+        await db_session.refresh(admin_user)
+        assert admin_user.token_version == 1
+        assert auth.verify_password("concurrent456", admin_user.password)
+        assert not auth.verify_password("stale456", admin_user.password)
 
     async def test_change_password_wrong_current(self, client, auth_headers):
         response = await client.post(

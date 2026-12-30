@@ -9,9 +9,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -30,6 +31,7 @@ from app.core.exceptions import (
 from app.core.pagination import pagination_dict
 from app.infra.cache import (
     clear_categories_cache,
+    clear_feeds_cache,
     clear_posts_list_cache,
     clear_tags_cache,
 )
@@ -396,6 +398,9 @@ async def update_post(
         # editor asked to associate a tag that isn't there. (Deep-dive: previously
         # unknown tag_ids were silently filtered out while the same handler 400'd
         # on an unknown category/series id, so a deleted tag vanished from a save.)
+        # Deduplicate first: duplicate ids in the payload are redundant, not a
+        # missing-tag error from comparing fetched rows against the raw length.
+        tag_id_list = list(dict.fromkeys(tag_id_list))
         tags = (await db.execute(select(models.Tag).where(models.Tag.id.in_(tag_id_list)))).scalars().all()
         if len(tags) != len(tag_id_list):
             missing = [tid for tid in tag_id_list if tid not in {t.id for t in tags}]
@@ -699,6 +704,7 @@ async def create_user(
         is_superuser=False,
         display_name=display_name,
         bio=bio,
+        token_version=auth.new_token_version(),
     )
     db.add(user)
     try:
@@ -707,6 +713,8 @@ async def create_user(
         await db.rollback()
         raise ValueError("Username already exists") from exc
     await db.refresh(user)
+    # A pen-named writer appears in /sitemap.xml's author archive list.
+    clear_feeds_cache()
     return user
 
 
@@ -851,8 +859,22 @@ async def change_password(
     """
     if not await auth.verify_password_async(current_password, current_user.password):
         raise ValueError("Current password is incorrect")
-    current_user.password = await auth.get_password_hash_async(new_password)
-    current_user.token_version = (current_user.token_version or 0) + 1
+    expected_version = current_user.token_version or 0
+    new_password_hash = await auth.get_password_hash_async(new_password)
+    rotated = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(auth.User)
+            .where(
+                auth.User.id == current_user.id,
+                func.coalesce(auth.User.token_version, 0) == expected_version,
+            )
+            .values(password=new_password_hash, token_version=expected_version + 1)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not rotated.rowcount:
+        raise ValueError("Password was changed concurrently; please sign in again")
     # Invalidate every outstanding preview link issued by this admin in the
     # same transaction as the credential change (the public route also checks
     # creator_token_version, so this is defense-in-depth + clean audit state).
@@ -883,6 +905,7 @@ async def change_password(
         delete(models.AdminPasskeyChallenge).where(models.AdminPasskeyChallenge.user_id == current_user.id)
     )
     await db.commit()
+    await db.refresh(current_user)
     return {"message": "Password updated"}
 
 
@@ -892,6 +915,7 @@ async def setup_two_factor(db: AsyncSession, current_user: auth.User) -> dict[st
     return await two_factor.setup_totp(
         db,
         current_user,
+        model=auth.User,
         uri_name=label,
         issuer_name="X-Blog Admin",
     )
@@ -907,6 +931,7 @@ async def enable_two_factor(
     return await two_factor.enable_totp(
         db,
         current_user,
+        model=auth.User,
         current_password=current_password,
         code=code,
         password_error="Current password is incorrect",
@@ -1553,9 +1578,24 @@ async def deactivate_reader(db: AsyncSession, reader_id: int) -> models.ReaderAc
     not re-bumped.
     """
     reader = await get_reader_or_404(db, reader_id)
+    changed = False
     if reader.is_active:
         reader.is_active = False
         reader.token_version = (reader.token_version or 0) + 1
+        changed = True
+    # Pending email-change links must not survive deactivation/reactivation:
+    # otherwise an old emailed link could be redeemed after the account is
+    # restored within its TTL.
+    if (
+        reader.email_change_token is not None
+        or reader.email_change_pending is not None
+        or reader.email_change_requested_at is not None
+    ):
+        reader.email_change_token = None
+        reader.email_change_pending = None
+        reader.email_change_requested_at = None
+        changed = True
+    if changed:
         await db.commit()
     return reader
 

@@ -256,6 +256,84 @@ class TestRecoveryCodes:
 
 
 class TestRecoveryCodeAtomicity:
+    async def test_enable_rejects_stale_secret_after_concurrent_setup(self, client, db_session):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.services import reader as reader_service
+
+        reg = await _register(client, email="mfa-stale-enable@example.com")
+        token, reader_id = reg["access_token"], reg["reader"]["id"]
+        secret = (await _setup(client, token))["secret"]
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None and account.two_factor_secret == secret
+        other_secret = pyotp.random_base32()
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(two_factor_secret=other_secret)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        with pytest.raises(ValueError, match="state changed"):
+            await reader_service.enable_two_factor(db_session, account, "readerpass123", pyotp.TOTP(secret).now())
+        await db_session.refresh(account)
+        assert account.two_factor_enabled is False
+        assert account.two_factor_secret == other_secret
+
+    async def test_setup_rejects_stale_state_after_concurrent_enable(self, client, db_session):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.core.exceptions import AppException
+        from app.services import reader as reader_service
+
+        reg = await _register(client, email="mfa-stale-setup@example.com")
+        token, reader_id = reg["access_token"], reg["reader"]["id"]
+        secret = (await _setup(client, token))["secret"]
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None and account.two_factor_enabled is False
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(two_factor_enabled=True)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        with pytest.raises(AppException) as exc_info:
+            await reader_service.setup_two_factor(db_session, account)
+        assert exc_info.value.status_code == 409
+        await db_session.refresh(account)
+        assert account.two_factor_enabled is True
+        assert account.two_factor_secret == secret
+
+    async def test_regenerate_rejects_stale_recovery_batch(self, client, db_session):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.services import reader as reader_service
+
+        reg = await _register(client, email="mfa-stale-regen@example.com")
+        token, reader_id = reg["access_token"], reg["reader"]["id"]
+        secret = (await _setup(client, token))["secret"]
+        await _enable_ok(client, token, secret)
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None and account.two_factor_recovery_hashes
+        _, concurrent_hashes = auth.generate_recovery_codes()
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(two_factor_recovery_hashes=concurrent_hashes)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        with pytest.raises(ValueError, match="state changed"):
+            await reader_service.regenerate_recovery_codes(
+                db_session, account, "readerpass123", pyotp.TOTP(secret).now()
+            )
+        await db_session.refresh(account)
+        assert account.two_factor_recovery_hashes == concurrent_hashes
+
     async def test_regenerate_and_disable_accept_recovery_codes(self, client):
         """Both credential-sensitive operations use the shared atomic consumer
         against ReaderAccount, not just a verify-and-discard check."""
@@ -334,7 +412,7 @@ class TestRecoveryCodeAtomicity:
             .execution_options(synchronize_session=False)
         )
         await db_session.commit()
-        with pytest.raises(ValueError, match="Invalid authentication code"):
+        with pytest.raises(ValueError, match="state changed"):
             await reader_service.regenerate_recovery_codes(db_session, account, "readerpass123", code)
         await db_session.refresh(account)
         assert account.two_factor_recovery_hashes == remaining

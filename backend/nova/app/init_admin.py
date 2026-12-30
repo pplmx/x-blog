@@ -6,7 +6,7 @@ import warnings
 
 from sqlalchemy import select
 
-from app.auth import ROLE_SUPERUSER, User, get_password_hash
+from app.auth import ROLE_SUPERUSER, User, get_password_hash, new_token_version
 from app.core.config import is_development
 from app.core.database import AsyncSessionLocal, Base, engine
 
@@ -41,6 +41,7 @@ async def create_admin() -> None:
                 password=get_password_hash(admin_password),
                 role=ROLE_SUPERUSER,
                 is_superuser=True,
+                token_version=new_token_version(),
             )
             db.add(admin)
             await db.commit()

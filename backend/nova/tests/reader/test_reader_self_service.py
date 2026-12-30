@@ -16,6 +16,7 @@ Key properties:
   subscription; another reader's / unknown id 404s.
 """
 
+import pytest
 from sqlalchemy import select
 
 from app.schemas import PostCreate
@@ -141,6 +142,35 @@ class TestReaderPasswordChange:
         # The pre-change token is revoked (token_version bump), the fresh one works.
         assert (await client.get("/api/reader/me", headers=_auth(token))).status_code == 401
         assert (await client.get("/api/reader/me", headers=_auth(fresh))).status_code == 200
+
+    async def test_change_password_cas_rejects_stale_concurrent_rotation(self, client, db_session):
+        from sqlalchemy import update
+
+        from app import auth
+        from app.core.exceptions import AppException
+        from app.services import reader as reader_service
+
+        reg = (await _register(client)).json()
+        reader_id = reg["reader"]["id"]
+        account = await db_session.get(auth.ReaderAccount, reader_id)
+        assert account is not None
+        initial_version = account.token_version or 0
+        concurrent_hash = await auth.get_password_hash_async("concurrent456")
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(password=concurrent_hash, token_version=initial_version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        assert account.token_version == initial_version  # stale snapshot, as in the race
+        with pytest.raises(AppException) as exc_info:
+            await reader_service.change_my_password(db_session, account, "readerpass123", "stale456")
+        assert exc_info.value.status_code == 401
+        await db_session.refresh(account)
+        assert account.token_version == initial_version + 1
+        assert auth.verify_password("concurrent456", account.password)
+        assert not auth.verify_password("stale456", account.password)
 
     async def test_wrong_current_password_rejected(self, client):
         token = (await _register(client)).json()["access_token"]

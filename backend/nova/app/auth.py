@@ -282,6 +282,18 @@ async def get_password_hash_async(password: str) -> str:
     return await run_in_threadpool(get_password_hash, password)
 
 
+def new_token_version() -> int:
+    """Random initial credential epoch for newly created accounts.
+
+    SQLite can recycle a hard-deleted row's primary key for the next account.
+    A pre-existing JWT whose subject is that id and whose ``ver`` is a
+    predictable 0 would otherwise authenticate as the new, different account.
+    Starting every new account at a random epoch keeps revoked/deleted-session
+    tokens from matching a recycled row id without requiring a schema change.
+    """
+    return secrets.randbelow(1_000_000_000) + 1
+
+
 def create_access_token(data: dict, token_version: int = 0) -> str:
     """Create a signed JWT. ``token_version`` is embedded as the ``ver`` claim so
     password-change revocation can reject previously issued tokens (see

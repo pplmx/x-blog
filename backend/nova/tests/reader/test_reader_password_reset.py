@@ -7,10 +7,10 @@ built. This flow ships it as a stateless signed reset token + reset email.
 
 Critical properties:
 - POST /api/reader/password-reset/request always returns the *same* 202 for a
-  known and an unknown email (no account-existence oracle); a 503 is only an
-  infrastructure condition (SMTP unconfigured / send failed), also
-  account-agnostic; only active accounts get mail, so deactivation state is
-  never probed either.
+  known and an unknown email (no account-existence oracle); the only 503 is
+  the account-agnostic pre-lookup SMTP-unconfigured condition; send failures
+  are swallowed (no status oracle); only active accounts get mail, so
+  deactivation state is never probed either.
 - POST /api/reader/password-reset/confirm redeems a valid token: sets the new
   password (8..72), bumps token_version so all pre-change JWTs *and* the used
   reset token die, and returns a fresh reader session for non-2FA accounts.
@@ -115,6 +115,29 @@ class TestRequest:
         resp = await _request(client, "reset@example.com")
         assert resp.status_code == 202, resp.text
         assert len(FakeSMTP.sent) == 0  # no mail, same generic response
+
+    async def test_send_failure_does_not_reveal_account_existence(self, client, smtp_sink, monkeypatch):
+        await _register(client)
+
+        def _refuse(*_args, **_kwargs) -> bool:
+            return False
+
+        monkeypatch.setattr("app.services.reader.emailer.send_password_reset_email", _refuse)
+        known = await _request(client, "reset@example.com")
+        unknown = await _request(client, "ghost@example.com")
+        assert known.status_code == 202
+        assert unknown.status_code == 202
+        assert known.json() == unknown.json()
+
+        def _boom(*_args, **_kwargs) -> bool:
+            raise OSError("smtp down")
+
+        monkeypatch.setattr("app.services.reader.emailer.send_password_reset_email", _boom)
+        known_boom = await _request(client, "reset@example.com")
+        unknown_boom = await _request(client, "ghost@example.com")
+        assert known_boom.status_code == 202
+        assert unknown_boom.status_code == 202
+        assert known_boom.json() == unknown_boom.json()
 
     async def test_missing_smtp_config_is_account_agnostic_503(self, client, monkeypatch):
         monkeypatch.delenv("SMTP_HOST", raising=False)

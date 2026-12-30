@@ -11,10 +11,13 @@ drift between admin and reader accounts.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 import pyotp
+from sqlalchemy import func, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app import auth
 from app.core.exceptions import AppException, ErrorCode
@@ -40,7 +43,15 @@ async def complete_second_factor_login(
         return False
     if remaining is None:
         return True
-    return await auth.consume_recovery_code(db, model, account.id, account.two_factor_recovery_hashes or "", remaining)
+    consumed = await auth.consume_recovery_code(
+        db, model, account.id, account.two_factor_recovery_hashes or "", remaining
+    )
+    if consumed:
+        # The CAS committed with synchronize_session=False; keep a shared
+        # session's identity-map row in sync so the next step in the same
+        # request/test doesn't verify against the already-consumed batch.
+        set_committed_value(account, "two_factor_recovery_hashes", remaining)
+    return consumed
 
 
 async def _verify_current_password(account: TwoFactorAccount, current_password: str, error: str) -> None:
@@ -52,6 +63,7 @@ async def setup_totp[T: TwoFactorAccount](
     db: AsyncSession,
     account: T,
     *,
+    model: type[auth.User] | type[auth.ReaderAccount],
     uri_name: str,
     issuer_name: str,
 ) -> dict[str, str]:
@@ -63,8 +75,26 @@ async def setup_totp[T: TwoFactorAccount](
             status_code=409,
         )
     secret = pyotp.random_base32()
-    account.two_factor_secret = secret
+    staged = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(model)
+            .where(
+                model.id == account.id,
+                func.coalesce(model.two_factor_enabled, False).is_(False),
+            )
+            .values(two_factor_secret=secret)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not staged.rowcount:
+        raise AppException(
+            ErrorCode.OPERATION_NOT_ALLOWED,
+            "Two-factor authentication is already enabled",
+            status_code=409,
+        )
     await db.commit()
+    await db.refresh(account)
     otpauth_uri = pyotp.TOTP(secret).provisioning_uri(name=uri_name, issuer_name=issuer_name)
     return {"secret": secret, "otpauth_uri": otpauth_uri}
 
@@ -73,6 +103,7 @@ async def enable_totp[T: TwoFactorAccount](
     db: AsyncSession,
     account: T,
     *,
+    model: type[auth.User] | type[auth.ReaderAccount],
     current_password: str,
     code: str,
     password_error: str,
@@ -85,14 +116,29 @@ async def enable_totp[T: TwoFactorAccount](
             "Two-factor authentication is already enabled",
             status_code=409,
         )
-    if not account.two_factor_secret:
+    expected_secret = account.two_factor_secret
+    if not expected_secret:
         raise ValueError("Run /me/2fa/setup first")
-    if not auth.verify_totp(account.two_factor_secret, code):
+    if not auth.verify_totp(expected_secret, code):
         raise ValueError("Invalid authentication code")
-    account.two_factor_enabled = True
     recovery_codes, hashed = auth.generate_recovery_codes()
-    account.two_factor_recovery_hashes = hashed
+    enabled = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(model)
+            .where(
+                model.id == account.id,
+                func.coalesce(model.two_factor_enabled, False).is_(False),
+                model.two_factor_secret == expected_secret,
+            )
+            .values(two_factor_enabled=True, two_factor_recovery_hashes=hashed)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not enabled.rowcount:
+        raise ValueError("Two-factor authentication state changed; please retry")
     await db.commit()
+    await db.refresh(account)
     return account, recovery_codes
 
 
@@ -131,9 +177,28 @@ async def regenerate_recovery_codes_totp[T: TwoFactorAccount](
     await _verify_current_password(account, current_password, password_error)
     if not account.two_factor_enabled or not account.two_factor_secret:
         raise ValueError("Two-factor authentication is not enabled")
-    if not await complete_second_factor_login(db, model, account, code):
+    expected_secret = account.two_factor_secret
+    expected_hashes = account.two_factor_recovery_hashes or ""
+    valid, _remaining = auth.verify_second_factor(expected_secret, account.two_factor_recovery_hashes, code)
+    if not valid:
         raise ValueError("Invalid authentication code")
     recovery_codes, hashed = auth.generate_recovery_codes()
-    account.two_factor_recovery_hashes = hashed
+    replaced = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(model)
+            .where(
+                model.id == account.id,
+                func.coalesce(model.two_factor_enabled, False).is_(True),
+                model.two_factor_secret == expected_secret,
+                func.coalesce(model.two_factor_recovery_hashes, "") == expected_hashes,
+            )
+            .values(two_factor_recovery_hashes=hashed)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not replaced.rowcount:
+        raise ValueError("Two-factor authentication state changed; please retry")
     await db.commit()
+    await db.refresh(account)
     return recovery_codes

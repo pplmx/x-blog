@@ -153,6 +153,28 @@ class TestListUsers:
 class TestDeleteUser:
     """Tests for DELETE /api/admin/users/{user_id} endpoint."""
 
+    async def test_deleted_admin_token_does_not_authenticate_as_new_recycled_id(self, client, admin_user, auth_headers):
+        created = await client.post(
+            "/api/admin/users",
+            json={"username": "reuse-old", "password": "password123"},
+            headers=auth_headers,
+        )
+        assert created.status_code == 200, created.text
+        old_id = created.json()["id"]
+        login = await client.post("/api/admin/login", data={"username": "reuse-old", "password": "password123"})
+        assert login.status_code == 200
+        old_token = login.json()["access_token"]
+        deleted = await client.delete(f"/api/admin/users/{old_id}", headers=auth_headers)
+        assert deleted.status_code in (200, 204), deleted.text
+        replacement = await client.post(
+            "/api/admin/users",
+            json={"username": "reuse-new", "password": "password123"},
+            headers=auth_headers,
+        )
+        assert replacement.status_code == 200, replacement.text
+        me = await client.get("/api/admin/me", headers={"Authorization": f"Bearer {old_token}"})
+        assert me.status_code == 401
+
     async def test_delete_user_success(self, client, admin_user, auth_headers):
         """Admin can delete a user."""
         # Create a user to delete

@@ -346,6 +346,65 @@ async def test_request_send_exception_is_503_and_nothing_persisted(client, db_se
     assert not smtp_sink.sent
 
 
+async def test_deactivation_clears_pending_link_and_blocks_old_confirm(client, auth_headers, db_session, smtp_sink):
+    token = await _register(client, "alice@example.com")
+    await client.post(
+        "/api/reader/me/email/request",
+        json={"new_email": "new-alice@example.com", "current_password": "readerpass123"},
+        headers=_bearer(token),
+    )
+    confirm_token = _verify_link(smtp_sink, "new-alice@example.com").split("token=")[1]
+    acct = (
+        await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.email == "alice@example.com"))
+    ).scalar_one()
+    rid = acct.id
+
+    down = await client.post(f"/api/admin/readers/{rid}/deactivate", headers=auth_headers)
+    assert down.status_code == 200, down.text
+    await db_session.refresh(acct)
+    assert acct.email_change_token is None
+    assert acct.email_change_pending is None
+    assert acct.email_change_requested_at is None
+
+    up = await client.post(f"/api/admin/readers/{rid}/activate", headers=auth_headers)
+    assert up.status_code == 200, up.text
+    confirm = await client.post("/api/reader/me/email/confirm", json={"token": confirm_token})
+    assert confirm.status_code == 400
+    await db_session.refresh(acct)
+    assert acct.email == "alice@example.com"
+
+
+async def test_confirm_cas_rejects_concurrent_deactivation(client, db_session, smtp_sink):
+    from sqlalchemy import update
+
+    token = await _register(client, "alice@example.com")
+    await client.post(
+        "/api/reader/me/email/request",
+        json={"new_email": "new-alice@example.com", "current_password": "readerpass123"},
+        headers=_bearer(token),
+    )
+    confirm_token = _verify_link(smtp_sink, "new-alice@example.com").split("token=")[1]
+    acct = (
+        await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.email == "alice@example.com"))
+    ).scalar_one()
+    expected_version = acct.token_version or 0
+    await db_session.execute(
+        update(auth.ReaderAccount)
+        .where(auth.ReaderAccount.id == acct.id)
+        .values(is_active=False, token_version=expected_version + 1)
+        .execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    assert acct.is_active is True  # stale pre-deactivation snapshot
+
+    response = await client.post("/api/reader/me/email/confirm", json={"token": confirm_token})
+    assert response.status_code == 400
+    await db_session.refresh(acct)
+    assert acct.email == "alice@example.com"
+    assert acct.is_active is False
+    assert acct.token_version == expected_version + 1
+
+
 async def test_confirm_old_link_after_rerequest_is_400(client, smtp_sink):
     """Re-requesting replaces the pending token, so the FIRST link is dead — its
     confirm answers 400 (single active flow), and only the newest link redeems."""

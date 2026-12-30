@@ -9,8 +9,10 @@ import asyncio
 from datetime import timedelta
 from pathlib import Path
 from secrets import token_urlsafe
+from typing import Any, cast
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -197,7 +199,7 @@ async def register_reader_account(
         email=email.lower().strip(),
         password=await auth.get_password_hash_async(password),
         display_name=display_name,
-        token_version=0,
+        token_version=auth.new_token_version(),
     )
     db.add(reader)
     try:
@@ -302,14 +304,37 @@ async def change_my_password(
     """
     if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
-    current_reader.password = await auth.get_password_hash_async(new_password)
-    current_reader.token_version = (current_reader.token_version or 0) + 1
-    # Password rotation invalidates an unconfirmed email-change link issued
-    # against the previous password epoch (otherwise the old emailed link could
-    # still swap the account address).
-    current_reader.email_change_token = None
-    current_reader.email_change_pending = None
-    current_reader.email_change_requested_at = None
+    expected_version = current_reader.token_version or 0
+    new_password_hash = await auth.get_password_hash_async(new_password)
+    # Compare-and-swap the credential epoch: two concurrent password changes
+    # (both proving the old password) must not both succeed and mint tokens
+    # for the same epoch. The loser's token is not issued.
+    rotated = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(auth.ReaderAccount)
+            .where(
+                auth.ReaderAccount.id == current_reader.id,
+                func.coalesce(auth.ReaderAccount.token_version, 0) == expected_version,
+            )
+            .values(
+                password=new_password_hash,
+                token_version=expected_version + 1,
+                # Password rotation invalidates an unconfirmed email-change link
+                # issued against the previous password epoch.
+                email_change_token=None,
+                email_change_pending=None,
+                email_change_requested_at=None,
+            )
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not rotated.rowcount:
+        raise AppException(
+            ErrorCode.UNAUTHORIZED,
+            "Password was changed concurrently; please sign in again",
+            status_code=401,
+        )
     # Mirrors admin password rotation: a stolen session that enrolled a
     # passkey must not keep a persistent passwordless login after the change.
     await db.execute(
@@ -332,6 +357,7 @@ async def setup_two_factor(
     return await two_factor.setup_totp(
         db,
         current_reader,
+        model=auth.ReaderAccount,
         uri_name=current_reader.email,
         issuer_name="X-Blog",
     )
@@ -347,6 +373,7 @@ async def enable_two_factor(
     return await two_factor.enable_totp(
         db,
         current_reader,
+        model=auth.ReaderAccount,
         current_password=current_password,
         code=code,
         password_error="Incorrect current password",
@@ -576,13 +603,15 @@ async def confirm_email_change(
             .where(
                 auth.ReaderAccount.id == reader.id,
                 auth.ReaderAccount.email_change_token == token,
+                auth.ReaderAccount.email_change_pending == target,
+                auth.ReaderAccount.is_active.is_(True),
+                func.coalesce(auth.ReaderAccount.token_version, 0) == (reader.token_version or 0),
             )
             .values(redeem_values)
             .execution_options(synchronize_session=False)
         )
     ).rowcount  # ty: ignore[missing-attribute] — SQLAlchemy CursorResult.rowcount
     if redeemed == 0:
-        await db.rollback()
         raise ValueError("Invalid or expired verification link")
     try:
         await db.commit()
@@ -614,11 +643,12 @@ async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]
 
     Always returns the same 202 whether or not ``email`` maps to an account, so
     the endpoint is not an account-existence oracle (the generic-response
-    outcome wanted for register). The only non-202s are
-    infrastructure 503s (SMTP unconfigured / send failed), which carry no
-    account information either. A reset email is only sent to active accounts;
-    a deactivated reader gets the same generic 202 with no mail, so a reset link
-    can never be used to probe moderation state. Rate-limited like login.
+    outcome wanted for register). The only non-202 is the pre-lookup SMTP
+    configuration 503, which is identical for every address. Per-account send
+    failures are logged and swallowed so they cannot reveal whether the address
+    exists. A reset email is only sent to active accounts; a deactivated reader
+    gets the same generic 202 with no mail, so a reset link can never be used
+    to probe moderation state. Rate-limited like login.
     """
     normalized_email = email.lower().strip()
     if not emailer.is_email_configured():
@@ -634,25 +664,19 @@ async def request_password_reset(db: AsyncSession, email: str) -> dict[str, str]
         )
     ).scalar_one_or_none()
     # Unknown email is not an error: the same generic 202 is what matters. Only
-    # compose/send mail when an active account exists.
+    # compose/send mail when an active account exists. A send failure is
+    # swallowed (logged) rather than surfaced as 503: letting only known
+    # addresses fail would turn the response status into an account-existence
+    # oracle. The pre-lookup SMTP configuration check above stays account-agnostic.
     if reader is not None:
         token = auth.create_password_reset_token(reader.id, token_version=reader.token_version or 0)
         try:
             accepted = await asyncio.to_thread(emailer.send_password_reset_email, reader.email, token)
-        except Exception as exc:
-            # Connection-level SMTP failure → infrastructure 503 (no account info).
+        except Exception:
             logger.exception("password-reset email send raised")
-            raise AppException(
-                ErrorCode.SERVICE_UNAVAILABLE,
-                "Could not send the reset email, please try again later",
-                status_code=503,
-            ) from exc
-        if not accepted:
-            raise AppException(
-                ErrorCode.SERVICE_UNAVAILABLE,
-                "Could not send the reset email, please try again later",
-                status_code=503,
-            )
+        else:
+            if not accepted:
+                logger.warning("password-reset email was refused by SMTP")
     # Generic success — the same body for known and unknown addresses.
     return {"message": "If that email is registered, a reset link is on its way"}
 

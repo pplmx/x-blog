@@ -216,6 +216,15 @@ async def test_delete_totally_removes_the_reader_and_anonymizes_comments(client,
     assert not avatar_file.exists()
 
 
+async def test_deleted_reader_token_does_not_authenticate_as_new_recycled_id(client):
+    """A hard-deleted account's JWT must not revive against a new account that
+    reuses its row id (SQLite allocates a fresh rowid without AUTOINCREMENT)."""
+    _, headers, _ = await _register(client, tag="reuse-old")
+    assert (await _delete(client, headers)).status_code == 204
+    await _register(client, tag="reuse-new")
+    assert (await client.get("/api/reader/me", headers=headers)).status_code == 401
+
+
 async def test_delete_is_idempotent_per_token_invalidation(client):
     """A second DELETE with the now-deleted account's JWT is rejected."""
     _, headers, _ = await _register(client, tag="twice")

@@ -21,7 +21,7 @@ Contract under test:
 import uuid
 
 from app import models
-from app.auth import create_reader_token
+from app.auth import ReaderAccount, create_reader_token
 
 REGISTER = "/api/reader/register"
 LOGIN = "/api/reader/login"
@@ -136,11 +136,15 @@ class TestDeactivate:
         # reader token rejected as invalid credentials (401) by the admin guard
         assert (await client.post(f"{ADMIN_READERS}/{rid}/deactivate", headers=_reader_headers(r))).status_code == 401
 
-    async def test_deactivate_blocks_login_and_live_token(self, client, auth_headers):
+    async def test_deactivate_blocks_login_and_live_token(self, client, auth_headers, db_session):
         email = f"victim-{uuid.uuid4().hex[:8]}@example.com"
         r = await _register(client, email=email, password="readerpass123")
         rid = r.json()["reader"]["id"]
         assert (await client.get(ME, headers=_reader_headers(r))).status_code == 200
+        db_session.expunge_all()
+        account = await db_session.get(ReaderAccount, rid)
+        assert account is not None
+        current_version = account.token_version or 0
         resp = await client.post(f"{ADMIN_READERS}/{rid}/deactivate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["is_active"] is False
@@ -150,7 +154,8 @@ class TestDeactivate:
         # even a freshly minted token at the CURRENT token_version cannot
         # authenticate: the is_active guard itself rejects the account -> 403
         fresh = await client.get(
-            ME, headers={"Authorization": f"Bearer {create_reader_token({'sub': rid}, token_version=1)}"}
+            ME,
+            headers={"Authorization": f"Bearer {create_reader_token({'sub': rid}, token_version=current_version + 1)}"},
         )
         assert fresh.status_code == 403
         # and the account can no longer sign in
