@@ -1,8 +1,8 @@
 import { computed, ref, toValue } from "vue";
 import type { MaybeRefOrGetter } from "vue";
 
-import { readStoredValue } from "~~/utils/safeStorage";
 import { useFollowSessionGuard } from "./useFollowSessionGuard";
+import { useReaderAuth } from "./useReaderAuth";
 import { useTransientError } from "./useTransientError";
 
 interface FollowEntryLike {
@@ -41,10 +41,15 @@ export function useReaderEntityFollow<Entry extends FollowEntryLike>(
 	api: ReaderFollowApi<Entry>,
 	options: ReaderFollowOptions = {},
 ) {
+	// Default to the reactive auth singleton: reading localStorage inside a
+	// computed has no reactive dependency, so it froze at its SSR value and
+	// never updated on sign-in/sign-out. Explicit overrides (already reactive
+	// refs from useReaderAuth in other callers) stay supported.
+	const fallbackAuth = options.signedIn === undefined ? useReaderAuth() : null;
 	const signedIn = computed(() =>
 		options.signedIn !== undefined
 			? toValue(options.signedIn)
-			: Boolean(readStoredValue("reader_token")),
+			: Boolean(fallbackAuth?.isAuthenticated.value),
 	);
 	const following = ref(false);
 	const notify = ref(true);

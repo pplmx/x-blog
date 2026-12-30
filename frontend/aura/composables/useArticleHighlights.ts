@@ -48,7 +48,21 @@ export function useArticleHighlights(
 	function cancel() {
 		selection.active = false;
 		note.value = "";
-		window.getSelection()?.removeAllRanges();
+		if (typeof window !== "undefined") window.getSelection()?.removeAllRanges();
+	}
+
+	/** Unwrap every rendered highlight mark back to its plain text nodes. */
+	function clearRenderedHighlights(root: HTMLElement | null) {
+		if (!root) return;
+		const parents = new Set<Node>();
+		for (const mark of Array.from(root.querySelectorAll("mark[data-highlight]"))) {
+			const parent = mark.parentNode;
+			if (!parent) continue;
+			parents.add(parent);
+			while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+			parent.removeChild(mark);
+		}
+		for (const parent of parents) parent.normalize();
 	}
 
 	/** Wrap the first occurrence of `text` inside a single text node of `root`. */
@@ -99,9 +113,9 @@ export function useArticleHighlights(
 				selection.text,
 				note.value.trim() || undefined,
 			);
-			if (postId.value !== savePostId) {
-				// Navigated away mid-save: leave the new post's highlights alone;
-				// its own loadExisting fetches the server truth on return.
+			if (postId.value !== savePostId || !isAuthenticated.value) {
+				// Navigated away / signed out mid-save: leave the current prose
+				// alone; the next loadExisting fetches the active reader's truth.
 				cancel();
 				return;
 			}
@@ -129,7 +143,7 @@ export function useArticleHighlights(
 			// client-side — the old client filter silently dropped this post's
 			// passages that sat on a later page.
 			const data = await getReaderHighlights(1, 100, loadPostId);
-			if (postId.value !== loadPostId) return; // reader navigated mid-fetch
+			if (postId.value !== loadPostId || !isAuthenticated.value) return; // navigated or signed out mid-fetch
 			// ?? [] : a non-{items} payload must not set highlights to undefined —
 			// the prose watcher reads highlights.value.length (slug.spec's $fetch
 			// stub returns a bare object, exercising exactly this path).
@@ -146,9 +160,16 @@ export function useArticleHighlights(
 	};
 	watch(postId, maybeLoad);
 	// Auth can arrive async (reader session hydrate) after the post is already
-	// loaded — fire when it flips true too.
+	// loaded — fire when it flips true too. Signing out must remove the
+	// previous reader's private marks from the shared prose immediately.
 	watch(isAuthenticated, (authed) => {
-		if (authed) maybeLoad();
+		if (authed) {
+			maybeLoad();
+			return;
+		}
+		highlights.value = [];
+		cancel();
+		clearRenderedHighlights(proseEl.value);
 	});
 	// Full page load: postId/auth are already set by the time this composable
 	// runs, so neither watcher above ever fires — load once on the client.

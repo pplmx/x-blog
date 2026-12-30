@@ -11,8 +11,16 @@ import { useLikes } from "./useLikes";
 
 const READER_TOKEN_KEY = "reader_token";
 
+function readerToken(): string | null {
+	return readStoredValue(READER_TOKEN_KEY) || null;
+}
+
 function hasReaderToken(): boolean {
-	return Boolean(readStoredValue(READER_TOKEN_KEY));
+	return readerToken() !== null;
+}
+
+function isCurrentSession(token: string): boolean {
+	return readerToken() === token;
 }
 
 /** True when a merge/mirror rejection means the stored session is unusable. */
@@ -77,15 +85,17 @@ export function useLikeSync() {
 	/** Mirror a single like to the cloud (chained per post). Offline-safe:
 	 *  errors swallowed; the next merge re-conciliates. */
 	async function mirrorAdd(postId: number): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		try {
 			await chainPostWrite(postId, async () => {
+				if (!isCurrentSession(token)) return;
 				const { likeReaderPost } = await import("~~/api/reader/likes");
 				await likeReaderPost(postId); // idempotent — never double-counts
-				clearLikeSyncIssue();
+				if (isCurrentSession(token)) clearLikeSyncIssue();
 			});
 		} catch (err) {
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		}
 	}
 
@@ -99,15 +109,20 @@ export function useLikeSync() {
 	 *
 	 *  Returns true when the cloud DELETE landed (or there is no cloud row). */
 	async function mirrorRemove(postId: number): Promise<boolean> {
-		if (!hasReaderToken()) return true;
+		const token = readerToken();
+		if (!token) return true;
 		try {
 			await chainPostWrite(postId, async () => {
+				if (!isCurrentSession(token)) return;
 				const { unlikeReaderPost } = await import("~~/api/reader/likes");
 				await unlikeReaderPost(postId);
-				clearLikeSyncIssue();
+				if (isCurrentSession(token)) clearLikeSyncIssue();
 			});
 			return true;
 		} catch (err) {
+			// If the session changed while the DELETE was queued/in flight, do
+			// not roll the local marker back or surface an error to the new account.
+			if (!isCurrentSession(token)) return true;
 			noteFailure(err);
 			return false;
 		}
@@ -115,7 +130,8 @@ export function useLikeSync() {
 
 	/** Reconcile local + cloud: push local up, then adopt the server union. */
 	async function mergeLocalToCloud(): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		syncing.value = true;
 		try {
 			const { getReaderLikes, likeReaderPost } = await import("~~/api/reader/likes");
@@ -126,20 +142,24 @@ export function useLikeSync() {
 			const startedWith = new Set(store.liked.value);
 			const snapshot = [...store.liked.value];
 			for (const id of snapshot) {
+				if (!isCurrentSession(token)) return;
 				// Re-check current membership per push (the iterator holds the
 				// array captured when the loop STARTED): an unlike landed mid-push
 				// wipes the id from the live set — pushing it again would re-create
 				// the cloud row the DELETE just removed (bookmark push guard).
 				if (!store.liked.value.has(id)) continue;
 				await chainPostWrite(id, async () => {
+					if (!isCurrentSession(token)) return;
 					await likeReaderPost(id);
 				});
 			}
+			if (!isCurrentSession(token)) return;
 			// Pull the full set (bounded paging) and merge.
 			let page = 1;
 			let all: number[] = [];
 			for (;;) {
 				const res = await getReaderLikes(page, 100);
+				if (!isCurrentSession(token)) return;
 				if (!res) break;
 				all = all.concat(res.items.map((p) => p.id));
 				const tp = res.pagination?.total_pages ?? 1;
@@ -161,11 +181,11 @@ export function useLikeSync() {
 				store.liked.value = new Set(merged);
 				persist();
 			}
-			clearLikeSyncIssue();
+			if (isCurrentSession(token)) clearLikeSyncIssue();
 		} catch (err) {
 			// Cloud unreachable — keep the local markers. A dead session must
 			// NOT wipe the local set; warn instead (same as bookmarks).
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		} finally {
 			syncing.value = false;
 		}

@@ -7,7 +7,7 @@
  * delete request wiring is covered by tests/api/reader/highlights.spec.ts.
  */
 
-import { defineComponent, h, ref, type Ref } from "vue";
+import { defineComponent, h, nextTick, ref, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -67,6 +67,71 @@ describe("useArticleHighlights", () => {
 		// so a reader with >100 highlights on other posts never drowns this one.
 		expect(vi.mocked(getReaderHighlights)).toHaveBeenCalledWith(1, 100, 1);
 
+		wrapper.unmount();
+	});
+
+	it("clears rendered marks and the highlight list when the reader signs out", async () => {
+		vi.mocked(getReaderHighlights).mockResolvedValue({
+			items: [
+				{ id: 9, post_id: 1, text: "passage to mark", note: null, created_at: null, post: null },
+			],
+			total: 1,
+		});
+		const postId = ref<number | null>(1);
+		const authenticated = ref(true);
+		let highlightsRef: Ref<ReaderHighlight[]> | null = null;
+		const wrapper = mount(
+			defineComponent({
+				setup() {
+					const api = useArticleHighlights(proseEl, postId, authenticated);
+					highlightsRef = api.highlights;
+					return () => h("div", { ref: proseEl }, ["Some passage to mark. And more."]);
+				},
+			}),
+			{ attachTo: document.body },
+		);
+		await vi.waitFor(() => expect(document.querySelector("mark.reader-highlight")).not.toBeNull());
+
+		authenticated.value = false;
+		await nextTick();
+
+		expect(document.querySelector("mark.reader-highlight")).toBeNull();
+		expect(highlightsRef!.value).toEqual([]);
+		expect(proseEl.value?.textContent).toBe("Some passage to mark. And more.");
+		wrapper.unmount();
+	});
+
+	it("does not apply a highlight load that resolves after sign-out", async () => {
+		const pending = Promise.withResolvers<{ items: ReaderHighlight[]; total: number }>();
+		vi.mocked(getReaderHighlights).mockReturnValueOnce(pending.promise);
+		const postId = ref<number | null>(1);
+		const authenticated = ref(true);
+		let highlightsRef: Ref<ReaderHighlight[]> | null = null;
+		const wrapper = mount(
+			defineComponent({
+				setup() {
+					const api = useArticleHighlights(proseEl, postId, authenticated);
+					highlightsRef = api.highlights;
+					return () => h("div", { ref: proseEl }, ["Some passage to mark. And more."]);
+				},
+			}),
+			{ attachTo: document.body },
+		);
+		await vi.waitFor(() => expect(vi.mocked(getReaderHighlights)).toHaveBeenCalled());
+
+		authenticated.value = false;
+		await nextTick();
+		pending.resolve({
+			items: [
+				{ id: 55, post_id: 1, text: "passage to mark", note: null, created_at: null, post: null },
+			],
+			total: 1,
+		});
+		await Promise.resolve();
+		await nextTick();
+
+		expect(document.querySelector("mark.reader-highlight")).toBeNull();
+		expect(highlightsRef!.value).toEqual([]);
 		wrapper.unmount();
 	});
 

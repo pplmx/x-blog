@@ -12,8 +12,18 @@ import { useOfflineBookmarks } from "./useOfflineBookmarks";
 
 const READER_TOKEN_KEY = "reader_token";
 
+function readerToken(): string | null {
+	return readStoredValue(READER_TOKEN_KEY) || null;
+}
+
 function hasReaderToken(): boolean {
-	return Boolean(readStoredValue(READER_TOKEN_KEY));
+	return readerToken() !== null;
+}
+
+/** A queued cloud write belongs to the session that enqueued it; an account
+ *  switch while it waits must not replay it with the next reader's token. */
+function isCurrentSession(token: string): boolean {
+	return readerToken() === token;
 }
 
 /** Surface dead-session errors to the reader; transient failures stay silent until the next merge. */
@@ -166,7 +176,8 @@ export function useBookmarkSync() {
 
 	/** Mirror a single add to the cloud. Offline-safe: errors are swallowed. */
 	async function mirrorAdd(postId: number): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		try {
 			// Count the write from ENQUEUE time, not only once its chain turn
 			// starts: a second mirror queued behind a slow first one must still
@@ -174,32 +185,35 @@ export function useBookmarkSync() {
 			// after the wipe and resurrect a row server-side).
 			await withPendingWrite(() =>
 				chainPostWrite(postId, async () => {
+					if (!isCurrentSession(token)) return;
 					const { addReaderBookmark } = await import("~~/api/reader/bookmarks");
 					await addReaderBookmark(postId);
-					clearSyncIssue(); // the session works again — drop any stale warning
+					if (isCurrentSession(token)) clearSyncIssue(); // the session works again — drop any stale warning
 				}),
 			);
 		} catch (err) {
 			// offline — local list is authoritative until next merge; a dead
 			// session is the one case the reader must not be left in the dark.
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		}
 	}
 
 	/** Mirror a single remove to the cloud. Offline-safe: errors are swallowed. */
 	async function mirrorRemove(postId: number): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		try {
 			await withPendingWrite(() =>
 				chainPostWrite(postId, async () => {
+					if (!isCurrentSession(token)) return;
 					const { removeReaderBookmark } = await import("~~/api/reader/bookmarks");
 					await removeReaderBookmark(postId);
-					clearSyncIssue();
+					if (isCurrentSession(token)) clearSyncIssue();
 				}),
 			);
 		} catch (err) {
 			// offline — next merge re-conciliates
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		}
 	}
 
@@ -208,24 +222,27 @@ export function useBookmarkSync() {
 	 *  offline-safe: errors are swallowed, the next merge reconciles.
 	 * */
 	async function mirrorDone(postId: number, done: boolean): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		try {
 			await withPendingWrite(() =>
 				chainPostWrite(postId, async () => {
+					if (!isCurrentSession(token)) return;
 					const { setBookmarkDone } = await import("~~/api/reader/bookmarks");
 					await setBookmarkDone(postId, done);
-					clearSyncIssue();
+					if (isCurrentSession(token)) clearSyncIssue();
 				}),
 			);
 		} catch (err) {
 			// offline — next merge reconciles
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		}
 	}
 
 	/** Reconcile local + cloud: push local up, adopt the server union down. */
 	async function mergeLocalToCloud(): Promise<void> {
-		if (!hasReaderToken()) return;
+		const token = readerToken();
+		if (!token) return;
 		syncing.value = true;
 		try {
 			const { addReaderBookmark, getReaderBookmarks } = await import("~~/api/reader/bookmarks");
@@ -249,12 +266,17 @@ export function useBookmarkSync() {
 			// and resurrecting them on the server for the next merge (deep-dive
 			// finding — undermines's "clear sticks to the cloud").
 			for (const b of bookmarks.value) {
+				if (!isCurrentSession(token)) return;
 				if (!bookmarks.value.some((x) => x.id === b.id)) continue;
 				// Track the PUT as a cloud write so a Clear-all fired mid-push
 				// waits for THIS one to land before DELETing the cloud list —
 				// otherwise it can arrive after the DELETE and resurrect the id.
-				await withPendingWrite(() => addReaderBookmark(b.id));
+				await withPendingWrite(async () => {
+					if (!isCurrentSession(token)) return;
+					await addReaderBookmark(b.id);
+				});
 			}
+			if (!isCurrentSession(token)) return;
 			// Pull the whole merged server list and make it the local truth.
 			// The endpoint is bounded per page, so walk total_pages
 			// instead of relying on one response to contain everything.
@@ -262,6 +284,7 @@ export function useBookmarkSync() {
 			let page = 1;
 			for (;;) {
 				const res = await getReaderBookmarks(undefined, page);
+				if (!isCurrentSession(token)) return;
 				if (!res) break;
 				all = all.concat(res.items);
 				if (page >= (res.total_pages ?? 1)) break;
@@ -295,7 +318,7 @@ export function useBookmarkSync() {
 			// A Clear-all that landed while the merge was in flight wins over the
 			// merge's stale snapshot: the reader wiped the list (and the cloud) on
 			// purpose, so restore nothing.
-			if (epoch === clearEpoch) {
+			if (epoch === clearEpoch && isCurrentSession(token)) {
 				replaceBookmarks(merged.filter((b, i) => merged.findIndex((x) => x.id === b.id) === i));
 			}
 			clearSyncIssue();
@@ -303,7 +326,7 @@ export function useBookmarkSync() {
 			// Cloud unreachable — keep the local list untouched. A dead session
 			// must NOT replace the local list with the unreachable server truth
 			// (silent deletion of local-only bookmarks), so warn instead.
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 		} finally {
 			syncing.value = false;
 		}
@@ -338,13 +361,15 @@ export function useBookmarkSync() {
 		const paths = bookmarks.value.map((b) => offlinePostPath(b.slug));
 		clearBookmarks();
 		if (paths.length > 0) void offlineBookmarks.prune(paths);
-		if (!hasReaderToken()) return true;
+		const token = readerToken();
+		if (!token) return true;
 		try {
 			// Let every in-flight cloud write (mirror PUTs/DELETEs and the merge's
 			// push) land BEFORE the clear's DELETE, so none can arrive after it and
 			// resurrect an id server-side. The local wipe already happened, so this
 			// is pure ordering insurance for the cloud hardening.
 			await waitForWritesIdle();
+			if (!isCurrentSession(token)) return false;
 			const { clearReaderBookmarks } = await import("~~/api/reader/bookmarks");
 			await clearReaderBookmarks();
 			clearSyncIssue();
@@ -353,7 +378,7 @@ export function useBookmarkSync() {
 			// Cloud unreachable (or the session died) — local cleared, but the
 			// server rows survive and the next merge resurrects them. Signal that
 			// instead of letting the page claim a permanent clear.
-			noteFailure(err);
+			if (isCurrentSession(token)) noteFailure(err);
 			return false;
 		}
 	}

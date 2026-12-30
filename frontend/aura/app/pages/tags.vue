@@ -205,9 +205,9 @@ const {
 });
 
 // SPA navigation between tag_id values reuses this component instance; reset
-// and reload follow state whenever the active tag changes.
+// and reload follow state whenever the active tag or reader auth state changes.
 watch(
-	tagId,
+	[tagId, tagSignedIn],
 	() => {
 		resetTagFollow();
 		void loadTagFollow();

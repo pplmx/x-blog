@@ -188,6 +188,24 @@ describe("useLikeSync", () => {
 		expect(settled).toBe(true);
 	});
 
+	it("does not replay a queued unlike under the next account's token", async () => {
+		signedIn();
+		const pendingLike = Promise.withResolvers<{ post_id: number; already_existed: boolean }>();
+		likeReaderPostMock.mockReturnValue(pendingLike.promise);
+		unlikeReaderPostMock.mockResolvedValue(undefined);
+		const sync = useLikeSync();
+		const likePromise = sync.like(5);
+		await vi.waitFor(() => expect(likeReaderPostMock).toHaveBeenCalledWith(5));
+		const unlikePromise = sync.unlike(5);
+
+		// The original like is still in flight when the account switches.
+		localStorage.setItem(READER_TOKEN, "tok-2");
+		pendingLike.resolve({ post_id: 5, already_existed: false });
+		await likePromise;
+		await expect(unlikePromise).resolves.toBe(true);
+		expect(unlikeReaderPostMock).not.toHaveBeenCalled();
+	});
+
 	it("does not resurrect a like unliked while the merge is in flight", async () => {
 		signedIn();
 		// The merge's push POST of 1 is slow; the pull still returns server row 1

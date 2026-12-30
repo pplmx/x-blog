@@ -238,6 +238,36 @@ describe("useBookmarkSync", () => {
 		await vi.waitFor(() => expect(removeReaderBookmarkMock).toHaveBeenCalledWith(3));
 	});
 
+	it("does not replay a queued cloud write under the next account's token", async () => {
+		localStorage.setItem("reader_token", "token-a");
+		const pendingPut = Promise.withResolvers<void>();
+		addReaderBookmarkMock.mockReturnValue(pendingPut.promise);
+		removeReaderBookmarkMock.mockResolvedValue(okFetch([null]));
+		const sync = useBookmarkSync();
+		const post = {
+			id: 3,
+			title: "T",
+			slug: "t",
+			excerpt: null,
+			cover_image: null,
+			created_at: "2026-01-01",
+			category: null,
+			tags: [],
+		};
+		useBookmarks().addBookmark(post);
+		sync.add(post);
+		sync.remove(3);
+		await vi.waitFor(() => expect(addReaderBookmarkMock).toHaveBeenCalledWith(3));
+		expect(removeReaderBookmarkMock).not.toHaveBeenCalled();
+
+		// Reader A logs out and reader B logs in before the queued DELETE runs.
+		localStorage.setItem("reader_token", "token-b");
+		pendingPut.resolve();
+		await flushPromises();
+
+		expect(removeReaderBookmarkMock).not.toHaveBeenCalled();
+	});
+
 	it("still surfaces a 401 remove failure via syncIssue after a chained write (auth surface)", async () => {
 		// The chain stores a swallowed tail so a failed write cannot wedge the
 		// next one — but the CALLER must still observe the rejection so the

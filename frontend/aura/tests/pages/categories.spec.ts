@@ -586,6 +586,22 @@ describe("Categories Page", () => {
 			catFollowsState.total = 0;
 		});
 
+		it("hides the reader-level follow control after sign-out on the same page", async () => {
+			window.localStorage.setItem("reader_token", "token");
+			catFollowsState.items = [{ id: 1, name: "Tech", notify: true }];
+			catFollowsState.total = 1;
+			const wrapper = await mountCategoriesPage({ routeQuery: { category_id: "1" } });
+			expect(wrapper.text()).toContain("已关注分类");
+
+			const { useReaderAuth } = await import("~~/composables/useReaderAuth");
+			useReaderAuth().logout();
+			await flushPromises();
+
+			expect(wrapper.text()).not.toContain("已关注分类");
+			catFollowsState.items = [];
+			catFollowsState.total = 0;
+		});
+
 		it("hides the reader-level follow control for guests", async () => {
 			catFollowsState.items = [{ id: 1, name: "Tech", notify: true }];
 			catFollowsState.total = 1;

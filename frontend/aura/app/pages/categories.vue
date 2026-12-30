@@ -266,13 +266,17 @@ const {
 	entryId: (item) => item.id,
 });
 
-onMounted(loadCategoryFollow);
 // SPA navigation between categories (query-only change) reuses this component
-// instance — reset and reload follow state whenever the active category changes.
-watch(categoryId, () => {
-	resetCategoryFollow();
-	void loadCategoryFollow();
-});
+// instance — reset and reload follow state whenever the active category or
+// reader auth state changes.
+watch(
+	[categoryId, catSignedIn],
+	() => {
+		resetCategoryFollow();
+		void loadCategoryFollow();
+	},
+	{ immediate: true },
+);
 </script>
 
 <template>
