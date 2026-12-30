@@ -135,8 +135,10 @@ Admin (requires admin token, `subject` to existing auth/role checks):
   (no private key or body).
 - `POST /api/admin/publication-manifests/ledger/backfill` — appends existing
   manifests to an empty local ledger in deterministic
-  `(signed_at, post slug, version)` order (same transaction, one signed ledger
-  entry per manifest). Returns `{"appended": N, "ledger_size": M}`. On a
+  `(signed_at, manifest publication slug, version)` order using each manifest's
+  frozen historical slug, so later post renames do not rewrite its publication
+  identity (same transaction, one signed ledger entry per manifest). Returns
+  `{"appended": N, "ledger_size": M}`. On a
   non-empty ledger it is a no-op when every current manifest is already
   represented and returns `409` if unlogged manifests remain (existing entries
   are never reordered or rewritten); disabled experiment returns `404`;
@@ -169,9 +171,12 @@ Public (read-only; disabled experiment returns `404`; non-public posts return
   sequencing, canonical JSON, `entry_hash`, payload schema/key id/recorded
   timestamp, Ed25519 signature/public key match, previous-entry hash links,
   and that any still-existing Manifest's stored hash matches the ledger
-  entry. Missing/deleted manifests are allowed; tampering with a ledger row
-  or an existing manifest hash is reported. Truncating the tail of the ledger
-  is not detectable without an external checkpoint.
+  entry. Manifests are matched by the publication slug frozen into each
+  manifest at signing time (not the post's current slug), so post renames and
+  old-slug reuse keep historical links verifiable. Missing/deleted manifests
+  are allowed; tampering with a ledger row or an existing manifest hash is
+  reported. Truncating the tail of the ledger is not detectable without an
+  external checkpoint.
 - `GET /api/posts/{slug}/manifests` — newest-first `{post_slug, manifests}`.
 - `GET /api/posts/{slug}/manifests/latest` — latest envelope; `404` when none.
 - `GET /api/posts/{slug}/manifests/{version}` — specific version envelope;
@@ -283,8 +288,10 @@ manifest hash-chain link (and verifies the previous envelope too). When
 `--ledger` is supplied it verifies the local ledger's sequence/hash
 continuity, each entry signature, and that this manifest is present in the
 ledger. With `--bundle` it validates the embedded keyring keys, every manifest
-envelope signature/publication digest, per-post version chains, the full
-ledger chain, and ledger inclusion for every manifest in the bundle. With
+envelope signature/publication digest, per-post version chains linked through
+`previous_manifest_sha256` (including chains whose post slug changed between
+versions), the full ledger chain, and ledger inclusion for every manifest in
+the bundle. With
 `--checkpoint` (also available alongside `--ledger`) it verifies the saved
 `/ledger/latest` entry's signature and hash and checks that the ledger still
 contains the same entry at that sequence, so truncating or rewriting the ledger

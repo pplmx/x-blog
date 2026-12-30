@@ -172,6 +172,17 @@ def envelope_from_row(row: models.PostManifest) -> dict[str, Any]:
     }
 
 
+def _manifest_publication_slug(payload: object) -> str | None:
+    """Extract the publication slug frozen into a stored manifest payload."""
+    if not isinstance(payload, dict):
+        return None
+    publication = payload.get("publication")
+    if not isinstance(publication, dict):
+        return None
+    slug = publication.get("slug")
+    return slug if isinstance(slug, str) and slug else None
+
+
 def build_ledger_entry_payload(
     *,
     sequence: int,
@@ -568,20 +579,21 @@ async def backfill_ledger(db: AsyncSession) -> tuple[int, int]:
     _ensure_enabled()
     key = load_signing_key()
     existing_rows = list((await db.execute(select(models.PublicationLedgerEntry))).scalars())
-    manifests = list(
-        (
-            await db.execute(
-                select(models.PostManifest, models.Post.slug)
-                .join(models.Post, models.Post.id == models.PostManifest.post_id)
-                .order_by(
-                    models.PostManifest.signed_at,
-                    models.Post.slug,
-                    models.PostManifest.version,
-                    models.PostManifest.id,
-                )
-            )
-        ).all()
-    )
+    manifest_rows = list((await db.execute(select(models.PostManifest))).scalars())
+    manifests: list[tuple[str, models.PostManifest]] = []
+    for manifest in manifest_rows:
+        try:
+            payload = json.loads(manifest.canonical_json)
+        except json.JSONDecodeError as exc:
+            raise PublicationManifestError("Stored publication manifest is invalid", 500) from exc
+        post_slug = _manifest_publication_slug(payload)
+        if post_slug is None:
+            raise PublicationManifestError("Stored publication manifest is invalid", 500)
+        manifests.append((post_slug, manifest))
+    # Historical manifests keep the slug they were issued under even after a
+    # post rename, so ordering/entries use the frozen publication slug rather
+    # than Post.slug (which also prevents collisions when an old slug is reused).
+    manifests.sort(key=lambda item: (item[1].signed_at, item[0], item[1].version, item[1].id))
     if existing_rows:
         logged_hashes: set[str] = set()
         for row in existing_rows:
@@ -592,13 +604,13 @@ async def backfill_ledger(db: AsyncSession) -> tuple[int, int]:
             post = payload.get("post") if isinstance(payload, dict) else None
             if isinstance(post, dict) and isinstance(post.get("manifest_sha256"), str):
                 logged_hashes.add(post["manifest_sha256"])
-        if any(manifest.manifest_sha256 not in logged_hashes for manifest, _slug in manifests):
+        if any(manifest.manifest_sha256 not in logged_hashes for _slug, manifest in manifests):
             raise PublicationManifestError("Publication ledger backfill requires an empty ledger", 409)
         return 0, len(existing_rows)
     if not manifests:
         return 0, 0
     previous_hash: str | None = None
-    for sequence, (manifest, post_slug) in enumerate(manifests, start=1):
+    for sequence, (post_slug, manifest) in enumerate(manifests, start=1):
         payload = build_ledger_entry_payload(
             sequence=sequence,
             recorded_at=manifest.signed_at,
@@ -685,16 +697,29 @@ async def verify_ledger(db: AsyncSession) -> dict[str, Any]:
         .scalars()
         .all()
     )
-    manifest_hashes = {
-        (slug, version): manifest_sha256
-        for version, manifest_sha256, slug in (
-            await db.execute(
-                select(models.PostManifest.version, models.PostManifest.manifest_sha256, models.Post.slug).join(
-                    models.Post, models.Post.id == models.PostManifest.post_id
-                )
+    # Index stored manifests by the slug frozen into each manifest, not the
+    # post's current slug: a rename leaves old versions attached to the post
+    # while their ledger entries still name the historical slug, and reusing an
+    # old slug for a different post can make the same (slug, version) key map
+    # to multiple historical manifests.
+    manifest_hashes: dict[tuple[str, int], set[str]] = {}
+    manifest_rows = (
+        await db.execute(
+            select(
+                models.PostManifest.version,
+                models.PostManifest.manifest_sha256,
+                models.PostManifest.canonical_json,
             )
-        ).all()
-    }
+        )
+    ).all()
+    for version, manifest_sha256, canonical_json in manifest_rows:
+        try:
+            payload = json.loads(canonical_json)
+        except json.JSONDecodeError:
+            continue
+        slug = _manifest_publication_slug(payload)
+        if slug is not None:
+            manifest_hashes.setdefault((slug, version), set()).add(manifest_sha256)
     errors: list[dict[str, Any]] = []
     previous_hash: str | None = None
 
@@ -770,8 +795,8 @@ async def verify_ledger(db: AsyncSession) -> dict[str, Any]:
                     add_error(sequence, "post", "post.manifest_sha256 is invalid")
                     post_valid = False
                 if post_valid:
-                    existing_sha = manifest_hashes.get((post_slug, post_version))
-                    if existing_sha is not None and existing_sha != post_sha:
+                    existing_hashes = manifest_hashes.get((post_slug, post_version))
+                    if existing_hashes is not None and post_sha not in existing_hashes:
                         add_error(sequence, "manifest_mismatch", "manifest hash does not match stored manifest")
             try:
                 public_raw = b64url_decode(row.public_key)

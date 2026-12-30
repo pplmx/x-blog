@@ -284,7 +284,8 @@ def verify_bundle(
     if not isinstance(manifests, list):
         errors.append("bundle manifests must be a list")
     envelopes_ok = True
-    chains: dict[str, list[tuple[int, str, dict[str, Any]]]] = {}
+    manifest_entries: list[tuple[str, int, str, dict[str, Any]]] = []
+    manifests_by_sha: dict[str, tuple[str, int]] = {}
     for index, envelope in enumerate(manifest_items):
         context = f"bundle.manifests[{index}]"
         if not isinstance(envelope, dict):
@@ -312,24 +313,45 @@ def verify_bundle(
             envelopes_ok = False
             continue
         canonical_sha = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
-        chains.setdefault(slug, []).append((version, canonical_sha, manifest))
+        if canonical_sha in manifests_by_sha:
+            errors.append(f"{context} duplicates another manifest in the bundle")
+            envelopes_ok = False
+            continue
+        manifest_entries.append((slug, version, canonical_sha, manifest))
+        manifests_by_sha[canonical_sha] = (slug, version)
     if isinstance(manifests, list) and envelopes_ok:
         checks.append("manifest_envelopes")
+    # Link versions through previous_manifest_sha256 instead of grouping by
+    # publication slug: a renamed post keeps one version chain whose older
+    # snapshots still carry the historical slug, and a reused slug can also
+    # start a separate version-1 chain.
     chain_ok = True
-    for slug, entries in chains.items():
-        entries.sort(key=lambda item: item[0])
-        expected_version = 1
-        previous_hash: str | None = None
-        for version, canonical_sha, manifest in entries:
-            if version != expected_version:
-                errors.append(f"manifest chain for {slug}: expected version {expected_version}, got {version}")
+    successors: set[str] = set()
+    for slug, version, _canonical_sha, manifest in manifest_entries:
+        previous_hash = manifest.get("previous_manifest_sha256")
+        if version == 1:
+            if previous_hash is not None:
+                errors.append(f"manifest chain for {slug} v1: previous_manifest_sha256 must be null")
                 chain_ok = False
-            if manifest.get("previous_manifest_sha256") != previous_hash:
-                errors.append(f"manifest chain for {slug} v{version}: previous_manifest_sha256 mismatch")
+            continue
+        predecessor = manifests_by_sha.get(previous_hash) if isinstance(previous_hash, str) else None
+        if predecessor is None:
+            errors.append(f"manifest chain for {slug} v{version}: previous_manifest_sha256 is missing from bundle")
+            chain_ok = False
+        elif predecessor[1] != version - 1:
+            errors.append(
+                f"manifest chain for {slug} v{version}: previous_manifest_sha256 points to version {predecessor[1]}"
+            )
+            chain_ok = False
+        if isinstance(previous_hash, str):
+            if previous_hash in successors:
+                errors.append(
+                    f"manifest chain for {slug} v{version}: previous_manifest_sha256 branches another manifest"
+                )
                 chain_ok = False
-            previous_hash = canonical_sha
-            expected_version = version + 1
-    if chains and chain_ok:
+            else:
+                successors.add(previous_hash)
+    if manifest_entries and chain_ok:
         checks.append("manifest_chains")
     ledger_checks, ledger_errors, ledger_ids = verify_ledger_chain(
         document.get("ledger"),
@@ -339,11 +361,10 @@ def verify_bundle(
     errors.extend(f"bundle.ledger: {item}" for item in ledger_errors)
     checks.extend(ledger_checks)
     missing_ledger = False
-    for slug, entries in chains.items():
-        for version, canonical_sha, _manifest in entries:
-            if (slug, version, canonical_sha) not in ledger_ids:
-                errors.append(f"manifest {slug} v{version} is not present in the publication ledger")
-                missing_ledger = True
+    for slug, version, canonical_sha, _manifest in manifest_entries:
+        if (slug, version, canonical_sha) not in ledger_ids:
+            errors.append(f"manifest {slug} v{version} is not present in the publication ledger")
+            missing_ledger = True
     if manifest_items and not missing_ledger and not ledger_errors:
         checks.append("ledger_inclusion")
     if checkpoint is not None:

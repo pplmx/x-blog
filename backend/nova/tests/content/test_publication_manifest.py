@@ -896,6 +896,71 @@ async def test_ledger_verify_reports_signature_and_manifest_tampering(client, db
 
 
 @pytest.mark.usefixtures("manifest_enabled")
+async def test_ledger_and_bundle_survive_post_slug_rename(client, db_session, auth_headers, admin_user, tmp_path: Path):
+    post = await _add_manifest_post(db_session, admin_user, slug="manifest-old-slug")
+    first = (await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)).json()["manifest"]
+    assert first["manifest"]["publication"]["slug"] == "manifest-old-slug"
+
+    renamed = await client.put(
+        f"/api/admin/posts/{post.id}",
+        headers=auth_headers,
+        json={"slug": "manifest-new-slug", "content": "# Renamed body"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    second = (await client.post(f"/api/admin/posts/{post.id}/manifests", headers=auth_headers)).json()["manifest"]
+    assert second["manifest"]["version"] == 2
+    assert second["manifest"]["publication"]["slug"] == "manifest-new-slug"
+
+    verified = await client.get("/api/publication-manifests/ledger/verify")
+    assert verified.status_code == 200
+    assert verified.json()["valid"] is True
+
+    old_row = (
+        (await db_session.execute(select(models.PostManifest).where(models.PostManifest.version == 1))).scalars().one()
+    )
+    original_sha = old_row.manifest_sha256
+    old_row.manifest_sha256 = "0" * 64
+    await db_session.commit()
+    mismatch = await client.get("/api/publication-manifests/ledger/verify")
+    assert mismatch.status_code == 200
+    mismatch_body = mismatch.json()
+    assert mismatch_body["valid"] is False
+    assert [(error["sequence"], error["code"]) for error in mismatch_body["errors"]] == [(1, "manifest_mismatch")]
+    old_row.manifest_sha256 = original_sha
+    await db_session.commit()
+
+    await db_session.execute(delete(models.PublicationLedgerEntry))
+    await db_session.commit()
+    backfilled = await client.post("/api/admin/publication-manifests/ledger/backfill", headers=auth_headers)
+    assert backfilled.status_code == 200, backfilled.text
+    assert backfilled.json() == {"appended": 2, "ledger_size": 2}
+    entries = (await client.get("/api/publication-manifests/ledger")).json()["entries"]
+    assert [entry["entry"]["post"]["slug"] for entry in entries] == ["manifest-old-slug", "manifest-new-slug"]
+    restored = await client.get("/api/publication-manifests/ledger/verify")
+    assert restored.status_code == 200
+    assert restored.json()["valid"] is True
+
+    bundle = (await client.get("/api/publication-manifests/bundle")).json()
+    assert [item["manifest"]["publication"]["slug"] for item in bundle["manifests"]] == [
+        "manifest-old-slug",
+        "manifest-new-slug",
+    ]
+    bundle_file = tmp_path / "renamed-bundle.json"
+    bundle_file.write_text(json.dumps(bundle), encoding="utf-8")
+    script = Path(__file__).parents[2] / "scripts" / "verify_publication_manifest.py"
+    verified_bundle = subprocess.run(
+        [sys.executable, str(script), "--bundle", str(bundle_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verified_bundle.returncode == 0, verified_bundle.stderr
+    bundle_report = json.loads(verified_bundle.stdout)
+    assert bundle_report["valid"] is True
+    assert {"manifest_chains", "ledger_inclusion"} <= set(bundle_report["checks"])
+
+
+@pytest.mark.usefixtures("manifest_enabled")
 def test_canonicalization_and_signature_verification_helpers():
     key = manifest_service.load_signing_key()
     payload = {"b": "中文", "a": [1, 2], "c": None}
