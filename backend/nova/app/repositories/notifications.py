@@ -540,6 +540,11 @@ async def fanout_published_post(
         unbounded_push=unbounded_push,
     )
     await dispatch_newsletter_new_post(db, post, fanout_logger)
+    # A comment approved while this post was hidden skipped its approval
+    # fan-out (notified_at left unset); sweep it now that the post is public.
+    from app.services.comments import notify_pending_approved_comments
+
+    await notify_pending_approved_comments(db, post.id)
 
 
 async def resolve_mention_reader_ids(db: AsyncSession, content: str) -> list[int]:

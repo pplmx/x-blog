@@ -236,6 +236,8 @@ def _validated_slug_redirects(
             raise ValueError(
                 f"slug_redirects[{index}].old_slug conflicts with a live or restored {kind} slug: {old_slug}"
             )
+        if new_slug not in live_slugs.get(kind, set()):
+            raise ValueError(f"slug_redirects[{index}].new_slug target does not exist: {new_slug}")
         seen.add(key)
         is_manual = _snapshot_bool_field(item, "is_manual", f"slug_redirects[{index}]")
         enabled = _snapshot_bool_field(item, "enabled", f"slug_redirects[{index}]")
@@ -2119,10 +2121,22 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             post.views = int(item.get("views") or 0)
             post.likes = int(item.get("likes") or 0)
             category_name = item.get("category")
+            if isinstance(category_name, str):
+                category_name = category_name.strip()
             post.category = cat_by_name.get(category_name) if category_name else None
-            post.series = series_by_slug.get(item.get("series")) if item.get("series") else None
+            series_slug = item.get("series")
+            if isinstance(series_slug, str):
+                series_slug = series_slug.strip()
+            post.series = series_by_slug.get(series_slug) if series_slug else None
             post.series_order = int(item.get("series_order") or 0)
-            post.tags = [tag_by_name[t] for t in (item.get("tags") or []) if t in tag_by_name]
+            tag_names: list[str] = []
+            for raw_tag in item.get("tags") or []:
+                if not isinstance(raw_tag, str):
+                    continue
+                tag_name = raw_tag.strip()
+                if tag_name in tag_by_name and tag_name not in tag_names:
+                    tag_names.append(tag_name)
+            post.tags = [tag_by_name[name] for name in tag_names]
             post_records.append((post, item))
 
         await db.flush()  # post ids (and link rows) for the search/comment passes
@@ -2338,7 +2352,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             await db.flush()  # comment ids for parent re-wiring
             for ordinal, cmeta in enumerate(metas):
                 parent_ordinal = cmeta.get("parent_ordinal")
-                if parent_ordinal is not None and parent_ordinal in new_by_ordinal:
+                if parent_ordinal is None:
+                    new_by_ordinal[ordinal].parent_id = None
+                elif parent_ordinal in new_by_ordinal:
                     new_by_ordinal[ordinal].parent_id = new_by_ordinal[parent_ordinal].id
 
         # Restore rewinds each post's published views/likes counter to the

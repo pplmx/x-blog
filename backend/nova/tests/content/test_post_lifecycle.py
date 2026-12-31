@@ -836,6 +836,94 @@ async def test_publish_fanout_runs_once_per_visibility_transition(client, auth_h
         assert urls.count(f"/posts/{slug}") == count, (slug, urls)
 
 
+async def test_announce_published_posts_skips_post_already_claimed(client, db_session, auth_headers):
+    from app.repositories._base import utc_now_naive
+    from app.services import post_lifecycle
+
+    registration = await client.post(
+        "/api/reader/register",
+        json={"email": f"claim-{uuid.uuid4().hex}@example.com", "password": "readerpass123"},
+    )
+    assert registration.status_code == 201, registration.text
+    reader_id = registration.json()["reader"]["id"]
+    reader_headers = {"Authorization": f"Bearer {registration.json()['access_token']}"}
+    cat = await client.post(
+        "/api/admin/categories", json={"name": f"ClaimCat-{uuid.uuid4().hex[:8]}"}, headers=_admin_headers(auth_headers)
+    )
+    assert cat.status_code in (200, 201), cat.text
+    follow = await client.put(f"/api/reader/me/categories/{cat.json()['id']}/follow", headers=reader_headers)
+    assert follow.status_code in (200, 201), follow.text
+    created = await _create_post(
+        client, auth_headers, f"claim-{uuid.uuid4().hex[:8]}", published=False, category_id=cat.json()["id"]
+    )
+    post = await db_session.get(models.Post, created["id"])
+    assert post is not None
+    stamp = utc_now_naive() - timedelta(minutes=5)
+    post.published = True
+    post.publish_at = stamp
+    post.new_post_notified_at = stamp
+    await db_session.commit()
+
+    await post_lifecycle.announce_published_posts(db_session, [post])
+    assert (
+        await db_session.execute(select(models.Post.new_post_notified_at).where(models.Post.id == post.id))
+    ).scalar_one() == stamp
+    assert (
+        await db_session.execute(
+            select(models.ReaderNotification).where(models.ReaderNotification.reader_id == reader_id)
+        )
+    ).scalars().all() == []
+
+
+async def test_revision_restore_rejects_deleted_series(client, db_session, auth_headers):
+    fx = await _fixtures(client, auth_headers)
+    post_id = (await _create_post(client, auth_headers, "dangling-series-rev"))["id"]
+    db_session.add(
+        models.PostRevision(
+            post_id=post_id,
+            title="Title dangling-series-rev",
+            slug="dangling-series-rev",
+            language="zh",
+            content="body",
+            category_id=fx["category_id"],
+            series_id=fx["series_id"],
+            published=False,
+            publish_at=None,
+            pinned=False,
+            series_order=0,
+        )
+    )
+    await db_session.commit()
+    revision_id = (
+        (
+            await db_session.execute(
+                select(models.PostRevision.id)
+                .where(models.PostRevision.post_id == post_id)
+                .order_by(models.PostRevision.id.desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    assert revision_id is not None
+    post = await db_session.get(models.Post, post_id)
+    assert post is not None
+    post.series_id = None
+    await db_session.commit()
+    deleted = await client.delete(f"/api/series/{fx['series_id']}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+
+    restored = await client.post(
+        f"/api/admin/posts/{post_id}/revisions/{revision_id}/restore",
+        headers=auth_headers,
+    )
+    assert restored.status_code == 400, restored.text
+    assert "Series" in restored.json()["error"]["message"]
+    assert (
+        await db_session.execute(select(models.Post.series_id).where(models.Post.id == post_id))
+    ).scalar_one() is None
+
+
 async def test_title_only_edit_of_scheduled_post_preserves_schedule_and_preview(client, auth_headers):
     future = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=2)
     created = await _create_post(

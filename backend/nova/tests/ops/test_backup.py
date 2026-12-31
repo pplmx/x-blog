@@ -375,6 +375,86 @@ class TestBackupRestore:
         assert unpublished.status_code == 200, unpublished.text
         assert (await client.get(f"/api/preview/pages/{token}")).status_code == 404
 
+    async def test_restore_clears_parent_when_snapshot_makes_comment_top_level(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        await _wipe_content(db_session)
+        first = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert first.status_code == 200, first.text
+        hello = next(p for p in snap["posts"] if p["slug"] == "hello-world")
+        reply = next(c for c in hello["comments"] if c.get("parent_ordinal") is not None)
+        reply_key = reply["import_key"]
+        reply["parent_ordinal"] = None
+
+        second = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert second.status_code == 200, second.text
+        db_session.expunge_all()
+        row = (
+            await db_session.execute(select(models.Comment).where(models.Comment.import_key == reply_key))
+        ).scalar_one()
+        assert row.parent_id is None
+
+    async def test_restore_trims_padded_post_taxonomy_refs(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+        await _wipe_content(db_session)
+        hello = next(p for p in snap["posts"] if p["slug"] == "hello-world")
+        hello["category"] = " 技术 "
+        hello["tags"] = [" python ", " nuxt "]
+        hello["series"] = " series-one "
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        db_session.expunge_all()
+        cat_name = (
+            await db_session.execute(
+                select(models.Category.name)
+                .join(models.Post, models.Post.category_id == models.Category.id)
+                .where(models.Post.slug == "hello-world")
+            )
+        ).scalar_one()
+        tag_names = set(
+            (
+                await db_session.execute(
+                    select(models.Tag.name)
+                    .join(models.post_tags, models.post_tags.c.tag_id == models.Tag.id)
+                    .join(models.Post, models.Post.id == models.post_tags.c.post_id)
+                    .where(models.Post.slug == "hello-world")
+                )
+            ).scalars()
+        )
+        series_slug = (
+            await db_session.execute(
+                select(models.Series.slug)
+                .join(models.Post, models.Post.series_id == models.Series.id)
+                .where(models.Post.slug == "hello-world")
+            )
+        ).scalar_one()
+        assert cat_name == "技术"
+        assert tag_names == {"python", "nuxt"}
+        assert series_slug == "series-one"
+
+    async def test_restore_rejects_redirect_to_missing_target(self, client, db_session, auth_headers):
+        snap = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "posts": [],
+            "pages": [],
+            "slug_redirects": [
+                {
+                    "kind": "post",
+                    "old_slug": "stale-old",
+                    "new_slug": "missing-target",
+                    "is_manual": True,
+                    "enabled": True,
+                }
+            ],
+        }
+        preview = await client.post("/api/admin/backup/preview", json=snap, headers=auth_headers)
+        assert preview.status_code == 422, preview.text
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 422, restored.text
+        assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 0
+
     async def test_restore_same_snapshot_twice_is_idempotent(self, client, db_session, auth_headers):
         await _seed_blog(db_session)
         snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()

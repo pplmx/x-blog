@@ -146,6 +146,44 @@ async def test_counts_reader_and_guest_recipients(client, db_session, admin_toke
     assert body["guest_digest_subscribers"] == 1
 
 
+async def test_guest_thread_digest_subscribers_and_stamp_are_counted(client, db_session, admin_token):
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    post_id = await _make_post(db_session, "Thread Digest Post", "thread-digest-post")
+    stamp = datetime(2026, 10, 5, 9, 0, tzinfo=UTC).replace(tzinfo=None)
+    db_session.add_all(
+        [
+            models.GuestCommentSubscription(
+                email="thread-weekly@example.com",
+                token="thread-weekly-token",
+                post_id=post_id,
+                is_confirmed=True,
+                digest_weekly=True,
+                digest_sent_at=stamp,
+            ),
+            models.GuestCommentSubscription(
+                email="thread-perpost@example.com",
+                token="thread-perpost-token",
+                post_id=post_id,
+                is_confirmed=True,
+                digest_weekly=False,
+            ),
+            models.GuestCommentSubscription(
+                email="thread-pending@example.com",
+                token="thread-pending-token",
+                post_id=post_id,
+                is_confirmed=False,
+                digest_weekly=True,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    body = await _overview(client, headers)
+    assert body["guest_digest_subscribers"] == 1
+    assert body["last_sent_at"] is not None
+    assert body["last_sent_at"].startswith("2026-10-05")
+
+
 async def test_last_sent_at_reflects_stamped_digest(client, db_session, admin_token):
     """last_sent_at is the max of reader/guest digest_sent_at; null before any"""
     headers = {"Authorization": f"Bearer {admin_token}"}

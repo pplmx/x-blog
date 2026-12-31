@@ -432,6 +432,10 @@ async def restore_post_revision(
     # A revision restore can change the content language; validate against the
     # translation group before snapshotting or mutating anything.
     await translations_service.ensure_language_change_available(db, db_post, target.language)
+    if target.category_id is not None and await db.get(models.Category, target.category_id) is None:
+        raise ValueError("Category no longer exists")
+    if target.series_id is not None and await db.get(models.Series, target.series_id) is None:
+        raise ValueError("Series no longer exists")
 
     before = post_lifecycle.capture_post_state(db_post)
 

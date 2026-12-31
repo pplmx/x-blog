@@ -106,6 +106,7 @@ __all__ = [
     "list_reader_follower_ids",
     "notification_copy",
     "notification_kind_enabled",
+    "notify_pending_approved_comments",
     "reader_locale_map",
     "reader_notification_prefs_for",
     "readers_who_block",
@@ -312,7 +313,7 @@ async def _notify_replied_to(
     reply_comment_id: int,
     db: AsyncSession,
     commenter_id: int | None = None,
-) -> None:
+) -> bool:
     """Push 'someone replied to your comment' to the replied-to reader.
 
     Fired when a *reply is approved* (this blog moderates every comment:
@@ -329,7 +330,7 @@ async def _notify_replied_to(
     # Reader-block opt-out: a parent-author who blocked the
     # replier receives nothing — the reply is the channel the block silences.
     if commenter_id is not None and await get_reader_block(db, parent_reader.id, commenter_id):
-        return
+        return False
     target_prefs = await reader_notification_prefs_for(db, [parent_reader.id])
     # Inbox/push and email are gated by independent prefs: a reader may silence
     # the in-app 'reply' kind yet still want the email copy, or vice versa.
@@ -337,7 +338,7 @@ async def _notify_replied_to(
     inbox_enabled = notification_kind_enabled(prefs, "reply")
     email_enabled = email_channel_enabled(prefs, "reply")
     if not inbox_enabled and not email_enabled:
-        return
+        return False
     # Localized copy for THIS reader: the durable inbox row
     # and email both carry the reader's language; the push payload below stays
     # the server-global env copy (one payload per browser, not per reader).
@@ -371,7 +372,7 @@ async def _notify_replied_to(
             logger,
         )
     if not inbox_enabled or not vapid_configured():
-        return
+        return True
     payload = {
         "title": settings.reply_notification_title,
         # replace (not .format) so a { } in the post title can't raise and
@@ -392,6 +393,7 @@ async def _notify_replied_to(
     )
     if subs:
         await dispatch_to_subscriptions(subs, payload, db, logger)
+    return True
 
 
 async def _maybe_notify_guest_replied_to(
@@ -485,11 +487,17 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
 
     # An approved REPLY notifies the replied-to reader (its author is not
     # notified).. A deactivated reader gets no notification —
-    # deactivation silences every channel, reply pushes included.
+    # deactivation silences every channel, reply pushes included. Only exclude
+    # the parent reader from the thread fan-out when the reply notification
+    # actually handled any channel (e.g. reply inbox+email off must fall through
+    # to the thread_comment preference).
+    parent_reply_handled = False
     if parent is not None and parent.reader_id is not None and parent.reader_id != comment.reader_id:
         parent_reader = await db.get(auth.ReaderAccount, parent.reader_id)
         if post is not None and parent_reader is not None and parent_reader.is_active:
-            await _notify_replied_to(parent_reader, post, comment.id, db, commenter_id=comment.reader_id)
+            parent_reply_handled = await _notify_replied_to(
+                parent_reader, post, comment.id, db, commenter_id=comment.reader_id
+            )
 
     # Guest reply-email: an approved REPLY to an anonymous
     # comment that consented emails the guest, independent of the reader
@@ -505,7 +513,7 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
         excluded: set[int] = set()
         if comment.reader_id is not None:
             excluded.add(comment.reader_id)
-        if parent is not None and parent.reader_id is not None:
+        if parent_reply_handled and parent is not None and parent.reader_id is not None:
             excluded.add(parent.reader_id)
         await _notify_thread_subscribers(post, comment.id, excluded, db, commenter_id=comment.reader_id)
         # Guest thread-follow: email this post's confirmed
@@ -544,6 +552,43 @@ async def _notify_comment_approved(db: AsyncSession, comment: models.Comment) ->
     # the guests already receiving mail; best-effort like every fan-out.
     if post is not None:
         await _maybe_email_guest_manage_link(comment, post)
+
+
+async def notify_pending_approved_comments(db: AsyncSession, post_id: int) -> int:
+    """Re-run approval fan-out for approved comments whose post was hidden.
+
+    A comment approved while its post was drafted/scheduled cannot fan out
+    (its title/slug must not leak); its ``notified_at`` stays unset. When that
+    post becomes public again, the publish fan-out calls this sweep so those
+    comments are announced exactly once via the normal claim gate.
+    """
+    comment_ids = list(
+        (
+            await db.scalars(
+                select(models.Comment.id)
+                .where(
+                    models.Comment.post_id == post_id,
+                    models.Comment.is_approved.is_(True),
+                    models.Comment.notified_at.is_(None),
+                )
+                .order_by(models.Comment.id)
+            )
+        ).all()
+    )
+    if not comment_ids:
+        return 0
+    notified = 0
+    comments = list(
+        (
+            await db.scalars(
+                select(models.Comment).where(models.Comment.id.in_(comment_ids)).order_by(models.Comment.id)
+            )
+        ).all()
+    )
+    for comment in comments:
+        await _notify_comment_approved(db, comment)
+        notified += 1
+    return notified
 
 
 async def _maybe_email_guest_manage_link(comment: models.Comment, post: models.Post) -> None:

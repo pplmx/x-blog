@@ -95,7 +95,7 @@ async def count_reader_digest_subscribers(db: AsyncSession) -> int:
 
 
 async def count_guest_digest_subscribers(db: AsyncSession) -> int:
-    return int(
+    newsletter_count = int(
         (
             await db.execute(
                 select(func.count())
@@ -108,10 +108,27 @@ async def count_guest_digest_subscribers(db: AsyncSession) -> int:
             )
         ).scalar_one()
     )
+    thread_count = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(models.GuestCommentSubscription)
+                .where(
+                    models.GuestCommentSubscription.is_confirmed.is_(True),
+                    models.GuestCommentSubscription.unsubscribed_at.is_(None),
+                    models.GuestCommentSubscription.digest_weekly.is_(True),
+                )
+            )
+        ).scalar_one()
+    )
+    return newsletter_count + thread_count
 
 
 async def latest_digest_sent_at(db: AsyncSession) -> datetime | None:
-    """Most recent digest_sent_at across reader prefs and guest subscriber rows."""
+    """Most recent digest_sent_at across reader prefs and both guest digest tables."""
     reader_ts = (await db.execute(select(func.max(models.ReaderNotificationPref.digest_sent_at)))).scalar_one_or_none()
     guest_ts = (await db.execute(select(func.max(models.NewsletterSubscriber.digest_sent_at)))).scalar_one_or_none()
-    return max((ts for ts in (reader_ts, guest_ts) if ts is not None), default=None)
+    thread_ts = (
+        await db.execute(select(func.max(models.GuestCommentSubscription.digest_sent_at)))
+    ).scalar_one_or_none()
+    return max((ts for ts in (reader_ts, guest_ts, thread_ts) if ts is not None), default=None)

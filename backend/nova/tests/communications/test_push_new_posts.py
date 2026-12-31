@@ -300,6 +300,36 @@ class TestPublishFanOut:
             await _create_post(client, auth_headers, slug="dead-sub")
         assert (await db_session.execute(select(func.count()).select_from(models.PushSubscription))).scalar_one() == 0
 
+    async def test_retry_rechecks_subscription_preference(self, client, auth_headers, db_session, monkeypatch):
+        from app import models
+        from app.ops import periodic
+
+        await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
+        subscription = (
+            await db_session.execute(
+                select(models.PushSubscription).where(models.PushSubscription.endpoint == ENDPOINT)
+            )
+        ).scalar_one()
+        subscription.want_new_posts = False
+        await db_session.commit()
+        await _create_post(client, auth_headers, slug="retry-scope-post")
+        post = (
+            await db_session.execute(select(models.Post).where(models.Post.slug == "retry-scope-post"))
+        ).scalar_one()
+
+        class _SessionContext:
+            async def __aenter__(self):
+                return db_session
+
+            async def __aexit__(self, *_args):
+                return False
+
+        monkeypatch.setattr(periodic, "AsyncSessionLocal", lambda: _SessionContext())
+        with patch("app.infra.webpush.send_push") as mock_send:
+            result = await periodic.retry_new_post_push(post.id, [ENDPOINT])
+        assert mock_send.call_count == 0
+        assert result["sent"] == 0
+
     async def test_fails_closed_when_unconfigured(self, client, auth_headers, monkeypatch):
         await client.post("/api/push/subscribe", json=_subscribe_body(want_new_posts=True))
         monkeypatch.delenv("VAPID_PUBLIC_KEY", raising=False)

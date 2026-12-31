@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import auth, models
 from app.infra import shared_cache
-from app.media.media_paths import UPLOAD_URL_RE
+from app.media.media_paths import UPLOAD_URL_RE, upload_reference_key, upload_reference_key_from_url
 from app.services import audit as audit_service
 
 __all__ = [
@@ -45,17 +45,17 @@ async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[in
     for post_id, title, content, cover_image in result.all():
         joined = " ".join(text for text in (content, cover_image) if text)
         for url in UPLOAD_URL_RE.findall(joined):
-            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((post_id, title))
+            refs.setdefault(upload_reference_key(*url), []).append((post_id, title))
     page_rows = await db.execute(select(models.Page.id, models.Page.title, models.Page.content))
     for page_id, title, content in page_rows.all():
         for url in UPLOAD_URL_RE.findall(content or ""):
-            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append((page_id, title))
+            refs.setdefault(upload_reference_key(*url), []).append((page_id, title))
     comment_rows = await db.execute(
         select(models.Comment.id, models.Comment.post_id, models.Comment.nickname, models.Comment.content)
     )
     for comment_id, post_id, nickname, content in comment_rows.all():
         for url in UPLOAD_URL_RE.findall(content or ""):
-            refs.setdefault(f"/static/uploads/{url[0]}/{url[1]}/{url[2]}", []).append(
+            refs.setdefault(upload_reference_key(*url), []).append(
                 (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
             )
     return refs
@@ -96,18 +96,19 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
     exact upload shape (4-digit year / zero-padded month / uuid.ext), so it
     cannot contain LIKE wildcards and needs no escaping.
     """
+    probe = upload_reference_key_from_url(url)
     post_rows = await db.execute(
         select(models.Post.id, models.Post.title).filter(
             or_(
-                models.Post.content.contains(url),
-                models.Post.cover_image.contains(url),
+                models.Post.content.contains(probe),
+                models.Post.cover_image.contains(probe),
             )
         )
     )
-    page_rows = await db.execute(select(models.Page.id, models.Page.title).filter(models.Page.content.contains(url)))
+    page_rows = await db.execute(select(models.Page.id, models.Page.title).filter(models.Page.content.contains(probe)))
     comment_rows = await db.execute(
         select(models.Comment.id, models.Comment.post_id, models.Comment.nickname).filter(
-            models.Comment.content.contains(url)
+            models.Comment.content.contains(probe)
         )
     )
     return (
@@ -124,25 +125,29 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
     """One targeted query per table for a bounded batch of upload URLs (no per-URL N+1)."""
     if not urls:
         return {}
-    conditions = [or_(models.Post.content.contains(url), models.Post.cover_image.contains(url)) for url in urls]
+    probes = {url: upload_reference_key_from_url(url) for url in urls}
+    probe_values = list(dict.fromkeys(probes.values()))
+    conditions = [
+        or_(models.Post.content.contains(probe), models.Post.cover_image.contains(probe)) for probe in probe_values
+    ]
     result = await db.execute(
         select(models.Post.id, models.Post.title, models.Post.content, models.Post.cover_image).where(or_(*conditions))
     )
     referenced: dict[str, list[tuple[int, str]]] = {}
     for post_id, title, content, cover_image in result.all():
         joined = " ".join(text for text in (content, cover_image) if text)
-        for url in urls:
-            if url in joined:
+        for url, probe in probes.items():
+            if probe in joined:
                 referenced.setdefault(url, []).append((post_id, title))
-    page_conditions = [models.Page.content.contains(url) for url in urls]
+    page_conditions = [models.Page.content.contains(probe) for probe in probe_values]
     page_result = await db.execute(
         select(models.Page.id, models.Page.title, models.Page.content).where(or_(*page_conditions))
     )
     for page_id, title, content in page_result.all():
-        for url in urls:
-            if url in (content or ""):
+        for url, probe in probes.items():
+            if probe in (content or ""):
                 referenced.setdefault(url, []).append((page_id, title))
-    comment_conditions = [models.Comment.content.contains(url) for url in urls]
+    comment_conditions = [models.Comment.content.contains(probe) for probe in probe_values]
     comment_result = await db.execute(
         select(
             models.Comment.id,
@@ -152,8 +157,8 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
         ).where(or_(*comment_conditions))
     )
     for comment_id, post_id, nickname, content in comment_result.all():
-        for url in urls:
-            if url in (content or ""):
+        for url, probe in probes.items():
+            if probe in (content or ""):
                 referenced.setdefault(url, []).append(
                     (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
                 )
@@ -171,19 +176,19 @@ async def referenced_upload_urls(db: AsyncSession) -> set[str]:
     for content, cover_image in post_rows:
         joined = " ".join(text for text in (content, cover_image) if text)
         for year, month, filename in UPLOAD_URL_RE.findall(joined):
-            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+            referenced.add(upload_reference_key(year, month, filename))
     page_rows = (await db.execute(select(models.Page.content))).all()
     for (content,) in page_rows:
         if not content:
             continue
         for year, month, filename in UPLOAD_URL_RE.findall(content):
-            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+            referenced.add(upload_reference_key(year, month, filename))
     comment_rows = (await db.execute(select(models.Comment.content))).all()
     for (content,) in comment_rows:
         if not content:
             continue
         for year, month, filename in UPLOAD_URL_RE.findall(content):
-            referenced.add(f"/static/uploads/{year}/{month}/{filename}")
+            referenced.add(upload_reference_key(year, month, filename))
     return referenced
 
 

@@ -337,6 +337,7 @@ async def dispatch_new_post(
     *,
     saved_search_reader_ids: set[int] | None = None,
     unbounded_push: bool = False,
+    only_endpoints: set[str] | None = None,
 ) -> dict[str, int]:
     """Push 'a new post was published' to opted-in subscriptions.
 
@@ -523,6 +524,8 @@ async def dispatch_new_post(
         if deactivated_ids:
             by_endpoint = {endpoint: s for endpoint, s in by_endpoint.items() if s.reader_id not in deactivated_ids}
 
+    if only_endpoints is not None:
+        by_endpoint = {endpoint: s for endpoint, s in by_endpoint.items() if endpoint in only_endpoints}
     if not by_endpoint:
         return {"sent": 0, "failed": 0, "removed": 0}
     skipped_subscriptions: list[Any] = []

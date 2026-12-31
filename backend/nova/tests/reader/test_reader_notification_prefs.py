@@ -245,6 +245,46 @@ class TestDispatchGating:
         data = (await client.get(NOTIFS, headers=headers)).json()
         assert data["total"] == 0
 
+    async def test_reply_off_falls_through_to_thread_comment_for_thread_follower(
+        self, client, db_session, auth_headers
+    ):
+        token_a = await _token(client, email="thread-follow-a@example.com")
+        token_b = await _token(client, email="thread-follow-b@example.com")
+        headers_a = _auth(token_a)
+        await _opt_out(client, token_a, "reply")
+        post = await _create_post(db_session)
+        sub = await client.put(f"/api/posts/{post.id}/subscription", headers=headers_a)
+        assert sub.status_code in (200, 201), sub.text
+
+        parent = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "A parent", "nickname": "A", "email": "a@example.com"},
+            headers=headers_a,
+        )
+        assert parent.status_code == 201, parent.text
+        parent_id = parent.json()["id"]
+        ap = await client.patch(f"/api/comments/{parent_id}/approve", json={"approved": True}, headers=auth_headers)
+        assert ap.status_code == 200, ap.text
+
+        reply = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={
+                "content": "B reply",
+                "nickname": "B",
+                "email": "b@example.com",
+                "parent_id": parent_id,
+            },
+            headers=_auth(token_b),
+        )
+        assert reply.status_code == 201, reply.text
+        ar = await client.patch(
+            f"/api/comments/{reply.json()['id']}/approve", json={"approved": True}, headers=auth_headers
+        )
+        assert ar.status_code == 200, ar.text
+
+        items = (await client.get(NOTIFS, headers=headers_a)).json()["items"]
+        assert [item["kind"] for item in items] == ["thread_comment"]
+
     async def test_approval_after_post_becomes_hidden_skips_fanout(self, client, db_session, auth_headers):
         """Approving a pending comment after the post is drafted must not fan out
         the hidden post's title/slug (notified_at stays unset for a later retry)."""
@@ -269,6 +309,46 @@ class TestDispatchGating:
         assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 0
         row = await db_session.get(models.Comment, cid)
         assert row is not None and row.notified_at is None
+
+    async def test_hidden_post_approval_fans_out_after_republish(self, client, db_session, auth_headers):
+        from app import models
+
+        token = await _token(client, email="g-republish@example.com")
+        headers = _auth(token)
+        post = await _create_post(db_session)
+        sub = await client.put(f"/api/posts/{post.id}/subscription", headers=headers)
+        assert sub.status_code in (200, 201), sub.text
+        created = await client.post(
+            f"/api/comments/post/{post.id}",
+            json={"content": "pending over draft", "nickname": "P", "email": "p@example.com"},
+        )
+        assert created.status_code == 201, created.text
+        cid = created.json()["id"]
+        unpublished = await client.put(
+            f"/api/admin/posts/{post.id}",
+            json={"published": False},
+            headers={**auth_headers, "Content-Type": "application/json"},
+        )
+        assert unpublished.status_code == 200, unpublished.text
+        ap = await client.patch(f"/api/comments/{cid}/approve", json={"approved": True}, headers=auth_headers)
+        assert ap.status_code == 200, ap.text
+        assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 0
+
+        published = await client.put(
+            f"/api/admin/posts/{post.id}",
+            json={"published": True},
+            headers={**auth_headers, "Content-Type": "application/json"},
+        )
+        assert published.status_code == 200, published.text
+        items = (await client.get(NOTIFS, headers=headers)).json()["items"]
+        assert [item["kind"] for item in items] == ["thread_comment"]
+        db_session.expire_all()
+        row = await db_session.get(models.Comment, cid)
+        assert row is not None and row.notified_at is not None
+
+        # Re-approving is a no-op; the sweep/claim must not duplicate the row.
+        await client.patch(f"/api/comments/{cid}/approve", json={"approved": True}, headers=auth_headers)
+        assert (await client.get(NOTIFS, headers=headers)).json()["total"] == 1
 
     async def test_thread_comment_off_skips_inbox_row(self, client, db_session, auth_headers):
         token = await _token(client, email="g-thread@example.com")

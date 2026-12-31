@@ -25,7 +25,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app import models
 from app.infra.cache import (
@@ -209,8 +211,26 @@ async def announce_published_posts(
             continue
         if post.id is None:
             continue
-        post.new_post_notified_at = utc_now_naive()
+        now = utc_now_naive()
+        # Atomic claim mirrors the scheduled-post sweep: a concurrent read
+        # sweep (or another publisher) that already claimed this visibility
+        # transition wins and this path must not fan out a second time.
+        claimed = await db.execute(
+            update(models.Post)
+            .where(
+                models.Post.id == post.id,
+                models.Post.new_post_notified_at.is_(None),
+            )
+            # Preserve updated_at: the claim is bookkeeping, not an edit to the
+            # post's visible content (restore also depends on exact timestamps).
+            .values(new_post_notified_at=now, updated_at=models.Post.updated_at)
+            .returning(models.Post.id)
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.scalar_one_or_none() is None:
+            continue
         await db.commit()
+        set_committed_value(post, "new_post_notified_at", now)
         if await enqueue_publish_fanout(post.id):
             continue
         eager = await _reload_post_eager(db, post.id)

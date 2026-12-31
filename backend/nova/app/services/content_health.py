@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from app import models, schemas
 from app.core.config import settings
 from app.media.media_metadata import parse_media_original_path
-from app.media.media_paths import STATIC_DIR, UPLOAD_URL_RE
+from app.media.media_paths import STATIC_DIR, UPLOAD_URL_RE, upload_reference_key, upload_reference_key_from_url
 from app.repositories._base import utc_now_naive
 
 STALE_DRAFT_DAYS = 30
@@ -178,7 +178,7 @@ def _scan_unreferenced_uploads(
                 if parse_media_original_path(year_dir.name, month_dir.name, path.name) is None:
                     continue
                 url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{path.name}"
-                if url not in referenced_urls:
+                if upload_reference_key(year_dir.name, month_dir.name, path.name) not in referenced_urls:
                     unreferenced.append(schemas.ContentHealthUnreferencedUpload(url=url, filename=path.name))
     unreferenced.sort(key=lambda item: item.url)
     return unreferenced
@@ -414,7 +414,8 @@ async def scan_content_health(
                 )
             )
 
-    unreferenced_uploads = await run_in_threadpool(_scan_unreferenced_uploads, uploads_root, referenced_urls)
+    referenced_keys = {upload_reference_key_from_url(url) for url in referenced_urls}
+    unreferenced_uploads = await run_in_threadpool(_scan_unreferenced_uploads, uploads_root, referenced_keys)
 
     cutoff = current - timedelta(days=STALE_DRAFT_DAYS)
     stale_drafts: list[schemas.ContentHealthStaleDraft] = []

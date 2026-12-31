@@ -663,6 +663,38 @@ class TestImageDerivatives:
             assert not original.exists()
             assert all(not path.exists() for path in files)
 
+    async def test_referenced_derivative_url_blocks_delete_and_cleanup(self, client, auth_headers, db_session):
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("derivative-ref.png", _sized_image_bytes(1000, 500), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        original = _stored_path(data["url"])
+        derivatives = _derivative_files_for(data["url"])
+        derivative_url = next(d["url"] for d in data["derivatives"] if d["width"] == 480 and d["format"] == "webp")
+        db_session.add(
+            models.Post(
+                title="Embeds derivative URL",
+                slug="embeds-derivative-url",
+                content=f"![x]({derivative_url})",
+                published=False,
+            )
+        )
+        await db_session.commit()
+        listing = (await client.get("/api/upload/files", headers=auth_headers)).json()
+        item = next(i for i in listing["items"] if i["url"] == data["url"])
+        assert item["referenced"] is True
+        single = await _delete_file(client, auth_headers, data["url"])
+        assert single.status_code == 409, single.text
+        batch = await _batch_delete(client, auth_headers, [data["url"]])
+        assert batch.status_code == 409, batch.text
+        cleanup = await client.post("/api/upload/files/cleanup-unreferenced", headers=auth_headers)
+        assert cleanup.status_code == 200, cleanup.text
+        assert original.exists()
+        assert all(path.exists() for path in derivatives)
+
     async def test_referenced_upload_409_keeps_derivatives(self, client, auth_headers, db_session):
         response = await client.post(
             "/api/upload",

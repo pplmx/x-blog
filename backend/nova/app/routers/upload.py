@@ -46,7 +46,7 @@ from app.media.image_validation import (
     verify_image_decodes as _verify_image_decodes,
 )
 from app.media.media_metadata import parse_media_original_path
-from app.media.media_paths import STATIC_DIR
+from app.media.media_paths import STATIC_DIR, upload_reference_key
 from app.schemas import (
     MediaMetadata,
     MediaMetadataUpdate,
@@ -191,7 +191,7 @@ def _cleanup_unreferenced_files(uploads_root: Path, referenced: set[str]) -> lis
                 if filepath.is_symlink() or not filepath.is_file() or not _FILENAME_RE.match(filepath.name):
                     continue
                 url = f"/static/uploads/{year_dir.name}/{month_dir.name}/{filepath.name}"
-                if url in referenced:
+                if upload_reference_key(year_dir.name, month_dir.name, filepath.name) in referenced:
                     continue
                 _remove_upload_tree(filepath)
                 deleted_urls.append(url)
@@ -239,7 +239,10 @@ def _upload_file_info(
             width, height = image.size
     except OSError, ValueError:
         pass  # filesystem metadata only; dims are best-effort
-    post_refs = [UploadPostRef(id=post_id, title=title) for post_id, title in refs.get(url, [])]
+    post_refs = [
+        UploadPostRef(id=post_id, title=title)
+        for post_id, title in refs.get(upload_reference_key(year, month, filename), [])
+    ]
     derivative_items = derivative_infos(full_path, year, month, width, height, derivative_files)
     derivative_bytes = sum(derivative.size for derivative in derivative_files)
     return UploadFileInfo(
