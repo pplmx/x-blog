@@ -132,7 +132,8 @@
 			"colActions": "Actions",
 			"status": {
 				"confirmed": "Confirmed",
-				"pending": "Pending"
+				"pending": "Pending",
+				"unsubscribed": "Unsubscribed"
 			},
 			"delete": "Remove",
 			"deleteAria": "Remove {email} from the newsletter",

@@ -1557,6 +1557,18 @@
           "is_confirmed": {
             "title": "Is Confirmed",
             "type": "boolean"
+          },
+          "unsubscribed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsubscribed At"
           }
         },
         "required": [
@@ -1916,6 +1928,8 @@
           "folder_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {

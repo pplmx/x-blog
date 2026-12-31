@@ -333,6 +333,38 @@ class TestExportNewsletterCsv:
             await client.get("/api/export/newsletter.csv?status=unsubscribed", headers=auth_headers)
         ).status_code == 422
 
+    async def test_unsubscribed_rows_are_reported_separately_from_pending(self, client, auth_headers, db_session):
+        from datetime import UTC, datetime
+
+        from app import models
+
+        db_session.add_all(
+            [
+                models.NewsletterSubscriber(
+                    email="cancelled-export@example.com",
+                    token="cancelled-export-token",
+                    is_confirmed=False,
+                    unsubscribed_at=datetime(2026, 1, 2, tzinfo=UTC),
+                    created_at=datetime(2026, 1, 2, tzinfo=UTC),
+                ),
+                models.NewsletterSubscriber(
+                    email="pending-export@example.com",
+                    token="pending-export-token",
+                    is_confirmed=False,
+                    created_at=datetime(2026, 1, 3, tzinfo=UTC),
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        pending = (await client.get("/api/export/newsletter.csv?status=pending", headers=auth_headers)).text
+        assert "pending-export@example.com" in pending
+        assert "cancelled-export@example.com" not in pending
+
+        exported = (await client.get("/api/export/newsletter.csv", headers=auth_headers)).text
+        cancelled_line = next(line for line in exported.splitlines() if "cancelled-export@example.com" in line)
+        assert "unsubscribed" in cancelled_line
+
 
 class TestExportDateOnlyInclusive:
     """A bare-date date_to must include the whole picked day in exports.

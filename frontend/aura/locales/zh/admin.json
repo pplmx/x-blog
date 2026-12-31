@@ -132,7 +132,8 @@
 			"colActions": "操作",
 			"status": {
 				"confirmed": "已确认",
-				"pending": "待确认"
+				"pending": "待确认",
+				"unsubscribed": "已退订"
 			},
 			"delete": "移除",
 			"deleteAria": "将 {email} 从邮件订阅中移除",

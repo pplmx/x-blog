@@ -7582,6 +7582,8 @@ export interface components {
             id: number;
             /** Is Confirmed */
             is_confirmed: boolean;
+            /** Unsubscribed At */
+            unsubscribed_at?: string | null;
         };
         /** AdminSubscriberListResponse */
         AdminSubscriberListResponse: {

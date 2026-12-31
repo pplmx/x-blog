@@ -160,6 +160,40 @@ async def test_email_search_escapes_like_wildcards(client, admin_token):
     assert body["items"][0]["email"] == "tricky_dup@example.com"
 
 
+async def test_unsubscribed_addresses_are_not_pending_and_expose_state(client, db_session, admin_token):
+    from datetime import datetime
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    db_session.add_all(
+        [
+            models.NewsletterSubscriber(
+                email="cancelled@example.com",
+                token="cancelled-token",
+                is_confirmed=False,
+                unsubscribed_at=datetime(2026, 1, 2),
+            ),
+            models.NewsletterSubscriber(
+                email="pending@example.com",
+                token="pending-token",
+                is_confirmed=False,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    pending = await client.get(
+        "/api/admin/newsletter/subscribers",
+        headers=headers,
+        params={"status": "pending"},
+    )
+    assert pending.status_code == 200
+    assert [item["email"] for item in pending.json()["items"]] == ["pending@example.com"]
+
+    all_rows = (await client.get("/api/admin/newsletter/subscribers", headers=headers)).json()
+    cancelled = next(item for item in all_rows["items"] if item["email"] == "cancelled@example.com")
+    assert cancelled["unsubscribed_at"] is not None
+
+
 async def test_admin_list_exposes_cadence(client, admin_token):
     """The admin list reports each subscriber's cadence so an operator can see
     why a confirmed address is NOT in the per-post fan-out (it opted into the

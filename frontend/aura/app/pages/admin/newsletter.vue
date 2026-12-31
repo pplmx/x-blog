@@ -383,16 +383,20 @@ async function removeSubscriber(id: number, email: string) {
 							<span
 								class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium"
 								:class="
-									sub.is_confirmed
-										? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-										: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+									sub.unsubscribed_at
+										? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+										: sub.is_confirmed
+											? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+											: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
 								"
 							>
 								{{
 									t(
-										sub.is_confirmed
-											? "admin.newsletter.status.confirmed"
-											: "admin.newsletter.status.pending",
+										sub.unsubscribed_at
+											? "admin.newsletter.status.unsubscribed"
+											: sub.is_confirmed
+												? "admin.newsletter.status.confirmed"
+												: "admin.newsletter.status.pending",
 									)
 								}}
 							</span>

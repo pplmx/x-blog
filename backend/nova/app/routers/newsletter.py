@@ -302,6 +302,7 @@ class AdminSubscriberItem(BaseModel):
     digest_weekly: bool = False
     created_at: datetime | None = None
     confirmed_at: datetime | None = None
+    unsubscribed_at: datetime | None = None
 
 
 class AdminSubscriberListResponse(BaseModel):

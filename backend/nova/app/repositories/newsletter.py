@@ -43,7 +43,10 @@ async def list_admin_newsletter_subscribers(
     if status == "confirmed":
         stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(True))
     elif status == "pending":
-        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(False))
+        stmt = stmt.where(
+            models.NewsletterSubscriber.is_confirmed.is_(False),
+            models.NewsletterSubscriber.unsubscribed_at.is_(None),
+        )
     if q:
         # Literal substring match: % and _ in the term must not act as wildcards.
         stmt = stmt.where(models.NewsletterSubscriber.email.ilike(f"%{escape_like_pattern(q)}%", escape="\\"))

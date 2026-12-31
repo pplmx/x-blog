@@ -96,6 +96,23 @@ describe("Admin Newsletter page", () => {
 		expect(wrapper.text()).toContain("2026");
 	});
 
+	it("shows an unsubscribed chip instead of pending for revoked subscribers", async () => {
+		listMock.mockReturnValue(
+			fakeListing([
+				fakeSubscriber({
+					email: "gone@example.com",
+					is_confirmed: false,
+					confirmed_at: null,
+					unsubscribed_at: "2026-07-02T00:00:00Z",
+				}),
+			]),
+		);
+		const wrapper = await mountPage();
+		const row = wrapper.find("tbody tr").text();
+		expect(row).toContain("已退订");
+		expect(row).not.toContain("待确认");
+	});
+
 	it("shows the empty state when there are no subscribers", async () => {
 		listMock.mockReturnValue(fakeListing([]));
 		const wrapper = await mountPage();

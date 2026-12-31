@@ -130,7 +130,10 @@ async def iter_newsletter_csv_rows(
     if status == "confirmed":
         stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(True))
     elif status == "pending":
-        stmt = stmt.where(models.NewsletterSubscriber.is_confirmed.is_(False))
+        stmt = stmt.where(
+            models.NewsletterSubscriber.is_confirmed.is_(False),
+            models.NewsletterSubscriber.unsubscribed_at.is_(None),
+        )
     if start is not None:
         stmt = stmt.where(models.NewsletterSubscriber.created_at >= start)
     if end is not None:
@@ -149,7 +152,13 @@ async def iter_newsletter_csv_rows(
         yield [
             subscriber.id,
             _csv_safe(subscriber.email),
-            "confirmed" if subscriber.is_confirmed else "pending",
+            (
+                "unsubscribed"
+                if subscriber.unsubscribed_at is not None
+                else "confirmed"
+                if subscriber.is_confirmed
+                else "pending"
+            ),
             "yes" if subscriber.digest_weekly else "no",
             subscriber.confirmed_at.isoformat() if subscriber.confirmed_at else "",
             subscriber.unsubscribed_at.isoformat() if subscriber.unsubscribed_at else "",
