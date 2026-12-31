@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -72,6 +72,7 @@ async def health_check() -> HealthResponse:
     description="Checks if the service is ready to accept traffic.",
 )
 async def readiness_check(
+    response: Response,
     _: Annotated[None, Depends(runtime_lifespan, scope="lifespan")],
 ) -> ReadyResponse:
     """Readiness check - verifies dependencies like database connection."""
@@ -85,6 +86,7 @@ async def readiness_check(
     except Exception:
         logger.exception("readiness_database_check_failed")
         checks["database"] = "error"
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return ReadyResponse(
             status="not_ready",
             checks=checks,

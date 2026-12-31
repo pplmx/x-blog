@@ -30,6 +30,8 @@ _L1: dict[str, tuple[TTLCache[Any, Any, float], int]] = {}
 _VERSIONS: dict[str, str] = {}
 _PENDING_VERSIONS: dict[str, str] = {}
 _VERSION_WRITER_TASK: asyncio.Task[None] | None = None
+_VERSION_RETRY_HANDLE: asyncio.TimerHandle | None = None
+_CIRCUIT_BREAKER_SECONDS = 30.0
 # In-flight cache fills, keyed by (namespace, repr(key)). Only active flights
 # are retained; the owner removes its entry in the context manager's finally.
 _FLIGHTS: dict[tuple[str, str], asyncio.Future[None]] = {}
@@ -41,10 +43,13 @@ _VERSION_CHECK_INTERVAL = 5.0
 
 def reset_state() -> None:
     """Reset version/outage bookkeeping (tests and full-cache flushes)."""
-    global _DEAD_UNTIL, _REPORTED, _VERSION_WRITER_TASK
+    global _DEAD_UNTIL, _REPORTED, _VERSION_WRITER_TASK, _VERSION_RETRY_HANDLE
     if _VERSION_WRITER_TASK is not None and not _VERSION_WRITER_TASK.done():
         _VERSION_WRITER_TASK.cancel()
     _VERSION_WRITER_TASK = None
+    if _VERSION_RETRY_HANDLE is not None:
+        _VERSION_RETRY_HANDLE.cancel()
+    _VERSION_RETRY_HANDLE = None
     _PENDING_VERSIONS.clear()
     _VERSIONS.clear()
     _VERSION_CHECKED.clear()
@@ -88,19 +93,41 @@ def _lock_key(namespace: str, key: Any) -> str:
 
 def _trip(exc: Exception) -> None:
     global _DEAD_UNTIL, _REPORTED
-    _DEAD_UNTIL = time.monotonic() + 30
+    _DEAD_UNTIL = time.monotonic() + _CIRCUIT_BREAKER_SECONDS
     if not _REPORTED:
         logger.warning("shared cache unavailable; using L1 only: %s", exc)
         _REPORTED = True
 
 
+def _schedule_version_retry(delay: float) -> None:
+    """Retry pending version writes once the circuit breaker reopens."""
+    global _VERSION_RETRY_HANDLE
+    if _VERSION_RETRY_HANDLE is not None:
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+
+    def _retry() -> None:
+        global _VERSION_RETRY_HANDLE
+        _VERSION_RETRY_HANDLE = None
+        _ensure_version_writer()
+
+    _VERSION_RETRY_HANDLE = loop.call_later(max(0.01, delay), _retry)
+
+
 def _ensure_version_writer() -> None:
     """Start the coalescing version writer if there is pending work."""
-    global _VERSION_WRITER_TASK
+    global _VERSION_WRITER_TASK, _VERSION_RETRY_HANDLE
     if not _PENDING_VERSIONS:
         return
     client = get_client()
-    if client is None or time.monotonic() < _DEAD_UNTIL:
+    if client is None:
+        return
+    remaining = _DEAD_UNTIL - time.monotonic()
+    if remaining > 0:
+        _schedule_version_retry(remaining + 0.01)
         return
     if _VERSION_WRITER_TASK is not None and not _VERSION_WRITER_TASK.done():
         return
@@ -108,6 +135,9 @@ def _ensure_version_writer() -> None:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return
+    if _VERSION_RETRY_HANDLE is not None:
+        _VERSION_RETRY_HANDLE.cancel()
+        _VERSION_RETRY_HANDLE = None
     _VERSION_WRITER_TASK = loop.create_task(_flush_pending_versions())
 
 
@@ -179,9 +209,13 @@ async def _flush_pending_versions() -> None:
                 return
     finally:
         _VERSION_WRITER_TASK = None
-        if _PENDING_VERSIONS and get_client() is not None and time.monotonic() >= _DEAD_UNTIL:
-            with suppress(RuntimeError):
-                asyncio.get_running_loop().call_soon(_ensure_version_writer)
+        if _PENDING_VERSIONS and get_client() is not None:
+            remaining = _DEAD_UNTIL - time.monotonic()
+            if remaining <= 0:
+                with suppress(RuntimeError):
+                    asyncio.get_running_loop().call_soon(_ensure_version_writer)
+            else:
+                _schedule_version_retry(remaining + 0.01)
 
 
 async def drain_tasks(timeout: float = 2.0) -> None:

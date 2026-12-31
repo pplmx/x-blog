@@ -88,7 +88,7 @@ async def test_readiness_check_database_error(client):
 
     with patch.object(health, "engine", mock_engine):
         response = await client.get("/health/ready")
-        assert response.status_code == 200
+        assert response.status_code == 503
         data = response.json()
         assert data["status"] == "not_ready"
         assert "database" in data["checks"]

@@ -32,9 +32,10 @@ from app.middleware.logging import (
     RequestLoggingMiddleware,
     get_logger,
     redact_sensitive_path,
+    resolve_request_id,
     setup_logging,
 )
-from app.middleware.security import add_security_headers
+from app.middleware.security import SECURITY_HEADERS, add_security_headers
 from app.routers import (
     admin,
     admin_passkeys,
@@ -168,6 +169,21 @@ app = FastAPI(
 # ports no longer used by the project (they only diluted the CORS allowlist).
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:34567").split(",")
 
+
+def _apply_fallback_headers(request: Request, response: Response) -> None:
+    """Apply edge headers to responses generated outside the middleware stack."""
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    response.headers.setdefault("Cache-Control", "no-store")
+    request_id = getattr(request.state, "request_id", None) or resolve_request_id(request.headers.get("x-request-id"))
+    response.headers.setdefault("X-Request-ID", request_id)
+    origin = request.headers.get("origin")
+    if origin in ALLOWED_ORIGINS:
+        response.headers.setdefault("Access-Control-Allow-Origin", origin)
+        response.headers.setdefault("Access-Control-Allow-Credentials", "true")
+        response.headers.setdefault("Vary", "Origin")
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -216,7 +232,7 @@ async def timeout_middleware(request: Request, call_next):
             redact_sensitive_path(request.url.path),
             timeout_seconds,
         )
-        return JSONResponse(
+        response = JSONResponse(
             status_code=504,
             content={
                 "error": {
@@ -226,6 +242,8 @@ async def timeout_middleware(request: Request, call_next):
                 }
             },
         )
+        _apply_fallback_headers(request, response)
+        return response
 
 
 app.state.limiter = limiter
@@ -323,7 +341,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         # Client aborted mid-request: nothing to respond to, and a full
         # traceback per aborted connection would just flood the error log.
         logger.debug("client_disconnected", extra={"path": redact_sensitive_path(request.url.path)})
-        return Response(status_code=499)
+        response = Response(status_code=499)
+        _apply_fallback_headers(request, response)
+        return response
     logger.exception(
         "unhandled_exception",
         extra={
@@ -331,7 +351,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
             "error_type": type(exc).__name__,
         },
     )
-    return JSONResponse(
+    response = JSONResponse(
         status_code=500,
         content={
             "error": {
@@ -341,6 +361,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
             }
         },
     )
+    _apply_fallback_headers(request, response)
+    return response
 
 
 app.include_router(health_router)

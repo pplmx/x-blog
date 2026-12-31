@@ -53,6 +53,19 @@ def _query(url: str, sql: str, params: tuple = ()):
         conn.close()
 
 
+def test_run_migrations_normalizes_async_postgres_url(monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+
+    from app.core import migrations
+
+    captured: list[Config] = []
+    monkeypatch.setattr(command, "upgrade", lambda cfg, _rev: captured.append(cfg))
+    migrations.run_migrations("postgresql+asyncpg://user:pass@db:5432/xblog")
+    assert captured
+    assert captured[0].get_main_option("sqlalchemy.url") == "postgresql://user:pass@db:5432/xblog"
+
+
 async def test_upgrade_adds_missing_column(stale_sqlite_url: str):
     run_migrations(db_url=stale_sqlite_url)
 

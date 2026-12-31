@@ -80,6 +80,35 @@ async def test_version_writes_are_coalesced_and_cas_protects_newer_tokens(monkey
         await fake.aclose()
 
 
+async def test_pending_versions_retry_after_breaker_expires(monkeypatch):
+    shared_cache.reset_state()
+
+    class FlakyClient:
+        def __init__(self):
+            self.failed = False
+            self.store: dict[str, str] = {}
+
+        async def set(self, key: str, value: str) -> None:
+            if not self.failed:
+                self.failed = True
+                raise RuntimeError("valkey down")
+            self.store[key] = value
+
+    fake = FlakyClient()
+    monkeypatch.setattr(shared_cache, "get_client", lambda: fake)
+    monkeypatch.setattr(shared_cache, "_CIRCUIT_BREAKER_SECONDS", 0.02)
+    try:
+        token = shared_cache.bump(["posts"])["posts"]
+        for _ in range(50):
+            if fake.store:
+                break
+            await asyncio.sleep(0.01)
+        assert fake.store.get(shared_cache._version_key("posts")) == token
+        assert "posts" not in shared_cache._PENDING_VERSIONS
+    finally:
+        shared_cache.reset_state()
+
+
 async def test_version_cas_retries_a_watch_conflict():
     """A concurrent version write aborting WATCH must not drop this token."""
     from redis.exceptions import WatchError

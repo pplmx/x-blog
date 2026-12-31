@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 
 import app.auth  # ensures User model is in metadata
 import app.models  # noqa: F401
-from app.core.config import settings
+from app.core.config import libpq_url, settings
 from app.core.database import Base
 
 config = context.config
@@ -21,7 +21,9 @@ if config.config_file_name is not None:
 # throwaway DB); otherwise fall back to the configured database URL. Without
 # this, passing sqlalchemy.url to the Config would be silently overridden and
 # a test migration could not point at a temp database.
-url = config.get_main_option("sqlalchemy.url") or settings.database_url
+# Alembic's migration path uses a synchronous engine; accept the same async
+# PostgreSQL driver URLs the app/worker accept by normalizing them to libpq.
+url = libpq_url(config.get_main_option("sqlalchemy.url") or settings.database_url)
 # ConfigParser interpolates ``%`` on set; escape it so percent-encoded
 # PostgreSQL passwords survive the round-trip.
 config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))

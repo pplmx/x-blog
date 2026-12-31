@@ -178,6 +178,54 @@ async def test_unhandled_exception_returns_error_envelope(client):
     assert data["error"]["message"] == "Internal server error"
     # The raw exception detail must not leak to clients
     assert "boom" not in response.text
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("Cache-Control") == "no-store"
+    assert response.headers.get("X-Request-ID")
+
+
+async def test_unhandled_exception_has_cors_headers(client):
+    from app.main import app
+
+    @app.get("/api/_test-unhandled-cors")
+    def _crash():
+        raise RuntimeError("boom")
+
+    try:
+        response = await client.get(
+            "/api/_test-unhandled-cors",
+            headers={"Origin": "http://localhost:3000"},
+        )
+    finally:
+        app.router.routes = [r for r in app.router.routes if getattr(r, "path", None) != "/api/_test-unhandled-cors"]
+    assert response.status_code == 500
+    assert response.headers.get("Access-Control-Allow-Origin") == "http://localhost:3000"
+
+
+async def test_timeout_response_carries_edge_headers(client, monkeypatch):
+    import asyncio
+
+    from app import main
+
+    @main.app.get("/api/_test-timeout-headers")
+    async def _slow():
+        await asyncio.sleep(0.2)
+        return {"ok": True}
+
+    monkeypatch.setattr(main, "request_timeout_for_path", lambda _path: 0.01)
+    try:
+        response = await client.get(
+            "/api/_test-timeout-headers",
+            headers={"Origin": "http://localhost:3000"},
+        )
+    finally:
+        main.app.router.routes = [
+            r for r in main.app.router.routes if getattr(r, "path", None) != "/api/_test-timeout-headers"
+        ]
+    assert response.status_code == 504
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("Cache-Control") == "no-store"
+    assert response.headers.get("X-Request-ID")
+    assert response.headers.get("Access-Control-Allow-Origin") == "http://localhost:3000"
 
 
 async def test_cors_preflight_advertises_restricted_methods(client):

@@ -18,6 +18,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
+from app.core.config import libpq_url
+
 # backend/nova (app/core/migrations.py -> parents[2])
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,9 +38,10 @@ def run_migrations(db_url: str | None = None) -> None:
     cfg = Config(str(_ALEMBIC_INI))
     cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))
     if db_url:
-        # ConfigParser interpolates ``%`` in option values; a percent-encoded
-        # password (e.g. ``p%40ss``) would otherwise raise ValueError before
-        # migrations run. Store the escaped form; get_main_option returns the
-        # original URL.
-        cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
+        # Alembic uses a synchronous engine, so normalize async PostgreSQL
+        # driver URLs the app/worker accept. ConfigParser interpolates ``%`` in
+        # option values; a percent-encoded password (e.g. ``p%40ss``) would
+        # otherwise raise ValueError before migrations run.
+        normalized = libpq_url(db_url)
+        cfg.set_main_option("sqlalchemy.url", normalized.replace("%", "%%"))
     command.upgrade(cfg, "head")
