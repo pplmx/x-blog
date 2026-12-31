@@ -1292,6 +1292,23 @@ describe("Admin Dashboard Page", () => {
 			expect(approved).toBe(true);
 		});
 
+		it("rejecting a pending comment removes it from the queue and decrements the count", async () => {
+			mockApproveAdminComment.mockResolvedValue({});
+			const DashboardPage = await loadPage();
+			const wrapper = await mountWithSuspense(DashboardPage);
+			expect(wrapper.text()).toContain("2 条待审核");
+			expect(wrapper.text()).toContain("Great article!");
+
+			const rejectButtons = wrapper.findAll("button.text-red-700");
+			expect(rejectButtons.length).toBeGreaterThanOrEqual(2);
+			await rejectButtons[0]?.trigger("click");
+			await flushPromises();
+
+			expect(mockApproveAdminComment).toHaveBeenCalledWith(1, false);
+			expect(wrapper.text()).not.toContain("Great article!");
+			expect(wrapper.text()).toContain("1 条待审核");
+		});
+
 		it("shows a rejection message when approving fails", async () => {
 			mockApproveAdminComment.mockRejectedValue(new Error("network down"));
 			const DashboardPage = await loadPage();

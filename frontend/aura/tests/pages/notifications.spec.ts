@@ -785,6 +785,53 @@ describe("Notifications page ", () => {
 		});
 		await flushPromises();
 		expect(wrapper.text()).not.toContain("全部标为已读");
+		expect(wrapper.text()).not.toContain("旧页那条");
+	});
+
+	it("discards a stale page-2 loadMore response after clear-read", async () => {
+		vi.stubGlobal("confirm", () => true);
+		mockFetch.mockResolvedValueOnce({
+			items: [makeNotif({ id: 1, read: true }), makeNotif({ id: 2, read: false })],
+			total: 150,
+			unread: 1,
+			page: 1,
+			limit: 100,
+			total_pages: 2,
+		});
+		const wrapper = await mountPage();
+
+		let releaseLoadMore!: (value: unknown) => void;
+		mockFetch.mockImplementationOnce(
+			() =>
+				new Promise<unknown>((resolve) => {
+					releaseLoadMore = resolve;
+				}),
+		);
+		const loadMore = wrapper.findAll("button").find((b) => b.text().includes("加载更多"));
+		await loadMore?.trigger("click");
+		await flushPromises();
+
+		mockFetch.mockResolvedValueOnce({
+			items: [makeNotif({ id: 2, read: false })],
+			total: 1,
+			unread: 1,
+			page: 1,
+			limit: 100,
+			total_pages: 1,
+		});
+		await wrapper.find('[data-testid="notification-clear-read"]').trigger("click");
+		await flushPromises();
+
+		releaseLoadMore({
+			items: [makeNotif({ id: 0, title: "清理前的旧页", read: true })],
+			total: 150,
+			unread: 1,
+			page: 2,
+			limit: 100,
+			total_pages: 2,
+		});
+		await flushPromises();
+		expect(wrapper.text()).not.toContain("清理前的旧页");
 	});
 
 	it("hides the load-more affordance when there is only one page", async () => {

@@ -49,11 +49,20 @@ function redirectQuery(page: number, limit: number): AdminRedirectsQuery {
 		is_manual: originFilter.value === "" ? undefined : originFilter.value === "manual",
 	};
 }
-const { currentPage, pending, error, refresh, items, total, totalPages, resetPage } =
-	await useAdminListQuery({
-		pageSize,
-		fetch: ({ page, pageSize: limit }) => useAdminRedirects(() => redirectQuery(page.value, limit)),
-	});
+const {
+	currentPage,
+	pending,
+	error,
+	refresh,
+	items,
+	total,
+	totalPages,
+	resetPage,
+	clampAfterDelete,
+} = await useAdminListQuery({
+	pageSize,
+	fetch: ({ page, pageSize: limit }) => useAdminRedirects(() => redirectQuery(page.value, limit)),
+});
 const { schedule: scheduleSearch, cancel: cancelSearch } = useDebouncedValue(
 	searchInput,
 	(value) => {
@@ -169,6 +178,7 @@ async function saveEdit(id: number) {
 		});
 		editingId.value = null;
 		await refresh();
+		clampAfterDelete();
 	} catch (e) {
 		actionError.value = apiErrorMessage(e, t("admin.redirects.operationFailed"));
 	} finally {
@@ -186,6 +196,7 @@ async function handleToggle(row: AdminSlugRedirect) {
 	try {
 		await toggleAdminRedirect(row.id);
 		await refresh();
+		clampAfterDelete();
 	} catch (e) {
 		actionError.value = apiErrorMessage(e, t("admin.redirects.operationFailed"));
 	} finally {
@@ -203,6 +214,7 @@ async function handleDelete(row: AdminSlugRedirect) {
 		await deleteAdminRedirect(row.id);
 		if (editingId.value === row.id) editingId.value = null;
 		await refresh();
+		clampAfterDelete();
 	} catch (e) {
 		actionError.value = apiErrorMessage(e, t("admin.redirects.operationFailed"));
 	} finally {

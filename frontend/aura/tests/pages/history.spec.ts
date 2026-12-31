@@ -7,8 +7,8 @@
  * deterministically (the composable itself is covered by its own spec).
  */
 
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ref } from "vue";
 import type { HistoryEntry, ReadingStats } from "~~/composables/useReadingHistory";
 
@@ -68,6 +68,8 @@ vi.mock("~~/api/reader/history", () => ({
 }));
 
 import HistoryPage from "~/pages/history.vue";
+
+enableAutoUnmount(afterEach);
 
 const stubs = {
 	Icon: {
@@ -616,6 +618,53 @@ describe("Reading-history page ", () => {
 			expect(wrapper.text()).toContain("常读分类");
 			expect(wrapper.text()).toContain("Rust");
 			expect(wrapper.text()).toContain("Baking");
+		});
+
+		it("clears signed-in history/stats/insights and reloads local data after sign-out", async () => {
+			mockServerEnabled.value = true;
+			mockHistory.value = [{ slug: "server", title: "Server Secret" }];
+			mockStats.value = statsBase;
+			mockInsightsPayload = {
+				grand_total: 3,
+				last_30_days: 1,
+				top_categories: [{ name: "Rust", count: 1 }],
+			};
+			mockLoad.mockImplementation(async () => {
+				if (!mockServerEnabled.value) {
+					mockHistory.value = [{ slug: "local", title: "Local Trail" }];
+					mockStats.value = null;
+				}
+			});
+			const wrapper = mountHistory();
+			await flushPromises();
+			expect(wrapper.text()).toContain("Server Secret");
+			expect(wrapper.text()).toContain("最近 30 天读过");
+
+			mockServerEnabled.value = false;
+			await flushPromises();
+
+			expect(mockLoad).toHaveBeenLastCalledWith("");
+			expect(wrapper.text()).not.toContain("Server Secret");
+			expect(wrapper.text()).not.toContain("最近 30 天读过");
+			expect(wrapper.text()).not.toContain("常读分类");
+			expect(wrapper.text()).toContain("Local Trail");
+			mockLoad.mockReset();
+		});
+
+		it("ignores an insights response that resolves after sign-out", async () => {
+			mockServerEnabled.value = true;
+			mockStats.value = statsBase;
+			let resolveInsights!: (value: unknown) => void;
+			mockGetInsights.mockImplementationOnce(
+				() => new Promise((resolve) => (resolveInsights = resolve)),
+			);
+			const wrapper = mountHistory();
+			await flushPromises();
+			mockServerEnabled.value = false;
+			await flushPromises();
+			resolveInsights({ grand_total: 9, last_30_days: 9, top_categories: [] });
+			await flushPromises();
+			expect(wrapper.text()).not.toContain("最近 30 天读过");
 		});
 
 		it("keeps the panel hidden for guests (no server stats)", async () => {

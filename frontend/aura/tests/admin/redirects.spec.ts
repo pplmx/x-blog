@@ -186,6 +186,28 @@ describe("Admin Redirects Page", () => {
 		}
 	});
 
+	it("clamps back to page 1 after deleting the last row of the final page", async () => {
+		vi.stubGlobal("confirm", () => true);
+		mockDeleteAdminRedirect.mockResolvedValue(undefined);
+		const state = setRedirectsMock(listing(mockRedirects, 21, 2));
+		const Page = await loadPage();
+		const wrapper = await mountWithSuspense(Page);
+
+		const next = wrapper.findAll("button").find((b) => b.text() === "下一页");
+		await next?.trigger("click");
+		expect(mockGetParams().page).toBe(2);
+
+		// The refresh after deletion returns the final real page (total_pages=1).
+		state.data.value = listing(mockRedirects.slice(0, 1), 20, 1);
+		const del = wrapper.findAll("button").find((b) => b.text() === "删除");
+		await del?.trigger("click");
+		await flushPromises();
+
+		expect(mockDeleteAdminRedirect).toHaveBeenCalled();
+		expect(state.refresh).toHaveBeenCalled();
+		expect(mockGetParams().page).toBe(1);
+	});
+
 	it("creates a manual redirect", async () => {
 		const state = setRedirectsMock(listing(mockRedirects));
 		mockCreateAdminRedirect.mockResolvedValue(mockRedirects[0]);

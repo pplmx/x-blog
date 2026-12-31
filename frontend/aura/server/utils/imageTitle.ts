@@ -27,7 +27,9 @@ export function escapeXml(value: string): string {
 export function stripInvalidXmlChars(value: string): string {
 	let out = "";
 	for (const ch of value) {
-		const code = ch.charCodeAt(0);
+		// for..of yields whole code points; charCodeAt(0) would see an astral
+		// character's high surrogate (0xD800–0xDFFF) and wrongly drop emoji.
+		const code = ch.codePointAt(0) ?? 0;
 		const valid =
 			code === 0x9 ||
 			code === 0xa ||
@@ -44,5 +46,13 @@ export function stripInvalidXmlChars(value: string): string {
 export function sanitizeImageTitle(value: string, maxLength = MAX_IMAGE_TITLE_LENGTH): string {
 	const stripped = stripInvalidXmlChars(value).trim();
 	if (stripped.length <= maxLength) return stripped;
-	return `${stripped.slice(0, Math.max(0, maxLength - 1))}…`;
+	let cut = Math.max(0, maxLength - 1);
+	// Do not leave a dangling high surrogate when the cap lands inside an
+	// astral character (region emoji etc.).
+	const last = stripped.charCodeAt(cut - 1);
+	const next = stripped.charCodeAt(cut);
+	if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+		cut -= 1;
+	}
+	return `${stripped.slice(0, cut)}…`;
 }

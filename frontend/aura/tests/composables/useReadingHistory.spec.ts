@@ -664,6 +664,55 @@ describe("useReadingHistory ", () => {
 		expect(history.value.map((h) => h.slug)).toEqual(["b"]);
 	});
 
+	it("unwedges loadingMore after a newer load supersedes an in-flight loadMore", async () => {
+		authRef.value = true;
+		fetchHistory.mockResolvedValueOnce({
+			items: [{ id: 1, title: "A", slug: "a", viewed_at: null }],
+			total: 2,
+			page: 1,
+			limit: 100,
+			total_pages: 2,
+		});
+		let resolveMore!: (v: unknown) => void;
+		fetchHistory.mockImplementationOnce(() => new Promise((r) => (resolveMore = r)));
+		const { load, loadMore, history, loadingMore, hasMore } = useReadingHistory();
+		await load();
+		const more = loadMore();
+		expect(loadingMore.value).toBe(true);
+
+		fetchHistory.mockResolvedValueOnce({
+			items: [{ id: 2, title: "B", slug: "b", viewed_at: null }],
+			total: 3,
+			page: 1,
+			limit: 100,
+			total_pages: 2,
+		});
+		await load("b");
+		expect(loadingMore.value).toBe(false);
+		expect(hasMore.value).toBe(true);
+
+		resolveMore({
+			items: [{ id: 3, title: "C", slug: "c", viewed_at: null }],
+			total: 3,
+			page: 2,
+			limit: 100,
+			total_pages: 2,
+		});
+		await more;
+		expect(history.value.map((h) => h.slug)).toEqual(["b"]);
+		expect(loadingMore.value).toBe(false);
+
+		fetchHistory.mockResolvedValueOnce({
+			items: [{ id: 4, title: "D", slug: "d", viewed_at: null }],
+			total: 3,
+			page: 2,
+			limit: 100,
+			total_pages: 2,
+		});
+		await loadMore();
+		expect(history.value.map((h) => h.slug)).toEqual(["b", "d"]);
+	});
+
 	it("a stale loadMore rejection does not surface an error", async () => {
 		authRef.value = true;
 		fetchHistory.mockResolvedValueOnce({

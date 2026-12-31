@@ -8,7 +8,7 @@
  * history (synced across devices); guests use the client-side localStorage
  * trail (see composables/useReadingHistory).
  */
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { ReaderHistoryInsights } from "~~/api/reader/history";
 import { getReaderHistoryInsights } from "~~/api/reader/history";
 import { formatDateTime } from "~~/composables/apiDate";
@@ -70,17 +70,28 @@ useSeo(() => ({
 // the panel simply stays hidden.
 const insights = ref<ReaderHistoryInsights | null>(null);
 
-// Load from the active source (server when signed in, else local).
-onMounted(() => {
-	void load();
-	if (!serverEnabled.value) return;
+let insightsSeq = 0;
+function loadInsights(): void {
+	const seq = ++insightsSeq;
+	if (!serverEnabled.value) {
+		insights.value = null;
+		return;
+	}
 	getReaderHistoryInsights()
 		.then((data) => {
+			if (seq !== insightsSeq || !serverEnabled.value) return;
 			insights.value = data;
 		})
 		.catch(() => {
+			if (seq !== insightsSeq) return;
 			insights.value = null;
 		});
+}
+
+// Load from the active source (server when signed in, else local).
+onMounted(() => {
+	void load();
+	loadInsights();
 });
 
 // Single-action clear with an inline confirmation (destructive, no undo).
@@ -105,6 +116,22 @@ const importing = ref(false);
 const importMessage = ref<string | null>(null);
 const importError = ref(false);
 let importTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Auth can flip while /history stays mounted (header logout / account switch).
+// Reload from the now-active source so the previous reader's server history,
+// stats, and insights do not remain rendered for the next person; load() bumps
+// its sequence so an in-flight signed-in request cannot repopulate after
+// logout, and loadInsights() drops its stale response too.
+watch(serverEnabled, () => {
+	insightsSeq += 1;
+	insights.value = null;
+	importDismissed.value = false;
+	importMessage.value = null;
+	importError.value = false;
+	confirmClear.value = false;
+	loadInsights();
+	void load(searchQuery.value);
+});
 
 async function importLocal() {
 	if (importing.value) return; // single-flight — double-click guards

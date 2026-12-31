@@ -153,6 +153,12 @@ export function useReadingHistory() {
 	 * search): server asks the API, guests filter in place. */
 	async function load(query = ""): Promise<void> {
 		const seq = ++loadSeq; // invalidate any in-flight older request
+		activeQuery.value = query;
+		// Starting a fresh load invalidates an in-flight loadMore; clear its
+		// flags here because the superseded request's finally may never run as
+		// the latest sequence (which used to wedge loadingMore=true forever).
+		loadingMore.value = false;
+		loadMoreError.value = false;
 		if (!serverEnabled.value) {
 			const term = query.trim().toLowerCase();
 			const all = fromLocal(local.recent.value);
@@ -166,13 +172,12 @@ export function useReadingHistory() {
 			if (seq === loadSeq) loading.value = false;
 			return;
 		}
-		activeQuery.value = query;
 		page.value = 1;
 		totalPages.value = 1;
 		loading.value = true;
 		try {
 			const data = await getReaderHistory(1, HISTORY_FETCH_LIMIT, query);
-			if (seq !== loadSeq) return; // stale response — a newer search is in flight
+			if (seq !== loadSeq || !serverEnabled.value) return; // stale response — a newer search/auth change superseded it
 			page.value = data?.page ?? 1;
 			totalPages.value = data?.total_pages ?? 1;
 			history.value = (data?.items ?? []).map((i) => ({
@@ -182,7 +187,7 @@ export function useReadingHistory() {
 			}));
 			loadFailed.value = false;
 		} catch {
-			if (seq !== loadSeq) return;
+			if (seq !== loadSeq || !serverEnabled.value) return;
 			// Best-effort: fall back to the local trail if the call fails, but
 			// flag it so the page labels the fallback instead of presenting a
 			// false "no history yet" empty state. Apply the same recall-search
@@ -201,7 +206,7 @@ export function useReadingHistory() {
 			// Declare the client timezone so the backend buckets the streak +
 			// heatmap to the reader's own calendar.
 			const sdata = await getReaderHistoryStats(clientTimezone());
-			if (seq !== loadSeq) return;
+			if (seq !== loadSeq || !serverEnabled.value) return;
 			if (sdata) {
 				stats.value = {
 					totalPosts: sdata.total_posts,
@@ -213,7 +218,7 @@ export function useReadingHistory() {
 				};
 			}
 		} catch {
-			if (seq !== loadSeq) return;
+			if (seq !== loadSeq || !serverEnabled.value) return;
 			stats.value = null;
 		} finally {
 			// Only the latest request may clear the spinner.
@@ -236,7 +241,7 @@ export function useReadingHistory() {
 		const seq = ++loadSeq;
 		try {
 			const data = await getReaderHistory(next, HISTORY_FETCH_LIMIT, activeQuery.value);
-			if (seq !== loadSeq) return;
+			if (seq !== loadSeq || !serverEnabled.value) return;
 			const seen = new Set(history.value.map((h) => h.slug));
 			const fresh = (data?.items ?? [])
 				.map((i) => ({
@@ -249,7 +254,7 @@ export function useReadingHistory() {
 			page.value = data?.page ?? next;
 			totalPages.value = data?.total_pages ?? totalPages.value;
 		} catch {
-			if (seq !== loadSeq) return;
+			if (seq !== loadSeq || !serverEnabled.value) return;
 			loadMoreError.value = true;
 		} finally {
 			if (seq === loadSeq) loadingMore.value = false;

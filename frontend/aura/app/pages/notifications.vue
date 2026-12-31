@@ -91,6 +91,11 @@ function noteUnreadChanged() {
 	unreadEpoch++;
 }
 
+// List-generation guard: loadMore must not append rows from a snapshot that
+// predates load()/mark-all/clear-read (which can leave phantom unread rows or
+// rows that were just deleted on the server).
+let listEpoch = 0;
+
 // Paged inbox (bounded reachability, deep-dive finding): the API returns at
 // most 100 rows per page, so a reader with >100 notifications could never see
 // the older ones. We page on with a load-more button; totalPages is the
@@ -124,6 +129,7 @@ const { isAuthenticated, handleStaleSession } = useReaderAuthPage("/notification
 	},
 	onSignedOut: () => {
 		inboxRequestGuard.invalidate();
+		listEpoch += 1;
 		items.value = [];
 		unread.value = 0;
 		page.value = 1;
@@ -146,6 +152,7 @@ const inboxRequestGuard = useLatestRequest();
 async function load() {
 	if (!isAuthenticated.value) return;
 	const seq = inboxRequestGuard.start();
+	listEpoch += 1;
 	const filterKey = currentFilterKey();
 	loading.value = true;
 	error.value = false;
@@ -196,10 +203,11 @@ async function loadMore() {
 	loadingMore.value = true;
 	loadMoreError.value = false;
 	const epoch = unreadEpoch; // snapshot — a local mutation invalidates this write
+	const list = listEpoch;
 	const filterKey = currentFilterKey();
 	try {
 		const data = await inboxRequest(next);
-		if (filterKey !== currentFilterKey()) return;
+		if (filterKey !== currentFilterKey() || list !== listEpoch) return;
 		const seen = new Set(items.value.map((i) => i.id));
 		const fresh = data.items.filter((i) => !seen.has(i.id));
 		items.value.push(...fresh);
@@ -216,6 +224,7 @@ async function loadMore() {
 		void refreshBadge();
 	} catch (cause) {
 		if (handleStaleSession(cause)) return;
+		if (filterKey !== currentFilterKey() || list !== listEpoch) return;
 		loadMoreError.value = true;
 	} finally {
 		loadingMore.value = false;
@@ -429,6 +438,7 @@ async function markAllRead() {
 	markFailedTarget.value = null;
 	try {
 		await markAllReaderNotificationsRead();
+		listEpoch += 1;
 		unread.value = 0;
 		noteUnreadChanged();
 		void refreshBadge();
@@ -462,6 +472,7 @@ async function clearRead() {
 	clearingRead.value = true;
 	clearFailed.value = false;
 	try {
+		listEpoch += 1;
 		await clearReadReaderNotifications();
 		await load();
 	} catch (cause) {

@@ -306,22 +306,25 @@ export function useAdminDashboardData() {
 		approveError.value = null;
 		try {
 			await approveAdminComment(commentId, approved);
-			if (comment) comment.is_approved = approved;
-			if (commentActivity.value) {
-				commentActivity.value.pending_count = Math.max(
-					0,
-					commentActivity.value.pending_count + (approved ? -1 : 1),
-				);
+			// Both approve and reject leave the pending queue (reject stamps
+			// reviewed_at server-side), so remove the row and decrement once.
+			if (comment) {
+				allComments.value = allComments.value.filter((c) => c.id !== commentId);
+				if (commentActivity.value && typeof commentActivity.value.pending_count === "number") {
+					commentActivity.value.pending_count = Math.max(
+						0,
+						commentActivity.value.pending_count - 1,
+					);
+				}
 			}
 			// The quick card only ever fetched the newest-5 pending slice at load;
 			// once every row in that slice is decided but pending comments remain
 			// server-side, refetch to surface the next rows.
-			if (
-				approved &&
-				comment &&
-				recentPendingComments.value.length === 0 &&
-				commentActivity.value?.pending_count
-			) {
+			const morePending =
+				typeof commentActivity.value?.pending_count === "number"
+					? commentActivity.value.pending_count > 0
+					: false;
+			if (comment && recentPendingComments.value.length === 0 && morePending) {
 				await loadPendingComments();
 			}
 		} catch (e) {
