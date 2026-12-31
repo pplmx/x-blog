@@ -42,7 +42,10 @@ function mountItem(overrides: Record<string, unknown> = {}) {
 			stubs: {
 				Icon: { template: '<svg class="icon-stub" />' },
 				NuxtLink: { template: '<a :href="to"><slot/></a>', props: ["to"] },
-				CommentForm: { template: '<form class="comment-form-stub" />' },
+				CommentForm: {
+					props: ["replyingTo"],
+					template: '<form class="comment-form-stub" :data-replying-to="replyingTo" />',
+				},
 			},
 		},
 	});
@@ -65,6 +68,20 @@ describe("CommentItem", () => {
 		});
 		expect(wrapper.find("img").exists()).toBe(false);
 		expect(wrapper.text()).toContain("R");
+	});
+
+	it("uses the safe fallback author name when a no-name reader is the reply target", () => {
+		const wrapper = mountItem({
+			replyOpen: true,
+			comment: {
+				...readerComment,
+				nickname: "reader@example.com",
+				reader: { id: 9, display_name: null, avatar_url: null },
+			},
+		});
+		const form = wrapper.find(".comment-form-stub");
+		expect(form.attributes("data-replying-to")).toBe("读者");
+		expect(form.attributes("data-replying-to")).not.toContain("reader@example.com");
 	});
 
 	it("emits edit draft updates and cancel requests from the inline editor", async () => {

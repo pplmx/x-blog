@@ -21,6 +21,7 @@ const selectedFile = ref<File | null>(null);
 const preview = ref<AdminPostImportPreview | null>(null);
 const error = ref<string | null>(null);
 const busy = ref(false);
+let previewRequestId = 0;
 
 const translationGroupLabel = computed(() => {
 	if (!preview.value?.translation_group) return t("admin.postImport.translationGroupNone");
@@ -34,15 +35,19 @@ function chooseFile() {
 }
 
 async function loadPreview(file: File) {
+	const requestId = ++previewRequestId;
 	preview.value = null;
 	error.value = null;
 	busy.value = true;
 	try {
-		preview.value = await previewAdminPostImport(file);
+		const result = await previewAdminPostImport(file);
+		if (requestId !== previewRequestId) return;
+		preview.value = result;
 	} catch (e) {
+		if (requestId !== previewRequestId) return;
 		error.value = apiErrorMessage(e, t("admin.postImport.previewFailed"));
 	} finally {
-		busy.value = false;
+		if (requestId === previewRequestId) busy.value = false;
 	}
 }
 

@@ -156,6 +156,37 @@ describe("Admin Markdown import page", () => {
 		expect(wrapper.text()).toContain("不加入翻译组");
 	});
 
+	it("ignores a stale preview response when another file is selected", async () => {
+		let resolveFirst!: (value: typeof preview) => void;
+		let resolveSecond!: (value: typeof preview) => void;
+		mockPreviewImport
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					resolveFirst = resolve;
+				}),
+			)
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					resolveSecond = resolve;
+				}),
+			);
+		const wrapper = mount(AdminImportPage, { global: { stubs } });
+		const first = new File(["first"], "first.md", { type: "text/markdown" });
+		const second = new File(["second"], "second.md", { type: "text/markdown" });
+		await selectFile(wrapper, first);
+		await selectFile(wrapper, second);
+
+		resolveSecond({ ...preview, title: "Second Draft", category: "", tags: [], series: "" });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Second Draft");
+		expect(wrapper.text()).not.toContain("正在校验");
+
+		resolveFirst({ ...preview, title: "First Draft", category: "", tags: [], series: "" });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Second Draft");
+		expect(wrapper.text()).not.toContain("First Draft");
+	});
+
 	it("surfaces a validation failure and never offers a confirm action", async () => {
 		mockPreviewImport.mockRejectedValue({
 			data: { error: { message: "category: unknown category 'Missing'" } },

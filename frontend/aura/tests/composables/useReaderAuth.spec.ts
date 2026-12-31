@@ -375,6 +375,25 @@ describe("useReaderAuth", () => {
 		});
 	});
 
+	it("clears the previous account's local state when a rotated session belongs to another reader", async () => {
+		const { updateToken, resetPassword, reader } = useReaderAuth();
+		updateToken(session);
+		seedReaderLocalState();
+		confirmPasswordResetMock.mockResolvedValue(
+			ok({
+				access_token: "other.jwt.token",
+				token_type: "bearer",
+				reader: { id: 2, email: "other@example.com", display_name: null, created_at: null },
+			}),
+		);
+
+		await resetPassword("abc.def.ghi", "brandnew456");
+
+		expect(reader.value?.id).toBe(2);
+		expect(localStorage.getItem("reader_token")).toBe("other.jwt.token");
+		expectReaderLocalStateCleared();
+	});
+
 	it("login/logout keep working in-memory when localStorage is unavailable", async () => {
 		// Environment without localStorage (denied storage / awkward SSR): the
 		// composable must not crash and must still manage the in-memory state —

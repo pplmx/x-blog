@@ -222,6 +222,20 @@ describe("Discussion feed page ", () => {
 		expect(wrapper.text()).not.toContain("reader@example.com");
 	});
 
+	it("shows a filtered-page notice and keeps pagination when every card is blocked", async () => {
+		mockBlockedSet.value = new Set([5]);
+		const blockedPage = {
+			items: [mockFeed.items[1]],
+			pagination: { total: 22, page: 1, limit: 20, total_pages: 2 },
+		};
+		const wrapper = await mountDiscussionPage({ feed: blockedPage as unknown as typeof mockFeed });
+		expect(wrapper.text()).toContain("这一页的评论都被你的屏蔽列表隐藏了");
+		expect(wrapper.text()).not.toContain("还没有公开的讨论");
+		const page2 = wrapper.findAll("button").find((b) => b.text().trim() === "2");
+		expect(page2).toBeDefined();
+		mockBlockedSet.value = new Set();
+	});
+
 	it("hides blocked readers' cards and keeps the rest ", async () => {
 		mockBlockedSet.value = new Set([5]); // Reader Five (feed item id 12)
 		const wrapper = await mountDiscussionPage();

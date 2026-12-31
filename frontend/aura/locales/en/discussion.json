@@ -8,6 +8,8 @@
 		"subtitle": "The newest comments across the site, jumping to their post and comment",
 		"empty": "No public discussion yet",
 		"emptyHint": "The first approved comment on the first post will appear here",
+		"filteredEmpty": "All comments on this page are hidden by your block list",
+		"filteredEmptyHint": "Try another page or adjust your blocked readers",
 		"loadFailed": "Couldn't load the discussion — please try again",
 		"jumpTo": "Jump to the discussion",
 		"meta": "comment",

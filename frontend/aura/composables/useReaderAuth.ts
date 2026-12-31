@@ -338,6 +338,14 @@ export function useReaderAuth() {
 		// Same completeness guard as setSession — a fresh rotated token is the
 		// only path here (password change / email confirm), which always has one.
 		if (!session.access_token || !session.reader) return;
+		// A reset/email-change link can be redeemed in a browser signed in as a
+		// different reader (shared device). Drop the previous account's local
+		// bookmarks/likes/history/push binding before adopting the new session,
+		// matching setSession's cross-account guard.
+		const previousId = reader.value?.id ?? loadProfile()?.id;
+		if (previousId !== undefined && previousId !== session.reader.id) {
+			clearReaderLocalState();
+		}
 		writeStoredValue(READER_TOKEN_KEY, session.access_token);
 		reader.value = session.reader;
 		saveProfile(session.reader);

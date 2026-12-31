@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import type { Comment } from "~~/api/contracts/shared";
 import { formatShortDate } from "~~/composables/apiDate";
 import { commentMarkdownToHtml } from "~~/composables/useMarkdown";
+import { commentAuthorName } from "~~/utils/commentAuthorName";
 import CommentForm from "./CommentForm.vue";
 import ReaderAvatar from "./ReaderAvatar.vue";
 
@@ -41,6 +42,10 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useLang();
+
+const authorName = computed(() =>
+	commentAuthorName(props.comment, t("components.commentList.readerNoName")),
+);
 
 const editContentModel = computed({
 	get: () => props.editContent,
@@ -228,7 +233,7 @@ watch(
 				<CommentForm
 					:post-id="postId"
 					:parent-id="comment.id"
-					:replying-to="comment.nickname"
+					:replying-to="authorName"
 					:quote="comment.content"
 					:submit-label="t('components.commentList.reply')"
 					autofocus

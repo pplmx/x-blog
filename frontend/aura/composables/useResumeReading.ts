@@ -308,8 +308,14 @@ export function useResumeReading(postId: () => number | undefined): ResumeReadin
 	}
 
 	onUnmounted(() => {
+		// Invalidate an in-flight restore() so a response resolving after the
+		// component unmounted cannot scroll the next route or attach settle
+		// listeners/timers for the previous post.
+		restoreGeneration += 1;
+		restoring.value = false;
 		flush();
 		cancelRestores?.();
+		cancelRestores = null;
 		if (isClient()) window.removeEventListener("pagehide", flush);
 	});
 	if (isClient()) {

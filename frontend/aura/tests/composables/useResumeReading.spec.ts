@@ -380,6 +380,26 @@ describe("useResumeReading ", () => {
 		wrapper.unmount();
 	});
 
+	it("ignores a restore that resolves after unmount", async () => {
+		authRef.value = true;
+		let resolveFetch!: (value: unknown) => void;
+		fetchPosition.mockReturnValue(
+			new Promise((resolve) => {
+				resolveFetch = resolve;
+			}),
+		);
+		const { api, wrapper } = mountResume(7);
+		const pending = api.restore();
+		expect(api.restoring.value).toBe(true);
+
+		wrapper.unmount();
+		expect(api.restoring.value).toBe(false);
+		resolveFetch({ post_id: 7, scroll_position: 1200 });
+		expect(await pending).toBeNull();
+		expect(window.scrollTo).not.toHaveBeenCalled();
+		expect(api.restoredPosition.value).toBeNull();
+	});
+
 	it("drops a restore that resolves after reset() — an SPA post switch mid-fetch", async () => {
 		// The post page's postId watcher calls reset() the moment the reader
 		// navigates to another post. A restore that was still awaiting its GET

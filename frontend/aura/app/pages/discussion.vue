@@ -169,14 +169,26 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 			</button>
 		</div>
 
-		<!-- Empty -->
+		<!-- Empty (global) or a page whose cards were all suppressed by blocks -->
 		<div
 			v-else-if="!feed || !feedItems.length"
 			class="flex flex-col items-center justify-center py-16 rounded-2xl border border-gray-100 dark:border-gray-800"
 		>
 			<Icon icon="lucide:messages-square" class="w-10 h-10 text-gray-300 dark:text-gray-600 mb-4" />
-			<p class="text-gray-700 dark:text-gray-300 font-medium">{{ t("discussion.empty") }}</p>
-			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ t("discussion.emptyHint") }}</p>
+			<template v-if="!feed || feed.pagination.total === 0">
+				<p class="text-gray-700 dark:text-gray-300 font-medium">{{ t("discussion.empty") }}</p>
+				<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+					{{ t("discussion.emptyHint") }}
+				</p>
+			</template>
+			<template v-else>
+				<p class="text-gray-700 dark:text-gray-300 font-medium">
+					{{ t("discussion.filteredEmpty") }}
+				</p>
+				<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+					{{ t("discussion.filteredEmptyHint") }}
+				</p>
+			</template>
 		</div>
 
 		<!-- Feed -->
@@ -220,27 +232,31 @@ const { paginationTokens, pageAnnouncement } = usePaginationMeta(
 					</span>
 				</div>
 			</div>
+		</div>
 
-			<!-- Pagination (windowed with ellipsis) -->
-			<div v-if="feed.pagination.total_pages > 1" class="flex justify-center gap-2 mt-8">
-				<button
-					v-for="(pg, i) in paginationTokens"
-					:key="pg === '…' ? `ellipsis-${i}` : pg"
-					:disabled="pg === '…' || pg === page"
-					:aria-current="pg !== '…' && pg === page ? 'page' : undefined"
-					:class="[
-						'px-3 py-1 rounded',
-						pg === '…'
-							? 'cursor-default text-gray-400'
-							: pg === page
-								? 'bg-blue-600 text-white cursor-default'
-								: 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800',
-					]"
-					@click="pg !== '…' && pg !== page && goToPage(pg)"
-				>
-					{{ pg }}
-				</button>
-			</div>
+		<!-- Pagination stays outside the result/empty branch so a page whose
+		     cards are all blocked still exposes later pages. -->
+		<div
+			v-if="!pending && !error && feed && feed.pagination.total_pages > 1"
+			class="flex justify-center gap-2 mt-8"
+		>
+			<button
+				v-for="(pg, i) in paginationTokens"
+				:key="pg === '…' ? `ellipsis-${i}` : pg"
+				:disabled="pg === '…' || pg === page"
+				:aria-current="pg !== '…' && pg === page ? 'page' : undefined"
+				:class="[
+					'px-3 py-1 rounded',
+					pg === '…'
+						? 'cursor-default text-gray-400'
+						: pg === page
+							? 'bg-blue-600 text-white cursor-default'
+							: 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800',
+				]"
+				@click="pg !== '…' && pg !== page && goToPage(pg)"
+			>
+				{{ pg }}
+			</button>
 		</div>
 	</div>
 </template>

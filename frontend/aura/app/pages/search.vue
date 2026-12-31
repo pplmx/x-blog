@@ -323,7 +323,11 @@ const {
 	refresh: refreshComments,
 } = await useCommentSearch(commentSearchParams, {
 	enabled: computed(
-		() => mode.value === "comments" && !!query.value.trim() && !queryTooShort.value,
+		() =>
+			mode.value === "comments" &&
+			!!query.value.trim() &&
+			!queryTooShort.value &&
+			!queryTooManyTerms.value,
 	),
 	// watch:mode — flipping INTO comments mode must fire the comment search
 	// (see the post-search watch:mode note above).

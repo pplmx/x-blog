@@ -13,6 +13,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { computed, reactive, ref } from "vue";
+import type { Ref } from "vue";
 import type { SearchSuggestion } from "~~/api/public/search";
 import { RECENT_SEARCHES_KEY } from "~~/composables/useRecentSearches";
 
@@ -380,6 +381,22 @@ describe("Search Page", () => {
 				{ enabled?: import("vue").Ref<boolean> },
 			];
 			expect(options.enabled?.value).toBe(false);
+		});
+
+		it("suppresses comment search for more than ten terms", async () => {
+			await mountSearchPage({
+				routeQuery: {
+					q: "one two three four five six seven eight nine ten eleven",
+					type: "comments",
+				},
+			});
+			const mockFetch = vi.mocked(useFetch);
+			const commentCall = mockFetch.mock.calls.find(([url]) => {
+				const value = typeof url === "function" ? url() : String(url);
+				return value.includes("/api/search/comments");
+			});
+			const options = commentCall?.[1] as { enabled?: Ref<boolean> } | undefined;
+			expect(options?.enabled?.value).toBe(false);
 		});
 
 		it("suppresses a single CJK character and explains the minimum", async () => {
