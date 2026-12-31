@@ -695,6 +695,31 @@ class TestImageDerivatives:
         assert original.exists()
         assert all(path.exists() for path in derivatives)
 
+    async def test_template_body_reference_blocks_delete_and_cleanup(self, client, auth_headers, db_session):
+        response = await client.post(
+            "/api/upload",
+            files={"file": ("template-ref.png", _sized_image_bytes(100, 50), "image/png")},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        url = response.json()["url"]
+        original = _stored_path(url)
+        db_session.add(models.PostTemplate(name="Template with image", body=f"![x]({url})"))
+        await db_session.commit()
+
+        listing = (await client.get("/api/upload/files", headers=auth_headers)).json()
+        item = next(i for i in listing["items"] if i["url"] == url)
+        assert item["referenced"] is True
+        assert any("Template with image" in p["title"] for p in item["referencing_posts"])
+
+        single = await _delete_file(client, auth_headers, url)
+        assert single.status_code == 409, single.text
+        batch = await _batch_delete(client, auth_headers, [url])
+        assert batch.status_code == 409, batch.text
+        cleanup = await client.post("/api/upload/files/cleanup-unreferenced", headers=auth_headers)
+        assert cleanup.status_code == 200, cleanup.text
+        assert original.exists()
+
     async def test_referenced_upload_409_keeps_derivatives(self, client, auth_headers, db_session):
         response = await client.post(
             "/api/upload",

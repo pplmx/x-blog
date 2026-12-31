@@ -4,7 +4,7 @@ Posts service: post read/write/list/detail orchestration (archive, related, subs
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -486,6 +486,15 @@ async def delete_post(db: AsyncSession, post_id: int) -> bool:
     # through Post.comments/Post.revisions, so they are not listed here.
     for model, _col in _POST_CHILD_TABLES:
         await db.execute(delete(model).where(_col == post_id))
+    await db.execute(
+        delete(models.SlugRedirect).where(
+            models.SlugRedirect.kind == "post",
+            or_(
+                models.SlugRedirect.old_slug == db_post.slug,
+                models.SlugRedirect.new_slug == db_post.slug,
+            ),
+        )
+    )
     await db.delete(db_post)
     await translations_service.cleanup_group_after_delete(db, group_key, post_id)
     try:

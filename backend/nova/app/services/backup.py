@@ -134,6 +134,73 @@ class _RedirectSnapshot:
     enabled: bool
 
 
+def _normalize_comment_dt(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(UTC).replace(tzinfo=None)
+    return parsed
+
+
+def _match_snapshot_comments(existing: list[models.Comment], metas: list[dict]) -> dict[int, models.Comment]:
+    """Map snapshot comment ordinals to live comments without duplicating
+    pre-backup comments that have no stored ``import_key``."""
+    assigned: dict[int, models.Comment] = {}
+    used_ids: set[int] = set()
+    by_key = {c.import_key: c for c in existing if c.import_key is not None}
+    for ordinal, meta in enumerate(metas):
+        key = meta.get("import_key")
+        candidate = by_key.get(key) if key is not None else None
+        if candidate is not None and candidate.id not in used_ids:
+            assigned[ordinal] = candidate
+            used_ids.add(candidate.id)
+    legacy = [c for c in existing if c.import_key is None and c.id not in used_ids]
+    legacy_by_id = {c.id: c for c in legacy}
+
+    def exact_match(comment: models.Comment, meta: dict) -> bool:
+        return (
+            comment.nickname == (meta.get("nickname") or "")[:50]
+            and comment.content == (meta.get("content") or "")
+            and comment.email == meta.get("email")
+            and _normalize_comment_dt(comment.created_at) == _normalize_comment_dt(meta.get("created_at"))
+        )
+
+    for ordinal, meta in enumerate(metas):
+        if ordinal in assigned:
+            continue
+        for candidate in legacy:
+            if candidate.id in used_ids:
+                continue
+            if exact_match(candidate, meta):
+                assigned[ordinal] = candidate
+                used_ids.add(candidate.id)
+                break
+
+    for ordinal, meta in enumerate(metas):
+        if ordinal in assigned:
+            continue
+        target_nickname = (meta.get("nickname") or "")[:50]
+        target_dt = _normalize_comment_dt(meta.get("created_at"))
+        candidates = [
+            candidate
+            for candidate in legacy_by_id.values()
+            if candidate.id not in used_ids
+            and candidate.nickname == target_nickname
+            and _normalize_comment_dt(candidate.created_at) == target_dt
+        ]
+        if len(candidates) == 1:
+            assigned[ordinal] = candidates[0]
+            used_ids.add(candidates[0].id)
+    return assigned
+
+
 def _parse_snapshot_datetime(value: object, field: str) -> datetime | None:
     """Strict ISO-8601 parser for new v2 snapshot entities."""
     if value is None:
@@ -1632,23 +1699,24 @@ async def _plan_restore(db: AsyncSession, payload: dict) -> _RestorePlan:
         for item, _language, _group_key in prepared_posts
         if (slug := (item.get("slug") or "").strip()) and (post := existing_post_keys.get(slug)) is not None
     }
-    existing_comment_keys: dict[int, set[str]] = {}
+    existing_comments_by_post: dict[int, list[models.Comment]] = {}
     if touched_existing_post_ids:
-        rows = await db.execute(
-            select(models.Comment.post_id, models.Comment.import_key).where(
-                models.Comment.post_id.in_(touched_existing_post_ids),
-                models.Comment.import_key.isnot(None),
-            )
-        )
-        for post_id, import_key in rows.all():
-            if import_key is not None:
-                existing_comment_keys.setdefault(post_id, set()).add(import_key)
+        rows = await db.execute(select(models.Comment).where(models.Comment.post_id.in_(touched_existing_post_ids)))
+        for comment in rows.scalars().all():
+            existing_comments_by_post.setdefault(comment.post_id, []).append(comment)
     comment_keys_by_slug: dict[str, set[str]] = {}
     for item, _language, _group_key in prepared_posts:
         slug = (item.get("slug") or "").strip()
         existing_post = existing_post_keys.get(slug)
         if existing_post is not None:
-            comment_keys_by_slug[slug] = set(existing_comment_keys.get(existing_post.id, set()))
+            metas = item.get("comments") or []
+            assigned = _match_snapshot_comments(existing_comments_by_post.get(existing_post.id, []), metas)
+            matched_keys: set[str] = set()
+            for ordinal, meta in enumerate(metas):
+                key = meta.get("import_key")
+                if ordinal in assigned and isinstance(key, str):
+                    matched_keys.add(key)
+            comment_keys_by_slug[slug] = matched_keys
     for item, _language, _group_key in prepared_posts:
         slug = (item.get("slug") or "").strip()
         keys = comment_keys_by_slug.setdefault(slug, set())
@@ -2145,17 +2213,11 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 restored_post_ids.add(post.id)
         # One batch lookup for every restored post's existing comments replaces
         # the per-comment SELECT that made restore scale with comment count.
-        existing_comments: dict[int, dict[str, models.Comment]] = {}
+        existing_comments: dict[int, list[models.Comment]] = {}
         if restored_post_ids:
-            comment_rows = await db.execute(
-                select(models.Comment).where(
-                    models.Comment.post_id.in_(restored_post_ids),
-                    models.Comment.import_key.isnot(None),
-                )
-            )
+            comment_rows = await db.execute(select(models.Comment).where(models.Comment.post_id.in_(restored_post_ids)))
             for comment in comment_rows.scalars().all():
-                if comment.import_key is not None:
-                    existing_comments.setdefault(comment.post_id, {})[comment.import_key] = comment
+                existing_comments.setdefault(comment.post_id, []).append(comment)
         await translations_service.clear_singleton_groups(db, affected_group_keys)
 
         for (
@@ -2320,20 +2382,24 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
         await replace_post_search_bigrams_many(db, [post for post, _item in post_records])
         for post, item in post_records:
             new_by_ordinal: dict[int, models.Comment] = {}
-            existing_by_key = dict(existing_comments.get(post.id, {}))
             metas = item.get("comments") or []
+            matched = _match_snapshot_comments(existing_comments.get(post.id, []), metas)
+            created_by_key: dict[str, models.Comment] = {}
             for ordinal, cmeta in enumerate(metas):
                 key = cmeta.get("import_key")
-                if key is not None:
-                    existing = existing_by_key.get(key)
-                    if existing is not None:
-                        new_by_ordinal[ordinal] = existing
-                        continue
+                existing = matched.get(ordinal)
+                if existing is None and key is not None:
+                    existing = created_by_key.get(key)
+                if existing is not None:
+                    if existing.import_key is None and isinstance(key, str):
+                        existing.import_key = key
+                    new_by_ordinal[ordinal] = existing
+                    continue
                 comment = models.Comment(
                     post_id=post.id,
                     nickname=(cmeta.get("nickname") or "")[:50],
                     email=cmeta.get("email"),
-                    content=cmeta.get("content") or "",
+                    content=(cmeta.get("content") or ""),
                     quote=(cmeta.get("quote") or None),
                     ip_address=cmeta.get("ip_address"),
                     is_approved=bool(cmeta.get("is_approved", True)),
@@ -2348,7 +2414,7 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 db.add(comment)
                 new_by_ordinal[ordinal] = comment
                 if key is not None:
-                    existing_by_key[key] = comment
+                    created_by_key[key] = comment
             await db.flush()  # comment ids for parent re-wiring
             for ordinal, cmeta in enumerate(metas):
                 parent_ordinal = cmeta.get("parent_ordinal")

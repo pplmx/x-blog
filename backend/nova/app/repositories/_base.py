@@ -300,13 +300,13 @@ async def _bump_post_likes(db: AsyncSession, post_id: int, delta: int) -> None:
         stmt = (
             update(models.Post)
             .where(models.Post.id == post_id, models.Post.likes > 0)
-            .values(likes=models.Post.likes + delta)
+            .values(likes=models.Post.likes + delta, updated_at=models.Post.updated_at)
         )
     else:
         stmt = (
             update(models.Post)
             .where(models.Post.id == post_id)
-            .values(likes=func.coalesce(models.Post.likes, 0) + delta)
+            .values(likes=func.coalesce(models.Post.likes, 0) + delta, updated_at=models.Post.updated_at)
         )
     await db.execute(stmt)
 

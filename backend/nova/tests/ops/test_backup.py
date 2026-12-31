@@ -455,6 +455,41 @@ class TestBackupRestore:
         assert restored.status_code == 422, restored.text
         assert (await db_session.execute(select(func.count()).select_from(models.SlugRedirect))).scalar() == 0
 
+    async def test_restore_live_snapshot_does_not_duplicate_ordinary_comments(self, client, db_session, auth_headers):
+        await _seed_blog(db_session)
+        snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()
+
+        preview = await client.post("/api/admin/backup/preview", json=snap, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+        preview_body = preview.json()
+        assert preview_body["comments_skipped"] == 2
+        assert preview_body["comments_created"] == 0
+
+        restored = await client.post("/api/admin/backup/restore", json=snap, headers=auth_headers)
+        assert restored.status_code == 200, restored.text
+        counts = restored.json()
+        assert counts["comments_skipped"] == 2
+        assert counts["comments_created"] == 0
+        total = (
+            await db_session.execute(
+                select(func.count())
+                .select_from(models.Comment)
+                .join(models.Post, models.Post.id == models.Comment.post_id)
+                .where(models.Post.slug == "hello-world")
+            )
+        ).scalar()
+        assert total == 2
+        keys = set(
+            (
+                await db_session.execute(
+                    select(models.Comment.import_key)
+                    .join(models.Post, models.Post.id == models.Comment.post_id)
+                    .where(models.Post.slug == "hello-world")
+                )
+            ).scalars()
+        )
+        assert keys == {"hello-world#0", "hello-world#1"}
+
     async def test_restore_same_snapshot_twice_is_idempotent(self, client, db_session, auth_headers):
         await _seed_blog(db_session)
         snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import models, schemas
 from app.content.post_templates import TEMPLATE_APPLY_FIELDS, TemplateApplyField
 from app.core.exceptions import AppException, ErrorCode
+from app.infra.cache import clear_upload_refs_cache
 from app.services import admin as admin_service
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ async def create_template(db: AsyncSession, data: schemas.PostTemplateCreate) ->
             status_code=409,
         ) from exc
     await db.refresh(template)
+    clear_upload_refs_cache()
     return template
 
 
@@ -131,6 +133,7 @@ async def update_template(db: AsyncSession, template_id: int, data: schemas.Post
             status_code=409,
         ) from exc
     await db.refresh(template)
+    clear_upload_refs_cache()
     return template
 
 
@@ -140,6 +143,7 @@ async def delete_template(db: AsyncSession, template_id: int) -> bool:
         return False
     await db.delete(template)
     await db.commit()
+    clear_upload_refs_cache()
     return True
 
 

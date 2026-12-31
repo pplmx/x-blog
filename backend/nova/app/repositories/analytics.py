@@ -375,8 +375,10 @@ async def get_comment_activity_stats(db: AsyncSession, days: int = 30) -> dict:
     approved, publicly visible comments plus the posts that draw the most
     discussion in the period. ``series`` is a zero-filled calendar-axis.
     """
-    today = utc_now_naive().date()
+    now = utc_now_naive()
+    today = now.date()
     first = today - timedelta(days=days - 1)
+    public = public_post_clause(now)
     # Naive-UTC datetime bounds for the filtered range. Comparing against the
     # real timestamp (not `date(created_at) >= 'YYYY-MM-DD'` string comparison)
     # is portable: PG has no `date >= text` operator (SQLite silently coerces).
@@ -388,10 +390,12 @@ async def get_comment_activity_stats(db: AsyncSession, days: int = 30) -> dict:
     rows = (
         await db.execute(
             select(func.date(models.Comment.created_at).label("day"), func.count(models.Comment.id))
+            .join(models.Post, models.Post.id == models.Comment.post_id)
             .where(
                 models.Comment.is_approved.is_(True),
                 models.Comment.created_at >= first_dt,
                 models.Comment.created_at < end_dt,
+                public,
             )
             .group_by(func.date(models.Comment.created_at))
         )
@@ -411,6 +415,7 @@ async def get_comment_activity_stats(db: AsyncSession, days: int = 30) -> dict:
                 models.Comment.is_approved.is_(True),
                 models.Comment.created_at >= first_dt,
                 models.Comment.created_at < end_dt,
+                public,
             )
             .group_by(models.Post.id, models.Post.title, models.Post.slug)
             .order_by(func.count(models.Comment.id).desc())

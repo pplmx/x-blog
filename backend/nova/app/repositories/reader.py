@@ -86,7 +86,9 @@ async def delete_reader_account(db: AsyncSession, reader_id: int) -> bool:
     for post_id, count in like_counts.items():
         remaining = func.coalesce(models.Post.likes, 0) - count
         await db.execute(
-            update(models.Post).where(models.Post.id == post_id).values(likes=case((remaining > 0, remaining), else_=0))
+            update(models.Post)
+            .where(models.Post.id == post_id)
+            .values(likes=case((remaining > 0, remaining), else_=0), updated_at=models.Post.updated_at)
         )
     await db.execute(
         delete(models.ReaderPasskeyCredential).where(models.ReaderPasskeyCredential.reader_id == reader_id)

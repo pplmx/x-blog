@@ -1572,6 +1572,35 @@ class TestIncrementViewsAndLikes:
         assert result is not None
         assert result.likes == 6
 
+    async def test_counter_updates_preserve_updated_at(self, db_session):
+        old_updated = datetime(2024, 1, 2, 3, 4, 5)
+        post = models.Post(
+            title="Counter Timestamp",
+            slug="counter-timestamp",
+            content="Content",
+            views=1,
+            likes=1,
+            published=True,
+            updated_at=old_updated,
+        )
+        db_session.add(post)
+        await db_session.commit()
+
+        viewed = await increment_views(db_session, post.id)
+        liked = await increment_likes(db_session, post.id)
+        assert viewed is not None and liked is not None
+        assert viewed.updated_at == old_updated
+        assert liked.updated_at == old_updated
+
+        from app.repositories.bookmarks import add_reader_post_like, remove_reader_post_like
+
+        await add_reader_post_like(db_session, 7, post.id)
+        await remove_reader_post_like(db_session, 7, post.id)
+        await db_session.refresh(post)
+        assert post.views == 2
+        assert post.likes == 2
+        assert post.updated_at == old_updated
+
     async def test_increment_views_commit_failure_rolls_back(self):
         """Test increment_views rolls back on commit failure."""
         mock_db = AsyncMock()

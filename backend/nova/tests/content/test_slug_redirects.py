@@ -178,6 +178,61 @@ async def test_reusing_an_old_slug_drops_its_stale_redirect(db_session):
     assert {(row.old_slug, row.new_slug) for row in rows} == {("c", "a")}
 
 
+async def test_deleting_post_removes_redirects_targeting_its_slug(client, auth_headers, db_session):
+    headers = {**auth_headers, "Content-Type": "application/json"}
+    created = await client.post(
+        "/api/admin/posts",
+        json={"slug": "redirect-old", "title": "Post", "content": "x", "published": True},
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    post_id = created.json()["id"]
+    renamed = await client.put(f"/api/admin/posts/{post_id}", json={"slug": "redirect-target"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    assert await resolve_slug_redirect(db_session, "post", "redirect-old") == "redirect-target"
+
+    deleted = await client.delete(f"/api/admin/posts/{post_id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    old = await client.get("/api/posts/redirect-old")
+    assert old.status_code == 404
+    assert "x-redirect-to" not in old.headers
+
+    recreated = await client.post(
+        "/api/admin/posts",
+        json={"slug": "redirect-target", "title": "New Post", "content": "y", "published": True},
+        headers=headers,
+    )
+    assert recreated.status_code == 201, recreated.text
+    old_after = await client.get("/api/posts/redirect-old")
+    assert old_after.status_code == 404
+    assert "x-redirect-to" not in old_after.headers
+
+
+async def test_deleting_series_and_page_removes_redirects_targeting_slug(client, auth_headers, db_session):
+    headers = {**auth_headers, "Content-Type": "application/json"}
+    series = await client.post("/api/series", json={"slug": "series-old", "title": "Series"}, headers=headers)
+    assert series.status_code == 201, series.text
+    series_id = series.json()["id"]
+    assert (
+        await client.put(f"/api/series/{series_id}", json={"slug": "series-target"}, headers=headers)
+    ).status_code == 200
+    assert (await client.delete(f"/api/series/{series_id}", headers=auth_headers)).status_code == 204
+    assert await resolve_slug_redirect(db_session, "series", "series-old") is None
+
+    page = await client.post(
+        "/api/admin/pages",
+        json={"slug": "page-old", "title": "Page", "content": "x", "published": True},
+        headers=headers,
+    )
+    assert page.status_code == 201, page.text
+    page_id = page.json()["id"]
+    assert (
+        await client.patch(f"/api/admin/pages/{page_id}", json={"slug": "page-target"}, headers=headers)
+    ).status_code == 200
+    assert (await client.delete(f"/api/admin/pages/{page_id}", headers=auth_headers)).status_code == 204
+    assert await resolve_slug_redirect(db_session, "page", "page-old") is None
+
+
 async def test_creating_entities_drops_stale_redirect_old_slugs(client, auth_headers, db_session):
     headers = {**auth_headers, "Content-Type": "application/json"}
     await record_slug_redirect(db_session, "page", "reuse-page", "old-page-target")

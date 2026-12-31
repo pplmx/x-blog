@@ -107,6 +107,39 @@ async def test_publishes_visible_pending_posts_once_and_leaves_future_scheduled(
     assert future.websub_notified_at == datetime(2026, 3, 1, 13)
 
 
+async def test_unpublish_then_republish_reannounces_post(db_session, monkeypatch):
+    from app.services.post_lifecycle import apply_publish_transition
+
+    monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
+    post = await _post(db_session, slug="websub-republish")
+    now = datetime(2026, 2, 1, 12)
+    sent: list[tuple[str, str]] = []
+
+    first = await websub.publish_websub(
+        db_session,
+        now_naive=now,
+        sender=lambda hub, topic: sent.append((hub, topic)),
+    )
+    assert first["published"] == 1
+    await db_session.refresh(post)
+    assert post.websub_notified_at == now
+
+    apply_publish_transition(post, before_status="published", published=False, now=now)
+    await db_session.commit()
+    await db_session.refresh(post)
+    assert post.websub_notified_at is None
+
+    apply_publish_transition(post, before_status="draft", published=True, now=now)
+    await db_session.commit()
+    second = await websub.publish_websub(
+        db_session,
+        now_naive=datetime(2026, 2, 1, 13),
+        sender=lambda hub, topic: sent.append((hub, topic)),
+    )
+    assert second["published"] == 1
+    assert len(sent) == 2
+
+
 async def test_hub_failure_keeps_posts_pending_for_retry(db_session, monkeypatch):
     monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
     monkeypatch.delenv("WEBSUB_TOPIC_URL", raising=False)

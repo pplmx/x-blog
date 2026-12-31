@@ -297,7 +297,7 @@ async def maybe_notify_due_scheduled_posts(
                     models.Post.publish_at <= now,
                     models.Post.new_post_notified_at.is_(None),
                 )
-                .values({"new_post_notified_at": now})
+                .values({"new_post_notified_at": now, "updated_at": models.Post.updated_at})
                 .returning(models.Post.id)
             )
         ).scalar_one_or_none()
@@ -353,7 +353,11 @@ async def stamp_due_scheduled_posts_before(
         return int((await db.execute(select(func.count()).select_from(models.Post).where(*conditions))).scalar() or 0)
     result = cast(
         CursorResult[Any],
-        await db.execute(update(models.Post).where(*conditions).values({"new_post_notified_at": utc_now_naive()})),
+        await db.execute(
+            update(models.Post)
+            .where(*conditions)
+            .values({"new_post_notified_at": utc_now_naive(), "updated_at": models.Post.updated_at})
+        ),
     )
     await db.commit()
     return int(result.rowcount or 0)

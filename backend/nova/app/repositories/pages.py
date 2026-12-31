@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -62,4 +62,13 @@ async def delete_page_rows(db: AsyncSession, page: models.Page) -> None:
     """Delete one page and its revision/preview-link children (caller commits)."""
     await db.execute(delete(models.PageRevision).where(models.PageRevision.page_id == page.id))
     await db.execute(delete(models.PagePreviewLink).where(models.PagePreviewLink.page_id == page.id))
+    await db.execute(
+        delete(models.SlugRedirect).where(
+            models.SlugRedirect.kind == "page",
+            or_(
+                models.SlugRedirect.old_slug == page.slug,
+                models.SlugRedirect.new_slug == page.slug,
+            ),
+        )
+    )
     await db.delete(page)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -208,6 +208,15 @@ async def delete_series(db: AsyncSession, series_id: int) -> bool:
     # later series (same orphan class as category/tag follows — deep-dive
     # finding).
     await db.execute(delete(models.SeriesFollow).where(models.SeriesFollow.series_id == series_id))
+    await db.execute(
+        delete(models.SlugRedirect).where(
+            models.SlugRedirect.kind == "series",
+            or_(
+                models.SlugRedirect.old_slug == db_series.slug,
+                models.SlugRedirect.new_slug == db_series.slug,
+            ),
+        )
+    )
     await db.delete(db_series)
     try:
         await db.commit()

@@ -122,10 +122,12 @@ def apply_publish_transition(
     # later republish announce this post again.
     if not post.published:
         post.new_post_notified_at = None
+        post.websub_notified_at = None
         return
     explicit_future = publish_at_provided and post.publish_at is not None and post.publish_at > current_time
     if explicit_future:
         post.new_post_notified_at = None
+        post.websub_notified_at = None
         return
     # Only an explicit publish request (published=True) may stamp a missing/
     # future publish_at to now. A title/tag edit on an existing scheduled post
@@ -141,6 +143,7 @@ def apply_publish_transition(
         publish_at = publish_at.astimezone(UTC).replace(tzinfo=None)
     if publish_at is not None and publish_at > current_time:
         post.new_post_notified_at = None
+        post.websub_notified_at = None
 
 
 async def apply_slug_change(db: AsyncSession, post: models.Post, new_slug: str | None) -> bool:

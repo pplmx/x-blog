@@ -172,7 +172,10 @@ async def clear_stale_slug_redirect(db: AsyncSession, kind: str, slug: str) -> N
     await db.execute(
         delete(models.SlugRedirect).where(
             models.SlugRedirect.kind == kind,
-            models.SlugRedirect.old_slug == slug,
+            or_(
+                models.SlugRedirect.old_slug == slug,
+                models.SlugRedirect.new_slug == slug,
+            ),
         )
     )
 
@@ -428,7 +431,7 @@ async def increment_views(db: AsyncSession, post_id: int, *, only_public: bool =
     stmt = update(models.Post).where(models.Post.id == post_id)
     if only_public:
         stmt = stmt.where(public_post_clause(now))
-    stmt = stmt.values(views=func.coalesce(models.Post.views, 0) + 1)
+    stmt = stmt.values(views=func.coalesce(models.Post.views, 0) + 1, updated_at=models.Post.updated_at)
     updated = cast(CursorResult[Any], await db.execute(stmt))
     if updated.rowcount == 0:
         return None
@@ -485,7 +488,7 @@ async def increment_likes(db: AsyncSession, post_id: int, *, only_public: bool =
     stmt = update(models.Post).where(models.Post.id == post_id)
     if only_public:
         stmt = stmt.where(public_post_clause(now))
-    stmt = stmt.values(likes=func.coalesce(models.Post.likes, 0) + 1)
+    stmt = stmt.values(likes=func.coalesce(models.Post.likes, 0) + 1, updated_at=models.Post.updated_at)
     updated = cast(CursorResult[Any], await db.execute(stmt))
     if updated.rowcount == 0:
         return None

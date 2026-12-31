@@ -59,6 +59,23 @@ class TestCommentActivity:
         assert top and top[0]["id"] == p1["id"]
         assert top[0]["count"] == 3
 
+    async def test_excludes_approved_comments_on_non_public_posts(self, client, auth_headers, db_session):
+        from app import models
+
+        public_post = await _create_post(client, auth_headers)
+        hidden_post = await _create_post(client, auth_headers)
+        await _approve(client, auth_headers, (await _create_comment(client, public_post["id"]))["id"])
+        await _approve(client, auth_headers, (await _create_comment(client, hidden_post["id"]))["id"])
+        row = await db_session.get(models.Post, hidden_post["id"])
+        assert row is not None
+        row.published = False
+        await db_session.commit()
+
+        data = (await client.get(COMMENTS_STATS, headers=auth_headers)).json()
+        assert data["total"] == 1
+        assert [item["id"] for item in data["top_posts"]] == [public_post["id"]]
+        assert sum(day["count"] for day in data["series"]) == 1
+
     async def test_excludes_unapproved_comments(self, client, auth_headers):
         post = await _create_post(client, auth_headers)
         await _create_comment(client, post["id"], "pending one")

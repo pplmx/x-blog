@@ -58,6 +58,10 @@ async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[in
             refs.setdefault(upload_reference_key(*url), []).append(
                 (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
             )
+    template_rows = await db.execute(select(models.PostTemplate.id, models.PostTemplate.name, models.PostTemplate.body))
+    for template_id, name, body in template_rows.all():
+        for url in UPLOAD_URL_RE.findall(body or ""):
+            refs.setdefault(upload_reference_key(*url), []).append((template_id, f"Template: {name}"))
     return refs
 
 
@@ -111,6 +115,9 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
             models.Comment.content.contains(probe)
         )
     )
+    template_rows = await db.execute(
+        select(models.PostTemplate.id, models.PostTemplate.name).filter(models.PostTemplate.body.contains(probe))
+    )
     return (
         [(post_id, title) for post_id, title in post_rows.all()]
         + [(page_id, title) for page_id, title in page_rows.all()]
@@ -118,6 +125,7 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
             (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
             for comment_id, post_id, nickname in comment_rows.all()
         ]
+        + [(template_id, f"Template: {name}") for template_id, name in template_rows.all()]
     )
 
 
@@ -162,6 +170,16 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
                 referenced.setdefault(url, []).append(
                     (comment_id, f"Comment by {nickname or 'guest'} on post #{post_id}")
                 )
+    template_conditions = [models.PostTemplate.body.contains(probe) for probe in probe_values]
+    template_result = await db.execute(
+        select(models.PostTemplate.id, models.PostTemplate.name, models.PostTemplate.body).where(
+            or_(*template_conditions)
+        )
+    )
+    for template_id, name, body in template_result.all():
+        for url, probe in probes.items():
+            if probe in (body or ""):
+                referenced.setdefault(url, []).append((template_id, f"Template: {name}"))
     return referenced
 
 
@@ -188,6 +206,12 @@ async def referenced_upload_urls(db: AsyncSession) -> set[str]:
         if not content:
             continue
         for year, month, filename in UPLOAD_URL_RE.findall(content):
+            referenced.add(upload_reference_key(year, month, filename))
+    template_rows = (await db.execute(select(models.PostTemplate.body))).all()
+    for (body,) in template_rows:
+        if not body:
+            continue
+        for year, month, filename in UPLOAD_URL_RE.findall(body):
             referenced.add(upload_reference_key(year, month, filename))
     return referenced
 
