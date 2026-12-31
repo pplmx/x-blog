@@ -731,6 +731,7 @@ class ReaderPasswordChange(BaseModel):
 
     current_password: str = Field(min_length=1, max_length=72)
     new_password: BcryptPassword = Field(min_length=8, max_length=72)
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
 
 class ReaderEmailChangeRequest(BaseModel):

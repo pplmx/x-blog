@@ -60,11 +60,25 @@ const myLinks = [
 // the /notifications inbox refreshes the same shared count after a mark-read
 // action so the badge drops without a page reload. Polling follows auth state:
 // signing in starts it, signing out stops it.
-const { unreadCount, startPolling, stopPolling } = useNotificationBadge();
-watch(isAuthenticated, (auth) => {
-	if (auth) startPolling();
-	else stopPolling();
-});
+const { unreadCount, refresh, startPolling, stopPolling } = useNotificationBadge();
+watch(
+	() => (isAuthenticated.value ? (reader.value?.id ?? "authenticated") : null),
+	(currentReaderId, previousReaderId) => {
+		if (currentReaderId === null) {
+			stopPolling();
+		} else if (
+			previousReaderId !== null &&
+			previousReaderId !== undefined &&
+			currentReaderId !== previousReaderId
+		) {
+			// Same-auth account switch: the singleton was reset synchronously by
+			// useReaderAuth; fetch the new account's unread count immediately.
+			void refresh();
+		} else {
+			startPolling();
+		}
+	},
+);
 onMounted(() => {
 	if (isAuthenticated.value) startPolling();
 });

@@ -20,7 +20,7 @@ vi.mock("~~/composables/useReaderAuth", () => ({
 	useReaderAuth: () => ({ isAuthenticated: authRef }),
 }));
 
-import { useNotificationBadge } from "~~/composables/useNotificationBadge";
+import { resetNotificationBadge, useNotificationBadge } from "~~/composables/useNotificationBadge";
 
 /** The vitest env here is node — no DOM — so the hidden-tab guard needs a
  * stubbed document for the polling tests. */
@@ -108,6 +108,25 @@ describe("useNotificationBadge ", () => {
 		resolveFetch({ unread: 4 });
 		await pending;
 
+		expect(unreadCount.value).toBe(0);
+	});
+
+	it("resetNotificationBadge clears the shared count synchronously and drops in-flight refreshes", async () => {
+		authRef.value = true;
+		let resolveFetch!: (v: { unread: number }) => void;
+		fetchNotifications.mockImplementationOnce(
+			() =>
+				new Promise<{ unread: number }>((resolve) => {
+					resolveFetch = resolve;
+				}),
+		);
+		const { unreadCount, refresh } = useNotificationBadge();
+		const pending = refresh();
+		unreadCount.value = 5;
+		resetNotificationBadge();
+		expect(unreadCount.value).toBe(0);
+		resolveFetch({ unread: 4 });
+		await pending;
 		expect(unreadCount.value).toBe(0);
 	});
 

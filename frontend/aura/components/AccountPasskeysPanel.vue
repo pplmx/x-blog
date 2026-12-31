@@ -6,7 +6,7 @@ import { formatDateTime } from "~~/composables/apiDate";
 import { useLang } from "~~/composables/useLang";
 import { isPasskeyCancellation, passkeysSupported } from "~~/composables/usePasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
-import { registerReaderPasskey } from "~~/composables/useReaderPasskeys";
+import { registerReaderPasskey, stepUpReaderPasskey } from "~~/composables/useReaderPasskeys";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 
 interface PasskeyItem {
@@ -97,6 +97,10 @@ function currentCode(): string | undefined {
 	return props.requireCode ? passkeyCode.value.trim() : undefined;
 }
 
+function needsReaderPasskeyStepUp(): boolean {
+	return !props.register && !props.remove && !props.requireCode && passkeys.value.length > 0;
+}
+
 async function handleRegisterPasskey() {
 	const name = passkeyName.value.trim();
 	const password = passkeyPassword.value;
@@ -110,7 +114,9 @@ async function handleRegisterPasskey() {
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
+		const stepUpToken = needsReaderPasskeyStepUp() ? await stepUpReaderPasskey() : undefined;
 		if (props.register) await props.register(name, password, code);
+		else if (stepUpToken) await registerReaderPasskey(name, password, undefined, stepUpToken);
 		else if (code) await registerReaderPasskey(name, password, code);
 		else await registerReaderPasskey(name, password);
 		passkeyName.value = "";
@@ -152,7 +158,9 @@ async function handleDeletePasskey(passkey: PasskeyItem) {
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
+		const stepUpToken = needsReaderPasskeyStepUp() ? await stepUpReaderPasskey() : undefined;
 		if (props.remove) await props.remove(passkey.id, password, code);
+		else if (stepUpToken) await deleteReaderPasskey(passkey.id, password, undefined, stepUpToken);
 		else if (code) await deleteReaderPasskey(passkey.id, password, code);
 		else await deleteReaderPasskey(passkey.id, password);
 		passkeyPassword.value = "";

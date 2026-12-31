@@ -39,7 +39,9 @@ const isStaleSession = vi.fn((cause: unknown) => {
 	const status = e?.statusCode ?? e?.response?.status;
 	if (status !== 401) return false;
 	const detail = e?.response?._data?.detail;
-	if (typeof detail === "string" && detail.toLowerCase().includes("password")) return false;
+	if (typeof detail === "string" && /(?:password|passkey verification)/i.test(detail)) {
+		return false;
+	}
 	return true;
 });
 
@@ -97,6 +99,7 @@ const mockUnsubscribeFromPostThread = vi.fn();
 const mockGetReaderPasskeys = vi.fn();
 const mockDeleteReaderPasskey = vi.fn();
 const mockRegisterReaderPasskey = vi.fn();
+const mockStepUpReaderPasskey = vi.fn();
 const mockPasskeysSupported = vi.fn(() => false);
 const mockIsPasskeyCancellation = vi.fn(() => false);
 
@@ -164,6 +167,7 @@ vi.mock("~~/composables/usePasskeys", () => ({
 }));
 vi.mock("~~/composables/useReaderPasskeys", () => ({
 	registerReaderPasskey: mockRegisterReaderPasskey,
+	stepUpReaderPasskey: mockStepUpReaderPasskey,
 }));
 
 const stubs = {
@@ -218,6 +222,7 @@ describe("Account settings page", () => {
 	it("lists reader passkeys and registers/removes one with password proof", async () => {
 		isAuthenticated.value = true;
 		mockPasskeysSupported.mockReturnValue(true);
+		mockStepUpReaderPasskey.mockResolvedValue("step-up-token");
 		mockGetReaderPasskeys
 			.mockResolvedValueOnce([
 				{
@@ -272,7 +277,13 @@ describe("Account settings page", () => {
 		await section.find('input[type="text"]').setValue("Laptop");
 		await section.find("form").trigger("submit.prevent");
 		await flushPromises();
-		expect(mockRegisterReaderPasskey).toHaveBeenCalledWith("Laptop", "readerpass123");
+		expect(mockStepUpReaderPasskey).toHaveBeenCalledTimes(1);
+		expect(mockRegisterReaderPasskey).toHaveBeenCalledWith(
+			"Laptop",
+			"readerpass123",
+			undefined,
+			"step-up-token",
+		);
 		expect(section.text()).toContain("Passkey 已添加。");
 
 		// Delete with the re-entered password and confirmation.
@@ -280,7 +291,12 @@ describe("Account settings page", () => {
 		const remove = section.findAll("button").find((button) => button.text() === "移除");
 		await remove!.trigger("click");
 		await flushPromises();
-		expect(mockDeleteReaderPasskey).toHaveBeenCalledWith(3, "readerpass123");
+		expect(mockDeleteReaderPasskey).toHaveBeenCalledWith(
+			3,
+			"readerpass123",
+			undefined,
+			"step-up-token",
+		);
 		Reflect.deleteProperty(window, "confirm");
 	});
 
@@ -1037,6 +1053,44 @@ describe("Account settings page", () => {
 		await flushPromises();
 		expect(updateToken).toHaveBeenCalledTimes(1);
 		expect(logout).not.toHaveBeenCalled();
+	});
+
+	it("retries password change with a passkey step-up token when the account requires it", async () => {
+		isAuthenticated.value = true;
+		mockChangeMyPassword
+			.mockRejectedValueOnce({
+				statusCode: 401,
+				response: { status: 401, _data: { detail: "Passkey verification required" } },
+			})
+			.mockResolvedValueOnce({
+				access_token: "fresh.jwt",
+				token_type: "bearer",
+				reader: { id: 1, email: "r@example.com", display_name: "R" },
+			});
+		mockStepUpReaderPasskey.mockResolvedValue("step-up-token");
+		const wrapper = await mountPage();
+		const section = sectionByText(wrapper, "修改密码");
+		const inputs = section.findAll("input[type='password']");
+		await inputs[0].setValue("currentpass123");
+		await inputs[1].setValue("newpass456");
+		await inputs[2].setValue("newpass456");
+		await section.find("form").trigger("submit");
+		await flushPromises();
+
+		expect(mockStepUpReaderPasskey).toHaveBeenCalledTimes(1);
+		expect(mockChangeMyPassword).toHaveBeenNthCalledWith(1, {
+			current_password: "currentpass123",
+			new_password: "newpass456",
+		});
+		expect(mockChangeMyPassword).toHaveBeenNthCalledWith(2, {
+			current_password: "currentpass123",
+			new_password: "newpass456",
+			step_up_token: "step-up-token",
+		});
+		expect(updateToken).toHaveBeenCalledWith(
+			expect.objectContaining({ access_token: "fresh.jwt" }),
+		);
+		expect(wrapper.text()).toContain("密码已修改");
 	});
 
 	it("shows a wrong-current-password error surfaced from the API", async () => {

@@ -14,6 +14,7 @@ import { apiErrorMessage } from "~~/api/errors";
 import { clearBookmarksForLogout } from "./useBookmarks";
 import { whenClientReady } from "./useHydrated";
 import { clearLikesForLogout } from "./useLikes";
+import { resetNotificationBadge } from "./useNotificationBadge";
 import { usePushSubscription } from "./usePushSubscription";
 import { useRecentlyViewed } from "./useRecentlyViewed";
 import {
@@ -51,6 +52,7 @@ function saveProfile(profile: ReaderProfile | null): void {
  * list into the new one (and push notifications stay bound to the old reader).
  */
 function clearReaderLocalState(): void {
+	resetNotificationBadge();
 	clearBookmarksForLogout();
 	clearLikesForLogout();
 	useRecentlyViewed().clear();
@@ -92,7 +94,7 @@ export function isStaleSession(cause: unknown): boolean {
 	// passkey step-up) are not dead sessions.
 	if (
 		typeof message === "string" &&
-		/(?:password|authentication code|one-time|recovery code)/i.test(message)
+		/(?:password|authentication code|one-time|recovery code|passkey verification)/i.test(message)
 	) {
 		return false;
 	}

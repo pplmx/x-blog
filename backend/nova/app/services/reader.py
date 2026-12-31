@@ -294,6 +294,8 @@ async def change_my_password(
     current_reader: auth.ReaderAccount,
     current_password: str,
     new_password: str,
+    *,
+    step_up_token: str | None = None,
 ) -> tuple[auth.ReaderAccount, str]:
     """Rotate the reader's password, revoking all other sessions.
 
@@ -304,6 +306,12 @@ async def change_my_password(
     """
     if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
+    if (
+        await passkey_service.reader_has_credentials(db, current_reader.id)
+        and not current_reader.two_factor_enabled
+        and not (step_up_token and auth.verify_reader_step_up_token(step_up_token, current_reader))
+    ):
+        raise AppException(ErrorCode.UNAUTHORIZED, "Passkey verification required", status_code=401)
     expected_version = current_reader.token_version or 0
     new_password_hash = await auth.get_password_hash_async(new_password)
     # Compare-and-swap the credential epoch: two concurrent password changes
@@ -414,6 +422,33 @@ async def regenerate_recovery_codes(
     )
 
 
+async def _clear_pending_email_change_token(
+    db: AsyncSession,
+    reader_id: int,
+    token: str,
+) -> None:
+    """Clear pending email-change state only if ``token`` is still current.
+
+    Request A's SMTP failure or an old confirm's expired/occupied cleanup must
+    never wipe a newer pending change (request B) that replaced A's token while
+    A was awaiting the mailer / between check and cleanup.
+    """
+    await db.execute(
+        update(auth.ReaderAccount)
+        .where(
+            auth.ReaderAccount.id == reader_id,
+            auth.ReaderAccount.email_change_token == token,
+        )
+        .values(
+            email_change_token=None,
+            email_change_pending=None,
+            email_change_requested_at=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+
 async def request_email_change(
     db: AsyncSession,
     current_reader: auth.ReaderAccount,
@@ -457,9 +492,29 @@ async def request_email_change(
         )
 
     token = token_urlsafe(32)
-    current_reader.email_change_token = token
-    current_reader.email_change_pending = new_email
-    current_reader.email_change_requested_at = utc_now_naive()
+    expected_version = current_reader.token_version or 0
+    staged = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(auth.ReaderAccount)
+            .where(
+                auth.ReaderAccount.id == current_reader.id,
+                func.coalesce(auth.ReaderAccount.token_version, 0) == expected_version,
+            )
+            .values(
+                email_change_token=token,
+                email_change_pending=new_email,
+                email_change_requested_at=utc_now_naive(),
+            )
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not staged.rowcount:
+        raise AppException(
+            ErrorCode.UNAUTHORIZED,
+            "Account was updated concurrently; please sign in again",
+            status_code=401,
+        )
     # Persist BEFORE sending: an email sent in front of an
     # uncommitted token leaves the reader holding a dead link if the commit
     # then fails (transient DB error) — the confirm step would find no row by
@@ -468,12 +523,11 @@ async def request_email_change(
     # as before; a stale row that slips through self-expires via the
     # EMAIL_CHANGE_TTL_MINUTES and is overwritten on the next re-request.
     await db.commit()
+    await db.refresh(current_reader)
 
     async def _clear_pending() -> None:
-        current_reader.email_change_token = None
-        current_reader.email_change_pending = None
-        current_reader.email_change_requested_at = None
-        await db.commit()
+        await _clear_pending_email_change_token(db, current_reader.id, token)
+        await db.refresh(current_reader)
 
     try:
         accepted = await asyncio.to_thread(emailer.send_email_change_email, new_email, token)
@@ -536,10 +590,8 @@ async def confirm_email_change(
         minutes=EMAIL_CHANGE_TTL_MINUTES
     ):
         # Expired — clear the stale pending so a re-request starts clean.
-        reader.email_change_token = None
-        reader.email_change_pending = None
-        reader.email_change_requested_at = None
-        await db.commit()
+        await _clear_pending_email_change_token(db, reader.id, token)
+        await db.refresh(reader)
         raise ValueError("Invalid or expired verification link")
 
     # Account moderation: a deactivated reader must not
@@ -549,10 +601,8 @@ async def confirm_email_change(
     # is cleared so a re-request (impossible for them, but consistent) would
     # start clean.
     if reader.is_active is False:
-        reader.email_change_token = None
-        reader.email_change_pending = None
-        reader.email_change_requested_at = None
-        await db.commit()
+        await _clear_pending_email_change_token(db, reader.id, token)
+        await db.refresh(reader)
         raise ValueError("Invalid or expired verification link")
 
     target = reader.email_change_pending
@@ -567,10 +617,8 @@ async def confirm_email_change(
         )
     ).scalar_one_or_none()
     if occupied is not None:
-        reader.email_change_token = None
-        reader.email_change_pending = None
-        reader.email_change_requested_at = None
-        await db.commit()
+        await _clear_pending_email_change_token(db, reader.id, token)
+        await db.refresh(reader)
         raise AppException(
             ErrorCode.DUPLICATE_NAME,
             "That email is already in use; please request a new change",
@@ -624,10 +672,7 @@ async def confirm_email_change(
             await db.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id == reader.id))
         ).scalar_one_or_none()
         if reader is not None:
-            reader.email_change_token = None
-            reader.email_change_pending = None
-            reader.email_change_requested_at = None
-            await db.commit()
+            await _clear_pending_email_change_token(db, reader.id, token)
         raise AppException(
             ErrorCode.DUPLICATE_NAME,
             "That email is already in use; please request a new change",

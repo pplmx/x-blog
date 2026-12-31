@@ -38,6 +38,7 @@ vi.mock("~~/api/reader/auth", async (importOriginal) => {
 	};
 });
 
+import { useNotificationBadge } from "~~/composables/useNotificationBadge";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 
 const session = {
@@ -152,6 +153,32 @@ describe("useReaderAuth", () => {
 		expect(res.reader.email).toBe("r@example.com");
 		expect(isAuthenticated.value).toBe(true);
 		expect(localStorage.getItem("reader_token")).toBe("reader.jwt.token");
+	});
+
+	it("logout clears the shared notification badge", async () => {
+		const badge = useNotificationBadge();
+		badge.unreadCount.value = 5;
+		const { logout } = useReaderAuth();
+		logout();
+		expect(badge.unreadCount.value).toBe(0);
+	});
+
+	it("switching accounts clears the shared notification badge", async () => {
+		const badge = useNotificationBadge();
+		const { login } = useReaderAuth();
+		readerLoginMock.mockResolvedValueOnce(ok(session));
+		await login("r@example.com", "secret123");
+		badge.unreadCount.value = 5;
+
+		readerLoginMock.mockResolvedValueOnce(
+			ok({
+				...session,
+				access_token: "reader.jwt.second",
+				reader: { ...session.reader, id: 2, email: "second@example.com" },
+			}),
+		);
+		await login("second@example.com", "secret123");
+		expect(badge.unreadCount.value).toBe(0);
 	});
 
 	it("logout clears the token and profile", async () => {

@@ -5228,6 +5228,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/me/passkeys/step-up/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reader Passkey Step Up Options
+         * @description Issue a passkey assertion challenge for sensitive reader actions.
+         */
+        post: operations["reader_passkey_step_up_options_api_reader_me_passkeys_step_up_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/me/passkeys/step-up/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reader Passkey Step Up Verify */
+        post: operations["reader_passkey_step_up_verify_api_reader_me_passkeys_step_up_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/me/passkeys/{passkey_id}": {
         parameters: {
             query?: never;
@@ -12014,6 +12051,8 @@ export interface components {
             code?: string | null;
             /** Current Password */
             current_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /** ReaderPasskeyLogin2FAOptions */
         ReaderPasskeyLogin2FAOptions: {
@@ -12053,6 +12092,8 @@ export interface components {
             code?: string | null;
             /** Current Password */
             current_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /** ReaderPasskeyRegistrationVerify */
         ReaderPasskeyRegistrationVerify: {
@@ -12064,6 +12105,20 @@ export interface components {
             };
             /** Name */
             name: string;
+        };
+        /** ReaderPasskeyStepUpResponse */
+        ReaderPasskeyStepUpResponse: {
+            /** Step Up Token */
+            step_up_token: string;
+        };
+        /** ReaderPasskeyStepUpVerify */
+        ReaderPasskeyStepUpVerify: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
         };
         /**
          * ReaderPasswordChange
@@ -12078,6 +12133,8 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /** ReaderPasswordChangeResponse */
         ReaderPasswordChangeResponse: {
@@ -22653,6 +22710,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReaderPasskeyCredentialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reader_passkey_step_up_options_api_reader_me_passkeys_step_up_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyChallengeResponse"];
+                };
+            };
+        };
+    };
+    reader_passkey_step_up_verify_api_reader_me_passkeys_step_up_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReaderPasskeyStepUpVerify"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReaderPasskeyStepUpResponse"];
                 };
             };
             /** @description Validation Error */

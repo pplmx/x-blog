@@ -58,6 +58,7 @@ import AccountPasskeysPanel from "~~/components/AccountPasskeysPanel.vue";
 import AccountProfileSection from "~~/components/AccountProfileSection.vue";
 import AccountTwoFactorPanel from "~~/components/AccountTwoFactorPanel.vue";
 import { useAccountFollowSection } from "~~/composables/useAccountFollowSection";
+import { stepUpReaderPasskey } from "~~/composables/useReaderPasskeys";
 import { useReaderAuth } from "~~/composables/useReaderAuth";
 import { useReaderStaleSession } from "~~/composables/useReaderStaleSession";
 import { useSeo } from "~~/composables/useSeo";
@@ -113,10 +114,27 @@ async function submitPassword() {
 	}
 	passwordState.value = "busy";
 	try {
-		const session = await changeReaderPassword({
-			current_password: pw.value.current,
-			new_password: next,
-		});
+		let session: Awaited<ReturnType<typeof changeReaderPassword>>;
+		try {
+			session = await changeReaderPassword({
+				current_password: pw.value.current,
+				new_password: next,
+			});
+		} catch (err) {
+			if (
+				statusOf(err) === 401 &&
+				errorMessageText(err).includes("passkey verification required")
+			) {
+				const stepUpToken = await stepUpReaderPasskey();
+				session = await changeReaderPassword({
+					current_password: pw.value.current,
+					new_password: next,
+					step_up_token: stepUpToken,
+				});
+			} else {
+				throw err;
+			}
+		}
 		// The version bump invalidates the stored token — persist the fresh one
 		// so this session stays signed in while other devices are signed out.
 		updateToken(session);
@@ -399,6 +417,25 @@ async function deleteAccount() {
 function statusOf(err: unknown): number | undefined {
 	const e = err as { status?: number; statusCode?: number } | undefined;
 	return e?.status ?? e?.statusCode;
+}
+
+function errorMessageText(err: unknown): string {
+	const e = err as
+		| {
+				data?: { detail?: unknown; error?: { message?: unknown } };
+				response?: { _data?: { detail?: unknown; error?: { message?: unknown } } };
+		  }
+		| undefined;
+	return [
+		apiErrorMessage(err, ""),
+		e?.data?.error?.message,
+		e?.data?.detail,
+		e?.response?._data?.error?.message,
+		e?.response?._data?.detail,
+	]
+		.filter((value): value is string => typeof value === "string")
+		.join(" ")
+		.toLowerCase();
 }
 
 type FollowSectionState<T extends object> = ReturnType<typeof useAccountFollowSection<T>>;

@@ -16,13 +16,19 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 // their out-of-date snapshot.
 let refreshEpoch = 0;
 
+/** Synchronously clear the shared badge and invalidate any in-flight refresh. */
+export function resetNotificationBadge(): void {
+	refreshEpoch += 1;
+	unreadCount.value = 0;
+}
+
 export function useNotificationBadge() {
 	const { isAuthenticated } = useReaderAuth();
 
 	/** Re-fetch the unread total from the server; resets to 0 when signed out. */
 	async function refresh(): Promise<void> {
 		if (!isAuthenticated.value) {
-			unreadCount.value = 0;
+			resetNotificationBadge();
 			return;
 		}
 		const seq = ++refreshEpoch;

@@ -27,6 +27,8 @@ LOGIN_PASSKEY_OPTIONS = "/api/reader/login/2fa/passkey/options"
 LOGIN_PASSKEY_VERIFY = "/api/reader/login/2fa/passkey/verify"
 PASSWORDLESS_OPTIONS = "/api/reader/login/passkey/options"
 PASSWORDLESS_VERIFY = "/api/reader/login/passkey/verify"
+STEP_UP_OPTIONS = "/api/reader/me/passkeys/step-up/options"
+STEP_UP_VERIFY = "/api/reader/me/passkeys/step-up/verify"
 ME = "/api/reader/me"
 PASSWORD_PATH = "/api/reader/me/password"
 PASSWORD = "readerpass123"
@@ -155,6 +157,20 @@ async def _register_passkey(
     return response.json()
 
 
+async def _step_up_token(client, token: str, authenticator: VirtualAuthenticator) -> str:
+    options_response = await client.post(STEP_UP_OPTIONS, headers=_auth(token))
+    assert options_response.status_code == 200, options_response.text
+    body = options_response.json()
+    credential = authenticator.assertion_credential(body["options"])
+    verified = await client.post(
+        STEP_UP_VERIFY,
+        headers=_auth(token),
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
+    assert verified.status_code == 200, verified.text
+    return verified.json()["step_up_token"]
+
+
 async def _password_login(client, email: str, password: str = PASSWORD) -> dict:
     response = await client.post(LOGIN, json={"email": email, "password": password})
     assert response.status_code == 200, response.text
@@ -205,8 +221,18 @@ async def test_reader_registers_lists_and_deletes_passkey_with_password_proof(cl
     assert "credential_id" not in registered
     assert [row["id"] for row in (await client.get(LIST, headers=_auth(token))).json()] == [registered["id"]]
 
-    # The next registration excludes the already-registered credential.
-    next_options = await client.post(REGISTER_OPTIONS, headers=_auth(token), json={"current_password": PASSWORD})
+    # The next registration excludes the already-registered credential and
+    # requires a fresh passkey step-up token.
+    step_up = await _step_up_token(client, token, authenticator)
+    blocked_next = await client.post(REGISTER_OPTIONS, headers=_auth(token), json={"current_password": PASSWORD})
+    assert blocked_next.status_code == 401
+    assert blocked_next.json()["error"]["message"] == "Passkey verification required"
+    next_options = await client.post(
+        REGISTER_OPTIONS,
+        headers=_auth(token),
+        json={"current_password": PASSWORD, "step_up_token": step_up},
+    )
+    assert next_options.status_code == 200, next_options.text
     options = next_options.json()["options"]
     assert options["excludeCredentials"][0]["id"] == authenticator.credential_id_b64
 
@@ -240,14 +266,49 @@ async def test_reader_registers_lists_and_deletes_passkey_with_password_proof(cl
         json={"current_password": "wrong-password"},
     )
     assert wrong_delete.status_code == 401
-    deleted = await client.request(
+    no_step_up_delete = await client.request(
         "DELETE",
         f"{LIST}/{registered['id']}",
         headers=_auth(token),
         json={"current_password": PASSWORD},
     )
+    assert no_step_up_delete.status_code == 401
+    assert no_step_up_delete.json()["error"]["message"] == "Passkey verification required"
+    deleted = await client.request(
+        "DELETE",
+        f"{LIST}/{registered['id']}",
+        headers=_auth(token),
+        json={"current_password": PASSWORD, "step_up_token": step_up},
+    )
     assert deleted.status_code == 204
     assert len((await client.get(LIST, headers=_auth(token))).json()) == 1
+
+
+async def test_step_up_requires_a_registered_passkey_and_single_use_challenge(client):
+    token, _ = await _register_reader(client, "pk-steup@example.com")
+    no_passkey = await client.post(STEP_UP_OPTIONS, headers=_auth(token))
+    assert no_passkey.status_code == 400
+    authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, authenticator)
+    options = await client.post(STEP_UP_OPTIONS, headers=_auth(token))
+    assert options.status_code == 200
+    body = options.json()
+    credential = authenticator.assertion_credential(body["options"])
+    first = await client.post(
+        STEP_UP_VERIFY,
+        headers=_auth(token),
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
+    assert first.status_code == 200
+
+    replay_options = (await client.post(STEP_UP_OPTIONS, headers=_auth(token))).json()
+    replay_credential = authenticator.assertion_credential(replay_options["options"])
+    replay = await client.post(
+        STEP_UP_VERIFY,
+        headers=_auth(token),
+        json={"challenge_id": body["challenge_id"], "credential": replay_credential},
+    )
+    assert replay.status_code == 401
 
 
 async def test_passkey_only_reader_requires_second_step_and_completes_with_passkey(client):
@@ -338,12 +399,32 @@ async def test_passkey_assertion_is_bound_to_the_reader_and_challenge(client):
 
     # A password change bumps token_version and invalidates a pending mfa_token.
     token_b_login = await _register_reader(client, "pk-passchange@example.com")
-    await _register_passkey(client, token_b_login[0], VirtualAuthenticator(), name="Key")
+    passkey_b = VirtualAuthenticator()
+    await _register_passkey(client, token_b_login[0], passkey_b, name="Key")
     mfa_before = (await _password_login(client, "pk-passchange@example.com"))["mfa_token"]
-    changed = await client.post(
+    blocked_change = await client.post(
         PASSWORD_PATH,
         headers=_auth(token_b_login[0]),
         json={"current_password": PASSWORD, "new_password": "newpass456"},
+    )
+    assert blocked_change.status_code == 401
+    assert blocked_change.json()["error"]["message"] == "Passkey verification required"
+    # Any other token kind is not a valid step-up proof.
+    wrong_audience = await client.post(
+        PASSWORD_PATH,
+        headers=_auth(token_b_login[0]),
+        json={
+            "current_password": PASSWORD,
+            "new_password": "newpass456",
+            "step_up_token": token_b_login[0],
+        },
+    )
+    assert wrong_audience.status_code == 401
+    step_up_b = await _step_up_token(client, token_b_login[0], passkey_b)
+    changed = await client.post(
+        PASSWORD_PATH,
+        headers=_auth(token_b_login[0]),
+        json={"current_password": PASSWORD, "new_password": "newpass456", "step_up_token": step_up_b},
     )
     assert changed.status_code == 200
     assert (await client.post(LOGIN_PASSKEY_OPTIONS, json={"mfa_token": mfa_before})).status_code == 401
@@ -406,11 +487,12 @@ async def test_deleting_last_passkey_restores_single_step_login_and_account_dele
     token, reader_id = await _register_reader(client, "pk-cleanup@example.com")
     authenticator = VirtualAuthenticator()
     registered = await _register_passkey(client, token, authenticator)
+    step_up = await _step_up_token(client, token, authenticator)
     deleted = await client.request(
         "DELETE",
         f"{LIST}/{registered['id']}",
         headers=_auth(token),
-        json={"current_password": PASSWORD},
+        json={"current_password": PASSWORD, "step_up_token": step_up},
     )
     assert deleted.status_code == 204
     after_delete = await _password_login(client, "pk-cleanup@example.com")

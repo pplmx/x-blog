@@ -426,6 +426,86 @@ async def test_confirm_old_link_after_rerequest_is_400(client, smtp_sink):
     assert (await client.post("/api/reader/me/email/confirm", json={"token": second})).status_code == 200
 
 
+@pytest.mark.usefixtures("smtp_sink")
+async def test_failing_send_does_not_clear_a_newer_pending_request(client, db_session, monkeypatch):
+    from sqlalchemy import update
+
+    from app.repositories._base import utc_now_naive
+    from app.services import reader as reader_service
+
+    token = await _register(client, "alice@example.com")
+    acct = (
+        await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.email == "alice@example.com"))
+    ).scalar_one()
+    reader_id = acct.id
+
+    async def fake_to_thread(_func, *_args, **_kwargs):
+        # Request B lands while request A is still waiting on SMTP.
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(
+                email_change_token="newer-token",
+                email_change_pending="newer@example.com",
+                email_change_requested_at=utc_now_naive(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        return False
+
+    monkeypatch.setattr(reader_service.asyncio, "to_thread", fake_to_thread)
+    r = await client.post(
+        "/api/reader/me/email/request",
+        json={"new_email": "first@example.com", "current_password": "readerpass123"},
+        headers=_bearer(token),
+    )
+    assert r.status_code == 503
+
+    db_session.expunge_all()
+    acct = (await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id == reader_id))).scalar_one()
+    assert acct.email_change_token == "newer-token"
+    assert acct.email_change_pending == "newer@example.com"
+
+
+@pytest.mark.usefixtures("smtp_sink")
+async def test_request_rejects_when_token_version_changes_after_password_check(client, db_session, monkeypatch):
+    from sqlalchemy import update
+
+    from app.services import reader as reader_service
+
+    token = await _register(client, "alice@example.com")
+    acct = (
+        await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.email == "alice@example.com"))
+    ).scalar_one()
+    reader_id = acct.id
+    new_version = (acct.token_version or 0) + 1
+
+    async def fake_verify(_plain, _hashed):
+        await db_session.execute(
+            update(auth.ReaderAccount)
+            .where(auth.ReaderAccount.id == reader_id)
+            .values(token_version=new_version)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        return True
+
+    monkeypatch.setattr(reader_service.auth, "verify_password_async", fake_verify)
+    r = await client.post(
+        "/api/reader/me/email/request",
+        json={"new_email": "new@example.com", "current_password": "readerpass123"},
+        headers=_bearer(token),
+    )
+    assert r.status_code == 401
+
+    db_session.expunge_all()
+    acct = (await db_session.execute(select(auth.ReaderAccount).where(auth.ReaderAccount.id == reader_id))).scalar_one()
+    assert acct.token_version == new_version
+    assert acct.email_change_token is None
+    assert acct.email_change_pending is None
+
+
 async def test_confirm_missing_requested_at_is_400_and_clears(client, db_session, smtp_sink):
     """A pending row with no request time is treated as expired: 400 + clear."""
     token = await _register(client, "alice@example.com")

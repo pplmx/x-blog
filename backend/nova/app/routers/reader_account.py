@@ -265,7 +265,11 @@ async def change_my_password(
     """
     try:
         current_reader, access_token = await reader_service.change_my_password(
-            db, current_reader, payload.current_password, payload.new_password
+            db,
+            current_reader,
+            payload.current_password,
+            payload.new_password,
+            step_up_token=payload.step_up_token,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None

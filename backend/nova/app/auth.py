@@ -415,6 +415,35 @@ async def get_reader_for_password_reset(token: str, db: AsyncSession) -> ReaderA
     return reader
 
 
+# Reader step-up token audience: short-lived proof that a passkey assertion
+# was just completed. It unlocks sensitive passkey-only account actions
+# (passkey management, password rotation) that a stolen session+password alone
+# must not be able to perform. Separate from every other token audience.
+READER_STEP_UP_AUDIENCE = "x-blog-reader-step-up"
+READER_STEP_UP_EXPIRE_MINUTES = int(os.getenv("READER_STEP_UP_EXPIRE_MINUTES", "5"))
+
+
+def create_reader_step_up_token(reader_id: int, token_version: int = 0) -> str:
+    to_encode: dict = {
+        "sub": str(reader_id),
+        "ver": token_version,
+        "aud": READER_STEP_UP_AUDIENCE,
+    }
+    to_encode["exp"] = datetime.now(UTC) + timedelta(minutes=READER_STEP_UP_EXPIRE_MINUTES)
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_reader_step_up_token(token: str, reader: ReaderAccount) -> bool:
+    payload = _decode_payload(token, audience=READER_STEP_UP_AUDIENCE)
+    if payload is None or payload.get("aud") != READER_STEP_UP_AUDIENCE:
+        return False
+    return (
+        payload.get("sub") == reader.id
+        and payload.get("ver") == (reader.token_version or 0)
+        and reader.is_active is not False
+    )
+
+
 # 2FA challenge-token audiences: separate from admin/reader/password-reset so
 # a challenge token can never act as any other credential. They only unlock
 # the matching /login/2fa step and expire after TWO_FACTOR_EXPIRE_MINUTES.

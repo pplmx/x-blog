@@ -22,6 +22,9 @@ vi.mock("~~/composables/useNotificationBadge", async () => {
 	const unreadCount = ref(0);
 	badgeMocks.unreadCount = unreadCount;
 	return {
+		resetNotificationBadge: () => {
+			unreadCount.value = 0;
+		},
 		useNotificationBadge: () => ({
 			unreadCount,
 			refresh: vi.fn(),
